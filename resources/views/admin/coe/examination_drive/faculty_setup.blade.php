@@ -405,6 +405,9 @@
             </div>
         </div>
     </div>
+
+    {{-- Gyan (Moodle) marks — only components evaluated through Gyan; outside the read-only fieldset. --}}
+    @include('admin.coe.examination_drive.partials.gyan_panel')
 </div>
 
 {{-- ── Assign Faculty modal ────────────────────────────────────────────── --}}
