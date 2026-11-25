@@ -22,7 +22,6 @@
 .gyan-item         { display:flex;align-items:center;gap:10px;padding:9px 12px;border-bottom:1px solid var(--ds-line);font-size:13px; }
 .gyan-item:last-child { border-bottom:none; }
 .gyan-item input   { width:16px;height:16px;accent-color:var(--ds-primary); }
-.gyan-item .gyan-id { margin-left:auto;font-size:11px;color:var(--ds-ink-muted);white-space:nowrap; }
 .gyan-count        { font-size:12px;color:var(--ds-ink-muted);margin-top:8px; }
 .gyan-status       { display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 12px;font-size:12px; }
 .gyan-status span  { border-radius:10px;padding:3px 10px;font-weight:600;background:var(--ds-surface-2); }
@@ -191,7 +190,7 @@ $(function () {
             $('#gyanConfigSave').toggleClass('d-none', !canEdit);
             (cfg.selected || []).forEach(function (s) { picked[s.type][s.id] = true; });
             var opts = '<option value="">Select Gyan course</option>' + (crs.courses || []).map(function (c) {
-                return '<option value="' + c.id + '">' + esc(c.fullname) + ' (' + esc(c.shortname) + ' · ID ' + c.id + ')</option>';
+                return '<option value="' + c.id + '">' + esc(c.fullname) + '</option>';
             }).join('');
             $('#gyanCourse').html(opts).prop('disabled', !canEdit);
             if (!(crs.courses || []).length) {
@@ -274,10 +273,11 @@ $(function () {
             return;
         }
         $('#gyanList').html(list.map(function (a) {
-            return '<label class="gyan-item"><input type="checkbox" class="gyan-pick" value="' + a.id + '"' +
-                (picked[tab][a.id] ? ' checked' : '') + (canEdit ? '' : ' disabled') + '>' +
-                '<span>' + esc(a.name) + ' <span class="gyan-muted">(max ' + esc(a.grade) + ')</span></span>' +
-                '<span class="gyan-id">Gyan ID ' + a.id + ' · cmid ' + a.cmid + '</span></label>';
+            // No maximum marks (scale or "no grade" in Gyan): shown, but cannot be picked.
+            var points = a.grade !== null && a.grade !== undefined;
+            return '<label class="gyan-item' + (points ? '' : ' gyan-muted') + '"><input type="checkbox" class="gyan-pick" value="' + a.id + '"' +
+                (points && picked[tab][a.id] ? ' checked' : '') + (canEdit && points ? '' : ' disabled') + '>' +
+                '<span>' + esc(a.name) + ' <span class="gyan-muted">(' + (points ? 'max ' + esc(a.grade) : 'not graded in points') + ')</span></span></label>';
         }).join(''));
     }
 
@@ -328,7 +328,7 @@ $(function () {
     }
 
     function renderMarks(d) {
-        $('#gyanMarksCourse').text(d.course ? d.course.name + ' (ID ' + d.course.id + ')' : '—');
+        $('#gyanMarksCourse').text(d.course ? d.course.name : '—');
         var r = d.run, s = [];
         if (!r) { s.push('<span>Not fetched yet</span>'); }
         else {
@@ -344,7 +344,7 @@ $(function () {
         $('#gyanApplyBtn').prop('disabled', !!d.fetchBlocked || !d.ready);
 
         var head = '<tr><th>OT Code</th>' + d.activities.map(function (a) {
-            return '<th title="' + esc(a.type) + ' · Gyan ID ' + a.moodle_id + '">' + esc(a.name) + '<br><span class="gyan-muted">' + esc(a.type) + ' · /' + esc(a.max) + '</span>' +
+            return '<th>' + esc(a.name) + '<br><span class="gyan-muted">' + esc(a.type) + ' · /' + esc(a.max) + '</span>' +
                 (a.missing ? '<br><span class="gyan-cell-miss">Not found in Gyan</span>' : '') + '</th>';
         }).join('') + '<th>Component Mark<br><span class="gyan-muted">/' + esc(d.componentMax) + '</span></th><th>In Sargam</th></tr>';
 

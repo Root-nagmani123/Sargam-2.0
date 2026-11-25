@@ -8,8 +8,9 @@
 | driver: which App\Services\COE\Gyan\GyanClient answers the calls.
 |   fake   — App\Services\COE\Gyan\FakeGyanClient: dummy data shaped exactly like
 |            the Moodle web service responses, for building and testing the flow.
-|   moodle — the real Moodle web service client (to be added once the Gyan
-|            web service user, functions and token are ready).
+|   moodle — App\Services\COE\Gyan\MoodleGyanClient: real Gyan through
+|            App\Services\MoodleService (config/moodle.php, MOODLE_URL / MOODLE_TOKEN),
+|            switched over one API at a time; not-yet-live calls still use the dummy.
 |
 | Read through config(), never env(), outside this file.
 |

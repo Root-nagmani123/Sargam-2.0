@@ -48,6 +48,16 @@ class FakeGyanClient implements GyanClient
         if (! $this->teaches('', $courseId)) {
             return ['assign' => [], 'quiz' => []];
         }
+
+        return $this->activitiesFor($courseId);
+    }
+
+    /**
+     * The dummy assignments / quizzes for ANY course id — also used by MoodleGyanClient
+     * while only its course list is live, so a real Gyan course still gets activities.
+     */
+    public function activitiesFor(int $courseId): array
+    {
         $make = fn (array $list, int $base) => array_map(fn ($item, $i) => [
             'id' => $courseId * 10 + $base + $i,       // instance id (assign.id / quiz.id)
             'cmid' => $courseId * 100 + $base + $i,    // course module id (view.php?id=)
@@ -75,7 +85,17 @@ class FakeGyanClient implements GyanClient
 
     public function gradebook(int $courseId): array
     {
-        $acts = $this->activities($courseId);
+        return $this->gradebookFor($courseId, $this->activitiesFor($courseId));
+    }
+
+    /**
+     * Dummy gradebook for the given activities — MoodleGyanClient passes the REAL Gyan
+     * assignments / quizzes here while marks are still dummy, so their ids match.
+     *
+     * @param  array{assign: list<array>, quiz: list<array>}  $acts
+     */
+    public function gradebookFor(int $courseId, array $acts): array
+    {
         $usergrades = [];
         foreach ($this->enrolled as $userId) {
             $items = [];

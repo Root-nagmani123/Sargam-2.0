@@ -43,9 +43,10 @@ class GyanMarksService
 
     public function client(): GyanClient
     {
-        // Only the dummy client exists until the Moodle web service is set up.
+        // fake = all dummy; moodle = real Gyan for what is live so far (MoodleGyanClient), dummy for the rest.
         return match (config('gyan.driver')) {
             'fake' => app(FakeGyanClient::class),
+            'moodle' => app(MoodleGyanClient::class),
             default => throw new GyanException('Gyan integration is not configured.', 503),
         };
     }
@@ -171,6 +172,12 @@ class GyanMarksService
             $unknown = array_diff($ids, $byId->keys()->all());
             if ($unknown) {
                 throw new GyanException('Some selected '.($type === 'assign' ? 'assignments' : 'quizzes').' are not in this Gyan course. Reload and select again.');
+            }
+            // A scale-graded (or ungraded) activity has no maximum marks, so it cannot be
+            // turned into a component mark.
+            $noPoints = array_filter($ids, fn ($id) => empty($byId[$id]['grade']));
+            if ($noPoints) {
+                throw new GyanException('"'.$byId[reset($noPoints)]['name'].'" is not graded in points in Gyan, so it cannot be used for marks.');
             }
 
             return array_map(fn ($id) => $byId[$id], $ids);
