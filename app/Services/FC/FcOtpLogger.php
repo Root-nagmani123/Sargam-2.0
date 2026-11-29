@@ -62,7 +62,11 @@ class FcOtpLogger
                 'created_at' => now(),
             ]);
         } catch (\Throwable $e) {
-            Log::error('FcOtpLogger: could not record OTP log row: '.$e->getMessage(), [
+            // Never log $e->getMessage(): a QueryException message carries the SQL with
+            // every bound value filled in, i.e. the OTP, recipient and message body.
+            Log::error('FcOtpLogger: could not record OTP log row.', [
+                'error' => get_class($e),
+                'code' => $e->getCode(),
                 'purpose' => $row['purpose'] ?? null,
                 'channel' => $row['channel'] ?? null,
                 'registration_pk' => $row['registration_pk'] ?? null,
