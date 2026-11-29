@@ -345,8 +345,21 @@ $(function () {
             data: JSON.stringify({ course: @json($coursePk), subject: @json($subjectPk), component: @json($componentKey), marks: marks, remarks: remarks, approve: approve }),
             headers: CSRF
         }).done(function (res) {
-            Swal.fire({ icon: 'success', title: 'Success', text: res.message })
-                .then(function () { reloadSheet(approve ? 'completed' : 'pending'); });
+            // Approve: the marks are locked and listed on Completed, with this sheet's filters.
+            if (approve) {
+                Swal.fire({ icon: 'success', title: 'Approved', text: res.message })
+                    .then(function () { reloadSheet('completed'); });
+                return;
+            }
+            // Save as Draft: drafts stay on Pending (still editable), so no reload: the
+            // filters, search and page stay as they are; what was sent is now the saved state.
+            rows().each(function () {
+                var p = parts($(this));
+                p.att.attr('data-initial', p.att.val());
+                p.mark.attr('data-initial', p.att.val() === 'Absent' ? '' : $.trim(p.mark.val()));
+                if (WITH_REMARKS) { p.remark.attr('data-initial', $.trim(p.remark.val())); }
+            });
+            Swal.fire({ icon: 'success', title: 'Saved', text: res.message, timer: 2000, showConfirmButton: false });
         }).fail(function (xhr) {
             var res = xhr.responseJSON || {};
             $.each(res.errors || {}, function (cell, message) {

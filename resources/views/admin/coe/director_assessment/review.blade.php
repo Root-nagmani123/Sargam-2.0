@@ -8,9 +8,6 @@
     $initials = collect(preg_split('/\s+/', trim($r['name'])))->filter()->take(2)->map(fn ($w) => mb_strtoupper(mb_substr($w, 0, 1)))->implode('');
     $link = fn ($x) => route('admin.coe.evaluation-marks.review', $filters + ['key' => $x['key'], 'student' => $x['student']]);
     $tableUrl = route('admin.coe.evaluation-marks.index', $filters);
-    $scored = array_values(array_filter($r['faculty'], fn ($f) => $f['received'] && ! $f['absent']));
-    $scoredMax = array_sum(array_column($scored, 'max'));
-    $scoredSum = array_sum(array_column($scored, 'marks'));
     $date = fn ($d) => $d ? \Illuminate\Support\Carbon::parse($d)->format('d M Y') : '—';
     $noticeStatus = fn ($s) => match ((int) $s) { 1 => 'Open', 2 => 'Closed', default => '—' };
     // Notice-memo portal (student_*_status): 1 Open, 2 Closed. Discipline Memo module: 1 Recorded, 2 Memo Sent, 3 Closed.
@@ -130,29 +127,24 @@
                     <div>
                         <div class="dar-id__name">{{ $r['name'] }}</div>
                         <div class="dar-id__meta">{{ $r['code'] }} &nbsp;·&nbsp; Officer trainee &nbsp;·&nbsp; {{ $r['course'] }}</div>
-                        <div class="dar-id__subject">{{ $r['subject'] }}</div>
+                        <div class="dar-id__subject">{{ $r['subject'] }} &nbsp;·&nbsp; {{ $r['drive'] }}</div>
                     </div>
                 </div>
                 <div class="dar-id__state">
                     @if ($sent)
                         <span class="da-chip da-chip--green">Sent to COE</span>
                         <span class="dar-id__stage">With COE</span>
-                    @elseif ($r['eligible'])
-                        <span class="da-chip da-chip--green">Eligible for assessment</span>
-                        <span class="dar-id__stage">Pending TI review</span>
                     @else
-                        <span class="da-chip da-chip--amber">Faculty marks pending</span>
-                        <span class="dar-id__stage">Waiting for faculty</span>
+                        <span class="da-chip da-chip--amber">Pending TI review</span>
+                        <span class="dar-id__stage">With the Training Section</span>
                     @endif
                 </div>
             </div>
 
             <div class="dar-steps" aria-label="Assessment handoff">
-                <span class="dar-steps__step {{ $r['eligible'] ? 'is-done' : 'is-current' }}">01&nbsp; Faculty marks {{ $r['eligible'] ? 'received' : 'pending' }}</span>
+                <span class="dar-steps__step {{ $sent ? 'is-done' : 'is-current' }}">01&nbsp; TI · Director assessment</span>
                 <span class="dar-steps__arrow" aria-hidden="true">→</span>
-                <span class="dar-steps__step {{ $sent ? 'is-done' : ($r['eligible'] ? 'is-current' : '') }}">02&nbsp; TI · Director assessment</span>
-                <span class="dar-steps__arrow" aria-hidden="true">→</span>
-                <span class="dar-steps__step {{ $sent ? 'is-current' : '' }}">03&nbsp; COE · {{ $sent ? 'Received' : 'Awaiting submission' }}</span>
+                <span class="dar-steps__step {{ $sent ? 'is-current' : '' }}">02&nbsp; COE · {{ $sent ? 'Received' : 'Awaiting submission' }}</span>
             </div>
 
             <nav class="dar-nav" aria-label="Record navigation">
@@ -164,69 +156,12 @@
 
         <div class="dar-body">
             <div>
-                <section class="dar-card" aria-labelledby="darFacultyTitle">
-                    <div class="dar-card__head">
-                        <h2 class="dar-card__title" id="darFacultyTitle">Faculty assessment</h2>
-                        <span class="da-chip">Read-only</span>
-                    </div>
-                    <p class="dar-card__text">Marks submitted by faculty are reflected here. Only the director’s assessment is entered by the TI.</p>
-
-                    @if ($r['faculty'])
-                        <div class="dar-tiles">
-                            @foreach ($r['faculty'] as $f)
-                                <div class="dar-tile">
-                                    <div class="dar-tile__label">{{ $f['label'] }}</div>
-                                    @if ($f['absent'])
-                                        <div class="dar-tile__value">Absent</div>
-                                        <div class="dar-tile__hint">Not applicable</div>
-                                    @elseif ($f['received'])
-                                        <div class="dar-tile__value">{{ $two($f['marks']) }} / {{ $num($f['max']) }}</div>
-                                        <div class="dar-tile__hint">Submitted by faculty</div>
-                                    @else
-                                        <div class="dar-tile__value">Not entered</div>
-                                        <div class="dar-tile__hint">{{ $f['over'] ? 'No marks recorded' : 'Exam not held yet' }}</div>
-                                    @endif
-                                </div>
-                            @endforeach
-                            <div class="dar-tile">
-                                <div class="dar-tile__label">Attendance</div>
-                                <div class="dar-tile__value">{{ $r['attendance'] ?? 'Not received' }}</div>
-                                <div class="dar-tile__hint">{{ $r['subject'] }}</div>
-                            </div>
-                        </div>
-
-                        <div class="table-responsive">
-                            <table class="dar-table">
-                                <thead>
-                                    <tr><th>Component</th><th>Faculty / source</th><th>Marks</th><th>Status</th><th>Faculty remarks</th></tr>
-                                </thead>
-                                <tbody>
-                                    @foreach ($r['faculty'] as $f)
-                                        <tr>
-                                            <td>{{ $f['label'] }} /{{ $num($f['max']) }}</td>
-                                            <td>{{ $f['evaluator'] ?: '—' }}@if ($f['source'] && $f['source'] !== $f['evaluator'])<br><span class="text-muted">{{ $f['source'] }}</span>@endif</td>
-                                            <td class="is-marks">{{ $f['absent'] ? 'AB' : ($f['received'] ? $two($f['marks']) : '—') }}</td>
-                                            <td>{{ $f['received'] ? ($f['absent'] ? 'Absent' : 'Received') : 'No entry' }}</td>
-                                            <td>{{ $f['remarks'] !== '' ? $f['remarks'] : '—' }}</td>
-                                        </tr>
-                                    @endforeach
-                                </tbody>
-                            </table>
-                        </div>
-                        <div class="dar-total">
-                            Recorded faculty marks: {{ $two($scoredSum) }} / {{ $num($scoredMax) }} across {{ count($scored) }} scored component{{ count($scored) === 1 ? '' : 's' }}.
-                        </div>
-                    @else
-                        <p class="dar-rec__empty">This drive has no faculty components on {{ $r['subject'] }}: only the Director’s assessment.</p>
-                    @endif
-                </section>
-
                 <section class="dar-card" id="da-notices" aria-labelledby="darNoticeTitle">
                     <div class="dar-card__head">
                         <h2 class="dar-card__title" id="darNoticeTitle">Notices &amp; memos</h2>
                         <span class="da-chip">OT record · {{ $r['code'] }}</span>
                     </div>
-                    <p class="dar-card__text mb-3">Review conduct records alongside the faculty assessment.</p>
+                    <p class="dar-card__text mb-3">Review the OT's conduct records before the Director's assessment.</p>
 
                     <div class="dar-rec__head">
                         <span class="dar-rec__title">Notices</span>
@@ -282,7 +217,7 @@
                         @endif
                     </div>
                     <h2 class="dar-form__title" id="darFormTitle">Director’s overall assessment</h2>
-                    <p class="dar-form__text">Assess the OT’s overall performance using the profile, faculty marks and conduct records.</p>
+                    <p class="dar-form__text">Assess the OT’s overall performance using the profile and conduct records.</p>
 
                     <label class="dar-label" for="darMarks">Director’s overall marks <span class="coe-req">*</span></label>
                     <div class="dar-marks" id="darMarksBox">
@@ -303,13 +238,10 @@
 
                     <div class="dar-info">
                         <div class="dar-info__title">Before sending to COE</div>
-                        Review the evidence, then enter director marks and remarks. Faculty marks remain unchanged.
+                        Review the OT’s record, then enter the Director’s marks and remarks. Once sent, they are locked.
                         @unless ($canSave)
                             <div class="mt-1 text-danger"><strong>Saving is off on this server: the database has no
                                 <code>coe_evaluation_marks.remarks</code> column yet. Ask the DBA to add it.</strong></div>
-                        @endunless
-                        @unless ($r['eligible'])
-                            <div class="mt-1"><strong>Every faculty mark of {{ $r['subject'] }} must be received first.</strong></div>
                         @endunless
                     </div>
                 </section>
@@ -328,8 +260,6 @@
                 <div class="dar-bar__text" id="darBarText">
                     @if ($sent)
                         Locked{{ $r['mark']?->approved_at ? ' on '.$r['mark']->approved_at->format('d M Y, h:i A') : '' }}. COE takes it from here.
-                    @elseif (! $r['eligible'])
-                        Send to COE opens once every faculty mark is received.
                     @else
                         Enter marks and remarks to enable Send to COE.
                     @endif
@@ -339,7 +269,7 @@
                 <div class="d-flex flex-wrap gap-3">
                     <button type="button" class="btn dar-draft" id="darDraftBtn" @disabled(! $canSave)>Save draft</button>
                     <button type="button" class="btn dar-send" id="darSendBtn" disabled
-                            data-eligible="{{ $r['eligible'] && $canSave ? 1 : 0 }}">Send to COE</button>
+                            data-eligible="{{ $canSave ? 1 : 0 }}">Send to COE</button>
                 </div>
             @endunless
         </div>

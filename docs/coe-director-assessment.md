@@ -33,23 +33,38 @@ sample data).
      Assessment".
    - Component Master: the faculty components (Discipline, Journaling, …) and one whose name
      contains **"Director"**, e.g. "Director's Overall".
-2. **Admin**, Examination Drive: a drive with that exam type. Set its status to **Active**,
-   then map Subject → Faculty.
-3. **Faculty setup**, per subject:
-   - Faculty components as usual.
-   - **Director's Overall**: max marks and exam range, with *Evaluation Through* =
-     **Sargam 2.0** so no faculty is needed.
-   - Its max marks count towards the subject's Subject Max Marks.
-4. **Course Coordinator** approves the drive.
+2. **Admin**, Examination Drive: a drive with that exam type. There is **no Subject and Faculty
+   Mapping** for it (2026-11-29): the form hides it, the server neither asks for nor keeps one.
+   Once the drive is **Active** (created Active, or released from Draft), every Training Section
+   user (holder of `coe_evaluation_marks`) gets a bell "Director Assessment Drive to Set Up"
+   (type `exam_drive`, module `ExaminationDrive`, opens the setup page).
+3. **Training Section setup** (Examination Drive → Complete Setup, the faculty setup page; the
+   TI's list shows only Director Assessment drives):
+   - pick the **Subject** (any active subject; a subject with components gets a tab),
+   - add **several components**, each with its own faculty (and sub-coordinators) and the OTs
+     they evaluate (roll numbers / Unique Participant Codes), as the faculty setup allows,
+   - **Director's Overall**: max marks and exam range, *Evaluation Through* = **Sargam 2.0**,
+   - the components' max marks count towards the subject's Subject Max Marks.
+   Saving sends the drive to the Course Coordinator (`sendToCoordinator`, "set up by the
+   Training Section"). A plain faculty cannot open it.
+4. **Course Coordinator** approves the completed drive (as any drive). Reject tells the Training
+   Section with the reason ("Director Assessment Drive Rejected"); they correct and save again.
+   Approve tells them too, and locks their setup (`facultyLockMessage`, owner = Training
+   Section on a Director drive). Admins are not locked. Faculty given a component enter its
+   marks on Result Entry (their OTs only, by the codes assigned).
 5. The course has roll numbers / Unique Participant Codes. They give the OT list.
 
 ## Flow
 
 ```
-01 Faculty marks received   faculty enter + Approve the drive's other components (Result Entry)
-02 TI · Director assessment TI reviews each OT, enters Director's marks + remarks, Send to COE
-03 COE                      Result Compilation → Marks Moderation → Merit & Ranking (B) → Marksheet
+01 TI · Director assessment TI reviews each mapped OT, enters Director's marks + remarks, Send to COE
+02 COE                      Result Compilation → Marks Moderation → Merit & Ranking (B) → Marksheet
 ```
+
+**No faculty marks are needed** (tester, 2026-11-29). The Director assessment stands on its
+own: the screens show no faculty marks, attendance, faculty remarks or source / faculty, and
+Send to COE no longer waits for faculty marks. A drive may still carry faculty components;
+faculty enter those on Result Entry as usual, and Merit ranks the drive on all of them.
 
 ### When OTs show on Evaluation & Marks
 
@@ -63,32 +78,36 @@ A row appears for every OT × Director component when **all** of these hold:
   date (`exam_end_date`, `exam_date`, the drive's `end_date`) is today or earlier.
 
   An exam range ending "today 23:59" opens only after 23:59.
+- the OT is **mapped** (2026-11-29): a roll number on the course **and** a Unique Participant
+  Code for that subject (codes are per subject). An OT without the subject's code is not
+  listed, and Save refuses marks for them. The row shows that subject's code.
 
 ### Table view (`index`)
 
-- Filters: Course, Examination (drive). Tabs: **Pending** (not sent) and **Completed** (sent).
+- Filters: Course (**All Courses** by default: every Director assessment is listed), Examination
+  (drive; named "Drive · Course" under All Courses), **Subject**, and Remove Filter. A wider
+  filter clears the narrower ones. Tabs: **Pending** (not sent) and **Completed** (sent).
 - Columns:
   - checkbox
   - Officer trainee (photo, name, `sno · code`)
-  - Course · subject with attendance
-  - Source / faculty
-  - one column per faculty component
+  - Course / subject
+  - Examination (drive)
   - **Director /max** (input)
-  - Faculty remarks
-  - Notices (notices + memos count)
+  - **Director remarks** (input; read-only on Completed)
+  - Notices: "N Notices / M Memos", always shown (0 too), linking to the OT profile
   - Review status with **Review profile**
-- Typing a Director mark and leaving the field saves a **draft**.
-- **Approve** (header) sends the ticked rows to COE.
+- Typing a Director mark or remarks and leaving the field saves a **draft**.
+- **Approve** (header) sends the ticked rows to COE. Every ticked row needs marks; ticked rows
+  without remarks get the one remark typed in the confirm dialog (rows with their own keep it).
 - Download (Excel / PDF), Print, Columns and Search come from `CoeGrid`.
 
 ### OT profile (`review?key=&student=&course=&drive=&tab=`)
 
-- **Band:** photo, name, code, course, subject; an eligibility chip; and the 3-step handoff bar.
+- **Band:** photo, name, code, course, subject · drive; a status chip (Pending TI review / Sent
+  to COE); and the 2-step handoff bar (TI → COE).
 - **← Previous / Next →** follow the table's order within the tab. The current OT stays in
   that list even after it is sent, so Next still works. After **Send to COE** a dialog offers
   **Next OT →**, or **Back to table** after the last one.
-- **Faculty assessment** (read-only): summary tiles, a component table (faculty, marks,
-  status, remarks) and the scored total.
 - **Notices & memos:**
   - notices from `student_notice_status` (`notice_memo = 1`)
   - memos from `student_memo_status` and active `discipline_memo_status`
@@ -103,8 +122,6 @@ A row appears for every OT × Director component when **all** of these hold:
 | Director's remarks | `coe_evaluation_marks.remarks` (varchar 500; the Figma says 1000) |
 | Draft / Sent to COE | `status` 1 Draft / 2 Approved; `approved_by`, `approved_at` = TI user |
 | Who entered it | `created_by`, `modified_by` = TI user; `evaluated_by_faculty_pk` = null |
-| Faculty marks shown | the same table, other components of that drive + subject, **approved only** |
-| Attendance | derived: Absent if every received faculty mark is AB, Present if any is a mark |
 | Photo | `student_master.photo_path` → `storage/form-uploads/photo/…`; initials if missing |
 | OT list | `ResultMarksService::participants()` (roll numbers / UPC of the course + batch) |
 
@@ -129,10 +146,7 @@ column on once the column exists (`ResultMarksService::remarksEnabled()`).
 
 - **Marks:** 0..max with up to 2 decimals. No `AB`. A blank value clears the mark.
 - **Remarks:** at most 500 characters. Required to send.
-- **Send to COE** needs, for each OT:
-  - the marks,
-  - the remarks,
-  - every faculty mark of that drive + subject approved ("Eligible for assessment").
+- **Send to COE** needs, for each OT, the marks and the remarks. Nothing else.
 
   It is **all or nothing**: one failing OT sends none and saves nothing.
 - **Locked once sent.** Any later change is refused. There is no "unsend".
@@ -144,16 +158,44 @@ column on once the column exists (`ResultMarksService::remarksEnabled()`).
 
 - **Faculty Result Entry:** the Director component is never offered, even to COE staff or
   Super Admin.
-- **Entry Ready / Notify for Pending bells:** they skip the Director component.
+- **Entry Ready bell (faculty):** skips the Director component.
+- **Result Compilation → Notify for Pending:** faculty are reminded of their papers as before;
+  a Director component's pending OTs (mapped, not sent) go to the **Training Section** (every
+  holder of `coe_evaluation_marks`): one bell "Director Assessment Pending" listing paper, OT
+  count and codes (type `coe_result_entry`; one paper: module `DirectorAssessmentPending`,
+  reference = map id, opens that course / drive / subject; several: `DirectorAssessment`,
+  reference = course). The reply names both ("2 faculty notified. 3 Training Section users
+  notified…"). A Director paper whose exam is not over, or OTs without the subject's code,
+  are given as reasons when nothing can be sent (`ResultMarksService::notifyTrainingSection()`,
+  `DirectorAssessmentService::pendingOn()`).
 - **Result Compilation:** it counts once sent. It is never "No faculty mapped", because
-  `has_faculty` is true for it.
+  `has_faculty` is true for it. A Director paper is owed only by **mapped** OTs, so its Pending
+  / Evaluated counts and lists leave out OTs without the subject's code (`courseSheet()` `sits`).
+  **Marks Given By** reads "Training Section (Director Assessment)"; the Participants List marks
+  the column "by Training Section" and shows the **Director Remarks** beside it, for COE.
 - **Marks Moderation:** the evaluator is named **"Training Section"**. With one evaluator, the
   moderated marks equal the raw marks.
 - **Merit & Ranking:** part B. Merit is drive-wise (2026-11-27): the Director Assessment drive
   is ranked on its own (all its components, Director's Overall included). It is not added to
   a subject drive's Grand Total. An OT is ranked there only once **every** mark of that drive
   is approved **and moderated**.
-- **No bell to COE** on Send to COE.
+- **Send to COE bells** (`notifySent()`, after commit, failures logged): every COE user
+  (`ResultMarksService::coeUsers()`: Spatie role `COE` plus holders of `coe_result_compilation`,
+  the sender included) gets "Director Assessment Sent to COE" (who, Subject — Component
+  (Drive, Course): N OTs; type `coe_marks_given`, module `ResultCompilation`, opens Result
+  Compilation), and each OT with a login gets "Marks Given": "Your Director assessment for …
+  has been given by the Training Section" (no score; opens the dashboard), as a faculty
+  Approve does.
+
+## Bell: "Director Assessment Ready" (Training Section)
+
+`DirectorAssessmentService::notifyReady()`: once a subject's Director column is open (drive
+Active + CC-approved, exam over) with mapped OTs still to send, each holder of
+`coe_evaluation_marks` (by role or directly) gets one bell per subject: type `coe_result_entry`,
+module `DirectorAssessmentReady`, reference = the Director component map id; it opens Evaluation
+& Marks on that course, drive and subject. No faculty marks are waited for. Sent when the CC
+approves a drive whose Director exam is already over, and by the daily
+`coe:notify-marks-entry-ready` (07:00). Never sent twice to the same user for the same subject.
 
 ## Open points
 

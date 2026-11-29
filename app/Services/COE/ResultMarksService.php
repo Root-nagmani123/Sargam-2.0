@@ -562,7 +562,9 @@ class ResultMarksService
         $userId = $user->user_id;
 
         try {
-            return DB::transaction(function () use ($columns, $changes, $notes, $withRemarks, $approve, $facultyPk, $userId) {
+            $newlyApproved = [];
+            $approvedNow = [];
+            $result = DB::transaction(function () use ($columns, $changes, $notes, $withRemarks, $approve, $facultyPk, $userId, &$newlyApproved, &$approvedNow) {
                 $saved = 0;
                 $approved = 0;
                 $empty = 0;
@@ -626,7 +628,13 @@ class ResultMarksService
                             : "{$empty} marks are still empty. Enter them (or AB for absent) before approving.");
                     }
                     foreach ($columns as $col) {
-                        $approved += $this->columnQuery($col)
+                        // The OTs (present, not absent) whose marks this approval locks: told after commit.
+                        $newlyApproved[$col['key']] = $this->columnQuery($col)
+                            ->whereIn('student_master_pk', $col['students'])
+                            ->where('status', EvaluationMark::STATUS_DRAFT)
+                            ->where('is_absent', false)
+                            ->pluck('student_master_pk')->map(fn ($pk) => (int) $pk)->all();
+                        $approvedNow[$col['key']] = $this->columnQuery($col)
                             ->whereIn('student_master_pk', $col['students'])
                             ->where('status', EvaluationMark::STATUS_DRAFT)
                             ->update([
@@ -636,11 +644,16 @@ class ResultMarksService
                                 'modified_by' => $userId,
                                 'modified_date' => $now,
                             ]);
+                        $approved += $approvedNow[$col['key']];
                     }
                 }
 
                 return ['saved' => $saved, 'approved' => $approved, 'errors' => []];
             });
+            $this->notifyMarksGiven($columns, $newlyApproved);
+            $this->notifyCoeMarksApproved($user, $columns, $approvedNow);
+
+            return $result;
         } catch (ResultMarksException $e) {
             return ['saved' => 0, 'approved' => 0, 'errors' => ['_' => $e->getMessage()]];
         } catch (QueryException $e) {
@@ -650,6 +663,105 @@ class ResultMarksService
             }
             throw $e;
         }
+    }
+
+    /**
+     * Bell to each OT whose marks the faculty just approved: "Marks given" for that subject —
+     * component. Approved only (a draft may still change); no score (marks are moderated
+     * later, and the merit / marksheet is the result). A failure is logged, never thrown.
+     *
+     * @param  list<array<string, mixed>>  $columns
+     * @param  array<string, list<int>>  $students  column key => student pks
+     */
+    private function notifyMarksGiven(array $columns, array $students): void
+    {
+        $all = array_values(array_unique(array_merge([], ...array_values($students))));
+        if ($all === []) {
+            return;
+        }
+        try {
+            // An OT's login: user_credentials.user_id = student_master.pk, category S.
+            $hasLogin = array_flip(DB::table('user_credentials')->where('user_category', 'S')
+                ->whereIn('user_id', $all)->pluck('user_id')->map(fn ($id) => (int) $id)->all());
+            $service = app(NotificationService::class);
+            foreach ($columns as $col) {
+                $userIds = array_values(array_filter($students[$col['key']] ?? [], fn ($pk) => isset($hasLogin[$pk])));
+                if ($userIds === []) {
+                    continue;
+                }
+                $service->createMultiple(
+                    $userIds, self::MARKS_GIVEN_TYPE, 'COE', (int) $col['drive_id'], 'Marks Given',
+                    "Your marks for {$col['subject']} — {$col['component']} ({$col['drive']}) have been given by the faculty."
+                );
+            }
+        } catch (\Throwable $e) {
+            Log::error('COE marks given notification failed', ['error' => $e->getMessage()]);
+        }
+    }
+
+    /**
+     * One bell to every COE user when a faculty approves marks: who, which subject —
+     * component (drive, course) and how many OTs. Opens Result Compilation. Failures logged.
+     *
+     * @param  list<array<string, mixed>>  $columns
+     * @param  array<string, int>  $approvedNow  column key => marks this approval locked
+     */
+    private function notifyCoeMarksApproved(User $user, array $columns, array $approvedNow): void
+    {
+        $parts = [];
+        $driveId = null;
+        foreach ($columns as $col) {
+            $n = (int) ($approvedNow[$col['key']] ?? 0);
+            if ($n > 0) {
+                $parts[] = "{$col['subject']} — {$col['component']} ({$col['drive']}, {$col['course']}): {$n} OT".($n === 1 ? '' : 's');
+                $driveId ??= (int) $col['drive_id'];
+            }
+        }
+        if ($parts === []) {
+            return;
+        }
+        try {
+            $coe = array_values(array_filter($this->coeUsers(), fn ($id) => $id !== (int) $user->user_id));
+            if ($coe === []) {
+                return;
+            }
+            $by = $this->displayName($user);
+            app(NotificationService::class)->createMultiple(
+                $coe, self::MARKS_GIVEN_TYPE, self::COE_APPROVED_MODULE, $driveId, 'Marks Approved by Faculty',
+                "{$by} approved marks for ".implode('; ', $parts).'.'
+            );
+        } catch (\Throwable $e) {
+            Log::error('COE marks approved notification failed', ['error' => $e->getMessage()]);
+        }
+    }
+
+    /**
+     * Who gets COE's bells (marks approved, Director assessment sent): users with the Spatie
+     * role COE, and everyone who may open Result Compilation (coe_result_compilation), where
+     * the bell leads; a server whose COE role was made in the UI under another name is
+     * covered by the permission.
+     *
+     * @return list<int> user_credentials.user_id
+     */
+    public function coeUsers(): array
+    {
+        $ids = collect();
+        if (\Spatie\Permission\Models\Role::where('name', self::COE_ROLE)->where('guard_name', 'web')->exists()) {
+            $ids = $ids->merge(User::role(self::COE_ROLE)->pluck('user_id'));
+        }
+        if (\Spatie\Permission\Models\Permission::where('name', 'coe_result_compilation')->where('guard_name', 'web')->exists()) {
+            $ids = $ids->merge(User::permission('coe_result_compilation')->pluck('user_id'));
+        }
+
+        return $ids->map(fn ($id) => (int) $id)->filter()->unique()->values()->all();
+    }
+
+    /** The approver's name for a message: their faculty name, else their login. */
+    private function displayName(User $user): string
+    {
+        $name = FacultyMaster::where('employee_master_pk', $user->user_id)->value('full_name');
+
+        return trim(preg_replace('/\s+/', ' ', (string) ($name ?: ($user->name ?? $user->user_name ?? 'A faculty'))));
     }
 
     private function columnQuery(array $col)
@@ -1388,18 +1500,33 @@ class ResultMarksService
 
         $rows = [];
         foreach ($participants as $pk => $p) {
-            $row = $p + ['marks' => [], 'subjects' => [], 'pending' => []];
+            // 'sits': the subjects the OT is assessed on. A Director component is assessed only
+            // for mapped OTs (roll number + that subject's code, as Evaluation & Marks lists
+            // them); for anyone else it is not owed, so it never counts as pending.
+            $row = $p + ['marks' => [], 'remarks' => [], 'subjects' => [], 'pending' => [], 'sits' => []];
+            $mapped = fn (int $spk) => ($p['uniques'][$spk] ?? '') !== '' && ($p['roll'] ?? null) !== null;
             foreach ($subjects as $spk => $s) {
                 $total = 0.0;
                 $done = true;
+                $owed = 0;
                 foreach ($s['columns'] as $key => $col) {
-                    // Only faculty-approved marks are results; a draft shows as not entered.
+                    // Only approved marks are results; a draft shows as not entered.
                     $m = ($marks[$key][$pk] ?? null)?->isApproved() ? $marks[$key][$pk] : null;
                     $row['marks'][$key] = $m === null ? null : ($m->is_absent ? 'AB' : $m->marks);
+                    // The Director's remarks, for COE (Participants List).
+                    $row['remarks'][$key] = $m && $col['director'] ? trim((string) ($m->remarks ?? '')) : '';
+                    if ($col['director'] && ! $mapped($spk) && $m === null) {
+                        continue;
+                    }
+                    $owed++;
                     $done = $done && $m !== null;
                     $total += $m && ! $m->is_absent ? (float) $m->marks : 0;
                 }
-                $row['subjects'][$spk] = round($total, 2);
+                $row['subjects'][$spk] = $owed ? round($total, 2) : null;
+                if ($owed === 0) {
+                    continue;
+                }
+                $row['sits'][] = $spk;
                 if (! $done) {
                     $row['pending'][] = $spk;
                 }
@@ -1437,7 +1564,10 @@ class ResultMarksService
                 continue;
             }
             foreach ($sheet['subjects'] as $spk => $s) {
-                $done = array_filter($sheet['rows'], fn ($r) => ! in_array($spk, $r['pending'], true));
+                // Only the OTs assessed on the subject (a Director paper: mapped OTs only).
+                $sitting = array_filter($sheet['rows'], fn ($r) => in_array($spk, $r['sits'], true));
+                $done = array_filter($sitting, fn ($r) => ! in_array($spk, $r['pending'], true));
+                $director = collect($s['columns'])->every(fn ($c) => $c['director']);
                 $out[] = [
                     'course_pk' => $sheet['course_pk'],
                     'course' => $sheet['course'],
@@ -1448,8 +1578,11 @@ class ResultMarksService
                     'code' => $s['code'],
                     'max' => $s['max'],
                     'approved' => count($done),
-                    'pending' => count($sheet['rows']) - count($done),
-                    'total' => count($sheet['rows']),
+                    'pending' => count($sitting) - count($done),
+                    'total' => count($sitting),
+                    // Who gives these marks: faculty, or the Training Section (Director assessment).
+                    'director' => $director,
+                    'given_by' => $this->givenBy($drive, $spk, $s['columns']),
                     'blocker' => match (true) {
                         ! collect($s['columns'])->contains('open', true) => 'Waiting for Course Coordinator approval',
                         ! collect($s['columns'])->contains('held', true) => 'Exam not held yet',
@@ -1482,6 +1615,34 @@ class ResultMarksService
         }
 
         return $out;
+    }
+
+    /**
+     * Result Compilation's "Marks Given By": the subject's faculty (drive mapping, plus the
+     * components' sub-coordinators) for faculty components, "Training Section (Director
+     * Assessment)" for a Director component.
+     *
+     * @param  array<string, array>  $columns  the subject's columns
+     * @return string[]
+     */
+    private function givenBy(ExaminationDrive $drive, int $subjectPk, array $columns): array
+    {
+        $names = [];
+        if (collect($columns)->contains(fn ($c) => ! $c['director'])) {
+            $names = $drive->facultyMaps->where('subject_master_pk', $subjectPk)
+                ->map(fn ($f) => trim((string) ($f->faculty->full_name ?? '')))->filter()->values()->all();
+            foreach ($drive->componentMaps->where('subject_master_pk', $subjectPk) as $map) {
+                if (! self::isDirectorComponent($drive, $map)) {
+                    array_push($names, ...array_map('trim', $map->subCoordinatorNames()));
+                }
+            }
+            $names = array_values(array_unique(array_filter($names))) ?: ['Faculty'];
+        }
+        if (collect($columns)->contains(fn ($c) => $c['director'])) {
+            $names[] = DirectorAssessmentService::EVALUATOR.' (Director Assessment)';
+        }
+
+        return $names;
     }
 
     /* ───────────── Result Compilation: re-exam rows ───────────── */
@@ -1608,6 +1769,8 @@ class ResultMarksService
                     'approved' => count($done),
                     'pending' => count($sitting) - count($done),
                     'total' => count($sitting),
+                    'director' => collect($s['columns'])->every(fn ($c) => $c['director']),
+                    'given_by' => $this->givenBy($drive, $spk, $s['columns']),
                     'blocker' => match (true) {
                         ! collect($s['columns'])->contains('open', true) => 'Waiting for Course Coordinator approval',
                         ! collect($s['columns'])->every(fn ($c) => $c['held']) => 'Re-exam not held yet',
@@ -1800,6 +1963,17 @@ class ResultMarksService
     /** notifications.module_name of the "marks entry is open" bell; reference_pk is the component map id. */
     public const READY_MODULE = 'FacultyResultEntryReady';
 
+    /** Bell to an OT once the faculty approves their marks (notifyMarksGiven()). No page of its own: it opens the dashboard. */
+    public const MARKS_GIVEN_TYPE = 'coe_marks_given';
+
+    /** COE users get a coe_marks_given bell of this module when a faculty approves marks; it opens Result Compilation. */
+    public const COE_APPROVED_MODULE = 'ResultCompilation';
+
+    private const COE_ROLE = 'COE';
+
+    /** "Marks Pending" reminder about one component: reference_pk is its map id, the bell opens that sheet. */
+    public const PENDING_MODULE = 'FacultyResultEntryPending';
+
     /**
      * Bell notification to each faculty the moment a component opens for them on
      * Evaluation & Marks Entry: drive Active and approved by the CC, and the
@@ -1919,6 +2093,40 @@ class ResultMarksService
         return ['components' => count($ready), 'notified' => $notified, 'unreachable' => $unreachable];
     }
 
+    /** "Agriculture — Assignment (Law Drive)" for messages. */
+    private function paperLabel(ExaminationDrive $drive, ExaminationDriveComponentMap $map): string
+    {
+        $col = $this->column($drive, $map);
+
+        return trim($col['subject'].' — '.$col['component']).' ('.$col['drive'].')';
+    }
+
+    /** " (exam on 05/12/2026)" / " (ends 05/12/2026 04:00 PM)", or "" when no date is set. */
+    private function examWhen(ExaminationDrive $drive, ExaminationDriveComponentMap $map): string
+    {
+        $end = $map->slotEnd();
+        if ($end !== null) {
+            return ' (ends '.$end->format('d/m/Y h:i A').')';
+        }
+        $day = $map->exam_end_date ?? $map->exam_date ?? $drive->end_date;
+
+        return $day ? ' (exam on '.$day->format('d/m/Y').')' : '';
+    }
+
+    public static function otCount(int $n): string
+    {
+        return $n.' OT'.($n === 1 ? '' : 's');
+    }
+
+    /** "UC-01, UC-02, … +5 more": the codes the faculty enters marks against. */
+    private static function codeList(array $codes, int $show = 10): string
+    {
+        usort($codes, [self::class, 'compareOtCodes']);
+        $more = count($codes) - $show;
+
+        return implode(', ', array_slice($codes, 0, $show)).($more > 0 ? " … +{$more} more" : '');
+    }
+
     /* ───────────── Notify for Pending ───────────── */
 
     /**
@@ -1939,15 +2147,41 @@ class ResultMarksService
         $marks = $this->marks($drives->pluck('id')->all());
 
         $pending = 0;
-        $facultyPks = [];
-        $names = [];
-        $subjects = [];
+        // Who owes what: faculty pk / evaluator name => component map id => student pk => code.
+        $owedByPk = [];
+        $owedByName = [];
+        $papers = [];
+        // Why a paper the Participants List shows as pending cannot be notified (shown when nothing can).
+        $reasons = [];
+        // Director assessments owed by the Training Section: component map id => student pk => code.
+        $tiOwed = [];
 
         foreach ($drives as $drive) {
             foreach ($drive->componentMaps as $map) {
-                // Faculty owe every component but the Director's overall assessment (Training Section's).
-                if (($subjectPk && (int) $map->subject_master_pk !== $subjectPk) || ! $this->examOver($drive, $map)
-                    || self::isDirectorComponent($drive, $map)) {
+                if ($subjectPk && (int) $map->subject_master_pk !== $subjectPk) {
+                    continue;
+                }
+                $paper = $this->paperLabel($drive, $map);
+                // The Director's overall assessment is owed by the Training Section (Evaluation &
+                // Marks), not by faculty: its pending mapped OTs go to the TI reminder below.
+                if (self::isDirectorComponent($drive, $map)) {
+                    $director = app(DirectorAssessmentService::class)->pendingOn($drive, $map, $studentPk);
+                    if ($director === null) {
+                        $reasons[] = "{$paper}: the exam is not over yet".$this->examWhen($drive, $map).'; the Director assessment opens after it.';
+                        continue;
+                    }
+                    if ($director['pending'] !== []) {
+                        $pending += count($director['pending']);
+                        $tiOwed[(int) $map->id] = $director['pending'];
+                        $papers[(int) $map->id] = $paper;
+                    }
+                    if ($director['unmapped'] > 0) {
+                        $reasons[] = "{$paper}: ".self::otCount($director['unmapped']).' without a Unique Participant Code for the subject; generate codes so the Training Section can assess them.';
+                    }
+                    continue;
+                }
+                if (! $this->examOver($drive, $map)) {
+                    $reasons[] = "{$paper}: the exam is not over yet".$this->examWhen($drive, $map).'; marks entry opens after it.';
                     continue;
                 }
                 $key = $drive->id.':'.$map->subject_master_pk.':'.$map->component_master_pk;
@@ -1956,42 +2190,128 @@ class ResultMarksService
                         continue;
                     }
                     $pending++;
-                    $subjects[(int) $map->subject_master_pk] = trim((string) ($map->subject->subject_name ?? '')).($reexamDriveId ? ' (Re-exam)' : '');
-                    array_push($facultyPks, ...$this->subjectFacultyPks($drive, (int) $map->subject_master_pk));
-                    array_push($names, ...$this->evaluatorNames($map, $p));
+                    $papers[(int) $map->id] = $paper.($reexamDriveId ? ' (Re-exam)' : '');
+                    $code = $this->codeFor($p, (int) $map->subject_master_pk);
+                    foreach ($this->subjectFacultyPks($drive, (int) $map->subject_master_pk) as $fpk) {
+                        $owedByPk[$fpk][(int) $map->id][$pk] = $code;
+                    }
+                    foreach ($this->evaluatorNames($map, $p) as $name) {
+                        $owedByName[trim($name)][(int) $map->id][$pk] = $code;
+                    }
                 }
             }
         }
 
         if ($pending === 0) {
-            return ['pending' => 0, 'notified' => 0, 'unreachable' => 0];
+            // Drives the Participants List counts (Active) but marks entry does not: not CC-approved yet.
+            if (! $reexamDriveId) {
+                foreach (ReexamService::excludeFrom(ExaminationDrive::where('course_master_pk', $coursePk)
+                    ->where('status', ExaminationDrive::STATUS_ACTIVE)
+                    ->where(fn ($q) => $q->whereNull('cc_status')->orWhere('cc_status', '!=', ExaminationDrive::CC_APPROVED))
+                    ->when($driveId, fn ($q) => $q->where('id', $driveId))
+                    ->when($subjectPk, fn ($q) => $q->whereHas('componentMaps', fn ($m) => $m->where('subject_master_pk', $subjectPk))))
+                    ->get(['id', 'drive_name', 'cc_status']) as $d) {
+                    $name = CourseParticipants::plainName($d->drive_name) ?: 'Examination Drive #'.$d->id;
+                    $reasons[] = $d->cc_status === ExaminationDrive::CC_REJECTED
+                        ? "{$name}: rejected by the Course Coordinator; marks entry opens once it is approved."
+                        : "{$name}: waiting for Course Coordinator approval; marks entry opens once it is approved.";
+                }
+            }
+
+            return ['pending' => 0, 'notified' => 0, 'unreachable' => 0, 'ti_notified' => 0, 'reasons' => array_values(array_unique($reasons))];
         }
 
-        $names = array_values(array_unique($names));
-        if ($names) {
-            $facultyPks = array_merge($facultyPks, FacultyMaster::whereIn(DB::raw('TRIM(full_name)'), $names)->pluck('pk')->all());
-        }
-        $facultyPks = array_values(array_unique(array_map('intval', $facultyPks)));
-
-        $userIds = FacultyMaster::whereIn('pk', $facultyPks)
-            ->whereIn('employee_master_pk', DB::table('user_credentials')->select('user_id'))
-            ->pluck('employee_master_pk')
-            ->map(fn ($id) => (int) $id)
-            ->unique()->values()->all();
-
-        $notified = 0;
-        if ($userIds) {
-            $course = trim((string) ($drives->first()->course->course_name ?? ''));
-            try {
-                $notified = app(NotificationService::class)->createMultiple(
-                    $userIds, 'coe_result_entry', 'FacultyResultEntry', $coursePk, 'Marks Pending',
-                    'Marks are pending for '.implode(', ', array_filter($subjects))." on {$course}. Enter and approve them in Result Entry."
-                );
-            } catch (\Throwable $e) {
-                Log::error('Result entry reminder failed', ['course_master_pk' => $coursePk, 'error' => $e->getMessage()]);
+        // Evaluators are named on the component: their faculty rows by name.
+        if ($owedByName !== []) {
+            foreach (FacultyMaster::whereIn(DB::raw('TRIM(full_name)'), array_keys($owedByName))->get(['pk', 'full_name']) as $f) {
+                foreach ($owedByName[trim((string) $f->full_name)] ?? [] as $mapId => $ots) {
+                    $owedByPk[(int) $f->pk][$mapId] = ($owedByPk[(int) $f->pk][$mapId] ?? []) + $ots;
+                }
             }
         }
 
-        return ['pending' => $pending, 'notified' => $notified, 'unreachable' => count($facultyPks) - count($userIds)];
+        // Faculty => login (faculty_master.employee_master_pk = user_credentials.user_id).
+        $userOf = FacultyMaster::whereIn('pk', array_keys($owedByPk))
+            ->whereIn('employee_master_pk', DB::table('user_credentials')->select('user_id'))
+            ->pluck('employee_master_pk', 'pk')->map(fn ($id) => (int) $id)->all();
+        $owedByUser = [];
+        foreach ($owedByPk as $fpk => $maps) {
+            if (isset($userOf[$fpk])) {
+                foreach ($maps as $mapId => $ots) {
+                    $owedByUser[$userOf[$fpk]][$mapId] = ($owedByUser[$userOf[$fpk]][$mapId] ?? []) + $ots;
+                }
+            }
+        }
+
+        // One reminder per faculty: their own papers, how many OTs each, and which (by code).
+        $course = CourseParticipants::plainName($drives->first()->course->course_name ?? '');
+        $service = app(NotificationService::class);
+        $notified = 0;
+        foreach ($owedByUser as $userId => $maps) {
+            $total = count(array_unique(array_merge(...array_map('array_keys', array_values($maps)))));
+            $lines = [];
+            foreach ($maps as $mapId => $ots) {
+                $lines[] = $papers[$mapId].': '.self::otCount(count($ots)).' ('.self::codeList(array_values($ots)).')';
+            }
+            // One paper: the bell opens that component's sheet; several: the course's.
+            $single = count($maps) === 1;
+            try {
+                $service->create(
+                    (int) $userId, 'coe_result_entry', $single ? self::PENDING_MODULE : 'FacultyResultEntry',
+                    $single ? (int) array_key_first($maps) : $coursePk, 'Marks Pending',
+                    'COE reminds you: marks are pending for '.self::otCount($total)." on {$course}. ".implode('; ', $lines)
+                        .'. Enter and approve them in Evaluation & Marks Entry.'
+                );
+                $notified++;
+            } catch (\Throwable $e) {
+                Log::error('Result entry reminder failed', ['course_master_pk' => $coursePk, 'user_id' => $userId, 'error' => $e->getMessage()]);
+            }
+        }
+
+        $tiNotified = $this->notifyTrainingSection($tiOwed, $papers, $coursePk, $course);
+
+        return ['pending' => $pending, 'notified' => $notified, 'ti_notified' => $tiNotified,
+            'unreachable' => count($owedByPk) - count(array_intersect_key($userOf, $owedByPk))];
+    }
+
+    /**
+     * Notify for Pending, Director part: one bell to each Training Section user (holders of
+     * coe_evaluation_marks) listing the Director assessments still to send, by paper, with the
+     * OTs' codes. One paper: module DirectorAssessmentPending (reference = component map id,
+     * opens that course / drive / subject on Evaluation & Marks); several: DirectorAssessment
+     * (reference = course). Returns how many users were notified; failures are logged.
+     *
+     * @param  array<int, array<int, string>>  $owed  map id => student pk => code
+     */
+    private function notifyTrainingSection(array $owed, array $papers, int $coursePk, string $course): int
+    {
+        if ($owed === []) {
+            return 0;
+        }
+        $users = app(DirectorAssessmentService::class)->trainingSection();
+        if ($users === []) {
+            return 0;
+        }
+        $total = count(array_unique(array_merge(...array_map('array_keys', array_values($owed)))));
+        $lines = [];
+        foreach ($owed as $mapId => $ots) {
+            $lines[] = $papers[$mapId].': '.self::otCount(count($ots)).' ('.self::codeList(array_values($ots)).')';
+        }
+        $single = count($owed) === 1;
+        try {
+            app(NotificationService::class)->createMultiple(
+                $users, DirectorAssessmentService::READY_TYPE,
+                $single ? DirectorAssessmentService::PENDING_MODULE : DirectorAssessmentService::COURSE_MODULE,
+                $single ? (int) array_key_first($owed) : $coursePk, 'Director Assessment Pending',
+                'COE reminds you: the Director assessment is pending for '.self::otCount($total)." on {$course}. "
+                    .implode('; ', $lines).'. Enter the marks and remarks on Evaluation & Marks and send them to COE.'
+            );
+
+            return count($users);
+        } catch (\Throwable $e) {
+            Log::error('Director assessment reminder failed', ['course_master_pk' => $coursePk, 'error' => $e->getMessage()]);
+
+            return 0;
+        }
     }
 }

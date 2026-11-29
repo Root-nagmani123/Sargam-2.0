@@ -58,6 +58,9 @@ class VenueAllocationController extends Controller
     /** examination_drive_component_maps.exam_type that takes no invigilators. */
     private const OFFLINE_OBJECTIVE = 'Offline Objective';
 
+    /** Shown after the subject of a re-exam plan on the list ("Law (Re-exam)"), per the design. */
+    public const REEXAM_TAG = '(Re-exam)';
+
     /** Component exam type => the invigilator roles its rooms do not take (disabled in Add Invigilators). */
     private const ROLES_NOT_TAKEN = [
         'Online Objective' => ['assistant'],
@@ -89,10 +92,11 @@ class VenueAllocationController extends Controller
                 'course' => $rows->pluck('course')->unique()->sort()->values(),
                 'batch' => $rows->pluck('batch')->unique()->sortDesc()->values(),
                 'category' => $rows->pluck('category')->unique()->sort()->values(),
-                'subject' => $rows->pluck('subject')->unique()->sort()->values(),
+                // A re-exam row reads "Law (Re-exam)" in the Subject cell; the filter matches that text.
+                'subject' => $rows->map(fn ($r) => $r['subject'] . ($r['reexam_drive_id'] ? ' ' . self::REEXAM_TAG : ''))->unique()->sort()->values(),
                 'component' => $rows->pluck('component')->unique()->sort()->values(),
             ],
-            'drives' => $this->mappableDrives()->map(fn ($d) => ['id' => $d['id'], 'label' => $d['label']])->values(),
+            'drives' => $this->mappableDrives()->map(fn ($d) => ['id' => $d['id'], 'label' => $d['label'], 'reexam' => $d['reexam']])->values(),
             'buildings' => $rooms->unique('building_pk')->sortBy('building')
                 ->map(fn ($r) => ['id' => $r->building_pk, 'name' => $r->building])->values(),
             'roomsByBuildingFloor' => $this->roomTree($rooms),
@@ -428,15 +432,19 @@ class VenueAllocationController extends Controller
             ->groupBy('course_master_pk');
 
         // Re-exam drives too: their papers seat only the re-exam OTs (drive(), allocationInput()).
-        return DB::table('examination_drives as ed')
+        $drives = DB::table('examination_drives as ed')
             ->join('course_master as cm', 'cm.pk', '=', 'ed.course_master_pk')
             ->where('ed.status', '!=', ExaminationDrive::STATUS_CLOSED)
             ->where('ed.cc_status', ExaminationDrive::CC_APPROVED)
             ->whereIn('ed.course_master_pk', $batches->keys()->all())
             ->orderByDesc('ed.start_date')
             ->orderByDesc('ed.id')
-            ->get(['ed.id', 'ed.drive_name', 'ed.phase', 'ed.academic_session', 'ed.course_master_pk', 'cm.course_name'])
-            ->map(function ($d) use ($batches) {
+            ->get(['ed.id', 'ed.drive_name', 'ed.phase', 'ed.academic_session', 'ed.course_master_pk', 'cm.course_name']);
+        // Re-exam drives show "(Re-open)" after their name in the Drive Name list (design).
+        $reexams = ReexamService::linksFor($drives->pluck('id')->map(fn ($id) => (int) $id)->all());
+
+        return $drives
+            ->map(function ($d) use ($batches, $reexams) {
                 $courseBatches = $batches[$d->course_master_pk]->pluck('batch')->map(fn ($b) => (int) $b);
                 $batch = $courseBatches->contains((int) $d->academic_session) ? (int) $d->academic_session : $courseBatches->max();
                 $name = CourseParticipants::plainName($d->drive_name);
@@ -447,6 +455,7 @@ class VenueAllocationController extends Controller
                     'label' => $name !== '' ? $name . ' — ' . $course : trim($course . ' ' . $d->phase),
                     'course_id' => (int) $d->course_master_pk,
                     'batch' => (int) $batch,
+                    'reexam' => isset($reexams[(int) $d->id]),
                 ];
             });
     }
@@ -2173,7 +2182,7 @@ class VenueAllocationController extends Controller
                 'rp.room_scribers as scriber_capacity',
                 DB::raw('COALESCE(rp.building_name, eb.building_name) as building_name'),
                 DB::raw('COALESCE(rp.floor_name, ef.floor_name) as floor_name'),
-                'vsl.laptop_seats', 'vsl.scriber_seats', 'dcm.exam_type', 'ed.drive_name',
+                'vsl.laptop_seats', 'vsl.scriber_seats', 'dcm.exam_type', 'ed.drive_name', 'dcm.examination_drive_id',
                 DB::raw('(inv.chief_faculty_pk IS NOT NULL OR inv.invigilator_faculty_pk IS NOT NULL OR inv.assistant_faculty_pk IS NOT NULL OR inv.mts_employee_pk IS NOT NULL) as has_invigilators')]);
 
         $counts = DB::table('coe_seat_allocations')
@@ -2191,7 +2200,10 @@ class VenueAllocationController extends Controller
         $noInvigilator = $this->roomsWithoutInvigilators($rows->where('status', '!=', SeatPlan::STATUS_PUBLISHED)
             ->pluck('seat_plan_pk')->unique()->map(fn ($pk) => (int) $pk)->values()->all());
 
-        return $rows->map(function ($r) use ($counts, $noInvigilator) {
+        // Plans of a re-exam drive: the Subject cell gets a "(Re-exam)" link to that drive.
+        $reexams = ReexamService::linksFor($rows->pluck('examination_drive_id')->filter()->unique()->map(fn ($id) => (int) $id)->values()->all());
+
+        return $rows->map(function ($r) use ($counts, $noInvigilator, $reexams) {
             $c = $counts[$r->seat_plan_pk . ':' . $r->venue_id] ?? null;
             $laptopSeats = VenueSeatLayout::normalise(json_decode((string) $r->laptop_seats, true));
             $availLaptop = $laptopSeats !== [] ? count($laptopSeats) : (int) $r->laptop_capacity;
@@ -2206,6 +2218,8 @@ class VenueAllocationController extends Controller
                 'batch' => (int) $r->batch,
                 'category' => SeatPlan::categoryLabel((int) $r->candidate_category),
                 'subject' => CourseParticipants::plainName($r->subject_name) ?: 'General',
+                // The re-exam drive's id when this plan seats a re-exam paper, else null.
+                'reexam_drive_id' => $r->examination_drive_id && isset($reexams[(int) $r->examination_drive_id]) ? (int) $r->examination_drive_id : null,
                 'component' => CourseParticipants::plainName($r->exam_name) ?: '—',
                 'ot_count' => (int) ($c->seated ?? 0),
                 'laptop_req' => $laptopReq,

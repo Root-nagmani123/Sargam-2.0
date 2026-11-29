@@ -43,6 +43,10 @@ class ExaminationDriveFacultyDataTable extends ExaminationDriveDataTable
         if ($this->onlyOwnDrives && $user && $user->hasRole('Faculty') && ! $user->hasRole('Super Admin')) {
             $facultyPks = \App\Models\FacultyMaster::where('employee_master_pk', $user->user_id)->pluck('pk')->all();
             $query->whereHas('facultyMaps', fn ($q) => $q->whereIn('faculty_master_pk', $facultyPks ?: [0]));
+        } elseif ($this->onlyOwnDrives && $user && ! $user->hasRole('Super Admin')
+            && $user->getAllPermissions()->contains('name', \App\Services\COE\DirectorAssessmentService::PERMISSION)) {
+            // The Training Section sets up the Director Assessment drives (no faculty mapping).
+            $query->whereHas('examinationType', fn ($q) => $q->where('exam_type_name', 'like', '%director%'));
         }
 
         return $query;
@@ -137,6 +141,11 @@ class ExaminationDriveFacultyDataTable extends ExaminationDriveDataTable
         $facultyPks = $this->viewerFacultyPks ??= $user
             ? \App\Models\FacultyMaster::where('employee_master_pk', $user->user_id)->pluck('pk')->all()
             : [];
+
+        // Director Assessment: no mapped subjects; set up once it has components.
+        if (\App\Services\COE\ResultMarksService::isDirectorAssessment($row)) {
+            return $row->componentMaps->isNotEmpty();
+        }
 
         $own = $row->facultyMaps->whereIn('faculty_master_pk', $facultyPks);
         $subjects = ($own->isNotEmpty() ? $own : $row->facultyMaps)->pluck('subject_master_pk')->unique();

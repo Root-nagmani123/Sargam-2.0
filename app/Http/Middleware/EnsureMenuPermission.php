@@ -31,6 +31,9 @@ use Illuminate\Support\Facades\Auth;
  */
 class EnsureMenuPermission
 {
+    /** Listed as a permission: also admit the permission_name of this page's sidebar menu row. */
+    public const MENU_TOKEN = '@menu';
+
     public function handle(Request $request, Closure $next, string ...$permissions)
     {
         // Super Admin is never gated — same rule the sidebar itself applies.
@@ -61,10 +64,56 @@ class EnsureMenuPermission
         // that view answered it with role names instead and the two disagreed (PR #311
         // review F-017): a populated role was offered a screen that answered 403.
         // The rest of the sidebar decides with menuVisibleToUser() - see hasMenuPermission().
-        if (hasMenuPermission(...$permissions)) {
+        // '@menu': also the permission the sidebar row for this page carries (menus.route =
+        // this path). Menus are managed in the UI, so a row may name a permission other than
+        // the one written on the route; the screen a user sees in the sidebar then opens.
+        if (in_array(self::MENU_TOKEN, $permissions, true)) {
+            $permissions = array_values(array_diff($permissions, [self::MENU_TOKEN]));
+            array_push($permissions, ...$this->menuPermissionsFor($request));
+        }
+
+        if ($permissions !== [] && hasMenuPermission(...$permissions)) {
             return $next($request);
         }
 
+        // Say in laravel.log what was asked for and what the user holds: a 403 on a screen the
+        // sidebar shows is otherwise impossible to diagnose on a server we cannot reach.
+        \Illuminate\Support\Facades\Log::warning('menu.permission refused', [
+            'path' => $request->path(),
+            'user_id' => $user->user_id ?? $user->getKey(),
+            'needs_any_of' => $permissions,
+            'roles' => method_exists($user, 'getRoleNames') ? $user->getRoleNames()->all() : [],
+        ]);
+
         abort(403, 'You do not have permission to open this screen.');
+    }
+
+    /**
+     * permission_name of the active, not deleted menu rows whose route is this request's path.
+     * Menus are typed in the UI, so the stored route is compared loosely: with or without
+     * leading / trailing slashes, a query string, or a full URL (http://host/admin/coe/...),
+     * case-insensitively.
+     *
+     * @return list<string>
+     */
+    private function menuPermissionsFor(Request $request): array
+    {
+        $path = strtolower(trim($request->path(), '/'));
+        $normal = static function (?string $route): string {
+            $route = trim((string) $route);
+            $route = (string) (parse_url($route, PHP_URL_PATH) ?? $route);
+
+            return strtolower(trim($route, '/'));
+        };
+
+        return \Illuminate\Support\Facades\DB::table('menus')
+            ->where('route', 'like', '%'.str_replace(['%', '_'], ['\\%', '\\_'], $path).'%')
+            ->where('is_active', 1)
+            ->when(\Illuminate\Support\Facades\Schema::hasColumn('menus', 'deleted_at'), fn ($q) => $q->whereNull('deleted_at'))
+            ->whereNotNull('permission_name')->where('permission_name', '!=', '')
+            ->get(['route', 'permission_name'])
+            // A sub-folder's install prefix (e.g. /sargam/public/admin/...) ends with the path too.
+            ->filter(fn ($m) => ($r = $normal($m->route)) === $path || str_ends_with($r, '/'.$path))
+            ->pluck('permission_name')->unique()->values()->all();
     }
 }

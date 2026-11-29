@@ -251,6 +251,37 @@ return [
             'route' => 'admin.coe.faculty-result-entry.index',
             'params' => [],
         ],
+        // ResultMarksService::notifyPending() about one component: reference_pk is the map id
+        // (NotificationService::getRedirectUrl() opens that sheet).
+        'FacultyResultEntryPending' => [
+            'route' => 'admin.coe.faculty-result-entry.index',
+            'params' => [],
+        ],
+        // DirectorAssessmentService::notifyReady(): reference_pk is the Director component map;
+        // getRedirectUrl() opens Evaluation & Marks on its course / drive / subject.
+        'DirectorAssessmentReady' => [
+            'route' => 'admin.coe.evaluation-marks.index',
+            'params' => [],
+        ],
+        // ResultMarksService::notifyTrainingSection() (Notify for Pending): one paper = map id
+        // (getRedirectUrl() opens it); several papers = the course.
+        'DirectorAssessmentPending' => [
+            'route' => 'admin.coe.evaluation-marks.index',
+            'params' => [],
+        ],
+        'DirectorAssessment' => [
+            'route' => 'admin.coe.evaluation-marks.index',
+            'params' => ['course' => 'reference_pk'],
+        ],
+    ],
+
+    // ResultMarksService::notifyCoeMarksApproved(): a faculty approved marks; COE opens Result
+    // Compilation. The OT's own "Marks Given" bell (module COE) has no page: dashboard.
+    'coe_marks_given' => [
+        'ResultCompilation' => [
+            'route' => 'admin.coe.result-compilation.index',
+            'params' => [],
+        ],
     ],
 
     // COE question papers (App\Services\COE\QuestionPaperNotifier): each receiver's own list.

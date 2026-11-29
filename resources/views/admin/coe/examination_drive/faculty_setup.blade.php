@@ -188,6 +188,32 @@
         <div class="alert alert-warning">Max marks for <strong>{{ $limits['subject_name'] }}</strong> are not set. Ask the COE admin to add them in Master Data › Subject Max Marks.</div>
     @endif
 
+    {{-- Director Assessment: no Subject / Faculty mapping. The Training Section picks the subject
+         (any active one); a subject with components gets a tab below. Unsaved until Save. --}}
+    @if (! empty($directorDrive))
+        <div class="alert alert-info d-flex flex-wrap align-items-center gap-2 mb-3" role="note">
+            <span><i class="bi bi-person-badge me-1" aria-hidden="true"></i>Director Assessment drive, set up by the
+                <strong>Training Section</strong>: pick a subject, add its components, and assign each to a faculty with their OTs.
+                Saving sends the drive to the Course Coordinator.</span>
+            @unless ($readOnly)
+                <label for="fedcDirectorSubject" class="ms-lg-auto mb-0 fw-semibold">Subject</label>
+                <select id="fedcDirectorSubject" class="form-select form-select-sm" style="max-width:280px" aria-label="Subject to set up">
+                    @foreach ($subjectOptions as $pk => $name)
+                        <option value="{{ route('admin.coe.faculty-examination-drive.setup', ['id' => $drive['id'], 'subject' => $pk]) }}"
+                                @selected($pk === $subjectPk)>{{ $name }}</option>
+                    @endforeach
+                </select>
+            @endunless
+        </div>
+        @push('scripts')
+        <script>
+        $(function () {
+            $('#fedcDirectorSubject').on('change', function () { window.location.href = this.value; });
+        });
+        </script>
+        @endpush
+    @endif
+
     {{-- One subject per page: a faculty sees only their own; an admin can switch. --}}
     @if (count($subjectTabs) > 1)
         <div class="d-flex flex-wrap gap-2 mb-3" role="tablist" aria-label="Subjects">

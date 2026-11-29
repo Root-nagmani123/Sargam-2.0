@@ -5,19 +5,22 @@
     $two = fn ($v) => $v === null ? '' : number_format((float) $v, 2, '.', '');
     $isCompleted = $tab === 'completed';
     $shown = array_values(array_filter($rows, fn ($r) => $r['sent'] === $isCompleted));
-    $filters = array_filter(['course' => $coursePk, 'drive' => $drivePk]);
+    $filters = array_filter(['course' => $coursePk, 'drive' => $drivePk, 'subject' => $subjectPk]);
     $tabFilters = $filters + ($isCompleted ? ['tab' => 'completed'] : []);
     $reviewUrl = fn ($r) => route('admin.coe.evaluation-marks.review', $tabFilters + ['key' => $r['key'], 'student' => $r['student']]);
     $editable = ! $isCompleted && $shown !== [];
     $directorHead = 'Director'.($max !== null ? ' /'.$num($max) : '');
-    $facultyCols = array_keys($faculty);
-    // Checkbox, Officer trainee, Course / attendance, Source / faculty, faculty marks…, Director, Faculty remarks, Notices, Review status
-    $directorCol = 4 + count($facultyCols);
-    $statusCol = $directorCol + 3;
+    // Checkbox, Officer trainee, Course / subject, Examination, Director marks, Director remarks, Notices, Review status.
+    // No faculty marks: the Director assessment stands on its own (tester, 2026-11-29).
+    $directorCol = 4;
+    $noteCol = 5;
+    $statusCol = 7;
+    $noSortCols = [0, $directorCol, $noteCol, $statusCol];
+    $plural = fn ($n, $word) => $n.' '.$word.($n === 1 ? '' : 's');
     $initials = fn ($name) => collect(preg_split('/\s+/', trim($name)))->filter()->take(2)->map(fn ($w) => mb_strtoupper(mb_substr($w, 0, 1)))->implode('');
     $emptyState = $isCompleted
         ? ['title' => 'Nothing Sent to COE Yet', 'zeroTitle' => 'No Records Found', 'text' => 'Director assessments you send to COE show here.']
-        : ['title' => 'No Director Assessment to Review', 'zeroTitle' => 'No Records Found', 'text' => 'OTs show here once a Director Assessment drive is approved by its Course Coordinator and its Director component\'s exam date has passed.'];
+        : ['title' => 'No Director Assessment to Review', 'zeroTitle' => 'No Records Found', 'text' => 'OTs show here once a Director Assessment drive is approved by its Course Coordinator and its Director component\'s exam date has passed. Only OTs with a roll number and a Unique Participant Code for the subject are listed.'];
 @endphp
 
 @section('title', 'Evaluation & Marks')
@@ -42,11 +45,11 @@
 .da-ot__code { font-size: .75rem; color: var(--da-muted); }
 .da-course { min-width: 150px; max-width: 190px; font-size: .75rem; color: #344054; line-height: 1.35; }
 .da-att { display: block; font-weight: 600; font-size: .75rem; margin-top: 2px; }
-.da-att--present { color: var(--coe-brand); }
-.da-att--absent { color: #b42318; }
-.da-src__name { display: block; font-size: .75rem; color: var(--da-muted); }
 .da-mark { width: 84px; font-size: .8125rem; }
-.da-mark.is-saved { border-color: var(--coe-success); }
+.da-mark.is-saved, .da-note.is-saved { border-color: var(--coe-success); }
+.da-note { min-width: 190px; font-size: .8125rem; resize: vertical; }
+.da-note-text { min-width: 160px; max-width: 240px; color: #344054; }
+.da-notes { display: flex; flex-direction: column; gap: 2px; font-size: .75rem; white-space: nowrap; }
 .da-remark { min-width: 150px; max-width: 220px; color: #344054; }
 .da-notice { color: var(--coe-brand); font-weight: 600; text-decoration: none; }
 .da-status { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 120px; }
@@ -98,11 +101,10 @@
                     <span class="programme-dt-filters-label">Filter</span>
                     <div class="programme-dt-filter-select">
                         <select name="course" class="form-select da-filter" aria-label="Course Name">
-                            @forelse ($courses as $pk => $name)
+                            <option value="">All Courses</option>
+                            @foreach ($courses as $pk => $name)
                                 <option value="{{ $pk }}" @selected($pk === $coursePk)>{{ $name }}</option>
-                            @empty
-                                <option value="">Course Name</option>
-                            @endforelse
+                            @endforeach
                         </select>
                     </div>
                     <div class="programme-dt-filter-select">
@@ -113,8 +115,16 @@
                             @endforeach
                         </select>
                     </div>
-                    @if ($drivePk)
-                        <a href="{{ route('admin.coe.evaluation-marks.index', array_filter(['course' => $coursePk, 'tab' => $isCompleted ? 'completed' : null])) }}"
+                    <div class="programme-dt-filter-select">
+                        <select name="subject" class="form-select da-filter" aria-label="Subject">
+                            <option value="">All Subjects</option>
+                            @foreach ($subjects as $pk => $name)
+                                <option value="{{ $pk }}" @selected($pk === $subjectPk)>{{ $name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    @if ($filters)
+                        <a href="{{ route('admin.coe.evaluation-marks.index', $isCompleted ? ['tab' => 'completed'] : []) }}"
                            class="btn da-remove-filter">Remove Filter</a>
                     @endif
                 </form>
@@ -169,23 +179,17 @@
                                     @endif
                                 </th>
                                 <th scope="col">Officer trainee</th>
-                                <th scope="col">Course /<br>attendance</th>
-                                <th scope="col">Source / faculty</th>
-                                @foreach ($faculty as $head)
-                                    <th scope="col">{!! str_replace(' /', '<br>/', e($head)) !!}</th>
-                                @endforeach
+                                <th scope="col">Course /<br>subject</th>
+                                <th scope="col">Examination</th>
                                 <th scope="col">{!! str_replace(' /', '<br>/', e($directorHead)) !!}</th>
-                                <th scope="col">Faculty remarks</th>
+                                <th scope="col">Director remarks</th>
                                 <th scope="col">Notices</th>
                                 <th scope="col">Review status</th>
                             </tr>
                         </thead>
                         <tbody>
                             @foreach ($shown as $r)
-                                @php
-                                    $byLabel = collect($r['faculty'])->keyBy('label');
-                                    $notes = $r['notices'] + $r['memos'];
-                                @endphp
+                                @php $notes = $r['notices'] + $r['memos']; @endphp
                                 <tr data-key="{{ $r['key'] }}" data-student="{{ $r['student'] }}">
                                     <td class="coe-col-check">
                                         @if ($editable)
@@ -204,32 +208,11 @@
                                     </td>
                                     <td>
                                         <div class="da-course">
-                                            {{ $r['course'] }} · {{ $r['subject'] }}
-                                            @if ($r['attendance'])
-                                                <span class="da-att da-att--{{ strtolower($r['attendance']) }}">{{ $r['attendance'] }}</span>
-                                            @else
-                                                <span class="da-att text-muted fw-normal">Not received</span>
-                                            @endif
+                                            {{ $r['course'] }}
+                                            <span class="da-att">{{ $r['subject'] }}</span>
                                         </div>
                                     </td>
-                                    <td>
-                                        {{ implode(', ', $r['sources']) ?: '—' }}
-                                        <span class="da-src__name">{{ implode(', ', array_diff($r['evaluators'], $r['sources'])) ?: '-' }}</span>
-                                    </td>
-                                    @foreach ($facultyCols as $label)
-                                        @php $f = $byLabel[$label] ?? null; @endphp
-                                        <td>
-                                            @if (! $f)
-                                                <span class="text-muted">—</span>
-                                            @elseif ($f['absent'])
-                                                Not applicable
-                                            @elseif ($f['received'])
-                                                {{ $two($f['marks']) }}
-                                            @else
-                                                <span class="text-muted" title="Not received from faculty yet">-</span>
-                                            @endif
-                                        </td>
-                                    @endforeach
+                                    <td><div class="da-course">{{ $r['drive'] }}</div></td>
                                     <td>
                                         @if ($isCompleted)
                                             <span class="fw-semibold">{{ $two($r['marks']) }}</span>
@@ -241,14 +224,24 @@
                                                    aria-label="Director marks of {{ $r['name'] }} ({{ $r['code'] }}), out of {{ $num($r['max']) }}">
                                         @endif
                                     </td>
-                                    <td><div class="da-remark">{{ implode(' · ', $r['remarks']) ?: '—' }}</div></td>
                                     <td>
-                                        @if ($notes)
-                                            <a class="da-notice" href="{{ $reviewUrl($r) }}#da-notices"
-                                               title="{{ $r['notices'] }} notice(s), {{ $r['memos'] }} memo(s)">{{ $notes }}</a>
+                                        @if ($isCompleted)
+                                            <div class="da-note-text">{{ $r['note'] !== '' ? $r['note'] : '—' }}</div>
                                         @else
-                                            —
+                                            <textarea class="form-control form-control-sm da-note" rows="1" maxlength="{{ $remarksMax }}"
+                                                      data-initial="{{ $r['note'] }}" placeholder="Director's remarks"
+                                                      aria-label="Director remarks of {{ $r['name'] }} ({{ $r['code'] }})">{{ $r['note'] }}</textarea>
                                         @endif
+                                    </td>
+                                    <td data-order="{{ $notes }}">
+                                        <div class="da-notes" title="Notices and memos on record">
+                                            @if ($notes)
+                                                <a class="da-notice" href="{{ $reviewUrl($r) }}#da-notices">{{ $plural($r['notices'], 'Notice') }}</a>
+                                                <a class="da-notice" href="{{ $reviewUrl($r) }}#da-notices">{{ $plural($r['memos'], 'Memo') }}</a>
+                                            @else
+                                                <span>0 Notices</span><span>0 Memos</span>
+                                            @endif
+                                        </div>
                                     </td>
                                     <td>
                                         <div class="da-status">
@@ -273,8 +266,8 @@
 
             @if ($shown)
                 <div class="da-foot-note">
-                    <span>{{ count($shown) }} OTs · {{ $courses[$coursePk] ?? '' }} &nbsp;|&nbsp; Director assessment: TI → COE</span>
-                    <span>Faculty marks are read-only · shown once the faculty approve them</span>
+                    <span>{{ count($shown) }} OTs · {{ $coursePk ? ($courses[$coursePk] ?? '') : 'All courses' }} &nbsp;|&nbsp; Director assessment: TI → COE</span>
+                    <span>Only OTs with a roll number and a Unique Participant Code for the subject are listed</span>
                 </div>
             @endif
         </div>
@@ -295,11 +288,11 @@ $(function () {
 
     var dt = CoeGrid.init({
         table: '#daTable',
-        title: @json('Evaluation & Marks - Director Assessment' . ($coursePk ? ' - ' . $courses[$coursePk] : '')),
+        title: @json('Evaluation & Marks - Director Assessment' . ($coursePk ? ' - ' . $courses[$coursePk] : '') . ($subjectPk ? ' - ' . $subjects[$subjectPk] : '')),
         snoCol: false,
         // Rows arrive in drive, subject and OT-code order (A2 before A10).
         order: [],
-        noSort: @json([0, $directorCol, $statusCol]),
+        noSort: @json($noSortCols),
         exclude: [0],
         rowCheck: '.da-check',
         searchToggle: '#daSearchToggle',
@@ -308,14 +301,18 @@ $(function () {
         pdf: '#daDownloadPdf',
         print: '#daPrintBtn',
         colvisGrid: '#daColumnToggleGrid',
-        colvisKey: 'coeDirectorAssessment:hiddenColumns:v1',
+        colvisKey: 'coeDirectorAssessment:hiddenColumns:v3',
         empty: @json($emptyState)
     });
 
-    // Course / Examination change the table, so they reload it.
+    // Course / Examination / Subject change the table, so they reload it; a wider filter
+    // clears the narrower ones (their lists depend on it).
     $('.da-filter').on('change', function () {
-        if (this.name === 'course') { $('#daFilterForm select[name="drive"]').val(''); }
-        $('#daFilterForm').submit();
+        var $f = $('#daFilterForm');
+        if (this.name === 'course') { $f.find('select[name="drive"]').val(''); }
+        if (this.name !== 'subject') { $f.find('select[name="subject"]').val(''); }
+        $f.find('select').each(function () { if (!this.value) { this.disabled = true; } });
+        $f.submit();
     });
 
     if (!$('#daApproveBtn').length) { return; }
@@ -368,8 +365,28 @@ $(function () {
             });
     });
 
-    // Approve: send the ticked OTs to COE. Each needs marks and remarks (OT profile),
-    // and every faculty mark received.
+    // Director remarks on the list: saved as a draft when left, like the marks.
+    $(document).on('change', '.da-note', function () {
+        var $in = $(this), $tr = $in.closest('tr'), value = $.trim($in.val());
+        if (value === $in.attr('data-initial')) { return; }
+        var remarks = {};
+        (remarks[$tr.attr('data-key')] = {})[$tr.attr('data-student')] = value;
+        $.ajax({ url: SAVE_URL, method: 'POST', contentType: 'application/json', headers: CSRF,
+                 data: JSON.stringify({ remarks: remarks }) })
+            .done(function () {
+                $in.attr('data-initial', value).removeClass('is-invalid').addClass('is-saved').attr('title', 'Saved as draft');
+                $tr.find('.da-status__label').text('Draft saved');
+            })
+            .fail(function (xhr) {
+                var res = xhr.responseJSON || {};
+                $in.addClass('is-invalid').attr('title', res.message || 'Could not save.');
+                Swal.fire({ icon: 'error', title: 'Not saved', text: res.message || 'Could not save the remarks.' });
+            });
+    });
+
+    // Approve: send the ticked OTs to COE. Each needs marks and remarks (typed on the list
+    // or in the OT profile); no faculty marks are needed. Ticked OTs without remarks can
+    // be given one common remark in the confirm dialog.
     $('#daApproveBtn').on('click', function () {
         var $picked = rows().filter(function () { return $(this).find('.da-check').prop('checked'); });
         if (!$picked.length) {
@@ -381,23 +398,42 @@ $(function () {
             Swal.fire({ icon: 'error', title: 'Check the marks', text: bad + ' mark(s) are not valid. Fix the highlighted cells.' });
             return;
         }
-        Swal.fire({
-            icon: 'question', title: 'Send to COE?',
-            text: 'The Director assessment of ' + $picked.length + ' OT(s) will be locked and sent to COE. It cannot be changed afterwards.',
-            showCancelButton: true, confirmButtonText: 'Send to COE', cancelButtonText: 'Cancel'
-        }).then(function (r) {
+        var noMarks = $picked.filter(function () { return $.trim($(this).find('.da-mark').val()) === ''; });
+        if (noMarks.length) {
+            noMarks.find('.da-mark').addClass('is-invalid').attr('title', 'Enter the Director marks');
+            Swal.fire({ icon: 'error', title: 'Enter the marks', text: noMarks.length + ' ticked OT(s) have no Director marks yet. Enter them in the highlighted cells.' });
+            return;
+        }
+        var noNote = $picked.filter(function () { return $.trim($(this).find('.da-note').val()) === ''; }).length;
+        var text = 'The Director assessment of ' + $picked.length + ' OT(s) will be locked and sent to COE. It cannot be changed afterwards.';
+        var dialog = { icon: 'question', title: 'Send to COE?', text: text,
+                       showCancelButton: true, confirmButtonText: 'Send to COE', cancelButtonText: 'Cancel' };
+        if (noNote) {
+            dialog.text = text + ' ' + noNote + ' of them have no remarks: enter remarks for them below (each keeps its own if it has one).';
+            dialog.input = 'textarea';
+            dialog.inputPlaceholder = "Director's remarks";
+            dialog.inputAttributes = { maxlength: {{ $remarksMax }}, 'aria-label': "Director's remarks" };
+            dialog.inputValidator = function (v) { return $.trim(v) === '' ? 'Enter the remarks, or type them per OT in the Director remarks column.' : null; };
+        }
+        Swal.fire(dialog).then(function (r) {
             if (!r.isConfirmed) { return; }
-            var marks = {}, send = [];
+            var common = noNote ? $.trim(r.value || '') : '';
+            var marks = {}, remarks = {}, send = [];
             $picked.each(function () {
-                var $tr = $(this), $in = $tr.find('.da-mark');
+                var $tr = $(this), key = $tr.attr('data-key'), student = $tr.attr('data-student');
+                var $in = $tr.find('.da-mark'), $note = $tr.find('.da-note'), note = $.trim($note.val());
                 send.push(cell($tr));
                 if ($.trim($in.val()) !== $in.attr('data-initial')) {
-                    (marks[$tr.attr('data-key')] = marks[$tr.attr('data-key')] || {})[$tr.attr('data-student')] = $.trim($in.val());
+                    (marks[key] = marks[key] || {})[student] = $.trim($in.val());
+                }
+                if (note === '' && common !== '') { note = common; }
+                if (note !== $note.attr('data-initial')) {
+                    (remarks[key] = remarks[key] || {})[student] = note;
                 }
             });
             var $btn = $('#daApproveBtn').prop('disabled', true);
             $.ajax({ url: SAVE_URL, method: 'POST', contentType: 'application/json', headers: CSRF,
-                     data: JSON.stringify({ marks: marks, send: send }) })
+                     data: JSON.stringify({ marks: marks, remarks: remarks, send: send }) })
                 .done(function (res) {
                     Swal.fire({ icon: 'success', title: 'Sent to COE', text: res.message }).then(function () { window.location.reload(); });
                 })
@@ -405,7 +441,7 @@ $(function () {
                     var res = xhr.responseJSON || {}, $list = $('<ul class="small text-start mb-0 ps-3" style="max-height:220px;overflow:auto"></ul>');
                     $.each(res.errors || {}, function (c, message) {
                         $list.append($('<li></li>').text(message));
-                        rows().filter(function () { return cell($(this)) === c; }).find('.da-mark').addClass('is-invalid').attr('title', message);
+                        rows().filter(function () { return cell($(this)) === c; }).find('.da-mark, .da-note').addClass('is-invalid').attr('title', message);
                     });
                     var $html = $('<div></div>').append($('<p class="mb-2"></p>').text('Nothing was sent. ' + (res.message || '')));
                     if ($list.children().length > 1) { $html.append($list); }

@@ -198,11 +198,17 @@
                             </select>
                         </div>
                         <div class="col-4">
-                            <label class="coe-form-label" for="rnGenBatch">Batch<span class="coe-req">*</span></label>
+                            <label class="coe-form-label" for="rnGenBatch">Service Batch<span class="coe-req">*</span></label>
                             <select id="rnGenBatch" class="form-select coe-control">
-                                <option value="">Select Batch</option>
+                                <option value="">Select Service Batch</option>
                             </select>
+                            <div class="form-text">The OTs' own service batch, not the course year. An in-service course has OTs of several batches: each is numbered separately.</div>
                         </div>
+                    </div>
+                    {{-- The OTs this run will number (course + batch), read-only, as on UPC Generate. --}}
+                    <div class="mb-3">
+                        <label class="coe-form-label" for="rnGenOtCount">Number of OTs</label>
+                        <input type="text" id="rnGenOtCount" class="form-control coe-control" value="" readonly>
                     </div>
                     <div class="row g-3 mb-3">
                         <div class="col-6">
@@ -337,10 +343,11 @@
                                 </select>
                             </div>
                             <div class="col-4">
-                                <label class="coe-form-label" for="rnSingleBatch">Batch<span class="coe-req">*</span></label>
+                                <label class="coe-form-label" for="rnSingleBatch">Service Batch<span class="coe-req">*</span></label>
                                 <select id="rnSingleBatch" class="form-select coe-control">
-                                    <option value="">Select Batch</option>
+                                    <option value="">Select Service Batch</option>
                                 </select>
+                            <div class="form-text">The OTs' own service batch, not the course year. An in-service course has OTs of several batches: each is numbered separately.</div>
                             </div>
                         </div>
                         <div class="mb-3">
@@ -399,6 +406,7 @@ $(function () {
 
     var SCOPE = @json($scope);
     var COURSE_BATCHES = @json((object) $courseBatches);
+    var BATCH_COUNTS = @json((object) $courseBatchCounts);   // course pk => { batch: OTs }
     var RULE_STRATEGIES = @json($ruleStrategies);
     var OT_CODE_STRATEGY = @json($otCodeStrategy);
     var ROUTES = {
@@ -645,7 +653,7 @@ $(function () {
     /* ── Course → Batch pickers ───────────────────────────────────────── */
     function fillBatches($batch, courseId, selected) {
         var list = COURSE_BATCHES[courseId] || [];
-        $batch.empty().append('<option value="">Select Batch</option>');
+        $batch.empty().append('<option value="">Select Service Batch</option>');
         list.forEach(function (b) { $batch.append($('<option>').val(b).text(b)); });
         if (selected) { $batch.val(String(selected)); }
         else if (list.length === 1) { $batch.val(String(list[0])); }
@@ -653,6 +661,11 @@ $(function () {
     }
     $('.rn-course-select').on('change', function () {
         fillBatches($($(this).data('batch-target')), this.value);
+    });
+    // Generate: how many OTs the picked course + batch will number (blank until both are picked).
+    $('#rnGenBatch').on('change', function () {
+        var course = $('#rnGenCourse').val();
+        $('#rnGenOtCount').val(course && this.value ? String(((BATCH_COUNTS[course] || {})[this.value]) || 0) : '');
     });
 
     /* ── Generate modal ───────────────────────────────────────────────── */

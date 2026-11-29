@@ -73,6 +73,10 @@
 .va-subject        { border:1px solid var(--ds-line);border-radius:12px;padding:16px 16px 18px; }
 .va-subject + .va-subject { margin-top:16px; }
 .va-subject__title { color:#004384;font-weight:600;font-size:18px;margin:0 0 12px; }
+/* Re-exam: "(Re-open)" after a drive's name, "(Re-exam)" link after a plan's subject (design) */
+.va-reopen         { color:#004384; }
+.select2-results__option--highlighted .va-reopen { color:inherit; }
+.va-reexam-link    { color:#004384;text-decoration:underline;white-space:nowrap; }
 .va-comp + .va-comp { margin-top:14px;padding-top:14px;border-top:1px dashed var(--ds-line); }
 .va-comp-row + .va-comp-row { margin-top:4px; }
 .va-comp--frozen   { opacity:.7; }
@@ -216,7 +220,8 @@
                                 <td>{{ $row['drive'] }}</td>
                                 <td>{{ $row['course'] }} <span class="text-muted small">({{ $row['batch'] }})</span></td>
                                 <td>{{ $row['category'] }}</td>
-                                <td>{{ $row['subject'] }}</td>
+                                {{-- Re-exam plan: "Law (Re-exam)", the tag links to the re-exam drive (its candidates). One line: the Subject filter matches this text. --}}
+                                <td>{{ $row['subject'] }}@if ($row['reexam_drive_id']) <a href="{{ route('admin.coe.examination-drive.coordinates', $row['reexam_drive_id']) }}" class="va-reexam-link" title="Open the re-exam drive">{{ \App\Http\Controllers\Admin\COE\VenueAllocationController::REEXAM_TAG }}</a>@endif</td>
                                 <td>{{ $row['component'] }}</td>
                                 <td>{{ $row['ot_count'] }}</td>
                                 <td>{{ $row['laptop_req'] }}</td>
@@ -265,7 +270,7 @@
                         <label class="coe-form-label" for="vaMapDrive">Drive Name<span class="coe-req">*</span></label>
                         <select id="vaMapDrive" name="drive_id" class="form-select coe-control">
                             <option value="">Select Drive</option>
-                            @foreach ($drives as $d)<option value="{{ $d['id'] }}">{{ $d['label'] }}</option>@endforeach
+                            @foreach ($drives as $d)<option value="{{ $d['id'] }}" @if ($d['reexam']) data-reexam="1" @endif>{{ $d['label'] }}{{ $d['reexam'] ? ' (Re-open)' : '' }}</option>@endforeach
                         </select>
                         @if ($drives->isEmpty())
                             <div class="small text-muted mt-1">No examination drive can be mapped yet — create a drive, and generate roll numbers for its course.</div>
@@ -728,11 +733,17 @@ $(function () {
     var driveXhr = null;
     var RANGE = 50;        // OT Roll No. quick picks: blocks of this many
 
-    function select2On($s) {
+    function select2On($s, extra) {
         // On the modal itself, not the scrolling body, so a list near the bottom is never clipped.
-        $s.select2({ width: '100%', dropdownParent: $mapModal, placeholder: $s.data('placeholder') || '' });
+        $s.select2($.extend({ width: '100%', dropdownParent: $mapModal, placeholder: $s.data('placeholder') || '' }, extra || {}));
     }
-    select2On($drive);
+    // A re-exam drive reads "Law (Re-open)", the tag in blue (design), in the list and once picked.
+    function driveOption(o) {
+        if (!o.element || !$(o.element).data('reexam')) { return o.text; }
+        var name = String(o.text).replace(/\s*\(Re-open\)$/, '');
+        return $('<span></span>').text(name + ' ').append($('<span class="va-reopen"></span>').text('(Re-open)'));
+    }
+    select2On($drive, { templateResult: driveOption, templateSelection: driveOption });
 
     function resetSelect($sel, placeholder, disabled) {
         $sel.empty().append(new Option(placeholder, '', true, true)).prop('disabled', disabled).trigger('change.select2');

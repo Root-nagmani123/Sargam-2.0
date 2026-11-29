@@ -19,12 +19,13 @@ class DirectorAssessmentController extends Controller
     {
     }
 
-    /** ?course=<pk>&drive=<id>&tab=pending|completed */
+    /** ?course=<pk>&drive=<id>&subject=<pk>&tab=pending|completed (no course: every course) */
     public function index(Request $request)
     {
         return view('admin.coe.director_assessment.index', $this->assessment->sheet(
             $request->integer('course') ?: null,
             $request->integer('drive') ?: null,
+            $request->integer('subject') ?: null,
         ) + [
             'tab' => $this->tab($request),
             'remarksMax' => DirectorAssessmentService::REMARKS_MAX,
@@ -32,7 +33,7 @@ class DirectorAssessmentController extends Controller
         ]);
     }
 
-    /** ?key=<column key>&student=<pk>&course=&drive=&tab= */
+    /** ?key=<column key>&student=<pk>&course=&drive=&subject=&tab= */
     public function review(Request $request)
     {
         $key = (string) $request->query('key', '');
@@ -43,6 +44,7 @@ class DirectorAssessmentController extends Controller
                 $request->integer('course') ?: null,
                 $request->integer('drive') ?: null,
                 $this->tab($request) === 'completed',
+                $request->integer('subject') ?: null,
             )
             : null;
         abort_if($review === null, 404);
@@ -52,6 +54,7 @@ class DirectorAssessmentController extends Controller
             'filters' => array_filter([
                 'course' => $request->integer('course') ?: null,
                 'drive' => $request->integer('drive') ?: null,
+                'subject' => $request->integer('subject') ?: null,
                 'tab' => $this->tab($request) === 'completed' ? 'completed' : null,
             ]),
             'remarksMax' => DirectorAssessmentService::REMARKS_MAX,

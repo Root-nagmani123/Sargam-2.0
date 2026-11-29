@@ -270,7 +270,14 @@
                         <div class="col-12 mt-1"><small id="edcCourseRange" class="text-muted"></small></div>
                     </div>
 
+                    {{-- Director Assessment: no Subject / Faculty mapping (the Training Section sets it up). --}}
+                    <div id="edcDirectorNote" class="alert alert-info py-2 small d-none" role="note">
+                        A Director Assessment drive has no Subject and Faculty Mapping. Once it is released
+                        (Active), the Training Section is notified and sets it up: subjects, components, and
+                        the faculty with their OTs. It then goes to the Course Coordinator for approval.
+                    </div>
                     {{-- Subject / Faculty mapping --}}
+                    <div id="edcMapSection">
                     <div class="mb-2 fw-semibold" style="font-size:14px">Subject and Faculty Mapping</div>
                     <table class="edc-map-table" id="edcMapTable">
                         <thead>
@@ -284,6 +291,7 @@
                             {{-- Rows added by JS --}}
                         </tbody>
                     </table>
+                    </div>
                 </div>
                 <div class="modal-footer coe-modal-footer">
                     <button type="button" class="btn coe-btn coe-btn-cancel" data-bs-dismiss="modal">Cancel</button>
@@ -701,6 +709,7 @@ $(function () {
         }
 
         edcApplyCourseRange();
+        edcToggleDirector();
         bootstrap.Modal.getOrCreateInstance($modal[0]).show();
     }
 
@@ -723,6 +732,14 @@ $(function () {
             if (r[1]) { $('#edcEndDate').val(r[1]); }
         }
     });
+
+    // A Director Assessment exam type (name contains "director") has no Subject / Faculty mapping.
+    function edcIsDirector() { return /director/i.test($type.val() || ''); }
+    function edcToggleDirector() {
+        $('#edcMapSection').toggleClass('d-none', edcIsDirector());
+        $('#edcDirectorNote').toggleClass('d-none', !edcIsDirector());
+    }
+    $type.on('change', edcToggleDirector);
 
     $('#edcCreateBtn').on('click', function () { openForm(null); });
     // A re-exam row's Edit opens Edit Re-exam (below), not the drive form.
@@ -754,9 +771,11 @@ $(function () {
         });
 
         // At least one complete Subject + Faculty row; no row with only one of the two.
+        // A Director Assessment drive sends none.
+        if (edcIsDirector()) { mappings = []; }
         var half = mappings.filter(function (m) { return (m.subject === '') !== (m.faculty === ''); }).length;
         var full = mappings.filter(function (m) { return m.subject !== '' && m.faculty !== ''; }).length;
-        if (half || !full) {
+        if (!edcIsDirector() && (half || !full)) {
             Swal.fire({ icon: 'warning', title: 'Subject and Faculty Mapping',
                 text: half ? 'Select both the Subject and the Faculty in every mapping row.'
                            : 'Add at least one Subject and Faculty in Subject and Faculty Mapping.' });
