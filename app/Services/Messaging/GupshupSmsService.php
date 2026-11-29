@@ -36,6 +36,38 @@ class GupshupSmsService
     protected const SENSITIVE_REPLACEMENT_KEYS = ['Password'];
 
     /**
+     * Outcome of the last send() on this instance, for callers that record it (FcOtpLogger).
+     * send() itself still returns only bool, so existing callers are unaffected.
+     *
+     * @var array{send_to: ?string, message: ?string, dlt_template_id: ?string, http_status: ?int, response: ?string, error: ?string}
+     */
+    protected array $lastResult = [];
+
+    /**
+     * The last send's outcome. `message` has sensitive values (password) redacted but keeps
+     * the OTP; `response` is Gupshup's raw text ("success | 91… | <id>" or the error).
+     *
+     * @return array{send_to: ?string, message: ?string, dlt_template_id: ?string, http_status: ?int, response: ?string, error: ?string}
+     */
+    public function lastResult(): array
+    {
+        return $this->lastResult + [
+            'send_to' => null, 'message' => null, 'dlt_template_id' => null,
+            'http_status' => null, 'response' => null, 'error' => null,
+        ];
+    }
+
+    /** Gupshup's message id from "success | <mobile> | <id>", else null. */
+    public function lastMessageId(): ?string
+    {
+        $parts = array_map('trim', explode('|', (string) ($this->lastResult['response'] ?? '')));
+
+        return count($parts) >= 3 && strtolower($parts[0]) === 'success' && $parts[2] !== ''
+            ? $parts[2]
+            : null;
+    }
+
+    /**
      * Send one SMS. Best-effort callers may ignore false.
      *
      * @param  string  $to  10-digit or 91XXXXXXXXXX (normalized internally)
@@ -49,7 +81,15 @@ class GupshupSmsService
         $message = trim($message);
         $sendTo = $this->normalizeSendTo($to);
 
+        $this->lastResult = [
+            'send_to' => $sendTo !== '' ? $sendTo : null,
+            'message' => $this->redactSensitive($message, $sensitiveValues),
+            'dlt_template_id' => $dltTemplateId,
+        ];
+
         if ($sendTo === '' || $message === '') {
+            $this->lastResult['error'] = $sendTo === '' ? 'No valid mobile number.' : 'Empty message.';
+
             return false;
         }
 
@@ -57,6 +97,8 @@ class GupshupSmsService
             Log::error('GupshupSmsService: driver is not configured.', [
                 'driver' => $this->driver(),
             ]);
+            $this->lastResult['error'] = 'SMS driver is not configured.';
+
             return false;
         }
 
@@ -74,9 +116,12 @@ class GupshupSmsService
      */
     public function sendTemplate(string $templateKey, string $to, array $replacements = []): bool
     {
+        $this->lastResult = [];
         $template = config("gupshup.templates.{$templateKey}");
         if (!is_array($template) || empty($template['body'])) {
             Log::error('GupshupSmsService: unknown template.', ['template' => $templateKey]);
+            $this->lastResult = ['error' => 'Unknown SMS template: '.$templateKey];
+
             return false;
         }
 
@@ -170,6 +215,8 @@ class GupshupSmsService
             'msg' => $this->redactForLog($message, $sensitiveValues),
         ]);
 
+        $this->lastResult['response'] = 'log driver: captured, not sent';
+
         return true;
     }
 
@@ -180,6 +227,8 @@ class GupshupSmsService
     {
         if ($dltTemplateId === null || trim($dltTemplateId) === '') {
             Log::error('GupshupSmsService: dltTemplateId is required for gupshup driver.');
+            $this->lastResult['error'] = 'DLT template id is missing.';
+
             return false;
         }
 
@@ -201,6 +250,8 @@ class GupshupSmsService
             ]);
 
             $body = trim((string) $response->body());
+            $this->lastResult['http_status'] = $response->status();
+            $this->lastResult['response'] = mb_substr($body, 0, 500);
 
             Log::info('GupshupSmsService: SMS gateway response.', [
                 'send_to' => $sendTo,
@@ -216,6 +267,8 @@ class GupshupSmsService
                     'status' => $response->status(),
                     'body' => $body,
                 ]);
+                $this->lastResult['error'] = 'HTTP '.$response->status().': '.mb_substr($body, 0, 400);
+
                 return false;
             }
 
@@ -226,6 +279,7 @@ class GupshupSmsService
                     'send_to' => $sendTo,
                     'response' => $body,
                 ]);
+                $this->lastResult['error'] = 'Gateway did not accept: '.mb_substr($body, 0, 400);
             }
 
             return $accepted;
@@ -234,8 +288,27 @@ class GupshupSmsService
                 'send_to' => $sendTo,
                 'error' => $e->getMessage(),
             ]);
+            $this->lastResult['error'] = mb_substr($e->getMessage(), 0, 400);
+
             return false;
         }
+    }
+
+    /**
+     * Replace known-sensitive literal values (the credentials password) only; unlike
+     * redactForLog() it keeps 6-digit OTPs, for the OTP log table.
+     *
+     * @param  array<int, string>  $sensitiveValues
+     */
+    protected function redactSensitive(string $message, array $sensitiveValues = []): string
+    {
+        foreach ($sensitiveValues as $value) {
+            if ($value !== '') {
+                $message = str_replace($value, '[REDACTED]', $message);
+            }
+        }
+
+        return $message;
     }
 
     /**
