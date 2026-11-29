@@ -17,11 +17,13 @@ use Tests\TestCase;
  */
 class FcOtpLogTest extends TestCase
 {
-    use RollsBackAgainstAppDatabase;
+    use RollsBackAgainstAppDatabase {
+        setUp as openRollbackTransaction;
+    }
 
     protected function setUp(): void
     {
-        parent::setUp();
+        $this->openRollbackTransaction();
 
         if (! Schema::hasTable(FcOtpLogger::TABLE)) {
             $this->markTestSkipped('fc_otp_logs missing: run the 2026_11_29_000001 migration');
