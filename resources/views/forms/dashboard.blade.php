@@ -60,6 +60,11 @@
             : config('fc.joining_letter');
         $fcLetterPath = is_string($fcLetterPath) ? trim($fcLetterPath) : '';
         $fcLetterExists = $fcLetterPath !== '' && is_file(public_path($fcLetterPath));
+        // ?v=<file modified time>: replacing the PDF under the same name changes the link,
+        // so browsers and the proxy fetch the new letter instead of a cached old copy.
+        $fcLetterUrl = $fcLetterExists
+            ? asset($fcLetterPath).'?v='.filemtime(public_path($fcLetterPath))
+            : asset($fcLetterPath);
     @endphp
     @if($fcLetterPath)
     <div class="card border-0 shadow-sm mb-4" style="border-radius:10px; border-left:4px solid #004a93 !important;">
@@ -75,11 +80,11 @@
 
                     @if($fcLetterExists)
                         <div class="d-flex flex-wrap gap-2">
-                            <a href="{{ asset($fcLetterPath) }}" target="_blank" rel="noopener"
+                            <a href="{{ $fcLetterUrl }}" target="_blank" rel="noopener"
                                class="btn btn-sm btn-primary" style="background-color:#004a93; border-color:#004a93;">
                                 <i class="bi bi-file-earmark-pdf me-1"></i>Read the Joining Document (PDF)
                             </a>
-                            <a href="{{ asset($fcLetterPath) }}" download
+                            <a href="{{ $fcLetterUrl }}" download
                                class="btn btn-sm btn-outline-secondary">
                                 <i class="bi bi-download me-1"></i>Download
                             </a>
