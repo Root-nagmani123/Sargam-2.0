@@ -2375,8 +2375,9 @@ Route::middleware(['auth'])->prefix('admin/coe')->name('admin.coe.')->group(func
     });
     Route::get('merit-ranking', [\App\Http\Controllers\Admin\COE\MeritRankingController::class, 'index'])
         ->middleware('menu.permission:coe_merit_ranking')->name('merit-ranking.index');
-    // Training section's screen; Super Admin always passes menu.permission.
-    Route::middleware('menu.permission:coe_marks_moderation')->group(function () {
+    // Training section's screen; Super Admin always passes menu.permission. '@menu': also the
+    // permission its sidebar row carries (a row made in the UI may name another one; COE got 403).
+    Route::middleware('menu.permission:coe_marks_moderation,@menu')->group(function () {
         Route::get('marks-moderation', [\App\Http\Controllers\Admin\COE\MarksModerationController::class, 'index'])
             ->name('marks-moderation.index');
         Route::post('marks-moderation', [\App\Http\Controllers\Admin\COE\MarksModerationController::class, 'moderate'])

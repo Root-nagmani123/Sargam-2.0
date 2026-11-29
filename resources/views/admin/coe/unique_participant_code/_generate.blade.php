@@ -21,11 +21,12 @@
                             </select>
                         </div>
                         <div class="col-sm-6">
-                            {{-- The batches the course has OTs in, filled when a course is picked. --}}
-                            <label class="coe-form-label" for="upcGenBatch">Batch<span class="coe-req">*</span></label>
+                            {{-- The service batches the course has OTs in (student_master.batch), filled when a course is picked. --}}
+                            <label class="coe-form-label" for="upcGenBatch">Service Batch<span class="coe-req">*</span></label>
                             <select id="upcGenBatch" name="batch" class="form-select coe-control" required disabled>
-                                <option value="">Select Batch</option>
+                                <option value="">Select Service Batch</option>
                             </select>
+                            <div class="form-text">The OTs' own service batch, not the course year. An in-service course has OTs of several batches: each is numbered separately.</div>
                         </div>
                         <div class="col-sm-6">
                             {{-- Every active subject (Subject Master), independent of the course. --}}

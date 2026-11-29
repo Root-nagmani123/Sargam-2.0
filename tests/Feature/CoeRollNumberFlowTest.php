@@ -222,4 +222,15 @@ class CoeRollNumberFlowTest extends TestCase
             ->getJson(route('admin.coe.roll-number.participants', ['course' => $this->course, 'batch' => $this->batch]))
             ->assertOk();
     }
+
+    public function test_generate_shows_how_many_ots_it_will_number(): void
+    {
+        $response = $this->actingAs($this->admin)->get(route('admin.coe.roll-number.index'))->assertOk();
+        $response->assertSee('id="rnGenOtCount"', false);
+
+        // The count Generate shows for the course + batch is the number of roll numbers it writes.
+        $shown = $response->viewData('courseBatchCounts')[$this->course][$this->batch] ?? null;
+        $this->generate()->assertOk();
+        $this->assertSame($this->rows()->count(), $shown);
+    }
 }

@@ -110,7 +110,6 @@
                                 <th scope="col">Faculty Name</th>
                                 <th scope="col">Marks Moderation</th>
                                 <th scope="col" class="coe-col-center">Status</th>
-                                <th scope="col">Action</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -145,20 +144,6 @@
                                     <td class="coe-col-center">
                                         <span class="coe-state coe-state--{{ $row['status'] }}">{{ $labels[$row['status']] }}</span>
                                     </td>
-                                    <td>
-                                        @if ($selectable)
-                                            <button type="button" class="coe-act coe-act--wide mm-moderate">
-                                                <span class="coe-act__icon"><i class="bi bi-file-earmark-text" aria-hidden="true"></i></span>
-                                                <span class="coe-act__label">Moderate Marks</span>
-                                            </button>
-                                        @elseif (! $isArchived && in_array($row['status'], ['pending', 'not-moderated'], true))
-                                            <span class="coe-act coe-act--wide is-disabled"
-                                                  title="Every mark of this component must be approved by faculty first">
-                                                <span class="coe-act__icon"><i class="bi bi-file-earmark-text" aria-hidden="true"></i></span>
-                                                <span class="coe-act__label">Moderate Marks</span>
-                                            </span>
-                                        @endif
-                                    </td>
                                 </tr>
                             @endforeach
                         </tbody>
@@ -180,7 +165,8 @@
 $(function () {
     'use strict';
 
-    var COL = { check: 0, drive: 3, course: 4, subject: 5, component: 6, action: 11 };
+    // No Action column: moderation is the header's Moderate Marks (ticked rows, else all shown).
+    var COL = { check: 0, drive: 3, course: 4, subject: 5, component: 6 };
     var $table = $('#mmTable');
 
     var dt = CoeGrid.init({
@@ -188,8 +174,8 @@ $(function () {
         title: 'Result Records and Marks Moderation',
         snoCol: false,
         order: [[COL.course, 'asc'], [COL.drive, 'asc'], [COL.subject, 'asc'], [COL.component, 'asc'], [2, 'asc']],
-        noSort: [COL.check, COL.action],
-        exclude: [COL.check, COL.action],
+        noSort: [COL.check],
+        exclude: [COL.check],
         rowCheck: '.mm-row-check',
         filters: { '#mmFilterDrive': COL.drive, '#mmFilterCourse': COL.course, '#mmFilterSubject': COL.subject, '#mmFilterComponent': COL.component },
         reset: '#mmResetFilters',
@@ -198,8 +184,8 @@ $(function () {
         searchToggle: '#mmSearchToggle',
         searchSlot: '#mmDtSearch',
         colvisGrid: '#mmColumnToggleGrid',
-        // v2: the Examination Drive column moved the others one to the right.
-        colvisKey: 'coeMarksModeration:hiddenColumns:v2',
+        // v3: the Action column (per-row Moderate Marks) was removed.
+        colvisKey: 'coeMarksModeration:hiddenColumns:v3',
         empty: { title: 'No Marks', zeroTitle: 'No Marks Found',
                  text: 'Marks show here once faculty enter them for a component whose exam is over.' }
     });
@@ -267,18 +253,6 @@ $(function () {
             showCancelButton: true,
             confirmButtonText: 'Moderate'
         }).then(function (r) { if (r.isConfirmed) { save(keys); } });
-    });
-
-    // Per row: confirm, then moderate.
-    $table.on('click', '.mm-moderate', function () {
-        var $tr = $(this).closest('tr');
-        Swal.fire({
-            icon: 'question',
-            title: 'Moderate Marks',
-            text: 'Moderate the marks of ' + $tr.data('name') + ' (' + $tr.data('code') + ') per the SOP formula? This cannot be undone.',
-            showCancelButton: true,
-            confirmButtonText: 'OK'
-        }).then(function (r) { if (r.isConfirmed) { save([$tr.data('key')]); } });
     });
 });
 </script>

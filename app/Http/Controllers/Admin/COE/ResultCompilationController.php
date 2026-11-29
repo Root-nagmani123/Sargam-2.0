@@ -77,8 +77,12 @@ class ResultCompilationController extends Controller
         $subjectPk = isset($sheet['subjects'][$subjectPk]) ? $subjectPk : null;
 
         $rows = array_values(array_filter($sheet['rows'], function ($r) use ($subjectPk, $status) {
-            // A re-exam OT is listed only under the subjects they sit.
+            // An OT is listed only under the subjects they are assessed on (a re-exam OT: the
+            // subjects they sit; a Director paper: mapped OTs only), and not at all without one.
             if ($subjectPk && isset($r['sits']) && ! in_array($subjectPk, $r['sits'], true)) {
+                return false;
+            }
+            if (isset($r['sits']) && $r['sits'] === []) {
                 return false;
             }
             $isPending = $subjectPk ? in_array($subjectPk, $r['pending'], true) : $r['pending'] !== [];
@@ -124,13 +128,28 @@ class ResultCompilationController extends Controller
         );
 
         if ($result['pending'] === 0) {
-            return response()->json(['message' => 'Nothing is pending on a drive open for marks entry. Marks entry opens once the Course Coordinator approves the drive.'], 422);
+            // Say why: the list counts every Active drive and every paper, but faculty can be
+            // reminded only of papers already held on a CC-approved drive.
+            $reasons = $result['reasons'] ?? [];
+
+            return response()->json([
+                'message' => $reasons
+                    ? 'No faculty can be reminded yet. '.implode(' ', array_slice($reasons, 0, 5))
+                        .(count($reasons) > 5 ? ' (and '.(count($reasons) - 5).' more)' : '')
+                    : 'Nothing is pending: every mark here is approved.',
+                'reasons' => $reasons,
+            ], 422);
         }
-        if ($result['notified'] === 0) {
-            return response()->json(['message' => 'No faculty with a login is mapped to the pending marks, so nobody could be notified.'], 422);
+        $ti = (int) ($result['ti_notified'] ?? 0);
+        if ($result['notified'] === 0 && $ti === 0) {
+            return response()->json(['message' => 'No faculty with a login is mapped to the pending marks, and no Training Section user holds Evaluation & Marks (coe_evaluation_marks), so nobody could be notified.'], 422);
         }
 
-        $message = $result['notified'] === 1 ? '1 faculty notified.' : "{$result['notified']} faculty notified.";
+        // Faculty for their papers; the Training Section for the Director assessment.
+        $message = implode(' ', array_filter([
+            $result['notified'] ? ($result['notified'] === 1 ? '1 faculty notified.' : "{$result['notified']} faculty notified.") : null,
+            $ti ? ($ti === 1 ? '1 Training Section user notified of the Director assessment.' : "{$ti} Training Section users notified of the Director assessment.") : null,
+        ]));
         if ($result['unreachable'] > 0) {
             $message .= " {$result['unreachable']} could not be notified (no login linked).";
         }

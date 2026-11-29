@@ -98,9 +98,10 @@ class ExaminationDriveController extends Controller
         ]);
     }
 
-    /** Persist a new drive + its Subject/Faculty mapping rows. */
+    /** Persist a new drive + its Subject/Faculty mapping rows (none for a Director Assessment drive). */
     public function store(Request $request): JsonResponse
     {
+        $director = self::isDirectorType($request->input('exam_type'));
         $data = $request->validate([
             'drive_name'       => ['required', 'string', 'max:150'],
             'course'           => ['required', 'string', Rule::exists('course_master', 'course_name')],
@@ -113,8 +114,9 @@ class ExaminationDriveController extends Controller
             'status'           => ['required', Rule::in(ExaminationDrive::STATUSES)],
             'start_date'       => ['required', 'date'],
             'end_date'         => ['required', 'date', 'after_or_equal:start_date'],
-            // At least one complete Subject + Faculty row (store and update).
-            'mappings'              => ['required', 'array', $this->needsSubjectFaculty()],
+            // At least one complete Subject + Faculty row (store and update). A Director Assessment
+            // drive has none: the Training Section sets it up (subjects, components, faculty).
+            'mappings'              => $director ? ['nullable', 'array'] : ['required', 'array', $this->needsSubjectFaculty()],
             'mappings.*.subject'    => ['required_with:mappings.*.faculty', 'nullable', 'string', 'max:150'],
             'mappings.*.faculty'    => ['required_with:mappings.*.subject', 'nullable', 'string', 'max:150', $this->internalFaculty()],
         ], [
@@ -129,6 +131,9 @@ class ExaminationDriveController extends Controller
         $this->assertWithinCourse((int) $coursePk, $data['start_date'], $data['end_date'], 'start_date', 'Drive dates');
         $statusCode = array_search($data['status'], ExaminationDrive::STATUSES, true);
 
+        if ($director) {
+            $data['mappings'] = [];
+        }
         $drive = DB::transaction(function () use ($data, $examTypePk, $termPk, $coursePk, $statusCode) {
             $drive = ExaminationDrive::create([
                 'drive_name'                 => $data['drive_name'],
@@ -169,9 +174,12 @@ class ExaminationDriveController extends Controller
             return $drive;
         });
 
-        $notice = $drive->status === ExaminationDrive::STATUS_DRAFT
-            ? ''
-            : $this->notifyDriveFaculty($drive, $this->facultySubjects($drive->id), 'New Examination Drive');
+        $notice = match (true) {
+            $drive->status === ExaminationDrive::STATUS_DRAFT => '',
+            // Director Assessment: the Training Section sets it up, not mapped faculty.
+            $director => $this->notifyTrainingSection($drive),
+            default => $this->notifyDriveFaculty($drive, $this->facultySubjects($drive->id), 'New Examination Drive'),
+        };
 
         return response()->json(['id' => $drive->id, 'message' => trim('Examination drive created. ' . $notice)]);
     }
@@ -188,6 +196,8 @@ class ExaminationDriveController extends Controller
 
         // Who already knew about the drive, to notify only what changes.
         $wasDraft = $drive->status === ExaminationDrive::STATUS_DRAFT;
+        $wasDirector = self::isDirectorType($drive->examinationType->exam_type_name ?? null);
+        $director = self::isDirectorType($request->input('exam_type'));
         $before = $this->facultySubjects($drive->id);
 
         // The drive's current type / term stay valid even if since deactivated; a new choice must be active.
@@ -206,8 +216,8 @@ class ExaminationDriveController extends Controller
             'status'           => ['required', Rule::in(ExaminationDrive::STATUSES)],
             'start_date'       => ['required', 'date'],
             'end_date'         => ['required', 'date', 'after_or_equal:start_date'],
-            // At least one complete Subject + Faculty row (store and update).
-            'mappings'              => ['required', 'array', $this->needsSubjectFaculty()],
+            // At least one complete Subject + Faculty row (store and update); none for Director Assessment.
+            'mappings'              => $director ? ['nullable', 'array'] : ['required', 'array', $this->needsSubjectFaculty()],
             'mappings.*.subject'    => ['required_with:mappings.*.faculty', 'nullable', 'string', 'max:150'],
             'mappings.*.faculty'    => ['required_with:mappings.*.subject', 'nullable', 'string', 'max:150', $this->internalFaculty($drive)],
         ], [
@@ -222,6 +232,10 @@ class ExaminationDriveController extends Controller
         $this->assertWithinCourse((int) $coursePk, $data['start_date'], $data['end_date'], 'start_date', 'Drive dates');
         $statusCode = array_search($data['status'], ExaminationDrive::STATUSES, true);
 
+        if ($director) {
+            // A Director Assessment drive keeps no Subject / Faculty mapping (removed below).
+            $data['mappings'] = [];
+        }
         // service_master_pk is no longer written: an older drive keeps whatever it had.
         DB::transaction(function () use ($drive, $data, $examTypePk, $termPk, $coursePk, $statusCode) {
             $drive->update([
@@ -257,9 +271,13 @@ class ExaminationDriveController extends Controller
         });
 
         // Released from Draft: every mapped faculty hears of it. Otherwise only
-        // faculty given a subject they did not have.
+        // faculty given a subject they did not have. A Director Assessment drive released
+        // (or turned into one): the Training Section, who sets it up.
         $notice = '';
-        if ($drive->status !== ExaminationDrive::STATUS_DRAFT) {
+        $drive->refresh();
+        if ($director && $drive->status !== ExaminationDrive::STATUS_DRAFT) {
+            $notice = $wasDraft || ! $wasDirector ? $this->notifyTrainingSection($drive) : '';
+        } elseif ($drive->status !== ExaminationDrive::STATUS_DRAFT) {
             $new = [];
             foreach ($this->facultySubjects($drive->id) as $facultyPk => $subjects) {
                 $added = $wasDraft ? $subjects : array_values(array_diff($subjects, $before[$facultyPk] ?? []));
@@ -323,6 +341,85 @@ class ExaminationDriveController extends Controller
 
         return trim(($sent ? "{$sent} faculty notified." : '')
             . ($missing ? " {$missing} faculty could not be notified (no login linked)." : ''));
+    }
+
+    /** A Director Assessment exam type (Examination Type Master name containing "director"). */
+    public static function isDirectorType(?string $examType): bool
+    {
+        return (bool) preg_match('/director/i', (string) $examType);
+    }
+
+    private static function isDirectorDrive(ExaminationDrive $drive): bool
+    {
+        return ResultMarksService::isDirectorAssessment($drive);
+    }
+
+    /**
+     * A Director Assessment drive was created / released: one bell to the Training Section
+     * (holders of coe_evaluation_marks) to set it up; it opens the setup page. Logged on
+     * failure, never fails the save. Returns a line for the admin.
+     */
+    private function notifyTrainingSection(ExaminationDrive $drive): string
+    {
+        $userIds = app(\App\Services\COE\DirectorAssessmentService::class)->trainingSection();
+        if ($userIds === []) {
+            return 'No Training Section user holds Evaluation & Marks (coe_evaluation_marks), so nobody was notified to set it up.';
+        }
+        $name = filled($drive->drive_name) ? trim($drive->drive_name) : 'Examination Drive #' . $drive->id;
+        $course = trim((string) (CourseMaster::where('pk', $drive->course_master_pk)->value('course_name') ?? ''));
+        try {
+            app(NotificationService::class)->createMultiple(
+                $userIds, 'exam_drive', 'ExaminationDrive', $drive->id, 'Director Assessment Drive to Set Up',
+                "{$name}" . ($course !== '' ? " ({$course})" : '') . ' has been created and is ready for set up. '
+                    . 'Add its subject, components and faculty with their OTs; it then goes to the Course Coordinator.'
+            );
+        } catch (\Throwable $e) {
+            Log::error('Director assessment drive notification failed', ['drive_id' => $drive->id, 'error' => $e->getMessage()]);
+
+            return '';
+        }
+
+        return count($userIds) === 1 ? 'Training Section notified to set it up.' : count($userIds) . ' Training Section users notified to set it up.';
+    }
+
+    /** One bell to the Training Section about a Director Assessment drive ("<name> <text>"); opens its setup. */
+    private function tellTrainingSection(ExaminationDrive $drive, string $title, string $text): string
+    {
+        $userIds = app(\App\Services\COE\DirectorAssessmentService::class)->trainingSection();
+        if ($userIds === []) {
+            return '';
+        }
+        $name = filled($drive->drive_name) ? trim($drive->drive_name) : 'Examination Drive #' . $drive->id;
+        try {
+            app(NotificationService::class)->createMultiple($userIds, 'exam_drive', 'ExaminationDrive', $drive->id, $title, "{$name} {$text}");
+        } catch (\Throwable $e) {
+            Log::error('Director assessment drive notification failed', ['drive_id' => $drive->id, 'error' => $e->getMessage()]);
+
+            return '';
+        }
+
+        return 'Training Section notified.';
+    }
+
+    /**
+     * Who sets up a Director Assessment drive in place of mapped faculty: the Training
+     * Section (holds coe_evaluation_marks; Super Admin is an admin, not this).
+     */
+    private function isTrainingSection(): bool
+    {
+        $user = auth()->user();
+
+        return $user && ! $user->hasRole('Super Admin')
+            && $user->getAllPermissions()->contains('name', \App\Services\COE\DirectorAssessmentService::PERMISSION);
+    }
+
+    /**
+     * The user who owns the setup and sends it to the CC: a faculty mapped on the drive, or on
+     * a Director Assessment drive the Training Section. Locked once the CC approves.
+     */
+    private function isSetupOwner(ExaminationDrive $drive): bool
+    {
+        return self::isDirectorDrive($drive) ? $this->isTrainingSection() : $this->isMappedFaculty($drive);
     }
 
     /** Delete a drive (its component/faculty mapping rows cascade at the DB level). */
@@ -504,7 +601,7 @@ class ExaminationDriveController extends Controller
 
         return view('admin.coe.examination_drive.show', [
             'drive'      => $this->driveViewModel($drive, $subjectPk),
-            'subjectTabs' => $this->accessibleSubjects($drive),
+            'subjectTabs' => $this->accessibleSubjects($drive, $subjectPk),
             'subjectPk'  => $subjectPk,
             'components' => $this->componentNames(),
             'sources'    => self::SOURCES,
@@ -563,7 +660,7 @@ class ExaminationDriveController extends Controller
         ]);
 
         $subjectPk = (int) $data['subject_master_pk'];
-        if (! array_key_exists($subjectPk, $this->accessibleSubjects($drive))) {
+        if (! array_key_exists($subjectPk, $this->accessibleSubjects($drive, $subjectPk))) {
             return response()->json(['message' => 'You are not mapped to this subject on the drive.'], 403);
         }
         if ($locked = $this->facultyLockMessage($drive)) {
@@ -606,7 +703,7 @@ class ExaminationDriveController extends Controller
             }
         }
         // Pending at CC: what was submitted stays; faculty may correct it, not remove it.
-        if ($this->isMappedFaculty($drive) && $drive->cc_status === ExaminationDrive::CC_PENDING) {
+        if ($this->isSetupOwner($drive) && $drive->cc_status === ExaminationDrive::CC_PENDING) {
             $kept = collect($data['rows'] ?? [])->pluck('component')->all();
             $removed = $drive->componentMaps->where('subject_master_pk', $subjectPk)
                 ->map(fn ($m) => $m->component->component_name ?? null)->filter()
@@ -751,8 +848,13 @@ class ExaminationDriveController extends Controller
 
         // A mapped faculty's save sends the drive to the course's CC only once every
         // mapped subject is set up; until then it stays Pending at Faculty. An admin's save never sends it.
+        // Director Assessment: the Training Section's save sends it once it has components.
         $notice = '';
-        if ($this->isMappedFaculty($drive)) {
+        if (self::isDirectorDrive($drive) && $this->isTrainingSection()) {
+            $notice = ExaminationDriveComponentMap::where('examination_drive_id', $drive->id)->exists()
+                ? $this->sendToCoordinator($drive->fresh())
+                : 'Add at least one component; the drive then goes to the Course Coordinator.';
+        } elseif ($this->isMappedFaculty($drive)) {
             [$done, $total] = $this->subjectsSetUp($drive);
             $notice = $done === $total
                 ? $this->sendToCoordinator($drive)
@@ -972,8 +1074,33 @@ class ExaminationDriveController extends Controller
      *
      * @return array<int, string>
      */
-    private function accessibleSubjects(ExaminationDrive $drive): array
+    private function accessibleSubjects(ExaminationDrive $drive, ?int $adding = null): array
     {
+        // Director Assessment: no Subject / Faculty mapping. The Training Section (and admins)
+        // pick the subjects on the setup page: the ones with components, plus one being added.
+        if (self::isDirectorDrive($drive)) {
+            $user = auth()->user();
+            if (! $user || (! $this->isTrainingSection() && ! $user->hasRole('Super Admin')
+                && (FacultyMaster::where('employee_master_pk', $user->user_id)->exists() || $user->hasRole('Faculty')))) {
+                return [];
+            }
+            $pks = $drive->componentMaps->pluck('subject_master_pk')->map(fn ($pk) => (int) $pk)->unique()->values()->all();
+            if ($adding && SubjectMaster::where('pk', $adding)->where('active_inactive', 1)->exists()) {
+                $pks[] = $adding;
+            }
+            if ($pks === []) {
+                // Nothing set up yet: open on the first active subject with Subject Max Marks.
+                $first = SubjectMaster::where('active_inactive', 1)
+                    ->whereIn('pk', SubjectMaxMarksMaster::where('active_inactive', 1)->select('subject_master_pk'))
+                    ->orderBy('subject_name')->value('pk')
+                    ?? SubjectMaster::where('active_inactive', 1)->orderBy('subject_name')->value('pk');
+                $pks = $first ? [(int) $first] : [];
+            }
+
+            return SubjectMaster::whereIn('pk', array_unique($pks))->pluck('subject_name', 'pk')
+                ->map(fn ($n) => trim((string) $n))->sortBy(fn ($n, $pk) => array_search($pk, $pks))->all();
+        }
+
         $maps = $drive->facultyMaps->sortBy('id');
         $user = auth()->user();
         $facultyPks = $user
@@ -993,10 +1120,10 @@ class ExaminationDriveController extends Controller
     /** ?subject= if the user may see it, else their first subject; 404 when they may see none. */
     private function pageSubject(ExaminationDrive $drive, Request $request): int
     {
-        $subjects = $this->accessibleSubjects($drive);
+        $asked = (int) $request->query('subject');
+        $subjects = $this->accessibleSubjects($drive, $asked ?: null);
         abort_if($subjects === [], 404);
 
-        $asked = (int) $request->query('subject');
 
         return array_key_exists($asked, $subjects) ? $asked : array_key_first($subjects);
     }
@@ -1037,7 +1164,7 @@ class ExaminationDriveController extends Controller
             'unique_codes' => ['nullable', 'array'],
         ]);
 
-        if (! array_key_exists((int) $data['subject_master_pk'], $this->accessibleSubjects($drive))) {
+        if (! array_key_exists((int) $data['subject_master_pk'], $this->accessibleSubjects($drive, (int) $data['subject_master_pk']))) {
             return response()->json(['message' => 'You are not mapped to this subject on the drive.'], 403);
         }
         if ($locked = $this->facultyLockMessage($drive)) {
@@ -1222,6 +1349,8 @@ class ExaminationDriveController extends Controller
         // CC's slots are saved above, so "over" is judged on the confirmed slots.
         try {
             app(\App\Services\COE\ResultMarksService::class)->notifyEntryReady((int) $drive->id);
+            // Likewise a Director component already over: the Training Section is told.
+            app(\App\Services\COE\DirectorAssessmentService::class)->notifyReady((int) $drive->id);
         } catch (\Throwable $e) {
             Log::error('Marks entry ready notification failed', ['drive_id' => $drive->id, 'error' => $e->getMessage()]);
         }
@@ -1238,6 +1367,10 @@ class ExaminationDriveController extends Controller
      */
     private function notifyFacultyApproved(ExaminationDrive $drive): string
     {
+        if (self::isDirectorDrive($drive)) {
+            return $this->tellTrainingSection($drive, 'Director Assessment Drive Approved',
+                'has been approved by the Course Coordinator. Faculty enter their components\' marks after each exam; the Director\'s marks are entered on Evaluation & Marks.');
+        }
         $facultySubjects = $this->facultySubjects($drive->id);
         $userIds = FacultyMaster::whereIn('pk', array_keys($facultySubjects))
             ->whereIn('employee_master_pk', DB::table('user_credentials')->select('user_id'))
@@ -1287,8 +1420,13 @@ class ExaminationDriveController extends Controller
             'cc_action_at'  => now(),
             'modified_date' => now(),
         ]);
+        // Director Assessment: the Training Section set it up, so they are told to correct it.
+        $notice = self::isDirectorDrive($drive)
+            ? $this->tellTrainingSection($drive, 'Director Assessment Drive Rejected',
+                'has been rejected by the Course Coordinator: ' . $data['remarks'] . ' Correct the setup and save it again.')
+            : '';
 
-        return response()->json(['message' => 'Examination drive rejected.']);
+        return response()->json(['message' => trim('Examination drive rejected. ' . $notice)]);
     }
 
     /** The drive, if the logged-in user is the CC of its course (or Super Admin) and it is pending at CC. */
@@ -1299,7 +1437,7 @@ class ExaminationDriveController extends Controller
      */
     public function ccDetails(int $id): JsonResponse
     {
-        $drive = ExaminationDrive::with(['facultyMaps.subject', 'facultyMaps.faculty'])->findOrFail($id);
+        $drive = ExaminationDrive::with(['facultyMaps.subject', 'facultyMaps.faculty', 'examinationType'])->findOrFail($id);
         $user = auth()->user();
         abort_unless(
             $user && ($user->hasRole('Super Admin') || app(CourseCoordinatorService::class)->isCoordinatorOf($user, (int) $drive->course_master_pk)),
@@ -1318,10 +1456,13 @@ class ExaminationDriveController extends Controller
             'start_date' => $view['start_date'],
             'end_date'   => $view['end_date'],
             'status'     => $view['status'],
-            'mapping'    => $drive->facultyMaps->map(fn ($map) => [
-                'subject' => trim((string) ($map->subject->subject_name ?? '')) ?: '-',
-                'faculty' => trim((string) ($map->faculty->full_name ?? '')) ?: '-',
-            ])->values(),
+            // A Director Assessment drive has no mapping: its subjects, set up by the Training Section.
+            'mapping'    => $drive->facultyMaps->isEmpty() && self::isDirectorDrive($drive)
+                ? collect($view['component_rows'])->pluck('subject')->unique()->map(fn ($s) => ['subject' => $s, 'faculty' => 'Training Section (set up)'])->values()
+                : $drive->facultyMaps->map(fn ($map) => [
+                    'subject' => trim((string) ($map->subject->subject_name ?? '')) ?: '-',
+                    'faculty' => trim((string) ($map->faculty->full_name ?? '')) ?: '-',
+                ])->values(),
             'components' => collect($view['component_rows'])->map(fn ($row) => [
                 'id'            => $row['id'],
                 'cc_start'      => $row['cc_start'],
@@ -1359,7 +1500,7 @@ class ExaminationDriveController extends Controller
      */
     private function facultyLockMessage(ExaminationDrive $drive): ?string
     {
-        return $this->isMappedFaculty($drive) && $drive->cc_status === ExaminationDrive::CC_APPROVED
+        return $this->isSetupOwner($drive) && $drive->cc_status === ExaminationDrive::CC_APPROVED
             ? 'This drive has been approved by the Course Coordinator and can no longer be edited.'
             : null;
     }
@@ -1415,7 +1556,7 @@ class ExaminationDriveController extends Controller
         try {
             app(NotificationService::class)->createMultiple(
                 $userIds, 'exam_drive', 'ExaminationDriveCc', $drive->id, 'Examination Drive for Approval',
-                "{$name} has been set up by faculty and is waiting for your approval."
+                "{$name} has been set up by " . (self::isDirectorDrive($drive) ? 'the Training Section' : 'faculty') . ' and is waiting for your approval.'
             );
         } catch (\Throwable $e) {
             Log::error('Examination drive CC notification failed', ['drive_id' => $drive->id, 'error' => $e->getMessage()]);
@@ -1472,8 +1613,13 @@ class ExaminationDriveController extends Controller
             'limits'      => $this->marksLimits($drive, $subjectPk),
             // Approved: read-only; pending at CC: submitted rows cannot be removed (faculty only).
             'readOnly'    => $this->facultyLockMessage($drive) !== null,
-            'keepSubmitted' => $this->isMappedFaculty($drive) && $drive->cc_status === ExaminationDrive::CC_PENDING,
-            'subjectTabs' => $this->accessibleSubjects($drive),
+            'keepSubmitted' => $this->isSetupOwner($drive) && $drive->cc_status === ExaminationDrive::CC_PENDING,
+            'subjectTabs' => $this->accessibleSubjects($drive, $subjectPk),
+            // Director Assessment: no mapped subjects; the Training Section adds any active subject.
+            'directorDrive' => self::isDirectorDrive($drive),
+            'subjectOptions' => self::isDirectorDrive($drive)
+                ? SubjectMaster::where('active_inactive', 1)->orderBy('subject_name')->pluck('subject_name', 'pk')->map(fn ($n) => trim((string) $n))->all()
+                : [],
             'subjectPk'   => $subjectPk,
             // Re-exam: only the Tentative Exam Range is editable (ReexamService::setupRows).
             'reexam'      => $this->reexamInfo($drive),
@@ -1816,7 +1962,7 @@ class ExaminationDriveController extends Controller
      */
     private function notInternalError(ExaminationDrive $drive, int $subjectPk, array $names): ?string
     {
-        if (! $this->isMappedFaculty($drive)) {
+        if (! $this->isSetupOwner($drive)) {
             return null;
         }
         $allowed = array_merge($this->facultyNames(true), $this->assignedFacultyNames($drive, $subjectPk));

@@ -288,6 +288,39 @@ class CoeResultManagementFlowTest extends TestCase
             ->where('component_master_pk', $this->components['X'])->where('student_master_pk', $first)->value('marks') + 0.0);
     }
 
+    public function test_approving_marks_notifies_each_ot_with_a_login(): void
+    {
+        $x = $this->key($this->subjectA, 'X');
+        $y = $this->key($this->subjectA, 'Y');
+        $absent = $this->ots[0]['pk'];
+        $since = now()->subSecond();
+        // The OT's bell (module COE), not the COE users' one of the same type.
+        $sent = fn () => DB::table('notifications')->where('type', \App\Services\COE\ResultMarksService::MARKS_GIVEN_TYPE)
+            ->where('module_name', 'COE')->where('created_at', '>=', $since)->pluck('receiver_user_id')->map(fn ($id) => (int) $id)->all();
+
+        // A draft is not announced.
+        $this->save(1, [$x => [$absent => 'ab']])->assertOk();
+        $this->assertSame([], $sent());
+
+        $this->save(1, [$x => [$absent => 'ab'] + $this->fill($x, '30')[$x]] + $this->fill($y, '20'), true)->assertOk();
+        $approved = EvaluationMark::where('examination_drive_id', $this->drive->id)
+            ->where('status', EvaluationMark::STATUS_APPROVED)->where('is_absent', false)
+            ->pluck('student_master_pk')->map(fn ($pk) => (int) $pk)->all();
+        $withLogin = DB::table('user_credentials')->where('user_category', 'S')->whereIn('user_id', $approved)
+            ->pluck('user_id')->map(fn ($id) => (int) $id)->all();
+        if ($withLogin === []) {
+            $this->markTestSkipped('No OT of the fixture has a login.');
+        }
+
+        // One bell per approved (present) mark of an OT with a login; none for the absent paper.
+        $expected = [];
+        foreach (EvaluationMark::where('examination_drive_id', $this->drive->id)->where('status', EvaluationMark::STATUS_APPROVED)
+            ->where('is_absent', false)->whereIn('student_master_pk', $withLogin)->get() as $m) {
+            $expected[] = (int) $m->student_master_pk;
+        }
+        $this->assertEqualsCanonicalizing($expected, $sent());
+    }
+
     public function test_compilation_counts_average_and_participant_lists(): void
     {
         $x = $this->key($this->subjectA, 'X');
@@ -361,6 +394,72 @@ class CoeResultManagementFlowTest extends TestCase
         $this->actingAs($this->admin)->postJson(route('admin.coe.result-compilation.notify'), [
             'course' => $this->drive->course_master_pk, 'subject' => $this->subjectB,
         ])->assertStatus(422);
+    }
+
+    public function test_notify_for_pending_tells_each_faculty_their_pending_ots(): void
+    {
+        $z = $this->key($this->subjectB, 'Z');
+        $ots = array_values(array_unique(array_column($this->ots, 'pk')));
+        // A draft still counts as pending (only Approve clears it).
+        $this->save(3, [$z => [$ots[0] => '18']])->assertOk();
+        $since = now()->subSecond();
+
+        $this->actingAs($this->admin)->postJson(route('admin.coe.result-compilation.notify'), [
+            'course' => $this->drive->course_master_pk, 'subject' => $this->subjectB,
+        ])->assertOk();
+
+        $bell = DB::table('notifications')->where('type', 'coe_result_entry')->where('created_at', '>=', $since)
+            ->where('receiver_user_id', $this->faculty[3]->user_id)->first();
+        $this->assertNotNull($bell);
+        // One paper: the bell is about that component and opens its sheet.
+        $map = DB::table('examination_drive_component_maps')->where('examination_drive_id', $this->drive->id)
+            ->where('subject_master_pk', $this->subjectB)->value('id');
+        $this->assertSame(\App\Services\COE\ResultMarksService::PENDING_MODULE, $bell->module_name);
+        $this->assertSame((int) $map, (int) $bell->reference_pk);
+        $this->assertStringContainsString('marks are pending for '.count($ots).' OTs', $bell->message);
+        $this->assertStringContainsString('ZZ Result Mgmt Test', $bell->message);
+        $url = app(\App\Services\NotificationService::class)->getRedirectUrl((int) $bell->pk);
+        $this->assertStringContainsString('component='.urlencode($z), $url);
+    }
+
+    public function test_notify_for_pending_says_why_nothing_can_be_sent(): void
+    {
+        $notify = fn () => $this->actingAs($this->admin)->postJson(route('admin.coe.result-compilation.notify'), [
+            'course' => $this->drive->course_master_pk, 'subject' => $this->subjectB,
+        ]);
+
+        // A paper not held yet: no reminder, and the reply says when it is.
+        DB::table('examination_drive_component_maps')->where('examination_drive_id', $this->drive->id)
+            ->where('subject_master_pk', $this->subjectB)->update(['exam_date' => now()->addDays(3)->toDateString()]);
+        $notify()->assertStatus(422)->assertJsonFragment(['message' => 'No faculty can be reminded yet. '
+            .collect($notify()->json('reasons'))->implode(' ')])
+            ->assertJsonPath('reasons.0', fn ($r) => str_contains($r, 'the exam is not over yet (exam on '.now()->addDays(3)->format('d/m/Y').')'));
+
+        // A drive still waiting at the CC: named as such.
+        $this->drive->update(['cc_status' => ExaminationDrive::CC_PENDING]);
+        $notify()->assertStatus(422)
+            ->assertJsonPath('reasons.0', 'ZZ Result Mgmt Test: waiting for Course Coordinator approval; marks entry opens once it is approved.');
+    }
+
+    public function test_approving_marks_notifies_coe(): void
+    {
+        $coe = \App\Models\User::role('COE')->pluck('user_id')->map(fn ($id) => (int) $id)->all();
+        if ($coe === []) {
+            $this->markTestSkipped('No user holds the COE role.');
+        }
+        $since = now()->subSecond();
+        $z = $this->key($this->subjectB, 'Z');
+
+        $this->save(3, $this->fill($z, '18'))->assertOk();
+        $bells = fn () => DB::table('notifications')->where('type', \App\Services\COE\ResultMarksService::MARKS_GIVEN_TYPE)
+            ->where('module_name', \App\Services\COE\ResultMarksService::COE_APPROVED_MODULE)->where('created_at', '>=', $since);
+        $this->assertSame(0, $bells()->count(), 'A draft is not announced');
+
+        $this->save(3, $this->fill($z, '18'), true)->assertOk();
+        $coe = array_values(array_diff($coe, [(int) $this->faculty[3]->user_id]));
+        $this->assertEqualsCanonicalizing($coe, $bells()->pluck('receiver_user_id')->map(fn ($id) => (int) $id)->all());
+        // $this->ots lists an OT once per subject code: count the OTs.
+        $this->assertStringContainsString(count(array_unique(array_column($this->ots, 'pk'))).' OTs', (string) $bells()->value('message'));
     }
 
     public function test_sheet_lists_one_row_per_ot_and_component_split_into_pending_and_completed(): void

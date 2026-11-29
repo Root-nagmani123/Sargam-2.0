@@ -454,13 +454,27 @@ class NotificationService
         }
 
         // COE marks entry open: reference_pk is the component map; open that component's sheet.
-        if ($type === 'coe_result_entry' && $moduleName === 'facultyresultentryready') {
+        // COE "Marks Pending" reminder about one component (FacultyResultEntryPending): same sheet.
+        if ($type === 'coe_result_entry' && in_array($moduleName, ['facultyresultentryready', 'facultyresultentrypending'], true)) {
             $map = \App\Models\ExaminationDriveComponentMap::with('drive')->find((int) $notification->reference_pk);
             if ($map && $map->drive) {
                 return route('admin.coe.faculty-result-entry.index', [
                     'course' => $map->drive->course_master_pk,
                     'subject' => $map->subject_master_pk,
                     'component' => $map->drive->id.':'.$map->subject_master_pk.':'.$map->component_master_pk,
+                ]);
+            }
+        }
+
+        // COE "Director assessment ready" / "pending" (Training Section): reference_pk is the
+        // Director component map; open Evaluation & Marks on that course, drive and subject.
+        if ($type === 'coe_result_entry' && in_array($moduleName, ['directorassessmentready', 'directorassessmentpending'], true)) {
+            $map = \App\Models\ExaminationDriveComponentMap::with('drive')->find((int) $notification->reference_pk);
+            if ($map && $map->drive) {
+                return route('admin.coe.evaluation-marks.index', [
+                    'course' => $map->drive->course_master_pk,
+                    'drive' => $map->drive->id,
+                    'subject' => $map->subject_master_pk,
                 ]);
             }
         }

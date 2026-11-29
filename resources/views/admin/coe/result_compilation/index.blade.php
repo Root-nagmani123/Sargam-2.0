@@ -70,6 +70,7 @@
                             <tr>
                                 <th scope="col">Course</th>
                                 <th scope="col">Subject</th>
+                                <th scope="col">Marks Given By</th>
                                 <th scope="col">Marks Entry</th>
                                 <th scope="col">Pending</th>
                                 <th scope="col">Passing Average</th>
@@ -94,6 +95,11 @@
                                     <td class="coe-col-wrap">
                                         {{ $row['subject'] }}
                                         <div class="coe-muted small">{{ $row['code'] !== '' ? $row['code'].' · ' : '' }}Maximum {{ \App\Services\COE\ResultMarksService::number($row['max']) }}@if ($row['reexam']) <span class="rcp-reexam-tag">(Re-exam)</span>@endif</div>
+                                    </td>
+                                    {{-- Faculty, or the Training Section for a Director Assessment paper. --}}
+                                    <td class="coe-col-wrap">
+                                        {{ implode(', ', $row['given_by'] ?? []) ?: '—' }}
+                                        @if (! empty($row['director']))<div class="coe-muted small">Director assessment · not faculty marks</div>@endif
                                     </td>
                                     {{-- OTs with every component of the subject approved; opens the Evaluated list. --}}
                                     <td data-order="{{ $row['approved'] }}" title="{{ $row['approved'] }} of {{ $row['total'] }} participants evaluated">
@@ -141,8 +147,8 @@ $(function () {
         title: @json($isArchived ? 'Result Compilation - Archived' : 'Result Compilation'),
         snoCol: false,
         order: [],
-        noSort: [5],
-        exclude: [5],
+        noSort: [6],
+        exclude: [6],
         filters: { '#rcpFilterCourse': 0 },
         reset: '#rcpResetFilters',
         download: '#rcpDownloadExcel',
@@ -151,11 +157,12 @@ $(function () {
         searchToggle: '#rcpSearchToggle',
         searchSlot: '#rcpDtSearch',
         colvisGrid: '#rcpColumnToggleGrid',
-        colvisKey: 'coeResultCompilation:hiddenColumns:v1',
-        empty: { title: 'No Results', zeroTitle: 'No Results Found', text: 'Results appear here once faculty approve marks in Result Entry.' }
+        colvisKey: 'coeResultCompilation:hiddenColumns:v2',
+        empty: { title: 'No Results', zeroTitle: 'No Results Found', text: 'Results appear here once faculty approve marks in Result Entry, or the Training Section sends the Director assessment.' }
     });
 
-    // Bell notification to the faculty who still owe marks for this course + subject.
+    // Bell notification to whoever still owes marks for this course + subject: the faculty, or
+    // the Training Section for a Director assessment.
     $('#rcpTable').on('click', '.rcp-notify', function () {
         var $btn = $(this).prop('disabled', true);
         $.ajax({

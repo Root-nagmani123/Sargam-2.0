@@ -137,6 +137,8 @@ class RollNumberController extends Controller
             // Generate and Add Single Record create roll numbers, so only running courses.
             'activeCourses' => $activeCourses,
             'courseBatches' => $batchesByCourse,
+            // Generate shows the OTs of the picked course + batch before numbering (as UPC does).
+            'courseBatchCounts' => $courseBatches['counts'],
             'strategies' => RollNumberAllocation::strategies(),
             // The strategies that honour the rule checkboxes; the form hides the rules for
             // the rest. Derived from the allocator so the screen cannot disagree with it.
@@ -1266,8 +1268,10 @@ class RollNumberController extends Controller
         $pairs = CourseParticipants::cohorts();
 
         $batches = [];
+        $counts = [];
         foreach ($pairs as $pair) {
             $batches[$pair->course_master_pk][] = $pair->batch;
+            $counts[$pair->course_master_pk][$pair->batch] = (int) $pair->n;
         }
         foreach ($batches as &$list) {
             rsort($list);
@@ -1279,6 +1283,6 @@ class RollNumberController extends Controller
             ->sortBy('course_name', SORT_NATURAL | SORT_FLAG_CASE)
             ->values();
 
-        return ['courses' => $courses, 'batches' => $batches];
+        return ['courses' => $courses, 'batches' => $batches, 'counts' => $counts];
     }
 }

@@ -212,4 +212,26 @@ class CoeReexamSeatingFlowTest extends TestCase
         $plan = SeatPlan::where('examination_drive_component_map_id', $this->mainMapId)->firstOrFail();
         $this->assertSame(count($this->cohort), SeatAllocation::where('seat_plan_pk', $plan->pk)->count());
     }
+
+    public function test_a_reexam_drive_reads_re_open_and_its_plans_link_re_exam(): void
+    {
+        $this->mapDrive($this->reexam, $this->reexamMapId, $this->candidates)->assertOk();
+        $this->mapDrive($this->main, $this->mainMapId, $this->cohort)->assertOk();
+
+        $response = $this->actingAs($this->admin)->get(route('admin.coe.venue-allocation.index'))->assertOk();
+
+        // Drive Name list: the re-exam drive is flagged and reads "(Re-open)"; the main drive is not.
+        $drives = collect($response->viewData('drives'))->keyBy('id');
+        $this->assertTrue($drives[$this->reexam->id]['reexam']);
+        $this->assertFalse($drives[$this->main->id]['reexam']);
+        $response->assertSee('(Re-open)', false);
+
+        // Listing: the re-exam plan's subject links "(Re-exam)" to the re-exam drive; the main plan's does not.
+        $rows = $response->viewData('rows');
+        $this->assertSame((int) $this->reexam->id, $rows->firstWhere('drive', 'ZZ Seating Main — Re-exam 1')['reexam_drive_id']);
+        $this->assertNull($rows->firstWhere('drive', 'ZZ Seating Main')['reexam_drive_id']);
+        $response->assertSee(route('admin.coe.examination-drive.coordinates', $this->reexam->id) . '" class="va-reexam-link"', false);
+        $subject = $rows->firstWhere('drive', 'ZZ Seating Main')['subject'];
+        $this->assertContains($subject . ' (Re-exam)', $response->viewData('filterOptions')['subject']->all());
+    }
 }

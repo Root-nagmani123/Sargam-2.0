@@ -8,6 +8,120 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-11-29: Director Assessment drive: no mapping; the Training Section sets it up.**
+  Tester: (1) a drive whose exam type contains "director" has **no Subject and Faculty
+  Mapping** (form hides it; `store` / `update` neither require nor keep one). (2) Created Active
+  / released from Draft → bell to the Training Section (`coe_evaluation_marks` holders), "Director
+  Assessment Drive to Set Up". (3) The TI opens the faculty setup page (their list shows only
+  Director drives), picks any active subject, adds several components each with its faculty and
+  OTs; saving sends it to the CC. CC reject / approve tell the TI; approval locks the TI
+  (`isSetupOwner()`). A Director drive's subjects come from its component rows
+  (`accessibleSubjects($drive, $adding)`). Details: `docs/coe-director-assessment.md`. Tests:
+  `CoeDirectorDriveSetupFlowTest`.
+
+- **2026-11-29: Marks Moderation 403, round 2.** `@menu` now matches the menu row's route
+  loosely (leading / trailing slash, query string, full URL, sub-folder prefix, case), since
+  the row is typed in the UI; a refusal is logged (`menu.permission refused`: path, user,
+  permissions needed, roles) so a server's 403 can be diagnosed from `laravel.log`. Tests:
+  `CoeMarksModerationAccessTest`. Director assessment moderation: unchanged (one evaluator,
+  so the SOP formula keeps every mark as it is); awaiting the client's decision.
+
+- **2026-11-29: Result Compilation and the Director Assessment.** Tester: (1) Pending counted
+  every OT of the course, but a Director paper is assessed only for mapped OTs (roll number +
+  the subject's UPC), so an OT without a code stayed "pending" forever. `courseSheet()` rows now
+  carry `sits` (subjects the OT is assessed on; a Director component is owed only by mapped
+  OTs) and Compilation counts only those; the participants lists follow. (2) New **Marks Given
+  By** column: the subject's faculty, or "Training Section (Director Assessment)" (`givenBy()`);
+  participant columns say "by Faculty" / "by Training Section". (3) COE bells (faculty Approve,
+  Director Send to COE) go to the role `COE` **and** every holder of `coe_result_compilation`
+  (`ResultMarksService::coeUsers()`; was the role only, and Send to COE skipped a sender who is
+  COE). (4) Participants List shows a **Director Remarks** column beside each Director mark, and
+  the OT's code for the picked subject. Tests: `CoeDirectorAssessmentFlowTest::test_compilation_*`.
+
+- **2026-11-29: Director Assessment needs no faculty marks; TI bells.** Tester, round 2:
+  (1) **Send to COE** now tells every COE user ("Director Assessment Sent to COE", opens Result
+  Compilation) and each OT with a login ("Marks Given"), as faculty Approve does
+  (`DirectorAssessmentService::notifySent()`). (2) Redesign: no faculty marks anywhere on
+  Evaluation & Marks (list: OT, Course / subject, Examination, Director marks, Director remarks,
+  Notices, Review status; OT profile: no Faculty assessment card; 2-step TI → COE), and Send to
+  COE needs only marks + remarks (the "every faculty mark received" rule is gone). The ready
+  bell no longer waits for faculty either: it goes when the column opens (CC approve / daily).
+  (3) Result Compilation **Notify for Pending** also reminds the Training Section of pending
+  Director assessments (`notifyTrainingSection()`, module `DirectorAssessmentPending` /
+  `DirectorAssessment`). Tests: `CoeDirectorAssessmentFlowTest`.
+
+- **2026-11-29: Director Assessment (Evaluation & Marks) tester fixes.** (1) "Director
+  Assessment Ready" bell per subject to the Training Section (holders of `coe_evaluation_marks`;
+  `notifyReady()`, once per subject per user; opens that course / drive / subject). (2) **Subject**
+  filter. (3) Only **mapped** OTs (roll number + that subject's UPC) are listed or accept marks;
+  the row shows the subject's code. (4) **Director remarks** column on the list (draft on leave);
+  Approve asks one remark for the ticked OTs without one. (5) Notices shows "N Notices / M
+  Memos", 0 included. (6) Opens on **All Courses**. Details: `docs/coe-director-assessment.md`.
+
+- **2026-11-29: Marks Moderation: no per-row Moderate Marks.** Tester: the Action column (one
+  OT's Moderate Marks) is removed. Moderation is only the header's **Moderate Marks**: the ticked
+  rows, else every Not Moderated row the filters show (unchanged). Column-visibility key now `v3`.
+  View only.
+
+- **2026-11-29: Marks Moderation 403 for COE.** Tester: COE saw "Result Records and Marks
+  Moderation" in the sidebar and got 403. The sidebar shows a menu to whoever holds its row's
+  `permission_name`; the route demanded `coe_marks_moderation` only, and a menu row made in the UI
+  can name another. The route now also accepts its menu row's permission: `menu.permission` takes
+  the token `@menu` (`EnsureMenuPermission::MENU_TOKEN`, rows by `menus.route` = the path, active,
+  not deleted). Used on Marks Moderation only. Tests: `CoeMarksModerationAccessTest`.
+
+- **2026-11-29: Notify for Pending tells each faculty their own pending OTs.** Was one
+  "Marks are pending for <subjects>" bell to every responsible faculty. Now one per faculty
+  (subject faculty + the component's evaluators by assigned codes): "COE reminds you: marks are
+  pending for N OTs on <course>. Subject — Component (Drive): n OTs (UC-01, UC-02, … +k more); …".
+  One paper: module `FacultyResultEntryPending`, reference = component map id, the bell opens that
+  sheet; several: `FacultyResultEntry`, the course. Tests:
+  `CoeResultManagementFlowTest::test_notify_for_pending_tells_each_faculty_their_pending_ots`.
+
+- **2026-11-29: Result Compilation tester fixes.** (1) COE users (Spatie role `COE`, not the
+  approver) get a "Marks Approved by Faculty" bell when a faculty approves marks: who, Subject —
+  Component (Drive, Course): N OTs (`coe_marks_given`, module `ResultCompilation`, opens Result
+  Compilation; `notifyCoeMarksApproved()`). (2) Notify for Pending said "Nothing is pending"
+  while the Participants List showed pending OTs: the list counts every Active drive and every
+  paper, Notify only papers already held on a CC-approved drive. Now the 422 names why per
+  drive / paper: waiting for (or rejected by) the CC, exam not over yet (with its date), Director
+  Assessment (Training Section). `notifyPending()['reasons']`. Tests:
+  `CoeResultManagementFlowTest::test_notify_for_pending_says_why_nothing_can_be_sent`,
+  `test_approving_marks_notifies_coe`. Known: 11 older tests of that class fail because the
+  fixture's `$this->ots` lists an OT once per subject code (UPC per subject, 2026-11-24).
+
+- **2026-11-29: OTs are told when their marks are given.** Tester: the OT should be notified
+  once the faculty gives marks. On **Approve** (not a draft, which can still change), each OT
+  whose present mark it locks gets a `coe_marks_given` bell: "Your marks for Subject —
+  Component (Drive) have been given by the faculty." No score (marks are moderated later).
+  Absent papers and OTs without a login get none; sent after commit, failures logged
+  (`ResultMarksService::notifyMarksGiven()`). No OT marks page: the bell opens the dashboard.
+  Tests: `CoeResultManagementFlowTest::test_approving_marks_notifies_each_ot_with_a_login`.
+
+- **2026-11-29: Result Entry (Faculty): Save as Draft no longer reloads.** Tester: saving
+  refreshed the page and reset the filters. Drafts stay on Pending (still editable), so the
+  sheet stays as it is (filters, search, page) and the saved values become the new "initial"
+  (Reset goes back to them). Approve still opens **Completed** with Course / Subject / Component
+  kept (`reloadSheet('completed')`, since 2026-11-19). View only.
+
+- **2026-11-29: Generate Roll Number shows Number of OTs** (tester: as UPC Generate does).
+  Read-only, filled when course + batch are picked (`courseBatchCounts` from
+  `CourseParticipants::cohorts()`, the same OTs the run numbers; 0 for a course without OTs).
+  Tests: `CoeRollNumberFlowTest::test_generate_shows_how_many_ots_it_will_number`.
+
+- **2026-11-29: Roll Numbers / UPC: "Batch" is labelled "Service Batch".** Tester asked why an
+  in-service course (Course Year 2026) offers 2023 / 2021 / 2016…: they are the OTs' service
+  batches (`student_master.batch`), kept by decision (an in-service course has several, each
+  numbered separately). Generate / Add Single Record (Roll Numbers) and UPC Generate now say
+  "Service Batch" with a hint. Views only.
+
+- **2026-11-29: Venue Allocation marks re-exams (design).** Map Seating Plan's Drive Name list
+  reads "Law (Re-open)" for a re-exam drive (tag in blue, select2 template; `mappableDrives()`
+  `reexam`). The list's Subject cell reads "Law (Re-exam)" for a re-exam plan, the tag a link to
+  the re-exam drive's Coordinates & Components (`allocationRows()` `reexam_drive_id`); the Subject
+  filter offers "Law (Re-exam)" separately. Tests:
+  `CoeReexamSeatingFlowTest::test_a_reexam_drive_reads_re_open_and_its_plans_link_re_exam`.
+
 - **2026-11-27: Merit & Ranking and marksheets are drive-wise.** Each examination drive is
   ranked on its own marks (other drives of the course no longer hold it back); a course opens
   on its first drive. Marksheets: one per OT per drive (`coe_marksheets.examination_drive_id`,
@@ -299,8 +413,9 @@ Masters (type, term, component, building/floor/room, subject max marks,
   created by a migration; the others were created through the Roles UI (they exist on
   the dev DB). Grants made through the UI (e.g. COE → `coe_question_paper`,
   `coe_marksheet_generation`; UDC/AAO → `coe_marksheet_generation`) live only in the DB.
-- `coe_marks_moderation` has **no migration and no menu**: until someone creates the
-  permission, only Super Admin can open Marks Moderation.
+- `coe_marks_moderation` has **no migration**; the menu row is made in the UI (dev: "Result
+  Records and Marks Moderation", role COE holds it). The route admits `coe_marks_moderation` **or**
+  the permission that menu row carries (`@menu`, 2026-11-29).
 
 ## Examination Drive (`ExaminationDriveController`)
 
@@ -572,7 +687,7 @@ All rules in `ResultMarksService` (RMS) and `MarksModeration`.
 In-app bell only (`NotificationService::createMultiple`, routes in
 `config/notifications.php`), no mail. Types: `exam_drive`, `coe_question_paper`,
 `coe_roll_number`, `coe_seat_allocation`, `coe_result_entry`, `coe_invigilation` (opens My
-Invigilation Duty). Failures are logged and
+Invigilation Duty), `coe_marks_given` (OT, on Approve or Director Send to COE; no config entry, opens the dashboard). Failures are logged and
 never block the action. `coe_roll_number` has no entry in `config/notifications.php`, so clicking it falls back to the
 dashboard; `coe_seat_allocation` opens My Exam Seat.
 
