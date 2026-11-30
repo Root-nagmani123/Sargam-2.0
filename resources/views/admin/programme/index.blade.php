@@ -836,7 +836,7 @@
                             
                             <div class="row mb-3">
                                 <div class="col-12">
-                                    <strong>Associate Course Coordinators:</strong>
+                                    <strong>Assistant Coordinators:</strong>
                                     <div class="mt-2">
                         `;
 
@@ -846,7 +846,7 @@
                                 content += `
                                     <div class="d-flex align-items-center mb-2">
                                         ${photo ? 
-                                            `<img src="${photo}" alt="Associate Course Coordinator Photo" class="rounded-circle me-2" style="width: 40px; height: 40px; object-fit: cover;">` : 
+                                            `<img src="${photo}" alt="Assistant Coordinator Photo" class="rounded-circle me-2" style="width: 40px; height: 40px; object-fit: cover;">` : 
                                             `<div class="bg-secondary rounded-circle me-2 d-flex align-items-center justify-content-center" style="width: 40px; height: 40px;">
                                                 <i class="bi bi-person text-white"></i>
                                             </div>`
@@ -856,7 +856,7 @@
                                 `;
                             });
                         } else {
-                            content += '<p class="text-muted">No Associate Course Coordinators assigned</p>';
+                            content += '<p class="text-muted">No Assistant Coordinators assigned</p>';
                         }
 
                         content += `

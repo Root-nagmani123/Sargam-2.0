@@ -1238,6 +1238,12 @@ body.custom-loaded {
     border: 1px solid #e4e7ec;
 }
 
+.programme-show-contact-badge {
+    font-weight: 600;
+    font-size: 0.8125rem;
+    padding: 0.5rem 0.875rem;
+}
+
 .programme-show-summary-card {
     position: sticky;
     top: 1rem;
@@ -1297,6 +1303,10 @@ body.custom-loaded {
     .programme-show-contact-card {
         flex-direction: column;
         align-items: flex-start;
+    }
+
+    .programme-show-contact-badge {
+        align-self: flex-start;
     }
 }
 

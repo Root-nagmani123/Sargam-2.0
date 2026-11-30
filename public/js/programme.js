@@ -49,7 +49,7 @@ document.addEventListener('DOMContentLoaded', function () {
             return 'Search and select coordinator...';
         }
         if (selectEl.name === 'assistantcoursecoordinator[]') {
-            return 'Search and select associate course coordinator...';
+            return 'Search and select assistant coordinator...';
         }
         return selectEl.getAttribute('placeholder') || 'Search and select...';
     }
@@ -211,7 +211,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 moveAddButtonToLastRow();
                 debounceUpdateOptions();
             } else {
-                alert('At least one associate course coordinator is required.');
+                alert('At least one assistant coordinator is required.');
             }
         });
 
@@ -332,7 +332,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         errSpan.className = 'text-danger small assistant-coord-error';
                         (wrapper || assistantSelects[i]).insertAdjacentElement('afterend', errSpan);
                     }
-                    errSpan.textContent = 'Each associate course coordinator is required.';
+                    errSpan.textContent = 'Each assistant coordinator is required.';
                     (wrapper || assistantSelects[i]).scrollIntoView({ behavior: 'smooth', block: 'center' });
                     return false;
                 }
