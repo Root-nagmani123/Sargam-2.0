@@ -51,7 +51,7 @@
         $assistantRoleLabel = static function ($role) {
             $role = trim((string) $role);
             if ($role === '' || strcasecmp($role, 'Not Specified') === 0) {
-                return 'Assistant Coordinator';
+                return 'Associate Course Coordinator';
             }
             if (preg_match('/^for\s+/i', $role)) {
                 return $role;
@@ -154,7 +154,7 @@
         <div class="prog-card">
             <div class="prog-section"><h2 class="prog-section-title">Faculty Team</h2></div>
                         <p class="small text-body-secondary mb-3">
-                            Primary Contacts: {{ str_pad((string) $primaryContactCount, 2, '0', STR_PAD_LEFT) }}
+                            Course Coordinators: {{ str_pad((string) $primaryContactCount, 2, '0', STR_PAD_LEFT) }}
                         </p>
 
                         <div class="programme-show-contact-card programme-show-contact-card--primary mb-4">
@@ -169,13 +169,10 @@
                                     <div class="small text-body-secondary">Course Coordinator</div>
                                 </div>
                             </div>
-                            <span class="badge rounded-1 bg-white text-dark border programme-show-contact-badge flex-shrink-0">
-                                Primary Contact
-                            </span>
                         </div>
 
                         <p class="small text-body-secondary mb-3">
-                            Assistant Coordinators: {{ str_pad((string) $assistantCount, 2, '0', STR_PAD_LEFT) }}
+                            Associate Course Coordinators: {{ str_pad((string) $assistantCount, 2, '0', STR_PAD_LEFT) }}
                         </p>
 
                         @forelse ($assistantList as $assistant)
@@ -195,7 +192,7 @@
                         @empty
                             <div class="rounded-3 border bg-body-tertiary text-center py-4 px-3">
                                 <i class="bi bi-people text-body-secondary fs-2 mb-2 d-block" aria-hidden="true"></i>
-                                <p class="mb-0 small text-body-secondary">No assistant coordinators assigned for this course.</p>
+                                <p class="mb-0 small text-body-secondary">No associate course coordinators assigned for this course.</p>
                             </div>
                         @endforelse
         </div>

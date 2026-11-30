@@ -310,8 +310,8 @@ class CourseService
                 'course_assistant_coordinator_added',
                 'course',
                 $course->pk,
-                'Added as Assistant Coordinator',
-                "You have been added as an Assistant Coordinator for the course '{$courseName}'."
+                'Added as Associate Course Coordinator',
+                "You have been added as an Associate Course Coordinator for the course '{$courseName}'."
             );
         }
 
@@ -322,8 +322,8 @@ class CourseService
                 'course_assistant_coordinator_removed',
                 'course',
                 $course->pk,
-                'Removed as Assistant Coordinator',
-                "You have been removed as an Assistant Coordinator from the course '{$courseName}'."
+                'Removed as Associate Course Coordinator',
+                "You have been removed as an Associate Course Coordinator from the course '{$courseName}'."
             );
         }
 

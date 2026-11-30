@@ -272,11 +272,11 @@ body {
     <div class="person-name">{{ $coordinatorName }}</div>
 </div>
 
-<!-- Assistant Coordinators -->
+<!-- Associate Course Coordinators -->
 @if(!empty($assistantCoordinatorsData))
 <div class="assistant-section">
     <div style="text-align:center">
-        <span class="role-badge">Assistant Coordinators</span>
+        <span class="role-badge">Associate Course Coordinators</span>
     </div>
 
     <div class="assistant-grid">
@@ -297,7 +297,7 @@ body {
 </div>
 @else
 <div style="text-align:center;color:#666;padding:15px">
-    No Assistant Coordinators assigned
+    No Associate Course Coordinators assigned
 </div>
 @endif
 
