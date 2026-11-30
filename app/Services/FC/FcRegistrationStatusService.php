@@ -16,6 +16,9 @@ class FcRegistrationStatusService
 
     public const TAB_SERVICE = 'service';
 
+    /** Service-wise counts of trainees in the TAB_REGISTERED bucket only. */
+    public const TAB_SERVICE_COMPLETED = 'service-completed';
+
     public const TAB_EXEMPTION = 'exemption';
 
     public const TAB_INCOMPLETE = 'incomplete';
@@ -24,6 +27,7 @@ class FcRegistrationStatusService
         self::TAB_NOT_RESPONDED,
         self::TAB_REGISTERED,
         self::TAB_SERVICE,
+        self::TAB_SERVICE_COMPLETED,
         self::TAB_EXEMPTION,
         self::TAB_INCOMPLETE,
     ];
@@ -40,6 +44,7 @@ class FcRegistrationStatusService
             self::TAB_EXEMPTION => $this->baseQuery()->exemption()->count(),
             self::TAB_INCOMPLETE => $this->baseQuery()->incomplete()->count(),
             self::TAB_SERVICE => $this->serviceWiseCounts()->count(),
+            self::TAB_SERVICE_COMPLETED => $this->serviceWiseCompletedRows()->count(),
         ];
     }
 
@@ -53,6 +58,42 @@ class FcRegistrationStatusService
             ->groupBy('service_master_pk')
             ->with(['service' => fn ($q) => $q->select('pk', 'service_name', 'service_short_name')])
             ->orderByDesc('count')
+            ->get();
+    }
+
+    /**
+     * Service-wise counts restricted to the "Registration Completed" tab's rule
+     * (scopeRegistered), paginated like the participant tabs. The grouped result is one
+     * row per service (a few dozen), so it is paged in memory.
+     */
+    public function serviceWiseCompletedCounts(int $perPage = 25, ?int $page = null): LengthAwarePaginator
+    {
+        $rows = $this->serviceWiseCompletedRows();
+        $page = $page ?? max(1, (int) request()->query('page', 1));
+
+        $paginator = new \Illuminate\Pagination\LengthAwarePaginator(
+            $rows->forPage($page, $perPage)->values(),
+            $rows->count(),
+            $perPage,
+            $page,
+            ['path' => \Illuminate\Pagination\LengthAwarePaginator::resolveCurrentPath(), 'pageName' => 'page']
+        );
+
+        return $paginator->appends(['tab' => self::TAB_SERVICE_COMPLETED]);
+    }
+
+    /**
+     * @return Collection<int, object{service_master_pk: int|null, count: int, service: ?object}>
+     */
+    private function serviceWiseCompletedRows(): Collection
+    {
+        return $this->baseQuery()
+            ->registered()
+            ->select('service_master_pk', DB::raw('count(*) as count'))
+            ->groupBy('service_master_pk')
+            ->with(['service' => fn ($q) => $q->select('pk', 'service_name', 'service_short_name')])
+            ->orderByDesc('count')
+            ->orderBy('service_master_pk')
             ->get();
     }
 
@@ -93,7 +134,7 @@ class FcRegistrationStatusService
     {
         return match ($tab) {
             self::TAB_REGISTERED => [
-                'label' => 'CSE 2025 Registered',
+                'label' => 'Registration Completed',
                 'list_title' => 'List of Participant who have Registered',
                 'theme' => 'registered',
             ],
@@ -102,6 +143,12 @@ class FcRegistrationStatusService
                 'list_title' => 'Service wise List Report',
                 'theme' => 'service',
                 // This badge counts SERVICES, not people — every other tab counts people.
+                'count_unit' => 'services',
+            ],
+            self::TAB_SERVICE_COMPLETED => [
+                'label' => 'Service wise Registration Completed',
+                'list_title' => 'Service wise List of Participants who have Completed Registration',
+                'theme' => 'service',
                 'count_unit' => 'services',
             ],
             self::TAB_EXEMPTION => [

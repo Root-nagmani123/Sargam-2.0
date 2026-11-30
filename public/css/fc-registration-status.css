@@ -263,7 +263,9 @@ html.fc-status-smooth-scroll {
     overflow-x: auto;
     scroll-behavior: smooth;
     -webkit-overflow-scrolling: touch;
-    overscroll-behavior: contain;
+    /* No overscroll-behavior: contain here — it swallowed wheel/touch scrolling at the
+       table's top/bottom edge, so with the pointer over the list the page could not scroll
+       back up and looked frozen. The default lets the page take over at the edges. */
     scrollbar-width: thin;
     scrollbar-color: var(--fc-status-accent, #004a93) #e8ecef;
 }
