@@ -139,7 +139,7 @@ class FcRegistrationStatusService
                 'theme' => 'registered',
             ],
             self::TAB_SERVICE => [
-                'label' => 'Service wise Registered',
+                'label' => 'Service wise Alloted',
                 'list_title' => 'Service wise List Report',
                 'theme' => 'service',
                 // This badge counts SERVICES, not people — every other tab counts people.
