@@ -245,9 +245,12 @@
                      the print sheet all run, so the three can never disagree.
                      Classes are the shared programme-dt chrome (custom.css), same
                      as the Attendance toolbar. --}}
-                <div class="d-flex flex-wrap align-items-center gap-3">
-                    <span class="programme-dt-filters-label">Filters</span>
+                {{-- The selects sit in their own wrapping box beside the label, so a
+                     select that wraps lines up under "All Types", not under "Filters". --}}
+                <div class="d-flex align-items-start gap-3">
+                    <span class="programme-dt-filters-label" style="line-height: 40px;">Filters</span>
 
+                    <div class="d-flex flex-wrap align-items-center gap-3 flex-grow-1" style="min-width: 0;">
                     <div class="programme-dt-filter-select">
                         <select id="memberFilterType" class="form-select member-filter" data-filter-key="type_filter"
                             aria-label="Filter by employee type">
@@ -278,9 +281,26 @@
                         </select>
                     </div>
 
+                    {{-- Status. Mirrors the All / Active / Inactive tabs above:
+                         both drive the same status_filter, and the JS keeps them
+                         in step. Deliberately NOT .member-filter — the status is
+                         sent once, from memberStatusTab(), not twice. --}}
+                    <div class="programme-dt-filter-select">
+                        <select id="memberFilterStatus" class="form-select member-status-filter"
+                            aria-label="Filter by status">
+                            {{-- "All Status" ('') is both the placeholder and the "no
+                                 status filter" choice. Select2 is initialised without a
+                                 placeholder option, so the '' entry stays in the list. --}}
+                            @foreach (['' => 'All Status', 'active' => 'Active', 'inactive' => 'Inactive'] as $statusValue => $statusLabel)
+                                <option value="{{ $statusValue }}" @selected($memberStatusTab === $statusValue)>{{ $statusLabel }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+
                     <button type="button" class="btn programme-dt-btn-reset d-none" id="memberResetFilters">
                         Reset Filters
                     </button>
+                    </div>
                 </div>
 
                 <div class="d-flex flex-wrap align-items-center gap-2 ms-lg-auto">
@@ -395,7 +415,8 @@ $(function () {
 
     // Reset only means something once something is applied.
     function memberSyncResetBtn() {
-        $('#memberResetFilters').toggleClass('d-none', Object.keys(memberActiveFilters()).length === 0);
+        var nothingApplied = Object.keys(memberActiveFilters()).length === 0 && memberStatusTab() === '';
+        $('#memberResetFilters').toggleClass('d-none', nothingApplied);
     }
 
     // Yajra owns the ajax URL, so the filters ride along on each request rather
@@ -419,13 +440,33 @@ $(function () {
         return String($('.member-status-tab.active').data('member-status') || '');
     }
 
+    // Point both status controls (tabs + Status dropdown) at one value without
+    // applying it. 'change.select2' only redraws the widget — a plain 'change'
+    // would bounce back into the dropdown's own handler.
+    function memberSetStatus(status) {
+        status = String(status || '');
+        $('.member-status-tab').each(function () {
+            var on = String($(this).data('member-status') || '') === status;
+            $(this).toggleClass('active', on).attr('aria-pressed', on ? 'true' : 'false');
+        });
+        $('#memberFilterStatus').val(status).trigger('change.select2');
+    }
+
     $(document).on('click', '.member-status-tab', function () {
         var $tab = $(this);
         if ($tab.hasClass('active')) {
             return;
         }
-        $('.member-status-tab').removeClass('active').attr('aria-pressed', 'false');
-        $tab.addClass('active').attr('aria-pressed', 'true');
+        memberSetStatus($tab.data('member-status'));
+        memberApplyFilters();
+    });
+
+    $(document).on('change', '#memberFilterStatus', function () {
+        var status = String($(this).val() || '');
+        if (status === memberStatusTab()) {
+            return;
+        }
+        memberSetStatus(status);
         memberApplyFilters();
     });
 
@@ -452,6 +493,7 @@ $(function () {
         // redraw but also run memberApplyFilters once PER select — three
         // reloads for one click. This redraws all three, then applies once.
         $('.member-filter').val('').trigger('change.select2');
+        memberSetStatus('');
         memberApplyFilters();
     });
 
@@ -468,6 +510,24 @@ $(function () {
         if (typeof DropdownSearch === 'undefined' || !$.fn.select2) {
             return; // native <select> still works; it is just not searchable
         }
+        // Status: three fixed options. No Select2 placeholder (it would hide the
+        // '' "All Status" entry from the list); the closed box instead renders
+        // "All Status" in the same placeholder style as "All Types" etc.
+        DropdownSearch.init($('#memberFilterStatus'), {
+            placeholder: null,
+            allowClear: false,
+            minimumResultsForSearch: Infinity,
+            templateSelection: function (item) {
+                if (!item.id) {
+                    return $('<span class="select2-selection__placeholder"></span>').text(item.text);
+                }
+                return item.text;
+            },
+            width: '100%',
+            dropdownParent: $('body'),
+            dropdownCssClass: 'programme-dt-filter-dropdown'
+        });
+
         $('.member-filter').each(function () {
             var $sel = $(this);
             DropdownSearch.init($sel, {
