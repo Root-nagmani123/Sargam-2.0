@@ -30,7 +30,7 @@
   // Vehicle
   $veh = $type === 'vehicle' ? $requestable : null;
 
-  $paymentOptions = ['Myself', 'Academy', 'Institute', 'Guest'];
+  $paymentOptions = ['Myself', 'Academy', 'Guest'];
   $paymentSelection = function ($value) use ($paymentOptions) {
       return $value === 'Other'
           || ($value !== null && !in_array($value, $paymentOptions, true))
@@ -442,6 +442,21 @@ function updateOtherPaymentFields(section) {
   section.querySelectorAll('[data-payment-other-select]').forEach(updateOtherPaymentField);
 }
 
+function updateOtherPointField(select) {
+  const input = select.parentElement.querySelector('[data-other-point-input]');
+  const container = input.closest('[data-other-point-container]');
+  const section = select.closest('.form-section');
+  const visible = select.value === 'Other' && section.style.display !== 'none';
+
+  select.required = section.style.display !== 'none';
+  container.style.display = visible ? 'block' : 'none';
+  input.required = visible;
+}
+
+function updateOtherPointFields(section) {
+  section.querySelectorAll('[data-point-select]').forEach(updateOtherPointField);
+}
+
 document.querySelectorAll('[data-payment-other-select]').forEach(select => {
   select.addEventListener('change', () => updateOtherPaymentField(select));
   updateOtherPaymentField(select);
@@ -454,6 +469,7 @@ function toggleSection(type) {
 
   section.querySelectorAll('.section-field').forEach(f => f.required = checkbox.checked);
   updateOtherPaymentFields(section);
+  updateOtherPointFields(section);
 
   // Ensure at least one row exists when a section is opened with no data
   if (checkbox.checked) {
@@ -560,20 +576,34 @@ function addVehicleLeg(data = null) {
       <div class="invalid-feedback" data-err="vehicle.legs.${i}.date_time_to"></div>
     </td>
     <td>
-      <select name="vehicle[legs][${i}][pickup_type]" class="form-select mb-1">
-        <option value="location">Location</option>
-        <option value="reference">Train/Flight/Guest House</option>
+      <select name="vehicle[legs][${i}][pickup_type]" class="form-select mb-1 section-field" data-section="vehicle" data-point-select>
+        <option value="">Select pickup point</option>
+        <option value="ISBT Dehradun">ISBT Dehradun</option>
+        <option value="Dehradun Airport">Dehradun Airport</option>
+        <option value="Dehradun Railway Station">Dehradun Railway Station</option>
+        <option value="LBSNAA">LBSNAA</option>
+        <option value="Other">Other</option>
       </select>
-      <input type="text" name="vehicle[legs][${i}][pickup_value]" class="form-control section-field" data-section="vehicle" placeholder="e.g. Campus / 12345">
+      <div class="invalid-feedback" data-err="vehicle.legs.${i}.pickup_type"></div>
+      <div data-other-point-container style="display:none;">
+        <input type="text" name="vehicle[legs][${i}][pickup_value]" class="form-control" data-other-point-input maxlength="150" placeholder="Enter pickup location">
+      </div>
       <div class="invalid-feedback" data-err="vehicle.legs.${i}.pickup_value"></div>
     </td>
     <td><input type="time" name="vehicle[legs][${i}][pickup_time]" class="form-control"></td>
     <td>
-      <select name="vehicle[legs][${i}][drop_type]" class="form-select mb-1">
-        <option value="location">Location</option>
-        <option value="reference">Train/Flight/Guest House</option>
+      <select name="vehicle[legs][${i}][drop_type]" class="form-select mb-1 section-field" data-section="vehicle" data-point-select>
+        <option value="">Select drop point</option>
+        <option value="ISBT Dehradun">ISBT Dehradun</option>
+        <option value="Dehradun Airport">Dehradun Airport</option>
+        <option value="Dehradun Railway Station">Dehradun Railway Station</option>
+        <option value="LBSNAA">LBSNAA</option>
+        <option value="Other">Other</option>
       </select>
-      <input type="text" name="vehicle[legs][${i}][drop_value]" class="form-control section-field" data-section="vehicle" placeholder="e.g. Railway Station">
+      <div class="invalid-feedback" data-err="vehicle.legs.${i}.drop_type"></div>
+      <div data-other-point-container style="display:none;">
+        <input type="text" name="vehicle[legs][${i}][drop_value]" class="form-control" data-other-point-input maxlength="150" placeholder="Enter drop location">
+      </div>
       <div class="invalid-feedback" data-err="vehicle.legs.${i}.drop_value"></div>
     </td>
     <td><input type="time" name="vehicle[legs][${i}][drop_time]" class="form-control"></td>
@@ -583,6 +613,21 @@ function addVehicleLeg(data = null) {
   `;
   tbody.appendChild(row);
   fillFields(row, `vehicle[legs][${i}]`, data);
+  row.querySelectorAll('[data-point-select]').forEach(select => {
+    // Legs are stored as type "location" with the point name in the value field,
+    // so pick the dropdown option from the saved value, not the stored type.
+    const input = select.parentElement.querySelector('[data-other-point-input]');
+    // Requests saved before the points were renamed hold the short names
+    const legacyPoints = { 'ISBT': 'ISBT Dehradun', 'Airport': 'Dehradun Airport', 'Railway Station': 'Dehradun Railway Station' };
+    const savedValue = (legacyPoints[input.value.trim()] ?? input.value).trim();
+    if (savedValue) {
+      const savedOption = Array.from(select.options).find(option => option.value !== 'Other' && option.value === savedValue);
+      select.value = savedOption ? savedOption.value : 'Other';
+      if (savedOption) input.value = '';
+    }
+    select.addEventListener('change', () => updateOtherPointField(select));
+    updateOtherPointField(select);
+  });
 }
 
 /* ---------- Ticket journeys ---------- */
@@ -661,7 +706,6 @@ function addTicketJourney(data = null) {
         <select name="ticket[journeys][${i}][payment_will_be_done_by]" class="form-select" data-payment-other-select data-other-payment-input="ticketPaymentOther_${i}">
           <option value="Myself">Myself</option>
           <option value="Academy">Academy</option>
-          <option value="Institute">Institute</option>
           <option value="Guest">Guest</option>
           <option value="Other">Other</option>
         </select>

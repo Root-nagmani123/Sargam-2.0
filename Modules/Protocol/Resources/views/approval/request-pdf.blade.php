@@ -195,6 +195,15 @@
 
   @include('protocol::partials.request-detail')
 
+  @if ($protocolRequest->bill)
+    <section class="pr-card">
+      <div class="pr-card__body">
+        <h3 class="pr-card__title">Generated Bill Details</h3>
+        @include('protocol::partials.bill-pdf-details')
+      </div>
+    </section>
+  @endif
+
   <footer class="pdf-footer">
     <table>
       <tr>

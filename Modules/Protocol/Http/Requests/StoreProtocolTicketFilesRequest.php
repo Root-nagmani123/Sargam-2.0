@@ -12,6 +12,7 @@ class StoreProtocolTicketFilesRequest extends FormRequest
         $protocolRequest = $this->route('protocolRequest');
 
         return $protocolRequest instanceof ProtocolRequest
+            && ($this->user()?->hasRole(config('protocol.roles.protocol_staff')) ?? false)
             && $protocolRequest->request_type === 'ticket'
             && $protocolRequest->status === ProtocolRequest::STATUS_APPROVED;
     }

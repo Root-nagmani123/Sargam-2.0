@@ -75,6 +75,11 @@ class ProtocolRequest extends Model
         return $this->hasOne(ProtocolRequestDriver::class, 'protocol_request_id');
     }
 
+    public function bill(): HasOne
+    {
+        return $this->hasOne(ProtocolRequestBill::class, 'protocol_request_id');
+    }
+
     public function ticketFiles(): HasMany
     {
         return $this->hasMany(ProtocolTicketFile::class, 'protocol_request_id')->latest();
@@ -381,7 +386,7 @@ class ProtocolRequest extends Model
     /**
      * Eager-load the polymorphic `requestable` together with the nested
      * relation that only exists on some of its possible morph targets
-     * (VehiclePassRequest::legs / vehicle, GuestHouseRequest::assignedGuestHouse,
+     * (VehiclePassRequest::legs / vehicle, GuestHouseRequest::assignedGuestHouse / assignedRooms,
      * and TicketRequest::journeys). Plain dot-notation eager loading (`with('requestable.legs')`)
      * does not work reliably across a MorphTo when only some target
      * classes define the relation, so this uses morphWith() instead.
@@ -390,7 +395,7 @@ class ProtocolRequest extends Model
     {
         return static::with(['requestable' => function ($morphTo) {
             $morphTo->morphWith([
-                GuestHouseRequest::class => ['assignedGuestHouse'],
+                GuestHouseRequest::class => ['assignedGuestHouse', 'assignedRooms'],
                 VehiclePassRequest::class => ['legs', 'vehicle'],
                 TicketRequest::class => ['journeys'],
             ]);
@@ -406,7 +411,7 @@ class ProtocolRequest extends Model
     {
         return $this->load(['requestable' => function ($morphTo) {
             $morphTo->morphWith([
-                GuestHouseRequest::class => ['assignedGuestHouse'],
+                GuestHouseRequest::class => ['assignedGuestHouse', 'assignedRooms'],
                 VehiclePassRequest::class => ['legs', 'vehicle'],
                 TicketRequest::class => ['journeys'],
             ]);

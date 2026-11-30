@@ -55,7 +55,7 @@ return [
     */
     'roles' => [
         'employee' => 'employee',
-        'protocol_staff' => 'protocol-staff',
+        'protocol_staff' => 'Protocol Staff',
         'manager' => 'protocol-manager',
         'admin' => 'protocol-admin',
     ],

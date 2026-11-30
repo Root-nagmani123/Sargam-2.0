@@ -63,6 +63,7 @@
         <div><span class="pr-fact__label">No. of Guests</span><div class="pr-fact__value">{{ $d->no_of_guests ?? '—' }}</div></div>
         <div><span class="pr-fact__label">No. of Rooms</span><div class="pr-fact__value">{{ $d->no_of_rooms }}</div></div>
         <div><span class="pr-fact__label">Assigned Guest House</span><div class="pr-fact__value">{{ $d->assignedGuestHouse?->building_name ?? 'Not yet assigned' }}</div></div>
+        <div><span class="pr-fact__label">Assigned Room Numbers</span><div class="pr-fact__value">{{ $d->assignedRoomLabels()->implode(', ') ?: 'Not yet assigned' }}</div></div>
         <div><span class="pr-fact__label">Payment Done By</span><div class="pr-fact__value">{{ $d->payment_done_by }}</div></div>
         <div style="grid-column: 1 / -1;"><span class="pr-fact__label">Remarks</span><div class="pr-fact__value">{{ $d->remarks ?? '—' }}</div></div>
       </div>

@@ -27,6 +27,7 @@ class TicketRequest extends Model
         return [
             'Veg' => 'Veg',
             'Non-Veg' => 'Non-Veg',
+            'Not Required' => 'Not Required'
         ];
     }
 }

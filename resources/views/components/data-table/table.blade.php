@@ -9,6 +9,7 @@
     'theadClass' => '',
     'tableCaption' => null,
     'datatableLanguage' => null,
+    'initialOrder' => null,
     // When false, disables DataTables Responsive (no +/- control column); use scroll instead.
     'enableResponsive' => true,
 ])
@@ -179,6 +180,9 @@
             serverSide: true,
             autoWidth: false,
             responsive: @json($dtUseResponsive),
+            @if (! is_null($initialOrder))
+            order: @json($initialOrder),
+            @endif
             initComplete: function () {
                 try {
                     $(this.api().table().container()).addClass('dt-length-style-pill');

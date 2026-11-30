@@ -6,6 +6,7 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Modules\Protocol\Entities\GuestHouseRequest;
 use Modules\Protocol\Entities\ProtocolRequest;
 use Modules\Protocol\Entities\ProtocolRequestBatch;
@@ -104,12 +105,22 @@ class ProtocolRequestController extends Controller
      * Full detail + timeline for a single request (employee, protocol staff,
      * or manager — all share this read view).
      */
-    public function show(ProtocolRequest $protocolRequest)
+    public function show(Request $request, ProtocolRequest $protocolRequest)
     {
         abort_unless(ProtocolRequestAccess::canView(Auth::user(), $protocolRequest), 403);
 
         $protocolRequest->loadFullRequestable();
-        $protocolRequest->load('batch.guests', 'logs.actionBy', 'vehicleDriver');
+        $protocolRequest->load('batch.guests', 'logs.actionBy', 'vehicleDriver', 'bill');
+        if ($request->boolean('pdf')) {
+            return Pdf::loadView('protocol::approval.request-pdf', compact('protocolRequest'))
+                ->setPaper('a4', 'landscape')
+                ->setOptions([
+                    'isRemoteEnabled' => false,
+                    'isPhpEnabled' => false,
+                ])
+                ->stream($protocolRequest->request_number . '.pdf');
+        }
+
         return view('protocol::requests.show', compact('protocolRequest'));
     }
 
@@ -285,11 +296,11 @@ class ProtocolRequestController extends Controller
                 'vehicle_pass_id' => $requestable->id,
                 'date_time_from' => $legData['date_time_from'] ?? null,
                 'date_time_to' => $legData['date_time_to'] ?? null,
-                'pickup_type' => $legData['pickup_type'] ?? 'location',
-                'pickup_value' => $legData['pickup_value'] ?? null,
+                'pickup_type' => $this->vehiclePointStorageType($legData, 'pickup'),
+                'pickup_value' => $this->vehiclePointStorageValue($legData, 'pickup'),
                 'pickup_time' => $legData['pickup_time'] ?? null,
-                'drop_type' => $legData['drop_type'] ?? 'location',
-                'drop_value' => $legData['drop_value'] ?? null,
+                'drop_type' => $this->vehiclePointStorageType($legData, 'drop'),
+                'drop_value' => $this->vehiclePointStorageValue($legData, 'drop'),
                 'drop_time' => $legData['drop_time'] ?? null,
                 'no_of_persons' => $legData['no_of_persons'] ?? 1,
                 'remarks' => $legData['remarks'] ?? null,
@@ -324,6 +335,24 @@ class ProtocolRequestController extends Controller
         }
 
         return $this->linkProtocolRequest($batch, 'ticket', $requestable, TicketRequest::class);
+    }
+
+    private function vehiclePointStorageType(array $legData, string $point): string
+    {
+        return ($legData[$point . '_type'] ?? null) === 'reference'
+            ? 'reference'
+            : 'location';
+    }
+
+    private function vehiclePointStorageValue(array $legData, string $point): ?string
+    {
+        $selection = $legData[$point . '_type'] ?? null;
+
+        if (in_array($selection, VehicleLeg::knownPoints(), true)) {
+            return $selection;
+        }
+
+        return $legData[$point . '_value'] ?? null;
     }
 
     /**
@@ -527,19 +556,21 @@ class ProtocolRequestController extends Controller
         ]);
 
         // Assumes VehiclePassRequest::legs() => hasMany(VehicleLeg::class, 'vehicle_pass_id')
-        $this->syncChildren($requestable->legs(), $data['legs'] ?? [], fn($leg, $index) => [
-            'date_time_from' => $leg['date_time_from'] ?? null,
-            'date_time_to' => $leg['date_time_to'] ?? null,
-            'pickup_type' => $leg['pickup_type'] ?? 'location',
-            'pickup_value' => $leg['pickup_value'] ?? null,
-            'pickup_time' => $leg['pickup_time'] ?? null,
-            'drop_type' => $leg['drop_type'] ?? 'location',
-            'drop_value' => $leg['drop_value'] ?? null,
-            'drop_time' => $leg['drop_time'] ?? null,
-            'no_of_persons' => $leg['no_of_persons'] ?? 1,
-            'remarks' => $leg['remarks'] ?? null,
-            'sort_order' => $index,
-        ]);
+        $this->syncChildren($requestable->legs(), $data['legs'] ?? [], function ($leg, $index) {
+            return [
+                'date_time_from' => $leg['date_time_from'] ?? null,
+                'date_time_to' => $leg['date_time_to'] ?? null,
+                'pickup_type' => $this->vehiclePointStorageType($leg, 'pickup'),
+                'pickup_value' => $this->vehiclePointStorageValue($leg, 'pickup'),
+                'pickup_time' => $leg['pickup_time'] ?? null,
+                'drop_type' => $this->vehiclePointStorageType($leg, 'drop'),
+                'drop_value' => $this->vehiclePointStorageValue($leg, 'drop'),
+                'drop_time' => $leg['drop_time'] ?? null,
+                'no_of_persons' => $leg['no_of_persons'] ?? 1,
+                'remarks' => $leg['remarks'] ?? null,
+                'sort_order' => $index,
+            ];
+        });
     }
 
     protected function paymentValue(array $data, string $field): string

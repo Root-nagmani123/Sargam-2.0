@@ -58,6 +58,12 @@ class RequestService
                 'count' => $this->getCounts('ticket'),
                 'active' => false,
             ],
+            [
+                'type' => 'bills',
+                'label' => 'Bills',
+                'count' => $this->getCounts('bills'),
+                'active' => false,
+            ],
         ];
 
     }
@@ -75,6 +81,9 @@ class RequestService
                 break;
             case 'ticket':
                 $query->where('request_type', 'ticket');
+                break;
+            case 'bills':
+                $query->whereHas('bill');
                 break;
             case 'all':
             default:
@@ -101,8 +110,11 @@ class RequestService
     # @ Base Query
     protected function baseQuery(Request $request)
     {
-        $query = ProtocolRequest::with(['requestable', 'batch', 'logs'])->forUser(Auth::id());
-        return $query;
+        $query = ProtocolRequest::with(['requestable', 'batch', 'logs', 'ticketFiles', 'bill'])->forUser(Auth::id());
+        return $query
+            ->orderByRaw('CASE WHEN status = ? THEN 0 ELSE 1 END', [ProtocolRequest::STATUS_PENDING])
+            ->orderByDesc('created_at')
+            ->orderByDesc('id');
     }
 
 
@@ -119,6 +131,9 @@ class RequestService
                 break;
             case 'ticket':
                 $query->where('request_type', 'ticket');
+                break;
+            case 'bills':
+                $query->whereHas('bill');
                 break;
             case 'all':
             default:
@@ -137,6 +152,9 @@ class RequestService
     public function getDatatable(Request $request)
     {
         return DataTables::eloquent($this->applyTabFilters($request))
+            ->filterColumn('request_id', function ($query, $keyword) {
+                $query->where('request_number', 'like', '%' . $keyword . '%');
+            })
             ->addColumn('request_id', fn($e) => $e->request_number ?: '-')
             ->addColumn('request_type', fn($e) => view('protocol::components.type-pill', ['type' => $e->request_type])->render())
             ->addColumn('details', fn($e) => $e->current_stage)
@@ -162,6 +180,25 @@ class RequestService
             $btn .= '<a href="' . route('protocol.requests.edit', $data->id) . '" class="pr-act pr-act--edit">'
                 . '<span class="pr-act__icon"><i class="bi bi-pencil" aria-hidden="true"></i></span>'
                 . '<span class="pr-act__label">Edit</span></a>';
+        }
+
+        if ($data->request_type === 'ticket' && $data->ticketFiles->isNotEmpty()) {
+            $btn .= '<button type="button" class="pr-act pr-act--view js-ticket-files"'
+                . ' data-ticket-files-url="' . e(route('protocol.requests.ticket-files.index', $data->id)) . '"'
+                . ' data-request-number="' . e($data->request_number) . '"'
+                . ' aria-label="View uploaded tickets for request ' . e($data->request_number) . '">'
+                . '<span class="pr-act__icon"><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i></span>'
+                . '<span class="pr-act__label">View Tickets (' . $data->ticketFiles->count() . ')</span></button>';
+        }
+
+        if ($data->bill) {
+            $btn .= '<button type="button" class="pr-act pr-act--bill js-view-protocol-bill"'
+                . ' data-bill-url="' . e(route('protocol.requests.bill.show', $data->id)) . '"'
+                . ' data-bill-pdf-url="' . e(route('protocol.requests.bill.pdf', $data->id)) . '"'
+                . ' data-request-number="' . e($data->request_number) . '"'
+                . ' aria-label="View bill for request ' . e($data->request_number) . '">'
+                . '<span class="pr-act__icon"><i class="bi bi-receipt" aria-hidden="true"></i></span>'
+                . '<span class="pr-act__label">View Bill</span></button>';
         }
 
         return $btn . '</div>';

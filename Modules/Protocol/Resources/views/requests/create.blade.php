@@ -160,7 +160,6 @@
                 <select name="guest_house[payment_done_by]" class="form-select" data-payment-other-select data-section="guesthouse" data-other-payment-input="guestHousePaymentOther">
                   <option value="Myself">Myself</option>
                   <option value="Academy">Academy</option>
-                  <option value="Institute">Institute</option>
                   <option value="Guest">Guest</option>
                   <option value="Other">Other</option>
                 </select>
@@ -234,7 +233,6 @@
                 <select name="vehicle[payment_will_be_done_by]" class="form-select" data-payment-other-select data-section="vehicle" data-other-payment-input="vehiclePaymentOther">
                   <option value="Myself">Myself</option>
                   <option value="Academy">Academy</option>
-                  <option value="Institute">Institute</option>
                   <option value="Guest">Guest</option>
                   <option value="Other">Other</option>
                 </select>
@@ -309,6 +307,21 @@ function updateOtherPaymentFields(section) {
   section.querySelectorAll('[data-payment-other-select]').forEach(updateOtherPaymentField);
 }
 
+function updateOtherPointField(select) {
+  const input = select.parentElement.querySelector('[data-other-point-input]');
+  const container = input.closest('[data-other-point-container]');
+  const section = select.closest('.form-section');
+  const visible = select.value === 'Other' && section.style.display !== 'none';
+
+  select.required = section.style.display !== 'none';
+  container.style.display = visible ? 'block' : 'none';
+  input.required = visible;
+}
+
+function updateOtherPointFields(section) {
+  section.querySelectorAll('[data-point-select]').forEach(updateOtherPointField);
+}
+
 document.querySelectorAll('[data-payment-other-select]').forEach(select => {
   select.addEventListener('change', () => updateOtherPaymentField(select));
   updateOtherPaymentField(select);
@@ -321,6 +334,7 @@ function toggleSection(type) {
 
   section.querySelectorAll('.section-field').forEach(f => f.required = checkbox.checked);
   updateOtherPaymentFields(section);
+  updateOtherPointFields(section);
 
   // Ensure at least one row exists when a section is opened for the first time
   if (checkbox.checked) {
@@ -412,20 +426,34 @@ function addVehicleLeg() {
       <div class="invalid-feedback" data-err="vehicle.legs.${i}.date_time_to"></div>
     </td>
     <td>
-      <select name="vehicle[legs][${i}][pickup_type]" class="form-select mb-1">
-        <option value="location">Location</option>
-        <option value="reference">Train/Flight/Guest House</option>
+      <select name="vehicle[legs][${i}][pickup_type]" class="form-select mb-1 section-field" data-section="vehicle" data-point-select>
+        <option value="">Select pickup point</option>
+        <option value="ISBT Dehradun">ISBT Dehradun</option>
+        <option value="Dehradun Airport">Dehradun Airport</option>
+        <option value="Dehradun Railway Station">Dehradun Railway Station</option>
+        <option value="LBSNAA">LBSNAA</option>
+        <option value="Other">Other</option>
       </select>
-      <input type="text" name="vehicle[legs][${i}][pickup_value]" class="form-control section-field" data-section="vehicle" placeholder="e.g. Campus / 12345">
+      <div class="invalid-feedback" data-err="vehicle.legs.${i}.pickup_type"></div>
+      <div data-other-point-container style="display:none;">
+        <input type="text" name="vehicle[legs][${i}][pickup_value]" class="form-control" data-other-point-input maxlength="150" placeholder="Enter pickup location">
+      </div>
       <div class="invalid-feedback" data-err="vehicle.legs.${i}.pickup_value"></div>
     </td>
     <td><input type="time" name="vehicle[legs][${i}][pickup_time]" class="form-control"></td>
     <td>
-      <select name="vehicle[legs][${i}][drop_type]" class="form-select mb-1">
-        <option value="location">Location</option>
-        <option value="reference">Train/Flight/Guest House</option>
+      <select name="vehicle[legs][${i}][drop_type]" class="form-select mb-1 section-field" data-section="vehicle" data-point-select>
+        <option value="">Select drop point</option>
+        <option value="ISBT Dehradun">ISBT Dehradun</option>
+        <option value="Dehradun Airport">Dehradun Airport</option>
+        <option value="Dehradun Railway Station">Dehradun Railway Station</option>
+        <option value="LBSNAA">LBSNAA</option>
+        <option value="Other">Other</option>
       </select>
-      <input type="text" name="vehicle[legs][${i}][drop_value]" class="form-control section-field" data-section="vehicle" placeholder="e.g. Railway Station">
+      <div class="invalid-feedback" data-err="vehicle.legs.${i}.drop_type"></div>
+      <div data-other-point-container style="display:none;">
+        <input type="text" name="vehicle[legs][${i}][drop_value]" class="form-control" data-other-point-input maxlength="150" placeholder="Enter drop location">
+      </div>
       <div class="invalid-feedback" data-err="vehicle.legs.${i}.drop_value"></div>
     </td>
     <td><input type="time" name="vehicle[legs][${i}][drop_time]" class="form-control"></td>
@@ -436,6 +464,10 @@ function addVehicleLeg() {
     <td class="text-center"><button type="button" class="remove-row-btn" onclick="this.closest('tr').remove()"><i class="bi bi-dash-circle"></i></button></td>
   `;
   tbody.appendChild(row);
+  row.querySelectorAll('[data-point-select]').forEach(select => {
+    select.addEventListener('change', () => updateOtherPointField(select));
+    updateOtherPointField(select);
+  });
 }
 
 /* ---------- Ticket journeys ---------- */

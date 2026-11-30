@@ -38,6 +38,7 @@ class ProtocolRequestGuest extends Model
             'Mr.'    => 'Mr.',
             'Mrs.'   => 'Mrs.',
             'Ms.'    => 'Ms.',
+            'Dr.'    => 'Dr.',
         ];
     }
 }

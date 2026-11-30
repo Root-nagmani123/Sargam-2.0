@@ -4,6 +4,8 @@ namespace Modules\Protocol\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Modules\Protocol\Entities\TicketRequest;
+use Modules\Protocol\Entities\VehicleLeg;
 
 /**
  * Validates the combined "Request for Accommodation / Vehicle / Tickets"
@@ -70,11 +72,11 @@ class StoreCombinedRequest extends FormRequest
             'vehicle.legs' => [Rule::requiredIf($hasVehicle), 'nullable', 'array', 'min:1'],
             'vehicle.legs.*.date_time_from' => [Rule::requiredIf($hasVehicle), 'nullable', 'date'],
             'vehicle.legs.*.date_time_to' => ['nullable', 'date', 'after_or_equal:vehicle.legs.*.date_time_from'],
-            'vehicle.legs.*.pickup_type' => ['nullable', 'in:location,reference'],
-            'vehicle.legs.*.pickup_value' => [Rule::requiredIf($hasVehicle), 'nullable', 'string', 'max:150'],
+            'vehicle.legs.*.pickup_type' => [Rule::requiredIf($hasVehicle), 'nullable', Rule::in([...VehicleLeg::knownPoints(), 'Other'])],
+            'vehicle.legs.*.pickup_value' => ['nullable', 'string', 'max:150'],
             'vehicle.legs.*.pickup_time' => ['nullable', 'date_format:H:i'],
-            'vehicle.legs.*.drop_type' => ['nullable', 'in:location,reference'],
-            'vehicle.legs.*.drop_value' => [Rule::requiredIf($hasVehicle), 'nullable', 'string', 'max:150'],
+            'vehicle.legs.*.drop_type' => [Rule::requiredIf($hasVehicle), 'nullable', Rule::in([...VehicleLeg::knownPoints(), 'Other'])],
+            'vehicle.legs.*.drop_value' => ['nullable', 'string', 'max:150'],
             'vehicle.legs.*.drop_time' => ['nullable', 'date_format:H:i'],
             'vehicle.legs.*.no_of_persons' => ['nullable', 'integer', 'min:1', 'max:60'],
             'vehicle.legs.*.remarks' => ['nullable', 'string', 'max:1000'],
@@ -90,6 +92,7 @@ class StoreCombinedRequest extends FormRequest
             'ticket.journeys.*.train_flight_bus_no' => [Rule::requiredIf($hasTicket), 'nullable', 'string', 'max:100'],
             'ticket.journeys.*.quota' => ['nullable', 'string', 'max:100'],
             'ticket.journeys.*.book_if_waiting' => ['nullable', 'boolean'],
+            'ticket.journeys.*.meal_type' => ['nullable', Rule::in(array_keys(TicketRequest::mealTypes()))],
             'ticket.journeys.*.payment_will_be_done_by' => ['nullable', 'string', 'max:100'],
             'ticket.journeys.*.payment_will_be_done_by_other' => ['nullable', 'string', 'max:93'],
             'ticket.journeys.*.remarks' => ['nullable', 'string', 'max:1000'],
@@ -99,6 +102,27 @@ class StoreCombinedRequest extends FormRequest
     public function withValidator($validator): void
     {
         $validator->after(function ($validator) {
+            if (in_array('vehicle', (array) $this->input('types', []), true)) {
+                foreach ((array) $this->input('vehicle.legs', []) as $index => $leg) {
+                    if (! is_array($leg)) {
+                        continue;
+                    }
+
+                    foreach (['pickup', 'drop'] as $point) {
+                        if (
+                            ($leg[$point . '_type'] ?? null) === 'Other'
+                            && (! is_string($leg[$point . '_value'] ?? null)
+                                || trim($leg[$point . '_value']) === '')
+                        ) {
+                            $validator->errors()->add(
+                                "vehicle.legs.{$index}.{$point}_value",
+                                'Please enter the ' . ($point === 'pickup' ? 'pickup' : 'drop') . ' location when Other is selected.'
+                            );
+                        }
+                    }
+                }
+            }
+
             if (! in_array('ticket', (array) $this->input('types', []), true)) {
                 return;
             }
@@ -230,14 +254,16 @@ class StoreCombinedRequest extends FormRequest
             'vehicle.legs.*.date_time_to.date' => 'Please enter a valid ending date and time for each travel leg.',
             'vehicle.legs.*.date_time_to.after_or_equal' => 'Date/Time To must be on or after Date/Time From.',
 
-            'vehicle.legs.*.pickup_type.in' => 'Please select a valid Pickup Type.',
-            'vehicle.legs.*.pickup_value.required' => 'Pickup location is required for each travel leg.',
+            'vehicle.legs.*.pickup_type.required' => 'Please select a Pickup Point for each travel leg.',
+            'vehicle.legs.*.pickup_type.in' => 'Please select a valid Pickup Point.',
+            'vehicle.legs.*.pickup_value.required' => 'Please enter the Pickup Point when Other is selected.',
             'vehicle.legs.*.pickup_value.string' => 'Pickup location must be valid text.',
             'vehicle.legs.*.pickup_value.max' => 'Pickup location cannot exceed 150 characters.',
             'vehicle.legs.*.pickup_time.date_format' => 'Pickup time must be in HH:MM format.',
 
-            'vehicle.legs.*.drop_type.in' => 'Please select a valid Drop Type.',
-            'vehicle.legs.*.drop_value.required' => 'Drop location is required for each travel leg.',
+            'vehicle.legs.*.drop_type.required' => 'Please select a Drop Point for each travel leg.',
+            'vehicle.legs.*.drop_type.in' => 'Please select a valid Drop Point.',
+            'vehicle.legs.*.drop_value.required' => 'Please enter the Drop Point when Other is selected.',
             'vehicle.legs.*.drop_value.string' => 'Drop location must be valid text.',
             'vehicle.legs.*.drop_value.max' => 'Drop location cannot exceed 150 characters.',
             'vehicle.legs.*.drop_time.date_format' => 'Drop time must be in HH:MM format.',
@@ -284,6 +310,7 @@ class StoreCombinedRequest extends FormRequest
             'ticket.journeys.*.quota.max' => 'Quota cannot exceed 100 characters.',
 
             'ticket.journeys.*.book_if_waiting.boolean' => 'Book If Waiting selection must be valid.',
+            'ticket.journeys.*.meal_type.in' => 'Please select a valid meal option.',
 
             'ticket.journeys.*.payment_will_be_done_by.string' => 'Ticket Payment Done By must be valid text.',
             'ticket.journeys.*.payment_will_be_done_by.max' => 'Ticket Payment Done By cannot exceed 100 characters.',

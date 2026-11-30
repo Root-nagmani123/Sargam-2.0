@@ -25,6 +25,9 @@
 
     <div class="card">
       <div class="card-body">
+        @if (session('success'))
+          <div class="alert alert-success" role="status">{{ session('success') }}</div>
+        @endif
         <div class="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3 mb-4 programme-dt-toolbar">
           <div class="d-flex flex-wrap align-items-center gap-2 ms-lg-auto">
             <select id="my-requests-status-filter" class="form-select w-auto" aria-label="Filter by status">
@@ -42,6 +45,7 @@
             <x-data-table.table
                 :columns="$pageData['columns']"
                 :filters="[]"
+                :initial-order="[]"
                 ajax-route="{{ route('protocol.requests.my') }}"
                 id="my-requests-table"
             />
@@ -51,6 +55,9 @@
         <div class="programme-dt-footer d-flex flex-wrap align-items-center justify-content-between gap-3" data-dt-footer-for="my-requests-table"></div>
       </div>
     </div>
+
+    @include('protocol::partials.protocol-bill-modal', ['editable' => false])
+    @include('protocol::partials.ticket-files-modal')
   </div>
 @endsection
 
@@ -66,6 +73,7 @@
       $('#my-requests-status-filter').on('change', function () {
         table.draw();
       });
+
     });
   </script>
 @endpush

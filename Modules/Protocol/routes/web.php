@@ -35,16 +35,24 @@ Route::group(['middleware' => ['web', 'auth'], 'prefix' => 'protocol', 'as' => '
     Route::middleware('can:protocol.protocol_requests')->group(function () {
         Route::get('/all-requests', [ApprovalController::class, 'allRequests'])->name('requests.all');
         Route::post('/all-requests/{protocolRequest}/ticket-files', [ApprovalController::class, 'storeTicketFiles'])->name('requests.ticket-files.store');
+        Route::post('/requests/{protocolRequest}/bill', [ApprovalController::class, 'saveBill'])->name('requests.bill.save');
         Route::group(['prefix' => 'approval','as' => 'approval.',], function () {
             Route::get('/queue', [ApprovalController::class, 'queue'])->name('queue');
             Route::get('/queue/{protocolRequest}', [ApprovalController::class, 'review'])->name('review');
             Route::post('/queue/{protocolRequest}/decide', [ApprovalController::class, 'decide'])->name('decide');
+            Route::put('/queue/{protocolRequest}/ticket-details', [ApprovalController::class, 'updateTicketDetails'])->name('ticket-details.update');
         });
     });
 
     Route::group(['prefix' => 'approval','as' => 'approval.',], function () {
         Route::post('/queue/{protocolRequest}/assign', [ApprovalController::class, 'assign'])->name('assign');
     });
+
+    Route::get('/requests/{protocolRequest}/bill', [ApprovalController::class, 'bill'])->name('requests.bill.show');
+    Route::get('/requests/{protocolRequest}/bill/pdf', [ApprovalController::class, 'billPdf'])->name('requests.bill.pdf');
+    Route::get('/guest-houses/{guestHouse}/rooms', [ApprovalController::class, 'guestHouseRooms'])->name('requests.guest-house-rooms');
+        Route::get('/requests/{protocolRequest}/ticket-files', [ApprovalController::class, 'ticketFiles'])->name('requests.ticket-files.index');
+    Route::get('/requests/{protocolRequest}/ticket-files/{ticketFile}', [ApprovalController::class, 'downloadTicketFile'])->name('requests.ticket-files.download');
 
     // Driver Master routes
     Route::middleware('can:protocol.driver_master')->group(function () {

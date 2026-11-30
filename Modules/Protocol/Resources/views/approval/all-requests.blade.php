@@ -58,6 +58,7 @@
             <x-data-table.table
                 :columns="$pageData['columns']"
                 :filters="[]"
+                :initial-order="[]"
                 ajax-route="{{ route($requestsAjaxRouteName, array_filter(['status' => request('status')])) }}"
                 id="all-requests-table"
             />
@@ -118,6 +119,11 @@
         </div>
       </div>
     </div>
+
+    @include('protocol::partials.protocol-bill-modal', [
+      'editable' => auth()->user()->hasRole(config('protocol.roles.protocol_staff')),
+    ])
+    @include('protocol::partials.ticket-files-modal')
   </div>
 @endsection
 
@@ -129,6 +135,12 @@
 
       table.on('preXhr.dt', function (event, settings, data) {
         data.status = $('#all-requests-status-filter').val();
+      });
+
+      table.on('xhr.dt', function (event, settings, json) {
+        $.each((json && json.tab_counts) || {}, function (type, count) {
+          $('#tabs [data-type="' + type + '"] .count').text(count);
+        });
       });
 
       $('#all-requests-status-filter').on('change', function () {

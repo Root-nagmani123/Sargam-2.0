@@ -3,11 +3,14 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Models\BuildingFloorRoomMapping;
+use App\Models\BuildingMaster;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Modules\Protocol\Entities\ProtocolRequest;
+use Modules\Protocol\Entities\GuestHouseRequest;
 use Modules\Protocol\Entities\VehiclePassRequest;
 use Modules\Protocol\Services\ApprovalService;
 use Modules\Protocol\Services\ProtocolDirectory;
@@ -150,6 +153,182 @@ class ProtocolRequestWorkflowTest extends TestCase
         $this->assertSame('rejected', $this->lastLog($request)->action);
         $this->assertSame('Protocol Staff', $this->lastLog($request)->action_by_role);
         $this->assertSame('Insufficient information', $this->lastLog($request)->remarks);
+    }
+
+    public function test_protocol_staff_direct_approval_assigns_a_vehicle_in_the_approval_modal_flow(): void
+    {
+        $owner = $this->employeeLogin();
+        $staff = $this->allow($this->employeeLogin([$owner->pk]), 'protocol.protocol_requests');
+        $staff->assignRole(Role::firstOrCreate([
+            'name' => config('protocol.roles.protocol_staff'),
+            'guard_name' => 'web',
+        ]));
+
+        $request = $this->seedRequest($owner);
+        $vehiclePass = VehiclePassRequest::create(['vehicle_type' => 1]);
+        $request->update([
+            'request_type' => 'vehicle',
+            'requestable_id' => $vehiclePass->id,
+            'requestable_type' => VehiclePassRequest::class,
+        ]);
+        $request->refresh();
+
+        $this->actingAs($staff)
+            ->get(route('protocol.approval.review', $request))
+            ->assertOk()
+            ->assertSee('Approve and Assign')
+            ->assertSee('Approve and Assign Vehicle and Driver');
+
+        $this->actingAs($staff)
+            ->from(route('protocol.approval.review', $request))
+            ->post(route('protocol.approval.decide', $request), ['decision' => 'approve'])
+            ->assertSessionHasErrors(['vehicle_no', 'vehicle_name', 'driver_name', 'driver_number']);
+        $this->assertSame(ProtocolRequest::STATUS_PENDING, $request->fresh()->status);
+
+        $this->actingAs($staff)
+            ->post(route('protocol.approval.decide', $request), [
+                'decision' => 'approve',
+                'vehicle_no' => 'UK07AB1234',
+                'vehicle_name' => 'Sedan',
+                'driver_name' => 'Test Driver',
+                'driver_number' => '9876543210',
+            ])
+            ->assertRedirect(route('protocol.approval.review', $request))
+            ->assertSessionHasNoErrors();
+
+        $request->refresh();
+        $this->assertSame(ProtocolRequest::STATUS_APPROVED, $request->status);
+        $this->assertSame('UK07AB1234', $request->vehicleDriver->vehicle_no);
+        $this->assertSame(['raised', 'approved', 'assigned'], $request->logs()->reorder()->orderBy('id')->pluck('action')->all());
+    }
+
+    public function test_protocol_staff_direct_approval_assigns_a_guest_house(): void
+    {
+        $guestHouseId = BuildingMaster::active()->value('pk');
+        $floorId = DB::table('floor_master')->value('pk');
+        if (! $guestHouseId || ! $floorId) {
+            $this->markTestSkipped('no active guest house or floor is available for assignment');
+        }
+        $makeRoom = fn () => BuildingFloorRoomMapping::create([
+            'building_master_pk' => $guestHouseId,
+            'floor_master_pk' => $floorId,
+            'room_name' => 'PR-' . uniqid(),
+            'room_type' => 'Room',
+            'capacity' => 2,
+            'active_inactive' => 1,
+        ])->load('floor');
+        $rooms = collect([$makeRoom(), $makeRoom()]);
+        $roomLabels = $rooms->map(fn ($room) => GuestHouseRequest::roomLabel($room))->sort()->values()->all();
+        // A non-room space in the same building must not be offered or accepted
+        $pantry = BuildingFloorRoomMapping::create([
+            'building_master_pk' => $guestHouseId,
+            'floor_master_pk' => $floorId,
+            'room_name' => 'PR-PANTRY-' . uniqid(),
+            'room_type' => 'Pantry',
+            'active_inactive' => 1,
+        ]);
+
+        $owner = $this->employeeLogin();
+        $staff = $this->allow($this->employeeLogin([$owner->pk]), 'protocol.protocol_requests');
+        $staff->assignRole(Role::firstOrCreate([
+            'name' => config('protocol.roles.protocol_staff'),
+            'guard_name' => 'web',
+        ]));
+
+        $request = $this->seedRequest($owner);
+        $guestHouseRequest = GuestHouseRequest::create([
+            'date_from' => now()->toDateString(),
+            'date_to' => now()->addDay()->toDateString(),
+            'no_of_guests' => 1,
+            'no_of_rooms' => 1,
+        ]);
+        $request->update([
+            'request_type' => 'guesthouse',
+            'requestable_id' => $guestHouseRequest->id,
+            'requestable_type' => GuestHouseRequest::class,
+        ]);
+        $request->refresh();
+
+        $this->actingAs($staff)
+            ->get(route('protocol.approval.review', $request))
+            ->assertOk()
+            ->assertSee('Approve and Assign')
+            ->assertSee('Approve and Assign Guest House')
+            ->assertSee('name="assigned_room_ids[]"', false)
+            ->assertSee('multiple', false);
+
+        $roomsResponse = $this->actingAs($staff)
+            ->getJson(route('protocol.requests.guest-house-rooms', ['guestHouse' => $guestHouseId]))
+            ->assertOk()
+            ->assertJsonFragment([
+                'id' => (int) $rooms[0]->pk,
+                'room_no' => $rooms[0]->room_name,
+            ]);
+        $this->assertNotContains((int) $pantry->pk, $roomsResponse->json('rooms.*.id'));
+
+        $this->actingAs($staff)
+            ->post(route('protocol.approval.decide', $request), [
+                'decision' => 'approve',
+                'assigned_guest_house' => $guestHouseId,
+            ])
+            ->assertSessionHasErrors('assigned_room_ids');
+        $this->assertSame(ProtocolRequest::STATUS_PENDING, $request->refresh()->status);
+
+        $this->actingAs($staff)
+            ->post(route('protocol.approval.decide', $request), [
+                'decision' => 'approve',
+                'assigned_guest_house' => $guestHouseId,
+                'assigned_room_ids' => [$rooms[0]->pk, $pantry->pk],
+            ])
+            ->assertSessionHasErrors('assigned_room_ids.1');
+        $this->assertSame(ProtocolRequest::STATUS_PENDING, $request->refresh()->status);
+
+        $this->actingAs($staff)
+            ->post(route('protocol.approval.decide', $request), [
+                'decision' => 'approve',
+                'assigned_guest_house' => $guestHouseId,
+                'assigned_room_ids' => $rooms->pluck('pk')->all(),
+            ])
+            ->assertRedirect(route('protocol.approval.review', $request))
+            ->assertSessionHasNoErrors();
+
+        $request->refresh();
+        $this->assertSame(ProtocolRequest::STATUS_APPROVED, $request->status);
+        $this->assertSame((int) $guestHouseId, (int) $request->requestable->assigned_guest_house);
+        $this->assertSame((int) $guestHouseId, (int) $request->requestable->assignedGuestHouse->pk);
+        $this->assertEquals(
+            $rooms->pluck('room_name')->sort()->values()->all(),
+            $request->requestable->assignedRooms()->pluck('room_name')->sort()->values()->all()
+        );
+        $this->assertSame('assigned', $this->lastLog($request)->action);
+
+        $billDetails = $this->actingAs($owner)
+            ->getJson(route('protocol.requests.bill.show', $request))
+            ->assertOk();
+        $actualRoomNumbers = $billDetails->json('request.assigned_room_numbers');
+        sort($actualRoomNumbers);
+        $this->assertSame($roomLabels, $actualRoomNumbers);
+
+        $requestDetails = $this->actingAs($owner)
+            ->get(route('protocol.requests.show', $request))
+            ->assertOk()
+            ->assertSee('Assigned Room Numbers');
+        foreach ($roomLabels as $label) {
+            $requestDetails->assertSee($label);
+        }
+
+        $this->actingAs($staff)
+            ->post(route('protocol.approval.assign', $request), [
+                'assigned_guest_house' => $guestHouseId,
+                'assigned_room_ids' => [$rooms[1]->pk],
+            ])
+            ->assertRedirect(route('protocol.approval.review', $request))
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(
+            [$rooms[1]->room_name],
+            $request->requestable->assignedRooms()->pluck('room_name')->all()
+        );
     }
 
     public function test_review_actions_are_limited_to_pending_or_current_recommended_user(): void
@@ -301,7 +480,12 @@ class ProtocolRequestWorkflowTest extends TestCase
                 'types' => ['ticket'],
                 'purpose' => 'Official',
                 'escort_required' => 'no',
-                'guests' => [['guest_name' => 'Edited Guest', 'sex' => 'Male', 'mobile_no' => '9876543210']],
+                'guests' => [[
+                    'salutation' => 'Mr.',
+                    'guest_name' => 'Edited Guest',
+                    'sex' => 'Male',
+                    'mobile_no' => '9876543210',
+                ]],
                 'ticket' => ['journeys' => [[
                     'id' => $journey->id,
                     'origin' => 'Delhi',
@@ -417,6 +601,39 @@ class ProtocolRequestWorkflowTest extends TestCase
         $this->assertSame('PR-' . ($highest + 1), ProtocolRequest::where('id', '>', $last->id)->sole()->request_number);
     }
 
+    public function test_combined_ticket_submission_persists_the_selected_meal_type(): void
+    {
+        $owner = $this->plainEmployee();
+
+        $this->submitTicket($owner, [
+            'guests' => [[
+                'salutation' => 'Mr.',
+                'guest_name' => 'Meal Test Guest',
+                'sex' => 'Male',
+                'mobile_no' => '9876543210',
+            ]],
+            'ticket' => ['journeys' => [[
+                'origin' => 'Delhi',
+                'destination' => 'Dehradun',
+                'ticket_type' => 'Rail',
+                'date_of_journey' => now()->addDay()->toDateString(),
+                'train_flight_bus_name' => 'Shatabdi',
+                'train_flight_bus_no' => '12017',
+                'meal_type' => 'Veg',
+            ]]],
+        ])
+            ->assertSessionHasNoErrors()
+            ->assertSessionMissing('error')
+            ->assertRedirect(route('protocol.requests.my'));
+
+        $created = ProtocolRequest::where('user_id', $owner->getKey())
+            ->where('request_type', 'ticket')
+            ->latest('id')
+            ->firstOrFail();
+
+        $this->assertSame('Veg', $created->requestable->journeys()->firstOrFail()->meal_type);
+    }
+
     /** PR #355 F-003: a soft-deleted request still holds its number, so the next one continues after it */
     public function test_a_soft_deleted_highest_number_is_not_reissued(): void
     {
@@ -459,7 +676,12 @@ class ProtocolRequestWorkflowTest extends TestCase
             'types' => ['ticket'],
             'purpose' => 'Official',
             'escort_required' => 'no',
-            'guests' => [['guest_name' => 'Numbering Guest', 'sex' => 'Male', 'mobile_no' => '9876543210']],
+            'guests' => [[
+                'salutation' => 'Mr.',
+                'guest_name' => 'Numbering Guest',
+                'sex' => 'Male',
+                'mobile_no' => '9876543210',
+            ]],
             'ticket' => ['journeys' => [[
                 'origin' => 'Delhi', 'destination' => 'Dehradun', 'ticket_type' => 'Rail',
                 'date_of_journey' => now()->addDay()->toDateString(),

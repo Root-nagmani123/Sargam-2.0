@@ -70,9 +70,16 @@ custom properties at the top, no preprocessing required).
 
 ## 5. Database tables
 
-The module ships no migrations. The DBA creates and maintains the Protocol
-tables on every environment (production gets them before the release tag is
-deployed). The code expects these 13 tables:
+The DBA creates and maintains the core Protocol request and master tables
+on every environment. This module includes and registers a migration for its
+new request-bill table; run the module migration after the core Protocol
+tables are available:
+
+```bash
+php artisan migrate --path=Modules/Protocol/Database/Migrations
+```
+
+The code expects these tables:
 
 - `protocol_request_batches`, `protocol_request_guests` — one combined-form submission and its guests
 - `protocol_requests` — the master table (polymorphic link to the type table, status, current handler)
@@ -80,7 +87,14 @@ deployed). The code expects these 13 tables:
 - `protocol_approval_logs` — the audit trail (action, actor, role, remarks, timestamp)
 - `protocol_request_drivers` — one assigned vehicle and driver per approved vehicle request
 - `protocol_ticket_files` — private PDF/image files uploaded for approved ticket requests
+- `protocol_request_bills` — one generated vehicle or guest-house bill per request
 - `protocol_driver_masters`, `protocol_vehicle_masters` — admin masters
+
+Vehicle bills store start/end meter readings and the per-kilometre rate.
+Guest-house bills snapshot the request's start/end dates and calculate
+inclusive calendar days at the total booking price per day.
+Protocol Staff can create/update bills from All Requests; requesters can view
+them read-only from the Bills tab in My Requests.
 
 Create `protocol_request_drivers` from
 [`Database/protocol_request_drivers.sql`](./Database/protocol_request_drivers.sql) before
@@ -92,10 +106,9 @@ configured Protocol Staff role. Ticket requests do not have an assignment step.
 
 Ticket file uploads use the private filesystem disk. Create their metadata table from
 [`Database/protocol_ticket_files.sql`](./Database/protocol_ticket_files.sql) before enabling uploads.
+Only users with the configured Protocol Staff role may upload those files.
 
-Permission rows are not tables. Ticket-file uploads require an authenticated user and
-intentionally allow any signed-in user to upload files for an approved ticket request.
-Run this once on each environment as a deploy step
+Permission rows are not tables. Run this once on each environment as a deploy step
 (it creates rows only, grants nothing, and is safe to re-run):
 
 ```bash
@@ -160,8 +173,12 @@ refused (422 when raising a request, 403 when deciding).
 | `protocol.requests.my` | `/protocol/my-requests` | `protocol.my_requests` |
 | `protocol.requests.show` / `edit` / `update` | `/protocol/requests/{id}` | `protocol.my_requests`, own requests only |
 | `protocol.requests.all` | `/protocol/all-requests` | `protocol.protocol_requests` |
-| `protocol.requests.ticket-files.store` | `POST /protocol/all-requests/{id}/ticket-files` | Authenticated; approved ticket requests only |
+| `protocol.requests.ticket-files.store` | `POST /protocol/all-requests/{id}/ticket-files` | Configured Protocol Staff role; approved ticket requests only |
+| `protocol.requests.ticket-files.index` / `download` | `GET /protocol/requests/{id}/ticket-files[/{file}]` | Request owner or authorized request viewer |
+| `protocol.requests.bill.show` | `GET /protocol/requests/{id}/bill` | Request owner or authorized request viewer |
+| `protocol.requests.bill.save` | `POST /protocol/requests/{id}/bill` | Configured Protocol Staff role; approved vehicle/guest-house requests only |
 | `protocol.approval.queue` / `review` / `decide` | `/protocol/approval/queue/...` | `protocol.protocol_requests` |
+| `protocol.approval.ticket-details.update` | `PUT /protocol/approval/queue/{id}/ticket-details` | Configured Protocol Staff role; ticket requests only |
 | `protocol.approval.assign` | `POST /protocol/approval/queue/{id}/assign` | Configured Protocol Staff role; approved vehicle/guest-house requests only |
 | `protocol.recommended-booking` | `/protocol/recommended_booking` | `protocol.recommended_booking` |
 | `protocol.manager.queue` / `review` / `decide` | `/protocol/manager/queue/...` | signed in; only the person the request is recommended to |

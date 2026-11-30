@@ -12,6 +12,10 @@
         && (int) $protocolRequest->recommended_to_id === (int) Auth::id();
     $canReviewRequest = $isPending || $isRecommendedForCurrentUser;
     $canRecommendRequest = $canReviewRequest;
+    $directResourceApproval = $isPending
+        && Auth::user()?->hasRole(config('protocol.roles.protocol_staff'))
+        && in_array($protocolRequest->request_type, ['vehicle', 'guesthouse'], true);
+        // dd($directResourceApproval);
   @endphp
   <div class="container-fluid protocol-page">
     <x-breadcrum
@@ -43,6 +47,12 @@
     ])
 
     @include('protocol::partials.request-detail')
+
+    @if ($protocolRequest->request_type === 'ticket')
+      @role(config('protocol.roles.protocol_staff'))
+        @include('protocol::partials.ticket-edit-modal', ['protocolRequest' => $protocolRequest])
+      @endrole
+    @endif
 
     @if ($protocolRequest->logs->isNotEmpty())
       <div class="pr-card mb-3">
@@ -119,13 +129,27 @@
             <button type="submit" class="btn btn-outline-danger" onclick="document.getElementById('decisionField').value='reject'">
               <i class="bi bi-x-lg me-1"></i> Reject
             </button>
-            <button type="submit" class="btn btn-green" onclick="document.getElementById('decisionField').value='approve'">
-              <i class="bi bi-check-lg me-1"></i> Approve
-            </button>
+            @if ($directResourceApproval)
+              <button type="button" class="btn btn-green" data-bs-toggle="modal" data-bs-target="#resourceAssignmentModal">
+                <i class="bi bi-check-lg me-1"></i> Approve and Assign
+              </button>
+            @else
+              <button type="submit" class="btn btn-green" onclick="document.getElementById('decisionField').value='approve'">
+                <i class="bi bi-check-lg me-1"></i> Approve
+              </button>
+            @endif
           </div>
           </form>
         </div>
       </div>
+      @if ($directResourceApproval)
+        @include('protocol::partials.request-assignment-modal', [
+          'action' => route('protocol.approval.decide', $protocolRequest),
+          'protocolRequest' => $protocolRequest,
+          'GuestHouse' => $GuestHouse,
+          'directApproval' => true,
+        ])
+      @endif
       <script>
         (function () {
           var form = document.getElementById('decisionForm');
@@ -143,6 +167,16 @@
           remarks.addEventListener('input', function () {
             if (remarks.value.trim() !== '') remarks.classList.remove('is-invalid');
           });
+
+          var assignmentModal = document.getElementById('resourceAssignmentModal');
+          var approvalRemarks = document.getElementById('directApprovalRemarks');
+          if (assignmentModal && approvalRemarks) {
+            var syncApprovalRemarks = function () {
+              approvalRemarks.value = remarks.value;
+            };
+            remarks.addEventListener('input', syncApprovalRemarks);
+            assignmentModal.addEventListener('show.bs.modal', syncApprovalRemarks);
+          }
         })();
       </script>
     @endif
