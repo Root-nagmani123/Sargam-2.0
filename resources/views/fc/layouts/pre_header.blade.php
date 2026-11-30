@@ -96,7 +96,7 @@ footer {
 }
 
 p {
-    font-size: 16px;
+    font-size: 1rem;
     line-height: 1.6;
 }
 
@@ -209,7 +209,7 @@ p {
 
 ul li {
     color: #4b5563;
-    font-size: 14px;
+    font-size: .875rem;
 }
 
 .card {

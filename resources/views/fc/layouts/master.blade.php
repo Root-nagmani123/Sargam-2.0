@@ -17,6 +17,8 @@
 
 <body>
     @include('fc.layouts.header')
+    {{-- Skip-link target that exists on every page; most FC views have no id="content". --}}
+    <div id="main-content" tabindex="-1"></div>
     @yield('content')
     @include('fc.layouts.footer')
     @stack('scripts')

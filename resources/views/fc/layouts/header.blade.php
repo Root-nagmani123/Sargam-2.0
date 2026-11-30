@@ -1,112 +1,108 @@
 <style>
-    /* Mobile-first: Bottom navigation for mobile devices only */
-    @media (max-width: 991.98px) {
-        #navbarNav {
-            display: flex !important;
-            visibility: visible !important;
-            position: fixed !important;
-            bottom: 0;
-            left: 0;
-            right: 0;
-            z-index: 1030;
-            background: white;
-            box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.1);
-            padding-bottom: env(safe-area-inset-bottom, 0);
-        }
-
-        #navbarNav .navbar-nav {
-            justify-content: space-around;
-            width: 100%;
-        }
-
-        /* Add padding to body to prevent content from being hidden behind fixed bottom nav */
-        body {
-            padding-bottom: 70px;
-        }
+    /* FC site header — UX4G/GIGW: GoI strip with skip link + text size, emblem + academy identity, collapsible nav. */
+    .top-header { font-size: .8125rem; }
+    .top-header a { color: #fff; }
+    .fc-textsize button {
+        min-width: 32px;
+        min-height: 32px;
+        padding: 0 .4rem;
+        background: transparent;
+        border: 1px solid rgba(255, 255, 255, .55);
+        border-radius: .25rem;
+        color: #fff;
+        font-weight: 600;
+        line-height: 1;
     }
+    .fc-textsize button:hover,
+    .fc-textsize button[aria-pressed="true"] { background: #fff; color: #004a93; }
+    .top-header :focus-visible,
+    .header :focus-visible { outline: 3px solid #ffbf47; outline-offset: 2px; box-shadow: none; }
 
-    /* Desktop view: Keep original positioning */
-    @media (min-width: 992px) {
-        #navbarNav {
-            position: static !important;
-            box-shadow: none !important;
-        }
-
-        body {
-            padding-bottom: 0;
-        }
+    .header .fc-brand img { height: 52px; width: auto; }
+    @media (min-width: 992px) { .header .fc-brand img { height: 64px; } }
+    @media (max-width: 400px) { .header .fc-brand-logo { height: 40px !important; } }
+    .header .nav-link { display: flex; align-items: center; gap: .35rem; min-height: 44px; padding: .5rem .75rem; font-weight: 500; color: #1f2937; }
+    .header .nav-link:hover { color: #004a93; }
+    .header .btn-outline-primary {
+        --bs-btn-color: #004a93; --bs-btn-border-color: #004a93;
+        --bs-btn-hover-bg: #004a93; --bs-btn-hover-border-color: #004a93; --bs-btn-hover-color: #fff;
+        --bs-btn-active-bg: #00376e; --bs-btn-active-border-color: #00376e; --bs-btn-active-color: #fff;
+        min-height: 44px;
+        padding-inline: 1.25rem;
+        font-weight: 600;
+    }
+    @media (max-width: 991.98px) {
+        /* mobile-responsive.css hides every .navbar-collapse !important (admin bottom tabs); restore Bootstrap collapse here. */
+        .header #navbarNav.show,
+        .header #navbarNav.collapsing { display: block !important; }
+        .header .navbar-collapse { margin-top: .5rem; padding-top: .5rem; border-top: 1px solid #e5e7eb; }
+        .header .btn-outline-primary { width: 100%; margin-bottom: .5rem; }
     }
 </style>
 
-   <!-- Top Blue Bar (Govt of India) - Hidden on mobile -->
-   <div class="top-header d-none d-md-block">
-       <div class="container">
-           <div class="row align-items-center">
-               <div class="col-md-3 d-flex align-items-center">
-                   <img src="{{ asset('images/flag-of-india.svg') }}"
-                       alt="GoI Logo" height="30">
-                   <span class="ms-2" style="font-size: 14px;">Government of India</span>
-               </div>
-               <div class="col-md-9 text-end d-flex justify-content-end align-items-center">
-                   <ul class="nav justify-content-end align-items-center">
-                       <li class="nav-item"><a href="#content" class="text-white text-decoration-none"
-                               style=" font-size: 12px;">Skip to Main Content</a></li>
-                       <span class="text-muted me-3 ">|</span>
-                       <li class="nav-item"><a class="text-white text-decoration-none" id="uw-widget-custom-trigger" contenteditable="false" style="cursor: pointer;"><img
-                                   src="{{ asset('images/accessible.png') }}" alt="" width="20">
-                               <span class="text-white ms-1" style=" font-size: 12px;">
-                                   More
-                               </span>
-                           </a>
-                       </li>
-                   </ul>
-               </div>
-           </div>
-       </div>
-   </div>
-   <!-- Sticky Header -->
-   <div class="header sticky-top bg-white shadow-sm">
-       <div class="container">
-           <nav class="navbar navbar-expand-lg navbar-light">
-               <div class="container-fluid px-0">
-                   <!-- Logo 1 -->
-                   <a class="navbar-brand me-1 me-md-2" href="#">
-                       <img src="https://i.pinimg.com/736x/a8/fa/ef/a8faef978e6230b6a12d1c29c62d5edf.jpg" alt="Logo 1"
-                           class="img-fluid" height="80">
-                   </a>
-                   <!-- Divider - Hidden on mobile -->
-                   <span class="vr mx-1 mx-md-2 d-none d-sm-block"></span>
-                   <!-- Logo 2 -->
-                   <a class="navbar-brand me-auto" href="#">
-                       <img src="https://www.lbsnaa.gov.in/admin_assets/images/logo.png" alt="Logo 2" class="img-fluid" height="80">
-                   </a>
+{{-- Government of India strip (hidden below md by pre_header). --}}
+<div class="top-header d-none d-md-block">
+    <div class="container d-flex align-items-center justify-content-between gap-3">
+        <div class="d-flex align-items-center gap-2">
+            <img src="{{ asset('images/flag-of-india.svg') }}" alt="" width="30" height="20">
+            <span lang="hi">भारत सरकार</span>
+            <span aria-hidden="true">|</span>
+            <span>Government of India</span>
+        </div>
+        <ul class="list-unstyled d-flex align-items-center gap-3 mb-0">
+            <li><a href="#main-content" class="text-decoration-none">Skip to Main Content</a></li>
+            <li class="fc-textsize d-flex gap-1" role="group" aria-label="Text size">
+                <button type="button" data-fc-textsize="dec" aria-label="Decrease text size" aria-pressed="false">A-</button>
+                <button type="button" data-fc-textsize="reset" aria-label="Default text size" aria-pressed="true">A</button>
+                <button type="button" data-fc-textsize="inc" aria-label="Increase text size" aria-pressed="false">A+</button>
+            </li>
+        </ul>
+    </div>
+</div>
 
-                   <!-- Mobile toggle button -->
-                   <button class="navbar-toggler border-0" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav"
-                       aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
-                       <span class="navbar-toggler-icon"></span>
-                   </button>
+<header class="header sticky-top bg-white shadow-sm">
+    <div class="container">
+        <nav class="navbar navbar-expand-lg navbar-light py-1" aria-label="Main">
+            <div class="container-fluid px-0">
+                <a class="navbar-brand fc-brand d-flex align-items-center gap-2 me-auto" href="{{ route('frontpage.index') }}">
+                    <img src="{{ asset('images/ashoka.png') }}" alt="National Emblem of India" class="fc-brand-emblem">
+                    <span class="vr d-none d-sm-block" aria-hidden="true"></span>
+                    <img src="https://www.lbsnaa.gov.in/admin_assets/images/logo.png"
+                        alt="Lal Bahadur Shastri National Academy of Administration — home" class="fc-brand-logo img-fluid">
+                </a>
 
-                   <!-- Navigation Menu -->
-                   <div class="collapse navbar-collapse" id="navbarNav">
-                       <ul class="navbar-nav ms-auto align-items-lg-center">
-                           <li class="nav-item">
-                               <a class="nav-link fw-medium" href="https://www.lbsnaa.gov.in/menu/about-lbsnaa" target="_blank">About Us</a>
-                           </li>
-                           <li class="nav-item">
-                               <a class="nav-link fw-medium" href="https://www.lbsnaa.gov.in/footer_menu/contact-us" target="_blank">Contact</a>
-                           </li>
-                           <li class="nav-item mt-2 mt-lg-0">
-                               @php($fcHeaderFormQuery = $fcHeaderFormQuery ?? [])
-                               @if (auth()->check())
-                                   <a class="btn btn-outline-primary" href="{{ route('fc.logout', $fcHeaderFormQuery) }}">Logout</a>
-                               @else
-                                   <a class="btn btn-outline-primary" href="{{ route('fc.login', $fcHeaderFormQuery) }}">Login</a>
-                               @endif
-                           </li>
-                       </ul>
-                   </div>
-               </div>
-           </nav>
-       </div>
-   </div>
+                <button class="navbar-toggler border-0" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav"
+                    aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
+                    <span class="navbar-toggler-icon"></span>
+                </button>
+
+                <div class="collapse navbar-collapse" id="navbarNav">
+                    <ul class="navbar-nav ms-auto align-items-lg-center gap-lg-1">
+                        <li class="nav-item">
+                            <a class="nav-link" href="https://www.lbsnaa.gov.in/menu/about-lbsnaa" target="_blank" rel="noopener">
+                                About Us <i class="bi bi-box-arrow-up-right small" aria-hidden="true"></i><span class="visually-hidden">(opens in a new tab)</span>
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="https://www.lbsnaa.gov.in/footer_menu/contact-us" target="_blank" rel="noopener">
+                                Contact <i class="bi bi-box-arrow-up-right small" aria-hidden="true"></i><span class="visually-hidden">(opens in a new tab)</span>
+                            </a>
+                        </li>
+                        <li class="nav-item ms-lg-2 mt-2 mt-lg-0">
+                            @php($fcHeaderFormQuery = $fcHeaderFormQuery ?? [])
+                            @if (auth()->check())
+                                <a class="btn btn-outline-primary d-inline-flex align-items-center justify-content-center gap-2" href="{{ route('fc.logout', $fcHeaderFormQuery) }}">
+                                    <i class="bi bi-box-arrow-right" aria-hidden="true"></i> Logout
+                                </a>
+                            @else
+                                <a class="btn btn-outline-primary d-inline-flex align-items-center justify-content-center gap-2" href="{{ route('fc.login', $fcHeaderFormQuery) }}">
+                                    <i class="bi bi-box-arrow-in-right" aria-hidden="true"></i> Login
+                                </a>
+                            @endif
+                        </li>
+                    </ul>
+                </div>
+            </div>
+        </nav>
+    </div>
+</header>
