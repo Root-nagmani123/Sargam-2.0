@@ -389,7 +389,8 @@ class ResultMarksService
             'subject_code' => trim((string) ($map->subject->sub_short_name ?? '')),
             'component_pk' => (int) $map->component_master_pk,
             'component' => trim((string) ($map->component->component_name ?? '')),
-            // Evaluation Through; an OMR column's marks come from coe_exam_omr (exam_id = map_id).
+            // Evaluation Through; an OMR column's marks come from the OMR app's sheets
+            // (sheets.exam_id = exams.id, exams.drive_component_map_id = map_id), see OmrMarks.
             'map_id' => (int) $map->id,
             'source' => (string) $map->source,
             'max' => (float) $map->max_marks,

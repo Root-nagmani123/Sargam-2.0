@@ -255,7 +255,7 @@
                                     <option value="{{ $s }}" @if($s === $row['source']) selected @endif>{{ $s }}</option>
                                     @endforeach
                                 </select>
-                                {{-- The OMR sheets of this component carry this id as exam_id (coe_exam_omr). --}}
+                                {{-- The OMR app's exam of this component carries this id as exams.drive_component_map_id. --}}
                                 @if (! empty($row['id']))
                                 <small class="text-muted d-block mt-1 fedc-omr-id" @if($row['source'] !== \App\Services\COE\OmrMarks::SOURCE) hidden @endif>OMR Exam ID: {{ $row['id'] }}</small>
                                 @endif

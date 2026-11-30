@@ -6,32 +6,39 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Marks read from scanned OMR answer sheets (coe_exam_omr, a copy of the OMR app's `sheets`).
+ * Marks read from scanned OMR answer sheets: the OMR app's own `sheets` and `exams`
+ * tables, which sit in the Sargam database. Scanning, exams and verification are the
+ * OMR app's work; Sargam only reads them.
  *
- * A component whose Evaluation Through is OMR takes its marks from the sheets whose
- * exam_id is that component's examination_drive_component_maps.id. A sheet belongs to the
- * OT whose roll number (coe_roll_numbers) equals the sheet's roll_number. Only sheets a
- * person has checked (status `verified`) count; when an OT has several, the latest wins.
- * A negative score (negative marking) counts as 0.
+ * A component whose Evaluation Through is OMR takes its marks from the sheets of the OMR
+ * exam linked to it: sheets.exam_id = exams.id, and exams.drive_component_map_id = that
+ * component's examination_drive_component_maps.id. A sheet belongs to the OT whose roll
+ * number (coe_roll_numbers) equals the sheet's roll_number. Only sheets a person has
+ * checked (status `verified`) count; when an OT has several, the latest wins. A negative
+ * score (negative marking) counts as 0.
  *
- * Read-only: nothing here writes to coe_exam_omr.
+ * Read-only: nothing here writes to `sheets` or `exams`.
  */
 class OmrMarks
 {
     /** The Evaluation Through value of an OMR-evaluated component. */
     public const SOURCE = 'OMR';
 
-    public const TABLE = 'coe_exam_omr';
+    /** The OMR app's scanned sheets (exam_id, roll_number, status, score). */
+    public const SHEETS = 'sheets';
+
+    /** The OMR app's exams (drive_component_map_id links one to a Sargam component). */
+    public const EXAMS = 'exams';
 
     /** Only sheets a person has checked carry final marks. */
     public const FINAL_STATUS = 'verified';
 
-    /** Off (no OMR marks) until the coe_exam_omr migration has run. */
+    /** Off (no OMR marks) while the OMR app's tables are not in the database. */
     public static function enabled(): bool
     {
         static $enabled;
 
-        return $enabled ??= Schema::hasTable(self::TABLE);
+        return $enabled ??= Schema::hasTable(self::SHEETS) && Schema::hasTable(self::EXAMS);
     }
 
     /**
@@ -63,14 +70,15 @@ class OmrMarks
         }
 
         $out = [];
-        DB::table(self::TABLE)
-            ->whereIn('exam_id', array_keys($keyOfMap))
-            ->where('status', self::FINAL_STATUS)
-            ->whereIn('roll_number', array_keys($studentOfRoll))
-            ->orderByDesc('id')
-            ->get(['exam_id', 'roll_number', 'score'])
+        DB::table(self::SHEETS.' as s')
+            ->join(self::EXAMS.' as e', 'e.id', '=', 's.exam_id')
+            ->whereIn('e.drive_component_map_id', array_keys($keyOfMap))
+            ->where('s.status', self::FINAL_STATUS)
+            ->whereIn('s.roll_number', array_keys($studentOfRoll))
+            ->orderByDesc('s.id')
+            ->get(['e.drive_component_map_id as map_id', 's.roll_number', 's.score'])
             ->each(function ($sheet) use (&$out, $keyOfMap, $studentOfRoll) {
-                $key = $keyOfMap[(int) $sheet->exam_id] ?? null;
+                $key = $keyOfMap[(int) $sheet->map_id] ?? null;
                 $student = $studentOfRoll[mb_strtolower(trim((string) $sheet->roll_number))] ?? null;
                 // Latest sheet first: an OT's older sheets are skipped.
                 if ($key === null || $student === null || isset($out[$key][$student])) {

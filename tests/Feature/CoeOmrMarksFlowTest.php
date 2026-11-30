@@ -14,10 +14,10 @@ use Tests\TestCase;
 
 /**
  * COE → Evaluation Through = OMR: Result Entry pre-fills an OMR component's marks from
- * coe_exam_omr (exam_id = the component row id, matched on roll number, verified sheets
- * only, latest wins, negative → 0), a saved mark wins over the sheet, and saving the
- * component mapping keeps the row id so the sheets stay linked. Development database,
- * in a transaction.
+ * the OMR app's `sheets` (sheets.exam_id = exams.id, exams.drive_component_map_id = the
+ * component row id, matched on roll number, verified sheets only, latest wins,
+ * negative → 0), a saved mark wins over the sheet, and saving the component mapping
+ * keeps the row id so the exam stays linked. Development database, in a transaction.
  */
 class CoeOmrMarksFlowTest extends TestCase
 {
@@ -53,7 +53,7 @@ class CoeOmrMarksFlowTest extends TestCase
         $examType = DB::table('examination_type_master')->value('pk');
 
         if (! OmrMarks::enabled() || ! $allocation || ! $admin || ! $subject || ! $service || ! $term || ! $examType) {
-            $this->markTestSkipped('Needs coe_exam_omr, a roll allocation with 4+ roll numbers, a Super Admin, a subject, a service, a term and an exam type.');
+            $this->markTestSkipped('Needs the OMR app tables (sheets, exams), a roll allocation with 4+ roll numbers, a Super Admin, a subject, a service, a term and an exam type.');
         }
 
         $this->admin = $admin;
@@ -101,10 +101,24 @@ class CoeOmrMarksFlowTest extends TestCase
             ->map(fn ($r) => ['pk' => (int) $r->student_master_pk, 'roll' => trim($r->roll_number)])->all();
     }
 
-    private function sheet(string $component, string $roll, float $score, string $status = 'verified'): void
+    /** @var array<string, int> OMR app exam id per component (null key = an exam linked to nothing) */
+    private array $exams = [];
+
+    /** The OMR app's exam of a component (one per component), or one linked to no component. */
+    private function exam(?string $component): int
     {
-        DB::table(OmrMarks::TABLE)->insert([
-            'exam_id' => $this->maps[$component]->id, 'upload_name' => 'zz.jpg', 'path' => 'zz/zz.jpg',
+        return $this->exams[$component ?? ''] ??= DB::table(OmrMarks::EXAMS)->insertGetId([
+            'name' => 'ZZ OMR Test exam '.($component ?? 'unlinked'),
+            'drive_component_map_id' => $component === null ? null : $this->maps[$component]->id,
+            'examination_drive_id' => $this->drive->id,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+    }
+
+    private function sheet(?string $component, string $roll, float $score, string $status = 'verified'): void
+    {
+        DB::table(OmrMarks::SHEETS)->insert([
+            'exam_id' => $this->exam($component), 'upload_name' => 'zz.jpg', 'path' => 'zz/zz.jpg',
             'roll_number' => $roll, 'status' => $status, 'score' => $score, 'max_questions' => 50,
             'created_at' => now(), 'updated_at' => now(),
         ]);
@@ -157,12 +171,33 @@ class CoeOmrMarksFlowTest extends TestCase
 
     public function test_sheets_of_another_paper_or_a_faculty_component_are_not_used(): void
     {
-        [$a] = $this->ots;
-        // The Faculty component's id as exam_id: it is not OMR, so nothing is pre-filled.
+        [$a, $b] = $this->ots;
+        // An exam linked to the Faculty component: it is not OMR, so nothing is pre-filled.
         $this->sheet('FAC', $a['roll'], 25);
+        // An exam linked to no component (e.g. a mock test) feeds nothing.
+        $this->sheet(null, $b['roll'], 33);
 
         $this->assertNull($this->omrOf('FAC')[$a['pk']]);
         $this->assertNull($this->omrOf('OMR')[$a['pk']]);
+        $this->assertNull($this->omrOf('OMR')[$b['pk']]);
+    }
+
+    public function test_a_sheet_counts_once_its_exam_is_linked_to_the_component(): void
+    {
+        [$a] = $this->ots;
+        // The component link is exams.drive_component_map_id: a verified sheet of an
+        // exam linked to nothing feeds no component.
+        $unlinked = $this->exam(null);
+        DB::table(OmrMarks::SHEETS)->insert([
+            'exam_id' => $unlinked, 'upload_name' => 'zz.jpg', 'path' => 'zz/zz.jpg',
+            'roll_number' => $a['roll'], 'status' => 'verified', 'score' => 44, 'max_questions' => 50,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $this->assertNull($this->omrOf('OMR')[$a['pk']]);
+
+        // Linking that exam to the OMR component brings the score in.
+        DB::table(OmrMarks::EXAMS)->where('id', $unlinked)->update(['drive_component_map_id' => $this->maps['OMR']->id]);
+        $this->assertSame(44.0, $this->omrOf('OMR')[$a['pk']]);
     }
 
     public function test_a_saved_mark_wins_over_the_omr_sheet(): void

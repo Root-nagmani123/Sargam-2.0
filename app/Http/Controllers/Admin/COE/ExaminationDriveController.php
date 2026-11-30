@@ -45,7 +45,7 @@ class ExaminationDriveController extends Controller
     use ExportsMasterGrid;
 
     public const SCOPES       = ['active', 'archived'];
-    // OMR: marks come from the scanned OMR sheets (coe_exam_omr), see OmrMarks.
+    // OMR: marks come from the OMR app's scanned sheets (sheets + exams), see OmrMarks.
     public const SOURCES      = ['Faculty', 'Sargam', 'Sargam 2.0', OmrMarks::SOURCE];
     public const EXAM_MODES   = ['Online', 'Offline', 'Offline & Online'];
     public const COMPONENT_EXAM_TYPES = ['Online Objective', 'Offline Objective', 'Online Descriptive', 'Offline Descriptive'];
