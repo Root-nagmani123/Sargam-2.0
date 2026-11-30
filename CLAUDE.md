@@ -8,6 +8,13 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-11-30: Merit & Ranking no longer waits for Marks Moderation.** A mark counts as
+  soon as the faculty approves it (`ResultMarksService::isFinal()` = approved); a
+  moderated mark, once saved, still replaces it. Merit page notices no longer mention
+  moderation. Details: Results → "Merit & Ranking". Tests:
+  `CoeResultManagementFlowTest` (merit), `CoeMarksheetFlowTest` (its stale "marksheet
+  number on the page" check fixed to the 2026-11-19 Remarks line).
+
 - **2026-11-30: OMR marks read from the OMR app's `sheets` + `exams`.** `OmrMarks` no
   longer reads `coe_exam_omr` (now unused, left in place). The OMR app's own tables sit in
   the Sargam DB (production: same DB; dev: copied once from `lbsna_omr`). Link:
@@ -346,8 +353,12 @@ All rules in `ResultMarksService` (RMS) and `MarksModeration`.
   Write-once into `moderated_marks`.
 - **Result Compilation**: approved **raw** marks (not moderated), "Passing Average" is a
   mean score, Notify for Pending sends bell notifications.
-- **Merit & Ranking**: an OT is ranked only when **every** held mark is final (approved
-  and moderated, or absent). Uses moderated marks. Hard-coded `MERIT_SUBJECTS` columns,
+- **Merit & Ranking**: an OT is ranked only when **every** held mark (every component
+  of every Active drive of the course whose exam is over) is **approved**
+  (`ResultMarksService::isFinal()`); **moderation is not waited for** (since 2026-11-30).
+  Marks counted = `resultMarks()`: the moderated mark once Marks Moderation saved one,
+  else the approved mark, absent = 0. So a later moderation can change totals and ranks
+  of unpublished sheets (published marksheets keep their snapshot). Hard-coded `MERIT_SUBJECTS` columns,
   qualifying papers ICT/Hindi (not totalled), Director Assessment = exam type matching
   `/director/i`. Pass if Grand Total ≥ the student's service passing marks; fail if a
   qualifying paper is absent or below passing; undecided if the service has no passing
@@ -407,7 +418,7 @@ never block the action. `coe_roll_number` and `coe_seat_allocation` have no entr
 - Signature Master designation names vs `UDC`/`AAO`/`COE` (see Marksheets).
 - Service Passing Marks shown as % but used as raw marks; Grade Master unused.
 - `weightage` stored but unused in results.
-- Compilation totals (raw) differ from merit/marksheet totals (moderated).
+- Compilation totals (raw) differ from merit/marksheet totals (moderated, where moderated).
 - System seating doesn't enforce Room Master laptop count when a room has no seat layout.
 - Same-date room clash check ignores start time.
 - OMR template and some pages load assets from external URLs/CDNs.
