@@ -121,7 +121,7 @@
             <td class="val">{{ $infoVal($jointDirector) }}</td>
         </tr>
         <tr>
-            <td class="lbl">Assistant Coordinator</td>
+            <td class="lbl">Associate Course Coordinator</td>
             <td class="val" colspan="3">{{ $infoVal($assistantCoordinator) }}</td>
         </tr>
         @if(trim((string) $participantsProfile) !== '')

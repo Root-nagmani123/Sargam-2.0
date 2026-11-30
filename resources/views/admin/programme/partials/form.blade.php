@@ -155,12 +155,12 @@
             </div>
     </div>
 
-    {{-- Assistant Course Coordinators --}}
+    {{-- Associate Course Coordinators --}}
     <div class="prog-card programme-create-card">
             <div class="prog-section">
             <div>
-                <h2 class="prog-section-title">Assistant Course Coordinators</h2>
-                <p class="prog-section-note">Add one or more assistant coordinators with roles</p>
+                <h2 class="prog-section-title">Associate Course Coordinators</h2>
+                <p class="prog-section-note">Add one or more associate course coordinators with roles</p>
             </div>
         </div>
 
@@ -172,7 +172,7 @@
                         <x-select
                             name="assistantcoursecoordinator[]"
                             id="assistant_coordinator_{{ $index }}"
-                            label="Assistant Coordinator"
+                            label="Associate Course Coordinator"
                             placeholder="John Doe"
                             formLabelClass="prog-field-label programme-field-label"
                             formSelectClass="searchable-dropdown prog-control programme-form-control"
@@ -191,11 +191,11 @@
                             value="{{ old('assistant_coordinator_role.'.$index, $assistantRoles[$index] ?? '') }}" />
                     </div>
                     <div class="col-md-2 col-lg-2 d-flex align-items-end justify-content-end gap-2 programme-coord-actions mb-1">
-                        <button type="button" class="btn programme-coord-btn programme-coord-btn--remove remove-coordinator" title="Remove assistant coordinator" aria-label="Remove assistant coordinator">
+                        <button type="button" class="btn programme-coord-btn programme-coord-btn--remove remove-coordinator" title="Remove associate course coordinator" aria-label="Remove associate course coordinator">
                             <i class="bi bi-dash-lg" aria-hidden="true"></i>
                         </button>
                         @if($loop->last)
-                        <button type="button" class="btn programme-coord-btn programme-coord-btn--add" id="add-coordinator" aria-label="Add another assistant coordinator" title="Add assistant coordinator">
+                        <button type="button" class="btn programme-coord-btn programme-coord-btn--add" id="add-coordinator" aria-label="Add another associate course coordinator" title="Add associate course coordinator">
                             <i class="bi bi-plus-lg" aria-hidden="true"></i>
                         </button>
                         @endif
@@ -207,7 +207,7 @@
                     <div class="col-md-5 col-lg-5">
                         <x-select
                             name="assistantcoursecoordinator[]"
-                            label="Assistant Coordinator"
+                            label="Associate Course Coordinator"
                             placeholder="John Doe"
                             formLabelClass="prog-field-label programme-field-label"
                             formSelectClass="searchable-dropdown prog-control programme-form-control"
@@ -224,10 +224,10 @@
                             :options="$roleOptions" />
                     </div>
                     <div class="col-md-2 col-lg-2 d-flex align-items-end justify-content-end gap-2 programme-coord-actions mb-1">
-                        <button type="button" class="btn programme-coord-btn programme-coord-btn--remove remove-coordinator" title="Remove assistant coordinator" aria-label="Remove assistant coordinator">
+                        <button type="button" class="btn programme-coord-btn programme-coord-btn--remove remove-coordinator" title="Remove associate course coordinator" aria-label="Remove associate course coordinator">
                             <i class="bi bi-dash-lg" aria-hidden="true"></i>
                         </button>
-                        <button type="button" class="btn programme-coord-btn programme-coord-btn--add" id="add-coordinator" aria-label="Add another assistant coordinator" title="Add assistant coordinator">
+                        <button type="button" class="btn programme-coord-btn programme-coord-btn--add" id="add-coordinator" aria-label="Add another associate course coordinator" title="Add associate course coordinator">
                             <i class="bi bi-plus-lg" aria-hidden="true"></i>
                         </button>
                     </div>
