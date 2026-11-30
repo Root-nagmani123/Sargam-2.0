@@ -88,7 +88,7 @@
                         पदनाम / Designation: <input type="text" name="designation" class="blank blank--mid" value="{{ $val('designation') }}">
                     </div>
                     <div>स्थान / Place: <strong>{{ config('fc.document_place_hi') }} / {{ config('fc.document_place') }}</strong></div>
-                    <div>दिनांक / Dated: <input type="date" name="declaration_date" class="blank blank--sm" value="{{ old('declaration_date', fc_document_date('iso')) }}" readonly></div>
+                    <div>दिनांक / Dated: <input type="text" class="blank blank--sm" value="{{ fc_document_date() }}" readonly><input type="hidden" name="declaration_date" value="{{ fc_document_date('iso') }}"></div>
                     <div style="clear:both;"></div>
                 </div>
 

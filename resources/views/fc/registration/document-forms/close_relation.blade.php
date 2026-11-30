@@ -133,7 +133,7 @@
                 <div class="col-md-6 text-md-end">
                     <div>हस्ताक्षर / Signature: ______________________</div>
                     <div>पदनाम / Designation: <input type="text" name="designation" class="blank" value="{{ $val('designation') }}" style="width:200px;"></div>
-                    <div>तारीख / Date: <input type="date" name="declaration_date" class="blank" value="{{ old('declaration_date', fc_document_date('iso')) }}" style="width:200px;" readonly></div>
+                    <div>तारीख / Date: <input type="text" class="blank" value="{{ fc_document_date() }}" style="width:200px;" readonly><input type="hidden" name="declaration_date" value="{{ fc_document_date('iso') }}"></div>
                 </div>
             </div>
 

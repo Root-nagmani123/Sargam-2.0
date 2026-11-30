@@ -115,7 +115,7 @@
             <div class="fm-sign row">
                 <div class="col-md-6">
                     <div>Place / स्थान: <input type="text" name="place" class="fm-blank" value="{{ old('place', config('fc.document_place')) }}" readonly></div>
-                    <div>Date / दिनांक: <input type="date" name="declaration_date" class="fm-blank" value="{{ old('declaration_date', fc_document_date('iso')) }}" readonly></div>
+                    <div>Date / दिनांक: <input type="text" class="fm-blank" value="{{ fc_document_date() }}" readonly><input type="hidden" name="declaration_date" value="{{ fc_document_date('iso') }}"></div>
                 </div>
                 <div class="col-md-6 text-md-end">Signature of the Government Servant / सरकारी कर्मचारी के हस्ताक्षर<br>______________________</div>
             </div>

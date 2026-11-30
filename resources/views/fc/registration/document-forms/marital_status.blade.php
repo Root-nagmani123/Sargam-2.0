@@ -100,7 +100,7 @@
 
                 <div class="ms-sign">
                     <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:.5rem;">
-                        <span>दिनांक / Date: <input type="date" name="declaration_date" class="blank blank--sm" value="{{ old('declaration_date', fc_document_date('iso')) }}" readonly></span>
+                        <span>दिनांक / Date: <input type="text" class="blank blank--sm" value="{{ fc_document_date() }}" readonly><input type="hidden" name="declaration_date" value="{{ fc_document_date('iso') }}"></span>
                         <span>हस्ताक्षर / Full Signature: ______________________</span>
                     </div>
                     <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:.5rem; margin-top:.4rem;">

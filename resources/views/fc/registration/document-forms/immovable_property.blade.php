@@ -114,7 +114,7 @@
 
             <div class="im-footer row">
                 <div class="col-md-6">दिनांक / Dated:
-                    <input type="date" name="declaration_date" class="im-blank" value="{{ old('declaration_date', fc_document_date('iso')) }}" style="min-width:150px;" readonly></div>
+                    <input type="text" class="im-blank" value="{{ fc_document_date() }}" style="min-width:150px;" readonly><input type="hidden" name="declaration_date" value="{{ fc_document_date('iso') }}"></div>
                 <div class="col-md-6 text-md-end">हस्ताक्षर / Signature: ______________________</div>
             </div>
 

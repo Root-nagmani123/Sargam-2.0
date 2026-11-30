@@ -163,7 +163,7 @@
                         <td>Signature: <span class="dw-ruled">&nbsp;</span></td>
                     </tr>
                     <tr>
-                        <td>Dated: <input type="date" name="declaration_date" class="blank blank--sm" value="{{ old('declaration_date', fc_document_date('iso')) }}" data-mirror="ddate" readonly></td>
+                        <td>Dated: <input type="text" class="blank blank--sm" value="{{ fc_document_date() }}" data-mirror="ddate" readonly><input type="hidden" name="declaration_date" value="{{ fc_document_date('iso') }}"></td>
                         <td>(Name of Officer in Block Letters): <span class="mirror-out" data-mirror-out="name">&nbsp;</span></td>
                     </tr>
                 </table>

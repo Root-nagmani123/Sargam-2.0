@@ -89,7 +89,7 @@
                         <span style="display:inline-block; width:42%; vertical-align:top;">स्थान / Place:
                             <input type="text" name="place" class="blank" value="{{ old('place', $data['place'] ?? config('fc.document_place')) }}"></span>
                         <span>तारीख / Dated:
-                            <input type="date" name="declaration_date" class="blank blank--sm" value="{{ old('declaration_date', fc_document_date('iso')) }}" readonly></span>
+                            <input type="text" class="blank blank--sm" value="{{ fc_document_date() }}" readonly><input type="hidden" name="declaration_date" value="{{ fc_document_date('iso') }}"></span>
                     </div>
                 </div>
 

@@ -111,8 +111,8 @@
                 <p class="oath-place">Lal Bahadur Shastri National Academy of Administration, Mussoorie</p>
                 <div class="oath-line">
                     <span class="oath-line__lbl" style="min-width:60px;">Dated</span>
-                    <input type="date" name="declaration_date" class="blank blank--sm"
-                           value="{{ old('declaration_date', fc_document_date('iso')) }}" data-mirror="date" readonly>
+                    <input type="text" class="blank blank--sm"
+                           value="{{ fc_document_date() }}" data-mirror="date" readonly><input type="hidden" name="declaration_date" value="{{ fc_document_date('iso') }}">
                 </div>
 
                 <p class="oath-note">(Conscientious objectors of Oath-taking may make a solemn affirmation in the form indicated above).</p>
