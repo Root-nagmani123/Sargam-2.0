@@ -284,10 +284,11 @@ class GupshupSmsService
 
             return $accepted;
         } catch (\Throwable $e) {
-            // A transport error's message carries the request URL, and the gateway
-            // password travels in that URL's query string: scrub it before it is
-            // written to laravel.log or to fc_otp_logs.error_message.
-            $error = $this->scrubCredentials($e->getMessage());
+            // A transport error's message carries the request URL, whose query string
+            // holds the gateway password AND the rendered SMS (msg=: an OTP, or a
+            // participant's new portal password). Scrub it before it is written to
+            // laravel.log or to fc_otp_logs.error_message.
+            $error = $this->redactForLog($this->scrubCredentials($e->getMessage()), $sensitiveValues);
             Log::error('GupshupSmsService: send failed.', [
                 'send_to' => $sendTo,
                 'error' => $error,
@@ -298,9 +299,14 @@ class GupshupSmsService
         }
     }
 
-    /** Remove the gateway password (raw, URL-encoded, or as a password= query value). */
+    /**
+     * Drop every URL's query string (it carries password= and msg=), then remove the
+     * gateway password anywhere else it may appear (raw or URL-encoded).
+     */
     protected function scrubCredentials(string $text): string
     {
+        $text = preg_replace('#(https?://[^\s?"\']*)\?[^\s"\']*#i', '$1?[query removed]', $text) ?? $text;
+
         $password = (string) config('gupshup.password');
         if ($password !== '') {
             $text = str_replace([$password, rawurlencode($password), urlencode($password)], '[REDACTED]', $text);
