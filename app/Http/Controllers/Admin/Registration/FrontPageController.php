@@ -397,8 +397,19 @@ class FrontPageController extends Controller
     // Store user credentials
     public function credential_store(Request $request)
     {
+        // The mobile must be the one verify() put in the session after a correct OTP.
+        // The posted reg_mobile is client-controlled: trusting it let anyone stage a
+        // username/password on any roster row without an OTP.
+        $verifiedMobile = trim((string) session('fc_user_mobile', ''));
+        if ($verifiedMobile === '') {
+            return redirect()
+                ->route('verify.authindex', $this->intentQueryForFcFormLinks())
+                ->withErrors(['reg_mobile' => 'Please verify your mobile number with OTP before creating credentials.']);
+        }
+
         $request->merge([
             'reg_name' => Str::lower(trim((string) $request->input('reg_name', ''))),
+            'reg_mobile' => $verifiedMobile,
         ]);
 
         $request->validate([
@@ -1432,6 +1443,15 @@ class FrontPageController extends Controller
             'otp.required' => 'Please verify web auth again to receive an OTP.',
         ]);
 
+        // The reset applies only to the roster record verifyWebAuth() matched on mobile + web_auth.
+        // Resolving by mobile alone reached every account sharing the number (staff included).
+        $verified = session('fc_password_reset');
+        if (! is_array($verified) || ($verified['mobile'] ?? null) !== $request->mobile_number || empty($verified['roster_pk'])) {
+            return back()
+                ->withErrors(['otp' => 'Please verify your mobile number and Web Auth code again to receive a new OTP.'])
+                ->withInput($request->only('mobile_number'));
+        }
+
         // Verify-attempt guard: 5 wrong OTPs per number, then a 10-minute cool-down.
         if (($wait = $this->fcOtp->verifyBlockedSeconds('forgot_password', $request->mobile_number)) > 0) {
             return back()
@@ -1451,39 +1471,35 @@ class FrontPageController extends Controller
         // Correct OTP — reset the wrong-attempt counter for this number.
         $this->fcOtp->clearVerifyFailures('forgot_password', $request->mobile_number);
 
-        // Check user exists by mobile number
-        $user = DB::table('user_credentials')
-            ->where('mobile_no', $request->mobile_number)
+        $roster = DB::table('fc_registration_master')
+            ->where('pk', (int) $verified['roster_pk'])
+            ->where('contact_no', $request->mobile_number)
             ->first();
-        if (!$user) {
-            // return back()->withErrors(['mobile_number' => 'Mobile number not found.'])->withInput();
+        $login = trim((string) ($roster->user_id ?? ''));
+        if (! $roster || $login === '') {
             return back()
-                ->withErrors(['mobile_number' => 'Mobile number not found.'])
-                ->withInput();
+                ->withErrors(['mobile_number' => 'No login credentials were found for this registration.'])
+                ->withInput($request->only('mobile_number'));
         }
 
         $hashed = Hash::make($request->new_password);
 
-        DB::transaction(function () use ($request, $hashed) {
-            // Also update staged FC roster password when present (same mobile).
-            $roster = DB::table('fc_registration_master')
-                ->where('contact_no', $request->mobile_number)
-                ->first();
-            if ($roster) {
-                DB::table('fc_registration_master')
-                    ->where('pk', $roster->pk)
-                    ->update(['password' => $hashed]);
-            }
+        DB::transaction(function () use ($request, $roster, $login, $hashed) {
+            // Staged FC login (/fc/login authenticates against the roster row).
+            DB::table('fc_registration_master')
+                ->where('pk', $roster->pk)
+                ->update(['password' => $hashed]);
 
-            // Update password
+            // Migrated login (main /login): only this candidate's own row — same user
+            // name AND same mobile, never every account that shares the number.
             DB::table('user_credentials')
+                ->where('user_name', $login)
                 ->where('mobile_no', $request->mobile_number)
-                ->update([
-                    'jbp_password' => $hashed,
-                ]);
+                ->update(['jbp_password' => $hashed]);
         });
 
-        // return redirect()->route('fc.login')->with('success', 'Password reset successful. Please login with new credentials.');
+        $request->session()->forget('fc_password_reset');
+
         return redirect()->route('fc.login', $this->intentQueryForFcFormLinks())
             ->with('sweet_success', 'Password reset successful. Please login with new credentials.');
     }
@@ -1513,17 +1529,24 @@ class FrontPageController extends Controller
             ->first();
 
         if (!$user) {
-            return response()->json(['success' => false, 'message' => 'Invalid credentials.']);
+            return response()->json(['success' => false, 'message' => 'Invalid mobile number or Web Auth code.']);
         }
 
-        // Step 2: Get the corresponding username from user_credentials
-        $credentials = DB::table('user_credentials')
-            ->where('mobile_no', $request->mobile_number)
-            ->first();
-
-        if (!$credentials) {
-            return response()->json(['success' => false, 'message' => 'User credentials not found.']);
+        // Step 2: the login being reset is this roster row's own user name. It used to be
+        // the first user_credentials row with the same mobile — possibly someone else's.
+        $loginName = trim((string) ($user->user_id ?? ''));
+        if ($loginName === '') {
+            return response()->json([
+                'success' => false,
+                'message' => 'No login credentials have been created for this registration yet. Please create your credentials from the registration page first.',
+            ]);
         }
+
+        // Bind the reset to this record; resetPassword() refuses anything else.
+        $request->session()->put('fc_password_reset', [
+            'mobile' => $request->mobile_number,
+            'roster_pk' => (int) $user->pk,
+        ]);
 
         // A4 — send forgot-password OTP after web_auth succeeds (best-effort).
         $this->fcNotify->forgotPasswordOtp(
@@ -1537,7 +1560,7 @@ class FrontPageController extends Controller
 
         return response()->json([
             'success' => true,
-            'user_name' => $credentials->user_name,
+            'user_name' => $loginName,
             'otp_sent' => true,
             'message' => 'OTP sent to your registered mobile number and email address.',
             'validity_minutes' => $this->fcOtp->validityMinutes(),
