@@ -1761,6 +1761,13 @@ class FrontPageController extends Controller
             ? $this->fcRegistrationStatus->participantsForTab($activeTab, 25, $page)
             : null;
 
+        // Service wise Registration Completed: service rows, paginated like the participant tabs.
+        // $participants carries the paginator (toolbar + pagination); $serviceList its rows.
+        if ($activeTab === FcRegistrationStatusService::TAB_SERVICE_COMPLETED) {
+            $participants = $this->fcRegistrationStatus->serviceWiseCompletedCounts(25, $page);
+            $serviceList = $participants->getCollection();
+        }
+
         return compact('activeTab', 'tabMeta', 'serviceList', 'participants');
     }
 }
