@@ -770,8 +770,8 @@ class ExaminationDriveController extends Controller
         $listsOf = fn (string $key, string $column) => $rows->map(fn ($row) => array_key_exists($key, $row)
             ? $row[$key] : ($stored[$row['component']]->{$column} ?? []))->all();
         $subjectName = $limits['subject_name'] ?? '';
-        if ($error = $this->sharedCodesError($listsOf('codes', 'faculty_codes'), 'Roll number', $subjectName)
-            ?? $this->sharedCodesError($listsOf('unique_codes', 'faculty_unique_codes'), 'Unique Participant Code', $subjectName)) {
+        if ($error = $this->sharedCodesCheck($drive, $listsOf('codes', 'faculty_codes'), 'Roll number', $subjectName)
+            ?? $this->sharedCodesCheck($drive, $listsOf('unique_codes', 'faculty_unique_codes'), 'Unique Participant Code', $subjectName)) {
             return response()->json(['message' => $error], 422);
         }
 
@@ -1210,8 +1210,10 @@ class ExaminationDriveController extends Controller
             ->where('subject_master_pk', (int) $data['subject_master_pk'])
             ->reject(fn ($m) => ($m->component->component_name ?? null) === $data['component']);
         $subjectName = trim((string) SubjectMaster::where('pk', (int) $data['subject_master_pk'])->value('subject_name'));
-        if ($error = $this->sharedCodesError(array_merge([$data['codes'] ?? []], $otherRows->map(fn ($m) => $m->faculty_codes ?? [])->all()), 'Roll number', $subjectName)
-            ?? $this->sharedCodesError(array_merge([$data['unique_codes'] ?? []], $otherRows->map(fn ($m) => $m->faculty_unique_codes ?? [])->all()), 'Unique Participant Code', $subjectName)) {
+        // A Director drive: per component (another component's faculty may hold the same OTs).
+        $perComponent = self::isDirectorDrive($drive);
+        if ($error = $this->sharedCodesError(array_merge([$data['codes'] ?? []], $perComponent ? [] : $otherRows->map(fn ($m) => $m->faculty_codes ?? [])->all()), 'Roll number', $subjectName)
+            ?? $this->sharedCodesError(array_merge([$data['unique_codes'] ?? []], $perComponent ? [] : $otherRows->map(fn ($m) => $m->faculty_unique_codes ?? [])->all()), 'Unique Participant Code', $subjectName)) {
             return response()->json(['message' => $error], 422);
         }
 
@@ -2002,6 +2004,25 @@ class ExaminationDriveController extends Controller
      *
      * @param  array<int, mixed>  $lists  one {faculty: [codes]} map per component row
      */
+    /**
+     * One code, one faculty: across the subject's components on a normal drive; within each
+     * component on a Director Assessment drive (2026-12-02), where each component has its own
+     * faculty and the same OT may be evaluated by a different faculty on another component.
+     */
+    private function sharedCodesCheck(ExaminationDrive $drive, array $lists, string $what, string $subject): ?string
+    {
+        if (! self::isDirectorDrive($drive)) {
+            return $this->sharedCodesError($lists, $what, $subject);
+        }
+        foreach ($lists as $list) {
+            if ($error = $this->sharedCodesError([$list], $what, $subject)) {
+                return $error;
+            }
+        }
+
+        return null;
+    }
+
     private function sharedCodesError(array $lists, string $what, string $subject): ?string
     {
         $owners = [];

@@ -8,6 +8,13 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-02: Director drive: the same OTs may go to another faculty on another component.**
+  On a Director Assessment drive "one code, one faculty" is per **component** (was per subject):
+  the Select Roll Number / Unique Codes picker no longer shows another component's faculty's OTs
+  as taken, and `saveComponents` / `addComponent` check each component on its own
+  (`sharedCodesCheck()`). Within one component still one faculty per OT. Normal drives unchanged.
+  Tests: `CoeDirectorDriveSetupFlowTest::test_a_director_drive_gives_the_same_ots_to_another_faculty_on_another_component`.
+
 - **2026-12-01: Director Assessment drives get a re-exam.** Once Merit & Ranking shows Pass /
   Fail for every OT who sits the drive (a Director paper is sat only by mapped OTs,
   `ReexamService::sits()`; Merit now leaves an unmapped OT out of a Director paper, and on a
@@ -514,7 +521,8 @@ Masters (type, term, component, building/floor/room, subject max marks,
     total weightage ≤ 100. Missing master value = save fails.
   - Exam range must fall inside the drive dates.
   - **OT codes:** within one subject, a roll number / UPC belongs to only one faculty
-    (`sharedCodesError`); the same faculty may hold it on several components.
+    (`sharedCodesError`); the same faculty may hold it on several components. A Director
+    Assessment drive checks it per component instead (`sharedCodesCheck()`, 2026-12-02).
   - Course codes come from the batch equal to `academic_session`, else the latest batch.
   - When every mapped subject has components, the drive goes to the CC
     (`sendToCoordinator`, `cc_status=pending`). An admin save never sends it.

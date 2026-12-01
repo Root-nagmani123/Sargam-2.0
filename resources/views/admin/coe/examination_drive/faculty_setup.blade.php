@@ -1071,8 +1071,14 @@ $(function () {
     /* Codes held by other faculty on any component row of this subject (the page shows
        one subject): {code: faculty}. kind = 'codes' (roll numbers) or 'uniq'.
        $skipBtn: a row whose own list is being edited elsewhere (Multi Faculty tab). */
-    function subjectTaken(kind, name, $skipBtn) {
+    // A Director Assessment drive: one code, one faculty per component (2026-12-02), so only
+    // the row's own other faculty count; elsewhere across every component of the subject.
+    var PER_COMPONENT = @json(! empty($directorDrive));
+    function subjectTaken(kind, name, $skipBtn, $ownBtn) {
         var taken = {};
+        if (PER_COMPONENT) {
+            return $ownBtn ? takenBy($ownBtn.data(kind) || {}, name) : taken;
+        }
         $('#fedcMapBody .fedc-fac-open-btn').each(function () {
             if ($skipBtn && this === $skipBtn[0]) { return; }
             $.extend(taken, takenBy($(this).data(kind) || {}, name));
@@ -1168,7 +1174,7 @@ $(function () {
             title: 'Select Roll Number', forText: 'OTs for ' + name,
             items: ROLL_NUMBERS.map(function (r) { return { value: r.code, label: '<strong>' + esc(r.code) + '</strong> &mdash; ' + esc(r.name) }; }),
             picked: Array.isArray(current) ? current : [],
-            taken: subjectTaken('codes', name),
+            taken: subjectTaken('codes', name, null, $btn),
             empty: 'Roll numbers have not been generated for this drive\'s course yet (COE › Examination Management › Roll Numbers).',
             onAssign: function (picked) {
                 var codes = $.extend({}, $btn.data('codes') || {});

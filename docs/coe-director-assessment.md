@@ -46,6 +46,8 @@ sample data).
    - pick the **Subject** (any active subject; a subject with components gets a tab),
    - add **several components**, each with its own faculty (and sub-coordinators) and the OTs
      they evaluate (roll numbers / Unique Participant Codes), as the faculty setup allows,
+     the same OTs may be given to a different faculty on another component (one faculty per
+     OT within a component; 2026-12-02),
    - **Director's Overall**: max marks and exam range, *Evaluation Through* = **Sargam 2.0**,
      so the Training Section enters it on Evaluation & Marks. With *Evaluation Through* =
      **Faculty** (2026-12-01) the component is the faculty's like any other: the faculty picked
