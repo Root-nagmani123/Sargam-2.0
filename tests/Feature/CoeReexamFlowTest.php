@@ -179,6 +179,17 @@ class CoeReexamFlowTest extends TestCase
         $this->assertEquals(0.0, $absent['score']);
     }
 
+    public function test_the_popup_gets_the_course_dates_to_pre_fill(): void
+    {
+        $course = DB::table('course_master')->where('pk', $this->drive->course_master_pk)->first(['start_year', 'end_date']);
+        $day = fn ($v) => filled($v) ? \Carbon\Carbon::parse($v)->toDateString() : null;
+
+        $sheet = $this->sheet();
+
+        $this->assertSame($day($course->start_year), $sheet['course_start']);
+        $this->assertSame($day($course->end_date), $sheet['course_end']);
+    }
+
     public function test_no_list_until_every_mark_is_final(): void
     {
         $this->mark($this->drive->id, $this->subjectA, $this->compX, $this->ots[2], 40, 1);   // a draft

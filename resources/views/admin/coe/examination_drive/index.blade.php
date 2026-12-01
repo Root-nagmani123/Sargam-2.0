@@ -890,7 +890,9 @@ $(function () {
             $('#edcReexamIntro').text(res.drive + ' - Re-exam. OTs who failed or were absent in a subject, from the latest results. '
                 + 'Roll numbers stay the same; question papers, seating and marks are new.');
             $('#edcReexamName').val('').attr('placeholder', res.default_name || '');
-            $('#edcReexamStart, #edcReexamEnd').val('');
+            // Pre-filled with the course's dates (ReexamController::courseDates); editable.
+            $('#edcReexamStart').val(res.course_start || '');
+            $('#edcReexamEnd').val(res.course_end || '');
             $rx.find('.coe-field-error').remove();
             $rx.find('.is-invalid').removeClass('is-invalid');
             rxRender();

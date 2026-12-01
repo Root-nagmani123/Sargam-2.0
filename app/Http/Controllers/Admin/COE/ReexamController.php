@@ -6,8 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Models\ExaminationDrive;
 use App\Services\COE\ReexamService;
 use App\Services\COE\ResultMarksException;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 /**
  * COE → Examination Drive Configuration → Re-exam (button + Create Re-exam popup).
@@ -45,7 +47,27 @@ class ReexamController extends Controller
         return response()->json($sheet + [
             'drive' => filled($drive->drive_name) ? trim($drive->drive_name) : 'Examination Drive #'.$drive->id,
             'default_name' => $sheet['next_no'] ? ReexamService::defaultName($drive, $sheet['next_no']) : '',
-        ]);
+        ] + $this->courseDates((int) $drive->course_master_pk));
+    }
+
+    /**
+     * The course's start / end (Y-m-d) the popup pre-fills Re-exam start / end with; editable there.
+     * course_master.start_year holds the start date. Null when missing or not a date.
+     *
+     * @return array{course_start: ?string, course_end: ?string}
+     */
+    private function courseDates(int $coursePk): array
+    {
+        $course = DB::table('course_master')->where('pk', $coursePk)->first(['start_year', 'end_date']);
+        $day = function ($value): ?string {
+            try {
+                return filled($value) ? Carbon::parse($value)->toDateString() : null;
+            } catch (\Throwable) {
+                return null;
+            }
+        };
+
+        return ['course_start' => $day($course->start_year ?? null), 'course_end' => $day($course->end_date ?? null)];
     }
 
     /** Re-exam Result (step 6): Pass / Fail per OT and subject, on the re-exam's own marks. */

@@ -8,6 +8,13 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-01: Create Re-exam pre-fills Re-exam start / end with the course dates.** Tester: the
+  popup opened with both dates empty. `ReexamController::show` now also returns `course_start` /
+  `course_end` (the main drive's `course_master.start_year` / `end_date`, Y-m-d, null when missing);
+  the popup fills them, still editable. Nothing else changes: the CC's re-exam slots must still sit
+  inside the dates saved. Tests:
+  `CoeReexamFlowTest::test_the_popup_gets_the_course_dates_to_pre_fill`.
+
 - **2026-12-01: Faculty-evaluated Director component: faculty → Reviewer (TI) → COE.** A
   Director component with Evaluation Through = Faculty: the faculty's Approve sets status **3**
   (`EvaluationMark::STATUS_FACULTY_APPROVED`, `isLocked()` true, `isApproved()` false), the TI
