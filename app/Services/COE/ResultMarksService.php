@@ -416,8 +416,8 @@ class ResultMarksService
             'rows' => $rows,
             'marks' => $marks,
             'entries' => $entries,
-            'pendingCount' => count(array_filter($entries, fn ($e) => ! $e['mark']?->isApproved())),
-            'completedCount' => count(array_filter($entries, fn ($e) => (bool) $e['mark']?->isApproved())),
+            'pendingCount' => count(array_filter($entries, fn ($e) => ! $e['mark']?->isLocked())),
+            'completedCount' => count(array_filter($entries, fn ($e) => (bool) $e['mark']?->isLocked())),
         ];
     }
 
@@ -489,6 +489,9 @@ class ResultMarksService
             'director' => self::isDirectorComponent($drive, $map),
             // Owed only by mapped OTs (roll number + the subject's code), whoever enters it.
             'mapped_only' => self::isDirectorPaper($drive, $map),
+            // A Director paper the faculty evaluate: their Approve hands it to the Training
+            // Section's review (STATUS_FACULTY_APPROVED); the TI's Send to COE makes it final.
+            'reviewed' => self::isDirectorPaper($drive, $map) && self::evaluatedByFaculty($map),
         ];
     }
 
@@ -608,7 +611,7 @@ class ResultMarksService
 
                     foreach ($changes[$col['key']] ?? [] as $student => $value) {
                         $mark = $existing[$student] ?? null;
-                        if ($mark?->isApproved()) {
+                        if ($mark?->isLocked()) {
                             continue;
                         }
                         $note = array_key_exists($student, $notes[$col['key']] ?? [])
@@ -670,7 +673,7 @@ class ResultMarksService
                             ->whereIn('student_master_pk', $col['students'])
                             ->where('status', EvaluationMark::STATUS_DRAFT)
                             ->update([
-                                'status' => EvaluationMark::STATUS_APPROVED,
+                                'status' => ! empty($col['reviewed']) ? EvaluationMark::STATUS_FACULTY_APPROVED : EvaluationMark::STATUS_APPROVED,
                                 'approved_by' => $userId,
                                 'approved_at' => $now,
                                 'modified_by' => $userId,
@@ -682,8 +685,11 @@ class ResultMarksService
 
                 return ['saved' => $saved, 'approved' => $approved, 'errors' => []];
             });
-            $this->notifyMarksGiven($columns, $newlyApproved);
-            $this->notifyCoeMarksApproved($user, $columns, $approvedNow);
+            // A reviewed Director paper is not final yet: the OTs and COE are told when the
+            // Training Section sends it (DirectorAssessmentService::notifySent()).
+            $final = array_flip(array_column(array_filter($columns, fn ($c) => empty($c['reviewed'])), 'key'));
+            $this->notifyMarksGiven($columns, array_intersect_key($newlyApproved, $final));
+            $this->notifyCoeMarksApproved($user, $columns, array_intersect_key($approvedNow, $final));
 
             return $result;
         } catch (ResultMarksException $e) {
@@ -2035,7 +2041,7 @@ class ResultMarksService
                 $names = [];
                 $pending = false;
                 foreach ($this->entryParticipants($drive, (int) $map->subject_master_pk, $map) as $pk => $p) {
-                    if (($marks[$key][$pk] ?? null)?->isApproved()) {
+                    if (($marks[$key][$pk] ?? null)?->isLocked()) {
                         continue;
                     }
                     $pending = true;
@@ -2218,7 +2224,16 @@ class ResultMarksService
                 }
                 $key = $drive->id.':'.$map->subject_master_pk.':'.$map->component_master_pk;
                 foreach ($this->entryParticipants($drive, (int) $map->subject_master_pk, $map) as $pk => $p) {
-                    if (($studentPk && $pk !== $studentPk) || ($marks[$key][$pk] ?? null)?->isApproved()) {
+                    $m = $marks[$key][$pk] ?? null;
+                    if (($studentPk && $pk !== $studentPk) || $m?->isApproved()) {
+                        continue;
+                    }
+                    // Approved by the faculty, a reviewed Director paper waits for the Training Section.
+                    if ($m?->awaitsReview()) {
+                        $pending++;
+                        $tiOwed[(int) $map->id][$pk] = $this->codeFor($p, (int) $map->subject_master_pk);
+                        $papers[(int) $map->id] = $paper;
+
                         continue;
                     }
                     $pending++;

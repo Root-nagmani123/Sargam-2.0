@@ -91,7 +91,7 @@ class FacultyResultEntryController extends Controller
     public function template(Request $request)
     {
         $sheet = $this->sheet($request);
-        $pending = array_values(array_filter($sheet['entries'], fn ($e) => ! $e['mark']?->isApproved()));
+        $pending = array_values(array_filter($sheet['entries'], fn ($e) => ! $e['mark']?->isLocked()));
 
         return Excel::download(
             new EvaluationMarksTemplateExport($pending, $this->marksHead($sheet['entries'])),

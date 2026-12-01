@@ -205,7 +205,11 @@
                         </thead>
                         <tbody>
                             @foreach ($shown as $r)
-                                @php $notes = $r['notices'] + $r['memos']; @endphp
+                                @php
+                                    $notes = $r['notices'] + $r['memos'];
+                                    // A faculty-evaluated paper opens for review only once its faculty approved it.
+                                    $locked = $r['reviewed'] && ! ($r['mark']?->awaitsReview());
+                                @endphp
                                 <tr data-key="{{ $r['key'] }}" data-student="{{ $r['student'] }}"
                                     data-faculty-ready="{{ $r['faculty_ready'] ? 1 : 0 }}"
                                     data-faculty-waiting="{{ \App\Services\COE\DirectorAssessmentService::facultyWaiting($r) }}">
@@ -248,15 +252,19 @@
                                         @else
                                             <input type="text" inputmode="decimal" class="form-control form-control-sm da-mark"
                                                    value="{{ $two($r['marks']) }}" data-initial="{{ $two($r['marks']) }}"
-                                                   data-max="{{ $r['max'] }}" placeholder="0–{{ $num($r['max']) }}" autocomplete="off"
+                                                   data-max="{{ $r['max'] }}" placeholder="{{ $r['absent'] ? 'AB' : '0–'.$num($r['max']) }}" autocomplete="off"
+                                                   @disabled($locked) @if ($locked) title="Opens once the faculty approve this mark on Result Entry" @endif
                                                    aria-label="Director marks of {{ $r['name'] }} ({{ $r['code'] }}), out of {{ $num($r['max']) }}">
+                                            @if ($r['reviewed'] && ! $locked)
+                                                <div class="da-ot__code">Faculty gave {{ $r['absent'] ? 'AB' : $num($r['marks']) }}</div>
+                                            @endif
                                         @endif
                                     </td>
                                     <td>
                                         @if ($isCompleted)
                                             <div class="da-note-text">{{ $r['note'] !== '' ? $r['note'] : '—' }}</div>
                                         @else
-                                            <textarea class="form-control form-control-sm da-note" rows="1" maxlength="{{ $remarksMax }}"
+                                            <textarea class="form-control form-control-sm da-note" rows="1" maxlength="{{ $remarksMax }}" @disabled($locked)
                                                       data-initial="{{ $r['note'] }}" placeholder="Director's remarks"
                                                       aria-label="Director remarks of {{ $r['name'] }} ({{ $r['code'] }})">{{ $r['note'] }}</textarea>
                                         @endif
@@ -277,6 +285,8 @@
                                                 <span class="da-status__label da-status__label--sent">Sent to COE</span>
                                             @elseif (! $r['faculty_ready'])
                                                 <span class="da-status__label da-status__label--wait">Waiting for faculty marks</span>
+                                            @elseif ($r['reviewed'])
+                                                <span class="da-status__label">Faculty approved · review</span>
                                             @elseif ($r['mark'])
                                                 <span class="da-status__label">Draft saved</span>
                                             @else
@@ -438,7 +448,7 @@ $(function () {
             Swal.fire({ icon: 'error', title: 'Check the marks', text: bad + ' mark(s) are not valid. Fix the highlighted cells.' });
             return;
         }
-        var noMarks = $picked.filter(function () { return $.trim($(this).find('.da-mark').val()) === ''; });
+        var noMarks = $picked.filter(function () { return $.trim($(this).find('.da-mark').val()) === '' && $(this).find('.da-mark').attr('placeholder') !== 'AB'; });
         if (noMarks.length) {
             noMarks.find('.da-mark').addClass('is-invalid').attr('title', 'Enter the Director marks');
             Swal.fire({ icon: 'error', title: 'Enter the marks', text: noMarks.length + ' ticked OT(s) have no Director marks yet. Enter them in the highlighted cells.' });
