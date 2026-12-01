@@ -136,8 +136,8 @@
             @endif
             @if ($pending > 0)
                 <p class="coe-muted small mb-3">
-                    {{ $pending }} OT(s) on this course are not ranked yet: some of their marks are still to be approved or moderated.
-                    They show here once every subject held so far is evaluated and moderated.
+                    {{ $pending }} OT(s) on this course are not ranked yet: some of their marks are still to be approved.
+                    They show here once every subject held so far is evaluated and approved.
                 </p>
                 {{-- Why: each unranked OT and the components still without a final mark. --}}
                 @if (! empty($blocked))

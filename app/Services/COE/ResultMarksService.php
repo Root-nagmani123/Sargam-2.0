@@ -372,7 +372,7 @@ class ResultMarksService
         uasort($rows, fn ($a, $b) => self::compareOtCodes($a['code'], $b['code']));
 
         $marks = $this->marks(array_values(array_unique(array_column($columns, 'drive_id'))));
-        $entries = $this->entries($columns, $subjects, $rows, $marks);
+        $entries = $this->entries($columns, $subjects, $rows, $marks, (new OmrMarks)->scores($columns, $rows));
 
         return [
             'courses' => $courses,
@@ -395,9 +395,14 @@ class ResultMarksService
      * The sheet as Evaluation & Marks Entry lists it: one entry per participant ×
      * column, in OT-code order and, within one OT, in column order.
      *
-     * @return list<array{key:string, student:int, code:string, course:string, subject:string, component:string, max:float, mark:?EvaluationMark}>
+     * `omr` is the OT's score from the OMR sheets, given only to an OMR column's cell that has
+     * no saved mark yet and only when it fits the max marks; the sheet shows it pre-filled and
+     * it is stored once the faculty saves or approves.
+     *
+     * @param  array<string, array<int, float>>  $omr  OmrMarks::scores()
+     * @return list<array{key:string, student:int, code:string, course:string, subject:string, component:string, max:float, mark:?EvaluationMark, omr:?float}>
      */
-    private function entries(array $columns, array $subjects, array $rows, array $marks): array
+    private function entries(array $columns, array $subjects, array $rows, array $marks, array $omr = []): array
     {
         $assigned = array_map(fn ($col) => array_flip($col['students']), $columns);
         $entries = [];
@@ -414,7 +419,10 @@ class ResultMarksService
                     'subject' => $col['subject'],
                     'component' => $subjects[$col['subject_pk']]['columns'][$col['key']]['label'] ?? $col['component'],
                     'max' => $col['max'],
-                    'mark' => $marks[$col['key']][$pk] ?? null,
+                    'mark' => $mark = $marks[$col['key']][$pk] ?? null,
+                    'omr' => $mark === null && isset($omr[$col['key']][$pk]) && $omr[$col['key']][$pk] <= $col['max']
+                        ? $omr[$col['key']][$pk]
+                        : null,
                 ];
             }
         }
@@ -448,7 +456,11 @@ class ResultMarksService
             'subject' => CourseParticipants::plainName($map->subject->subject_name ?? ''),
             'subject_code' => CourseParticipants::plainName($map->subject->sub_short_name ?? ''),
             'component_pk' => (int) $map->component_master_pk,
-            'component' => CourseParticipants::plainName($map->component->component_name ?? ''),
+            'component' => trim((string) ($map->component->component_name ?? '')),
+            // Evaluation Through; an OMR column's marks come from the OMR app's sheets
+            // (sheets.exam_id = exams.id, exams.drive_component_map_id = map_id), see OmrMarks.
+            'map_id' => (int) $map->id,
+            'source' => (string) $map->source,
             'max' => (float) $map->max_marks,
             'passing' => $map->passing_marks === null ? null : (float) $map->passing_marks,
             // Why nobody may be entering it yet (Result Compilation's Action column).
@@ -919,17 +931,13 @@ class ResultMarksService
     }
 
     /**
-     * A mark Merit & Ranking (and the marksheets) may count: approved, and moderated
-     * by Marks Moderation. An absent mark is never moderated, so approval is enough.
-     * Until moderationEnabled() (DBA DDL) nothing can be moderated, so approval is enough.
+     * A mark Merit & Ranking (and the marksheets) may count: approved by the faculty.
+     * Moderation is not waited for (agreed 2026-11-30): an approved mark counts as it
+     * is, and once Marks Moderation saves a moderated mark, resultMarks() uses that one.
      */
     public static function isFinal(?EvaluationMark $m): bool
     {
-        if (! $m?->isApproved()) {
-            return false;
-        }
-
-        return $m->is_absent || ! self::moderationEnabled() || $m->moderated_marks !== null;
+        return (bool) $m?->isApproved();
     }
 
     /**
@@ -988,12 +996,11 @@ class ResultMarksService
      * maps, else Subject Max Marks, else the Figma's (MERIT_SUBJECTS, DIRECTOR_MAX,
      * QUALIFYING_MAX); Total (A) / Grand Total are out of the shown columns.
      *
-     * An OT is ranked (on a drive) once every one of that drive's marks is approved and moderated
-     * (isFinal()); the rest are only counted ($pending). Equal Grand Totals share a rank (1, 2, 2, 4), in OT-code order.
-     * Pass: every Part A and qualifying component at or above its passing marks —
-     * passingPercent() of that component's max marks, by the OT's own service (Bhutan
-     * services 25%, all others 50%). Absent counts 0, so it fails. Part B (Director
-     * Assessment) is not a pass/fail paper. Every ranked OT gets a result.
+     * An OT is ranked once every one of those marks is approved (isFinal(); moderation
+     * not needed); the rest are only counted ($pending). Equal Grand Totals share a rank (1, 2, 2, 4), in OT-code order.
+     * Pass: every qualifying paper at or above its passing marks (absent fails), and
+     * Grand Total at or above the OT's service passing marks (Service Passing Marks).
+     * With no passing marks set for the service, the result is null (not decided).
      *
      * With several drives listed, a header max is null where they differ on it; each row
      * carries its drive's own in row['max'] (subjects, a, b, max, qualifying).

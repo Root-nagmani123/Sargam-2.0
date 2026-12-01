@@ -80,8 +80,9 @@ class CoeMarksheetFlowTest extends TestCase
             ->where('student_master_pk', (int) $row['code'])->where('marksheet_number', $row['number'])->exists());
 
         $this->actingAs($this->admin())->get(route('admin.coe.marksheet-generation.index'))->assertOk();
-        $page = $this->actingAs($this->admin())->get(route('admin.coe.marksheet.show', ['sheet' => $row['sheet_key'], 'ot' => $row['code']]))
-            ->assertOk()->assertSee($row['number'])->assertSee($row['name']);
+        $page = $this->actingAs($this->admin())->get(route('admin.coe.marksheet.show', ['course' => $row['course_key'], 'ot' => $row['code']]))
+            // The printed sheet carries a blank Remarks line, not the marksheet number (2026-11-19).
+            ->assertOk()->assertSee($row['name'])->assertSee('Remarks')->assertDontSee($row['number']);
         // Nobody has signed it yet: no signatures on it.
         if (empty($row['signatures'])) {
             $page->assertDontSee('signature-master/', false);

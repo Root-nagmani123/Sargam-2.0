@@ -557,9 +557,9 @@ class CoeResultManagementFlowTest extends TestCase
         $this->assertSame(count($this->ots), $merit()->viewData('pending'));
 
         $this->save(3, [$z => [$o2 => 'AB'] + $this->fill($z, '10')[$z]], true)->assertOk();
-        // Every mark approved but none moderated yet: still nobody is ranked.
-        $this->assertSame([], $merit()->viewData('rows'));
-        $this->assertSame(count($this->ots), $merit()->viewData('pending'));
+        // Every mark approved, none moderated yet: everybody is ranked already (moderation not waited for).
+        $this->assertCount(count($this->ots), $merit()->viewData('rows'));
+        $this->assertSame(0, $merit()->viewData('pending'));
 
         $this->moderateAll();
         $page = $merit();

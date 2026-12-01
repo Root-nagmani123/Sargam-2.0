@@ -308,6 +308,29 @@ Each COE change gets a line here; the details live in its section below.
   list (and the course-first component list) skips drives pending / rejected at CC; the
   server refuses them too (`VenueAllocationController::mappableDrives`, `resolveValidated`).
   Tests: `CoeVenueAllocationFlowTest::test_a_drive_pending_at_cc_is_not_offered_or_accepted`.
+- **2026-11-30: Merit & Ranking no longer waits for Marks Moderation.** A mark counts as
+  soon as the faculty approves it (`ResultMarksService::isFinal()` = approved); a
+  moderated mark, once saved, still replaces it. Merit page notices no longer mention
+  moderation. Details: Results → "Merit & Ranking". Tests:
+  `CoeResultManagementFlowTest` (merit), `CoeMarksheetFlowTest` (its stale "marksheet
+  number on the page" check fixed to the 2026-11-19 Remarks line).
+
+- **2026-11-30: OMR marks read from the OMR app's `sheets` + `exams`.** `OmrMarks` no
+  longer reads `coe_exam_omr` (now unused, left in place). The OMR app's own tables sit in
+  the Sargam DB (production: same DB; dev: copied once from `lbsna_omr`). Link:
+  `sheets.exam_id = exams.id`, `exams.drive_component_map_id` = the component row id
+  ("OMR Exam ID"). Scanning / exams / verifying are the OMR app's work; Sargam only reads.
+  Seeder renamed `CoeOmrDummySeeder`. Details: Results → "OMR sheets". Tests:
+  `CoeOmrMarksFlowTest`.
+- **2026-11-23: Evaluation Through = OMR.** New option on Map Faculty / faculty setup. An
+  OMR component's Result Entry marks are pre-filled from the OMR sheet score (source table
+  changed 2026-11-30, see above; the component row's `examination_drive_component_maps.id`
+  is shown on the setup row as "OMR Exam ID"; OT matched on roll number; `verified` sheets only). Saving
+  components now updates rows in place, so a row id no longer changes on Save. Details:
+  Results → "OMR sheets", Examination Drive → Save rules. Tests: `CoeOmrMarksFlowTest`.
+- **2026-11-20: OMR sheets table `coe_exam_omr`.** Copy of the OMR app's `sheets` table
+  (`lbsna_omr` database): same 32 columns, no extras, no foreign keys. **Unused since
+  2026-11-30** (table and migration kept; nothing reads or writes it).
 - **2026-11-19: Marksheet shows Remarks, not the number.** On the printed marksheet
   (`marksheet/show.blade.php`) the "Marksheet No." line is replaced by a blank
   "Remarks: ____" line, filled by hand. View only: nothing stored; the number is still
@@ -443,6 +466,12 @@ Masters (type, term, component, building/floor/room, subject max marks,
   - Course codes come from the batch equal to `academic_session`, else the latest batch.
   - When every mapped subject has components, the drive goes to the CC
     (`sendToCoordinator`, `cc_status=pending`). An admin save never sends it.
+  - A component saved again is **updated in place** (keyed on component), so its
+    `examination_drive_component_maps.id` stays the same; components left out are
+    deleted; the same component twice in one save is refused. The id is what the OMR
+    app stores as `exams.drive_component_map_id` (shown as "OMR Exam ID" on an OMR row).
+  - Evaluation Through (`source`, `SOURCES`): `Faculty`, `Sargam`, `Sargam 2.0` (no
+    faculty), `OMR` (`OmrMarks::SOURCE`; faculty optional, marks from OMR sheets).
 - **CC** (`ccIndex`, `ccApprove`, `ccReject`): approve sets proposed start/end dates
   (inside course dates) as the drive dates; reject needs remarks, faculty can re-save.
   A mapped faculty is locked after approval; admins are not.
@@ -628,6 +657,30 @@ All rules in `ResultMarksService` (RMS) and `MarksModeration`.
   Faculty see OTs per their assigned codes; COE staff (no faculty row) see everything.
   Excel import saves as draft only. `EvaluationMarksController` is an old mock (sample
   data, no table).
+- **OMR sheets** (the OMR app's own tables `exams` + `sheets`, in the Sargam DB; no Sargam
+  migration: on production the OMR app owns them in the same DB, on dev they were copied
+  once from `lbsna_omr` with the `sheets.reviewed_by → users` FK left out, since Sargam
+  `users.id` is int). Scanning, creating exams and verifying sheets are the **OMR app's
+  work; Sargam only reads**. `sheets`: one row per scanned answer sheet (`exam_id`,
+  `roll_number`, `ot_code`, `status`, `correct`/`wrong`/`blank`, `score`, `percentage`, …).
+  **Link: `sheets.exam_id = exams.id`, and `exams.drive_component_map_id` =
+  `examination_drive_component_maps.id`** of the paper (drive + subject + component).
+  `sheets.exam_id` is the OMR app's exam id, never our component id; an exam with a NULL
+  `drive_component_map_id` (mock tests) feeds nothing. `status`: pending → processing →
+  processed / review / failed → verified (only `verified` has been checked by a person).
+  `OmrMarks::scores()` (read-only; off while either table is missing) feeds Result Entry
+  for components whose Evaluation Through is `OMR`: sheet
+  `roll_number = coe_roll_numbers.roll_number` (`ot_code` alone is not unique across
+  courses; roll numbers need not be frozen), `verified` only, latest sheet (highest `id`)
+  wins, negative score → 0. The OMR sheet must carry the Sargam roll number, else the OT
+  gets no score (no error). `ResultMarksService::entries()` gives it as `omr` only to a cell with **no
+  saved mark** and only when ≤ max marks; the page pre-fills the Marks box (`data-omr`,
+  Reset goes back to it) and it is stored like typed marks on Save as Draft / Approve.
+  A saved mark always wins. `CoeOmrDummySeeder` adds one exam linked to component 159
+  (drive 415 "test1", Climate / Written on the dev DB) and 5 verified sheets
+  (`t2-001`…`t2-005`); dev only, set that row's Evaluation Through to OMR to see them.
+  Dev DB also has exam 12 → component 3587 (drive 2694 "OMR Test 1", Cinema and Arts /
+  Written, `OMR-01`…`OMR-05`), added by hand. The Excel template does not include OMR scores.
 - **Marks Moderation** (`MarksModerationController`, Training section): SOP COE/11
   `Mi = (UMi − Xj) × σG/σj + μG` per column, across evaluators; absents excluded;
   clamp 0..max. Only when every assigned mark in the component is approved.
@@ -725,7 +778,7 @@ dashboard; `coe_seat_allocation` opens My Exam Seat.
 - Signature Master designation names vs `UDC`/`AAO`/`COE` (see Marksheets).
 - Service Passing Marks shown as % but used as raw marks; Grade Master unused.
 - `weightage` stored but unused in results.
-- Compilation totals (raw) differ from merit/marksheet totals (moderated).
+- Compilation totals (raw) differ from merit/marksheet totals (moderated, where moderated).
 - System seating doesn't enforce Room Master laptop count when a room has no seat layout.
 - Same-date room clash check ignores start time.
 - OMR template and some pages load assets from external URLs/CDNs.
