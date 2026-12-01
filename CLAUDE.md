@@ -8,6 +8,24 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-01: A Director component evaluated through Faculty is entered by that faculty.**
+  Tester: the TI gave "Director Assisment" to a faculty (Evaluation Through = Faculty) and, after
+  CC approval, the faculty's Result Entry didn't offer it: every "Director…" component on a
+  Director drive was the TI's. Now `isDirectorComponent()` (the one switch for Result Entry,
+  Evaluation & Marks, Compilation's "by", pending reminders) is true only when Evaluation Through
+  is Sargam / Sargam 2.0 / unset; Faculty makes it a normal faculty component, **still for mapped
+  OTs only** (roll number + the subject's UPC; tester: "Roll no and OT code should be mapped"):
+  `isDirectorPaper()` (any Director paper) limits Result Entry, its bells and Compilation's
+  `sits` (`mapped_only` column flag) as `DirectorAssessmentService::mapped()` does. Tests:
+  `CoeDirectorAssessmentFlowTest::test_a_director_component_evaluated_through_faculty_is_the_facultys`.
+
+- **2026-11-30: A Director drive not yet set up reads "Pending at Training Section".** Tester: the
+  CC list showed "Pending at Faculty" and no Approve on a Director drive with 0 components. That is
+  the correct state, since the TI had not saved a setup, but the label was wrong. `ExaminationDrive::progress()`
+  now names the Training Section; the status filter option is "Pending at Faculty / Training Section".
+  It turns "Pending at CC" (Approve / Reject) once the TI saves a component. Tests:
+  `CoeDirectorDriveSetupFlowTest`.
+
 - **2026-11-29: Director Assessment drive: no mapping; the Training Section sets it up.**
   Tester: (1) a drive whose exam type contains "director" has **no Subject and Faculty
   Mapping** (form hides it; `store` / `update` neither require nor keep one). (2) Created Active

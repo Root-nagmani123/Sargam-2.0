@@ -22,7 +22,7 @@ class ExaminationDriveFacultyDataTable extends ExaminationDriveDataTable
      */
     /** Status filter options for the faculty list (no Draft: faculty never see one). Applied by the parent query. */
     public const STATUS_FILTERS = [
-        'faculty' => 'Pending at Faculty',
+        'faculty' => 'Pending at Faculty / Training Section',
         'cc' => 'Pending at CC',
         'approved' => 'Approved by CC',
         'rejected' => 'Rejected by CC',

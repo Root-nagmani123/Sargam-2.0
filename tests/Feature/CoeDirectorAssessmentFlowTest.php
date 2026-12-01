@@ -174,6 +174,49 @@ class CoeDirectorAssessmentFlowTest extends TestCase
             ->assertDontSee('Faculty remarks')->assertDontSee('Source / faculty');
     }
 
+    /**
+     * Tester, 2026-12-01: the TI gave the Director component to a faculty (Evaluation Through =
+     * Faculty) and the faculty could not enter it. It is then the faculty's, not the TI's.
+     */
+    public function test_a_director_component_evaluated_through_faculty_is_the_facultys(): void
+    {
+        DB::table('examination_drive_component_maps')
+            ->where('examination_drive_id', $this->drive->id)->where('component_master_pk', $this->components['O'])
+            ->update(['source' => 'Faculty', 'faculty_master_pk' => DB::table('examination_drive_component_maps')
+                ->where('examination_drive_id', $this->drive->id)->where('component_master_pk', $this->components['D'])->value('faculty_master_pk')]);
+
+        $entry = $this->actingAs($this->faculty)
+            ->get(route('admin.coe.faculty-result-entry.index', ['course' => $this->drive->course_master_pk]))->assertOk();
+        $this->assertSame([$this->key('D'), $this->key('O')], array_column($entry->viewData('columns'), 'key'));
+
+        // The faculty saves and approves it on Result Entry.
+        $this->actingAs($this->faculty)->postJson(route('admin.coe.faculty-result-entry.save'), [
+            'course' => $this->drive->course_master_pk,
+            'marks' => [
+                $this->key('D') => collect($this->ots)->mapWithKeys(fn ($o) => [$o['pk'] => '40'])->all(),
+                $this->key('O') => collect($this->ots)->mapWithKeys(fn ($o) => [$o['pk'] => '35'])->all(),
+            ],
+            'approve' => true,
+        ])->assertOk();
+        $this->assertEquals(35, (float) $this->mark(0)->marks);
+        $this->assertTrue($this->mark(0)->isApproved());
+
+        // Mapped OTs only (roll number + the subject's code), as on Evaluation & Marks: an
+        // unmapped participant is not offered for it, though Discipline still lists them.
+        $columns = collect($entry->viewData('columns'))->keyBy('key');
+        $mapped = array_column($this->ots, 'pk');
+        $this->assertEqualsCanonicalizing($mapped, $columns[$this->key('O')]['students']);
+        $unmapped = array_diff(array_keys($this->participants), $mapped);
+        if ($unmapped !== []) {
+            $this->assertSame([], array_values(array_intersect($unmapped, $columns[$this->key('O')]['students'])));
+            $this->assertNotEmpty(array_intersect($unmapped, $columns[$this->key('D')]['students']));
+        }
+
+        // Evaluation & Marks (Training Section) no longer lists it.
+        $this->assertSame([], array_values(array_filter($this->sheet()->viewData('rows'),
+            fn ($r) => (int) $r['drive_id'] === (int) $this->drive->id)));
+    }
+
     public function test_draft_then_send_to_coe_needs_marks_remarks_and_the_faculty_marks(): void
     {
         $cell = $this->key('O').'|'.$this->ots[0]['pk'];
