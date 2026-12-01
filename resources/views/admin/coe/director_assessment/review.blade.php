@@ -5,6 +5,14 @@
     $two = fn ($v) => $v === null ? '' : number_format((float) $v, 2, '.', '');
     $r = $row;
     $sent = $r['sent'];
+    $facultyReady = $r['faculty_ready'];
+    $facultyWaiting = \App\Services\COE\DirectorAssessmentService::facultyWaiting($r);
+    $facultyState = fn ($f) => match (true) {
+        $f['state'] === 'approved' => ['Approved', 'da-chip--green'],
+        ! $f['over'] => ['Exam not over', ''],
+        $f['state'] === 'draft' => ['Draft, not approved', 'da-chip--amber'],
+        default => ['Not entered', 'da-chip--amber'],
+    };
     $initials = collect(preg_split('/\s+/', trim($r['name'])))->filter()->take(2)->map(fn ($w) => mb_strtoupper(mb_substr($w, 0, 1)))->implode('');
     $link = fn ($x) => route('admin.coe.evaluation-marks.review', $filters + ['key' => $x['key'], 'student' => $x['student']]);
     $tableUrl = route('admin.coe.evaluation-marks.index', $filters);
@@ -142,7 +150,9 @@
             </div>
 
             <div class="dar-steps" aria-label="Assessment handoff">
-                <span class="dar-steps__step {{ $sent ? 'is-done' : 'is-current' }}">01&nbsp; TI · Director assessment</span>
+                <span class="dar-steps__step {{ $facultyReady ? 'is-done' : 'is-current' }}">00&nbsp; Faculty · Marks{{ $r['faculty'] ? ($facultyReady ? ' approved' : ' pending') : ' (none)' }}</span>
+                <span class="dar-steps__arrow" aria-hidden="true">→</span>
+                <span class="dar-steps__step {{ $sent ? 'is-done' : ($facultyReady ? 'is-current' : '') }}">01&nbsp; TI · Director assessment</span>
                 <span class="dar-steps__arrow" aria-hidden="true">→</span>
                 <span class="dar-steps__step {{ $sent ? 'is-current' : '' }}">02&nbsp; COE · {{ $sent ? 'Received' : 'Awaiting submission' }}</span>
             </div>
@@ -156,6 +166,34 @@
 
         <div class="dar-body">
             <div>
+                <section class="dar-card" id="da-faculty" aria-labelledby="darFacultyTitle">
+                    <div class="dar-card__head">
+                        <h2 class="dar-card__title" id="darFacultyTitle">Faculty assessment</h2>
+                        <span class="da-chip {{ $facultyReady ? 'da-chip--green' : 'da-chip--amber' }}">{{ $facultyReady ? 'All approved' : 'Waiting for faculty' }}</span>
+                    </div>
+                    <p class="dar-card__text mb-3">Marks the faculty gave on {{ $r['subject'] }} · {{ $r['drive'] }} (read-only). The Director's assessment goes to COE once they are all approved.</p>
+                    @if ($r['faculty'])
+                        <div class="table-responsive">
+                            <table class="dar-table">
+                                <thead><tr><th scope="col">Component</th><th scope="col">Faculty</th><th scope="col">Marks</th><th scope="col">Status</th></tr></thead>
+                                <tbody>
+                                    @foreach ($r['faculty'] as $f)
+                                        @php [$label, $chip] = $facultyState($f); @endphp
+                                        <tr>
+                                            <td>{{ $f['component'] }}</td>
+                                            <td>{{ $f['by'] ? implode(', ', $f['by']) : '—' }}</td>
+                                            <td class="is-marks">{{ $f['state'] === 'approved' ? (is_string($f['value']) ? $f['value'] : $num($f['value']).' / '.$num($f['max'])) : '—' }}</td>
+                                            <td><span class="da-chip {{ $chip }}">{{ $label }}</span></td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
+                        </div>
+                    @else
+                        <p class="dar-rec__empty">This subject has no faculty component on the drive: the Director's assessment can go to COE on its own.</p>
+                    @endif
+                </section>
+
                 <section class="dar-card" id="da-notices" aria-labelledby="darNoticeTitle">
                     <div class="dar-card__head">
                         <h2 class="dar-card__title" id="darNoticeTitle">Notices &amp; memos</h2>
@@ -238,7 +276,10 @@
 
                     <div class="dar-info">
                         <div class="dar-info__title">Before sending to COE</div>
-                        Review the OT’s record, then enter the Director’s marks and remarks. Once sent, they are locked.
+                        Review the OT’s record and the faculty marks, then enter the Director’s marks and remarks. Once sent, they are locked.
+                        @unless ($facultyReady || $sent)
+                            <div class="mt-1"><strong>Waiting for faculty marks ({{ $facultyWaiting }}).</strong> You can save a draft now; Send to COE opens once the faculty approve them on Result Entry.</div>
+                        @endunless
                         @unless ($canSave)
                             <div class="mt-1 text-danger"><strong>Saving is off on this server: the database has no
                                 <code>coe_evaluation_marks.remarks</code> column yet. Ask the DBA to add it.</strong></div>
@@ -260,6 +301,8 @@
                 <div class="dar-bar__text" id="darBarText">
                     @if ($sent)
                         Locked{{ $r['mark']?->approved_at ? ' on '.$r['mark']->approved_at->format('d M Y, h:i A') : '' }}. COE takes it from here.
+                    @elseif (! $facultyReady)
+                        Waiting for faculty marks ({{ $facultyWaiting }}). Save a draft now; send once they are approved.
                     @else
                         Enter marks and remarks to enable Send to COE.
                     @endif
@@ -269,7 +312,8 @@
                 <div class="d-flex flex-wrap gap-3">
                     <button type="button" class="btn dar-draft" id="darDraftBtn" @disabled(! $canSave)>Save draft</button>
                     <button type="button" class="btn dar-send" id="darSendBtn" disabled
-                            data-eligible="{{ $canSave ? 1 : 0 }}">Send to COE</button>
+                            data-eligible="{{ $canSave && $facultyReady ? 1 : 0 }}"
+                            @unless ($facultyReady) title="Waiting for faculty marks: {{ $facultyWaiting }}" @endunless>Send to COE</button>
                 </div>
             @endunless
         </div>

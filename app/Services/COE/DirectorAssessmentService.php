@@ -16,9 +16,13 @@ use Spatie\Permission\Models\Permission;
  * COE → Examination Management → Evaluation & Marks: the Director Assessment,
  * entered by the Training Section (TI) and sent to COE.
  *
+ *   00 Faculty                  faculty components of the drive's subject: marks entered and
+ *                               approved on Result Entry (shown here read-only)
  *   01 TI · Director assessment the Training Section reviews each mapped OT (notices &
- *                               memos, photo) and enters the Director's overall marks and
- *                               remarks. No faculty marks are needed (tester, 2026-11-29).
+ *                               memos, photo, faculty marks) and enters the Director's overall
+ *                               marks and remarks. A draft may be saved at any time; Send to
+ *                               COE waits until every faculty mark of the OT is approved
+ *                               (2026-12-01: faculty → Reviewer → moderation).
  *   02 COE                      Send to COE locks them (bells to COE and the OTs); from
  *                               there they count like
  *                               any approved mark (Result Compilation, Marks
@@ -173,8 +177,9 @@ class DirectorAssessmentService
     }
 
     /**
-     * One row per mapped OT × Director column. The Director assessment stands on its own:
-     * no faculty marks are needed or shown (tester, 2026-11-29).
+     * One row per mapped OT × Director column, with the OT's faculty marks on the same drive
+     * and subject (`faculty`, read-only) and whether they are all approved (`faculty_ready`):
+     * Send to COE waits for them (2026-12-01).
      *
      * @param  array<string, array{col:array, drive:ExaminationDrive, map:ExaminationDriveComponentMap}>  $columns
      * @return list<array<string, mixed>>
@@ -196,11 +201,13 @@ class DirectorAssessmentService
         $rows = [];
         foreach ($columns as $key => $c) {
             $col = $c['col'];
+            $facultyMaps = $this->facultyMaps($c['drive'], $col['subject_pk']);
             $sno = 0;
             foreach ($this->mapped($c['drive'], $col['subject_pk']) as $pk => $p) {
                 $sno++;
                 $mark = $marks[$key][$pk] ?? null;
                 $person = $people[$pk] ?? ['photo' => null, 'notices' => 0, 'memos' => 0];
+                $faculty = $this->facultyMarks($c['drive'], $facultyMaps, $marks, $pk, $p);
                 $rows[] = [
                     'key' => $key,
                     'student' => $pk,
@@ -224,11 +231,58 @@ class DirectorAssessmentService
                     'marks' => $mark?->marks,
                     'note' => trim((string) ($mark?->remarks ?? '')),
                     'sent' => (bool) $mark?->isApproved(),
+                    'faculty' => $faculty,
+                    'faculty_ready' => collect($faculty)->every(fn ($f) => $f['state'] === 'approved'),
                 ];
             }
         }
 
         return $rows;
+    }
+
+    /**
+     * The faculty components of a Director drive's subject: every component there that the
+     * Training Section does not enter (ResultMarksService::isDirectorComponent()), whatever its
+     * exam date. Their marks must all be approved before the Director assessment goes to COE.
+     *
+     * @return list<ExaminationDriveComponentMap>
+     */
+    private function facultyMaps(ExaminationDrive $drive, int $subjectPk): array
+    {
+        return $drive->componentMaps->where('subject_master_pk', $subjectPk)->sortBy('id')
+            ->reject(fn ($m) => ResultMarksService::isDirectorComponent($drive, $m))->values()->all();
+    }
+
+    /**
+     * One OT's faculty marks on those components: label, max, value ('AB' when absent; null
+     * until approved), state approved / draft / missing, exam over or not, and who enters it.
+     *
+     * @param  list<ExaminationDriveComponentMap>  $maps
+     * @return list<array{component:string, max:float, value:float|string|null, state:string, over:bool, by:string[]}>
+     */
+    private function facultyMarks(ExaminationDrive $drive, array $maps, array $marks, int $pk, array $p): array
+    {
+        $out = [];
+        foreach ($maps as $map) {
+            $key = $drive->id.':'.$map->subject_master_pk.':'.$map->component_master_pk;
+            $m = $marks[$key][$pk] ?? null;
+            $out[] = [
+                'component' => CourseParticipants::plainName($map->component->component_name ?? ''),
+                'max' => (float) $map->max_marks,
+                'value' => $m?->isApproved() ? ($m->is_absent ? 'AB' : $m->marks) : null,
+                'state' => $m === null ? 'missing' : ($m->isApproved() ? 'approved' : 'draft'),
+                'over' => $this->results->examOver($drive, $map),
+                'by' => $this->results->evaluatorNames($map, $p),
+            ];
+        }
+
+        return $out;
+    }
+
+    /** "Discipline, Journaling": the faculty components an OT still waits for. */
+    public static function facultyWaiting(array $row): string
+    {
+        return collect($row['faculty'] ?? [])->where('state', '!=', 'approved')->pluck('component')->implode(', ');
     }
 
     /**
@@ -524,7 +578,9 @@ class DirectorAssessmentService
 
                     if (isset($sendCells[$cell])) {
                         $code = $rows[$cell]['code'];
-                        if ($mark?->marks === null) {
+                        if (! $rows[$cell]['faculty_ready']) {
+                            $errors[$cell] = "{$code}: the faculty marks are not all approved yet (".self::facultyWaiting($rows[$cell]).'). Send to COE once the faculty approve them on Result Entry.';
+                        } elseif ($mark?->marks === null) {
                             $errors[$cell] = "{$code}: enter the Director's overall marks before sending to COE.";
                         } elseif (trim((string) $mark->remarks) === '') {
                             $errors[$cell] = "{$code}: enter the Director's overall remarks before sending to COE.";

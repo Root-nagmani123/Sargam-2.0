@@ -8,6 +8,14 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-01: Director Assessment: faculty marks first, then the Reviewer, then moderation.**
+  Replaces 2026-11-29's "no faculty marks needed". Evaluation & Marks shows each OT's faculty
+  marks on the drive + subject read-only (list column "Faculty marks", OT profile card "Faculty
+  assessment"); the TI can draft any time, but Send to COE / Approve refuses an OT until all its
+  faculty marks are approved (`DirectorAssessmentService` `faculty`, `faculty_ready`,
+  `facultyWaiting()`). Column-visibility key `v4`. Details: `docs/coe-director-assessment.md`.
+  Tests: `CoeDirectorAssessmentFlowTest`.
+
 - **2026-12-01: A Director component evaluated through Faculty is entered by that faculty.**
   Tester: the TI gave "Director Assisment" to a faculty (Evaluation Through = Faculty) and, after
   CC approval, the faculty's Result Entry didn't offer it: every "Director…" component on a

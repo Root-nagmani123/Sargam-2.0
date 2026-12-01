@@ -65,14 +65,21 @@ sample data).
 ## Flow
 
 ```
-01 TI · Director assessment TI reviews each mapped OT, enters Director's marks + remarks, Send to COE
+00 Faculty                  faculty components of the subject: marks entered + Approved on Result Entry
+01 TI · Director assessment TI reviews each mapped OT (faculty marks read-only), enters Director's
+                            marks + remarks, Send to COE (once that OT's faculty marks are all approved)
 02 COE                      Result Compilation → Marks Moderation → Merit & Ranking (B) → Marksheet
 ```
 
-**No faculty marks are needed** (tester, 2026-11-29). The Director assessment stands on its
-own: the screens show no faculty marks, attendance, faculty remarks or source / faculty, and
-Send to COE no longer waits for faculty marks. A drive may still carry faculty components;
-faculty enter those on Result Entry as usual, and Merit ranks the drive on all of them.
+**Faculty first, then the Reviewer, then moderation** (2026-12-01; this replaces the 2026-11-29
+"no faculty marks needed"). The faculty components of the Director component's drive + subject
+(every component the TI does not enter, `facultyMaps()`) are shown read-only on the list
+("Faculty marks" column) and on the OT profile ("Faculty assessment" card): value when
+approved, else Draft / Not entered / Exam not over, and who enters it. The TI may save a draft
+at any time; **Send to COE / Approve refuses an OT until all its faculty marks are approved**
+(`faculty_ready`; "Waiting for faculty marks", the error names the components). A subject with
+no faculty component goes straight through. The "ready" bell still goes when the Director
+column opens (the TI can draft meanwhile).
 
 ### When OTs show on Evaluation & Marks
 
@@ -154,7 +161,8 @@ column on once the column exists (`ResultMarksService::remarksEnabled()`).
 
 - **Marks:** 0..max with up to 2 decimals. No `AB`. A blank value clears the mark.
 - **Remarks:** at most 500 characters. Required to send.
-- **Send to COE** needs, for each OT, the marks and the remarks. Nothing else.
+- **Send to COE** needs, for each OT, the marks, the remarks, and every faculty mark of the OT on
+  that drive + subject approved.
 
   It is **all or nothing**: one failing OT sends none and saves nothing.
 - **Locked once sent.** Any later change is refused. There is no "unsend".
