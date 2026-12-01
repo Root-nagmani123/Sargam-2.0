@@ -83,6 +83,35 @@ class MenuUrlVariablesTest extends TestCase
         );
     }
 
+    public function test_a_variable_in_the_path_is_filled_in(): void
+    {
+        $this->assertSame(
+            'https://sargam.lbsnaa.gov.in/LBSNA/gyanListAllTourReport/b.rajender',
+            $this->hrefAs($this->user(), 'https://sargam.lbsnaa.gov.in/LBSNA/gyanListAllTourReport/{username}')
+        );
+        $this->assertSame(
+            'https://sargam.lbsnaa.gov.in/b.rajender/x',
+            $this->hrefAs($this->user(), 'https://sargam.lbsnaa.gov.in/{username}/x')
+        );
+        // A "/" in the value is encoded, so it cannot add path segments.
+        $this->assertSame(
+            'https://sargam.lbsnaa.gov.in/u/a%2Fb',
+            $this->hrefAs($this->user(['user_name' => 'a/b']), 'https://sargam.lbsnaa.gov.in/u/{username}')
+        );
+    }
+
+    public function test_a_dot_only_value_is_never_put_in_the_url(): void
+    {
+        // "." / ".." in a path would step out of the menu's directory.
+        foreach (['.', '..', '...'] as $dots) {
+            $this->assertSame(
+                $this->errorHref('missing_profile'),
+                $this->hrefAs($this->user(['user_name' => $dots]), 'https://sargam.lbsnaa.gov.in/u/{username}/x'),
+                $dots
+            );
+        }
+    }
+
     public function test_values_are_url_encoded(): void
     {
         $user = $this->user(['user_name' => 'a b&c=d', 'email_id' => 'x+y@lbsnaa.gov.in']);
@@ -144,7 +173,9 @@ class MenuUrlVariablesTest extends TestCase
             'https://sargam.lbsnaa.gov.in.evil.example.com/x?u={username}',
             'http://sargam.lbsnaa.gov.in/x?u={username}',
             'https://user:pass@sargam.lbsnaa.gov.in/x?u={username}',
-            'https://sargam.lbsnaa.gov.in/{username}/x',
+            'https://{username}.sargam.lbsnaa.gov.in/x',
+            'https://sargam.lbsnaa.gov.in{username}/x',
+            'https://sargam.lbsnaa.gov.in/x#{username}',
             'admin/report?u={username}',
         ] as $route) {
             $href = $this->hrefAs($this->user(), $route);
@@ -222,6 +253,8 @@ class MenuUrlVariablesTest extends TestCase
             'https://sargam.lbsnaa.gov.in/x?a=1&e={email}&b=2',
             'https://sargam.lbsnaa.gov.in/x?p={phone}',
             'https://SARGAM.lbsnaa.gov.in/x?u={username}#top',
+            'https://sargam.lbsnaa.gov.in/LBSNA/gyanListAllTourReport/{username}',
+            'https://sargam.lbsnaa.gov.in/{username}/x?a=1',
         ] as $route) {
             $this->assertSame([], $this->routeErrors($route), (string) $route);
         }
@@ -236,8 +269,9 @@ class MenuUrlVariablesTest extends TestCase
             'https://sargam.lbsnaa.gov.in/x?u={username}&e={email}' => 'only one variable',
             'https://sargam.lbsnaa.gov.in/x?u={username}&e={email}&p={phone}' => 'only one variable',
             'https://sargam.lbsnaa.gov.in/x?u={username}&v={username}' => 'only one variable',
-            'https://sargam.lbsnaa.gov.in/{username}/x' => 'query string',
-            'https://sargam.lbsnaa.gov.in/x?a=1#{username}' => 'query string',
+            'https://{username}.sargam.lbsnaa.gov.in/x' => 'approved host',
+            'https://sargam.lbsnaa.gov.in{username}/x' => 'approved host',
+            'https://sargam.lbsnaa.gov.in/x?a=1#{username}' => 'path or the query string',
             'admin/report?u={username}' => 'approved host',
             'http://sargam.lbsnaa.gov.in/x?u={username}' => 'approved host',
             'https://evil.example.com/x?u={username}' => 'approved host',

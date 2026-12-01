@@ -269,8 +269,9 @@
                             </div>
                             <p class="sbm-form-help" id="routeVariableHelp">
                                 Replaced with the signed-in user's own value when the menu is clicked, e.g.
-                                <code>https://sargam.lbsnaa.gov.in/LBSNA/page?uname={username}</code>.
-                                One variable per Url, in the query string only, on an https:// Url
+                                <code>https://sargam.lbsnaa.gov.in/LBSNA/page?uname={username}</code> or
+                                <code>https://sargam.lbsnaa.gov.in/LBSNA/page/{username}</code>.
+                                One variable per Url, in the path or query string, on an https:// Url
                                 @if ($sbmUrlVariableHosts)
                                     on {{ implode(', ', $sbmUrlVariableHosts) }}.
                                 @else

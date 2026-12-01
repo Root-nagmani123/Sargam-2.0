@@ -40,9 +40,15 @@ some other way (a migration, a seeder, SQL) cannot bypass them.
 
 - **Exact lowercase tokens.** `{Username}`, `{ username }`, `{password}` and any
   other `{word}` are refused on save with "Unknown variable …".
-- **Query string only.** Tokens must come after `?` and before any `#`.
-  `https://sargam.lbsnaa.gov.in/{username}/x` is refused. A token in the path
-  would break the sidebar's active-menu matching, which compares paths.
+- **Path or query string.** Tokens must come after the first `/` following the
+  host and before any `#`, so both
+  `https://sargam.lbsnaa.gov.in/LBSNA/gyanListAllTourReport/{username}` and
+  `...?uname={username}` work. A token in the scheme, host, port or fragment
+  (`https://{username}.sargam.lbsnaa.gov.in/`, `...#{username}`) is refused.
+  These Urls are on an external host, so a token in the path does not touch the
+  sidebar's active-menu matching. `rawurlencode` turns `/` into `%2F`, so a value
+  cannot add path segments; a value made only of dots (`.`, `..`) is treated as
+  missing, so it cannot step up a directory.
 - **`https://` on an allowlisted host.** Exact host match, no wildcards, no
   `user:pass@` in the Url. `http://`, relative paths (`admin/x?u={username}`)
   and other hosts are refused.
@@ -159,7 +165,11 @@ Record the date, the environment and who ran each step.
    - `https://sargam.lbsnaa.gov.in/x?u={password}` (unknown variable)
    - `https://example.com/x?u={username}` (host not approved)
    - `http://sargam.lbsnaa.gov.in/x?u={username}` (not https)
-   - `https://sargam.lbsnaa.gov.in/{username}` (not in the query string)
+   - `https://sargam.lbsnaa.gov.in/x#{username}` (in the fragment)
+   - `https://{username}.sargam.lbsnaa.gov.in/x` (in the host)
+
+   And this one is **accepted**, with the username put into the path:
+   - `https://sargam.lbsnaa.gov.in/LBSNA/gyanListAllTourReport/{username}`
 8. **Static menus.** Click a few existing menus (an internal path, an external
    link, an attachment-only menu, a parent with sub-menus). They behave as before.
 9. **Container.** Tick "This menu only holds sub-menus": the Url field and the
