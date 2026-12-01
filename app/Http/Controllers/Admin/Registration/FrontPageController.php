@@ -401,6 +401,35 @@ class FrontPageController extends Controller
             'reg_name' => Str::lower(trim((string) $request->input('reg_name', ''))),
         ]);
 
+        // The roster row is the one the applicant verified (mobile + web code + OTP), read
+        // from the session — never from the posted mobile. A candidate on two services has
+        // one mobile but two rows with different web codes; each row gets its own login.
+        $sessionMobile  = trim((string) session('fc_user_mobile', ''));
+        $sessionWebAuth = (string) session('fc_user_web_auth', '');
+        $registration = ($sessionMobile !== '' && $sessionWebAuth !== '')
+            ? DB::table('fc_registration_master')
+                ->where('contact_no', $sessionMobile)
+                ->where('web_auth', $sessionWebAuth)
+                ->first()
+            : null;
+
+        if (! $registration) {
+            return redirect()->route('verify.authindex', $this->intentQueryForFcFormLinks())
+                ->withErrors(['reg_mobile' => 'Your verification has expired. Please verify your mobile number and web code again.']);
+        }
+
+        if (trim((string) $request->input('reg_mobile', '')) !== $sessionMobile) {
+            return back()->withErrors(['reg_mobile' => 'Mobile number does not match the verified number.'])->withInput();
+        }
+
+        // Never overwrite a login that already exists on this row (the guard below skips
+        // this check while application_type is still empty).
+        if (trim((string) ($registration->user_id ?? '')) !== '' && ! empty($registration->password)) {
+            return redirect()->route('fc.login', $this->intentQueryForFcFormLinks())->withErrors([
+                'credentials' => 'Your login credentials have already been created. Please log in, or use Forgot Password if you do not remember your password.',
+            ]);
+        }
+
         $request->validate([
             'reg_name' => [
                 'required',
@@ -410,26 +439,12 @@ class FrontPageController extends Controller
                 'lowercase',
                 'regex:/^(?=.{6,20}$)(?!.*[_.]{2})[a-z][a-z0-9._]*[a-z0-9]$/',
                 'unique:user_credentials,user_name',
-                function (string $attribute, mixed $value, \Closure $fail) use ($request) {
-                    // Exclude the applicant's own roster row, matched on the mobile
-                    // they submitted. Read from $request rather than the request()
-                    // helper so this sees the same merged input as the rest of the
-                    // rule set.
-                    $mobile = trim((string) $request->input('reg_mobile', ''));
-
-                    // Without a usable mobile there is no "own row" to exclude, and
-                    // Laravel compiles a null binding to `contact_no IS NOT NULL`,
-                    // which would match the applicant's own row and report a false
-                    // "username already taken". reg_mobile carries its own
-                    // required|digits:10 rules, so the submission still fails — just
-                    // with the correct message instead of two.
-                    if ($mobile === '') {
-                        return;
-                    }
-
+                function (string $attribute, mixed $value, \Closure $fail) use ($registration) {
+                    // Unique across the whole roster except the applicant's own row — including
+                    // their other-service row, so two services never share one username.
                     $takenOnRoster = DB::table('fc_registration_master')
                         ->where('user_id', $value)
-                        ->where('contact_no', '!=', $mobile)
+                        ->where('pk', '!=', $registration->pk)
                         ->exists();
                     if ($takenOnRoster) {
                         $fail('The username has already been taken.');
@@ -465,21 +480,14 @@ class FrontPageController extends Controller
         ]);
 
 
-        $registration = DB::table('fc_registration_master')
-            ->where('contact_no', $request->reg_mobile)
-            ->first();
-
-        if (!$registration) {
-            return back()->withErrors(['reg_mobile' => 'No foundation course registration found for this mobile number.'])->withInput();
-        }
-
         if ($blocked = $this->rosterGuard->registrationBlockedReason($registration)) {
             return $this->redirectToChoosePathWithWarning($blocked);
         }
 
         // Stage credentials only; application_type = 1 is set with is_registered after steps 1 & 2.
+        // Only the verified row — a candidate's other-service row keeps its own credentials.
         DB::table('fc_registration_master')
-            ->where('contact_no', $request->reg_mobile)
+            ->where('pk', $registration->pk)
             ->update([
                 'user_id' => $request->reg_name,
                 'password' => Hash::make($request->reg_password),
@@ -1760,6 +1768,13 @@ class FrontPageController extends Controller
         $participants = $activeTab !== FcRegistrationStatusService::TAB_SERVICE
             ? $this->fcRegistrationStatus->participantsForTab($activeTab, 25, $page)
             : null;
+
+        // Service wise Registration Completed: service rows, paginated like the participant tabs.
+        // $participants carries the paginator (toolbar + pagination); $serviceList its rows.
+        if ($activeTab === FcRegistrationStatusService::TAB_SERVICE_COMPLETED) {
+            $participants = $this->fcRegistrationStatus->serviceWiseCompletedCounts(25, $page);
+            $serviceList = $participants->getCollection();
+        }
 
         return compact('activeTab', 'tabMeta', 'serviceList', 'participants');
     }

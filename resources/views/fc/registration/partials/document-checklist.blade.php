@@ -197,12 +197,13 @@
                                         <form method="POST"
                                               action="{{ route('fc-reg.forms.step.save', [$form, $step]) }}"
                                               enctype="multipart/form-data"
-                                              class="d-flex gap-1 align-items-center mb-0">
+                                              class="d-flex flex-wrap gap-1 align-items-center mb-0">
                                             @csrf
                                             <input type="hidden" name="upload_single" value="{{ $field->field_name }}">
                                             <input type="file"
                                                    name="{{ $field->field_name }}"
                                                    class="form-control form-control-sm py-0 fc-doc-upload-input @error($field->field_name) is-invalid @enderror"
+                                                   style="flex:1 1 160px; min-width:160px;"
                                                    accept="{{ $accept }}"
                                                    data-max-kb="{{ \App\Rules\SafeUploadedDocument::maxKilobytes((int) ($field->file_max_kb ?: 5120)) }}"
                                                    {{ $isDone ? '' : 'required' }}>
@@ -327,7 +328,9 @@
                         return next;
                     }
                     var el = document.createElement('div');
-                    el.className = 'fc-doc-upload-js-error text-danger small mt-1';
+                    // Full-width + last in the flex row: the message wraps onto its own
+                    // line under the input/button instead of squeezing the file input.
+                    el.className = 'fc-doc-upload-js-error text-danger small w-100 order-last';
                     input.parentNode.insertBefore(el, input.nextSibling);
                     return el;
                 }
