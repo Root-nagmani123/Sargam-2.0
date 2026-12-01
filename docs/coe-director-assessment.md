@@ -7,6 +7,9 @@ to COE. It then counts as part B of Merit & Ranking and appears on the marksheet
   (`GET admin/coe/evaluation-marks`, menu 276)
 - Permission: `coe_evaluation_marks`, checked on the route (`menu.permission`). Grant it to the
   TI role (`Training-Induction`) in Roles & Permissions.
+- The TI also needs **`coe_faculty_examination_drive`** (menu "Examination Drive (Faculty)",
+  where they set up a Director drive): without it the sidebar hides the page (the route itself is
+  `auth` only). Grant it to `Training-Induction` in Roles & Permissions on every server.
 - Figma: Sargam 2.0, page "Super Admin View", section **"Examination Drive for Training
   Section"** (node `2270:64416`). Frames: two "Evaluation & Marks" table versions and
   "Reviewer · OT profile" (`3089:25616`).
@@ -44,6 +47,11 @@ sample data).
    - add **several components**, each with its own faculty (and sub-coordinators) and the OTs
      they evaluate (roll numbers / Unique Participant Codes), as the faculty setup allows,
    - **Director's Overall**: max marks and exam range, *Evaluation Through* = **Sargam 2.0**,
+     so the Training Section enters it on Evaluation & Marks. With *Evaluation Through* =
+     **Faculty** (2026-12-01) the component is the faculty's like any other: the faculty picked
+     for it enters it on Result Entry (their OTs by assigned codes, else all), and Evaluation &
+     Marks does not list it (`ResultMarksService::isDirectorComponent()` /
+     `evaluatedByFaculty()`). Unset on older rows = Training Section.
    - the components' max marks count towards the subject's Subject Max Marks.
    Saving sends the drive to the Course Coordinator (`sendToCoordinator`, "set up by the
    Training Section"). A plain faculty cannot open it.

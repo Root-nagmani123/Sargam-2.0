@@ -239,8 +239,7 @@ class DirectorAssessmentService
      */
     private function mapped(ExaminationDrive $drive, int $subjectPk): array
     {
-        return array_filter($this->results->participants($drive),
-            fn ($p) => ($p['uniques'][$subjectPk] ?? '') !== '' && ($p['roll'] ?? null) !== null);
+        return array_filter($this->results->participants($drive), fn ($p) => ResultMarksService::isMapped($p, $subjectPk));
     }
 
     /**

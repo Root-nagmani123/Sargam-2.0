@@ -165,6 +165,8 @@ class CoeDirectorDriveSetupFlowTest extends TestCase
     public function test_the_training_section_sets_it_up_and_it_goes_to_the_cc(): void
     {
         $id = $this->create()->assertOk()->json('id');
+        // Waiting for the Training Section, not faculty (tester, 2026-11-30: CC list said "Pending at Faculty").
+        $this->assertSame('Pending at Training Section', ExaminationDrive::find($id)->progress()[0]);
 
         // The setup page opens for the Training Section on any active subject they pick.
         $page = $this->actingAs($this->ti)->get(route('admin.coe.faculty-examination-drive.setup', ['id' => $id, 'subject' => $this->subject]))
@@ -183,6 +185,7 @@ class CoeDirectorDriveSetupFlowTest extends TestCase
             $this->assertSame([$this->names[$i] => [$this->codes[$i]]], json_decode($maps[$i]->faculty_unique_codes, true));
         }
         $this->assertSame(ExaminationDrive::CC_PENDING, ExaminationDrive::find($id)->cc_status);
+        $this->assertSame('Pending at CC', ExaminationDrive::find($id)->progress()[0]);
     }
 
     public function test_cc_reject_tells_the_training_section_and_approval_locks_them(): void
