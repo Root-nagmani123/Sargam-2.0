@@ -13,9 +13,10 @@ use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
 
 /**
- * COE → Evaluation & Marks: the Director Assessment, end to end. The Training Section
- * reviews each mapped OT and enters the Director's overall marks and remarks (no faculty
- * marks needed) → Send to COE locks them and tells COE and the OTs → they count as part B
+ * COE → Evaluation & Marks: the Director Assessment, end to end. The faculty approve their
+ * marks first; the Training Section reviews each mapped OT (faculty marks read-only) and
+ * enters the Director's overall marks and remarks → Send to COE (once every faculty mark of
+ * the OT is approved) locks them and tells COE and the OTs → they count as part B
  * of Merit & Ranking. Development database, in a transaction.
  *
  * Fixture: one Active, CC-approved "Director Assessment" drive on a course with
@@ -168,10 +169,20 @@ class CoeDirectorAssessmentFlowTest extends TestCase
         $rows = $page->viewData('rows');
         $this->assertSame(array_column($this->ots, 'pk'), array_column($rows, 'student'));
         $this->assertSame([$this->key('O')], array_values(array_unique(array_column($rows, 'key'))));
-        $this->assertArrayNotHasKey('faculty', $rows[0], 'no faculty marks on the Director assessment');
+        // Discipline shown read-only beside it, not approved yet: the row waits for the faculty.
+        $this->assertSame(['component', 'state'], array_keys(array_intersect_key($rows[0]['faculty'][0], ['component' => 1, 'state' => 1])));
+        $this->assertSame('missing', $rows[0]['faculty'][0]['state']);
+        $this->assertFalse($rows[0]['faculty_ready']);
         $this->assertSame(count($this->ots), $page->viewData('pendingCount'));
         $page->assertSee('Director assessment · Reviewer')->assertSee('Review profile')->assertSee('Examination')
+            ->assertSee('Faculty marks')->assertSee('Waiting for faculty marks')
             ->assertDontSee('Faculty remarks')->assertDontSee('Source / faculty');
+
+        // Once the faculty approve, the row shows their marks and may be sent.
+        $this->facultyApproves('40');
+        $row = $this->sheet()->viewData('rows')[0];
+        $this->assertSame(['approved', 40.0], [$row['faculty'][0]['state'], (float) $row['faculty'][0]['value']]);
+        $this->assertTrue($row['faculty_ready']);
     }
 
     /**
@@ -231,7 +242,13 @@ class CoeDirectorAssessmentFlowTest extends TestCase
         $this->saveAs($this->ti, ['marks' => $this->cell(0, '4.555')])->assertStatus(422);
         $this->assertSame(42.5, $this->mark(0)->fresh()->marks);
 
-        // Remarks are required to send (no faculty marks are: none were approved here).
+        // Faculty first (2026-12-01): not sent while Discipline is not approved, though the draft saved.
+        $this->saveAs($this->ti, ['remarks' => $this->cell(0, 'Consistent and well prepared.'), 'send' => [$cell]])
+            ->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'faculty marks are not all approved'));
+        $this->assertSame([EvaluationMark::STATUS_DRAFT, null], [$this->mark(0)->status, $this->mark(0)->remarks], 'all or nothing');
+        $this->facultyApproves();
+
+        // Remarks are required to send.
         $this->saveAs($this->ti, ['send' => [$cell]])->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'remarks'));
         $this->assertSame(EvaluationMark::STATUS_DRAFT, $this->mark(0)->status);
 
@@ -252,6 +269,7 @@ class CoeDirectorAssessmentFlowTest extends TestCase
 
     public function test_approve_sends_only_complete_rows_all_or_nothing(): void
     {
+        $this->facultyApproves();
         $cells = fn (array $i) => array_map(fn ($n) => $this->key('O').'|'.$this->ots[$n]['pk'], $i);
         $this->saveAs($this->ti, ['marks' => $this->cell(0, '30') + [], 'remarks' => $this->cell(0, 'Good.')])->assertOk();
         $this->saveAs($this->ti, ['marks' => $this->cell(1, '35')])->assertOk();
@@ -296,12 +314,13 @@ class CoeDirectorAssessmentFlowTest extends TestCase
         ]);
         $page = $this->actingAs($this->ti)->get($url(1))->assertOk()
             ->assertSee('Director’s overall assessment', false)->assertSee('Notices &amp; memos', false)
-            ->assertSee('Pending TI review')->assertDontSee('Faculty assessment')->assertSee('Send to COE');
+            ->assertSee('Pending TI review')->assertSee('Faculty assessment')->assertSee('Waiting for faculty')->assertSee('Send to COE');
         $this->assertSame($this->ots[0]['pk'], $page->viewData('prev')['student']);
         $this->assertSame($this->ots[2]['pk'], $page->viewData('next')['student']);
         $this->assertSame(2, $page->viewData('position'));
 
         // Sent to COE, it leaves Pending, yet reopened from there Previous / Next still move on.
+        $this->facultyApproves();
         $this->saveAs($this->ti, ['marks' => $this->cell(1, '30'), 'remarks' => $this->cell(1, 'Fine.'),
             'send' => [$this->key('O').'|'.$this->ots[1]['pk']]])->assertOk();
         $page = $this->actingAs($this->ti)->get($url(1))->assertOk()->assertSee('Sent to COE');
@@ -366,6 +385,7 @@ class CoeDirectorAssessmentFlowTest extends TestCase
         $this->assertSame('Sincere.', $this->mark(0)->remarks);
 
         // Approve from the list: marks + remarks (one common remark) sent together.
+        $this->facultyApproves();
         $cells = array_map(fn ($n) => $this->key('O').'|'.$this->ots[$n]['pk'], [0, 1]);
         $this->saveAs($this->ti, [
             'marks' => [$this->key('O') => [$this->ots[0]['pk'] => '40', $this->ots[1]['pk'] => '41']],
@@ -389,12 +409,14 @@ class CoeDirectorAssessmentFlowTest extends TestCase
         $this->faculty->assignRole(Role::create(['name' => 'ZZ DA COE '.uniqid(), 'guard_name' => 'web'])
             ->givePermissionTo(Permission::firstOrCreate(['name' => 'coe_result_compilation', 'guard_name' => 'web'])));
         app(PermissionRegistrar::class)->forgetCachedPermissions();
+        $this->facultyApproves();
         $since = now()->subSecond();
         $this->saveAs($this->ti, ['marks' => $this->cell(0, '40'), 'remarks' => $this->cell(0, 'Fine.'),
             'send' => [$this->key('O').'|'.$this->ots[0]['pk']]])->assertOk();
 
         $toCoe = DB::table('notifications')->where('type', 'coe_marks_given')->where('module_name', 'ResultCompilation')
-            ->where('receiver_user_id', $coe->user_id)->where('created_at', '>=', $since)->first();
+            ->where('receiver_user_id', $coe->user_id)->where('created_at', '>=', $since)
+            ->where('message', 'like', '%sent the Director assessment%')->first();
         $this->assertNotNull($toCoe);
         $this->assertStringContainsString('sent the Director assessment', $toCoe->message);
 
@@ -410,6 +432,7 @@ class CoeDirectorAssessmentFlowTest extends TestCase
 
     public function test_notify_for_pending_reminds_the_training_section(): void
     {
+        $this->facultyApproves();
         $this->saveAs($this->ti, ['marks' => $this->cell(0, '40'), 'remarks' => $this->cell(0, 'Fine.'),
             'send' => [$this->key('O').'|'.$this->ots[0]['pk']]])->assertOk();
 
