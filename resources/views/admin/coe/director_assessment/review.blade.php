@@ -136,7 +136,7 @@
                     @include('admin.coe.director_assessment.avatar', ['photo' => $r['photo'], 'name' => $r['name'], 'size' => 88, 'initials' => $initials])
                     <div>
                         <div class="dar-id__name">{{ $r['name'] }}</div>
-                        <div class="dar-id__meta">{{ $r['code'] }} &nbsp;·&nbsp; Officer trainee &nbsp;·&nbsp; {{ $r['course'] }}</div>
+                        <div class="dar-id__meta">{{ $r['code'] }} &nbsp;·&nbsp; Officer trainee &nbsp;·&nbsp; {{ $r['course'] }} &nbsp;·&nbsp; {{ $r['attendance'] }}</div>
                         <div class="dar-id__subject">{{ $r['subject'] }} &nbsp;·&nbsp; {{ $r['drive'] }}</div>
                     </div>
                 </div>
@@ -177,14 +177,15 @@
                     @if ($r['faculty'])
                         <div class="table-responsive">
                             <table class="dar-table">
-                                <thead><tr><th scope="col">Component</th><th scope="col">Faculty</th><th scope="col">Marks</th><th scope="col">Status</th></tr></thead>
+                                <thead><tr><th scope="col">Component</th><th scope="col">Source / faculty</th><th scope="col">Marks</th><th scope="col">Faculty remarks</th><th scope="col">Status</th></tr></thead>
                                 <tbody>
                                     @foreach ($r['faculty'] as $f)
                                         @php [$label, $chip] = $facultyState($f); @endphp
                                         <tr>
                                             <td>{{ $f['component'] }}</td>
-                                            <td>{{ $f['by'] ? implode(', ', $f['by']) : '—' }}</td>
-                                            <td class="is-marks">{{ $f['state'] === 'approved' ? (is_string($f['value']) ? $f['value'] : $num($f['value']).' / '.$num($f['max'])) : '—' }}</td>
+                                            <td>{{ $f['source'] }}<div class="dar-rec__meta">{{ $f['by'] ? implode(', ', $f['by']) : '-' }}</div></td>
+                                            <td class="is-marks">{{ $f['state'] === 'approved' ? ($f['absent'] ? 'Not applicable (absent)' : $num($f['value']).' / '.$num($f['max'])) : '—' }}</td>
+                                            <td>{{ $f['remarks'] !== '' ? $f['remarks'] : '—' }}</td>
                                             <td><span class="da-chip {{ $chip }}">{{ $label }}</span></td>
                                         </tr>
                                     @endforeach
@@ -268,7 +269,7 @@
                     </div>
                     <p class="dar-help" id="darMarksHelp">Enter a value from 0 to {{ $num($r['max']) }}{{ $sent ? '. Sent to COE: locked.' : ', up to 2 decimals.' }}
                         @if ($r['reviewed'] && ! $sent)
-                            {{ $locked ? 'Opens once the faculty approve this mark on Result Entry.' : 'The faculty gave '.($r['absent'] ? 'AB' : $num($r['marks'])).': keep it or correct it.' }}
+                            {{ $locked ? 'Opens once the faculty approve their marks on Result Entry.' : 'Your own marks: the faculty\'s stay as they gave them (Faculty assessment).' }}
                         @endif
                     </p>
 

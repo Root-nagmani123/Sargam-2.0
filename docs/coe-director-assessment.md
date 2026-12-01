@@ -90,11 +90,15 @@ A Director component set to **Faculty** (a faculty picked for it in setup) runs:
    (`isLocked()`, their Completed tab), **not final** (`isApproved()` false), so Compilation,
    Moderation and Merit wait. No "Marks Given" / COE bell yet.
 2. **Training Section**, Evaluation & Marks (`row['reviewed']`): the OT is listed from the start
-   (inputs disabled, "Waiting for faculty marks") and opens once the faculty approved: the mark
-   is pre-filled with the faculty's ("Faculty gave 35"); the TI keeps or corrects it (a change is
-   written to `laravel.log`, "COE Director review changed a faculty mark"), adds remarks and
-   **Send to COE** → status 2 (final). `evaluated_by_faculty_pk` stays the faculty's (Moderation
-   names them); `approved_by` becomes the TI. An absent (AB) mark is sent with remarks only.
+   (inputs disabled, "Waiting for faculty marks") and opens once the faculty approved. The TI
+   gives **their own** Director marks and remarks, stored apart in `review_marks` /
+   `review_remarks` (migration `2026_12_01_000001_add_review_marks_to_coe_evaluation_marks_table`):
+   the faculty's `marks` / `remarks` are never changed and show in the faculty column / Faculty
+   remarks. **Send to COE** (needs the TI's marks, or the faculty's AB, and the TI's remarks) →
+   status 2 (final). `evaluated_by_faculty_pk` stays the faculty's; `approved_by` becomes the TI.
+   **Results count the TI's marks** (`EvaluationMark::resultSource()` = `review_marks` ?? `marks`;
+   used by Compilation, Moderation, Merit, re-exam). Without the migration a review save is
+   refused with a message naming it (`ResultMarksService::reviewEnabled()`).
 3. **COE**: Compilation, Moderation, Merit as usual; bells to COE and the OTs on Send.
 
 Notify for Pending counts a status-3 mark as owed by the Training Section (TI reminder).
@@ -121,15 +125,21 @@ A row appears for every OT × Director component when **all** of these hold:
 - Filters: Course (**All Courses** by default: every Director assessment is listed), Examination
   (drive; named "Drive · Course" under All Courses), **Subject**, and Remove Filter. A wider
   filter clears the narrower ones. Tabs: **Pending** (not sent) and **Completed** (sent).
-- Columns:
+- Columns (Figma "Director assessment · Reviewer", 2026-12-01):
   - checkbox
   - Officer trainee (photo, name, `sno · code`)
-  - Course / subject
+  - Course / attendance (course · subject; Present, or Absent when a faculty mark is AB)
   - Examination (drive)
-  - **Director /max** (input)
-  - **Director remarks** (input; read-only on Completed)
+  - Source / faculty (the faculty components' Evaluation Through, e.g. Faculty / Sargam 2.0 /
+    GYAAN, and who evaluates the OT)
+  - **one column per faculty component** ("Journaling /50", read-only): the approved mark,
+    "Not applicable" when absent, else Draft / Not entered / Exam not over, "—" when the
+    component is not on that row's drive + subject
+  - **Director /max** (input) and **Director remarks** (input; read-only on Completed)
+  - Faculty remarks (the approved faculty marks' remarks)
   - Notices: "N Notices / M Memos", always shown (0 too), linking to the OT profile
   - Review status with **Review profile**
+  The column-visibility key includes the component names (they change with the filter).
 - Typing a Director mark or remarks and leaving the field saves a **draft**.
 - **Approve** (header) sends the ticked rows to COE. Every ticked row needs marks; ticked rows
   without remarks get the one remark typed in the confirm dialog (rows with their own keep it).
@@ -147,6 +157,28 @@ A row appears for every OT × Director component when **all** of these hold:
   - memos from `student_memo_status` and active `discipline_memo_status`
 - **Director's overall assessment:** marks (0..max) and remarks (required). Then **Save draft**
   or **Send to COE** (sticky bar). Leaving with unsaved typing asks first.
+
+## Re-exam (2026-12-01)
+
+A Director Assessment drive gets a re-exam like any drive (`ReexamService`; it used to refuse
+one: "Director Assessment has no pass or fail").
+
+- **When:** Merit & Ranking shows Pass / Fail for every OT who **sits** the drive. A Director
+  paper is sat only by mapped OTs (`ReexamService::sits()`), so an OT without the subject's
+  code neither blocks the re-exam nor is a candidate. Merit counts the same way: a Director paper
+  is owed only by mapped OTs (an OT who sits nothing is left out), and on a Director drive every
+  component (Part B) must reach its passing marks too, as the re-exam rule judges it.
+- **Candidates:** per subject, AB in any component, or any component below its passing marks
+  (unchanged rule).
+- **Re-exam drive:** copied as usual (Director exam type, components with their source / faculty,
+  no dates). The Training Section is told ("Director Assessment Re-exam Created"), sets the
+  Tentative Exam Range on the setup page; their save sends it to the CC once every subject is
+  dated. Faculty components → Result Entry (candidates only); Director papers → Evaluation &
+  Marks, **candidates only** (`DirectorAssessmentService::mapped()` narrows by
+  `ReexamService::seatingBySubject()`; `columns()` now reads re-exam drives too). Faculty first,
+  then the reviewer, as on the main drive.
+- **Result:** the re-exam result / marksheet as for any re-exam (raw approved marks, no
+  moderation). Tests: `CoeDirectorAssessmentFlowTest::test_a_director_drive_gets_a_reexam_once_merit_shows_pass_or_fail`.
 
 ## Data mapping (no new table or column)
 

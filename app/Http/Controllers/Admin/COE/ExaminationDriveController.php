@@ -865,9 +865,18 @@ class ExaminationDriveController extends Controller
         // Director Assessment: the Training Section's save sends it once it has components.
         $notice = '';
         if (self::isDirectorDrive($drive) && $this->isTrainingSection()) {
-            $notice = ExaminationDriveComponentMap::where('examination_drive_id', $drive->id)->exists()
-                ? $this->sendToCoordinator($drive->fresh())
-                : 'Add at least one component; the drive then goes to the Course Coordinator.';
+            if (ReexamService::isReexamDrive((int) $drive->id)) {
+                // A re-exam's rows are copied in: it goes once every subject's components are dated.
+                $subjects = $drive->componentMaps()->distinct()->pluck('subject_master_pk')->map(fn ($pk) => (int) $pk);
+                $done = collect(ReexamService::datedSubjects((int) $drive->id))->intersect($subjects)->count();
+                $notice = $done === $subjects->count()
+                    ? $this->sendToCoordinator($drive->fresh())
+                    : "{$done} of {$subjects->count()} subjects have their Tentative Exam Range. The re-exam goes to the Course Coordinator once all are set.";
+            } else {
+                $notice = ExaminationDriveComponentMap::where('examination_drive_id', $drive->id)->exists()
+                    ? $this->sendToCoordinator($drive->fresh())
+                    : 'Add at least one component; the drive then goes to the Course Coordinator.';
+            }
         } elseif ($this->isMappedFaculty($drive)) {
             [$done, $total] = $this->subjectsSetUp($drive);
             $notice = $done === $total

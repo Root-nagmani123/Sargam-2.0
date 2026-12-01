@@ -72,7 +72,8 @@ class DirectorAssessmentService
     private function columns(): array
     {
         $out = [];
-        foreach ($this->results->entryDrives() as $drive) {
+        // Re-exam drives too (2026-12-01): only their candidates are listed (mapped()).
+        foreach ($this->results->entryDrives(null, true) as $drive) {
             foreach ($drive->componentMaps->sortBy('id') as $map) {
                 if (ResultMarksService::isDirectorPaper($drive, $map) && $this->results->examOver($drive, $map)) {
                     $col = $this->results->column($drive, $map);
@@ -232,14 +233,22 @@ class DirectorAssessmentService
                     'notices' => $person['notices'],
                     'memos' => $person['memos'],
                     'mark' => $mark,
-                    'marks' => $mark?->marks,
-                    'note' => trim((string) ($mark?->remarks ?? '')),
+                    // A reviewed (faculty-evaluated) paper: the TI's own review marks; the
+                    // faculty's stay in `marks` and show in the faculty columns.
+                    'marks' => ! empty($col['reviewed']) ? $mark?->review_marks : $mark?->marks,
+                    'note' => trim((string) ((! empty($col['reviewed']) ? $mark?->review_remarks : $mark?->remarks) ?? '')),
                     'sent' => (bool) $mark?->isApproved(),
                     'faculty' => $faculty,
                     'faculty_ready' => collect($faculty)->every(fn ($f) => $f['state'] === 'approved'),
                     // Evaluated by a faculty: the TI reviews their approved mark (it never starts one).
                     'reviewed' => ! empty($col['reviewed']),
                     'absent' => (bool) $mark?->is_absent,
+                    // Figma: Course / attendance, Source / faculty, Faculty remarks.
+                    'attendance' => collect($faculty)->contains('absent', true) ? 'Absent' : 'Present',
+                    'sources' => collect($faculty)->pluck('source')->unique()->values()->all(),
+                    'evaluators' => collect($faculty)->pluck('by')->flatten()->map(fn ($n) => trim((string) $n))->filter()->unique()->values()->all(),
+                    'faculty_remarks' => collect($faculty)->filter(fn ($f) => $f['remarks'] !== '')
+                        ->map(fn ($f) => count($faculty) > 1 ? $f['component'].': '.$f['remarks'] : $f['remarks'])->values()->all(),
                 ];
             }
         }
@@ -280,6 +289,10 @@ class DirectorAssessmentService
                 'state' => $m === null ? 'missing' : ($m->isLocked() ? 'approved' : 'draft'),
                 'over' => $this->results->examOver($drive, $map),
                 'by' => $this->results->evaluatorNames($map, $p),
+                // Figma's Source / faculty: Faculty, Sargam 2.0, GYAAN… (Evaluation Through).
+                'source' => trim((string) $map->source) ?: 'Faculty',
+                'absent' => (bool) $m?->isLocked() && (bool) $m->is_absent,
+                'remarks' => $m?->isLocked() ? trim((string) ($m->remarks ?? '')) : '',
             ];
         }
 
@@ -300,8 +313,19 @@ class DirectorAssessmentService
      */
     private function mapped(ExaminationDrive $drive, int $subjectPk): array
     {
-        return array_filter($this->results->participants($drive), fn ($p) => ResultMarksService::isMapped($p, $subjectPk));
+        $mapped = array_filter($this->results->participants($drive), fn ($p) => ResultMarksService::isMapped($p, $subjectPk));
+        // A re-exam drive: only its candidates for the subject.
+        $id = (int) $drive->id;
+        if (! array_key_exists($id, $this->reexamCandidates)) {
+            $this->reexamCandidates[$id] = ReexamService::seatingBySubject($id);
+        }
+
+        return $this->reexamCandidates[$id] === null ? $mapped
+            : array_intersect_key($mapped, array_flip($this->reexamCandidates[$id][$subjectPk] ?? []));
     }
+
+    /** @var array<int, array<int, list<int>>|null> drive id => re-exam candidates per subject (null: not a re-exam) */
+    private array $reexamCandidates = [];
 
     /**
      * Director assessments not yet sent to COE on one Director component (Result Compilation's
@@ -324,7 +348,7 @@ class DirectorAssessmentService
                 $pending[$r['student']] = $r['code'];
             }
         }
-        $unmapped = array_diff_key($this->results->participants($drive), $this->mapped($drive, (int) $map->subject_master_pk));
+        $unmapped = array_filter($this->results->participants($drive), fn ($p) => ! ResultMarksService::isMapped($p, (int) $map->subject_master_pk));
         if ($studentPk !== null) {
             $unmapped = array_intersect_key($unmapped, [$studentPk => true]);
         }
@@ -500,6 +524,9 @@ class DirectorAssessmentService
             }
             $max = $all[$key]['col']['max'];
             $change = [];
+            if ($rows[$cell]['reviewed'] && ! ResultMarksService::reviewEnabled()) {
+                return $this->refuse("The reviewer's marks can't be saved yet: run the migration 2026_12_01_000001_add_review_marks_to_coe_evaluation_marks_table.");
+            }
             // A faculty-evaluated paper: reviewed only once its faculty approved it.
             if ($rows[$cell]['reviewed'] && ! $rows[$cell]['sent'] && ! ($rows[$cell]['mark']?->awaitsReview())) {
                 $errors[$cell] = "{$rows[$cell]['code']}: the faculty have not approved this mark yet. Review it once they approve it on Result Entry.";
@@ -560,9 +587,11 @@ class DirectorAssessmentService
                     }
 
                     $change = $changes[$cell] ?? [];
-                    $value = array_key_exists('marks', $change) ? $change['marks'] : $mark?->marks;
-                    $note = array_key_exists('remarks', $change) ? $change['remarks'] : $mark?->remarks;
                     $reviewed = $rows[$cell]['reviewed'];
+                    // A reviewed paper: the TI's own marks / remarks (review_*); never the faculty's.
+                    [$marksField, $notesField] = $reviewed ? ['review_marks', 'review_remarks'] : ['marks', 'remarks'];
+                    $value = array_key_exists('marks', $change) ? $change['marks'] : $mark?->{$marksField};
+                    $note = array_key_exists('remarks', $change) ? $change['remarks'] : $mark?->{$notesField};
                     if ($reviewed && ! $mark?->awaitsReview()) {
                         // Re-checked under the lock: the faculty's approval is what opens the review.
                         $errors[$cell] = "{$rows[$cell]['code']}: the faculty have not approved this mark yet.";
@@ -570,20 +599,9 @@ class DirectorAssessmentService
                         continue;
                     }
                     if ($reviewed && $change !== []) {
-                        // The faculty's row: the TI corrects marks / adds remarks, never deletes it.
-                        if ($value === null && ! $mark->is_absent) {
-                            $errors[$cell] = "{$rows[$cell]['code']}: enter the marks (the faculty gave ".ResultMarksService::number($mark->marks).').';
-
-                            continue;
-                        }
-                        if (array_key_exists('marks', $change) && $value !== $mark->marks) {
-                            Log::info('COE Director review changed a faculty mark', [
-                                'column' => $key, 'student' => $student, 'faculty_marks' => $mark->is_absent ? 'AB' : $mark->marks,
-                                'reviewed_marks' => $value, 'by' => $userId,
-                            ]);
-                        }
-                        $mark->fill(['marks' => $value, 'remarks' => $note, 'modified_by' => $userId, 'modified_date' => $now]
-                            + (array_key_exists('marks', $change) && $value !== null ? ['is_absent' => false] : []));
+                        // The faculty's row: only the TI's review_marks / review_remarks change;
+                        // the faculty's marks and remarks are never touched.
+                        $mark->fill(['review_marks' => $value, 'review_remarks' => $note, 'modified_by' => $userId, 'modified_date' => $now]);
                         if ($mark->isDirty()) {
                             $mark->save();
                             $saved++;
@@ -619,9 +637,9 @@ class DirectorAssessmentService
                         $code = $rows[$cell]['code'];
                         if (! $rows[$cell]['faculty_ready']) {
                             $errors[$cell] = "{$code}: the faculty marks are not all approved yet (".self::facultyWaiting($rows[$cell]).'). Send to COE once the faculty approve them on Result Entry.';
-                        } elseif ($mark?->marks === null && ! ($reviewed && $mark?->is_absent)) {
+                        } elseif ($mark?->{$marksField} === null && ! ($reviewed && $mark?->is_absent)) {
                             $errors[$cell] = "{$code}: enter the Director's overall marks before sending to COE.";
-                        } elseif (trim((string) $mark->remarks) === '') {
+                        } elseif (trim((string) $mark->{$notesField}) === '') {
                             $errors[$cell] = "{$code}: enter the Director's overall remarks before sending to COE.";
                         } else {
                             $mark->forceFill([

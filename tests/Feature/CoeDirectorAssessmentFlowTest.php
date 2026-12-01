@@ -175,8 +175,11 @@ class CoeDirectorAssessmentFlowTest extends TestCase
         $this->assertFalse($rows[0]['faculty_ready']);
         $this->assertSame(count($this->ots), $page->viewData('pendingCount'));
         $page->assertSee('Director assessment · Reviewer')->assertSee('Review profile')->assertSee('Examination')
-            ->assertSee('Faculty marks')->assertSee('Waiting for faculty marks')
-            ->assertDontSee('Faculty remarks')->assertDontSee('Source / faculty');
+            ->assertSee('Waiting for faculty marks')
+            // Figma: one column per faculty component, Source / faculty, Faculty remarks, attendance.
+            ->assertSee($rows[0]['faculty'][0]['component'])->assertSee('Source /<br>faculty', false)
+            ->assertSee('Faculty remarks')->assertSee('Course /<br>attendance', false)->assertSee('Not entered');
+        $this->assertSame(['Present', ['Faculty']], [$rows[0]['attendance'], $rows[0]['sources']]);
 
         // Once the faculty approve, the row shows their marks and may be sent.
         $this->facultyApproves('40');
@@ -241,22 +244,78 @@ class CoeDirectorAssessmentFlowTest extends TestCase
         // COE does not count it yet.
         $this->assertSame(0, $this->compilationRowFor('O')['approved'] ?? 0);
 
-        // 2. The reviewer keeps OT 0's mark, corrects OT 1's, adds remarks and sends both.
+        // 2. The reviewer gives their own marks and remarks: the faculty's are kept apart.
         $row = collect($this->sheet()->viewData('rows'))->firstWhere('student', $this->ots[0]['pk']);
         $this->assertTrue($row['faculty_ready']);
-        $this->assertSame(35.0, (float) $row['marks']);
+        $this->assertNull($row['marks'], 'the reviewer starts from their own (empty) marks');
+        $this->assertSame(35.0, (float) collect($row['faculty'])->firstWhere('component', $row['component'])['value']);
+        // Their remarks are required to send.
+        $this->saveAs($this->ti, ['marks' => $this->cell(0, '45'), 'send' => [$cell(0)]])->assertStatus(422)
+            ->assertJsonPath('errors.'.$cell(0), fn ($m) => str_contains($m, 'remarks'));
+        $this->assertNull($this->mark(0)->review_marks, 'all or nothing');
         $this->saveAs($this->ti, [
-            'marks' => $this->cell(1, '33.5'),
-            'remarks' => [$this->key('O') => [$this->ots[0]['pk'] => 'As the faculty assessed.', $this->ots[1]['pk'] => 'Moderated down.']],
+            'marks' => [$this->key('O') => [$this->ots[0]['pk'] => '45', $this->ots[1]['pk'] => '33.5']],
+            'remarks' => [$this->key('O') => [$this->ots[0]['pk'] => 'Outstanding.', $this->ots[1]['pk'] => 'Average.']],
             'send' => [$cell(0), $cell(1)],
         ])->assertOk()->assertJson(['sent' => 2]);
-        $this->assertSame([35.0, EvaluationMark::STATUS_APPROVED, 'As the faculty assessed.'],
-            [(float) $this->mark(0)->marks, $this->mark(0)->status, $this->mark(0)->remarks]);
-        $this->assertSame(33.5, (float) $this->mark(1)->marks);
-        $this->assertNotNull($this->mark(1)->evaluated_by_faculty_pk, 'still the faculty\'s evaluation');
+        $m = $this->mark(0);
+        $this->assertSame([35.0, 45.0, 'Outstanding.', EvaluationMark::STATUS_APPROVED],
+            [(float) $m->marks, (float) $m->review_marks, $m->review_remarks, $m->status], "the faculty's 35 is kept");
+        $this->assertSame(45.0, $m->resultSource(), 'results count the reviewer\'s marks');
+        $this->assertNotNull($m->evaluated_by_faculty_pk, 'still the faculty\'s evaluation');
 
         // 3. Final now: COE counts it (moderation / merit follow).
         $this->assertSame(2, $this->compilationRowFor('O')['approved']);
+    }
+
+    /**
+     * 2026-12-01: a Director Assessment drive gets a re-exam once Merit & Ranking shows every
+     * OT who sits it with Pass / Fail; its OTs are absent / failed ones, and the re-exam drive's
+     * Director paper is reviewed on Evaluation & Marks for its candidates only.
+     */
+    public function test_a_director_drive_gets_a_reexam_once_merit_shows_pass_or_fail(): void
+    {
+        if (! \App\Services\COE\ReexamService::enabled()) {
+            $this->markTestSkipped('Needs the re-exam tables.');
+        }
+        $reexams = app(\App\Services\COE\ReexamService::class);
+        $absentOt = $this->ots[0]['pk'];
+
+        // Not before the results are in.
+        $this->assertFalse($reexams->sheet($this->drive->fresh())['ready']);
+
+        // Faculty: Discipline for every participant (OT 0 absent); the TI sends every mapped OT's Director marks.
+        $discipline = collect(array_keys($this->participants))->mapWithKeys(fn ($pk) => [$pk => '40'])->all();
+        $discipline[$absentOt] = 'AB';
+        $this->actingAs($this->faculty)->postJson(route('admin.coe.faculty-result-entry.save'), [
+            'course' => $this->drive->course_master_pk, 'marks' => [$this->key('D') => $discipline], 'approve' => true,
+        ])->assertOk();
+        foreach (array_keys($this->ots) as $i) {
+            $this->saveAs($this->ti, ['marks' => $this->cell($i, '45'), 'remarks' => $this->cell($i, 'Fine.'),
+                'send' => [$this->key('O').'|'.$this->ots[$i]['pk']]])->assertOk();
+        }
+
+        // Merit shows Pass / Fail for everyone who sits it, so the re-exam opens; OT 0 (absent) is a candidate.
+        $sheet = $reexams->sheet($this->drive->fresh());
+        $this->assertTrue($sheet['ready'], (string) ($sheet['message'] ?? ''));
+        $candidate = $this->subject.':'.$absentOt;
+        $row = collect($sheet['rows'])->firstWhere('key', $candidate);
+        $this->assertNotNull($row);
+        $this->assertSame(\App\Models\COE\ReexamCandidate::REASON_ABSENT, $row['reason']);
+
+        $created = $reexams->create($this->drive->fresh(), $this->admin, [$candidate],
+            now()->subDays(3)->toDateString(), now()->subDay()->toDateString(), null);
+        $re = $created['drive'];
+        $this->assertTrue(\App\Services\COE\ResultMarksService::isDirectorAssessment($re->fresh('examinationType')));
+        $this->assertSame(2, DB::table('examination_drive_component_maps')->where('examination_drive_id', $re->id)->count());
+
+        // Dated, CC-approved and over: the reviewer sees the re-exam's candidate only.
+        DB::table('examination_drive_component_maps')->where('examination_drive_id', $re->id)
+            ->update(['exam_date' => now()->subDays(2)->toDateString(), 'exam_end_date' => now()->subDays(2)->toDateString()]);
+        DB::table('examination_drives')->where('id', $re->id)->update(['cc_status' => ExaminationDrive::CC_APPROVED]);
+        $rows = collect($this->actingAs($this->ti)->get(route('admin.coe.evaluation-marks.index', ['drive' => $re->id]))
+            ->assertOk()->viewData('rows'))->where('drive_id', $re->id);
+        $this->assertSame([$absentOt], $rows->pluck('student')->unique()->values()->all());
     }
 
     public function test_draft_then_send_to_coe_needs_marks_remarks_and_the_faculty_marks(): void

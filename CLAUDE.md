@@ -8,11 +8,27 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-01: Director Assessment drives get a re-exam.** Once Merit & Ranking shows Pass /
+  Fail for every OT who sits the drive (a Director paper is sat only by mapped OTs,
+  `ReexamService::sits()`; Merit now leaves an unmapped OT out of a Director paper, and on a
+  Director drive Part B components must reach their passing marks too). Candidates, copy and
+  result as any re-exam; the Training Section is notified and sets the dates (sent to the CC once
+  every subject is dated); Evaluation & Marks lists re-exam drives, candidates only. Details:
+  `docs/coe-director-assessment.md` → Re-exam.
+
+- **2026-12-01: Evaluation & Marks list follows the Figma (Director assessment · Reviewer).**
+  One read-only column per faculty component ("Journaling /50"; "Not applicable" when absent),
+  Source / faculty, Course / attendance, Faculty remarks, beside the TI's Director /max and
+  Director remarks; the OT profile's Faculty assessment card adds source and remarks. No setup
+  rule (a Director component is not forced to Sargam 2.0). View + `rows()` fields only.
+
 - **2026-12-01: Faculty-evaluated Director component: faculty → Reviewer (TI) → COE.** A
   Director component with Evaluation Through = Faculty: the faculty's Approve sets status **3**
   (`EvaluationMark::STATUS_FACULTY_APPROVED`, `isLocked()` true, `isApproved()` false), the TI
-  reviews it on Evaluation & Marks (pre-filled, may correct, remarks) and Send to COE makes it 2.
-  COE screens wait for 2. Sargam 2.0 Director components unchanged. Faculty-side checks now use
+  gives **their own** marks + remarks on Evaluation & Marks, kept apart from the faculty's in
+  `review_marks` / `review_remarks` (**migration `2026_12_01_000001_add_review_marks_to_coe_evaluation_marks_table`**),
+  and Send to COE makes it 2. COE screens wait for 2 and count the TI's marks
+  (`EvaluationMark::resultSource()` = review_marks ?? marks). Sargam 2.0 Director components unchanged. Faculty-side checks now use
   `isLocked()`. Details: `docs/coe-director-assessment.md`. Tests:
   `CoeDirectorAssessmentFlowTest::test_a_faculty_evaluated_director_component_goes_faculty_then_reviewer_then_coe`.
 
