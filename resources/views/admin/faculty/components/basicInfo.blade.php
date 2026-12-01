@@ -2,11 +2,9 @@
     <div class="col-md-6">
         <div class="mb-3">
             @php
-                $facultyTypeList = [
-                    '1' => 'Internal',
-                    '2' => 'Guest',
-                    '3' => 'Research',
-                ];
+                // Options come from faculty_type_master (passed by the controller).
+                $facultyTypeList = $facultyTypeList
+                    ?? \App\Models\FacultyTypeMaster::dropdownList($faculty->faculty_type ?? null);
             @endphp
             <x-select
                 name="facultytype"

@@ -27,7 +27,7 @@ class FacultyController extends Controller
 
     public function create()
     {
-        $facultyTypeList    = FacultyTypeMaster::pluck('faculty_type_name', 'pk')->toArray();
+        $facultyTypeList    = FacultyTypeMaster::dropdownList();
         $faculties          = FacultyExpertiseMaster::where('active_inactive', 1)->pluck('expertise_name', 'pk')->toArray();
         $country            = Country::pluck('country_name', 'pk')->toArray();
         $state              = State::pluck('state_name', 'pk')->toArray();
@@ -577,6 +577,7 @@ class FacultyController extends Controller
             }
         }
 
+        $facultyTypeList = FacultyTypeMaster::dropdownList($faculty->faculty_type);
         $faculties  = FacultyExpertiseMaster::where('active_inactive', 1)->pluck('expertise_name', 'pk')->toArray();
         $country    = Country::pluck('country_name', 'pk')->toArray();
         $state      = State::pluck('state_name', 'pk')->toArray();
@@ -602,7 +603,7 @@ class FacultyController extends Controller
             ->pluck('service_name', 'pk')
             ->toArray();
 
-        return view('admin.faculty.edit', compact('faculties', 'faculty', 'country', 'state', 'district', 'city', 'facultExpertise', 'years', 'appellationMasterList', 'facultySectorList', 'serviceMasterList'));
+        return view('admin.faculty.edit', compact('faculties', 'faculty', 'facultyTypeList', 'country', 'state', 'district', 'city', 'facultExpertise', 'years', 'appellationMasterList', 'facultySectorList', 'serviceMasterList'));
     }
 
     public function update(Request $request)
