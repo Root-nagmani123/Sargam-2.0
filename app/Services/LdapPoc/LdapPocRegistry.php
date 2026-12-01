@@ -14,8 +14,13 @@ use RuntimeException;
  */
 class LdapPocRegistry
 {
-    public function __construct(private string $path)
+    private string $path;
+
+    // Resolved by the container with no arguments, so the path defaults to the
+    // configured one; tests pass their own.
+    public function __construct(?string $path = null)
     {
+        $this->path = $path ?? (string) config('ldap_poc.registry_path');
     }
 
     /** @return array<string, array<string, mixed>> keyed by lower-case username */
