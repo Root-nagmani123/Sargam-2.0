@@ -186,34 +186,24 @@ class CoeDirectorAssessmentFlowTest extends TestCase
     }
 
     /**
-     * Tester, 2026-12-01: the TI gave the Director component to a faculty (Evaluation Through =
-     * Faculty) and the faculty could not enter it. It is then the faculty's, not the TI's.
+     * Flow (2026-12-01): a Director component with Evaluation Through = Faculty → the faculty
+     * enter and approve it on Result Entry → the Training Section reviews it on Evaluation &
+     * Marks (keeps or corrects the mark, adds remarks) and sends it to COE → moderation.
      */
-    public function test_a_director_component_evaluated_through_faculty_is_the_facultys(): void
+    public function test_a_faculty_evaluated_director_component_goes_faculty_then_reviewer_then_coe(): void
     {
         DB::table('examination_drive_component_maps')
             ->where('examination_drive_id', $this->drive->id)->where('component_master_pk', $this->components['O'])
             ->update(['source' => 'Faculty', 'faculty_master_pk' => DB::table('examination_drive_component_maps')
                 ->where('examination_drive_id', $this->drive->id)->where('component_master_pk', $this->components['D'])->value('faculty_master_pk')]);
+        $cell = fn (int $i) => $this->key('O').'|'.$this->ots[$i]['pk'];
 
         $entry = $this->actingAs($this->faculty)
             ->get(route('admin.coe.faculty-result-entry.index', ['course' => $this->drive->course_master_pk]))->assertOk();
         $this->assertSame([$this->key('D'), $this->key('O')], array_column($entry->viewData('columns'), 'key'));
 
-        // The faculty saves and approves it on Result Entry.
-        $this->actingAs($this->faculty)->postJson(route('admin.coe.faculty-result-entry.save'), [
-            'course' => $this->drive->course_master_pk,
-            'marks' => [
-                $this->key('D') => collect($this->ots)->mapWithKeys(fn ($o) => [$o['pk'] => '40'])->all(),
-                $this->key('O') => collect($this->ots)->mapWithKeys(fn ($o) => [$o['pk'] => '35'])->all(),
-            ],
-            'approve' => true,
-        ])->assertOk();
-        $this->assertEquals(35, (float) $this->mark(0)->marks);
-        $this->assertTrue($this->mark(0)->isApproved());
-
-        // Mapped OTs only (roll number + the subject's code), as on Evaluation & Marks: an
-        // unmapped participant is not offered for it, though Discipline still lists them.
+        // Mapped OTs only (roll number + the subject's code): an unmapped participant is not
+        // offered for it, though Discipline still lists them.
         $columns = collect($entry->viewData('columns'))->keyBy('key');
         $mapped = array_column($this->ots, 'pk');
         $this->assertEqualsCanonicalizing($mapped, $columns[$this->key('O')]['students']);
@@ -223,9 +213,50 @@ class CoeDirectorAssessmentFlowTest extends TestCase
             $this->assertNotEmpty(array_intersect($unmapped, $columns[$this->key('D')]['students']));
         }
 
-        // Evaluation & Marks (Training Section) no longer lists it.
-        $this->assertSame([], array_values(array_filter($this->sheet()->viewData('rows'),
-            fn ($r) => (int) $r['drive_id'] === (int) $this->drive->id)));
+        // Before the faculty approve, the reviewer sees the OT but cannot touch the mark.
+        $rows = collect($this->sheet()->viewData('rows'))->where('drive_id', $this->drive->id)->values();
+        $this->assertCount(count($this->ots), $rows);
+        $this->assertTrue($rows[0]['reviewed']);
+        $this->assertFalse($rows[0]['faculty_ready']);
+        $this->saveAs($this->ti, ['marks' => $this->cell(0, '30')])->assertStatus(422)
+            ->assertJsonPath('errors.'.$cell(0), fn ($m) => str_contains($m, 'not approved this mark yet'));
+        $this->assertNull($this->mark(0));
+
+        // 1. The faculty approve: locked for them, not final (waits for the reviewer).
+        $this->actingAs($this->faculty)->postJson(route('admin.coe.faculty-result-entry.save'), [
+            'course' => $this->drive->course_master_pk,
+            'marks' => [
+                $this->key('D') => collect($this->ots)->mapWithKeys(fn ($o) => [$o['pk'] => '40'])->all(),
+                $this->key('O') => collect($this->ots)->mapWithKeys(fn ($o) => [$o['pk'] => '35'])->all(),
+            ],
+            'approve' => true,
+        ])->assertOk();
+        $m = $this->mark(0);
+        $this->assertSame([35.0, EvaluationMark::STATUS_FACULTY_APPROVED], [(float) $m->marks, $m->status]);
+        $this->assertFalse($m->isApproved());
+        $this->assertTrue($m->isLocked());
+        $this->assertNotNull($m->evaluated_by_faculty_pk);
+        $this->actingAs($this->faculty)->get(route('admin.coe.faculty-result-entry.index', [
+            'course' => $this->drive->course_master_pk, 'tab' => 'completed']))->assertOk();
+        // COE does not count it yet.
+        $this->assertSame(0, $this->compilationRowFor('O')['approved'] ?? 0);
+
+        // 2. The reviewer keeps OT 0's mark, corrects OT 1's, adds remarks and sends both.
+        $row = collect($this->sheet()->viewData('rows'))->firstWhere('student', $this->ots[0]['pk']);
+        $this->assertTrue($row['faculty_ready']);
+        $this->assertSame(35.0, (float) $row['marks']);
+        $this->saveAs($this->ti, [
+            'marks' => $this->cell(1, '33.5'),
+            'remarks' => [$this->key('O') => [$this->ots[0]['pk'] => 'As the faculty assessed.', $this->ots[1]['pk'] => 'Moderated down.']],
+            'send' => [$cell(0), $cell(1)],
+        ])->assertOk()->assertJson(['sent' => 2]);
+        $this->assertSame([35.0, EvaluationMark::STATUS_APPROVED, 'As the faculty assessed.'],
+            [(float) $this->mark(0)->marks, $this->mark(0)->status, $this->mark(0)->remarks]);
+        $this->assertSame(33.5, (float) $this->mark(1)->marks);
+        $this->assertNotNull($this->mark(1)->evaluated_by_faculty_pk, 'still the faculty\'s evaluation');
+
+        // 3. Final now: COE counts it (moderation / merit follow).
+        $this->assertSame(2, $this->compilationRowFor('O')['approved']);
     }
 
     public function test_draft_then_send_to_coe_needs_marks_remarks_and_the_faculty_marks(): void
@@ -476,6 +507,15 @@ class CoeDirectorAssessmentFlowTest extends TestCase
     }
 
     /** Result Compilation's row for this drive × subject. */
+    /** Result Compilation's row for this drive × subject, counted on one component only. */
+    private function compilationRowFor(string $c): array
+    {
+        $approved = EvaluationMark::where('examination_drive_id', $this->drive->id)
+            ->where('component_master_pk', $this->components[$c])->get()->filter->isApproved()->count();
+
+        return ['approved' => $approved];
+    }
+
     private function compilationRow(): array
     {
         return collect($this->actingAs($this->admin)->get(route('admin.coe.result-compilation.index'))->assertOk()->viewData('rows'))

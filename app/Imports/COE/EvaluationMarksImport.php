@@ -93,7 +93,7 @@ class EvaluationMarksImport implements ToCollection, WithHeadingRow
                 continue;
             }
             $entry = $found[0];
-            if ($entry['mark']?->isApproved()) {
+            if ($entry['mark']?->isLocked()) {
                 $this->locked++;
 
                 continue;

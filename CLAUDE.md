@@ -8,6 +8,14 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-01: Faculty-evaluated Director component: faculty → Reviewer (TI) → COE.** A
+  Director component with Evaluation Through = Faculty: the faculty's Approve sets status **3**
+  (`EvaluationMark::STATUS_FACULTY_APPROVED`, `isLocked()` true, `isApproved()` false), the TI
+  reviews it on Evaluation & Marks (pre-filled, may correct, remarks) and Send to COE makes it 2.
+  COE screens wait for 2. Sargam 2.0 Director components unchanged. Faculty-side checks now use
+  `isLocked()`. Details: `docs/coe-director-assessment.md`. Tests:
+  `CoeDirectorAssessmentFlowTest::test_a_faculty_evaluated_director_component_goes_faculty_then_reviewer_then_coe`.
+
 - **2026-12-01: Director Assessment: faculty marks first, then the Reviewer, then moderation.**
   Replaces 2026-11-29's "no faculty marks needed". Evaluation & Marks shows each OT's faculty
   marks on the drive + subject read-only (list column "Faculty marks", OT profile card "Faculty

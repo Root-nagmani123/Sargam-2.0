@@ -81,6 +81,25 @@ at any time; **Send to COE / Approve refuses an OT until all its faculty marks a
 no faculty component goes straight through. The "ready" bell still goes when the Director
 column opens (the TI can draft meanwhile).
 
+### Evaluation Through = Faculty: faculty → Reviewer → COE (2026-12-01)
+
+A Director component set to **Faculty** (a faculty picked for it in setup) runs:
+
+1. **Faculty**, Result Entry: enter and **Approve**. The mark goes to status **3
+   `STATUS_FACULTY_APPROVED`** (`ResultMarksService` `col['reviewed']`): locked for the faculty
+   (`isLocked()`, their Completed tab), **not final** (`isApproved()` false), so Compilation,
+   Moderation and Merit wait. No "Marks Given" / COE bell yet.
+2. **Training Section**, Evaluation & Marks (`row['reviewed']`): the OT is listed from the start
+   (inputs disabled, "Waiting for faculty marks") and opens once the faculty approved: the mark
+   is pre-filled with the faculty's ("Faculty gave 35"); the TI keeps or corrects it (a change is
+   written to `laravel.log`, "COE Director review changed a faculty mark"), adds remarks and
+   **Send to COE** → status 2 (final). `evaluated_by_faculty_pk` stays the faculty's (Moderation
+   names them); `approved_by` becomes the TI. An absent (AB) mark is sent with remarks only.
+3. **COE**: Compilation, Moderation, Merit as usual; bells to COE and the OTs on Send.
+
+Notify for Pending counts a status-3 mark as owed by the Training Section (TI reminder).
+A Sargam 2.0 Director component still works as below (the TI enters it from scratch).
+
 ### When OTs show on Evaluation & Marks
 
 A row appears for every OT × Director component when **all** of these hold:

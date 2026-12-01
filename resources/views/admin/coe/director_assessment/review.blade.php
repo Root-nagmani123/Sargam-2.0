@@ -6,6 +6,8 @@
     $r = $row;
     $sent = $r['sent'];
     $facultyReady = $r['faculty_ready'];
+    // A faculty-evaluated paper: the TI reviews the faculty's approved mark (not before).
+    $locked = $r['reviewed'] && ! ($r['mark']?->awaitsReview()) && ! $sent;
     $facultyWaiting = \App\Services\COE\DirectorAssessmentService::facultyWaiting($r);
     $facultyState = fn ($f) => match (true) {
         $f['state'] === 'approved' => ['Approved', 'da-chip--green'],
@@ -260,14 +262,18 @@
                     <label class="dar-label" for="darMarks">Director’s overall marks <span class="coe-req">*</span></label>
                     <div class="dar-marks" id="darMarksBox">
                         <input type="text" inputmode="decimal" id="darMarks" value="{{ $two($r['marks']) }}"
-                               data-max="{{ $r['max'] }}" placeholder="Enter marks" autocomplete="off" @disabled($sent)
+                               data-max="{{ $r['max'] }}" placeholder="{{ $r['absent'] ? 'AB (absent)' : 'Enter marks' }}" autocomplete="off" @disabled($sent || $locked)
                                aria-describedby="darMarksHelp">
                         <span class="dar-marks__of">/ {{ $num($r['max']) }}</span>
                     </div>
-                    <p class="dar-help" id="darMarksHelp">Enter a value from 0 to {{ $num($r['max']) }}{{ $sent ? '. Sent to COE: locked.' : ', up to 2 decimals.' }}</p>
+                    <p class="dar-help" id="darMarksHelp">Enter a value from 0 to {{ $num($r['max']) }}{{ $sent ? '. Sent to COE: locked.' : ', up to 2 decimals.' }}
+                        @if ($r['reviewed'] && ! $sent)
+                            {{ $locked ? 'Opens once the faculty approve this mark on Result Entry.' : 'The faculty gave '.($r['absent'] ? 'AB' : $num($r['marks'])).': keep it or correct it.' }}
+                        @endif
+                    </p>
 
                     <label class="dar-label" for="darRemarks">Director’s overall remarks <span class="coe-req">*</span></label>
-                    <textarea id="darRemarks" class="dar-remarks" maxlength="{{ $remarksMax }}" @disabled($sent)
+                    <textarea id="darRemarks" class="dar-remarks" maxlength="{{ $remarksMax }}" @disabled($sent || $locked)
                               placeholder="Record your overall assessment, including the reasons for the marks awarded…">{{ $r['note'] }}</textarea>
                     <div class="dar-counter">
                         <span>Required for COE submission</span>
@@ -310,7 +316,7 @@
             </div>
             @unless ($sent)
                 <div class="d-flex flex-wrap gap-3">
-                    <button type="button" class="btn dar-draft" id="darDraftBtn" @disabled(! $canSave)>Save draft</button>
+                    <button type="button" class="btn dar-draft" id="darDraftBtn" @disabled(! $canSave || $locked)>Save draft</button>
                     <button type="button" class="btn dar-send" id="darSendBtn" disabled
                             data-eligible="{{ $canSave && $facultyReady ? 1 : 0 }}"
                             @unless ($facultyReady) title="Waiting for faculty marks: {{ $facultyWaiting }}" @endunless>Send to COE</button>
@@ -331,6 +337,7 @@ $(function () {
     var KEY = $('#darRoot').attr('data-key'), STUDENT = $('#darRoot').attr('data-student');
     var $marks = $('#darMarks'), $remarks = $('#darRemarks'), $send = $('#darSendBtn');
     var MAX = parseFloat($marks.data('max'));
+    var ABSENT = @json($r['absent'] && $r['reviewed']);
     var NEXT_URL = @json($next ? $link($next) : null), TABLE_URL = @json($tableUrl);
     var saved = { marks: $marks.val(), remarks: $.trim($remarks.val()) };
 
@@ -344,7 +351,7 @@ $(function () {
         var mark = $.trim($marks.val()), ok = validMark(mark);
         $('#darMarksBox').toggleClass('is-invalid', !ok);
         $('#darCount').text($remarks.val().length);
-        $send.prop('disabled', !(ok && mark !== '' && $.trim($remarks.val()) !== '' && $send.data('eligible') === 1));
+        $send.prop('disabled', !(ok && (mark !== '' || ABSENT) && $.trim($remarks.val()) !== '' && $send.data('eligible') === 1));
     }
     $marks.on('input', refresh);
     $remarks.on('input', refresh);
