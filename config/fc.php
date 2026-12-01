@@ -218,6 +218,9 @@ return [
     */
     'joining_letter' => env('FC_JOINING_LETTER', 'fc-documents/1st-communication-letter-to-ots.pdf'),
 
+    // Support mailbox shown to candidates (e.g. the exemption-category "other circumstances" note).
+    'support_email' => env('FC_SUPPORT_EMAIL', 'support.lbsnaa@lbsnaa.gov.in'),
+
     /*
     | Official WhatsApp group for the current intake, shown on the trainee's Travel Plan page.
     | Change per batch here or with FC_WHATSAPP_GROUP_URL; set it to '' to hide the box.
