@@ -52,6 +52,7 @@
     48 => 'App\\Providers\\EventServiceProvider',
     49 => 'App\\Providers\\RouteServiceProvider',
     50 => 'Yajra\\DataTables\\DataTablesServiceProvider',
+    51 => 'Omr\\OmrServiceProvider',
   ),
   'eager' => 
   array (
@@ -90,6 +91,7 @@
     32 => 'App\\Providers\\EventServiceProvider',
     33 => 'App\\Providers\\RouteServiceProvider',
     34 => 'Yajra\\DataTables\\DataTablesServiceProvider',
+    35 => 'Omr\\OmrServiceProvider',
   ),
   'deferred' => 
   array (

@@ -185,6 +185,11 @@ return [
         App\Providers\EventServiceProvider::class,
         App\Providers\RouteServiceProvider::class,
         Yajra\DataTables\DataTablesServiceProvider::class,
+
+        /*
+         * COE -> OMR Evaluation module (Sargam-2.0/omr: the OMR part of the LBSNAA OMR app).
+         */
+        Omr\OmrServiceProvider::class,
     ],
 
     /*

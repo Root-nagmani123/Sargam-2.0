@@ -5,7 +5,8 @@
         "public",
         "storage",
         "vendor",
-        "node_modules"
+        "node_modules",
+        "omr"
     ],
     "rules": {
         "line_ending": false

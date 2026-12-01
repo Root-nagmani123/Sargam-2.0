@@ -8,6 +8,18 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-01: OMR Evaluation runs inside Sargam (`omr/` module).** Only the OMR part of Atul's
+  OMR app (repo lbsnaa-omr, commit `56a27a9`) sits in `Sargam-2.0/omr/` as namespace `Omr\`
+  (composer psr-4; `Omr\OmrServiceProvider` in `config/app.php`): exams, answer key, sheet
+  design / print, scan upload, review / verify, export. Sargam's login (no OMR login / `users`),
+  Sargam's DB (`exams`, `sheets` existing + `candidates` new; no `jobs` / `sessions` / `cache`),
+  Sargam's layout; sidebar **COE → Result Management → OMR Evaluation** (`admin/coe/omr`,
+  `coe_omr_evaluation`, roles COE and Super Admin, migration `2026_12_01_000002_add_coe_omr_evaluation_menu`).
+  Scans are read during the upload (`omr.queue_connection` = sync). Verified sheets reach Result
+  Entry through `OmrMarks` (unchanged). Atul's code is kept apart: logic unchanged, only
+  namespaces / names / `$casts`; `pint.json` excludes `omr`. Details: `omr/README.md`.
+  Tests: `CoeOmrEvaluationFlowTest`.
+
 - **2026-11-29: Director Assessment drive: no mapping; the Training Section sets it up.**
   Tester: (1) a drive whose exam type contains "director" has **no Subject and Faculty
   Mapping** (form hides it; `store` / `update` neither require nor keep one). (2) Created Active
@@ -381,6 +393,7 @@ Each COE change gets a line here; the details live in its section below.
 | JS / CSS | `public/js/coe-grid.js`, `coe-paper-viewer.js`, `coe-seat-map.js`, `public/css/coe-admin.css` |
 | Routes | `routes/web.php`, one block `prefix('admin/coe')->name('admin.coe.')` (starts at the `// COE -> Question Paper Management` comment) |
 | Migrations | `database/migrations/*coe*`, `*question_paper*`, `*examination_drive*` |
+| OMR module | `omr/` (namespace `Omr\`: controllers, models, services, views, routes, its migration; see `omr/README.md`) |
 
 ## End-to-end flow
 
@@ -414,7 +427,8 @@ Masters (type, term, component, building/floor/room, subject max marks,
   `coe_question_paper_logs`), `coe_roll_code_mapping`, `coe_result_compilation`,
   `coe_faculty_result_entry`, `coe_merit_ranking`, `coe_marks_moderation`,
   `coe_evaluation_marks` (Evaluation & Marks / Director Assessment),
-  `coe_signature_master`, `coe_marksheet_generation`, `coe_verified_marksheet`.
+  `coe_signature_master`, `coe_marksheet_generation`, `coe_verified_marksheet`,
+  `coe_omr_evaluation` (OMR Evaluation, every `omr/` route).
 - **Not enforced (`auth` only):** all Master Data routes, Examination Drive (admin,
   faculty, CC, COE), Roll Numbers, UPC, Laptop & Scriber Seats, OT Laptop Status,
   Venue Allocation, My Invigilation Duty / My Exam Seat (each shows only the user's own data), Scriber Master,
@@ -657,7 +671,12 @@ All rules in `ResultMarksService` (RMS) and `MarksModeration`.
   Faculty see OTs per their assigned codes; COE staff (no faculty row) see everything.
   Excel import saves as draft only. `EvaluationMarksController` is an old mock (sample
   data, no table).
-- **OMR sheets** (the OMR app's own tables `exams` + `sheets`, in the Sargam DB; no Sargam
+- **OMR sheets** — since 2026-12-01 scanning, exams and verifying happen in Sargam's own
+  **OMR Evaluation** module (`omr/`, see New functionality and `omr/README.md`); it writes the
+  same `exams` + `sheets` (+ `candidates`), created if missing by
+  `omr/database/migrations/2026_12_01_000001_create_omr_tables.php`; `sheets.reviewed_by` =
+  Sargam `user_credentials.pk`. The text below predates that and still holds for the reading side.
+  (The OMR app's own tables `exams` + `sheets`, in the Sargam DB; no Sargam
   migration: on production the OMR app owns them in the same DB, on dev they were copied
   once from `lbsna_omr` with the `sheets.reviewed_by → users` FK left out, since Sargam
   `users.id` is int). Scanning, creating exams and verifying sheets are the **OMR app's

@@ -41,6 +41,7 @@
     "autoload": {
         "psr-4": {
             "App\\": "app/",
+            "Omr\\": "omr/",
             "Database\\Factories\\": "database/factories/",
             "Database\\Seeders\\": "database/seeders/",
             "Database\\Seeders\\FC\\": "database/seeders/FC/"
