@@ -1137,7 +1137,7 @@ class FacultyController extends Controller
 				});
 
 				$exists = \App\Models\FacultyMaster::whereRaw(
-					"TRIM(CONCAT(first_name,' ',COALESCE(middle_name,''),' ',last_name)) = ?",
+					"TRIM(CONCAT(first_name,' ',COALESCE(middle_name,''),' ',COALESCE(last_name,''))) = ?",
 					[$query]
 				)->first();
 

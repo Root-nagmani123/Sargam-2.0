@@ -167,8 +167,6 @@ input.is-invalid {
                                         label="Last Name :"
                                         placeholder="Last Name"
                                         formLabelClass="form-label"
-                                        required="true"
-                                        labelRequired="true"
                                         formInputClass="only-letters"
                                         />
                                 </div>
@@ -1064,7 +1062,10 @@ function fillFacultyForm(faculty) {
             $("input[name='middlename']").val(faculty.middle_name ?? "");
             $("input[name='lastname']").val(faculty.last_name ?? "");
             $("input[name='fullname']").val(
-                faculty.first_name + " " + (faculty.middle_name ?? "") + " " + faculty.last_name
+                [faculty.first_name, faculty.middle_name, faculty.last_name]
+                    .map(function (p) { return (p ?? "").toString().trim(); })
+                    .filter(Boolean)
+                    .join(" ")
             );
 
             // Auto-fill remaining fields

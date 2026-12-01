@@ -79,8 +79,6 @@
                 label="Last Name :"
                 placeholder="Last Name"
                 formLabelClass="form-label"
-                required="true"
-                labelRequired="true"
                 value="{{ $faculty->last_name }}"
                 formInputClass="only-letters"
                 />
