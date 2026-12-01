@@ -4,7 +4,7 @@
     $num = fn ($v) => \App\Services\COE\ResultMarksService::number($v);
     $two = fn ($v) => $v === null ? '' : number_format((float) $v, 2, '.', '');
     $isCompleted = $tab === 'completed';
-    $shown = array_values(array_filter($entries, fn ($e) => (bool) $e['mark']?->isApproved() === $isCompleted));
+    $shown = array_values(array_filter($entries, fn ($e) => (bool) $e['mark']?->isLocked() === $isCompleted));
     $filters = array_filter(['course' => $coursePk, 'subject' => $subjectPk, 'component' => $componentKey]);
     $editable = ! $isCompleted && $shown !== [];
     // OT Unique Code, Course, Subject / Component, then Attendance, Marks (and Remarks) are fields.

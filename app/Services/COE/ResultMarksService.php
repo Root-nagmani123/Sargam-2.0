@@ -235,9 +235,13 @@ class ResultMarksService
      *
      * @return array<int, array<string, mixed>>
      */
-    private function entryParticipants(ExaminationDrive $drive, int $subjectPk): array
+    private function entryParticipants(ExaminationDrive $drive, int $subjectPk, ?ExaminationDriveComponentMap $map = null): array
     {
         $participants = $this->participants($drive);
+        // A Director paper the faculty enter: mapped OTs only, as on Evaluation & Marks.
+        if ($map !== null && self::isDirectorPaper($drive, $map)) {
+            $participants = array_filter($participants, fn ($p) => self::isMapped($p, $subjectPk));
+        }
         $id = (int) $drive->id;
         if (! array_key_exists($id, $this->reexamCandidates)) {
             $this->reexamCandidates[$id] = ReexamService::seatingBySubject($id);
@@ -267,14 +271,40 @@ class ResultMarksService
     }
 
     /**
-     * The Director's overall assessment: a component named "Director…" (Component
-     * Master) on a Director Assessment drive. The Training Section enters it on
-     * Evaluation & Marks (DirectorAssessmentService), never faculty on Result Entry.
+     * The Director's overall assessment entered by the Training Section: a component named
+     * "Director…" (Component Master) on a Director Assessment drive whose Evaluation Through is
+     * the system (Sargam / Sargam 2.0, or unset on older rows). The TI enters it on Evaluation &
+     * Marks (DirectorAssessmentService), never faculty on Result Entry.
+     *
+     * Evaluation Through = Faculty (tester, 2026-12-01): the TI gave the component to a faculty, so
+     * it is a faculty component like any other (Result Entry, faculty reminders, "by Faculty").
      */
     public static function isDirectorComponent(ExaminationDrive $drive, ExaminationDriveComponentMap $map): bool
     {
+        return self::isDirectorPaper($drive, $map) && ! self::evaluatedByFaculty($map);
+    }
+
+    /**
+     * A Director assessment paper, whoever enters it: a "Director…" component on a Director
+     * Assessment drive. It is assessed only for mapped OTs (roll number + that subject's Unique
+     * Participant Code), on Evaluation & Marks and on faculty Result Entry alike.
+     */
+    public static function isDirectorPaper(ExaminationDrive $drive, ExaminationDriveComponentMap $map): bool
+    {
         return self::isDirectorAssessment($drive)
             && (bool) preg_match('/director/i', (string) ($map->component->component_name ?? ''));
+    }
+
+    /** The OT holds a roll number and the subject's Unique Participant Code. */
+    public static function isMapped(array $participant, int $subjectPk): bool
+    {
+        return ($participant['uniques'][$subjectPk] ?? '') !== '' && ($participant['roll'] ?? null) !== null;
+    }
+
+    /** The component's Evaluation Through is Faculty (not Sargam / Sargam 2.0; unset counts as not). */
+    public static function evaluatedByFaculty(ExaminationDriveComponentMap $map): bool
+    {
+        return strcasecmp(trim((string) $map->source), 'Faculty') === 0;
     }
 
     /**
@@ -296,7 +326,7 @@ class ResultMarksService
                 if (! $this->examOver($drive, $map) || self::isDirectorComponent($drive, $map)) {
                     continue;
                 }
-                $participants = $this->entryParticipants($drive, (int) $map->subject_master_pk);
+                $participants = $this->entryParticipants($drive, (int) $map->subject_master_pk, $map);
                 $owners = $this->subjectFacultyPks($drive, (int) $map->subject_master_pk);
                 // The subject's faculty see every OT of the component, unless they are given
                 // OT codes on it themselves: then, like any evaluator, only those OTs.
@@ -386,8 +416,8 @@ class ResultMarksService
             'rows' => $rows,
             'marks' => $marks,
             'entries' => $entries,
-            'pendingCount' => count(array_filter($entries, fn ($e) => ! $e['mark']?->isApproved())),
-            'completedCount' => count(array_filter($entries, fn ($e) => (bool) $e['mark']?->isApproved())),
+            'pendingCount' => count(array_filter($entries, fn ($e) => ! $e['mark']?->isLocked())),
+            'completedCount' => count(array_filter($entries, fn ($e) => (bool) $e['mark']?->isLocked())),
         ];
     }
 
@@ -469,6 +499,11 @@ class ResultMarksService
             'has_faculty' => self::isDirectorComponent($drive, $map)
                 || $this->subjectFacultyPks($drive, (int) $map->subject_master_pk) !== [] || $map->subCoordinatorNames() !== [],
             'director' => self::isDirectorComponent($drive, $map),
+            // Owed only by mapped OTs (roll number + the subject's code), whoever enters it.
+            'mapped_only' => self::isDirectorPaper($drive, $map),
+            // A Director paper the faculty evaluate: their Approve hands it to the Training
+            // Section's review (STATUS_FACULTY_APPROVED); the TI's Send to COE makes it final.
+            'reviewed' => self::isDirectorPaper($drive, $map) && self::evaluatedByFaculty($map),
         ];
     }
 
@@ -588,7 +623,7 @@ class ResultMarksService
 
                     foreach ($changes[$col['key']] ?? [] as $student => $value) {
                         $mark = $existing[$student] ?? null;
-                        if ($mark?->isApproved()) {
+                        if ($mark?->isLocked()) {
                             continue;
                         }
                         $note = array_key_exists($student, $notes[$col['key']] ?? [])
@@ -650,7 +685,7 @@ class ResultMarksService
                             ->whereIn('student_master_pk', $col['students'])
                             ->where('status', EvaluationMark::STATUS_DRAFT)
                             ->update([
-                                'status' => EvaluationMark::STATUS_APPROVED,
+                                'status' => ! empty($col['reviewed']) ? EvaluationMark::STATUS_FACULTY_APPROVED : EvaluationMark::STATUS_APPROVED,
                                 'approved_by' => $userId,
                                 'approved_at' => $now,
                                 'modified_by' => $userId,
@@ -662,8 +697,11 @@ class ResultMarksService
 
                 return ['saved' => $saved, 'approved' => $approved, 'errors' => []];
             });
-            $this->notifyMarksGiven($columns, $newlyApproved);
-            $this->notifyCoeMarksApproved($user, $columns, $approvedNow);
+            // A reviewed Director paper is not final yet: the OTs and COE are told when the
+            // Training Section sends it (DirectorAssessmentService::notifySent()).
+            $final = array_flip(array_column(array_filter($columns, fn ($c) => empty($c['reviewed'])), 'key'));
+            $this->notifyMarksGiven($columns, array_intersect_key($newlyApproved, $final));
+            $this->notifyCoeMarksApproved($user, $columns, array_intersect_key($approvedNow, $final));
 
             return $result;
         } catch (ResultMarksException $e) {
@@ -1511,7 +1549,7 @@ class ResultMarksService
             // for mapped OTs (roll number + that subject's code, as Evaluation & Marks lists
             // them); for anyone else it is not owed, so it never counts as pending.
             $row = $p + ['marks' => [], 'remarks' => [], 'subjects' => [], 'pending' => [], 'sits' => []];
-            $mapped = fn (int $spk) => ($p['uniques'][$spk] ?? '') !== '' && ($p['roll'] ?? null) !== null;
+            $mapped = fn (int $spk) => self::isMapped($p, $spk);
             foreach ($subjects as $spk => $s) {
                 $total = 0.0;
                 $done = true;
@@ -1522,7 +1560,7 @@ class ResultMarksService
                     $row['marks'][$key] = $m === null ? null : ($m->is_absent ? 'AB' : $m->marks);
                     // The Director's remarks, for COE (Participants List).
                     $row['remarks'][$key] = $m && $col['director'] ? trim((string) ($m->remarks ?? '')) : '';
-                    if ($col['director'] && ! $mapped($spk) && $m === null) {
+                    if (! empty($col['mapped_only']) && ! $mapped($spk) && $m === null) {
                         continue;
                     }
                     $owed++;
@@ -2009,8 +2047,8 @@ class ResultMarksService
                 $key = $drive->id.':'.$map->subject_master_pk.':'.$map->component_master_pk;
                 $names = [];
                 $pending = false;
-                foreach ($this->entryParticipants($drive, (int) $map->subject_master_pk) as $pk => $p) {
-                    if (($marks[$key][$pk] ?? null)?->isApproved()) {
+                foreach ($this->entryParticipants($drive, (int) $map->subject_master_pk, $map) as $pk => $p) {
+                    if (($marks[$key][$pk] ?? null)?->isLocked()) {
                         continue;
                     }
                     $pending = true;
@@ -2192,8 +2230,17 @@ class ResultMarksService
                     continue;
                 }
                 $key = $drive->id.':'.$map->subject_master_pk.':'.$map->component_master_pk;
-                foreach ($this->entryParticipants($drive, (int) $map->subject_master_pk) as $pk => $p) {
-                    if (($studentPk && $pk !== $studentPk) || ($marks[$key][$pk] ?? null)?->isApproved()) {
+                foreach ($this->entryParticipants($drive, (int) $map->subject_master_pk, $map) as $pk => $p) {
+                    $m = $marks[$key][$pk] ?? null;
+                    if (($studentPk && $pk !== $studentPk) || $m?->isApproved()) {
+                        continue;
+                    }
+                    // Approved by the faculty, a reviewed Director paper waits for the Training Section.
+                    if ($m?->awaitsReview()) {
+                        $pending++;
+                        $tiOwed[(int) $map->id][$pk] = $this->codeFor($p, (int) $map->subject_master_pk);
+                        $papers[(int) $map->id] = $paper;
+
                         continue;
                     }
                     $pending++;

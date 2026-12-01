@@ -8,17 +8,39 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
-- **2026-12-01: OMR Evaluation runs inside Sargam (`omr/` module).** Only the OMR part of Atul's
-  OMR app (repo lbsnaa-omr, commit `56a27a9`) sits in `Sargam-2.0/omr/` as namespace `Omr\`
-  (composer psr-4; `Omr\OmrServiceProvider` in `config/app.php`): exams, answer key, sheet
-  design / print, scan upload, review / verify, export. Sargam's login (no OMR login / `users`),
-  Sargam's DB (`exams`, `sheets` existing + `candidates` new; no `jobs` / `sessions` / `cache`),
-  Sargam's layout; sidebar **COE → Result Management → OMR Evaluation** (`admin/coe/omr`,
-  `coe_omr_evaluation`, roles COE and Super Admin, migration `2026_12_01_000002_add_coe_omr_evaluation_menu`).
-  Scans are read during the upload (`omr.queue_connection` = sync). Verified sheets reach Result
-  Entry through `OmrMarks` (unchanged). Atul's code is kept apart: logic unchanged, only
-  namespaces / names / `$casts`; `pint.json` excludes `omr`. Details: `omr/README.md`.
-  Tests: `CoeOmrEvaluationFlowTest`.
+- **2026-12-01: Faculty-evaluated Director component: faculty → Reviewer (TI) → COE.** A
+  Director component with Evaluation Through = Faculty: the faculty's Approve sets status **3**
+  (`EvaluationMark::STATUS_FACULTY_APPROVED`, `isLocked()` true, `isApproved()` false), the TI
+  reviews it on Evaluation & Marks (pre-filled, may correct, remarks) and Send to COE makes it 2.
+  COE screens wait for 2. Sargam 2.0 Director components unchanged. Faculty-side checks now use
+  `isLocked()`. Details: `docs/coe-director-assessment.md`. Tests:
+  `CoeDirectorAssessmentFlowTest::test_a_faculty_evaluated_director_component_goes_faculty_then_reviewer_then_coe`.
+
+- **2026-12-01: Director Assessment: faculty marks first, then the Reviewer, then moderation.**
+  Replaces 2026-11-29's "no faculty marks needed". Evaluation & Marks shows each OT's faculty
+  marks on the drive + subject read-only (list column "Faculty marks", OT profile card "Faculty
+  assessment"); the TI can draft any time, but Send to COE / Approve refuses an OT until all its
+  faculty marks are approved (`DirectorAssessmentService` `faculty`, `faculty_ready`,
+  `facultyWaiting()`). Column-visibility key `v4`. Details: `docs/coe-director-assessment.md`.
+  Tests: `CoeDirectorAssessmentFlowTest`.
+
+- **2026-12-01: A Director component evaluated through Faculty is entered by that faculty.**
+  Tester: the TI gave "Director Assisment" to a faculty (Evaluation Through = Faculty) and, after
+  CC approval, the faculty's Result Entry didn't offer it: every "Director…" component on a
+  Director drive was the TI's. Now `isDirectorComponent()` (the one switch for Result Entry,
+  Evaluation & Marks, Compilation's "by", pending reminders) is true only when Evaluation Through
+  is Sargam / Sargam 2.0 / unset; Faculty makes it a normal faculty component, **still for mapped
+  OTs only** (roll number + the subject's UPC; tester: "Roll no and OT code should be mapped"):
+  `isDirectorPaper()` (any Director paper) limits Result Entry, its bells and Compilation's
+  `sits` (`mapped_only` column flag) as `DirectorAssessmentService::mapped()` does. Tests:
+  `CoeDirectorAssessmentFlowTest::test_a_director_component_evaluated_through_faculty_is_the_facultys`.
+
+- **2026-11-30: A Director drive not yet set up reads "Pending at Training Section".** Tester: the
+  CC list showed "Pending at Faculty" and no Approve on a Director drive with 0 components. That is
+  the correct state, since the TI had not saved a setup, but the label was wrong. `ExaminationDrive::progress()`
+  now names the Training Section; the status filter option is "Pending at Faculty / Training Section".
+  It turns "Pending at CC" (Approve / Reject) once the TI saves a component. Tests:
+  `CoeDirectorDriveSetupFlowTest`.
 
 - **2026-11-29: Director Assessment drive: no mapping; the Training Section sets it up.**
   Tester: (1) a drive whose exam type contains "director" has **no Subject and Faculty

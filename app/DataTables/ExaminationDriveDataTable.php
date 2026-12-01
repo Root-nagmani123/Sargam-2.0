@@ -22,7 +22,7 @@ class ExaminationDriveDataTable extends DataTable
     /** Status filter values (?status_filter=) => label, matching ExaminationDrive::progress(). */
     public const STATUS_FILTERS = [
         'draft' => 'Draft',
-        'faculty' => 'Pending at Faculty',
+        'faculty' => 'Pending at Faculty / Training Section',
         'cc' => 'Pending at CC',
         'approved' => 'Approved by CC',
         'rejected' => 'Rejected by CC',

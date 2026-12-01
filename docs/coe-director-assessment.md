@@ -7,6 +7,9 @@ to COE. It then counts as part B of Merit & Ranking and appears on the marksheet
   (`GET admin/coe/evaluation-marks`, menu 276)
 - Permission: `coe_evaluation_marks`, checked on the route (`menu.permission`). Grant it to the
   TI role (`Training-Induction`) in Roles & Permissions.
+- The TI also needs **`coe_faculty_examination_drive`** (menu "Examination Drive (Faculty)",
+  where they set up a Director drive): without it the sidebar hides the page (the route itself is
+  `auth` only). Grant it to `Training-Induction` in Roles & Permissions on every server.
 - Figma: Sargam 2.0, page "Super Admin View", section **"Examination Drive for Training
   Section"** (node `2270:64416`). Frames: two "Evaluation & Marks" table versions and
   "Reviewer · OT profile" (`3089:25616`).
@@ -44,6 +47,11 @@ sample data).
    - add **several components**, each with its own faculty (and sub-coordinators) and the OTs
      they evaluate (roll numbers / Unique Participant Codes), as the faculty setup allows,
    - **Director's Overall**: max marks and exam range, *Evaluation Through* = **Sargam 2.0**,
+     so the Training Section enters it on Evaluation & Marks. With *Evaluation Through* =
+     **Faculty** (2026-12-01) the component is the faculty's like any other: the faculty picked
+     for it enters it on Result Entry (their OTs by assigned codes, else all), and Evaluation &
+     Marks does not list it (`ResultMarksService::isDirectorComponent()` /
+     `evaluatedByFaculty()`). Unset on older rows = Training Section.
    - the components' max marks count towards the subject's Subject Max Marks.
    Saving sends the drive to the Course Coordinator (`sendToCoordinator`, "set up by the
    Training Section"). A plain faculty cannot open it.
@@ -57,14 +65,40 @@ sample data).
 ## Flow
 
 ```
-01 TI · Director assessment TI reviews each mapped OT, enters Director's marks + remarks, Send to COE
+00 Faculty                  faculty components of the subject: marks entered + Approved on Result Entry
+01 TI · Director assessment TI reviews each mapped OT (faculty marks read-only), enters Director's
+                            marks + remarks, Send to COE (once that OT's faculty marks are all approved)
 02 COE                      Result Compilation → Marks Moderation → Merit & Ranking (B) → Marksheet
 ```
 
-**No faculty marks are needed** (tester, 2026-11-29). The Director assessment stands on its
-own: the screens show no faculty marks, attendance, faculty remarks or source / faculty, and
-Send to COE no longer waits for faculty marks. A drive may still carry faculty components;
-faculty enter those on Result Entry as usual, and Merit ranks the drive on all of them.
+**Faculty first, then the Reviewer, then moderation** (2026-12-01; this replaces the 2026-11-29
+"no faculty marks needed"). The faculty components of the Director component's drive + subject
+(every component the TI does not enter, `facultyMaps()`) are shown read-only on the list
+("Faculty marks" column) and on the OT profile ("Faculty assessment" card): value when
+approved, else Draft / Not entered / Exam not over, and who enters it. The TI may save a draft
+at any time; **Send to COE / Approve refuses an OT until all its faculty marks are approved**
+(`faculty_ready`; "Waiting for faculty marks", the error names the components). A subject with
+no faculty component goes straight through. The "ready" bell still goes when the Director
+column opens (the TI can draft meanwhile).
+
+### Evaluation Through = Faculty: faculty → Reviewer → COE (2026-12-01)
+
+A Director component set to **Faculty** (a faculty picked for it in setup) runs:
+
+1. **Faculty**, Result Entry: enter and **Approve**. The mark goes to status **3
+   `STATUS_FACULTY_APPROVED`** (`ResultMarksService` `col['reviewed']`): locked for the faculty
+   (`isLocked()`, their Completed tab), **not final** (`isApproved()` false), so Compilation,
+   Moderation and Merit wait. No "Marks Given" / COE bell yet.
+2. **Training Section**, Evaluation & Marks (`row['reviewed']`): the OT is listed from the start
+   (inputs disabled, "Waiting for faculty marks") and opens once the faculty approved: the mark
+   is pre-filled with the faculty's ("Faculty gave 35"); the TI keeps or corrects it (a change is
+   written to `laravel.log`, "COE Director review changed a faculty mark"), adds remarks and
+   **Send to COE** → status 2 (final). `evaluated_by_faculty_pk` stays the faculty's (Moderation
+   names them); `approved_by` becomes the TI. An absent (AB) mark is sent with remarks only.
+3. **COE**: Compilation, Moderation, Merit as usual; bells to COE and the OTs on Send.
+
+Notify for Pending counts a status-3 mark as owed by the Training Section (TI reminder).
+A Sargam 2.0 Director component still works as below (the TI enters it from scratch).
 
 ### When OTs show on Evaluation & Marks
 
@@ -146,7 +180,8 @@ column on once the column exists (`ResultMarksService::remarksEnabled()`).
 
 - **Marks:** 0..max with up to 2 decimals. No `AB`. A blank value clears the mark.
 - **Remarks:** at most 500 characters. Required to send.
-- **Send to COE** needs, for each OT, the marks and the remarks. Nothing else.
+- **Send to COE** needs, for each OT, the marks, the remarks, and every faculty mark of the OT on
+  that drive + subject approved.
 
   It is **all or nothing**: one failing OT sends none and saves nothing.
 - **Locked once sent.** Any later change is refused. There is no "unsend".

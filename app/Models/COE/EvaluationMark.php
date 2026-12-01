@@ -19,6 +19,14 @@ class EvaluationMark extends Model
     /** Approved by faculty; locked, and counted by Result Compilation. */
     public const STATUS_APPROVED = 2;
 
+    /**
+     * A faculty-evaluated Director paper (Evaluation Through = Faculty on a Director drive)
+     * the faculty approved: locked for the faculty, waiting for the Training Section's review
+     * on Evaluation & Marks, whose Send to COE makes it STATUS_APPROVED (final). Not final:
+     * Compilation, Moderation and Merit wait for it (isApproved() is false).
+     */
+    public const STATUS_FACULTY_APPROVED = 3;
+
     protected $table = 'coe_evaluation_marks';
 
     protected $primaryKey = 'pk';
@@ -61,6 +69,18 @@ class EvaluationMark extends Model
     public function isApproved(): bool
     {
         return $this->status === self::STATUS_APPROVED;
+    }
+
+    /** Done for the faculty: approved, or approved by the faculty and awaiting the TI's review. */
+    public function isLocked(): bool
+    {
+        return in_array($this->status, [self::STATUS_APPROVED, self::STATUS_FACULTY_APPROVED], true);
+    }
+
+    /** Approved by the faculty, waiting for the Training Section to review and send it to COE. */
+    public function awaitsReview(): bool
+    {
+        return $this->status === self::STATUS_FACULTY_APPROVED;
     }
 
     /** Filled in: a mark, or marked absent. */

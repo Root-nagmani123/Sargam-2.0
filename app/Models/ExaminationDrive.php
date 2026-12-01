@@ -128,7 +128,8 @@ class ExaminationDrive extends Model
     /**
      * Where the drive is in its workflow, shown on every drive list (admin,
      * faculty, COE, CC) and the Map Faculty header: Draft / Closed first, then
-     * the CC decision, else waiting for faculty setup.
+     * the CC decision, else waiting for the setup: faculty, or on a Director Assessment
+     * drive (no faculty mapping) the Training Section.
      *
      * @return array{0: string, 1: string} [label, badge class]
      */
@@ -140,6 +141,7 @@ class ExaminationDrive extends Model
             $this->cc_status === self::CC_APPROVED => [self::CC_STATUSES[self::CC_APPROVED], 'edc-status-active'],
             $this->cc_status === self::CC_REJECTED => [self::CC_STATUSES[self::CC_REJECTED], 'edc-status-closed'],
             $this->cc_status === self::CC_PENDING => [self::CC_STATUSES[self::CC_PENDING], 'edc-status-pending'],
+            \App\Services\COE\ResultMarksService::isDirectorAssessment($this) => ['Pending at Training Section', 'edc-status-pending'],
             default => ['Pending at Faculty', 'edc-status-pending'],
         };
     }
