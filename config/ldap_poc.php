@@ -44,10 +44,9 @@ return [
 
     /*
     | Transport for the POC connection only — the login connection keeps its
-    | own settings. Active Directory refuses to set a password (unicodePwd)
-    | over plain LDAP, so the POC defaults to LDAPS on 636. Set
-    | LDAP_POC_PORT=389 + LDAP_POC_USE_SSL=false to fall back to plain LDAP
-    | (account creation only, no password).
+    | own settings. The AD team requires LDAPS (636) only for this account,
+    | and AD refuses password writes over plain LDAP anyway, so the POC
+    | refuses to run unless use_ssl is on.
     */
     'connection' => [
         // Space-separated, like LDAP_HOSTS; null inherits LDAP_HOSTS. LDAPS
@@ -65,6 +64,13 @@ return [
         //  Windows: C:\OpenLDAP\sysconf\ldap.conf).
         // The certificate is always verified; there is no "skip" option.
         'ca_cert' => env('LDAP_POC_CA_CERT'),
+
+        // Service account the POC binds as. The AD team delegated user
+        // management on the POC OU to a dedicated account, not to the login
+        // bind account (LDAP_USERNAME). null inherits LDAP_USERNAME /
+        // LDAP_PASSWORD. Both must be set together.
+        'username' => env('LDAP_POC_USERNAME'),
+        'password' => env('LDAP_POC_PASSWORD'),
 
         // The login connection inherits a 1000s timeout; a test page should
         // fail fast instead of hanging the request.

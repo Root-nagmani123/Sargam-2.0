@@ -62,6 +62,8 @@ class LdapUserCreationTestService
             'secure_channel' => (bool) $settings['use_ssl'] || (bool) $settings['use_tls'],
             'hosts_overridden' => trim((string) ($this->config['connection']['hosts'] ?? '')) !== '',
             'ca_cert' => $this->caCertPath() !== null ? basename($this->caCertPath()) : null,
+            'bind_account' => trim((string) ($this->config['connection']['username'] ?? '')) !== ''
+                ? trim($this->config['connection']['username']) : null,
             'problems' => $this->configurationProblems(),
         ];
     }
@@ -94,8 +96,17 @@ class LdapUserCreationTestService
         }
 
         $settings = $this->connectionSettings();
-        if ($settings['use_ssl'] && $settings['use_tls']) {
-            $problems[] = 'Set only one of LDAP_POC_USE_SSL (LDAPS, port 636) and LDAP_POC_USE_TLS (StartTLS, port 389).';
+        if (! $settings['use_ssl']) {
+            $problems[] = 'LDAPS is required: the AD team allows this account on port 636 (LDAPS) only. Remove LDAP_POC_USE_SSL=false / LDAP_POC_PORT=389 from .env.';
+        } elseif ($settings['use_tls']) {
+            $problems[] = 'Set only LDAP_POC_USE_SSL (LDAPS, port 636); StartTLS (LDAP_POC_USE_TLS) runs over port 389, which is not allowed.';
+        }
+
+        $o = (array) ($this->config['connection'] ?? []);
+        $pocUser = trim((string) ($o['username'] ?? ''));
+        $pocPass = (string) ($o['password'] ?? '');
+        if (($pocUser === '') !== ($pocPass === '')) {
+            $problems[] = 'Set LDAP_POC_USERNAME and LDAP_POC_PASSWORD together (or neither, to use the login bind account).';
         }
 
         $ca = $this->caCertPath();
@@ -588,6 +599,10 @@ class LdapUserCreationTestService
                 $s[$key] = filter_var($o[$key], FILTER_VALIDATE_BOOLEAN);
             }
         }
+        if (trim((string) ($o['username'] ?? '')) !== '') {
+            $s['username'] = trim($o['username']);
+            $s['password'] = (string) ($o['password'] ?? '');
+        }
         $s['timeout'] = max(1, (int) ($o['timeout'] ?? 10));
 
         return $s;
@@ -732,7 +747,7 @@ class LdapUserCreationTestService
 
     private function upnSuffix(): string
     {
-        $suffix = (string) ($this->config['upn_suffix'] ?: ($this->ldapSettings['account_suffix'] ?? ''));
+        $suffix = (string) (($this->config['upn_suffix'] ?? null) ?: ($this->ldapSettings['account_suffix'] ?? ''));
 
         return ltrim(trim($suffix), '@');
     }
@@ -749,9 +764,17 @@ class LdapUserCreationTestService
     private function safeMessage(Throwable $e): string
     {
         $msg = $e->getMessage();
-        $secret = (string) ($this->ldapSettings['password'] ?? '');
+        $secrets = [
+            (string) ($this->ldapSettings['password'] ?? ''),
+            (string) ($this->config['connection']['password'] ?? ''),
+        ];
+        foreach ($secrets as $secret) {
+            if ($secret !== '') {
+                $msg = str_replace($secret, '[redacted]', $msg);
+            }
+        }
 
-        return $secret !== '' ? str_replace($secret, '[redacted]', $msg) : $msg;
+        return $msg;
     }
 
     private function newReport(string $action): array

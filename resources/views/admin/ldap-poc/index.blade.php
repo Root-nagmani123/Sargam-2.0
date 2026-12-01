@@ -127,6 +127,7 @@
                 <tr><th>CA certificate</th><td>{{ $summary['ca_cert'] ?? 'not set — using TLS_CACERT from the system ldap.conf' }}; server certificate is always verified</td></tr>
                 <tr><th>Host</th><td>{{ $summary['hosts_overridden'] ? 'LDAP_POC_HOSTS (POC override)' : 'LDAP_HOSTS (same as login)' }}</td></tr>
             @endif
+            <tr><th>Bind account</th><td>{{ $summary['bind_account'] ? $summary['bind_account'].' (LDAP_POC_USERNAME)' : 'same as login (LDAP_USERNAME)' }}</td></tr>
         </table>
         @foreach ($summary['problems'] as $p)
             <p class="fail">&#10007; {{ $p }}</p>
