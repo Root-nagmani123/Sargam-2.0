@@ -718,3 +718,74 @@ table.dataTable > thead > tr > th.sorting_desc { cursor: pointer; }
         justify-content: flex-start;
     }
 }
+
+/* =====================================================================
+   FORM FIELDS — promoted from the Master module's .mst-* form layer
+   (master-admin.css) so every module's create/edit form shares one
+   definition. Pair with .ds-form-section (titled card) above, .ds-modal
+   for modal forms, and .ds-btn-cancel / .ds-btn-submit in .ds-form-footer.
+   Markup:
+     <label for="x" class="ds-form-label">Name <span class="ds-req" aria-hidden="true">*</span></label>
+     <input id="x" class="form-control ds-control @error('x') is-invalid @enderror" required aria-required="true"
+            aria-describedby="x-help">
+     <div id="x-help" class="ds-form-help">Shown on the ID card.</div>
+     @error('x')<div class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+   ===================================================================== */
+.ds-form-label {
+    display: block;
+    margin-bottom: 0.375rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: #1f2937;
+}
+.ds-req { color: #dc2626; margin-left: 1px; }
+
+.ds-control {
+    /* background-color, not the shorthand: the shorthand wipes the
+       .form-select chevron (a background-image). */
+    min-height: var(--ds-control-h);
+    padding: 0.5rem 0.75rem;
+    border: 1px solid #d0d5dd;
+    border-radius: var(--ds-radius-1);
+    background-color: #fff;
+    font-size: 0.875rem;
+    color: #101828;
+    box-shadow: none;
+}
+.ds-control::placeholder { color: #98a2b3; }
+.ds-control:focus {
+    border-color: var(--ds-primary);
+    box-shadow: var(--ds-focus-ring);
+}
+.ds-control.is-invalid { border-color: #dc2626; }
+.ds-control:disabled,
+.ds-control[readonly] { background-color: #f2f4f7; color: #475467; }
+textarea.ds-control { min-height: 5rem; resize: vertical; }
+
+.ds-form-help {
+    margin-top: var(--ds-space-1);
+    font-size: 0.75rem;
+    color: var(--ds-ink-muted);
+}
+.ds-field-error {
+    display: block;
+    margin-top: var(--ds-space-1);
+    font-size: 0.75rem;
+    color: #b42318;
+}
+
+.ds-form-footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--ds-space-2);
+    margin-top: var(--ds-space-4);
+}
+.ds-btn-cancel,
+.ds-btn-submit { min-height: var(--ds-control-h); }
+
+/* Phones: one column, full-width buttons, submit first under the thumb. */
+@media (max-width: 575.98px) {
+    .ds-form-footer { flex-direction: column-reverse; }
+    .ds-form-footer > .btn { width: 100%; }
+}

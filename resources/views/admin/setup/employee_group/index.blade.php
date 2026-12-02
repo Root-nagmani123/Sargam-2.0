@@ -133,7 +133,10 @@ document.addEventListener('DOMContentLoaded', () => {
         fetch(form.action, { method: form.method || 'POST', headers:{'X-Requested-With':'XMLHttpRequest'}, body:new FormData(form) })
             .then(async res => {
                 if(res.status === 422){
-                    modalBody.innerHTML = await res.text(); return;
+                    // Laravel answers AJAX validation with JSON: show it under the fields.
+                    const body = await res.text();
+                    if(!window.SargamForm || !SargamForm.showResponseErrors(form, body)) modalBody.innerHTML = body;
+                    return;
                 }
                 if(!res.ok){ throw new Error('Save failed'); }
                 const data = await res.json();
