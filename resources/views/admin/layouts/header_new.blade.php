@@ -263,12 +263,12 @@
         .profile-dd .profile-dd-logout:focus i { color: #dc3545; }
     </style>
     <div class="dropdown header-profile-dropdown">
-        <button type="button" class="btn p-0 border-0 bg-transparent d-none d-lg-flex align-items-center gap-2" data-bs-toggle="dropdown" aria-expanded="false">
+        <button type="button" class="btn p-0 border-0 bg-transparent d-none d-lg-flex align-items-center gap-2" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Account menu">
             <span class="rounded-circle bg-light d-flex align-items-center justify-content-center overflow-hidden flex-shrink-0" style="width:46px; height:46px; border: 1px solid #e5e7eb;">
                 <img src="{{ get_profile_pic() }}" alt="Profile photo" class="w-100 h-100 object-fit-cover"
                     onerror="this.onerror=null;this.src='{{ asset('images/dummypic.jpeg') }}';">
             </span>
-            <span class="lh-sm text-start d-none d-lg-block">
+            <span class="lh-sm text-start d-none d-xl-block">
                 <span class="d-block fw-semibold text-dark text-truncate" style="font-size: 1.05rem; max-width:220px;">{{ trim((Auth::user()->first_name ?? '') . ' ' . (Auth::user()->last_name ?? '')) ?: (Auth::user()->name ?? 'User') }}</span>
                 <span class="d-block text-body-secondary text-truncate" style="font-size:0.8125rem; max-width:220px;">{{ Auth::user()->getRoleNames()->implode(', ') ?: 'Employee' }}</span>
             </span>
@@ -336,77 +336,24 @@
             <!-- Mobile Navigation Container (FB/Instagram-style) -->
             <div class="nav-container d-lg-none">
                 <ul class="navbar-nav mobile-tabbar" role="menubar" aria-label="Main navigation mobile">
-                    <!-- Home -->
-                    <li class="nav-item" role="none">
-                        <a href="#home" class="nav-link mobile-tab-link sidebar-category-link {{ $activeNavTab === '#home' ? 'active' : '' }}"
-                            data-sargam-category-tab="1" role="tab" aria-selected="{{ $activeNavTab === '#home' ? 'true' : 'false' }}" aria-controls="home-panel"
-                            id="home-tab-mobile">
-                            <i class="material-icons material-symbols-rounded" aria-hidden="true">home</i>
-                            <span>Home</span>
-                        </a>
-                    </li>
-
-                    <!-- Setup -->
-                    <li class="nav-item" role="none">
-                        <a href="#tab-setup" class="nav-link mobile-tab-link sidebar-category-link {{ $activeNavTab === '#tab-setup' ? 'active' : '' }}"
-                            data-sargam-category-tab="1" role="tab" aria-selected="{{ $activeNavTab === '#tab-setup' ? 'true' : 'false' }}" aria-controls="setup-panel"
-                            id="setup-tab-mobile">
-                            <i class="material-icons material-symbols-rounded" aria-hidden="true">settings</i>
-                            @if(hasRole('Super Admin') || hasRole('Training Induction Admin') || hasRole('Staff'))
-                            <span>Setup</span>
-                            @elseif(hasRole('Internal Faculty') || hasRole('Guest Faculty') ||
-                            hasRole('Officer Trainee'))
-                            <span>Academics</span>
-                            @endif
-                        </a>
-                    </li>
-
-                    <!-- Communications -->
-                    <li class="nav-item" role="none">
-                        <a href="#tab-communications" class="nav-link mobile-tab-link sidebar-category-link {{ $activeNavTab === '#tab-communications' ? 'active' : '' }}"
-                            data-sargam-category-tab="1" role="tab" aria-selected="{{ $activeNavTab === '#tab-communications' ? 'true' : 'false' }}"
-                            aria-controls="communications-panel" id="communications-tab-mobile">
-                            <i class="material-icons material-symbols-rounded" aria-hidden="true">forum</i>
-                            <span>Comms</span>
-                        </a>
-                    </li>
-
-                    <!-- Material Management -->
-                    <li class="nav-item" role="none">
-                        <a href="#tab-material-management" class="nav-link mobile-tab-link sidebar-category-link {{ $activeNavTab === '#tab-material-management' ? 'active' : '' }}"
-                            data-sargam-category-tab="1" role="tab" aria-selected="{{ $activeNavTab === '#tab-material-management' ? 'true' : 'false' }}"
-                            aria-controls="material-management-panel" id="material-management-tab-mobile">
-                            <i class="material-icons material-symbols-rounded" aria-hidden="true">inventory_2</i>
-                            <span>Material</span>
-                        </a>
-                    </li>
-
-                    <!-- Financial Dropdown -->
-                    <li class="nav-item dropup" role="none">
-                        <a class="nav-link mobile-tab-link dropdown-toggle-custom" href="#" id="financialDropdownMobile"
-                            role="menuitem" aria-haspopup="true" aria-expanded="false" data-bs-toggle="dropdown">
-                            <i class="material-icons material-symbols-rounded"
-                                aria-hidden="true">account_balance_wallet</i>
-                            <span>Finance</span>
-                        </a>
-
-                        <ul class="dropdown-menu shadow-lg border-0 rounded-xl p-2 mt-1"
-                            style="min-width: 180px; border: 1px solid rgba(0, 0, 0, 0.08);"
-                            aria-labelledby="financialDropdownMobile" role="menu">
-                            <li role="none">
-                                <a class="dropdown-item d-flex align-items-center gap-2 px-3 py-2 rounded-lg hover-lift"
-                                    href="#" role="menuitem">
-                                    <span>Budget</span>
-                                </a>
-                            </li>
-                            <li role="none">
-                                <a class="dropdown-item d-flex align-items-center gap-2 px-3 py-2 rounded-lg hover-lift"
-                                    href="#" role="menuitem">
-                                    <span>Accounts</span>
-                                </a>
-                            </li>
-                        </ul>
-                    </li>
+                    {{-- Same permission-filtered modules as the desktop tabs ($sidebarMenus), so a
+                         user never sees a module on mobile that desktop hides from them. --}}
+                    @foreach($sidebarMenus as $category)
+                        @php
+                            $categoryTabHash = $category->slug === 'home' ? '#home' : '#tab-' . $category->slug;
+                            $isActive = ($activeNavTab ?? '') === $categoryTabHash;
+                            $mobileIcon = ['home' => 'bi-house', 'setup' => 'bi-gear', 'communications' => 'bi-chat-square-text', 'academics' => 'bi-mortarboard'][$category->slug] ?? 'bi-grid';
+                        @endphp
+                        <li class="nav-item" role="none">
+                            <a href="{{ $categoryTabHash }}" class="nav-link mobile-tab-link sidebar-category-link {{ $isActive ? 'active' : '' }}"
+                                data-sargam-category-tab="1" role="tab" aria-selected="{{ $isActive ? 'true' : 'false' }}"
+                                id="{{ $category->slug }}-tab-mobile" data-id="{{ $category->id }}" data-slug="{{ $category->slug }}"
+                                title="{{ $category->name }}">
+                                <i class="bi {{ $mobileIcon }}" aria-hidden="true"></i>
+                                <span>{{ $category->slug === 'communications' ? 'Comms' : $category->name }}</span>
+                            </a>
+                        </li>
+                    @endforeach
 
                     <!-- Notifications (Offcanvas on mobile for reliable display) -->
                     <li class="nav-item" role="none">
@@ -417,7 +364,7 @@
                             @php
                             $unreadCountMobile = notification()->getUnreadCount(Auth::user()->user_id ?? 0);
                             @endphp
-                            <i class="material-icons material-symbols-rounded header-notification-bell {{ $unreadCountMobile > 0 ? 'header-notification-bell--ring' : '' }}" aria-hidden="true">notifications_active</i>
+                            <i class="bi bi-bell header-notification-bell {{ $unreadCountMobile > 0 ? 'header-notification-bell--ring' : '' }}" aria-hidden="true"></i>
                             @if($unreadCountMobile > 0)
                             <span class="position-absolute top-0 start-100 translate-middle badge rounded-1 bg-danger notification-badge-mobile" style="font-size: 9px;">
                                 {{ $unreadCountMobile > 99 ? '99+' : $unreadCountMobile }}
@@ -427,11 +374,11 @@
                         </button>
                     </li>
 
-                    <!-- Search -->
-                    <li class="nav-item" role="none">
+                    <!-- Search: only jumps to the page's table search, so it stays hidden until one exists -->
+                    <li class="nav-item" role="none" id="mobileSearchTab" hidden>
                         <button type="button" class="nav-link mobile-tab-link search-trigger"
-                            aria-label="Open search" aria-expanded="false" aria-controls="searchModal">
-                            <i class="material-icons material-symbols-rounded" aria-hidden="true">search</i>
+                            aria-label="Search this table">
+                            <i class="bi bi-search" aria-hidden="true"></i>
                             <span>Search</span>
                         </button>
                     </li>
@@ -1599,12 +1546,18 @@
 
                 // Search trigger functionality - scroll to DataTables search or focus search input
                 const searchTriggers = document.querySelectorAll('.search-trigger');
+                const mobileSearchTab = document.getElementById('mobileSearchTab');
+                const revealMobileSearch = () => {
+                    if (mobileSearchTab && document.querySelector('.dataTables_filter input')) mobileSearchTab.hidden = false;
+                };
+                revealMobileSearch();
+                // DataTables announces init through jQuery only; a native listener never fires.
+                if (window.jQuery) jQuery(document).on('init.dt', revealMobileSearch);
                 if (searchTriggers.length) {
                     searchTriggers.forEach(trigger => {
                         trigger.addEventListener('click', function(e) {
                             e.preventDefault();
                             e.stopPropagation();
-                            this.setAttribute('aria-expanded', 'true');
                             // Find DataTables search input on current page
                             const dtSearchInput = document.querySelector('.dataTables_filter input');
                             if (dtSearchInput) {

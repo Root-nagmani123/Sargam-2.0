@@ -1990,11 +1990,17 @@ table>thead {
     }
 }
 
+/* Below lg the header's 64px tab bar is fixed to the bottom edge; sit above it. */
+@media (max-width: 991.98px) {
+    .dash-report-fab {
+        bottom: calc(64px + var(--ds-space-3, 1rem));
+    }
+}
+
 @media (max-width: 575.98px) {
     .dash-report-fab {
         --dash-report-size: 96px;
         right: var(--ds-space-3, 1rem);
-        bottom: var(--ds-space-3, 1rem);
     }
 
     .dash-report-fab__label {

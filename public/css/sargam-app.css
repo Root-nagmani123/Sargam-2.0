@@ -449,3 +449,72 @@ table.dataTable > thead > tr > th.sorting_desc { cursor: pointer; }
 .dataTables_scrollBody table.dataTable > thead > tr > td.sorting_desc::after {
     display: none !important;
 }
+
+/* =====================================================================
+   APPLICATION SHELL — header / mobile tab bar fixes
+   ===================================================================== */
+@media (max-width: 991.98px) {
+    /* styles.css offsets the page by the desktop header (125px, gov strip
+       included). Below lg the strip is hidden and the header is 87px tall. */
+    .body-wrapper {
+        margin-top: 87px;
+    }
+
+    /* The theme's `.navbar-nav .nav-link.active { color: #fff !important }`
+       outranks the tab bar's own active colour, leaving the label white on
+       a pale fill. Same specificity, later file: this wins. */
+    .navbar-nav .mobile-tab-link.active,
+    .navbar-nav .mobile-tab-link.active i {
+        color: var(--ds-primary) !important;
+    }
+
+    /* The same theme rule also forces 20px padding, a 40px height and 16px/24px
+       type, which squeeze the active tab's label to zero height. Restore the bar's own. */
+    .navbar-nav .mobile-tab-link.active {
+        height: 100% !important;
+        padding: 6px 4px !important;
+        font-size: 11px !important;
+        line-height: normal !important;
+    }
+
+    /* Anchor the unread badge to the bell, not the full-width button edge,
+       so it stays on screen when Notifications is the last tab. */
+    .mobile-tabbar .notification-badge-mobile {
+        top: 2px !important;
+        left: calc(50% + 4px) !important;
+        transform: none !important;
+    }
+}
+
+/* Tab bar items may shrink below their label width; a long label
+   ("Notifications") otherwise pushes the last tab off a 320px screen. */
+.mobile-tabbar > .nav-item,
+.mobile-tabbar .mobile-tab-link {
+    min-width: 0;
+}
+
+.mobile-tabbar .mobile-tab-link span {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Smallest phones: hamburger + brand + menu need 326px but get 280px, so
+   the header wrapped onto three rows and covered the page. */
+@media (max-width: 399.98px) {
+    .header-bottom-bar nav.navbar {
+        flex-wrap: nowrap;
+    }
+
+    .header-brand .header-logo-emblem {
+        height: 36px;
+    }
+
+    .header-brand .header-logo {
+        height: 26px;
+    }
+
+    .header-brand .header-brand-divider {
+        margin: 0 var(--ds-space-2);
+    }
+}
