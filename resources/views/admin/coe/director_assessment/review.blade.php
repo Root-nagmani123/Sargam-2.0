@@ -136,7 +136,7 @@
                     @include('admin.coe.director_assessment.avatar', ['photo' => $r['photo'], 'name' => $r['name'], 'size' => 88, 'initials' => $initials])
                     <div>
                         <div class="dar-id__name">{{ $r['name'] }}</div>
-                        <div class="dar-id__meta">{{ $r['code'] }} &nbsp;·&nbsp; Officer trainee &nbsp;·&nbsp; {{ $r['course'] }} &nbsp;·&nbsp; {{ $r['attendance'] }}</div>
+                        <div class="dar-id__meta">{{ $r['code'] }} &nbsp;·&nbsp; Officer trainee &nbsp;·&nbsp; {{ $r['course'] }}@if ($absentIn = collect($r['faculty'])->where('absent', true)->pluck('component')->implode(', ')) &nbsp;·&nbsp; <span class="text-danger fw-semibold">Absent: {{ $absentIn }}</span>@endif</div>
                         <div class="dar-id__subject">{{ $r['subject'] }} &nbsp;·&nbsp; {{ $r['drive'] }}</div>
                     </div>
                 </div>
@@ -184,7 +184,7 @@
                                         <tr>
                                             <td>{{ $f['component'] }}</td>
                                             <td>{{ $f['source'] }}<div class="dar-rec__meta">{{ $f['by'] ? implode(', ', $f['by']) : '-' }}</div></td>
-                                            <td class="is-marks">{{ $f['state'] === 'approved' ? ($f['absent'] ? 'Not applicable (absent)' : $num($f['value']).' / '.$num($f['max'])) : '—' }}</td>
+                                            <td class="is-marks">{{ $f['state'] === 'approved' ? ($f['absent'] ? 'Absent' : $num($f['value']).' / '.$num($f['max'])) : '—' }}</td>
                                             <td>{{ $f['remarks'] !== '' ? $f['remarks'] : '—' }}</td>
                                             <td><span class="da-chip {{ $chip }}">{{ $label }}</span></td>
                                         </tr>
@@ -263,7 +263,7 @@
                     <label class="dar-label" for="darMarks">Director’s overall marks <span class="coe-req">*</span></label>
                     <div class="dar-marks" id="darMarksBox">
                         <input type="text" inputmode="decimal" id="darMarks" value="{{ $two($r['marks']) }}"
-                               data-max="{{ $r['max'] }}" placeholder="{{ $r['absent'] ? 'AB (absent)' : 'Enter marks' }}" autocomplete="off" @disabled($sent || $locked)
+                               data-max="{{ $r['max'] }}" placeholder="Enter marks" autocomplete="off" @disabled($sent || $locked)
                                aria-describedby="darMarksHelp">
                         <span class="dar-marks__of">/ {{ $num($r['max']) }}</span>
                     </div>

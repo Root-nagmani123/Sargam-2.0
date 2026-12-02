@@ -188,11 +188,15 @@
                                 @foreach ($subjects as $s)
                                     <th scope="col">{{ $s['name'] }}{!! $head($s['max']) !!}</th>
                                 @endforeach
-                                <th scope="col">Total (A){!! $head($maxA) !!}</th>
+                                {{-- No Part A subject (a Director Assessment drive): no Total (A) column (tester, 2026-12-02: it read 0 / 0). --}}
+                                @php $hasPartA = ! empty($subjects); @endphp
+                                @if ($hasPartA)
+                                    <th scope="col">Total (A){!! $head($maxA) !!}</th>
+                                @endif
                                 @if ($hasDirector ?? true)
                                     <th scope="col">Director Assessment{!! $head($maxB) !!}</th>
                                 @endif
-                                <th scope="col">Grand Total (A+B){!! $head($max) !!}</th>
+                                <th scope="col">{{ $hasPartA ? 'Grand Total (A+B)' : 'Grand Total' }}{!! $head($max) !!}</th>
                                 @foreach ($qualifying as $paper => $paperMax)
                                     <th scope="col">{{ $paper }}{!! $head($paperMax) !!}</th>
                                 @endforeach
@@ -215,7 +219,8 @@
                                             <td>{{ $num($row['subjects'][$spk]) }}{!! $own($row['subjects'][$spk], $s['max'], $row['max']['subjects'][$spk] ?? null) !!}</td>
                                         @endif
                                     @endforeach
-                                    @if ($isRx)
+                                    @if (! $hasPartA)
+                                    @elseif ($isRx)
                                         <td>{!! $rx($row['total_a'], $row['reexam']['total_a']) !!}</td>
                                     @else
                                         <td>{{ $num($row['total_a']) }}{!! $own($row['total_a'], $maxA, $row['max']['a']) !!}</td>
@@ -281,7 +286,8 @@ $(function () {
         searchSlot: '#mrDtSearch',
         colvisGrid: '#mrColumnToggleGrid',
         // v5: the Examination Drive column and per-drive subject columns changed the indexes.
-        colvisKey: 'coeMeritRanking:hiddenColumns:v5',
+        // The column set changes with the drive (no Total (A) on a Director drive): keyed by it.
+        colvisKey: @json('coeMeritRanking:hiddenColumns:v6:'.(empty($subjects) ? 'b' : 'ab')),
         empty: { title: 'No Ranked Officers', zeroTitle: 'No Officers Found', text: 'Nobody on this course has all their marks approved and moderated yet. Courses show here once an exam on an Active drive is over.' }
     });
 

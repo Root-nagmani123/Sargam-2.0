@@ -47,8 +47,18 @@
                     <div class="programme-dt-filter-select">
                         <select id="mgFilterCourse" class="form-select" data-placeholder="Course" aria-label="Course">
                             <option value="">Course</option>
-                            @foreach ($courses as $c)
-                                <option value="{{ $c['name'] }}">{{ $c['short'] }}</option>
+                            {{-- Full course names (tester, 2026-12-02: short codes only); matched on the
+                                 row's course (data-course), as the Course cell also names the drive. --}}
+                            @foreach ($courses as $key => $c)
+                                <option value="{{ $key }}">{{ $c['name'] }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="programme-dt-filter-select">
+                        <select id="mgFilterDrive" class="form-select" data-placeholder="Examination Drive" aria-label="Examination Drive">
+                            <option value="">Examination Drive</option>
+                            @foreach (collect($rows)->pluck('examination')->filter(fn ($d) => $d && $d !== '-')->unique()->sort(SORT_NATURAL | SORT_FLAG_CASE) as $drive)
+                                <option value="{{ $drive }}">{{ $drive }}</option>
                             @endforeach
                         </select>
                     </div>
@@ -119,7 +129,7 @@
                                     $show = $rx ? ['reexam' => $rx, 'ot' => $row['code']] : ['sheet' => $row['sheet_key'], 'ot' => $row['code']];
                                     $showRoute = $rx ? 'admin.coe.reexam-marksheet.show' : 'admin.coe.marksheet.show';
                                 @endphp
-                                <tr data-course="{{ $row['course_key'] }}" data-sheet="{{ $row['sheet_key'] ?? '' }}" data-code="{{ $row['code'] }}" data-reexam="{{ $rx }}">
+                                <tr data-course="{{ $row['course_key'] ?? '' }}" data-drive="{{ $row['examination'] ?? '' }}" data-sheet="{{ $row['sheet_key'] ?? '' }}" data-code="{{ $row['code'] }}" data-reexam="{{ $rx }}">
                                     <td><input type="checkbox" class="form-check-input mg-row-check" aria-label="Select {{ $row['name'] }}"></td>
                                     <td></td>
                                     <td class="coe-nowrap">{{ $row['name'] }}<div class="coe-muted small">Result locked</div>@if ($rx)<div class="coe-reexam-tag">(Re-exam)</div>@endif</td>
@@ -186,7 +196,8 @@ $(function () {
         noSort: [COL.check, COL.sno, COL.action],
         exclude: [COL.check, COL.action],
         rowCheck: '.mg-row-check',
-        filters: { '#mgFilterCourse': COL.course, '#mgFilterResult': COL.result, '#mgFilterStatus': COL.status, '#mgFilterType': COL.type },
+        filters: { '#mgFilterResult': COL.result, '#mgFilterStatus': COL.status, '#mgFilterType': COL.type },
+        rowFilters: { '#mgFilterCourse': 'course', '#mgFilterDrive': 'drive' },
         reset: '#mgResetFilters',
         download: '#mgDownloadBtn',
         print: '#mgPrintBtn',
