@@ -23,200 +23,198 @@
             $familyIdcardContractualEmployeeOnly = $familyIdcardContractualEmployeeOnly ?? false;
         @endphp
         <!-- Employee Type: Permanent / Contractual (Permanent staff may choose either; Contractual-only accounts see Contractual only) -->
-        <div class="card border-0 shadow-sm mb-4">
-            <div class="card-body py-4 px-4">
-                @if($familyIdcardContractualEmployeeOnly)
-                    <p class="fw-semibold text-dark mb-1">Employee type</p>
-                    <p class="mb-0 text-muted small">Your profile is classified as <strong>Contractual</strong>. You may submit this request only as <strong>Contractual Employee</strong>.</p>
-                    <input type="hidden" name="employee_type" value="Contractual Employee">
-                @else
-                    <div class="d-flex flex-wrap gap-4 align-items-center">
-                        <div class="form-check mb-0">
-                            <input class="form-check-input" type="radio" name="employee_type" id="emp_type_govt" value="Permanent Employee"
-                                   {{ old('employee_type', 'Permanent Employee') == 'Permanent Employee' ? 'checked' : '' }} required>
-                            <label class="form-check-label" for="emp_type_govt">Permanent Employee</label>
+        <fieldset class="ds-form-section">
+            <legend class="ds-form-section-title">Employee type</legend>
+            @if($familyIdcardContractualEmployeeOnly)
+                <p class="ds-form-help mt-0 mb-0">Your profile is classified as <strong>Contractual</strong>. You may submit this request only as <strong>Contractual Employee</strong>.</p>
+                <input type="hidden" name="employee_type" value="Contractual Employee">
+            @else
+                <div class="d-flex flex-wrap gap-4 align-items-center">
+                    <div class="form-check mb-0">
+                        <input class="form-check-input" type="radio" name="employee_type" id="emp_type_govt" value="Permanent Employee"
+                               {{ old('employee_type', 'Permanent Employee') == 'Permanent Employee' ? 'checked' : '' }} required>
+                        <label class="form-check-label" for="emp_type_govt">Permanent Employee</label>
+                    </div>
+                    <div class="form-check mb-0">
+                        <input class="form-check-input" type="radio" name="employee_type" id="emp_type_cont" value="Contractual Employee"
+                               {{ old('employee_type') == 'Contractual Employee' ? 'checked' : '' }} required>
+                        <label class="form-check-label" for="emp_type_cont">Contractual Employee</label>
+                    </div>
+                </div>
+            @endif
+        </fieldset>
+
+        <div class="ds-form-section">
+            <h2 class="ds-form-section-title">Employee details</h2>
+
+            @php
+                $isPermanent = old('employee_type', 'Permanent Employee') === 'Permanent Employee';
+                $defaultEmployeeId = $isPermanent ? ($defaultEmployeeIdPermanent ?? '') : ($defaultEmployeeIdContractual ?? '');
+                $oldEmployeeId = old('employee_id', $defaultEmployeeId);
+                $oldDesignation = old('designation', $defaultDesignation ?? '');
+                $oldCardType = old('card_type', 'Family');
+                $oldSection = old('section', $userDepartmentName ?? 'NIELIT');
+            @endphp
+
+            <div class="row g-3 mb-4" data-employee-id-permanent="{{ e($defaultEmployeeIdPermanent ?? '') }}" data-employee-id-contractual="{{ e($defaultEmployeeIdContractual ?? '') }}" data-designation="{{ e($defaultDesignation ?? '') }}">
+                <div class="col-md-6">
+                    <label for="employee_id" class="ds-form-label">Employee ID <span class="ds-req" aria-hidden="true">*</span></label>
+                    <input type="text"
+                           name="employee_id"
+                           id="employee_id"
+                           class="form-control ds-control {{ $isPermanent ? 'bg-light' : '' }} @error('employee_id') is-invalid @enderror"
+                           value="{{ $oldEmployeeId }}"
+                           placeholder="Enter your ID Card No."
+                           required
+                           @if($isPermanent) readonly @endif aria-required="true" @error('employee_id') aria-invalid="true" aria-describedby="employee_id_error" @enderror>
+                    <div id="fmlContractualLookupHint" class="ds-form-help d-none" role="status"></div>
+                    <div class="mt-2 {{ $isPermanent ? 'd-none' : '' }}" id="fmlContractualNameWrap">
+                        <label for="fml_contractual_employee_display_name" class="ds-form-label">Employee name <span class="fw-normal text-muted">(from master, not submitted)</span></label>
+                        <input type="text"
+                               class="form-control ds-control"
+                               id="fml_contractual_employee_display_name"
+                               readonly
+                               autocomplete="off"
+                               tabindex="-1"
+                               placeholder="Enter Employee ID above — autofill on blur / Enter">
+                    </div>
+                    @error('employee_id')<div id="employee_id_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                </div>
+                <div class="col-md-6">
+                    <label for="designation" class="ds-form-label">Designation <span class="ds-req" aria-hidden="true">*</span></label>
+                    <input type="text"
+                           name="designation"
+                           id="designation"
+                           class="form-control ds-control {{ $isPermanent ? 'bg-light' : '' }} @error('designation') is-invalid @enderror"
+                           value="{{ $oldDesignation }}"
+                           placeholder="Enter Designation."
+                           required
+                           @if($isPermanent) readonly @endif aria-required="true" @error('designation') aria-invalid="true" aria-describedby="designation_error" @enderror>
+                    @error('designation')<div id="designation_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                </div>
+                <div class="col-md-6">
+                    <label for="card_type" class="ds-form-label">Card Type <span class="ds-req" aria-hidden="true">*</span></label>
+                    <select name="card_type" id="card_type" class="form-select ds-control @error('card_type') is-invalid @enderror" required aria-required="true" @error('card_type') aria-invalid="true" aria-describedby="card_type_error" @enderror>
+                        <option value="">Select The Card Type</option>
+                        <option value="Family" selected >Family</option>
+                          </select>
+                    @error('card_type')<div id="card_type_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                </div>
+                <div class="col-md-6">
+                    <label for="section" class="ds-form-label">Section <span class="ds-req" aria-hidden="true">*</span></label>
+                    <input type="text"
+                           name="section"
+                           id="section"
+                           class="form-control ds-control {{ $isPermanent ? 'bg-light' : '' }} @error('section') is-invalid @enderror"
+                           value="{{ $oldSection }}"
+                           placeholder="Enter Section"
+                           required
+                           @if($isPermanent) readonly @endif aria-required="true" @error('section') aria-invalid="true" aria-describedby="section_error" @enderror>
+                    @error('section')<div id="section_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                </div>
+                <div class="col-12">
+                    <label for="group_photo" class="ds-form-label">Upload Group Photo <span class="ds-req" aria-hidden="true">*</span></label>
+                    <div class="family-idcard-upload-zone position-relative" id="groupPhotoUploadZone">
+                        <input type="file" name="group_photo" id="group_photo" class="visually-hidden @error('group_photo') is-invalid @enderror" accept=".jpeg,.jpg,.png" required aria-required="true" aria-describedby="group_photo_help @error('group_photo')group_photo_error @enderror" @error('group_photo') aria-invalid="true" @enderror>
+                        <div class="family-idcard-upload-placeholder" id="groupPhotoPlaceholder">
+                            <i class="material-icons material-symbols-rounded family-idcard-upload-icon">upload</i>
+                            <p class="mt-2 mb-0">Click to upload or drag and drop</p>
+                            <span id="group_photo_help" class="ds-form-help">One photo for all family members. Allowed: JPG, PNG. Max size: 2 MB</span>
                         </div>
-                        <div class="form-check mb-0">
-                            <input class="form-check-input" type="radio" name="employee_type" id="emp_type_cont" value="Contractual Employee"
-                                   {{ old('employee_type') == 'Contractual Employee' ? 'checked' : '' }} required>
-                            <label class="form-check-label" for="emp_type_cont">Contractual Employee</label>
+                        <div class="family-idcard-upload-preview d-none position-relative" id="groupPhotoPreview">
+                            <img src="" alt="Group Photo Preview" class="family-idcard-preview-img" id="groupPhotoPreviewImg">
+                            <button type="button" class="btn btn-sm btn-danger position-absolute top-0 end-0 m-1 family-idcard-preview-remove" id="groupPhotoRemove" aria-label="Remove photo">
+                                <i class="bi bi-x-lg" aria-hidden="true"></i>
+                            </button>
                         </div>
                     </div>
-                @endif
+                    @error('group_photo')<div id="group_photo_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                </div>
             </div>
+
         </div>
 
-        <div class="card border-0 shadow-sm mb-4">
-            <div class="card-body p-4">
-                <h6 class="fw-semibold mb-4">Please add the Request For Family Member ID Card.</h6>
-
-                @php
-                    $isPermanent = old('employee_type', 'Permanent Employee') === 'Permanent Employee';
-                    $defaultEmployeeId = $isPermanent ? ($defaultEmployeeIdPermanent ?? '') : ($defaultEmployeeIdContractual ?? '');
-                    $oldEmployeeId = old('employee_id', $defaultEmployeeId);
-                    $oldDesignation = old('designation', $defaultDesignation ?? '');
-                    $oldCardType = old('card_type', 'Family');
-                    $oldSection = old('section', $userDepartmentName ?? 'NIELIT');
-                @endphp
-
-                <div class="row g-3 mb-4" data-employee-id-permanent="{{ e($defaultEmployeeIdPermanent ?? '') }}" data-employee-id-contractual="{{ e($defaultEmployeeIdContractual ?? '') }}" data-designation="{{ e($defaultDesignation ?? '') }}">
-                    <div class="col-md-6">
-                        <label for="employee_id" class="form-label">Employee ID <span class="text-danger">*</span></label>
-                        <input type="text"
-                               name="employee_id"
-                               id="employee_id"
-                               class="form-control {{ $isPermanent ? 'bg-light' : '' }}"
-                               value="{{ $oldEmployeeId }}"
-                               placeholder="Enter your ID Card No."
-                               required
-                               @if($isPermanent) readonly @endif>
-                        <div id="fmlContractualLookupHint" class="small mt-1 d-none" role="status"></div>
-                        <div class="mt-2 {{ $isPermanent ? 'd-none' : '' }}" id="fmlContractualNameWrap">
-                            <label class="form-label small fw-semibold text-muted mb-1">Employee name <span class="fw-normal">(from master, not submitted)</span></label>
-                            <input type="text"
-                                   class="form-control form-control-sm bg-light"
-                                   id="fml_contractual_employee_display_name"
-                                   readonly
-                                   autocomplete="off"
-                                   tabindex="-1"
-                                   placeholder="Enter Employee ID above — autofill on blur / Enter">
-                        </div>
-                        @error('employee_id')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                    </div>
-                    <div class="col-md-6">
-                        <label for="designation" class="form-label">Designation <span class="text-danger">*</span></label>
-                        <input type="text"
-                               name="designation"
-                               id="designation"
-                               class="form-control {{ $isPermanent ? 'bg-light' : '' }}"
-                               value="{{ $oldDesignation }}"
-                               placeholder="Enter Designation."
-                               required
-                               @if($isPermanent) readonly @endif>
-                        @error('designation')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                    </div>
-                    <div class="col-md-6">
-                        <label for="card_type" class="form-label">Card Type <span class="text-danger">*</span></label>
-                        <select name="card_type" id="card_type" class="form-select" required>
-                            <option value="">Select The Card Type</option>
-                            <option value="Family" selected >Family</option>
-                              </select>
-                        @error('card_type')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                    </div>
-                    <div class="col-md-6">
-                        <label for="section" class="form-label">Section <span class="text-danger">*</span></label>
-                        <input type="text"
-                               name="section"
-                               id="section"
-                               class="form-control {{ $isPermanent ? 'bg-light' : '' }}"
-                               value="{{ $oldSection }}"
-                               placeholder="Enter Section"
-                               required
-                               @if($isPermanent) readonly @endif>
-                        @error('section')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                    </div>
-                    <div class="col-12">
-                        <label class="form-label">Upload Group Photo <span class="text-danger">*</span></label>
-                        <div class="family-idcard-upload-zone position-relative" id="groupPhotoUploadZone">
-                            <input type="file" name="group_photo" id="group_photo" class="d-none" accept=".jpeg,.jpg,.png" required>
-                            <div class="family-idcard-upload-placeholder" id="groupPhotoPlaceholder">
-                                <i class="material-icons material-symbols-rounded family-idcard-upload-icon">upload</i>
-                                <p class="mt-2 mb-0">Click to upload or drag and drop</p>
-                                <span class="small text-muted">One photo for all family members. Allowed: JPG, PNG. Max size: 2 MB</span>
-                            </div>
-                            <div class="family-idcard-upload-preview d-none position-relative" id="groupPhotoPreview">
-                                <img src="" alt="Group Photo Preview" class="family-idcard-preview-img" id="groupPhotoPreviewImg">
-                                <button type="button" class="btn btn-sm btn-danger position-absolute top-0 end-0 m-1 family-idcard-preview-remove" id="groupPhotoRemove" aria-label="Remove photo">
-                                    <i class="material-icons material-symbols-rounded" style="font-size:18px;">close</i>
-                                </button>
-                            </div>
-                        </div>
-                        @error('group_photo')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                    </div>
-                </div>
-
-                <!-- Family Members List (appendable rows) -->
-                <div class="d-flex justify-content-between align-items-center mb-3">
-                    <h6 class="fw-semibold mb-0">Family Members List</h6>
-                    <button type="button" class="btn btn-primary btn-sm" id="addFamilyMemberBtn">
-                        <i class="material-icons material-symbols-rounded align-middle me-1" style="font-size:18px;">add</i>
-                        Add Family Member
-                    </button>
-                </div>
-                <div class="table-responsive">
-                    <table class="table table-bordered family-idcard-members-table mb-0" id="familyMembersTable">
-                        <thead>
-                            <tr>
-                                <th style="width: 60px;">S.No.</th>
-                                <th>Name <span class="text-danger">*</span></th>
-                                <th>Relation</th>
-                                <th>DOB</th>
-                                <th>Valid From</th>
-                                <th>Valid To</th>
-                                <th>Individual Photo <span class="text-danger">*</span></th>
-                                <th style="width: 70px;">Action</th>
-                            </tr>
-                        </thead>
-                        <tbody id="familyMembersBody">
-                            @php
-                                $relationOptions = ['Spouse', 'Son', 'Daughter', 'Father', 'Mother', 'Brother', 'Sister', 'Other'];
-                            @endphp
-                            <!-- First row -->
-                            <tr class="family-member-row" data-row-index="0">
-                                <td class="align-middle fw-medium row-sno">1</td>
-                                <td class="align-middle">
-                                    <input type="text" name="members[0][name]" class="form-control  member-name" placeholder="Name" required>
-                                    @error('members.0.name')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                                </td>
-                                <td class="align-middle">
-                                    <select name="members[0][relation]" class="form-select form-select-sm">
-                                        <option value="">Select Relation</option>
-                                        @foreach($relationOptions as $opt)
-                                            <option value="{{ $opt }}" {{ old('members.0.relation') == $opt ? 'selected' : '' }}>{{ $opt }}</option>
-                                        @endforeach
-                                    </select>
-                                </td>
-                                <td class="align-middle">
-                                    <input type="date" name="members[0][dob]" class="form-control " placeholder="DOB">
-                                </td>
-                                <td class="align-middle">
-                                    <input type="date" name="members[0][valid_from]" class="form-control  valid-from-field" min="{{ date('Y-m-d') }}">
-                                </td>
-                                <td class="align-middle">
-                                    <input type="date" name="members[0][valid_to]" class="form-control ">
-                                </td>
-                                <td class="align-middle">
-                                    <div class="family-idcard-upload-zone-sm position-relative member-photo-cell" data-row="0">
-                                        <input type="file" name="members[0][family_photo]" class="d-none member-photo-input" accept=".jpeg,.jpg,.png" required data-row="0">
-                                        <div class="family-idcard-upload-placeholder-sm" data-placeholder="0">
-                                            <i class="material-icons material-symbols-rounded" style="font-size:1.5rem; color:#6c757d;">upload</i>
-                                            <span class="small d-block mt-1">Upload</span>
-                                            <span class="small text-muted d-block">JPG, PNG. Max 2 MB</span>
-                                        </div>
-                                        <div class="family-idcard-upload-preview-sm d-none position-relative" data-preview="0">
-                                            <img src="" alt="Preview" class="member-preview-img" data-img="0" style="max-height:60px; border-radius:4px;">
-                                            <button type="button" class="btn btn-danger btn-sm position-absolute top-0 end-0 m-0 p-0 member-photo-remove" style="width:22px; height:22px; font-size:14px; line-height:1; border-radius:50%;" data-row="0" aria-label="Remove">&times;</button>
-                                        </div>
-                                    </div>
-                                </td>
-                                <td class="align-middle text-center">
-                                    <button type="button" class="btn btn-outline-danger btn-sm remove-member-btn" data-row="0" title="Remove row" aria-label="Remove row">
-                                        <i class="material-icons material-symbols-rounded" style="font-size:18px;">delete</i>
-                                    </button>
-                                </td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-                <p id="noMembersMsg" class="small text-muted mt-2 d-none">Add at least one family member using the button above.</p>
-
-                <p class="small text-danger mt-4 mb-0">*Required Fields: All marked fields are mandatory for registration.</p>
-
-                <div class="d-flex gap-2 justify-content-end mt-4 pt-3 border-top">
-                    <a href="{{ route('admin.family_idcard.index') }}" class="btn btn-outline-primary px-4">Cancel</a>
-                    <button type="submit" class="btn btn-primary px-4">Save</button>
-                </div>
+        <div class="ds-form-section">
+            <h2 class="ds-form-section-title">Family members</h2>
+            <div class="d-flex justify-content-end mb-3">
+                <button type="button" class="btn btn-primary btn-sm d-inline-flex align-items-center gap-1" id="addFamilyMemberBtn">
+                    <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                    Add Family Member
+                </button>
             </div>
+            <div class="table-responsive">
+                <table class="table table-bordered family-idcard-members-table mb-0" id="familyMembersTable">
+                    <thead>
+                        <tr>
+                            <th style="width: 60px;">S.No.</th>
+                            <th>Name <span class="ds-req" aria-hidden="true">*</span></th>
+                            <th>Relation</th>
+                            <th>DOB</th>
+                            <th>Valid From</th>
+                            <th>Valid To</th>
+                            <th>Individual Photo <span class="ds-req" aria-hidden="true">*</span></th>
+                            <th style="width: 70px;">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="familyMembersBody">
+                        @php
+                            $relationOptions = ['Spouse', 'Son', 'Daughter', 'Father', 'Mother', 'Brother', 'Sister', 'Other'];
+                        @endphp
+                        <!-- First row -->
+                        <tr class="family-member-row" data-row-index="0">
+                            <td class="align-middle fw-medium row-sno">1</td>
+                            <td class="align-middle">
+                                <input type="text" name="members[0][name]" aria-label="Family member name" class="form-control ds-control  member-name @error('members.0.name') is-invalid @enderror" placeholder="Name" required aria-required="true" @error('members.0.name') aria-invalid="true" aria-describedby="members_0_name_error" @enderror>
+                                @error('members.0.name')<div id="members_0_name_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                            </td>
+                            <td class="align-middle">
+                                <select name="members[0][relation]" aria-label="Relation" class="form-select ds-control form-select-sm">
+                                    <option value="">Select Relation</option>
+                                    @foreach($relationOptions as $opt)
+                                        <option value="{{ $opt }}" {{ old('members.0.relation') == $opt ? 'selected' : '' }}>{{ $opt }}</option>
+                                    @endforeach
+                                </select>
+                            </td>
+                            <td class="align-middle">
+                                <input type="date" name="members[0][dob]" aria-label="Date of birth" class="form-control ds-control " placeholder="DOB">
+                            </td>
+                            <td class="align-middle">
+                                <input type="date" name="members[0][valid_from]" aria-label="Valid from" class="form-control ds-control  valid-from-field" min="{{ date('Y-m-d') }}">
+                            </td>
+                            <td class="align-middle">
+                                <input type="date" name="members[0][valid_to]" aria-label="Valid to" class="form-control ds-control ">
+                            </td>
+                            <td class="align-middle">
+                                <div class="family-idcard-upload-zone-sm position-relative member-photo-cell" data-row="0">
+                                    <input type="file" name="members[0][family_photo]" aria-label="Individual photo" class="visually-hidden member-photo-input" accept=".jpeg,.jpg,.png" required data-row="0" aria-required="true">
+                                    <div class="family-idcard-upload-placeholder-sm" data-placeholder="0">
+                                        <i class="bi bi-upload text-muted fs-5" aria-hidden="true"></i>
+                                        <span class="small d-block mt-1">Upload</span>
+                                        <span class="small text-muted d-block">JPG, PNG. Max 2 MB</span>
+                                    </div>
+                                    <div class="family-idcard-upload-preview-sm d-none position-relative" data-preview="0">
+                                        <img src="" alt="Preview" class="member-preview-img" data-img="0" style="max-height:60px; border-radius:4px;">
+                                        <button type="button" class="btn btn-danger btn-sm position-absolute top-0 end-0 m-0 p-0 member-photo-remove" style="width:22px; height:22px; font-size:14px; line-height:1; border-radius:50%;" data-row="0" aria-label="Remove">&times;</button>
+                                    </div>
+                                </div>
+                            </td>
+                            <td class="align-middle text-center">
+                                <button type="button" class="btn btn-outline-danger btn-sm remove-member-btn" data-row="0" title="Remove row" aria-label="Remove row">
+                                    <i class="bi bi-trash" aria-hidden="true"></i>
+                                </button>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <p id="noMembersMsg" class="ds-form-help mt-2 mb-0 d-none">Add at least one family member using the button above.</p>
+        </div>
+
+        <p class="ds-form-help mb-0">Fields marked <span class="ds-req" aria-hidden="true">*</span> are mandatory.</p>
+
+        <div class="ds-form-footer">
+            <a href="{{ route('admin.family_idcard.index') }}" class="btn ds-btn-cancel">Cancel</a>
+            <button type="submit" class="btn ds-btn-submit">Save</button>
         </div>
     </form>
 </div>
@@ -226,10 +224,10 @@
     <tr class="family-member-row" data-row-index="{{INDEX}}">
         <td class="align-middle fw-medium row-sno">{{SNO}}</td>
         <td class="align-middle">
-            <input type="text" name="members[{{INDEX}}][name]" class="form-control  member-name" placeholder="Name" required>
+            <input type="text" name="members[{{INDEX}}][name]" aria-label="Family member name" class="form-control ds-control  member-name" placeholder="Name" required aria-required="true">
         </td>
         <td class="align-middle">
-            <select name="members[{{INDEX}}][relation]" class="form-select form-select-sm member-relation">
+            <select name="members[{{INDEX}}][relation]" aria-label="Relation" class="form-select ds-control form-select-sm member-relation">
                 <option value="">Select Relation</option>
                 <option value="Spouse">Spouse</option>
                 <option value="Son">Son</option>
@@ -242,19 +240,19 @@
             </select>
         </td>
         <td class="align-middle">
-            <input type="date" name="members[{{INDEX}}][dob]" class="form-control ">
+            <input type="date" name="members[{{INDEX}}][dob]" aria-label="Date of birth" class="form-control ds-control ">
         </td>
         <td class="align-middle">
-            <input type="date" name="members[{{INDEX}}][valid_from]" class="form-control  valid-from-field" min="{{ date('Y-m-d') }}">
+            <input type="date" name="members[{{INDEX}}][valid_from]" aria-label="Valid from" class="form-control ds-control  valid-from-field" min="{{ date('Y-m-d') }}">
         </td>
         <td class="align-middle">
-            <input type="date" name="members[{{INDEX}}][valid_to]" class="form-control ">
+            <input type="date" name="members[{{INDEX}}][valid_to]" aria-label="Valid to" class="form-control ds-control ">
         </td>
         <td class="align-middle">
             <div class="family-idcard-upload-zone-sm position-relative member-photo-cell" data-row="{{INDEX}}">
-                <input type="file" name="members[{{INDEX}}][family_photo]" class="d-none member-photo-input" accept=".jpeg,.jpg,.png" required data-row="{{INDEX}}">
+                <input type="file" name="members[{{INDEX}}][family_photo]" aria-label="Individual photo" class="visually-hidden member-photo-input" accept=".jpeg,.jpg,.png" required data-row="{{INDEX}}" aria-required="true">
                 <div class="family-idcard-upload-placeholder-sm" data-placeholder="{{INDEX}}">
-                    <i class="material-icons material-symbols-rounded" style="font-size:1.5rem; color:#6c757d;">upload</i>
+                    <i class="bi bi-upload text-muted fs-5" aria-hidden="true"></i>
                     <span class="small d-block mt-1">Upload</span>
                     <span class="small text-muted d-block">JPG, PNG. Max 2 MB</span>
                 </div>
@@ -266,7 +264,7 @@
         </td>
         <td class="align-middle text-center">
             <button type="button" class="btn btn-outline-danger btn-sm remove-member-btn" data-row="{{INDEX}}" title="Remove row" aria-label="Remove row">
-                <i class="material-icons material-symbols-rounded" style="font-size:18px;">delete</i>
+                <i class="bi bi-trash" aria-hidden="true"></i>
             </button>
         </td>
     </tr>
@@ -274,17 +272,6 @@
 </template>
 
 <style>
-.family-idcard-create-page .form-control,
-.family-idcard-create-page .form-select {
-    border-radius: 0.375rem;
-    border: 1px solid #ced4da;
-    font-size: 0.9375rem;
-}
-.family-idcard-create-page .form-control:focus,
-.family-idcard-create-page .form-select:focus {
-    border-color: #86b7fe;
-    box-shadow: 0 0 0 0.25rem rgba(0, 67, 132, 0.15);
-}
 .family-idcard-upload-zone {
     background-color: #f8f9fa;
     border: 2px dashed #dee2e6;
@@ -356,8 +343,12 @@
 .family-idcard-members-table thead tr { background: #122442; color: #fff; }
 .family-idcard-members-table thead th { font-weight: 600; font-size: 0.8125rem; padding: 0.75rem 0.5rem; border: none; }
 .family-idcard-members-table tbody td { padding: 0.5rem; vertical-align: middle; }
-.btn-outline-primary { border: 1px solid #004384; color: #004384; }
-.btn-outline-primary:hover { background-color: #004384; color: #fff; }
+/* File inputs are visually hidden but tabbable; show focus on their drop zone. */
+.family-idcard-upload-zone:focus-within,
+.family-idcard-upload-zone-sm:focus-within { border-color: var(--ds-primary); box-shadow: var(--ds-focus-ring); }
+/* Table auto-layout squeezes text cells next to date inputs; keep name and relation readable. */
+.family-idcard-members-table .member-name { min-width: 10rem; }
+.family-idcard-members-table select { min-width: 9rem; }
 </style>
 
 <script>
@@ -611,7 +602,7 @@
                     this.classList.add('is-invalid');
                     if (!this.nextElementSibling || !this.nextElementSibling.classList.contains('duplicate-warning')) {
                         var warning = document.createElement('div');
-                        warning.className = 'invalid-feedback d-block duplicate-warning';
+                        warning.className = 'ds-field-error duplicate-warning';
                         warning.textContent = 'This family member already exists in the list.';
                         this.parentNode.appendChild(warning);
                     }
@@ -640,7 +631,7 @@
                     var msg = 'Family members younger than 13 years do not require a separate ID card.';
                     if (!this.nextElementSibling || !this.nextElementSibling.classList.contains('age-warning')) {
                         var warning = document.createElement('div');
-                        warning.className = 'invalid-feedback d-block age-warning';
+                        warning.className = 'ds-field-error age-warning';
                         warning.textContent = msg;
                         this.parentNode.appendChild(warning);
                     } else {
@@ -979,7 +970,7 @@
                 input.classList.add('is-invalid');
                 if (!input.nextElementSibling || !input.nextElementSibling.classList.contains('age-warning')) {
                     var warning = document.createElement('div');
-                    warning.className = 'invalid-feedback d-block age-warning';
+                    warning.className = 'ds-field-error age-warning';
                     warning.textContent = 'Family members younger than 13 years do not require a separate ID card.';
                     input.parentNode.appendChild(warning);
                 }

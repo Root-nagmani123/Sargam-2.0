@@ -22,186 +22,186 @@
         @csrf
         @method('PUT')
 
-        <div class="card border-0 shadow-sm mb-4">
-            <div class="card-body p-4">
-                <h6 class="fw-semibold mb-4">Please add the Request For Family Member ID Card.</h6>
+        <div class="ds-form-section">
+            <h2 class="ds-form-section-title">Employee details</h2>
 
-                <div class="row g-3">
-                    <div class="col-md-6">
-                        <label for="employee_id" class="form-label">Employee ID <span class="text-danger">*</span></label>
-                        <input type="text" name="employee_id" id="employee_id" class="form-control" value="{{ old('employee_id', $request->employee_id) }}" placeholder="Enter your ID Card No." required>
-                        @error('employee_id')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                    </div>
-                    <div class="col-md-6">
-                        <label for="designation" class="form-label">Designation <span class="text-danger">*</span></label>
-                        <input type="text" name="designation" id="designation" class="form-control" value="{{ old('designation', $request->designation) }}" placeholder="Enter Designation." required>
-                        @error('designation')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                    </div>
-                    <div class="col-md-6">
-                        <label for="card_type" class="form-label">Card Type <span class="text-danger">*</span></label>
-                        <select name="card_type" id="card_type" class="form-select" required>
-                            <option value="">Select The Card Type</option>
-                            <option value="Family" {{ old('card_type', $request->card_type) == 'Family' ? 'selected' : '' }}>Family</option>
-                             </select>
-                        @error('card_type')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                    </div>
-                    @if($employeeType === 'Contractual Employee')
-                    <div class="col-md-6">
-                        <label for="approval_authority" class="form-label">Approval Authority <span class="text-danger">*</span></label>
-                        <select name="approval_authority" id="approval_authority" class="form-select">
-                            <option value="">-- Select Authority --</option>
-                            @foreach($approvalAuthorityEmployees ?? [] as $emp)
-                                @php $empName = trim(($emp->first_name ?? '') . ' ' . ($emp->last_name ?? '')); @endphp
-                                <option value="{{ $emp->pk }}" {{ $currentApprovalAuthorityPk == $emp->pk ? 'selected' : '' }}>{{ $empName }}{{ $emp->designation ? ' (' . $emp->designation->designation_name . ')' : '' }}</option>
-                            @endforeach
-                        </select>
-                        <small class="text-muted">Approval authority on behalf of your section</small>
-                        @error('approval_authority')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                    </div>
-                    @endif
-                    <div class="col-md-6">
-                        <label for="section" class="form-label">Section <span class="text-danger">*</span></label>
-                        <input type="text" name="section" id="section" class="form-control" value="{{ old('section', $request->section) }}" placeholder="Enter Section" required>
-                        @error('section')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                    </div>
-                    {{-- Hidden fields to preserve main-row details (handled via members list visually) --}}
-                    <input type="hidden" name="name" value="{{ old('name', $request->name) }}">
-                    <input type="hidden" name="relation" value="{{ old('relation', $request->relation) }}">
-                    <input type="hidden" name="family_member_id" value="{{ old('family_member_id', $request->family_member_id) }}">
-                    <input type="hidden" name="dob" value="{{ old('dob', $request->dob ? $request->dob->format('Y-m-d') : '') }}">
-                    <input type="hidden" name="valid_from" value="{{ old('valid_from', $request->valid_from ? $request->valid_from->format('Y-m-d') : '') }}">
-                    <input type="hidden" name="valid_to" value="{{ old('valid_to', $request->valid_to ? $request->valid_to->format('Y-m-d') : '') }}">
-                    <div class="col-12">
-                        <label class="form-label">Upload Family Photo</label>
-                        @php
-                            $familyPhotoPath = $request->family_photo;
-                            $familyPhotoExists = $familyPhotoPath && \Storage::disk('public')->exists($familyPhotoPath);
-                        @endphp
-                        <div class="family-idcard-upload-zone position-relative" id="familyPhotoUploadZone">
-                            <input type="file" name="family_photo" id="family_photo" class="d-none" accept=".jpeg,.jpg,.png">
-                            <div class="family-idcard-upload-placeholder" id="familyPhotoPlaceholder">
-                                @if($familyPhotoExists)
-                                    <img src="{{ asset('storage/' . $familyPhotoPath) }}" alt="Current" class="family-idcard-preview-img mb-2" style="max-height:120px;">
-                                    <p class="mb-0 small text-muted">Click to change or drag and drop</p>
-                                @elseif($familyPhotoPath)
-                                    <p class="mb-0 small text-muted text-warning">No file available in storage</p>
-                                    <p class="mt-1 mb-0 small text-muted">Click to upload or drag and drop</p>
-                                @else
-                                    <i class="material-icons material-symbols-rounded family-idcard-upload-icon">upload</i>
-                                    <p class="mt-2 mb-0">Click to upload or drag and drop</p>
-                                @endif
-                            </div>
-                            <div class="family-idcard-upload-preview d-none position-relative" id="familyPhotoPreview">
-                                <img src="" alt="Preview" class="family-idcard-preview-img" id="familyPhotoPreviewImg">
-                                <button type="button" class="btn btn-sm btn-danger position-absolute top-0 end-0 m-1 family-idcard-preview-remove" id="familyPhotoRemove" aria-label="Remove photo">
-                                    <i class="material-icons material-symbols-rounded" style="font-size:18px;">close</i>
-                                </button>
-                            </div>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label for="employee_id" class="ds-form-label">Employee ID <span class="ds-req" aria-hidden="true">*</span></label>
+                    <input type="text" name="employee_id" id="employee_id" class="form-control ds-control @error('employee_id') is-invalid @enderror" value="{{ old('employee_id', $request->employee_id) }}" placeholder="Enter your ID Card No." required aria-required="true" @error('employee_id') aria-invalid="true" aria-describedby="employee_id_error" @enderror>
+                    @error('employee_id')<div id="employee_id_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                </div>
+                <div class="col-md-6">
+                    <label for="designation" class="ds-form-label">Designation <span class="ds-req" aria-hidden="true">*</span></label>
+                    <input type="text" name="designation" id="designation" class="form-control ds-control @error('designation') is-invalid @enderror" value="{{ old('designation', $request->designation) }}" placeholder="Enter Designation." required aria-required="true" @error('designation') aria-invalid="true" aria-describedby="designation_error" @enderror>
+                    @error('designation')<div id="designation_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                </div>
+                <div class="col-md-6">
+                    <label for="card_type" class="ds-form-label">Card Type <span class="ds-req" aria-hidden="true">*</span></label>
+                    <select name="card_type" id="card_type" class="form-select ds-control @error('card_type') is-invalid @enderror" required aria-required="true" @error('card_type') aria-invalid="true" aria-describedby="card_type_error" @enderror>
+                        <option value="">Select The Card Type</option>
+                        <option value="Family" {{ old('card_type', $request->card_type) == 'Family' ? 'selected' : '' }}>Family</option>
+                         </select>
+                    @error('card_type')<div id="card_type_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                </div>
+                @if($employeeType === 'Contractual Employee')
+                <div class="col-md-6">
+                    <label for="approval_authority" class="ds-form-label">Approval Authority <span class="ds-req" aria-hidden="true">*</span></label>
+                    <select name="approval_authority" id="approval_authority" class="form-select ds-control @error('approval_authority') is-invalid @enderror" aria-required="true" aria-describedby="approval_authority_help @error('approval_authority')approval_authority_error @enderror" @error('approval_authority') aria-invalid="true" @enderror>
+                        <option value="">-- Select Authority --</option>
+                        @foreach($approvalAuthorityEmployees ?? [] as $emp)
+                            @php $empName = trim(($emp->first_name ?? '') . ' ' . ($emp->last_name ?? '')); @endphp
+                            <option value="{{ $emp->pk }}" {{ $currentApprovalAuthorityPk == $emp->pk ? 'selected' : '' }}>{{ $empName }}{{ $emp->designation ? ' (' . $emp->designation->designation_name . ')' : '' }}</option>
+                        @endforeach
+                    </select>
+                    <div id="approval_authority_help" class="ds-form-help">Approval authority on behalf of your section</div>
+                    @error('approval_authority')<div id="approval_authority_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                </div>
+                @endif
+                <div class="col-md-6">
+                    <label for="section" class="ds-form-label">Section <span class="ds-req" aria-hidden="true">*</span></label>
+                    <input type="text" name="section" id="section" class="form-control ds-control @error('section') is-invalid @enderror" value="{{ old('section', $request->section) }}" placeholder="Enter Section" required aria-required="true" @error('section') aria-invalid="true" aria-describedby="section_error" @enderror>
+                    @error('section')<div id="section_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                </div>
+                {{-- Hidden fields to preserve main-row details (handled via members list visually) --}}
+                <input type="hidden" name="name" value="{{ old('name', $request->name) }}">
+                <input type="hidden" name="relation" value="{{ old('relation', $request->relation) }}">
+                <input type="hidden" name="family_member_id" value="{{ old('family_member_id', $request->family_member_id) }}">
+                <input type="hidden" name="dob" value="{{ old('dob', $request->dob ? $request->dob->format('Y-m-d') : '') }}">
+                <input type="hidden" name="valid_from" value="{{ old('valid_from', $request->valid_from ? $request->valid_from->format('Y-m-d') : '') }}">
+                <input type="hidden" name="valid_to" value="{{ old('valid_to', $request->valid_to ? $request->valid_to->format('Y-m-d') : '') }}">
+                <div class="col-12">
+                    <label for="family_photo" class="ds-form-label">Upload Family Photo</label>
+                    @php
+                        $familyPhotoPath = $request->family_photo;
+                        $familyPhotoExists = $familyPhotoPath && \Storage::disk('public')->exists($familyPhotoPath);
+                    @endphp
+                    <div class="family-idcard-upload-zone position-relative" id="familyPhotoUploadZone">
+                        <input type="file" name="family_photo" id="family_photo" class="visually-hidden @error('family_photo') is-invalid @enderror" accept=".jpeg,.jpg,.png" @error('family_photo') aria-invalid="true" aria-describedby="family_photo_error" @enderror>
+                        <div class="family-idcard-upload-placeholder" id="familyPhotoPlaceholder">
+                            @if($familyPhotoExists)
+                                <img src="{{ asset('storage/' . $familyPhotoPath) }}" alt="Current" class="family-idcard-preview-img mb-2" style="max-height:120px;">
+                                <p class="mb-0 small text-muted">Click to change or drag and drop</p>
+                            @elseif($familyPhotoPath)
+                                <p class="mb-0 small text-muted text-warning">No file available in storage</p>
+                                <p class="mt-1 mb-0 small text-muted">Click to upload or drag and drop</p>
+                            @else
+                                <i class="material-icons material-symbols-rounded family-idcard-upload-icon">upload</i>
+                                <p class="mt-2 mb-0">Click to upload or drag and drop</p>
+                            @endif
                         </div>
-                        @error('family_photo')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
+                        <div class="family-idcard-upload-preview d-none position-relative" id="familyPhotoPreview">
+                            <img src="" alt="Preview" class="family-idcard-preview-img" id="familyPhotoPreviewImg">
+                            <button type="button" class="btn btn-sm btn-danger position-absolute top-0 end-0 m-1 family-idcard-preview-remove" id="familyPhotoRemove" aria-label="Remove photo">
+                                <i class="bi bi-x-lg" aria-hidden="true"></i>
+                            </button>
+                        </div>
                     </div>
-                </div>
-
-                <!-- Family Members List (create-style: inline editable rows) -->
-                <div class="d-flex justify-content-between align-items-center mt-4 mb-3">
-                    <h6 class="fw-semibold mb-0">Family Members List</h6>
-                    <button type="button" class="btn btn-primary btn-sm" id="addFamilyMemberBtn"
-                        @if(!$canRemoveMembers) disabled title="Cannot add or remove members after the approval process has started"@endif>
-                        <i class="material-icons material-symbols-rounded align-middle me-1" style="font-size:18px;">add</i>
-                        Add Family Member
-                    </button>
-                </div>
-                <div class="table-responsive">
-                    <table class="table table-bordered family-idcard-members-table mb-0" id="familyMembersTable">
-                        <thead>
-                            <tr>
-                                <th style="width: 60px;">S.No.</th>
-                                <th>Name <span class="text-danger">*</span></th>
-                                <th>Relation</th>
-                                <th>DOB</th>
-                                <th>Valid From</th>
-                                <th>Valid To</th>
-                                <th>Individual Photo</th>
-                                <th style="width: 70px;">Action</th>
-                            </tr>
-                        </thead>
-                        <tbody id="familyMembersBody">
-                            @php $relationOptions = ['Spouse', 'Son', 'Daughter', 'Father', 'Mother', 'Brother', 'Sister', 'Other']; @endphp
-                            @forelse($existingFamilyMembers as $idx => $member)
-                                <tr class="family-member-row" data-row-index="{{ $idx }}">
-                                    <td class="align-middle fw-medium row-sno">{{ $idx + 1 }}</td>
-                                    <td class="align-middle">
-                                        <input type="hidden" name="members[{{ $idx }}][id]" value="{{ $member->id }}">
-                                        <input type="text" name="members[{{ $idx }}][name]" class="form-control member-name" value="{{ old('members.'.$idx.'.name', $member->name ?? '') }}" placeholder="Name" required style="min-width: 10rem;">
-                                    </td>
-                                    <td class="align-middle">
-                                        <select name="members[{{ $idx }}][relation]" class="form-select form-select-sm">
-                                            <option value="">Select Relation</option>
-                                            @foreach($relationOptions as $opt)
-                                                <option value="{{ $opt }}" {{ old('members.'.$idx.'.relation', $member->relation ?? '') == $opt ? 'selected' : '' }}>{{ $opt }}</option>
-                                            @endforeach
-                                        </select>
-                                    </td>
-                                    <td class="align-middle">
-                                        <input type="date" name="members[{{ $idx }}][dob]" class="form-control " value="{{ old('members.'.$idx.'.dob', $member->dob ? $member->dob->format('Y-m-d') : '') }}">
-                                    </td>
-                                    <td class="align-middle">
-                                        <input type="date" name="members[{{ $idx }}][valid_from]" class="form-control  valid-from-field" min="{{ date('Y-m-d') }}" @if(!empty($familyIdCardCapYmd)) max="{{ $familyIdCardCapYmd }}" @endif value="{{ old('members.'.$idx.'.valid_from', $member->valid_from ? $member->valid_from->format('Y-m-d') : '') }}">
-                                    </td>
-                                    <td class="align-middle">
-                                        <input type="date" name="members[{{ $idx }}][valid_to]" class="form-control " @if(!empty($familyIdCardCapYmd)) max="{{ $familyIdCardCapYmd }}" @endif value="{{ old('members.'.$idx.'.valid_to', $member->valid_to ? $member->valid_to->format('Y-m-d') : '') }}">
-                                    </td>
-                                    <td class="align-middle">
-                                        @php
-                                            $memberPhoto = $member->id_photo_path ?? $member->family_photo ?? null;
-                                            $memberPhotoExists = $memberPhoto && \Storage::disk('public')->exists($memberPhoto);
-                                        @endphp
-                                        <div class="family-idcard-upload-zone-sm position-relative member-photo-cell" data-row="{{ $idx }}">
-                                            <input type="file" name="members[{{ $idx }}][family_photo]" class="d-none member-photo-input" accept=".jpeg,.jpg,.png" data-row="{{ $idx }}">
-                                            <div class="family-idcard-upload-placeholder-sm" data-placeholder="{{ $idx }}">
-                                                @if($memberPhotoExists)
-                                                    <img src="{{ asset('storage/' . $memberPhoto) }}" alt="" class="member-preview-img" data-img="{{ $idx }}" style="max-height:60px; border-radius:4px;">
-                                                    <span class="small d-block mt-1 text-muted">Click to change</span>
-                                                @elseif($memberPhoto)
-                                                    <span class="small d-block mt-1 text-warning">No file available in storage</span>
-                                                    <span class="small text-muted d-block">Click to upload</span>
-                                                @else
-                                                    <i class="material-icons material-symbols-rounded" style="font-size:1.5rem; color:#6c757d;">upload</i>
-                                                    <span class="small d-block mt-1">Upload</span>
-                                                    <span class="small text-muted d-block">JPG, PNG. Max 2 MB</span>
-                                                @endif
-                                            </div>
-                                            <div class="family-idcard-upload-preview-sm d-none position-relative" data-preview="{{ $idx }}">
-                                                <img src="" alt="Preview" class="member-preview-img" data-img="{{ $idx }}" style="max-height:60px; border-radius:4px;">
-                                                <button type="button" class="btn btn-danger btn-sm position-absolute top-0 end-0 m-0 p-0 member-photo-remove" style="width:22px; height:22px; font-size:14px; line-height:1; border-radius:50%;" data-row="{{ $idx }}" aria-label="Remove">&times;</button>
-                                            </div>
-                                        </div>
-                                    </td>
-                                    <td class="align-middle text-center">
-                                        <button type="button" class="btn btn-outline-danger btn-sm remove-member-btn" data-row="{{ $idx }}"
-                                            @if(!$canRemoveMembers) disabled title="Cannot remove members after the approval process has started"@else title="Remove row" @endif
-                                            aria-label="Remove row">
-                                            <i class="material-icons material-symbols-rounded" style="font-size:18px;">delete</i>
-                                        </button>
-                                    </td>
-                                </tr>
-                            @empty
-                                <tr id="noMembersRow">
-                                    <td colspan="8" class="text-center text-muted py-3">No other family members. Click &quot;Add Family Member&quot; to add one.</td>
-                                </tr>
-                            @endforelse
-                        </tbody>
-                    </table>
-                </div>
-                <p id="noMembersMsg" class="small text-muted mt-2 d-none">Add at least one family member using the button above.</p>
-
-                <p class="small text-danger mt-4 mb-0">*Required Fields: All marked fields are mandatory.</p>
-
-                <div class="d-flex gap-2 justify-content-end mt-4 pt-3 border-top">
-                    <a href="{{ route('admin.family_idcard.index') }}" class="btn btn-outline-primary px-4">Cancel</a>
-                    <button type="submit" class="btn btn-primary px-4">Update</button>
+                    @error('family_photo')<div id="family_photo_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
                 </div>
             </div>
+
+        </div>
+
+        <div class="ds-form-section">
+            <h2 class="ds-form-section-title">Family members</h2>
+            <div class="d-flex justify-content-end mb-3">
+                <button type="button" class="btn btn-primary btn-sm d-inline-flex align-items-center gap-1" id="addFamilyMemberBtn"
+                    @if(!$canRemoveMembers) disabled title="Cannot add or remove members after the approval process has started"@endif>
+                    <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                    Add Family Member
+                </button>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-bordered family-idcard-members-table mb-0" id="familyMembersTable">
+                    <thead>
+                        <tr>
+                            <th style="width: 60px;">S.No.</th>
+                            <th>Name <span class="ds-req" aria-hidden="true">*</span></th>
+                            <th>Relation</th>
+                            <th>DOB</th>
+                            <th>Valid From</th>
+                            <th>Valid To</th>
+                            <th>Individual Photo</th>
+                            <th style="width: 70px;">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="familyMembersBody">
+                        @php $relationOptions = ['Spouse', 'Son', 'Daughter', 'Father', 'Mother', 'Brother', 'Sister', 'Other']; @endphp
+                        @forelse($existingFamilyMembers as $idx => $member)
+                            <tr class="family-member-row" data-row-index="{{ $idx }}">
+                                <td class="align-middle fw-medium row-sno">{{ $idx + 1 }}</td>
+                                <td class="align-middle">
+                                    <input type="hidden" name="members[{{ $idx }}][id]" value="{{ $member->id }}">
+                                    <input type="text" name="members[{{ $idx }}][name]" aria-label="Family member name" class="form-control ds-control member-name" value="{{ old('members.'.$idx.'.name', $member->name ?? '') }}" placeholder="Name" required style="min-width: 10rem;" aria-required="true">
+                                </td>
+                                <td class="align-middle">
+                                    <select name="members[{{ $idx }}][relation]" aria-label="Relation" class="form-select ds-control form-select-sm">
+                                        <option value="">Select Relation</option>
+                                        @foreach($relationOptions as $opt)
+                                            <option value="{{ $opt }}" {{ old('members.'.$idx.'.relation', $member->relation ?? '') == $opt ? 'selected' : '' }}>{{ $opt }}</option>
+                                        @endforeach
+                                    </select>
+                                </td>
+                                <td class="align-middle">
+                                    <input type="date" name="members[{{ $idx }}][dob]" aria-label="Date of birth" class="form-control ds-control " value="{{ old('members.'.$idx.'.dob', $member->dob ? $member->dob->format('Y-m-d') : '') }}">
+                                </td>
+                                <td class="align-middle">
+                                    <input type="date" name="members[{{ $idx }}][valid_from]" aria-label="Valid from" class="form-control ds-control  valid-from-field" min="{{ date('Y-m-d') }}" @if(!empty($familyIdCardCapYmd)) max="{{ $familyIdCardCapYmd }}" @endif value="{{ old('members.'.$idx.'.valid_from', $member->valid_from ? $member->valid_from->format('Y-m-d') : '') }}">
+                                </td>
+                                <td class="align-middle">
+                                    <input type="date" name="members[{{ $idx }}][valid_to]" aria-label="Valid to" class="form-control ds-control " @if(!empty($familyIdCardCapYmd)) max="{{ $familyIdCardCapYmd }}" @endif value="{{ old('members.'.$idx.'.valid_to', $member->valid_to ? $member->valid_to->format('Y-m-d') : '') }}">
+                                </td>
+                                <td class="align-middle">
+                                    @php
+                                        $memberPhoto = $member->id_photo_path ?? $member->family_photo ?? null;
+                                        $memberPhotoExists = $memberPhoto && \Storage::disk('public')->exists($memberPhoto);
+                                    @endphp
+                                    <div class="family-idcard-upload-zone-sm position-relative member-photo-cell" data-row="{{ $idx }}">
+                                        <input type="file" name="members[{{ $idx }}][family_photo]" aria-label="Individual photo" class="visually-hidden member-photo-input" accept=".jpeg,.jpg,.png" data-row="{{ $idx }}">
+                                        <div class="family-idcard-upload-placeholder-sm" data-placeholder="{{ $idx }}">
+                                            @if($memberPhotoExists)
+                                                <img src="{{ asset('storage/' . $memberPhoto) }}" alt="" class="member-preview-img" data-img="{{ $idx }}" style="max-height:60px; border-radius:4px;">
+                                                <span class="small d-block mt-1 text-muted">Click to change</span>
+                                            @elseif($memberPhoto)
+                                                <span class="small d-block mt-1 text-warning">No file available in storage</span>
+                                                <span class="small text-muted d-block">Click to upload</span>
+                                            @else
+                                                <i class="bi bi-upload text-muted fs-5" aria-hidden="true"></i>
+                                                <span class="small d-block mt-1">Upload</span>
+                                                <span class="small text-muted d-block">JPG, PNG. Max 2 MB</span>
+                                            @endif
+                                        </div>
+                                        <div class="family-idcard-upload-preview-sm d-none position-relative" data-preview="{{ $idx }}">
+                                            <img src="" alt="Preview" class="member-preview-img" data-img="{{ $idx }}" style="max-height:60px; border-radius:4px;">
+                                            <button type="button" class="btn btn-danger btn-sm position-absolute top-0 end-0 m-0 p-0 member-photo-remove" style="width:22px; height:22px; font-size:14px; line-height:1; border-radius:50%;" data-row="{{ $idx }}" aria-label="Remove">&times;</button>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td class="align-middle text-center">
+                                    <button type="button" class="btn btn-outline-danger btn-sm remove-member-btn" data-row="{{ $idx }}"
+                                        @if(!$canRemoveMembers) disabled title="Cannot remove members after the approval process has started"@else title="Remove row" @endif
+                                        aria-label="Remove row">
+                                        <i class="bi bi-trash" aria-hidden="true"></i>
+                                    </button>
+                                </td>
+                            </tr>
+                        @empty
+                            <tr id="noMembersRow">
+                                <td colspan="8" class="text-center text-muted py-3">No other family members. Click &quot;Add Family Member&quot; to add one.</td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+            <p id="noMembersMsg" class="ds-form-help mt-2 mb-0 d-none">Add at least one family member using the button above.</p>
+        </div>
+
+        <p class="ds-form-help mb-0">Fields marked <span class="ds-req" aria-hidden="true">*</span> are mandatory.</p>
+
+        <div class="ds-form-footer">
+            <a href="{{ route('admin.family_idcard.index') }}" class="btn ds-btn-cancel">Cancel</a>
+            <button type="submit" class="btn ds-btn-submit">Update</button>
         </div>
     </form>
 
@@ -212,10 +212,10 @@
             <td class="align-middle fw-medium row-sno">{{SNO}}</td>
             <td class="align-middle">
                 <input type="hidden" name="members[{{INDEX}}][id]" value="">
-                <input type="text" name="members[{{INDEX}}][name]" class="form-control  member-name" placeholder="Name" required>
+                <input type="text" name="members[{{INDEX}}][name]" aria-label="Family member name" class="form-control ds-control  member-name" placeholder="Name" required aria-required="true">
             </td>
             <td class="align-middle">
-                <select name="members[{{INDEX}}][relation]" class="form-select form-select-sm">
+                <select name="members[{{INDEX}}][relation]" aria-label="Relation" class="form-select ds-control form-select-sm">
                     <option value="">Select Relation</option>
                     <option value="Spouse">Spouse</option>
                     <option value="Son">Son</option>
@@ -228,19 +228,19 @@
                 </select>
             </td>
             <td class="align-middle">
-                <input type="date" name="members[{{INDEX}}][dob]" class="form-control ">
+                <input type="date" name="members[{{INDEX}}][dob]" aria-label="Date of birth" class="form-control ds-control ">
             </td>
             <td class="align-middle">
-                <input type="date" name="members[{{INDEX}}][valid_from]" class="form-control  valid-from-field">
+                <input type="date" name="members[{{INDEX}}][valid_from]" aria-label="Valid from" class="form-control ds-control  valid-from-field">
             </td>
             <td class="align-middle">
-                <input type="date" name="members[{{INDEX}}][valid_to]" class="form-control ">
+                <input type="date" name="members[{{INDEX}}][valid_to]" aria-label="Valid to" class="form-control ds-control ">
             </td>
             <td class="align-middle">
                 <div class="family-idcard-upload-zone-sm position-relative member-photo-cell" data-row="{{INDEX}}">
-                    <input type="file" name="members[{{INDEX}}][family_photo]" class="d-none member-photo-input" accept=".jpeg,.jpg,.png" data-row="{{INDEX}}">
+                    <input type="file" name="members[{{INDEX}}][family_photo]" aria-label="Individual photo" class="visually-hidden member-photo-input" accept=".jpeg,.jpg,.png" data-row="{{INDEX}}">
                     <div class="family-idcard-upload-placeholder-sm" data-placeholder="{{INDEX}}">
-                        <i class="material-icons material-symbols-rounded" style="font-size:1.5rem; color:#6c757d;">upload</i>
+                        <i class="bi bi-upload text-muted fs-5" aria-hidden="true"></i>
                         <span class="small d-block mt-1">Upload</span>
                         <span class="small text-muted d-block">JPG, PNG. Max 2 MB</span>
                     </div>
@@ -252,7 +252,7 @@
             </td>
             <td class="align-middle text-center">
                 <button type="button" class="btn btn-outline-danger btn-sm remove-member-btn" data-row="{{INDEX}}" title="Remove row" aria-label="Remove row">
-                    <i class="material-icons material-symbols-rounded" style="font-size:18px;">delete</i>
+                    <i class="bi bi-trash" aria-hidden="true"></i>
                 </button>
             </td>
         </tr>
@@ -261,8 +261,6 @@
 </div>
 
 <style>
-.family-idcard-create-page .form-control,
-.family-idcard-create-page .form-select { border-radius: 0.375rem; border: 1px solid #ced4da; }
 .family-idcard-upload-zone {
     background-color: #f8f9fa;
     border: 2px dashed #dee2e6;
@@ -285,8 +283,11 @@
 .family-idcard-members-table thead th { font-weight: 600; padding: 0.75rem 1rem; }
 .family-idcard-members-table td:nth-child(2) { min-width: 11rem; }
 .family-idcard-members-table .member-name { min-width: 10rem; width: 100%; }
-.btn-outline-primary { border: 1px solid #004384; color: #004384; }
-.btn-outline-primary:hover { background-color: #004384; color: #fff; }
+/* File inputs are visually hidden but tabbable; show focus on their drop zone. */
+.family-idcard-upload-zone:focus-within,
+.family-idcard-upload-zone-sm:focus-within { border-color: var(--ds-primary); box-shadow: var(--ds-focus-ring); }
+/* Table auto-layout squeezes text cells next to date inputs; keep name and relation readable. */
+.family-idcard-members-table select { min-width: 9rem; }
 </style>
 
 <script>

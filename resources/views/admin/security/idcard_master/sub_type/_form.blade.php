@@ -1,13 +1,13 @@
 <div class="modal-header">
     <h5 class="modal-title">{{ isset($subType) ? 'Edit' : 'Add' }} Sub Type</h5>
-    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
 </div>
 <form id="subTypeForm" method="POST" action="{{ isset($subType) ? route('admin.security.idcard_sub_type.update', encrypt($subType->pk)) : route('admin.security.idcard_sub_type.store') }}">
     @csrf
     <div class="modal-body">
         <div class="mb-3">
-            <label for="sec_id_cardno_master" class="form-label">Card Type <span class="text-danger">*</span></label>
-            <select name="sec_id_cardno_master" id="sec_id_cardno_master" class="form-select" required>
+            <label for="sec_id_cardno_master" class="ds-form-label">Card Type <span class="ds-req" aria-hidden="true">*</span></label>
+            <select name="sec_id_cardno_master" id="sec_id_cardno_master" class="form-select ds-control" required aria-required="true">
                 <option value="">Select Card Type</option>
                 @foreach($cardTypes as $id => $name)
                     <option value="{{ $id }}" {{ (string) old('sec_id_cardno_master', $subType->sec_id_cardno_master ?? '') === (string) $id ? 'selected' : '' }}>
@@ -18,8 +18,8 @@
         </div>
 
         <div class="mb-3">
-            <label for="card_name" class="form-label">Employee Category <span class="text-danger">*</span></label>
-            <select name="card_name" id="card_name" class="form-select" required>
+            <label for="card_name" class="ds-form-label">Employee Category <span class="ds-req" aria-hidden="true">*</span></label>
+            <select name="card_name" id="card_name" class="form-select ds-control" required aria-required="true">
                 @php
                     $sel = old('card_name', $subType->card_name ?? '');
                 @endphp
@@ -30,15 +30,15 @@
         </div>
 
         <div class="mb-3">
-            <label for="config_name" class="form-label">Sub Type Name <span class="text-danger">*</span></label>
+            <label for="config_name" class="ds-form-label">Sub Type Name <span class="ds-req" aria-hidden="true">*</span></label>
             <input type="text"
                    name="config_name"
                    id="config_name"
-                   class="form-control"
+                   class="form-control ds-control"
                    value="{{ old('config_name', $subType->config_name ?? '') }}"
                    placeholder="Enter sub type (e.g., Officer, Staff, Vendor)"
                    maxlength="255"
-                   required>
+                   required aria-required="true">
         </div>
     </div>
     <div class="modal-footer">
@@ -74,17 +74,11 @@ $(document).ready(function () {
             error: function (xhr) {
                 submitBtn.prop('disabled', false).html(originalHtml);
 
-                if (xhr.status === 422 && xhr.responseJSON && xhr.responseJSON.errors) {
-                    let msg = '';
-                    Object.values(xhr.responseJSON.errors).forEach(function (errArr) {
-                        if (errArr.length) {
-                            msg += errArr[0] + '<br>';
-                        }
-                    });
-                    toastr.error(msg || 'Validation error.');
-                } else {
-                    toastr.error(xhr.responseJSON?.message || 'An error occurred while saving.');
+                // 422: show each message under its field; anything else stays a toast.
+                if (xhr.status === 422 && window.SargamForm && SargamForm.showResponseErrors(form[0], xhr.responseText)) {
+                    return;
                 }
+                toastr.error(xhr.responseJSON?.message || 'An error occurred while saving.');
             }
         });
     });

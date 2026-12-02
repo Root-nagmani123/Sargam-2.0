@@ -22,399 +22,406 @@
     <form action="{{ route('admin.employee_idcard.store') }}" method="POST" enctype="multipart/form-data" class="needs-validation" id="idcardForm" novalidate>
         @csrf
 
-            <!-- Employee Type Selection Card - Bootstrap 5.3 -->
-        <div class="card idcard-create-type-card mb-4 border-0 shadow-sm overflow-hidden">
-            <div class="card-body py-4 px-4">
-                @php
-                    $lockedType = $lockedEmployeeType ?? null;
-                    $selectedType = old('employee_type', $lockedType ?: 'Permanent Employee');
-                @endphp
-                <div class="d-flex flex-wrap gap-4 align-items-center">
-                    <div class="form-check idcard-radio-option mb-0">
-                        <input class="form-check-input" type="radio" name="employee_type" id="permanent" value="Permanent Employee"
-                               {{ $selectedType == 'Permanent Employee' ? 'checked' : '' }} @if($lockedType === 'Contractual Employee') disabled @endif required>
-                        <label class="form-check-label" for="permanent">Permanent Employee</label>
-                    </div>
-                    <div class="form-check idcard-radio-option mb-0">
-                        <input class="form-check-input" type="radio" name="employee_type" id="contractual" value="Contractual Employee"
-                               {{ $selectedType == 'Contractual Employee' ? 'checked' : '' }} required>
-                        <label class="form-check-label" for="contractual">Contractual Employee</label>
-                    </div>
+        <fieldset class="ds-form-section">
+            <legend class="ds-form-section-title">Employee type</legend>
+            @php
+                $lockedType = $lockedEmployeeType ?? null;
+                $selectedType = old('employee_type', $lockedType ?: 'Permanent Employee');
+            @endphp
+            <div class="d-flex flex-wrap gap-4 align-items-center">
+                <div class="form-check idcard-radio-option mb-0">
+                    <input class="form-check-input" type="radio" name="employee_type" id="permanent" value="Permanent Employee"
+                           {{ $selectedType == 'Permanent Employee' ? 'checked' : '' }} @if($lockedType === 'Contractual Employee') disabled @endif required>
+                    <label class="form-check-label" for="permanent">Permanent Employee</label>
                 </div>
-                @if($lockedType === 'Contractual Employee')
-                    <small class="text-muted d-block mt-2">
-                        Your profile type is <strong>{{ $lockedType }}</strong>. Only this type is allowed.
-                    </small>
-                @endif
+                <div class="form-check idcard-radio-option mb-0">
+                    <input class="form-check-input" type="radio" name="employee_type" id="contractual" value="Contractual Employee"
+                           {{ $selectedType == 'Contractual Employee' ? 'checked' : '' }} required>
+                    <label class="form-check-label" for="contractual">Contractual Employee</label>
+                </div>
             </div>
-        </div>
+            @if($lockedType === 'Contractual Employee')
+                <div class="ds-form-help mt-2">
+                    Your profile type is <strong>{{ $lockedType }}</strong>. Only this type is allowed.
+                </div>
+            @endif
+        </fieldset>
 
-        <!-- Request Form Card - Bootstrap 5.3 -->
-        <div class="card idcard-create-form-card mb-4 border-0 shadow overflow-hidden">
-            <div class="card-body p-4 p-lg-5">
-                <h6 class="idcard-form-title mb-4">Please add the Request For Employee ID Card</h6>
+            @php
+                $cardTypes = $cardTypes ?? [];
+                $oldCardType = old('card_type', '');
+                $oldSubType = old('sub_type', '');
+                $oldRequestFor = old('request_for', '');
+                $oldName = old('name', '');
+                $oldDesignation = old('designation', '');
+                $oldDob = old('date_of_birth', '');
+                $oldAcademy = old('academy_joining', '');
+                $defaultIdCardValidUptoOneYear = now()->addYear()->format('Y-m-d');
+                $oldIdValid = old('id_card_valid_upto', $defaultIdCardValidUptoOneYear);
+                $oldMobile = old('mobile_number', '');
+                $oldBlood = old('blood_group', '');
+            @endphp
+            <input type="hidden" name="employee_master_pk" id="employee_master_pk_input" value="{{ old('employee_master_pk') }}">
 
-                @php
-                    $cardTypes = $cardTypes ?? [];
-                    $oldCardType = old('card_type', '');
-                    $oldSubType = old('sub_type', '');
-                    $oldRequestFor = old('request_for', '');
-                    $oldName = old('name', '');
-                    $oldDesignation = old('designation', '');
-                    $oldDob = old('date_of_birth', '');
-                    $oldAcademy = old('academy_joining', '');
-                    $defaultIdCardValidUptoOneYear = now()->addYear()->format('Y-m-d');
-                    $oldIdValid = old('id_card_valid_upto', $defaultIdCardValidUptoOneYear);
-                    $oldMobile = old('mobile_number', '');
-                    $oldBlood = old('blood_group', '');
-                @endphp
-                <input type="hidden" name="employee_master_pk" id="employee_master_pk_input" value="{{ old('employee_master_pk') }}">
-
-                <!-- ========== PERMANENT EMPLOYEE VIEW ========== -->
-                <div id="permanent-view" class="idcard-view-fields">
-                    <div class="row g-3">
-                        <div class="col-md-6">
-                            <label for="card_type_perm" class="form-label">Card Type <span class="text-danger">*</span></label>
-                            <select name="card_type" id="card_type_perm" class="form-select idcard-perm-field idcard-step-field" data-field="card_type" required>
-                                <option value="">Select Card Type</option>
-                                @foreach($cardTypes as $ct)
-                                    <option value="{{ $ct }}" {{ $oldCardType == $ct ? 'selected' : '' }}>{{ $ct }}</option>
-                                @endforeach
-                            </select>
-                            @error('card_type')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                        </div>
-                        <div class="col-md-6">
-                            <label for="sub_type_perm" class="form-label">Sub Type <span class="text-danger">*</span></label>
-                            <select name="sub_type" id="sub_type_perm" class="form-select idcard-perm-field idcard-step-field" data-field="sub_type" required>
-                                <option value="">Select Sub Type</option>
-                            </select>
-                            @error('sub_type')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                        </div>
-                        <div class="col-md-6">
-                            <label for="request_for_perm" class="form-label">Request For <span class="text-danger">*</span></label>
-                            <select name="request_for" id="request_for_perm" class="form-select idcard-perm-field idcard-step-field" data-field="request_for" required>
-                                <option value="">Select Request</option>
-                                <option value="Own ID Card" {{ $oldRequestFor == 'Own ID Card' ? 'selected' : '' }}>Own ID Card</option>
-                                {{--<option value="Replacement" {{ $oldRequestFor == 'Replacement' ? 'selected' : '' }}>Replacement</option>
-                                <option value="Duplication" {{ $oldRequestFor == 'Duplication' ? 'selected' : '' }}>Duplication</option>
-                                <option value="Extension" {{ $oldRequestFor == 'Extension' ? 'selected' : '' }}>Extension</option> --}}
-                            </select>
-                            @error('request_for')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                        </div>
-                        <div class="col-12 duplication-extension-field" id="duplicationExtensionPerm" style="display:none;">
-                        </div>
-                        <div class="col-md-6">
-                            <label for="name_perm" class="form-label">Name <span class="text-danger">*</span></label>
-                            <input type="text" name="name" id="name_perm" class="form-control idcard-perm-field idcard-autofill-field" data-field="name" value="{{ $oldName }}" required>
-                            @error('name')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                        </div>
-                        <div class="col-md-6">
-                            <label for="designation_perm" class="form-label">Designation</label>
-                            <input type="text" name="designation" id="designation_perm" class="form-control idcard-perm-field idcard-autofill-field" data-field="designation" value="{{ $oldDesignation }}">
-                            @error('designation')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                        </div>
-                        <div class="col-md-6">
-                            <label for="father_name_perm" class="form-label">Father Name</label>
-                            <input type="text" name="father_name" id="father_name_perm" class="form-control idcard-perm-field idcard-autofill-field" data-field="father_name" value="{{ old('father_name', '') }}">
-                            @error('father_name')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                        </div>
-                        <div class="col-md-6">
-                            <label for="date_of_birth_perm" class="form-label">Date of Birth</label>
-                            <input type="date" name="date_of_birth" id="date_of_birth_perm" class="form-control idcard-perm-field idcard-autofill-field" data-field="date_of_birth" value="{{ $oldDob }}">
-                            @error('date_of_birth')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                        </div>
-                        <div class="col-md-6">
-                            <label for="academy_joining_perm" class="form-label">Academy Joining</label>
-                            <input type="date" name="academy_joining" id="academy_joining_perm" class="form-control idcard-perm-field idcard-autofill-field" data-field="academy_joining" value="{{ $oldAcademy }}">
-                            @error('academy_joining')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                        </div>
-                        <div class="col-md-6">
-                            <label for="mobile_number_perm" class="form-label">Mobile Number</label>
-                            <input type="tel" name="mobile_number" id="mobile_number_perm" class="form-control idcard-perm-field idcard-autofill-field" data-field="mobile_number" value="{{ $oldMobile }}" placeholder="10 digit mobile number">
-                            @error('mobile_number')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                        </div>
-                        <div class="col-md-6">
-                            <label for="telephone_number_perm" class="form-label">Telephone Number</label>
-                            <input type="tel" name="telephone_number" id="telephone_number_perm" class="form-control idcard-perm-field idcard-autofill-field" data-field="telephone_number" value="{{ old('telephone_number', '') }}">
-                            @error('telephone_number')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                        </div>
-                        <div class="col-md-6">
-                            <label for="blood_group_perm" class="form-label">Blood Group <span class="text-danger">*</span></label>
-                            <select name="blood_group" id="blood_group_perm" class="form-select idcard-perm-field" data-field="blood_group" required>
-                                <option value="">Select Blood Group</option>
-                                <option value="O+ve" {{ $oldBlood == 'O+ve' ? 'selected' : '' }}>O+ve</option>
-                                <option value="O+" {{ $oldBlood == 'O+' ? 'selected' : '' }}>O+</option>
-                                <option value="O-" {{ $oldBlood == 'O-' ? 'selected' : '' }}>O-</option>
-                                <option value="A+" {{ $oldBlood == 'A+' ? 'selected' : '' }}>A+</option>
-                                <option value="A-" {{ $oldBlood == 'A-' ? 'selected' : '' }}>A-</option>
-                                <option value="B+" {{ $oldBlood == 'B+' ? 'selected' : '' }}>B+</option>
-                                <option value="B-" {{ $oldBlood == 'B-' ? 'selected' : '' }}>B-</option>
-                                <option value="AB+" {{ $oldBlood == 'AB+' ? 'selected' : '' }}>AB+</option>
-                                <option value="AB-" {{ $oldBlood == 'AB-' ? 'selected' : '' }}>AB-</option>
-                            </select>
-                            @error('blood_group')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                        </div>
-                        <div class="col-6">
-                            <label for="id_card_valid_from_perm" class="form-label">ID Card Valid From</label>
-                            <input type="date" name="id_card_valid_from" id="id_card_valid_from_perm" class="form-control idcard-perm-field" value="{{ old('id_card_valid_from', now()->format('Y-m-d')) }}" placeholder="DD/MM/YYYY">
-                            @error('id_card_valid_from')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                        </div>
-                        <div class="col-6">
-                            <label for="id_card_valid_upto_perm" class="form-label">ID Card Valid Upto</label>
-                            <input type="date" name="id_card_valid_upto" id="id_card_valid_upto_perm" class="form-control idcard-perm-field" data-field="id_card_valid_upto" value="{{ $oldIdValid }}" placeholder="DD/MM/YYYY" min="{{ now()->format('Y-m-d') }}">
-                            @error('id_card_valid_upto')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                        </div>
-                        <div class="col-6">
-                            <label class="form-label">Upload Photo <span class="text-danger">*</span></label>
-                            <label for="photo_perm" class="idcard-upload-zone position-relative d-block cursor-pointer mb-0" id="photoUploadAreaPerm" style="cursor:pointer;">
-                                <input type="file" name="photo_perm" id="photo_perm" class="d-none idcard-perm-field" data-field="photo" accept="image/*" required>
-                                <div class="idcard-upload-placeholder" id="photoPlaceholderPerm">
-                                    <i class="material-icons material-symbols-rounded idcard-upload-icon">upload</i>
-                                    <p class="mt-2 mb-0">Click to upload or drag and drop</p>
-                                </div>
-                                <div class="idcard-upload-preview d-none" id="photoPreviewPerm">
-                                    <img src="" alt="Preview" class="idcard-preview-img" id="photoPreviewImgPerm">
-                                    <span class="idcard-preview-remove btn btn-sm btn-danger position-absolute top-0 end-0 m-1" id="photoRemovePerm" aria-label="Remove photo" role="button" tabindex="0">&times;</span>
-                                </div>
-                            </label>
-                            <small class="text-muted d-block">Allowed: JPG, PNG, GIF. Max size: 2 MB</small>
-                            @error('photo')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                        </div>
-                        <div class="col-6">
-                            <label class="form-label">Upload Joining Letter <span class="text-danger">*</span></label>
-                            <label for="joining_letter_perm" class="idcard-upload-zone position-relative d-block cursor-pointer mb-0" id="joiningLetterUploadAreaPerm" style="cursor:pointer;">
-                                <input type="file" name="joining_letter" id="joining_letter_perm" class="d-none idcard-perm-field" data-field="joining_letter" accept=".pdf,.doc,.docx">
-                                <div class="idcard-upload-placeholder" id="joiningLetterPlaceholderPerm">
-                                    <i class="material-icons material-symbols-rounded idcard-upload-icon">upload</i>
-                                    <p class="mt-2 mb-0">Click to upload or drag and drop</p>
-                                </div>
-                                <div class="idcard-upload-preview idcard-doc-preview idcard-joining-doc-selected d-none" id="joiningLetterPreviewPerm">
-                                    <i class="material-icons material-symbols-rounded idcard-doc-icon text-success">description</i>
-                                    <span class="small text-muted d-block">Selected file:</span>
-                                    <span class="idcard-doc-name fw-semibold text-success" id="joiningLetterFileNamePerm"></span>
-                                    <div class="d-flex gap-2 justify-content-center flex-wrap mt-1">
-                                        <button type="button" class="btn btn-sm btn-outline-primary" id="joiningLetterPreviewBtnPerm" aria-label="Preview joining letter">
-                                            <i class="material-icons material-symbols-rounded" style="font-size:1rem;vertical-align:middle;">visibility</i> Preview
-                                        </button>
-                                        <span class="idcard-preview-remove btn btn-sm btn-danger" id="joiningLetterRemovePerm" aria-label="Remove joining letter" role="button" tabindex="0">&times;</span>
-                                    </div>
-                                </div>
-                            </label>
-                            <small class="text-muted d-block">Allowed: PDF, DOC, DOCX. Max size: 5 MB</small>
-                            <div id="joiningLetterSuccessPerm" class="small text-success mt-1 d-none fw-medium" role="status"><i class="material-icons material-symbols-rounded" style="font-size:1rem;vertical-align:middle;">check_circle</i> <span id="joiningLetterSuccessTextPerm">Joining document selected — will be uploaded on submit.</span></div>
-                            @error('joining_letter')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                        </div>
+            <!-- ========== PERMANENT EMPLOYEE VIEW ========== -->
+            <div id="permanent-view" class="idcard-view-fields">
+            <div class="ds-form-section">
+                <h2 class="ds-form-section-title">Card details</h2>
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label for="card_type_perm" class="ds-form-label">Card Type <span class="ds-req" aria-hidden="true">*</span></label>
+                        <select name="card_type" id="card_type_perm" class="form-select ds-control idcard-perm-field idcard-step-field @error('card_type') is-invalid @enderror" data-field="card_type" required aria-required="true" @error('card_type') aria-invalid="true" aria-describedby="card_type_perm_error" @enderror>
+                            <option value="">Select Card Type</option>
+                            @foreach($cardTypes as $ct)
+                                <option value="{{ $ct }}" {{ $oldCardType == $ct ? 'selected' : '' }}>{{ $ct }}</option>
+                            @endforeach
+                        </select>
+                        @error('card_type')<div id="card_type_perm_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                    </div>
+                    <div class="col-md-6">
+                        <label for="sub_type_perm" class="ds-form-label">Sub Type <span class="ds-req" aria-hidden="true">*</span></label>
+                        <select name="sub_type" id="sub_type_perm" class="form-select ds-control idcard-perm-field idcard-step-field @error('sub_type') is-invalid @enderror" data-field="sub_type" required aria-required="true" @error('sub_type') aria-invalid="true" aria-describedby="sub_type_perm_error" @enderror>
+                            <option value="">Select Sub Type</option>
+                        </select>
+                        @error('sub_type')<div id="sub_type_perm_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                    </div>
+                    <div class="col-md-6">
+                        <label for="request_for_perm" class="ds-form-label">Request For <span class="ds-req" aria-hidden="true">*</span></label>
+                        <select name="request_for" id="request_for_perm" class="form-select ds-control idcard-perm-field idcard-step-field @error('request_for') is-invalid @enderror" data-field="request_for" required aria-required="true" @error('request_for') aria-invalid="true" aria-describedby="request_for_perm_error" @enderror>
+                            <option value="">Select Request</option>
+                            <option value="Own ID Card" {{ $oldRequestFor == 'Own ID Card' ? 'selected' : '' }}>Own ID Card</option>
+                            {{--<option value="Replacement" {{ $oldRequestFor == 'Replacement' ? 'selected' : '' }}>Replacement</option>
+                            <option value="Duplication" {{ $oldRequestFor == 'Duplication' ? 'selected' : '' }}>Duplication</option>
+                            <option value="Extension" {{ $oldRequestFor == 'Extension' ? 'selected' : '' }}>Extension</option> --}}
+                        </select>
+                        @error('request_for')<div id="request_for_perm_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                    </div>
+                    <div class="col-12 duplication-extension-field" id="duplicationExtensionPerm" style="display:none;">
                     </div>
                 </div>
-
-                <!-- ========== CONTRACTUAL EMPLOYEE VIEW ========== -->
-                <div id="contractual-view" class="idcard-view-fields" style="display: none;">
-                    <div class="row g-3">
-                        <div class="col-md-6">
-                            <label for="card_type_cont" class="form-label">Card Type <span class="text-danger">*</span></label>
-                            <select name="card_type" id="card_type_cont" class="form-select idcard-cont-field idcard-step-field" required disabled>
-                                <option value="">Select Card Type</option>
-                                @foreach($cardTypes as $ct)
-                                    <option value="{{ $ct }}" {{ $oldCardType == $ct ? 'selected' : '' }}>{{ $ct }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-                        <div class="col-md-6">
-                            <label for="sub_type_cont" class="form-label">Sub Type <span class="text-danger">*</span></label>
-                            <select name="sub_type" id="sub_type_cont" class="form-select idcard-cont-field idcard-step-field" required disabled>
-                                <option value="">Select Sub Type</option>
-                            </select>
-                        </div>
-                        <div class="col-12">
-                            <input type="hidden" name="request_for" id="request_for_cont" value="{{ old('request_for', 'Others ID Card') }}" class="idcard-cont-field idcard-step-field" autocomplete="off">
-                            <p class="small text-muted mb-0">Contractual new ID card is always <strong>Others ID Card</strong> — enter the beneficiary&rsquo;s details below.</p>
-                        </div>
-                        <div class="col-12 duplication-extension-field" id="duplicationExtensionCont" style="display:none;">
-                        </div>
-                        <!-- Contractual: Left col = Name, DOB, Academy Joining, Mobile, Section | Right col = Designation, Father Name, ID Card Valid upto, Vender/Org, Approval Authority -->
-                        <div class="col-md-6">
-                            <label for="name_cont" class="form-label">Name <span class="text-danger">*</span></label>
-                            <input type="text" name="name" id="name_cont" class="form-control idcard-cont-field idcard-autofill-field" value="{{ $oldName }}" disabled required placeholder="Name">
-                        </div>
-                        <div class="col-md-6">
-                            <label for="designation_cont" class="form-label">Designation <span class="text-danger">*</span></label>
-                            <input type="text" name="designation" id="designation_cont" class="form-control idcard-cont-field idcard-autofill-field" value="{{ $oldDesignation }}" disabled required placeholder="Designation">
-                        </div>
-                        <div class="col-md-6">
-                            <label for="date_of_birth_cont" class="form-label">Date Of Birth <span class="text-danger">*</span></label>
-                            <input type="date" name="date_of_birth" id="date_of_birth_cont" class="form-control idcard-cont-field idcard-autofill-field" value="{{ $oldDob }}" disabled required>
-                        </div>
-                        <div class="col-md-6">
-                            <label for="father_name_cont" class="form-label">Father Name <span class="text-danger">*</span></label>
-                            <input type="text" name="father_name" id="father_name_cont" class="form-control idcard-cont-field idcard-autofill-field" value="{{ old('father_name', '') }}" disabled required placeholder="Father Name">
-                            @error('father_name')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                        </div>
-                        <div class="col-md-6">
-                            <label for="academy_joining_cont" class="form-label">Academy Joining <span class="text-danger">*</span></label>
-                            <input type="date" name="academy_joining" id="academy_joining_cont" class="form-control idcard-cont-field idcard-autofill-field" value="{{ $oldAcademy }}" disabled required>
-                        </div>
-                        <div class="col-md-6">
-                            <label for="id_card_valid_upto_cont" class="form-label">ID Card Valid Upto <span class="text-danger">*</span></label>
-                            <input type="date" name="id_card_valid_upto" id="id_card_valid_upto_cont" class="form-control idcard-cont-field " value="{{ old('id_card_valid_upto', $defaultIdCardValidUptoOneYear) }}" min="{{ now()->format('Y-m-d') }}" required>
-                        </div>
-                        <div class="col-md-6">
-                            <label for="mobile_number_cont" class="form-label">Mobile Number <span class="text-danger">*</span></label>
-                            <input type="tel" name="mobile_number" id="mobile_number_cont" class="form-control idcard-cont-field idcard-autofill-field" value="{{ $oldMobile }}" placeholder="10 digit mobile number" disabled required>
-                        </div>
-                        
-                        <div class="col-md-6">
-                            <label for="vendor_organization_name_cont" class="form-label">Vender / Organization Name <span class="text-danger">*</span></label>
-                            <input type="text" name="vendor_organization_name" id="vendor_organization_name_cont" class="form-control idcard-cont-field" value="{{ old('vendor_organization_name') }}" disabled required placeholder="Vender / Organization Name">
-                            @error('vendor_organization_name')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                        </div>
-                        <div class="col-md-6">
-                            <label for="section_cont" class="form-label">Section <span class="text-danger">*</span></label>
-                            <select name="section" id="section_cont" class="form-select idcard-cont-field" disabled required>
-                                <option value="">--Select--</option>
-                                @if(!empty($userDepartmentName))
-                                    <option value="{{ $userDepartmentName }}" {{ old('section', $userDepartmentName) == $userDepartmentName ? 'selected' : '' }}>{{ $userDepartmentName }}</option>
-                                @endif
-                            </select>
-                            @error('section')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                        </div>
-                        <div class="col-md-6">
-                            <label for="approval_authority_cont" class="form-label">Approval Authority <span class="text-danger">*</span></label>
-                            <select name="approval_authority" id="approval_authority_cont" class="form-select idcard-cont-field" disabled required>
-                                <option value="">--Select--</option>
-                                @foreach($approvalAuthorityEmployees ?? [] as $emp)
-                                    @php $empName = trim(($emp->first_name ?? '') . ' ' . ($emp->last_name ?? '')); @endphp
-                                    <option value="{{ $emp->pk }}" {{ old('approval_authority') == $emp->pk ? 'selected' : '' }}>{{ $empName }}{{ $emp->designation ? ' (' . $emp->designation->designation_name . ')' : '' }}</option>
-                                @endforeach
-                            </select>
-                            @error('approval_authority')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                        </div>
-                        <div class="col-md-6">
-                            <label for="blood_group_cont" class="form-label">Blood Group <span class="text-danger">*</span></label>
-                            <select name="blood_group" id="blood_group_cont" class="form-select idcard-cont-field"  required>
-                                <option value="">Select Blood Group</option>
-                                <option value="O+ve" {{ $oldBlood == 'O+ve' ? 'selected' : '' }}>O+ve</option>
-                                <option value="O+" {{ $oldBlood == 'O+' ? 'selected' : '' }}>O+</option>
-                                <option value="O-" {{ $oldBlood == 'O-' ? 'selected' : '' }}>O-</option>
-                                <option value="A+" {{ $oldBlood == 'A+' ? 'selected' : '' }}>A+</option>
-                                <option value="A-" {{ $oldBlood == 'A-' ? 'selected' : '' }}>A-</option>
-                                <option value="B+" {{ $oldBlood == 'B+' ? 'selected' : '' }}>B+</option>
-                                <option value="B-" {{ $oldBlood == 'B-' ? 'selected' : '' }}>B-</option>
-                                <option value="AB+" {{ $oldBlood == 'AB+' ? 'selected' : '' }}>AB+</option>
-                                <option value="AB-" {{ $oldBlood == 'AB-' ? 'selected' : '' }}>AB-</option>
-                            </select>
-                        </div>
-                        <div class="col-md-6"></div>
-                        <div class="col-md-6">
-                            <label class="form-label">Upload Photo <span class="text-danger">*</span></label>
-                            <label for="photo_cont" class="idcard-upload-zone position-relative d-block cursor-pointer mb-0" id="photoUploadAreaCont" style="cursor:pointer;">
-                                <input type="file" name="photo_cont" id="photo_cont" class="d-none idcard-cont-field" accept="image/*" required>
-                                <div class="idcard-upload-placeholder" id="photoPlaceholderCont">
-                                    <i class="material-icons material-symbols-rounded idcard-upload-icon">upload</i>
-                                    <p class="mt-2 mb-0">Click to upload or drag and drop</p>
-                                </div>
-                                <div class="idcard-upload-preview d-none" id="photoPreviewCont">
-                                    <img src="" alt="Preview" class="idcard-preview-img" id="photoPreviewImgCont">
-                                    <span class="idcard-preview-remove btn btn-sm btn-danger position-absolute top-0 end-0 m-1" id="photoRemoveCont" aria-label="Remove photo" role="button" tabindex="0">&times;</span>
-                                </div>
-                            </label>
-                            <small class="text-muted d-block">Allowed: JPG, PNG, GIF. Max size: 2 MB</small>
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label">Upload supporting document <span class="text-danger">*</span></label>
-                            <div class="alert alert-light border small py-2 px-3 mb-2 mb-md-3 text-body-secondary" role="note">
-                                <strong class="text-dark d-block mb-1">What to attach (one combined file)</strong>
-                                Upload a single <strong>PDF</strong> or <strong>DOC/DOCX</strong> (max 5 MB) that clearly shows at least one of the following, as applicable:
-                                <ul class="mb-0 mt-1 ps-3">
-                                    <li>Appointment letter / offer or engagement order</li>
-                                    <li>Joining letter or joining report</li>
-                                    <li>Contract / agreement with vendor or organization</li>
-                                    <li>Any other official proof of engagement for this ID card request</li>
-                                </ul>
-                                <p class="mb-0 mt-2 small"><span class="text-dark">Note:</span> Not required when <strong>Request for</strong> is Replacement, Duplication, or Extension (modal flow applies).</p>
+            </div>
+            <div class="ds-form-section">
+                <h2 class="ds-form-section-title">Employee details</h2>
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label for="name_perm" class="ds-form-label">Name <span class="ds-req" aria-hidden="true">*</span></label>
+                        <input type="text" name="name" id="name_perm" class="form-control ds-control idcard-perm-field idcard-autofill-field @error('name') is-invalid @enderror" data-field="name" value="{{ $oldName }}" required aria-required="true" @error('name') aria-invalid="true" aria-describedby="name_perm_error" @enderror>
+                        @error('name')<div id="name_perm_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                    </div>
+                    <div class="col-md-6">
+                        <label for="designation_perm" class="ds-form-label">Designation</label>
+                        <input type="text" name="designation" id="designation_perm" class="form-control ds-control idcard-perm-field idcard-autofill-field @error('designation') is-invalid @enderror" data-field="designation" value="{{ $oldDesignation }}" @error('designation') aria-invalid="true" aria-describedby="designation_perm_error" @enderror>
+                        @error('designation')<div id="designation_perm_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                    </div>
+                    <div class="col-md-6">
+                        <label for="father_name_perm" class="ds-form-label">Father Name</label>
+                        <input type="text" name="father_name" id="father_name_perm" class="form-control ds-control idcard-perm-field idcard-autofill-field @error('father_name') is-invalid @enderror" data-field="father_name" value="{{ old('father_name', '') }}" @error('father_name') aria-invalid="true" aria-describedby="father_name_perm_error" @enderror>
+                        @error('father_name')<div id="father_name_perm_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                    </div>
+                    <div class="col-md-6">
+                        <label for="date_of_birth_perm" class="ds-form-label">Date of Birth</label>
+                        <input type="date" name="date_of_birth" id="date_of_birth_perm" class="form-control ds-control idcard-perm-field idcard-autofill-field @error('date_of_birth') is-invalid @enderror" data-field="date_of_birth" value="{{ $oldDob }}" @error('date_of_birth') aria-invalid="true" aria-describedby="date_of_birth_perm_error" @enderror>
+                        @error('date_of_birth')<div id="date_of_birth_perm_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                    </div>
+                    <div class="col-md-6">
+                        <label for="academy_joining_perm" class="ds-form-label">Academy Joining</label>
+                        <input type="date" name="academy_joining" id="academy_joining_perm" class="form-control ds-control idcard-perm-field idcard-autofill-field @error('academy_joining') is-invalid @enderror" data-field="academy_joining" value="{{ $oldAcademy }}" @error('academy_joining') aria-invalid="true" aria-describedby="academy_joining_perm_error" @enderror>
+                        @error('academy_joining')<div id="academy_joining_perm_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                    </div>
+                    <div class="col-md-6">
+                        <label for="mobile_number_perm" class="ds-form-label">Mobile Number</label>
+                        <input type="tel" name="mobile_number" id="mobile_number_perm" class="form-control ds-control idcard-perm-field idcard-autofill-field @error('mobile_number') is-invalid @enderror" data-field="mobile_number" value="{{ $oldMobile }}" placeholder="10 digit mobile number" @error('mobile_number') aria-invalid="true" aria-describedby="mobile_number_perm_error" @enderror>
+                        @error('mobile_number')<div id="mobile_number_perm_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                    </div>
+                    <div class="col-md-6">
+                        <label for="telephone_number_perm" class="ds-form-label">Telephone Number</label>
+                        <input type="tel" name="telephone_number" id="telephone_number_perm" class="form-control ds-control idcard-perm-field idcard-autofill-field @error('telephone_number') is-invalid @enderror" data-field="telephone_number" value="{{ old('telephone_number', '') }}" @error('telephone_number') aria-invalid="true" aria-describedby="telephone_number_perm_error" @enderror>
+                        @error('telephone_number')<div id="telephone_number_perm_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                    </div>
+                    <div class="col-md-6">
+                        <label for="blood_group_perm" class="ds-form-label">Blood Group <span class="ds-req" aria-hidden="true">*</span></label>
+                        <select name="blood_group" id="blood_group_perm" class="form-select ds-control idcard-perm-field @error('blood_group') is-invalid @enderror" data-field="blood_group" required aria-required="true" @error('blood_group') aria-invalid="true" aria-describedby="blood_group_perm_error" @enderror>
+                            <option value="">Select Blood Group</option>
+                            <option value="O+ve" {{ $oldBlood == 'O+ve' ? 'selected' : '' }}>O+ve</option>
+                            <option value="O+" {{ $oldBlood == 'O+' ? 'selected' : '' }}>O+</option>
+                            <option value="O-" {{ $oldBlood == 'O-' ? 'selected' : '' }}>O-</option>
+                            <option value="A+" {{ $oldBlood == 'A+' ? 'selected' : '' }}>A+</option>
+                            <option value="A-" {{ $oldBlood == 'A-' ? 'selected' : '' }}>A-</option>
+                            <option value="B+" {{ $oldBlood == 'B+' ? 'selected' : '' }}>B+</option>
+                            <option value="B-" {{ $oldBlood == 'B-' ? 'selected' : '' }}>B-</option>
+                            <option value="AB+" {{ $oldBlood == 'AB+' ? 'selected' : '' }}>AB+</option>
+                            <option value="AB-" {{ $oldBlood == 'AB-' ? 'selected' : '' }}>AB-</option>
+                        </select>
+                        @error('blood_group')<div id="blood_group_perm_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                    </div>
+                    <div class="col-md-6">
+                        <label for="id_card_valid_from_perm" class="ds-form-label">ID Card Valid From</label>
+                        <input type="date" name="id_card_valid_from" id="id_card_valid_from_perm" class="form-control ds-control idcard-perm-field @error('id_card_valid_from') is-invalid @enderror" value="{{ old('id_card_valid_from', now()->format('Y-m-d')) }}" placeholder="DD/MM/YYYY" @error('id_card_valid_from') aria-invalid="true" aria-describedby="id_card_valid_from_perm_error" @enderror>
+                        @error('id_card_valid_from')<div id="id_card_valid_from_perm_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                    </div>
+                    <div class="col-md-6">
+                        <label for="id_card_valid_upto_perm" class="ds-form-label">ID Card Valid Upto</label>
+                        <input type="date" name="id_card_valid_upto" id="id_card_valid_upto_perm" class="form-control ds-control idcard-perm-field @error('id_card_valid_upto') is-invalid @enderror" data-field="id_card_valid_upto" value="{{ $oldIdValid }}" placeholder="DD/MM/YYYY" min="{{ now()->format('Y-m-d') }}" @error('id_card_valid_upto') aria-invalid="true" aria-describedby="id_card_valid_upto_perm_error" @enderror>
+                        @error('id_card_valid_upto')<div id="id_card_valid_upto_perm_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                    </div>
+                </div>
+            </div>
+            <div class="ds-form-section">
+                <h2 class="ds-form-section-title">Documents</h2>
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label for="photo_perm" class="ds-form-label">Upload Photo <span class="ds-req" aria-hidden="true">*</span></label>
+                        <label for="photo_perm" class="idcard-upload-zone position-relative d-block cursor-pointer mb-0" id="photoUploadAreaPerm" style="cursor:pointer;">
+                            <input type="file" name="photo_perm" id="photo_perm" class="visually-hidden idcard-perm-field @error('photo') is-invalid @enderror" data-field="photo" accept="image/*" required aria-required="true" aria-describedby="photo_perm_help @error('photo')photo_error @enderror" @error('photo') aria-invalid="true" @enderror>
+                            <div class="idcard-upload-placeholder" id="photoPlaceholderPerm">
+                                <i class="material-icons material-symbols-rounded idcard-upload-icon">upload</i>
+                                <p class="mt-2 mb-0">Click to upload or drag and drop</p>
                             </div>
-                            <label for="documents" class="idcard-upload-zone position-relative d-block cursor-pointer mb-0" id="documentsUploadArea" style="cursor:pointer;">
-                                <input type="file" name="documents" id="documents" class="d-none idcard-cont-field" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
-                                <div class="idcard-upload-placeholder" id="documentsPlaceholder">
-                                    <i class="material-icons material-symbols-rounded idcard-upload-icon">upload_file</i>
-                                    <p class="mt-2 mb-0">Click to upload or drag and drop</p>
+                            <div class="idcard-upload-preview d-none" id="photoPreviewPerm">
+                                <img src="" alt="Preview" class="idcard-preview-img" id="photoPreviewImgPerm">
+                                <span class="idcard-preview-remove btn btn-sm btn-danger position-absolute top-0 end-0 m-1" id="photoRemovePerm" aria-label="Remove photo" role="button" tabindex="0">&times;</span>
+                            </div>
+                        </label>
+                        <div id="photo_perm_help" class="ds-form-help">Allowed: JPG, PNG, GIF. Max size: 2 MB</div>
+                        @error('photo')<div id="photo_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                    </div>
+                    <div class="col-md-6">
+                        <label for="joining_letter_perm" class="ds-form-label">Upload Joining Letter <span class="ds-req" aria-hidden="true">*</span></label>
+                        <label for="joining_letter_perm" class="idcard-upload-zone position-relative d-block cursor-pointer mb-0" id="joiningLetterUploadAreaPerm" style="cursor:pointer;">
+                            <input type="file" name="joining_letter" id="joining_letter_perm" class="visually-hidden idcard-perm-field @error('joining_letter') is-invalid @enderror" data-field="joining_letter" accept=".pdf,.doc,.docx" aria-required="true" aria-describedby="joining_letter_perm_help @error('joining_letter')joining_letter_perm_error @enderror" @error('joining_letter') aria-invalid="true" @enderror>
+                            <div class="idcard-upload-placeholder" id="joiningLetterPlaceholderPerm">
+                                <i class="material-icons material-symbols-rounded idcard-upload-icon">upload</i>
+                                <p class="mt-2 mb-0">Click to upload or drag and drop</p>
+                            </div>
+                            <div class="idcard-upload-preview idcard-doc-preview idcard-joining-doc-selected d-none" id="joiningLetterPreviewPerm">
+                                <i class="material-icons material-symbols-rounded idcard-doc-icon text-success">description</i>
+                                <span class="small text-muted d-block">Selected file:</span>
+                                <span class="idcard-doc-name fw-semibold text-success" id="joiningLetterFileNamePerm"></span>
+                                <div class="d-flex gap-2 justify-content-center flex-wrap mt-1">
+                                    <button type="button" class="btn btn-sm btn-outline-primary" id="joiningLetterPreviewBtnPerm" aria-label="Preview joining letter">
+                                        <i class="material-icons material-symbols-rounded" style="font-size:1rem;vertical-align:middle;">visibility</i> Preview
+                                    </button>
+                                    <span class="idcard-preview-remove btn btn-sm btn-danger" id="joiningLetterRemovePerm" aria-label="Remove joining letter" role="button" tabindex="0">&times;</span>
                                 </div>
-                                <div class="idcard-upload-preview idcard-doc-preview idcard-joining-doc-selected d-none" id="documentsPreview">
-                                    <i class="material-icons material-symbols-rounded idcard-doc-icon text-success">description</i>
-                                    <span class="small text-muted d-block">Selected file:</span>
-                                    <span class="idcard-doc-name fw-semibold text-success" id="documentsFileName"></span>
-                                    <div class="d-flex gap-2 justify-content-center flex-wrap mt-1">
-                                        <button type="button" class="btn btn-sm btn-outline-primary" id="documentsPreviewBtn" aria-label="Preview document">
-                                            <i class="material-icons material-symbols-rounded" style="font-size:1rem;vertical-align:middle;">visibility</i> Preview
-                                        </button>
-                                        <span class="idcard-preview-remove btn btn-sm btn-danger" id="documentsRemove" aria-label="Remove document" role="button" tabindex="0">&times;</span>
-                                    </div>
-                                </div>
-                            </label>
-                            <small class="text-muted d-block">Allowed: PDF, DOC, DOCX. Max size: 5 MB</small>
-                            <div id="documentsSuccess" class="small text-success mt-1 d-none fw-medium" role="status"><i class="material-icons material-symbols-rounded" style="font-size:1rem;vertical-align:middle;">check_circle</i> <span id="documentsSuccessText">Document selected — will be uploaded on submit.</span></div>
-                            @error('documents')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                        </div>
+                            </div>
+                        </label>
+                        <div id="joining_letter_perm_help" class="ds-form-help">Allowed: PDF, DOC, DOCX. Max size: 5 MB</div>
+                        <div id="joiningLetterSuccessPerm" class="small text-success mt-1 d-none fw-medium" role="status"><i class="material-icons material-symbols-rounded" style="font-size:1rem;vertical-align:middle;">check_circle</i> <span id="joiningLetterSuccessTextPerm">Joining document selected — will be uploaded on submit.</span></div>
+                        @error('joining_letter')<div id="joining_letter_perm_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
                     </div>
                 </div>
+            </div>
+            </div>
 
-               
-                <!-- Required Fields Note -->
-                <p class="small text-danger mt-4 mb-0">*Required Fields: All marked fields are mandatory for registration</p>
-
-                <!-- Action Buttons - Bootstrap 5.3 -->
-                <div class="d-flex gap-2 justify-content-end mt-4 pt-4 border-top">
-                    <a href="{{ route('admin.employee_idcard.index') }}" class="btn btn-outline-secondary px-4 rounded-2">Cancel</a>
-                    <button type="submit" class="btn btn-primary px-4 rounded-2">
-                        <i class="material-icons material-symbols-rounded align-middle me-1" style="font-size:18px;">save</i>
-                        Save
-                    </button>
+            <!-- ========== CONTRACTUAL EMPLOYEE VIEW ========== -->
+            <div id="contractual-view" class="idcard-view-fields" style="display: none;">
+            <div class="ds-form-section">
+                <h2 class="ds-form-section-title">Card details</h2>
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label for="card_type_cont" class="ds-form-label">Card Type <span class="ds-req" aria-hidden="true">*</span></label>
+                        <select name="card_type" id="card_type_cont" class="form-select ds-control idcard-cont-field idcard-step-field" required disabled aria-required="true">
+                            <option value="">Select Card Type</option>
+                            @foreach($cardTypes as $ct)
+                                <option value="{{ $ct }}" {{ $oldCardType == $ct ? 'selected' : '' }}>{{ $ct }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="sub_type_cont" class="ds-form-label">Sub Type <span class="ds-req" aria-hidden="true">*</span></label>
+                        <select name="sub_type" id="sub_type_cont" class="form-select ds-control idcard-cont-field idcard-step-field" required disabled aria-required="true">
+                            <option value="">Select Sub Type</option>
+                        </select>
+                    </div>
+                    <div class="col-12">
+                        <input type="hidden" name="request_for" id="request_for_cont" value="{{ old('request_for', 'Others ID Card') }}" class="idcard-cont-field idcard-step-field" autocomplete="off">
+                        <p class="ds-form-help mb-0">Contractual new ID card is always <strong>Others ID Card</strong> — enter the beneficiary&rsquo;s details below.</p>
+                    </div>
+                    <div class="col-12 duplication-extension-field" id="duplicationExtensionCont" style="display:none;">
+                    </div>
+                    <!-- Contractual: Left col = Name, DOB, Academy Joining, Mobile, Section | Right col = Designation, Father Name, ID Card Valid upto, Vender/Org, Approval Authority -->
                 </div>
             </div>
+            <div class="ds-form-section">
+                <h2 class="ds-form-section-title">Employee details</h2>
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label for="name_cont" class="ds-form-label">Name <span class="ds-req" aria-hidden="true">*</span></label>
+                        <input type="text" name="name" id="name_cont" class="form-control ds-control idcard-cont-field idcard-autofill-field" value="{{ $oldName }}" disabled required placeholder="Name" aria-required="true">
+                    </div>
+                    <div class="col-md-6">
+                        <label for="designation_cont" class="ds-form-label">Designation <span class="ds-req" aria-hidden="true">*</span></label>
+                        <input type="text" name="designation" id="designation_cont" class="form-control ds-control idcard-cont-field idcard-autofill-field" value="{{ $oldDesignation }}" disabled required placeholder="Designation" aria-required="true">
+                    </div>
+                    <div class="col-md-6">
+                        <label for="date_of_birth_cont" class="ds-form-label">Date Of Birth <span class="ds-req" aria-hidden="true">*</span></label>
+                        <input type="date" name="date_of_birth" id="date_of_birth_cont" class="form-control ds-control idcard-cont-field idcard-autofill-field" value="{{ $oldDob }}" disabled required aria-required="true">
+                    </div>
+                    <div class="col-md-6">
+                        <label for="father_name_cont" class="ds-form-label">Father Name <span class="ds-req" aria-hidden="true">*</span></label>
+                        <input type="text" name="father_name" id="father_name_cont" class="form-control ds-control idcard-cont-field idcard-autofill-field @error('father_name') is-invalid @enderror" value="{{ old('father_name', '') }}" disabled required placeholder="Father Name" aria-required="true" @error('father_name') aria-invalid="true" aria-describedby="father_name_cont_error" @enderror>
+                        @error('father_name')<div id="father_name_cont_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                    </div>
+                    <div class="col-md-6">
+                        <label for="academy_joining_cont" class="ds-form-label">Academy Joining <span class="ds-req" aria-hidden="true">*</span></label>
+                        <input type="date" name="academy_joining" id="academy_joining_cont" class="form-control ds-control idcard-cont-field idcard-autofill-field" value="{{ $oldAcademy }}" disabled required aria-required="true">
+                    </div>
+                    <div class="col-md-6">
+                        <label for="id_card_valid_upto_cont" class="ds-form-label">ID Card Valid Upto <span class="ds-req" aria-hidden="true">*</span></label>
+                        <input type="date" name="id_card_valid_upto" id="id_card_valid_upto_cont" class="form-control ds-control idcard-cont-field " value="{{ old('id_card_valid_upto', $defaultIdCardValidUptoOneYear) }}" min="{{ now()->format('Y-m-d') }}" required aria-required="true">
+                    </div>
+                    <div class="col-md-6">
+                        <label for="mobile_number_cont" class="ds-form-label">Mobile Number <span class="ds-req" aria-hidden="true">*</span></label>
+                        <input type="tel" name="mobile_number" id="mobile_number_cont" class="form-control ds-control idcard-cont-field idcard-autofill-field" value="{{ $oldMobile }}" placeholder="10 digit mobile number" disabled required aria-required="true">
+                    </div>
+                    
+                    <div class="col-md-6">
+                        <label for="vendor_organization_name_cont" class="ds-form-label">Vender / Organization Name <span class="ds-req" aria-hidden="true">*</span></label>
+                        <input type="text" name="vendor_organization_name" id="vendor_organization_name_cont" class="form-control ds-control idcard-cont-field @error('vendor_organization_name') is-invalid @enderror" value="{{ old('vendor_organization_name') }}" disabled required placeholder="Vender / Organization Name" aria-required="true" @error('vendor_organization_name') aria-invalid="true" aria-describedby="vendor_organization_name_cont_error" @enderror>
+                        @error('vendor_organization_name')<div id="vendor_organization_name_cont_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                    </div>
+                    <div class="col-md-6">
+                        <label for="section_cont" class="ds-form-label">Section <span class="ds-req" aria-hidden="true">*</span></label>
+                        <select name="section" id="section_cont" class="form-select ds-control idcard-cont-field @error('section') is-invalid @enderror" disabled required aria-required="true" @error('section') aria-invalid="true" aria-describedby="section_cont_error" @enderror>
+                            <option value="">--Select--</option>
+                            @if(!empty($userDepartmentName))
+                                <option value="{{ $userDepartmentName }}" {{ old('section', $userDepartmentName) == $userDepartmentName ? 'selected' : '' }}>{{ $userDepartmentName }}</option>
+                            @endif
+                        </select>
+                        @error('section')<div id="section_cont_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                    </div>
+                    <div class="col-md-6">
+                        <label for="approval_authority_cont" class="ds-form-label">Approval Authority <span class="ds-req" aria-hidden="true">*</span></label>
+                        <select name="approval_authority" id="approval_authority_cont" class="form-select ds-control idcard-cont-field @error('approval_authority') is-invalid @enderror" disabled required aria-required="true" @error('approval_authority') aria-invalid="true" aria-describedby="approval_authority_cont_error" @enderror>
+                            <option value="">--Select--</option>
+                            @foreach($approvalAuthorityEmployees ?? [] as $emp)
+                                @php $empName = trim(($emp->first_name ?? '') . ' ' . ($emp->last_name ?? '')); @endphp
+                                <option value="{{ $emp->pk }}" {{ old('approval_authority') == $emp->pk ? 'selected' : '' }}>{{ $empName }}{{ $emp->designation ? ' (' . $emp->designation->designation_name . ')' : '' }}</option>
+                            @endforeach
+                        </select>
+                        @error('approval_authority')<div id="approval_authority_cont_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                    </div>
+                    <div class="col-md-6">
+                        <label for="blood_group_cont" class="ds-form-label">Blood Group <span class="ds-req" aria-hidden="true">*</span></label>
+                        <select name="blood_group" id="blood_group_cont" class="form-select ds-control idcard-cont-field"  required aria-required="true">
+                            <option value="">Select Blood Group</option>
+                            <option value="O+ve" {{ $oldBlood == 'O+ve' ? 'selected' : '' }}>O+ve</option>
+                            <option value="O+" {{ $oldBlood == 'O+' ? 'selected' : '' }}>O+</option>
+                            <option value="O-" {{ $oldBlood == 'O-' ? 'selected' : '' }}>O-</option>
+                            <option value="A+" {{ $oldBlood == 'A+' ? 'selected' : '' }}>A+</option>
+                            <option value="A-" {{ $oldBlood == 'A-' ? 'selected' : '' }}>A-</option>
+                            <option value="B+" {{ $oldBlood == 'B+' ? 'selected' : '' }}>B+</option>
+                            <option value="B-" {{ $oldBlood == 'B-' ? 'selected' : '' }}>B-</option>
+                            <option value="AB+" {{ $oldBlood == 'AB+' ? 'selected' : '' }}>AB+</option>
+                            <option value="AB-" {{ $oldBlood == 'AB-' ? 'selected' : '' }}>AB-</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+            <div class="ds-form-section">
+                <h2 class="ds-form-section-title">Documents</h2>
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label for="photo_cont" class="ds-form-label">Upload Photo <span class="ds-req" aria-hidden="true">*</span></label>
+                        <label for="photo_cont" class="idcard-upload-zone position-relative d-block cursor-pointer mb-0" id="photoUploadAreaCont" style="cursor:pointer;">
+                            <input type="file" name="photo_cont" id="photo_cont" class="visually-hidden idcard-cont-field" accept="image/*" required aria-required="true" aria-describedby="photo_cont_help">
+                            <div class="idcard-upload-placeholder" id="photoPlaceholderCont">
+                                <i class="material-icons material-symbols-rounded idcard-upload-icon">upload</i>
+                                <p class="mt-2 mb-0">Click to upload or drag and drop</p>
+                            </div>
+                            <div class="idcard-upload-preview d-none" id="photoPreviewCont">
+                                <img src="" alt="Preview" class="idcard-preview-img" id="photoPreviewImgCont">
+                                <span class="idcard-preview-remove btn btn-sm btn-danger position-absolute top-0 end-0 m-1" id="photoRemoveCont" aria-label="Remove photo" role="button" tabindex="0">&times;</span>
+                            </div>
+                        </label>
+                        <div id="photo_cont_help" class="ds-form-help">Allowed: JPG, PNG, GIF. Max size: 2 MB</div>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="documents" class="ds-form-label">Upload supporting document <span class="ds-req" aria-hidden="true">*</span></label>
+                        <div class="alert alert-light border small py-2 px-3 mb-2 mb-md-3 text-body-secondary" role="note">
+                            <strong class="text-dark d-block mb-1">What to attach (one combined file)</strong>
+                            Upload a single <strong>PDF</strong> or <strong>DOC/DOCX</strong> (max 5 MB) that clearly shows at least one of the following, as applicable:
+                            <ul class="mb-0 mt-1 ps-3">
+                                <li>Appointment letter / offer or engagement order</li>
+                                <li>Joining letter or joining report</li>
+                                <li>Contract / agreement with vendor or organization</li>
+                                <li>Any other official proof of engagement for this ID card request</li>
+                            </ul>
+                            <p class="mb-0 mt-2 small"><span class="text-dark">Note:</span> Not required when <strong>Request for</strong> is Replacement, Duplication, or Extension (modal flow applies).</p>
+                        </div>
+                        <label for="documents" class="idcard-upload-zone position-relative d-block cursor-pointer mb-0" id="documentsUploadArea" style="cursor:pointer;">
+                            <input type="file" name="documents" id="documents" class="visually-hidden idcard-cont-field @error('documents') is-invalid @enderror" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" aria-required="true" aria-describedby="documents_help @error('documents')documents_error @enderror" @error('documents') aria-invalid="true" @enderror>
+                            <div class="idcard-upload-placeholder" id="documentsPlaceholder">
+                                <i class="material-icons material-symbols-rounded idcard-upload-icon">upload_file</i>
+                                <p class="mt-2 mb-0">Click to upload or drag and drop</p>
+                            </div>
+                            <div class="idcard-upload-preview idcard-doc-preview idcard-joining-doc-selected d-none" id="documentsPreview">
+                                <i class="material-icons material-symbols-rounded idcard-doc-icon text-success">description</i>
+                                <span class="small text-muted d-block">Selected file:</span>
+                                <span class="idcard-doc-name fw-semibold text-success" id="documentsFileName"></span>
+                                <div class="d-flex gap-2 justify-content-center flex-wrap mt-1">
+                                    <button type="button" class="btn btn-sm btn-outline-primary" id="documentsPreviewBtn" aria-label="Preview document">
+                                        <i class="material-icons material-symbols-rounded" style="font-size:1rem;vertical-align:middle;">visibility</i> Preview
+                                    </button>
+                                    <span class="idcard-preview-remove btn btn-sm btn-danger" id="documentsRemove" aria-label="Remove document" role="button" tabindex="0">&times;</span>
+                                </div>
+                            </div>
+                        </label>
+                        <div id="documents_help" class="ds-form-help">Allowed: PDF, DOC, DOCX. Max size: 5 MB</div>
+                        <div id="documentsSuccess" class="small text-success mt-1 d-none fw-medium" role="status"><i class="material-icons material-symbols-rounded" style="font-size:1rem;vertical-align:middle;">check_circle</i> <span id="documentsSuccessText">Document selected — will be uploaded on submit.</span></div>
+                        @error('documents')<div id="documents_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                    </div>
+                </div>
+            </div>
+            </div>
+
+        <p class="ds-form-help mb-0">Fields marked <span class="ds-req" aria-hidden="true">*</span> are mandatory.</p>
+
+        <div class="ds-form-footer">
+            <a href="{{ route('admin.employee_idcard.index') }}" class="btn ds-btn-cancel">Cancel</a>
+            <button type="submit" class="btn ds-btn-submit">Save</button>
         </div>
 
         <!-- Duplication / Extension Modal (inside form for submission) -->
     <div class="modal fade" id="duplicationExtensionModal" tabindex="-1" aria-labelledby="duplicationExtensionModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-lg modal-dialog-centered">
-            <div class="modal-content border-0 shadow rounded-3 overflow-hidden">
-                <div class="modal-header border-0 pb-2">
-                    <h5 class="modal-title fw-bold" id="duplicationExtensionModalLabel">
-                        <i class="material-icons material-symbols-rounded align-middle me-2">content_copy</i>
-                        Add Duplicate / Extension ID Card Details
-                    </h5>
+            <div class="modal-content ds-modal border-0 shadow">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="duplicationExtensionModalLabel">Add Duplicate / Extension ID Card Details</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
-                    <p class="text-muted small mb-3">Fill the following details for Duplication (Expired / Lost / Damaged) or Extension requests.</p>
+                    <p class="ds-form-help mt-0 mb-3">Fill the following details for Duplication (Expired / Lost / Damaged) or Extension requests.</p>
                     <div class="row g-3">
                         <div class="col-md-6" id="duplicationReasonField">
-                            <label for="duplication_reason_modal" class="form-label">Reason for Applying Duplicate Card <span class="text-danger">*</span></label>
-                            <select name="duplication_reason" id="duplication_reason_modal" class="form-select">
+                            <label for="duplication_reason_modal" class="ds-form-label">Reason for Applying Duplicate Card <span class="ds-req" aria-hidden="true">*</span></label>
+                            <select name="duplication_reason" id="duplication_reason_modal" class="form-select ds-control @error('duplication_reason') is-invalid @enderror" aria-required="true" @error('duplication_reason') aria-invalid="true" aria-describedby="duplication_reason_modal_error" @enderror>
                                 <option value="">Select Reason</option>
                                 <option value="Expired Card" {{ old('duplication_reason') == 'Expired Card' ? 'selected' : '' }}>Expired Card</option>
                                 <option value="Lost" {{ old('duplication_reason') == 'Lost' ? 'selected' : '' }}>Card Lost</option>
                                 <option value="Damage" {{ old('duplication_reason') == 'Damage' ? 'selected' : '' }}>Card Damaged</option>
                             </select>
-                            @error('duplication_reason')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
+                            @error('duplication_reason')<div id="duplication_reason_modal_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
                         </div>
                         <div class="col-md-6">
-                            <label for="id_card_number_modal" class="form-label">ID Card Number</label>
-                            <input type="text" name="id_card_number" id="id_card_number_modal" class="form-control" value="{{ old('id_card_number') }}" placeholder="e.g. NOP00148">
-                            @error('id_card_number')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
+                            <label for="id_card_number_modal" class="ds-form-label">ID Card Number</label>
+                            <input type="text" name="id_card_number" id="id_card_number_modal" class="form-control ds-control @error('id_card_number') is-invalid @enderror" value="{{ old('id_card_number') }}" placeholder="e.g. NOP00148" @error('id_card_number') aria-invalid="true" aria-describedby="id_card_number_modal_error" @enderror>
+                            @error('id_card_number')<div id="id_card_number_modal_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
                         </div>
                         <div class="col-md-6">
-                            <label for="id_card_valid_from_modal" class="form-label">ID Card Valid From</label>
-                            <input type="text" name="id_card_valid_from" id="id_card_valid_from_modal" class="form-control" value="{{ old('id_card_valid_from') }}" placeholder="DD/MM/YYYY">
-                            @error('id_card_valid_from')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
+                            <label for="id_card_valid_from_modal" class="ds-form-label">ID Card Valid From</label>
+                            <input type="text" name="id_card_valid_from" id="id_card_valid_from_modal" class="form-control ds-control @error('id_card_valid_from') is-invalid @enderror" value="{{ old('id_card_valid_from') }}" placeholder="DD/MM/YYYY" @error('id_card_valid_from') aria-invalid="true" aria-describedby="id_card_valid_from_modal_error" @enderror>
+                            @error('id_card_valid_from')<div id="id_card_valid_from_modal_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
                         </div>
                         <div class="col-md-6">
-                            <label for="id_card_valid_upto_modal" class="form-label">ID Card Valid Upto <span class="text-muted">(New validity for Extension)</span></label>
-                            <input type="text" name="id_card_valid_upto" id="id_card_valid_upto_modal" class="form-control" value="{{ old('id_card_valid_upto', $oldIdValid ?? '') }}" placeholder="DD/MM/YYYY">
-                            @error('id_card_valid_upto')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
+                            <label for="id_card_valid_upto_modal" class="ds-form-label">ID Card Valid Upto <span class="text-muted">(New validity for Extension)</span></label>
+                            <input type="text" name="id_card_valid_upto" id="id_card_valid_upto_modal" class="form-control ds-control @error('id_card_valid_upto') is-invalid @enderror" value="{{ old('id_card_valid_upto', $oldIdValid ?? '') }}" placeholder="DD/MM/YYYY" @error('id_card_valid_upto') aria-invalid="true" aria-describedby="id_card_valid_upto_modal_error" @enderror>
+                            @error('id_card_valid_upto')<div id="id_card_valid_upto_modal_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
                         </div>
                         <div class="col-md-6" id="firReceiptField" style="display:none;">
-                            <label class="form-label">Upload FIR (First Information Report) <span class="text-danger">*</span> <span class="text-muted">(Required when Card Lost)</span></label>
+                            <label for="fir_receipt_modal" class="ds-form-label">Upload FIR (First Information Report) <span class="ds-req" aria-hidden="true">*</span> <span class="text-muted">(Required when Card Lost)</span></label>
                             <div class="idcard-upload-zone position-relative" id="firReceiptUploadArea">
-                                <input type="file" name="fir_receipt" id="fir_receipt_modal" class="d-none" accept=".pdf,.doc,.docx,image/*">
+                                <input type="file" name="fir_receipt" id="fir_receipt_modal" class="visually-hidden @error('fir_receipt') is-invalid @enderror" accept=".pdf,.doc,.docx,image/*" @error('fir_receipt') aria-invalid="true" aria-describedby="fir_receipt_modal_error" @enderror>
                                 <div class="idcard-upload-placeholder" id="firReceiptPlaceholder">
                                     <i class="material-icons material-symbols-rounded idcard-upload-icon">upload</i>
                                     <p class="mt-2 mb-0 small">Upload FIR filed against lost card</p>
@@ -426,12 +433,12 @@
                                     <button type="button" class="idcard-preview-remove btn btn-sm btn-danger" id="firReceiptRemove">&times;</button>
                                 </div>
                             </div>
-                            @error('fir_receipt')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
+                            @error('fir_receipt')<div id="fir_receipt_modal_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label">Upload Payment Receipt</label>
+                            <label for="payment_receipt_modal" class="ds-form-label">Upload Payment Receipt</label>
                             <div class="idcard-upload-zone position-relative" id="paymentReceiptUploadArea">
-                                <input type="file" name="payment_receipt" id="payment_receipt_modal" class="d-none" accept=".pdf,.doc,.docx,image/*">
+                                <input type="file" name="payment_receipt" id="payment_receipt_modal" class="visually-hidden @error('payment_receipt') is-invalid @enderror" accept=".pdf,.doc,.docx,image/*" @error('payment_receipt') aria-invalid="true" aria-describedby="payment_receipt_modal_error" @enderror>
                                 <div class="idcard-upload-placeholder" id="paymentReceiptPlaceholder">
                                     <i class="material-icons material-symbols-rounded idcard-upload-icon">upload</i>
                                     <p class="mt-2 mb-0 small">Click to upload</p>
@@ -443,11 +450,11 @@
                                     <button type="button" class="idcard-preview-remove btn btn-sm btn-danger" id="paymentReceiptRemove">&times;</button>
                                 </div>
                             </div>
-                            @error('payment_receipt')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
+                            @error('payment_receipt')<div id="payment_receipt_modal_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
                         </div>
                     </div>
-                    <div class="mt-4 pt-3 border-top">
-                        <button type="button" class="btn btn-primary" data-bs-dismiss="modal">Done</button>
+                    <div class="ds-form-footer">
+                        <button type="button" class="btn ds-btn-submit" data-bs-dismiss="modal">Done</button>
                     </div>
                 </div>
             </div>
@@ -459,12 +466,6 @@
 <style>
 .idcard-create-page .breadcrumb { font-size: 0.8125rem; --bs-breadcrumb-divider: ">"; }
 .idcard-create-page .breadcrumb-item a:hover { color: #004384 !important; }
-.idcard-create-type-card {
-    border: 1px solid rgba(0, 67, 132, 0.25);
-    border-radius: 0.5rem;
-    background-color: #f0f6fc;
-    box-shadow: none;
-}
 .idcard-radio-option { margin-bottom: 0; }
 .idcard-radio-option .form-check-input {
     width: 1.125rem;
@@ -482,13 +483,6 @@
     cursor: pointer;
     color: #212529;
 }
-.idcard-create-form-card {
-    border: 1px solid #e9ecef;
-    border-radius: 0.5rem;
-    background: #fff;
-    box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.05);
-}
-.idcard-form-title { font-size: 0.9375rem; font-weight: 500; color: #212529; }
 .idcard-upload-zone {
     background-color: #f8f9fa;
     border: 2px dashed #dee2e6;
@@ -504,23 +498,11 @@
     justify-content: center;
 }
 .idcard-upload-zone:hover { background-color: #eef4fc; border-color: #004384; }
+/* The file input inside is visually hidden but tabbable; show focus on the zone. */
+.idcard-upload-zone:focus-within { border-color: var(--ds-primary); box-shadow: var(--ds-focus-ring); }
 .idcard-upload-icon { font-size: 2.5rem !important; color: #6c757d; }
 .idcard-upload-zone:hover .idcard-upload-icon { color: #004384; }
 .idcard-upload-zone p { font-size: 0.875rem; color: #6c757d; margin-bottom: 0; }
-.idcard-create-form-card .form-control,
-.idcard-create-form-card .form-select {
-    border-radius: 0.375rem;
-    border: 1px solid #ced4da;
-    font-size: 0.9375rem;
-}
-.idcard-create-form-card .form-control:focus,
-.idcard-create-form-card .form-select:focus {
-    border-color: #86b7fe;
-    box-shadow: 0 0 0 0.25rem rgba(0, 67, 132, 0.15);
-}
-.idcard-create-form-card .form-label { font-size: 0.875rem; color: #495057; margin-bottom: 0.35rem; }
-.btn-outline-primary { border: 1px solid #004384; color: #004384; }
-.btn-outline-primary:hover { background-color: #004384; color: #fff; }
 .idcard-upload-zone-active { background-color: #e7f1ff !important; border-color: #004384 !important; }
 .idcard-upload-zone-active .idcard-upload-icon { color: #004384 !important; }
 .idcard-upload-placeholder { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 120px; }

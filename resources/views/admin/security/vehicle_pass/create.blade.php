@@ -72,129 +72,114 @@
         @endphp
 
         {{-- 3 Radio buttons: Employee, Others, Government Vehicle --}}
-        <div class="card border-0 shadow-sm mb-4">
-            <div class="card-body p-4">
-                <div class="d-flex flex-wrap gap-4 align-items-center">
-                    <span class="fw-semibold text-dark me-2">Applicant type:</span>
-                    <div class="form-check form-check-inline">
-                        <input class="form-check-input" type="radio" name="applicant_type" id="applicant_type_employee" value="employee" {{ $oldApplicantType === 'employee' ? 'checked' : '' }}>
-                        <label class="form-check-label" for="applicant_type_employee">Employee</label>
-                    </div>
-                    <div class="form-check form-check-inline">
-                        <input class="form-check-input" type="radio" name="applicant_type" id="applicant_type_others" value="others" {{ $oldApplicantType === 'others' ? 'checked' : '' }}>
-                        <label class="form-check-label" for="applicant_type_others">Others</label>
-                    </div>
-                    <div class="form-check form-check-inline">
-                        <input class="form-check-input" type="radio" name="applicant_type" id="applicant_type_government" value="government_vehicle" {{ $oldApplicantType === 'government_vehicle' ? 'checked' : '' }}>
-                        <label class="form-check-label" for="applicant_type_government">Government Vehicle</label>
-                    </div>
+        <fieldset class="ds-form-section">
+            <legend class="ds-form-section-title">Applicant type</legend>
+            <div class="d-flex flex-wrap gap-4 align-items-center">
+                <div class="form-check form-check-inline">
+                    <input class="form-check-input" type="radio" name="applicant_type" id="applicant_type_employee" value="employee" {{ $oldApplicantType === 'employee' ? 'checked' : '' }}>
+                    <label class="form-check-label" for="applicant_type_employee">Employee</label>
+                </div>
+                <div class="form-check form-check-inline">
+                    <input class="form-check-input" type="radio" name="applicant_type" id="applicant_type_others" value="others" {{ $oldApplicantType === 'others' ? 'checked' : '' }}>
+                    <label class="form-check-label" for="applicant_type_others">Others</label>
+                </div>
+                <div class="form-check form-check-inline">
+                    <input class="form-check-input" type="radio" name="applicant_type" id="applicant_type_government" value="government_vehicle" {{ $oldApplicantType === 'government_vehicle' ? 'checked' : '' }}>
+                    <label class="form-check-label" for="applicant_type_government">Government Vehicle</label>
                 </div>
             </div>
-        </div>
+        </fieldset>
 
-        <div class="card border-0 shadow-sm mb-4">
-            <div class="card-body p-4">
-                <h6 class="fw-semibold mb-4">Please enter new configuration for vehicle</h6>
+        <div class="ds-form-section">
+            <h2 class="ds-form-section-title">Vehicle and applicant details</h2>
 
-                {{-- Employee / Government Vehicle: logged-in user's details auto-fill; no employee selection. Others: user fills manually. --}}
-                <input type="hidden" name="emp_master_pk" id="emp_master_pk" value="{{ in_array($oldApplicantType, ['employee', 'government_vehicle']) && isset($currentUserEmployee) && $currentUserEmployee ? $currentUserEmployee->pk : old('emp_master_pk', '') }}">
+            {{-- Employee / Government Vehicle: logged-in user's details auto-fill; no employee selection. Others: user fills manually. --}}
+            <input type="hidden" name="emp_master_pk" id="emp_master_pk" value="{{ in_array($oldApplicantType, ['employee', 'government_vehicle']) && isset($currentUserEmployee) && $currentUserEmployee ? $currentUserEmployee->pk : old('emp_master_pk', '') }}">
 
-                <div class="row g-3 mb-4">
-                    <div class="col-md-6">
-                        <label for="employee_id_card" class="form-label">ID Card Number <span class="text-danger">*</span></label>
-                        <input type="text" name="employee_id_card" id="employee_id_card" class="form-control" value="{{ $oldIdCard }}" placeholder="Enter ID Card Number" autocomplete="off">
-                        <div id="othersIdCardLookupHint" class="small mt-1 d-none" role="status"></div>
-                        @error('employee_id_card')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                    </div>
-                    <div class="col-md-6">
-                        <label for="applicant_name" class="form-label">Name <span class="text-danger">*</span></label>
-                        <input type="text" name="applicant_name" id="applicant_name" class="form-control" value="{{ $oldName }}" placeholder="Enter Employee Name">
-                        @error('applicant_name')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                    </div>
-                    <div class="col-md-6">
-                        <label for="designation" class="form-label">Designation <span class="text-danger">*</span></label>
-                        <input type="text" name="designation" id="designation" class="form-control" value="{{ $oldDesignation }}" placeholder="Employee Designation">
-                        @error('designation')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                    </div>
-                    <div class="col-md-6">
-                        <label for="department" class="form-label">Department <span class="text-danger">*</span></label>
-                        <input type="text" name="department" id="department" class="form-control" value="{{ $oldDepartment }}" placeholder="Employee Department">
-                        @error('department')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                    </div>
-                    <div class="col-md-6">
-                        <label for="vehicle_type" class="form-label">Vehicle Type <span class="text-danger">*</span></label>
-                        <select name="vehicle_type" id="vehicle_type" class="form-select" required>
-                            <option value="">Select</option>
-                            @foreach($vehicleTypes as $vt)
-                                <option value="{{ $vt->pk }}" {{ old('vehicle_type') == $vt->pk ? 'selected' : '' }}>{{ $vt->vehicle_type }}</option>
-                            @endforeach
-                        </select>
-                        @error('vehicle_type')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                    </div>
-                    <div class="col-md-6">
-                        <label for="vehicle_no" class="form-label">Vehicle Number <span class="text-danger">*</span></label>
-                        <input type="text" name="vehicle_no" id="vehicle_no" class="form-control" value="{{ $oldVehicleNo }}" placeholder="Enter Vehicle Number" required>
-                        @error('vehicle_no')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                    </div>
-                    <div class="col-md-6">
-                        <label for="veh_card_valid_from" class="form-label">Start Date <span class="text-danger">*</span></label>
-                        <input type="date" name="veh_card_valid_from" id="veh_card_valid_from" class="form-control" value="{{ $oldValidFrom }}" min="{{ $todayYmd }}" required>
-                        @error('veh_card_valid_from')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                    </div>
-                    <div class="col-md-6">
-                        <label for="vech_card_valid_to" class="form-label">End Date <span class="text-danger">*</span></label>
-                        <input type="date" name="vech_card_valid_to" id="vech_card_valid_to" class="form-control" value="{{ $oldValidTo }}" min="{{ $todayYmd }}" required>
-                        @error('vech_card_valid_to')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                    </div>
-                    <div class="col-12">
-                        <label class="form-label">Ownership Documents <span class="text-danger">*</span></label>
-                        <div class="vehicle-pass-upload-zone position-relative" id="ownershipDocUploadZone">
-                            <input type="file" name="doc_upload" id="doc_upload" class="d-none" accept="image/*,.pdf">
-                            <div class="vehicle-pass-upload-placeholder" id="ownershipDocPlaceholder">
-                                <i class="material-icons material-symbols-rounded vehicle-pass-upload-icon">upload</i>
-                                <p class="mt-2 mb-0">Click to upload or drag and drop</p>
-                                <span class="small text-muted">Allowed: PDF, JPG, PNG. Max size: 2 MB</span>
-                            </div>
-                            <div class="vehicle-pass-upload-preview d-none" id="ownershipDocPreview">
-                                <div class="vehicle-pass-preview-inner position-relative">
-                                    <img src="" alt="Document Preview" class="vehicle-pass-preview-img d-none" id="ownershipDocPreviewImg">
-                                    <div class="vehicle-pass-preview-filename d-none" id="ownershipDocFileNameWrap">
-                                        <i class="material-icons material-symbols-rounded text-muted mb-2">description</i>
-                                        <p class="small text-muted mb-0 text-break" id="ownershipDocFileName"></p>
-                                    </div>
-                                    <button type="button" class="btn btn-danger btn-sm vehicle-pass-preview-remove rounded-circle shadow" id="ownershipDocRemove" aria-label="Remove document" title="Remove">
-                                        <i class="material-icons material-symbols-rounded">close</i>
-                                    </button>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label for="employee_id_card" class="ds-form-label">ID Card Number <span class="ds-req" aria-hidden="true">*</span></label>
+                    <input type="text" name="employee_id_card" id="employee_id_card" class="form-control ds-control @error('employee_id_card') is-invalid @enderror" value="{{ $oldIdCard }}" placeholder="Enter ID Card Number" autocomplete="off" aria-required="true" @error('employee_id_card') aria-invalid="true" aria-describedby="employee_id_card_error" @enderror>
+                    <div id="othersIdCardLookupHint" class="ds-form-help d-none" role="status"></div>
+                    @error('employee_id_card')<div id="employee_id_card_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                </div>
+                <div class="col-md-6">
+                    <label for="applicant_name" class="ds-form-label">Name <span class="ds-req" aria-hidden="true">*</span></label>
+                    <input type="text" name="applicant_name" id="applicant_name" class="form-control ds-control @error('applicant_name') is-invalid @enderror" value="{{ $oldName }}" placeholder="Enter Employee Name" aria-required="true" @error('applicant_name') aria-invalid="true" aria-describedby="applicant_name_error" @enderror>
+                    @error('applicant_name')<div id="applicant_name_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                </div>
+                <div class="col-md-6">
+                    <label for="designation" class="ds-form-label">Designation <span class="ds-req" aria-hidden="true">*</span></label>
+                    <input type="text" name="designation" id="designation" class="form-control ds-control @error('designation') is-invalid @enderror" value="{{ $oldDesignation }}" placeholder="Employee Designation" aria-required="true" @error('designation') aria-invalid="true" aria-describedby="designation_error" @enderror>
+                    @error('designation')<div id="designation_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                </div>
+                <div class="col-md-6">
+                    <label for="department" class="ds-form-label">Department <span class="ds-req" aria-hidden="true">*</span></label>
+                    <input type="text" name="department" id="department" class="form-control ds-control @error('department') is-invalid @enderror" value="{{ $oldDepartment }}" placeholder="Employee Department" aria-required="true" @error('department') aria-invalid="true" aria-describedby="department_error" @enderror>
+                    @error('department')<div id="department_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                </div>
+                <div class="col-md-6">
+                    <label for="vehicle_type" class="ds-form-label">Vehicle Type <span class="ds-req" aria-hidden="true">*</span></label>
+                    <select name="vehicle_type" id="vehicle_type" class="form-select ds-control @error('vehicle_type') is-invalid @enderror" required aria-required="true" @error('vehicle_type') aria-invalid="true" aria-describedby="vehicle_type_error" @enderror>
+                        <option value="">Select</option>
+                        @foreach($vehicleTypes as $vt)
+                            <option value="{{ $vt->pk }}" {{ old('vehicle_type') == $vt->pk ? 'selected' : '' }}>{{ $vt->vehicle_type }}</option>
+                        @endforeach
+                    </select>
+                    @error('vehicle_type')<div id="vehicle_type_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                </div>
+                <div class="col-md-6">
+                    <label for="vehicle_no" class="ds-form-label">Vehicle Number <span class="ds-req" aria-hidden="true">*</span></label>
+                    <input type="text" name="vehicle_no" id="vehicle_no" class="form-control ds-control @error('vehicle_no') is-invalid @enderror" value="{{ $oldVehicleNo }}" placeholder="Enter Vehicle Number" required aria-required="true" @error('vehicle_no') aria-invalid="true" aria-describedby="vehicle_no_error" @enderror>
+                    @error('vehicle_no')<div id="vehicle_no_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                </div>
+                <div class="col-md-6">
+                    <label for="veh_card_valid_from" class="ds-form-label">Start Date <span class="ds-req" aria-hidden="true">*</span></label>
+                    <input type="date" name="veh_card_valid_from" id="veh_card_valid_from" class="form-control ds-control @error('veh_card_valid_from') is-invalid @enderror" value="{{ $oldValidFrom }}" min="{{ $todayYmd }}" required aria-required="true" @error('veh_card_valid_from') aria-invalid="true" aria-describedby="veh_card_valid_from_error" @enderror>
+                    @error('veh_card_valid_from')<div id="veh_card_valid_from_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                </div>
+                <div class="col-md-6">
+                    <label for="vech_card_valid_to" class="ds-form-label">End Date <span class="ds-req" aria-hidden="true">*</span></label>
+                    <input type="date" name="vech_card_valid_to" id="vech_card_valid_to" class="form-control ds-control @error('vech_card_valid_to') is-invalid @enderror" value="{{ $oldValidTo }}" min="{{ $todayYmd }}" required aria-required="true" @error('vech_card_valid_to') aria-invalid="true" aria-describedby="vech_card_valid_to_error" @enderror>
+                    @error('vech_card_valid_to')<div id="vech_card_valid_to_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                </div>
+                <div class="col-12">
+                    <label for="doc_upload" class="ds-form-label">Ownership Documents <span class="ds-req" aria-hidden="true">*</span></label>
+                    <div class="vehicle-pass-upload-zone position-relative" id="ownershipDocUploadZone">
+                        <input type="file" name="doc_upload" id="doc_upload" class="visually-hidden @error('doc_upload') is-invalid @enderror" accept="image/*,.pdf" aria-required="true" aria-describedby="doc_upload_help @error('doc_upload')doc_upload_error @enderror" @error('doc_upload') aria-invalid="true" @enderror>
+                        <div class="vehicle-pass-upload-placeholder" id="ownershipDocPlaceholder">
+                            <i class="material-icons material-symbols-rounded vehicle-pass-upload-icon">upload</i>
+                            <p class="mt-2 mb-0">Click to upload or drag and drop</p>
+                            <span id="doc_upload_help" class="ds-form-help">Allowed: PDF, JPG, PNG. Max size: 2 MB</span>
+                        </div>
+                        <div class="vehicle-pass-upload-preview d-none" id="ownershipDocPreview">
+                            <div class="vehicle-pass-preview-inner position-relative">
+                                <img src="" alt="Document Preview" class="vehicle-pass-preview-img d-none" id="ownershipDocPreviewImg">
+                                <div class="vehicle-pass-preview-filename d-none" id="ownershipDocFileNameWrap">
+                                    <i class="material-icons material-symbols-rounded text-muted mb-2">description</i>
+                                    <p class="small text-muted mb-0 text-break" id="ownershipDocFileName"></p>
                                 </div>
+                                <button type="button" class="btn btn-danger btn-sm vehicle-pass-preview-remove rounded-circle shadow" id="ownershipDocRemove" aria-label="Remove document" title="Remove">
+                                    <i class="material-icons material-symbols-rounded">close</i>
+                                </button>
                             </div>
                         </div>
-                        @error('doc_upload')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
                     </div>
-                </div>
-
-                <p class="small text-danger mb-0">*Required Fields: All marked fields are mandatory for registration.</p>
-
-                <div class="d-flex gap-2 justify-content-end mt-4 pt-3 border-top">
-                    <a href="{{ route('admin.security.vehicle_pass.index') }}" class="btn btn-outline-primary px-4">Cancel</a>
-                    <button type="submit" class="btn btn-primary px-4">Save</button>
+                    @error('doc_upload')<div id="doc_upload_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
                 </div>
             </div>
+
+            <p class="ds-form-help mt-3 mb-0">Fields marked <span class="ds-req" aria-hidden="true">*</span> are mandatory.</p>
+        </div>
+
+        <div class="ds-form-footer">
+            <a href="{{ route('admin.security.vehicle_pass.index') }}" class="btn ds-btn-cancel">Cancel</a>
+            <button type="submit" class="btn ds-btn-submit">Save</button>
         </div>
     </form>
 </div>
 
 <style>
-.vehicle-pass-create-page .form-control,
-.vehicle-pass-create-page .form-select {
-    border-radius: 0.375rem;
-    border: 1px solid #ced4da;
-    font-size: 0.9375rem;
-}
-.vehicle-pass-create-page .form-control:focus,
-.vehicle-pass-create-page .form-select:focus {
-    border-color: #86b7fe;
-    box-shadow: 0 0 0 0.25rem rgba(0, 67, 132, 0.15);
-}
 .vehicle-pass-upload-zone {
     background-color: #f8f9fa;
     border: 2px dashed #dee2e6;
@@ -271,8 +256,7 @@
 .vehicle-pass-preview-remove .material-icons { font-size: 20px !important; }
 .vehicle-pass-preview-remove:hover { background-color: #bb2d3b !important; border-color: #bb2d3b; color: #fff; }
 .text-break { word-break: break-all; }
-.btn-outline-primary { border: 1px solid #004384; color: #004384; }
-.btn-outline-primary:hover { background-color: #004384; color: #fff; }
+.vehicle-pass-upload-zone:focus-within { border-color: var(--ds-primary); box-shadow: var(--ds-focus-ring); }
 </style>
 
 @push('scripts')
@@ -375,7 +359,7 @@
     function clearVehiclePassServerValidationUi() {
         var form = document.getElementById('vehiclePassForm');
         if (!form) return;
-        form.querySelectorAll('.invalid-feedback.d-block').forEach(function (el) {
+        form.querySelectorAll('.ds-field-error').forEach(function (el) {
             el.remove();
         });
         form.querySelectorAll('.is-invalid').forEach(function (el) {
