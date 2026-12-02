@@ -12,7 +12,7 @@
     $tabs = [
         FcRegistrationStatusService::TAB_NOT_RESPONDED => ['theme' => 'not-responded', 'label' => 'Not Responded'],
         FcRegistrationStatusService::TAB_REGISTERED => ['theme' => 'registered', 'label' => 'Registration Completed'],
-        FcRegistrationStatusService::TAB_SERVICE => ['theme' => 'service', 'label' => 'Service wise Alloted'],
+        FcRegistrationStatusService::TAB_SERVICE => ['theme' => 'service', 'label' => 'Service wise Allotted'],
         FcRegistrationStatusService::TAB_SERVICE_COMPLETED => ['theme' => 'service', 'label' => 'Service wise Registration Completed', 'count_unit' => 'services'],
         FcRegistrationStatusService::TAB_EXEMPTION => ['theme' => 'exemption', 'label' => 'Applied for Exemption'],
         FcRegistrationStatusService::TAB_INCOMPLETE => ['theme' => 'incomplete', 'label' => 'Incomplete'],
