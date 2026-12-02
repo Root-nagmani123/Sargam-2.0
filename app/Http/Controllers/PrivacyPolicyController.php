@@ -5,8 +5,11 @@ namespace App\Http\Controllers;
 use Barryvdh\DomPDF\Facade\Pdf;
 
 /**
- * Public Privacy Policy: the page, a printable copy and a PDF, all rendering the one text in
- * privacy_policy/_content. To revise the policy, edit that partial and LAST_UPDATED.
+ * Public Privacy Policy: the page (resources/static-pages/privacy-policy.html, like /support and
+ * /deletion-account), a printable copy and a PDF. Print and PDF render privacy_policy/_content.
+ * To revise the policy: edit _content and LAST_UPDATED, make the same change in
+ * resources/static-pages/src/page-privacy-policy.php and run its build.php.
+ * PrivacyPolicyPageTest fails when the page and _content drift apart.
  */
 class PrivacyPolicyController extends Controller
 {
@@ -29,9 +32,10 @@ class PrivacyPolicyController extends Controller
         'Applicable Laws',
     ];
 
+    /** The public page, the same for everyone (signed in or not): resources/static-pages/privacy-policy.html. */
     public function show()
     {
-        return view('privacy_policy.index', ['lastUpdated' => self::LAST_UPDATED, 'sections' => self::SECTIONS]);
+        return PublicPageController::page('privacy-policy');
     }
 
     /** Branded printout, same chrome as every module's Print (admin.master.partials.export_print_*). */
