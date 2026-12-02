@@ -8,7 +8,6 @@
             <thead><tr>
                 <th>Claim no.</th><th>Guest faculty</th><th>Course</th><th>Period</th>
                 <th class="text-end">Sessions</th><th class="text-end">Amount</th><th>Status</th><th>Last update</th>
-                @isset($actions)<th class="no-print"></th>@endisset
             </tr></thead>
             <tbody>
             @foreach ($claims as $claim)
@@ -21,9 +20,6 @@
                     <td class="text-end">{{ $fmt::money($claim->amountPaidOrClaimed()) }}</td>
                     <td>@include('guesttaclaim::partials.status', ['status' => $claim->status])</td>
                     <td class="text-nowrap">{{ $fmt::dateTime($claim->updated_at) }}</td>
-                    @isset($actions)
-                        <td class="no-print text-end text-nowrap">@include($actions, ['claim' => $claim])</td>
-                    @endisset
                 </tr>
             @endforeach
             </tbody>

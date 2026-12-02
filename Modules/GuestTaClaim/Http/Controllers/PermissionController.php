@@ -22,6 +22,7 @@ class PermissionController extends Controller
             ->when(isset($departments[$dept]), fn ($q) => $q->whereIn($key,
                 UserPermission::where('permission', $departments[$dept]['permission']->value)->select('user_id')))
             ->orderBy($nameCol)
+            ->where('Active_inactive', 1)
             ->paginate(30)->withQueryString();
 
         $selectedId = (int) $request->query('user', $users->first()?->getKey());

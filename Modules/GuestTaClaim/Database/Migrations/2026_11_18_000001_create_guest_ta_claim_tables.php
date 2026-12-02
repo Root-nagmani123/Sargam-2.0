@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -109,10 +110,24 @@ return new class extends Migration
             $t->index('permission');
         });
 
-        Schema::create('gtc_claim_sequences', function (Blueprint $t) {
-            $t->unsignedSmallInteger('year')->primary();
-            $t->unsignedInteger('last_number')->default(0);
-        });
+        // The primary key must be declared in the CREATE itself. Laravel 9 adds a
+        // non-increment primary key with a separate ALTER, which fails on MySQL servers
+        // with sql_generate_invisible_primary_key=ON (Azure MySQL's default): the table
+        // already has an invisible my_row_id primary key by then (error 1068).
+        if (DB::connection()->getDriverName() === 'mysql') {
+            DB::statement(
+                'CREATE TABLE gtc_claim_sequences (
+                    `year` SMALLINT UNSIGNED NOT NULL,
+                    last_number INT UNSIGNED NOT NULL DEFAULT 0,
+                    PRIMARY KEY (`year`)
+                )'
+            );
+        } else {
+            Schema::create('gtc_claim_sequences', function (Blueprint $t) {
+                $t->unsignedSmallInteger('year')->primary();
+                $t->unsignedInteger('last_number')->default(0);
+            });
+        }
     }
 
     public function down(): void

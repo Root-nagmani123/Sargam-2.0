@@ -5,6 +5,7 @@ namespace Modules\GuestTaClaim\Http\Controllers;
 use DomainException;
 use Illuminate\Http\Request;
 use Modules\GuestTaClaim\Enums\ClaimStatus;
+use Modules\GuestTaClaim\Http\Requests\DecisionRequest;
 use Modules\GuestTaClaim\Http\Requests\PayRequest;
 use Modules\GuestTaClaim\Models\Claim;
 use Modules\GuestTaClaim\Services\ClaimWorkflowService;
@@ -42,5 +43,16 @@ class PaymentController extends Controller
         }
 
         return back()->with('gtc_success', "{$claim->claim_no} marked as paid.");
+    }
+
+    public function return(DecisionRequest $request, Claim $claim)
+    {
+        try {
+            $this->workflow->returnFromAccounts($claim, $request->user(), $request->remark);
+        } catch (DomainException $e) {
+            return back()->with('gtc_error', $e->getMessage());
+        }
+
+        return back()->with('gtc_success', "{$claim->claim_no} returned to TA & Training.");
     }
 }

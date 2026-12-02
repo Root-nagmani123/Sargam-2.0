@@ -6,7 +6,7 @@
     $fmt = \Modules\GuestTaClaim\Support\Format::class;
     $lastReturn = $claim->histories->where('to_status', \Modules\GuestTaClaim\Enums\ClaimStatus::Returned->value)->last();
 @endphp
-@include('GuestTaClaim::partials.style')
+@include('guesttaclaim::partials.style')
 @section('content')
     <div class="container-fluid profile-page">
 
@@ -117,7 +117,7 @@
             </div>
         </div>
 
-        @if ($claim->status->isEditable())
+        @if ($claim->status->canSubmitBillToAccounts())
             @can('gtc.claim.forward')
                 <div class="gtc-section no-print">
                     <h2>Send signed bill directly to Accounts</h2>
@@ -168,7 +168,7 @@
         </div>
     </div>
     @php($submittedBill = $claim->attachments->where('attachment_type', 'submitted_bill')->last())
-    @if ($submittedBill)
+    @if ($submittedBill && in_array($claim->status, [\Modules\GuestTaClaim\Enums\ClaimStatus::PendingAccounts, \Modules\GuestTaClaim\Enums\ClaimStatus::Paid], true))
         <div class="gtc-card mt-3">
             <h2>Signed bill submitted to Accounts</h2>
             <p class="gtc-sub">This claim is no longer editable while Accounts reviews it or after it is marked paid.</p>

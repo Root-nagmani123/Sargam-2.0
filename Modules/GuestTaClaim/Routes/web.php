@@ -43,6 +43,7 @@ Route::group(['middleware' => ['web', 'auth'], 'prefix' => 'guest-ta-claim', 'as
         // Accounts
         Route::get('payments', [PaymentController::class, 'index'])->name('payments.index');
         Route::post('claims/{claim}/pay', [PaymentController::class, 'pay'])->name('claims.pay');
+        Route::post('claims/{claim}/accounts-return', [PaymentController::class, 'return'])->name('claims.accounts-return');
         // Route::get('payments', [PaymentController::class, 'index'])->middleware('gtc.can:acc.view|acc.pay')->name('payments.index');
         // Route::post('claims/{claim}/pay', [PaymentController::class, 'pay'])->middleware('gtc.can:acc.pay')->name('claims.pay');
 

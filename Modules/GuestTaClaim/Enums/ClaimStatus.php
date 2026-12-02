@@ -37,6 +37,15 @@ enum ClaimStatus: string
         return in_array($this, [self::Draft, self::Returned], true);
     }
 
+    /**
+     * The signed bill can go straight to Accounts until Accounts has it:
+     * while the claim is a draft, returned, or still with the course coordinator.
+     */
+    public function canSubmitBillToAccounts(): bool
+    {
+        return in_array($this, [self::Draft, self::Returned, self::PendingCc], true);
+    }
+
     /** Index of the current step in the 4-step stepper (4 = all done). */
     public function stepIndex(): int
     {

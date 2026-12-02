@@ -13,7 +13,7 @@ class DecisionRequest extends FormRequest
 
     public function rules(): array
     {
-        $returning = $this->routeIs('guest-ta-claim.claims.return');
+        $returning = $this->routeIs('guest-ta-claim.claims.return', 'guest-ta-claim.claims.accounts-return');
 
         return [
             'remark' => [$returning ? 'required' : 'nullable', 'string', 'max:1000'],

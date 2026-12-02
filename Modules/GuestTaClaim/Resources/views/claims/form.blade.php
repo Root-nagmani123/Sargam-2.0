@@ -2,7 +2,7 @@
 @section('title', $claim ? 'Edit claim' : 'Claim form')
 @section('page_title', $claim ? 'Edit claim' : 'Claim form')
 @section('page_subtitle', $claim ? 'Edit claim' : 'Claim form')
-@include('GuestTaClaim::partials.style')
+@include('guesttaclaim::partials.style')
 @section('content')
 @php
     $fmt = \Modules\GuestTaClaim\Support\Format::class;

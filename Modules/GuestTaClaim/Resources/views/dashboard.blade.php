@@ -3,7 +3,7 @@
 @section('page_title', 'Guest Faculty TA Claim Dashboard')
 @section('page_subtitle', 'Keep track of all your claims and their current status.')
 @section('content')
-@include('GuestTaClaim::partials.style')
+@include('guesttaclaim::partials.style')
 @php
     $fmt = \Modules\GuestTaClaim\Support\Format::class;
     $hour = now()->hour;

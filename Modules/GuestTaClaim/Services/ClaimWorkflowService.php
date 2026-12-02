@@ -190,7 +190,7 @@ class ClaimWorkflowService
         }
 
         return $this->guarded($claim, function (Claim $c) use ($billPdf, $user) {
-            if (! $c->status->isEditable()) {
+            if (! $c->status->canSubmitBillToAccounts()) {
                 throw new DomainException('This claim can no longer be submitted to Accounts.');
             }
             if ($c->sessions()->where('status', 'taken')->doesntExist()) {
@@ -238,6 +238,20 @@ class ClaimWorkflowService
                 throw new DomainException('This claim is not waiting for approval.');
             }
             $this->transition($c, $user, ClaimStatus::Returned, 'Returned for correction', $remark);
+        });
+    }
+
+    public function returnFromAccounts(Claim $claim, $user, string $remark): Claim
+    {
+        if (! $this->permissions->has($user, Permission::MarkPaid)) {
+            throw new DomainException('You do not have permission to return claims from Accounts.');
+        }
+
+        return $this->guarded($claim, function (Claim $c) use ($user, $remark) {
+            if ($c->status !== ClaimStatus::PendingAccounts) {
+                throw new DomainException('Only claims awaiting Accounts review can be returned.');
+            }
+            $this->transition($c, $user, ClaimStatus::Returned, 'Returned for correction by Accounts', $remark);
         });
     }
 

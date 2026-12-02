@@ -41,10 +41,6 @@ class GuestTaClaimServiceProvider extends ServiceProvider
         $this->loadMigrationsFrom(self::path('Database/Migrations'));
         $this->loadViewsFrom(self::path('Resources/views'), self::VIEW_NAMESPACE);
         $this->loadRoutesFrom(self::path('Routes/web.php'));
-        $this->loadViewsFrom(
-            __DIR__ . '/../resources/views',
-            'GuestTaClaim'
-        );
 
         $this->publishes([
             self::path('Config/config.php') => config_path('guest-ta-claim.php'),

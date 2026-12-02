@@ -3,7 +3,7 @@
 @section('page_title', 'New Guest Faculty TA Claim')
 @section('page_subtitle', 'Choose the course and the dates the guest faculty took sessions.')
 @section('content')
-@include('GuestTaClaim::partials.style')
+@include('guesttaclaim::partials.style')
 @php($fmt = \Modules\GuestTaClaim\Support\Format::class)
 @php($rates = config('guest-ta-claim.honorarium_rates'))
 <div class="container-fluid profile-page">

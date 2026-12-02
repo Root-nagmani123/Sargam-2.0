@@ -6,7 +6,7 @@
     $tabs = ['all' => 'All'] + collect(\Modules\GuestTaClaim\Enums\ClaimStatus::cases())->mapWithKeys(fn ($s) => [$s->value => $s->label()])->all();
 @endphp
 @section('content')
-@include('GuestTaClaim::partials.style')
+@include('guesttaclaim::partials.style')
 <div class="container-fluid profile-page">
     <x-breadcrum
       title="Claim Request"
