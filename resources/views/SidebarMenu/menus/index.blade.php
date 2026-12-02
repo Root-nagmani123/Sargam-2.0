@@ -257,7 +257,6 @@
                                    autocomplete="off" maxlength="255">
                             {{-- Per-user variables (MenuUrlVariables): the token is
                                  stored as typed and filled in for whoever clicks. --}}
-                            @php($sbmUrlVariableHosts = \App\Services\SidebarMenu\MenuUrlVariables::allowedHosts())
                             <div class="d-flex align-items-center gap-2 mt-2">
                                 <label class="sbm-form-label mb-0 text-nowrap" for="routeVariable">Insert variable</label>
                                 <select class="form-select form-select-sm sbm-control" id="routeVariable" aria-describedby="routeVariableHelp">
@@ -271,12 +270,8 @@
                                 Replaced with the signed-in user's own value when the menu is clicked, e.g.
                                 <code>https://sargam.lbsnaa.gov.in/LBSNA/page?uname={username}</code> or
                                 <code>https://sargam.lbsnaa.gov.in/LBSNA/page/{username}</code>.
-                                One variable per Url, in the path or query string, on an https:// Url
-                                @if ($sbmUrlVariableHosts)
-                                    on {{ implode(', ', $sbmUrlVariableHosts) }}.
-                                @else
-                                    — no host is approved yet, so variables cannot be saved.
-                                @endif
+                                One variable per Url, in the path or query string, on a full
+                                http:// or https:// Url (any site).
                             </p>
                         </div>
 
