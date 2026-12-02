@@ -21,6 +21,7 @@ use App\Models\DepartmentMaster;
 use App\Models\District;
 use App\Models\EmployeeGroupMaster;
 use App\Models\EmployeeMaster;
+use App\Models\EmployeeMasterHistory;
 use App\Models\EmployeeRoleMapping;
 use App\Models\EmployeeTypeMaster;
 use App\Models\PayrollSalaryMaster;
@@ -1397,14 +1398,19 @@ class MemberController extends Controller
                     .'The rest of the record was saved.';
             }
 
-            EmployeeMaster::find($request->emp_id)->update(array_merge(
-                $this->mapStep1Data($request),
-                $this->mapStep2Data($request),
-                $this->mapStep4Data($request),
-                $this->mapStep5Data($request, $profile_picture, $additional_doc_upload)
-            ));
+            // The employee_master_history triggers record a change only while this flag is
+            // set, so history comes from the Member edit form alone (not from ID-card
+            // approval, the list's status toggle, scripts or direct SQL).
+            $this->withMemberFormHistory(function () use ($request, $profile_picture, $additional_doc_upload, &$saveWarnings) {
+                EmployeeMaster::find($request->emp_id)->update(array_merge(
+                    $this->mapStep1Data($request),
+                    $this->mapStep2Data($request),
+                    $this->mapStep4Data($request),
+                    $this->mapStep5Data($request, $profile_picture, $additional_doc_upload)
+                ));
 
-            $saveWarnings[] = $this->saveStep6PayrollData((int) $request->emp_id, $request);
+                $saveWarnings[] = $this->saveStep6PayrollData((int) $request->emp_id, $request);
+            });
 
             if ($userCredential) {
                 $userCredential->update($credentialAttributes);
@@ -1543,7 +1549,47 @@ class MemberController extends Controller
         return view('admin.member.show', [
             'member' => $member,
             'sections' => $this->memberProfileSections($member),
+            'history' => $this->memberHistory($member),
         ]);
+    }
+
+    /**
+     * Run $writes with the connection flag @sargam_history_source = 'member_form', which the
+     * employee_master_history triggers require before they record anything. Always cleared
+     * afterwards, including on exception, so no later write on this connection is logged.
+     */
+    private function withMemberFormHistory(callable $writes): void
+    {
+        $isMysql = DB::getDriverName() === 'mysql';
+
+        if ($isMysql) {
+            DB::statement("SET @sargam_history_source = 'member_form'");
+        }
+
+        try {
+            $writes();
+        } finally {
+            if ($isMysql) {
+                DB::statement('SET @sargam_history_source = NULL');
+            }
+        }
+    }
+
+    /**
+     * Latest versions of the member's service record (employee_master_history, written by DB
+     * triggers). Empty when the table has not been migrated on this environment.
+     */
+    private function memberHistory(EmployeeMaster $member): Collection
+    {
+        if (! Schema::hasTable('employee_master_history')) {
+            return collect();
+        }
+
+        return EmployeeMasterHistory::with('changedBy:pk,user_name,first_name,last_name')
+            ->where('employee_master_pk', $member->pk)
+            ->orderByDesc('pk')
+            ->limit(50)
+            ->get();
     }
 
     /**

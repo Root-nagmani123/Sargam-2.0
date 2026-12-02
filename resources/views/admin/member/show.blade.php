@@ -96,6 +96,57 @@
             </div>
         @endforeach
 
+        {{-- Rows come from employee_master_history (DB triggers). Highlighted cells are the
+             fields that changed in that version. --}}
+        <div class="mbrw-card">
+            <div class="mbrw-section">
+                <h2 class="mbrw-section-title">Change History</h2>
+            </div>
+            @if (($history ?? collect())->isEmpty())
+                <div class="mbrw-fact__value is-empty">No changes recorded</div>
+            @else
+                <div class="table-responsive">
+                    <table class="table table-sm table-bordered align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Changed On</th>
+                                <th>Changed By</th>
+                                @foreach (\App\Models\EmployeeMasterHistory::FIELD_LABELS as $label)
+                                    <th>{{ $label }}</th>
+                                @endforeach
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach ($history as $row)
+                                @php
+                                    $changed = $row->changedFieldList();
+                                    $values = [
+                                        'emp_id' => $row->emp_id,
+                                        'designation' => $row->designation_name,
+                                        'department' => $row->department_name,
+                                        'current_address' => $row->current_address,
+                                        'grade_pay' => $row->grade_pay,
+                                        'employee_category' => $row->employee_category,
+                                        'basic_pay' => $row->basic_pay,
+                                        'status' => $row->statusLabel(),
+                                    ];
+                                @endphp
+                                <tr>
+                                    <td class="text-nowrap">{{ optional($row->changed_at)->format('d-m-Y H:i') }}</td>
+                                    <td>{{ $row->changedByName() ?? '—' }}</td>
+                                    @foreach (array_keys(\App\Models\EmployeeMasterHistory::FIELD_LABELS) as $key)
+                                        <td class="{{ in_array($key, $changed, true) && $row->action === 'UPDATE' ? 'table-warning fw-semibold' : '' }}">
+                                            {{ filled($values[$key]) ? $values[$key] : '—' }}
+                                        </td>
+                                    @endforeach
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            @endif
+        </div>
+
         <div class="mbrw-card">
             <div class="mbrw-section">
                 <h2 class="mbrw-section-title">Assigned Roles</h2>

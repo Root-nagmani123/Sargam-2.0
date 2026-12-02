@@ -11,9 +11,12 @@ use App\Services\FC\FcPostArrivalAccessService;
 use App\Services\NotificationService;
 use App\Services\SidebarMenu\BreadcrumbResolver;
 use App\Services\SidebarMenu\MenuService;
+use Illuminate\Auth\Events\Authenticated;
+use Illuminate\Auth\Events\Logout;
 use Illuminate\Database\Events\MigrationsEnded;
 use Illuminate\Pagination\Paginator;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\View;
@@ -95,6 +98,20 @@ class AppServiceProvider extends ServiceProvider
                 fc_schema_cache_forget();
             }
         });
+
+        // employee_master_history triggers read @sargam_user_id for changed_by. Set it on the
+        // connection whenever a user is resolved (session restore or login), clear it on logout.
+        $setHistoryUser = static function ($userPk): void {
+            try {
+                if (DB::getDriverName() === 'mysql') {
+                    DB::statement('SET @sargam_user_id = ?', [$userPk]);
+                }
+            } catch (\Throwable $e) {
+                // Attribution is best-effort; never block a request over it.
+            }
+        };
+        Event::listen(Authenticated::class, static fn (Authenticated $e) => $setHistoryUser($e->user->getAuthIdentifier()));
+        Event::listen(Logout::class, static fn () => $setHistoryUser(null));
 
         // Reject HTML / angle brackets in free-text inputs to block stored XSS at the
         // source (CWE-20 / CWE-79). Non-string values pass through untouched; only
