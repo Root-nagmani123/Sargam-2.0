@@ -39,8 +39,10 @@ Each COE change gets a line here; the details live in its section below.
 - **2026-12-01: Faculty-evaluated Director component: faculty → Reviewer (TI) → COE.** A
   Director component with Evaluation Through = Faculty: the faculty's Approve sets status **3**
   (`EvaluationMark::STATUS_FACULTY_APPROVED`, `isLocked()` true, `isApproved()` false), the TI
-  reviews it on Evaluation & Marks (pre-filled, may correct, remarks) and Send to COE makes it 2.
-  COE screens wait for 2. Sargam 2.0 Director components unchanged. Faculty-side checks now use
+  gives **their own** marks + remarks on Evaluation & Marks, kept apart from the faculty's in
+  `review_marks` / `review_remarks` (**migration `2026_12_01_000001_add_review_marks_to_coe_evaluation_marks_table`**),
+  and Send to COE makes it 2. COE screens wait for 2 and count the TI's marks
+  (`EvaluationMark::resultSource()` = review_marks ?? marks). Sargam 2.0 Director components unchanged. Faculty-side checks now use
   `isLocked()`. Details: `docs/coe-director-assessment.md`. Tests:
   `CoeDirectorAssessmentFlowTest::test_a_faculty_evaluated_director_component_goes_faculty_then_reviewer_then_coe`.
 
@@ -526,7 +528,8 @@ Masters (type, term, component, building/floor/room, subject max marks,
     total weightage ≤ 100. Missing master value = save fails.
   - Exam range must fall inside the drive dates.
   - **OT codes:** within one subject, a roll number / UPC belongs to only one faculty
-    (`sharedCodesError`); the same faculty may hold it on several components.
+    (`sharedCodesError`); the same faculty may hold it on several components. A Director
+    Assessment drive checks it per component instead (`sharedCodesCheck()`, 2026-12-02).
   - Course codes come from the batch equal to `academic_session`, else the latest batch.
   - When every mapped subject has components, the drive goes to the CC
     (`sendToCoordinator`, `cc_status=pending`). An admin save never sends it.

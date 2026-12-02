@@ -188,6 +188,37 @@ class CoeDirectorDriveSetupFlowTest extends TestCase
         $this->assertSame('Pending at CC', ExaminationDrive::find($id)->progress()[0]);
     }
 
+    /**
+     * 2026-12-02: on a Director drive each component has its own faculty, so the same OTs may
+     * go to a different faculty on another component; within one component, still one faculty.
+     */
+    public function test_a_director_drive_gives_the_same_ots_to_another_faculty_on_another_component(): void
+    {
+        $id = $this->create()->assertOk()->json('id');
+        $day = fn (int $d) => now()->addDays($d)->toDateString();
+        $row = fn (int $i, array $codes) => [
+            'component' => $this->components[$i], 'max_marks' => 40, 'source' => 'Faculty', 'faculty' => $this->names[$i],
+            'weightage' => 40, 'exam_date' => $day(401 + $i), 'exam_end_date' => $day(401 + $i),
+            'sub_faculty' => '[]', 'codes' => '{}', 'unique_codes' => json_encode($codes),
+        ];
+        $both = $this->codes;
+
+        // Both OTs on both components, each component with its own faculty: allowed.
+        $this->actingAs($this->ti)->putJson(route('admin.coe.examination-drive.components.save', $id), [
+            'subject_master_pk' => $this->subject,
+            'rows' => [$row(0, [$this->names[0] => $both]), $row(1, [$this->names[1] => $both])],
+        ])->assertOk();
+        $maps = DB::table('examination_drive_component_maps')->where('examination_drive_id', $id)->orderBy('id')->get();
+        $this->assertSame([$this->names[1] => $both], json_decode($maps[1]->faculty_unique_codes, true));
+
+        // Two faculty on one component holding the same OT: still refused.
+        $this->actingAs($this->ti)->putJson(route('admin.coe.examination-drive.components.save', $id), [
+            'subject_master_pk' => $this->subject,
+            'rows' => [array_merge($row(0, [$this->names[0] => $both, $this->names[1] => [$both[0]]]), ['sub_faculty' => json_encode([$this->names[1]])]),
+                $row(1, [$this->names[1] => $both])],
+        ])->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'more than one faculty'));
+    }
+
     public function test_cc_reject_tells_the_training_section_and_approval_locks_them(): void
     {
         $id = $this->create()->assertOk()->json('id');

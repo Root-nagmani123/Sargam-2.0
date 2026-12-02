@@ -157,9 +157,6 @@ class ReexamService
         if ($drive->cc_status !== ExaminationDrive::CC_APPROVED) {
             return 'The drive is not approved by the Course Coordinator yet.';
         }
-        if (ResultMarksService::isDirectorAssessment($drive)) {
-            return 'Director Assessment has no pass or fail, so it has no re-exam.';
-        }
         if ($drive->componentMaps->isEmpty()) {
             return 'The drive has no components.';
         }
@@ -184,7 +181,8 @@ class ReexamService
             return ['ready' => false, 'message' => $refusal, 'next_no' => 0, 'rows' => []];
         }
 
-        $participants = $this->results->participants($main);
+        // Only the OTs who sit the drive: a Director paper is owed only by mapped OTs.
+        $participants = self::sitters($main, $this->results->participants($main));
         if ($refusal = self::resultRefusal($main, $participants, $this->meritResults(collect([$main])))) {
             return ['ready' => false, 'message' => $refusal, 'next_no' => 0, 'rows' => []];
         }
@@ -215,7 +213,7 @@ class ReexamService
         }
         // Only once Merit & Ranking shows the drive's OTs with Pass / Fail (merit is drive-wise).
         $results = $this->meritResults($mains);
-        $mains = $mains->filter(fn (ExaminationDrive $d) => self::resultRefusal($d, $this->results->participants($d), $results) === null);
+        $mains = $mains->filter(fn (ExaminationDrive $d) => self::resultRefusal($d, self::sitters($d, $this->results->participants($d)), $results) === null);
         if ($mains->isEmpty()) {
             return $out;
         }
@@ -227,7 +225,7 @@ class ReexamService
         ));
         $participants = [];
         foreach ($mains as $main) {
-            $participants[$main->id] = $this->results->participants($main);
+            $participants[$main->id] = self::sitters($main, $this->results->participants($main));
         }
         $students = $this->students(array_keys(array_replace([], ...array_values($participants))));
 
@@ -237,6 +235,23 @@ class ReexamService
         }
 
         return $out;
+    }
+
+    /**
+     * Whether an OT sits a component: always, except a Director paper (a "Director…" component
+     * on a Director Assessment drive), which only mapped OTs sit (roll number + the subject's
+     * Unique Participant Code), as Evaluation & Marks, Compilation and Merit count it.
+     */
+    public static function sits(ExaminationDrive $drive, ExaminationDriveComponentMap $map, array $participant): bool
+    {
+        return ! ResultMarksService::isDirectorPaper($drive, $map)
+            || ResultMarksService::isMapped($participant, (int) $map->subject_master_pk);
+    }
+
+    /** The participants who sit at least one component of $drive. */
+    private static function sitters(ExaminationDrive $drive, array $participants): array
+    {
+        return array_filter($participants, fn ($p) => $drive->componentMaps->contains(fn ($map) => self::sits($drive, $map, $p)));
     }
 
     /**
@@ -314,7 +329,12 @@ class ReexamService
                 $max = 0.0;
                 $absent = false;
                 $failed = false;
+                $sitsSubject = false;
                 foreach ($maps as $map) {
+                    if (! self::sits($main, $map, $p)) {
+                        continue;   // a Director paper the OT is not mapped for
+                    }
+                    $sitsSubject = true;
                     $m = $marks[$driveId.':'.$subjectPk.':'.$map->component_master_pk][$pk] ?? null;
                     if (! self::markIsFinal($m, $no > 0)) {
                         $pending[$no] = ($pending[$no] ?? 0) + 1;
@@ -330,7 +350,7 @@ class ReexamService
                         $failed = true;
                     }
                 }
-                if (! $absent && ! $failed) {
+                if (! $sitsSubject || (! $absent && ! $failed)) {
                     continue;
                 }
                 $rows[] = [
@@ -386,7 +406,7 @@ class ReexamService
             return 0.0;
         }
 
-        return $reexam ? (float) $m->marks : ResultMarksService::resultMarks($m);
+        return $reexam ? (float) $m->resultSource() : ResultMarksService::resultMarks($m);
     }
 
     /* ───────────── Re-exam result (step 6) ───────────── */
@@ -912,6 +932,24 @@ class ReexamService
      */
     private function notifyFaculty(ExaminationDrive $drive, array $subjectPks): string
     {
+        // A Director Assessment re-exam is set up by the Training Section (no faculty mapping).
+        if (ResultMarksService::isDirectorAssessment($drive->loadMissing('examinationType'))) {
+            try {
+                $userIds = app(DirectorAssessmentService::class)->trainingSection();
+                if ($userIds === []) {
+                    return 'No Training Section user holds Evaluation & Marks (coe_evaluation_marks), so nobody was notified.';
+                }
+                app(NotificationService::class)->createMultiple($userIds, 'exam_drive', 'ExaminationDrive', (int) $drive->id,
+                    'Director Assessment Re-exam Created',
+                    "{$drive->drive_name} has been created. Set the Tentative Exam Range of each component; it then goes to the Course Coordinator.");
+
+                return count($userIds).' Training Section user(s) notified.';
+            } catch (\Throwable $e) {
+                Log::error('COE re-exam notification failed', ['drive_id' => $drive->id, 'error' => $e->getMessage()]);
+
+                return '';
+            }
+        }
         try {
             $bySubject = ExaminationDriveFacultyMap::with('subject')->where('examination_drive_id', $drive->id)->get()
                 ->groupBy('faculty_master_pk')

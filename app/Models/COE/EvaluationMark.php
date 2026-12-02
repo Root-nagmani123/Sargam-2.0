@@ -43,6 +43,10 @@ class EvaluationMark extends Model
         'is_absent',
         // Only once the column exists — see ResultMarksService::remarksEnabled().
         'remarks',
+        // The Training Section's own marks / remarks on a faculty-evaluated Director paper
+        // (migration 2026_12_01_000001); see ResultMarksService::reviewEnabled().
+        'review_marks',
+        'review_remarks',
         'evaluated_by_faculty_pk',
         'created_by',
         'created_date',
@@ -52,6 +56,7 @@ class EvaluationMark extends Model
 
     protected $casts = [
         'marks' => 'float',
+        'review_marks' => 'float',
         'is_absent' => 'boolean',
         'status' => 'integer',
         'approved_at' => 'datetime',
@@ -75,6 +80,17 @@ class EvaluationMark extends Model
     public function isLocked(): bool
     {
         return in_array($this->status, [self::STATUS_APPROVED, self::STATUS_FACULTY_APPROVED], true);
+    }
+
+    /**
+     * The marks a result counts before moderation: the Training Section's review marks on a
+     * faculty-evaluated Director paper once given, else the marks entered (2026-12-01).
+     */
+    public function resultSource(): ?float
+    {
+        $review = $this->getAttribute('review_marks');
+
+        return $review !== null ? (float) $review : $this->marks;
     }
 
     /** Approved by the faculty, waiting for the Training Section to review and send it to COE. */

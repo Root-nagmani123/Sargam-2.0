@@ -464,6 +464,15 @@ class ResultMarksService
      * Faculty remarks live in coe_evaluation_marks.remarks, added by DBA DDL. Until
      * the column exists the sheet hides Remarks and saves ignore them.
      */
+    /** coe_evaluation_marks.review_marks / review_remarks (migration 2026_12_01_000001) exist. */
+    public static function reviewEnabled(): bool
+    {
+        static $enabled;
+
+        return $enabled ??= Schema::hasColumn('coe_evaluation_marks', 'review_marks')
+            && Schema::hasColumn('coe_evaluation_marks', 'review_remarks');
+    }
+
     public static function remarksEnabled(): bool
     {
         static $enabled;
@@ -965,7 +974,7 @@ class ResultMarksService
             return 0.0;
         }
 
-        return self::moderationEnabled() && $m->moderated_marks !== null ? (float) $m->moderated_marks : (float) $m->marks;
+        return self::moderationEnabled() && $m->moderated_marks !== null ? (float) $m->moderated_marks : (float) $m->resultSource();
     }
 
     /**
@@ -1235,12 +1244,15 @@ class ResultMarksService
             ->selectRaw("s.pk, COALESCE(NULLIF(TRIM(sv.service_short_name), ''), TRIM(sv.service_name)) as service, TRIM(sv.service_short_name) as service_code")
             ->get()->keyBy('pk');
 
-        $sum = fn (array $keys, array $approved) => round(array_sum(array_map(fn ($key) => self::resultMarks($approved[$key]), $keys)), 2);
-        // Columns that must each be cleared: Part A subjects and the qualifying papers.
+        // Keys an OT does not sit (a Director paper they are not mapped for) are left out.
+        $sum = fn (array $keys, array $approved) => round(array_sum(array_map(fn ($key) => self::resultMarks($approved[$key]),
+            array_values(array_filter($keys, fn ($key) => isset($approved[$key]))))), 2);
+        // Columns that must each be cleared: Part A subjects, the qualifying papers and, on a
+        // Director Assessment drive, its components (Part B; the re-exam rule, 2026-12-01).
         $passColumns = array_merge(
             ...array_values(array_column($subjects, 'columns')),
             ...array_values($qualifying)
-        );
+        ) + $partB;
         $rows = [];
         // Kept for the views/marksheet contract; the fixed rule decides every result now.
         $noPassMarks = [];
@@ -1248,10 +1260,17 @@ class ResultMarksService
         $needed = $partB + array_merge(...array_values(array_column($subjects, 'columns'))) + array_merge([], ...array_values($qualifying));
         // Unranked OTs and why: the columns still missing a final mark (Merit page, "Why not ranked").
         $blocked = [];
+        $sitting = 0;
         foreach ($participants as $pk => $p) {
             $approved = [];
             $missing = [];
-            foreach ($needed as $key => $col) {
+            // A Director paper is owed only by mapped OTs (roll number + the subject's code).
+            $owed = array_filter($needed, fn ($col) => empty($col['mapped_only']) || self::isMapped($p, (int) $col['subject_pk']));
+            if ($owed === []) {
+                continue;   // sits nothing on this drive
+            }
+            $sitting++;
+            foreach ($owed as $key => $col) {
                 $m = $marks[$key][$pk] ?? null;
                 if (! self::isFinal($m)) {
                     $missing[] = [
@@ -1290,7 +1309,7 @@ class ResultMarksService
             $student = $students[$pk] ?? null;
             $passed = true;
             foreach ($passColumns as $key => $col) {
-                if (self::resultMarks($approved[$key]) < self::passingMarks((float) $col['max'], $student?->service_code)) {
+                if (isset($approved[$key]) && self::resultMarks($approved[$key]) < self::passingMarks((float) $col['max'], $student?->service_code)) {
                     $passed = false;
                     break;
                 }
@@ -1323,7 +1342,7 @@ class ResultMarksService
             'maxB' => $partB ? (float) array_sum(array_column($partB, 'max')) : null,
             'qualifying' => array_map(fn ($cols) => $cols ? (float) array_sum(array_column($cols, 'max')) : null, $qualifying),
             'rows' => $rows,
-            'pending' => count($participants) - count($rows),
+            'pending' => $sitting - count($rows),
             'blocked' => $blocked,
             'noPassMarks' => $noPassMarks,
         ];
@@ -1557,7 +1576,7 @@ class ResultMarksService
                 foreach ($s['columns'] as $key => $col) {
                     // Only approved marks are results; a draft shows as not entered.
                     $m = ($marks[$key][$pk] ?? null)?->isApproved() ? $marks[$key][$pk] : null;
-                    $row['marks'][$key] = $m === null ? null : ($m->is_absent ? 'AB' : $m->marks);
+                    $row['marks'][$key] = $m === null ? null : ($m->is_absent ? 'AB' : $m->resultSource());
                     // The Director's remarks, for COE (Participants List).
                     $row['remarks'][$key] = $m && $col['director'] ? trim((string) ($m->remarks ?? '')) : '';
                     if (! empty($col['mapped_only']) && ! $mapped($spk) && $m === null) {
@@ -1565,7 +1584,7 @@ class ResultMarksService
                     }
                     $owed++;
                     $done = $done && $m !== null;
-                    $total += $m && ! $m->is_absent ? (float) $m->marks : 0;
+                    $total += $m && ! $m->is_absent ? (float) $m->resultSource() : 0;
                 }
                 $row['subjects'][$spk] = $owed ? round($total, 2) : null;
                 if ($owed === 0) {
@@ -1741,9 +1760,9 @@ class ResultMarksService
                 $done = true;
                 foreach ($s['columns'] as $key => $col) {
                     $m = ($marks[$key][$pk] ?? null)?->isApproved() ? $marks[$key][$pk] : null;
-                    $rows[$pk]['marks'][$key] = $m === null ? null : ($m->is_absent ? 'AB' : $m->marks);
+                    $rows[$pk]['marks'][$key] = $m === null ? null : ($m->is_absent ? 'AB' : $m->resultSource());
                     $done = $done && $m !== null;
-                    $total += $m && ! $m->is_absent ? (float) $m->marks : 0;
+                    $total += $m && ! $m->is_absent ? (float) $m->resultSource() : 0;
                 }
                 $rows[$pk]['subjects'][$spk] = round($total, 2);
                 if (! $done) {
@@ -1899,7 +1918,7 @@ class ResultMarksService
                     $evaluator = implode(', ', $names) ?: 'Unassigned';
                     $moderated = $saved && $m?->moderated_marks !== null ? (float) $m->moderated_marks : null;
                     if ($approved && ! $m->is_absent) {
-                        $scores[$pk] = ['marks' => (float) $m->marks, 'evaluator' => $evaluator];
+                        $scores[$pk] = ['marks' => (float) $m->resultSource(), 'evaluator' => $evaluator];
                     }
 
                     $colRows[$pk] = [
@@ -1913,7 +1932,7 @@ class ResultMarksService
                         'subject' => $col['subject'],
                         'component' => $col['component'],
                         'max' => $col['max'],
-                        'marks' => $m === null ? null : ($m->is_absent ? 'AB' : $m->marks),
+                        'marks' => $m === null ? null : ($m->is_absent ? 'AB' : $m->resultSource()),
                         'evaluator' => $evaluator,
                         'moderated' => $moderated,
                         'status' => match (true) {
