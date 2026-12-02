@@ -9,175 +9,143 @@
     }
     $familyMembersQueryString = '?' . http_build_query($familyMembersQs);
 @endphp
+@php $famTab = $activeTab ?? 'new'; @endphp
 <div class="container-fluid">
     <x-breadcrum title="Requested Family ID"></x-breadcrum>
-    <div class="card" style="border-left:4px solid #004384;">
+
+    @if(session('success'))
+        <div class="alert alert-success alert-dismissible fade show" role="alert">
+            {{ session('success') }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+    @endif
+
+    @if(session('error'))
+        <div class="alert alert-danger alert-dismissible fade show" role="alert">
+            {{ session('error') }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+    @endif
+
+    <ul class="nav nav-pills gap-2 p-1 rounded-1 programme-status-tabs bg-white mb-2 flex-wrap" id="familyApprovalTabs" role="tablist" aria-label="Family ID requests by stage">
+        <li class="nav-item" role="presentation">
+            <button type="button" class="nav-link rounded-1 px-3 py-2 fw-semibold programme-status-pill {{ $famTab === 'new' ? 'active' : '' }}" id="fam-new-tab" data-bs-toggle="tab" data-bs-target="#fam-new-panel"
+                    role="tab" data-tab-key="new" aria-selected="{{ $famTab === 'new' ? 'true' : 'false' }}"
+                    title="Applications waiting for your approve or reject action at this stage.">
+                Pending — your action <span class="ms-1">({{ $newFamilyGroups->total() }})</span>
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button type="button" class="nav-link rounded-1 px-3 py-2 fw-semibold programme-status-pill {{ $famTab === 'for_approval' ? 'active' : '' }}" id="fam-for-tab" data-bs-toggle="tab" data-bs-target="#fam-for-panel"
+                    role="tab" data-tab-key="for_approval" aria-selected="{{ $famTab === 'for_approval' ? 'true' : 'false' }}"
+                    title="Shows only requests where Level 1 is already approved. Waiting for final approval, or view-only until the other officer acts.">
+                Pending — other stage <span class="ms-1">({{ $processedFamilyGroups->total() }})</span>
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button type="button" class="nav-link rounded-1 px-3 py-2 fw-semibold programme-status-pill {{ $famTab === 'issued' ? 'active' : '' }}" id="fam-issued-tab" data-bs-toggle="tab" data-bs-target="#fam-issued-panel"
+                    role="tab" data-tab-key="issued" aria-selected="{{ $famTab === 'issued' ? 'true' : 'false' }}"
+                    title="Fully approved / issued family ID requests.">
+                Approved <span class="ms-1">({{ $issuedFamilyGroups->total() }})</span>
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button type="button" class="nav-link rounded-1 px-3 py-2 fw-semibold programme-status-pill {{ $famTab === 'rejected' ? 'active' : '' }}" id="fam-rejected-tab" data-bs-toggle="tab" data-bs-target="#fam-rejected-panel"
+                    role="tab" data-tab-key="rejected" aria-selected="{{ $famTab === 'rejected' ? 'true' : 'false' }}"
+                    title="Applications rejected at any stage.">
+                Rejected <span class="ms-1">({{ $rejectedFamilyGroups->total() }})</span>
+            </button>
+        </li>
+    </ul>
+    <p class="small text-muted mb-3 border-start border-3 border-primary ps-2">
+        <strong>Pending — your action</strong> = you can approve or reject now at your level.
+        <strong>Pending — other stage</strong> = Level 1 is already done; application is waiting for final approval or is read-only here (no plain Level 1 queue in this tab).
+        <strong>Approved</strong> and <strong>Rejected</strong> are final outcomes.
+    </p>
+
+    <div class="card border-0 shadow-sm rounded-2">
         <div class="card-body">
-            <div class="d-flex justify-content-between align-items-center mb-3">
-                <h4 class="mb-0">Requested Family ID</h4>
-            </div>
-
-            @if(session('success'))
-                <div class="alert alert-success alert-dismissible fade show" role="alert">
-                    {{ session('success') }}
-                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            <form method="GET" action="{{ route('admin.security.family_idcard_approval.index') }}" id="filterForm"
+                  class="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3 mb-4 programme-dt-toolbar">
+                <input type="hidden" id="activeTabInput" name="tab" value="{{ $famTab }}">
+                @if($familyApprovalReturn)
+                    <input type="hidden" name="return" value="{{ $familyApprovalReturn }}">
+                @endif
+                <div class="d-flex flex-wrap align-items-center gap-3">
+                    <span class="programme-dt-filters-label">Filters</span>
+                    <label class="d-flex align-items-center gap-2 mb-0" for="date_from">
+                        <span class="programme-dt-filters-label">From</span>
+                        <input type="date" name="date_from" id="date_from" class="form-control"
+                               value="{{ $dateFrom ?? request('date_from') }}">
+                    </label>
+                    <label class="d-flex align-items-center gap-2 mb-0" for="date_to">
+                        <span class="programme-dt-filters-label">To</span>
+                        <input type="date" name="date_to" id="date_to" class="form-control"
+                               value="{{ $dateTo ?? request('date_to') }}">
+                    </label>
+                    <button type="submit" class="btn btn-primary rounded-1 d-inline-flex align-items-center gap-2">
+                        <i class="bi bi-funnel" aria-hidden="true"></i>
+                        <span>Apply</span>
+                    </button>
+                    <a href="{{ route('admin.security.family_idcard_approval.index', array_filter(['return' => $familyApprovalReturn])) }}" class="btn programme-dt-btn-reset">Reset Filters</a>
                 </div>
-            @endif
-
-            @if(session('error'))
-                <div class="alert alert-danger alert-dismissible fade show" role="alert">
-                    {{ session('error') }}
-                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                <div class="d-flex flex-wrap align-items-center gap-2 ms-lg-auto">
+                    <div class="programme-dt-filter-select">
+                        <select name="per_page" id="per_page" class="form-select" aria-label="Rows per page">
+                            @foreach([10, 25, 50, 100] as $n)
+                                <option value="{{ $n }}" {{ (int) request('per_page', 10) === $n ? 'selected' : '' }}>Show {{ $n }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="programme-dt-search">
+                        <div class="dataTables_filter">
+                            <label class="mb-0" for="search">
+                                <input type="search" name="search" id="search" class="form-control"
+                                       placeholder="Search by Submitted By / Employee ID" aria-label="Search by Submitted By / Employee ID"
+                                       value="{{ $search ?? request('search', '') }}">
+                            </label>
+                        </div>
+                    </div>
                 </div>
-            @endif
-
-            <div class="card border-0 shadow-sm mb-4">
-                <div class="card-body">
-                    <form method="GET" action="{{ route('admin.security.family_idcard_approval.index') }}" id="filterForm" class="row g-3 align-items-end">
-                        <input type="hidden" id="activeTabInput" name="tab" value="{{ $activeTab ?? 'new' }}">
-                        @if($familyApprovalReturn)
-                            <input type="hidden" name="return" value="{{ $familyApprovalReturn }}">
-                        @endif
-                        <div class="col-md-4">
-                            <label for="search" class="form-label">Search</label>
-                            <input type="text" name="search" id="search" class="form-control"
-                                   placeholder="Search by Submitted By / Employee ID"
-                                   value="{{ $search ?? request('search', '') }}">
-                        </div>
-                        <div class="col-md-2">
-                            <label for="date_from" class="form-label">Applied From</label>
-                            <input type="date" name="date_from" id="date_from" class="form-control"
-                                   value="{{ $dateFrom ?? request('date_from') }}">
-                        </div>
-                        <div class="col-md-2">
-                            <label for="date_to" class="form-label">Applied To</label>
-                            <input type="date" name="date_to" id="date_to" class="form-control"
-                                   value="{{ $dateTo ?? request('date_to') }}">
-                        </div>
-                        <div class="col-md-2">
-                            <label for="per_page" class="form-label">Show Entries</label>
-                            <select name="per_page" id="per_page" class="form-select">
-                                @foreach([10, 25, 50, 100] as $n)
-                                    <option value="{{ $n }}" {{ (int) request('per_page', 10) === $n ? 'selected' : '' }}>{{ $n }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-                        <div class="col-md-2 d-flex gap-2">
-                            <button type="submit" class="btn btn-primary w-100">
-                                <i class="material-icons material-symbols-rounded" style="font-size:18px;">search</i>
-                                Search
-                            </button>
-                            <a href="{{ route('admin.security.family_idcard_approval.index', array_filter(['return' => $familyApprovalReturn])) }}" class="btn btn-outline-secondary">
-                                <i class="material-icons material-symbols-rounded" style="font-size:18px;">restart_alt</i>
-                            </a>
-                        </div>
-                    </form>
-                </div>
-            </div>
-
-            <ul class="nav nav-pills mb-2 approval2-tabs flex-wrap" id="familyApprovalTabs" role="tablist">
-                <li class="nav-item" role="presentation">
-                    <button type="button" class="nav-link {{ ($activeTab ?? 'new') === 'new' ? 'active' : '' }}" id="fam-new-tab" data-bs-toggle="tab" data-bs-target="#fam-new-panel"
-                            role="tab" data-tab-key="new" aria-selected="{{ ($activeTab ?? 'new') === 'new' ? 'true' : 'false' }}"
-                            title="Applications waiting for your approve or reject action at this stage.">
-                        <i class="material-icons material-symbols-rounded d-inline align-middle" style="font-size:18px;">assignment_turned_in</i>
-                        <span class="align-middle">Pending — your action</span>
-                        <span class="badge rounded-1 bg-white text-primary ms-1">{{ $newFamilyGroups->total() }}</span>
-                    </button>
-                </li>
-                <li class="nav-item" role="presentation">
-                    <button type="button" class="nav-link {{ ($activeTab ?? 'new') === 'for_approval' ? 'active' : '' }}" id="fam-for-tab" data-bs-toggle="tab" data-bs-target="#fam-for-panel"
-                            role="tab" data-tab-key="for_approval" aria-selected="{{ ($activeTab ?? 'new') === 'for_approval' ? 'true' : 'false' }}"
-                            title="Shows only requests where Level 1 is already approved. Waiting for final approval, or view-only until the other officer acts.">
-                        <i class="material-icons material-symbols-rounded d-inline align-middle" style="font-size:18px;">hourglass_top</i>
-                        <span class="align-middle">Pending — other stage</span>
-                        <span class="badge rounded-1 bg-warning text-dark ms-1">{{ $processedFamilyGroups->total() }}</span>
-                    </button>
-                </li>
-                <li class="nav-item" role="presentation">
-                    <button type="button" class="nav-link {{ ($activeTab ?? 'new') === 'issued' ? 'active' : '' }}" id="fam-issued-tab" data-bs-toggle="tab" data-bs-target="#fam-issued-panel"
-                            role="tab" data-tab-key="issued" aria-selected="{{ ($activeTab ?? 'new') === 'issued' ? 'true' : 'false' }}"
-                            title="Fully approved / issued family ID requests.">
-                        <i class="material-icons material-symbols-rounded d-inline align-middle" style="font-size:18px;">check_circle</i>
-                        <span class="align-middle">Approved</span>
-                        <span class="badge rounded-1 bg-success ms-1">{{ $issuedFamilyGroups->total() }}</span>
-                    </button>
-                </li>
-                <li class="nav-item" role="presentation">
-                    <button type="button" class="nav-link {{ ($activeTab ?? 'new') === 'rejected' ? 'active' : '' }}" id="fam-rejected-tab" data-bs-toggle="tab" data-bs-target="#fam-rejected-panel"
-                            role="tab" data-tab-key="rejected" aria-selected="{{ ($activeTab ?? 'new') === 'rejected' ? 'true' : 'false' }}"
-                            title="Applications rejected at any stage.">
-                        <i class="material-icons material-symbols-rounded d-inline align-middle" style="font-size:18px;">cancel</i>
-                        <span class="align-middle">Rejected</span>
-                        <span class="badge rounded-1 bg-danger ms-1">{{ $rejectedFamilyGroups->total() }}</span>
-                    </button>
-                </li>
-            </ul>
-            <p class="small text-muted mb-3 border-start border-3 border-primary ps-2">
-                <strong>Pending — your action</strong> = you can approve or reject now at your level.
-                <strong>Pending — other stage</strong> = Level 1 is already done; application is waiting for final approval or is read-only here (no plain Level 1 queue in this tab).
-                <strong>Approved</strong> and <strong>Rejected</strong> are final outcomes.
-            </p>
+            </form>
 
             <div class="tab-content">
-                <div class="tab-pane {{ ($activeTab ?? 'new') === 'new' ? 'show active' : '' }}" id="fam-new-panel" role="tabpanel"
-                     style="{{ ($activeTab ?? 'new') === 'new' ? 'display:block;' : 'display:none;' }}">
-                    @include('admin.security.family_idcard_approval._family_approval_table', ['groups' => $newFamilyGroups, 'familyMembersQueryString' => $familyMembersQueryString])
-                    <div class="mt-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
-                        <small class="text-muted">Showing {{ $newFamilyGroups->firstItem() ?? 0 }} to {{ $newFamilyGroups->lastItem() ?? 0 }} of {{ $newFamilyGroups->total() }} entries</small>
-                        {{ $newFamilyGroups->appends(array_merge(request()->query(), ['tab' => 'new']))->links() }}
+                @foreach([
+                    'new' => ['fam-new-panel', $newFamilyGroups, null],
+                    'for_approval' => ['fam-for-panel', $processedFamilyGroups, null],
+                    'issued' => ['fam-issued-panel', $issuedFamilyGroups, 'No approved records in this tab.'],
+                    'rejected' => ['fam-rejected-panel', $rejectedFamilyGroups, 'No rejected records found.'],
+                ] as $paneKey => [$paneId, $paneRows, $paneEmpty])
+                    <div class="tab-pane {{ $famTab === $paneKey ? 'show active' : '' }}" id="{{ $paneId }}" role="tabpanel"
+                         style="{{ $famTab === $paneKey ? 'display:block;' : 'display:none;' }}">
+                        @if($paneEmpty && $paneRows->total() === 0)
+                            <div class="ds-empty-state">
+                                <i class="bi {{ $paneKey === 'issued' ? 'bi-patch-check' : 'bi-x-circle' }}" aria-hidden="true"></i>
+                                <p class="mb-0">{{ $paneEmpty }}</p>
+                            </div>
+                        @else
+                            @include('admin.security.family_idcard_approval._family_approval_table', ['groups' => $paneRows, 'familyMembersQueryString' => $familyMembersQueryString])
+                            <div class="programme-dt-footer d-flex flex-wrap align-items-center justify-content-between gap-3 mt-3">
+                                <div class="programme-dt-pagination">{{ $paneRows->appends(array_merge(request()->query(), ['tab' => $paneKey]))->links('vendor.pagination.custom') }}</div>
+                                @if($paneRows->total())
+                                    <div class="ds-footer-count ms-lg-auto">Showing {{ $paneRows->firstItem() }}–{{ $paneRows->lastItem() }} of {{ number_format($paneRows->total()) }} entries</div>
+                                @endif
+                            </div>
+                        @endif
                     </div>
-                </div>
-                <div class="tab-pane {{ ($activeTab ?? 'new') === 'for_approval' ? 'show active' : '' }}" id="fam-for-panel" role="tabpanel"
-                     style="{{ ($activeTab ?? 'new') === 'for_approval' ? 'display:block;' : 'display:none;' }}">
-                    @include('admin.security.family_idcard_approval._family_approval_table', ['groups' => $processedFamilyGroups, 'familyMembersQueryString' => $familyMembersQueryString])
-                    <div class="mt-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
-                        <small class="text-muted">Showing {{ $processedFamilyGroups->firstItem() ?? 0 }} to {{ $processedFamilyGroups->lastItem() ?? 0 }} of {{ $processedFamilyGroups->total() }} entries</small>
-                        {{ $processedFamilyGroups->appends(array_merge(request()->query(), ['tab' => 'for_approval']))->links() }}
-                    </div>
-                </div>
-                <div class="tab-pane {{ ($activeTab ?? 'new') === 'issued' ? 'show active' : '' }}" id="fam-issued-panel" role="tabpanel"
-                     style="{{ ($activeTab ?? 'new') === 'issued' ? 'display:block;' : 'display:none;' }}">
-                    @if($issuedFamilyGroups->total() === 0)
-                        <div class="text-center text-muted py-5">
-                            <i class="material-icons material-symbols-rounded" style="font-size:48px;opacity:.3;">verified</i>
-                            <p class="mt-2 mb-0">No approved records in this tab.</p>
-                        </div>
-                    @else
-                        @include('admin.security.family_idcard_approval._family_approval_table', ['groups' => $issuedFamilyGroups, 'familyMembersQueryString' => $familyMembersQueryString])
-                        <div class="mt-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
-                            <small class="text-muted">Showing {{ $issuedFamilyGroups->firstItem() ?? 0 }} to {{ $issuedFamilyGroups->lastItem() ?? 0 }} of {{ $issuedFamilyGroups->total() }} entries</small>
-                            {{ $issuedFamilyGroups->appends(array_merge(request()->query(), ['tab' => 'issued']))->links() }}
-                        </div>
-                    @endif
-                </div>
-                <div class="tab-pane {{ ($activeTab ?? 'new') === 'rejected' ? 'show active' : '' }}" id="fam-rejected-panel" role="tabpanel"
-                     style="{{ ($activeTab ?? 'new') === 'rejected' ? 'display:block;' : 'display:none;' }}">
-                    @if($rejectedFamilyGroups->total() === 0)
-                        <div class="text-center text-muted py-5">
-                            <i class="material-icons material-symbols-rounded" style="font-size:48px;opacity:.3;">cancel</i>
-                            <p class="mt-2 mb-0">No rejected records found.</p>
-                        </div>
-                    @else
-                        @include('admin.security.family_idcard_approval._family_approval_table', ['groups' => $rejectedFamilyGroups, 'familyMembersQueryString' => $familyMembersQueryString])
-                        <div class="mt-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
-                            <small class="text-muted">Showing {{ $rejectedFamilyGroups->firstItem() ?? 0 }} to {{ $rejectedFamilyGroups->lastItem() ?? 0 }} of {{ $rejectedFamilyGroups->total() }} entries</small>
-                            {{ $rejectedFamilyGroups->appends(array_merge(request()->query(), ['tab' => 'rejected']))->links() }}
-                        </div>
-                    @endif
-                </div>
+                @endforeach
             </div>
         </div>
     </div>
 </div>
 
 <!-- Reject Modal -->
-<div class="modal fade" id="rejectModal" tabindex="-1">
-    <div class="modal-dialog">
-        <div class="modal-content">
+<div class="modal fade" id="rejectModal" tabindex="-1" aria-labelledby="rejectModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content ds-modal border-0 shadow">
             <div class="modal-header">
-                <h5 class="modal-title">Reject Family ID Card Application</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                <h5 class="modal-title" id="rejectModalTitle">Reject Family ID Card Application</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <form id="rejectForm" method="POST">
                 @csrf
@@ -189,51 +157,14 @@
                     </div>
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
-                    <button type="submit" class="btn btn-danger">Reject</button>
+                    <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Close</button>
+                    <button type="submit" class="btn btn-danger rounded-1">Reject</button>
                 </div>
             </form>
         </div>
     </div>
 </div>
 @endsection
-
-@push('styles')
-<style>
-.approval2-tabs .nav-link {
-    color: #495057;
-    border: 1px solid transparent;
-    border-radius: 8px;
-    padding: 0.45rem 0.9rem;
-    font-weight: 500;
-}
-.approval2-tabs .nav-link:hover {
-    color: #004384;
-    background-color: #f1f5f9;
-}
-.approval2-tabs .nav-link.active {
-    background-color: #004384;
-    color: #fff;
-    border-color: #004384;
-}
-.approval2-tabs .nav-link.active .badge {
-    background-color: rgba(255,255,255,0.95) !important;
-    color: #004384 !important;
-}
-.approval2-tabs .nav-link.active .badge.bg-success {
-    background-color: #198754 !important;
-    color: #fff !important;
-}
-.approval2-tabs .nav-link.active .badge.bg-danger {
-    background-color: #dc3545 !important;
-    color: #fff !important;
-}
-.approval2-tabs .nav-link.active .badge.bg-warning {
-    background-color: #ffc107 !important;
-    color: #212529 !important;
-}
-</style>
-@endpush
 
 @push('scripts')
 <script>

@@ -3,107 +3,121 @@
 
 @section('setup_content')
 <div class="container-fluid">
-    @include('components.breadcrum', ['title' => 'ID Card - Card Types'])
-    <div class="card" style="border-left:4px solid #004384;">
+    <x-breadcrum title="ID Card - Card Types">
+        <a href="{{ route('admin.security.idcard_card_type.create') }}" class="btn btn-primary d-inline-flex align-items-center gap-2 px-4 rounded-1 fw-semibold" id="openCreateCardType">
+            <i class="bi bi-plus-lg" aria-hidden="true"></i>
+            <span>Add Card Type</span>
+        </a>
+    </x-breadcrum>
+
+    @if(session('success'))
+        <div class="alert alert-success alert-dismissible fade show" role="alert">
+            {{ session('success') }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+    @endif
+    @if(session('error'))
+        <div class="alert alert-danger alert-dismissible fade show" role="alert">
+            {{ session('error') }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+    @endif
+
+    <div class="card border-0 shadow-sm rounded-2">
         <div class="card-body">
-            <div class="d-flex justify-content-between align-items-center mb-3">
-                <h4 class="mb-0">Card Type Master</h4>
-                <a href="{{ route('admin.security.idcard_card_type.create') }}" class="btn btn-primary" id="openCreateCardType">
-                    <i class="material-icons material-symbols-rounded" style="font-size:20px;vertical-align:middle;">add</i>
-                    Add Card Type
-                </a>
-            </div>
-
-            @if(session('success'))
-                <div class="alert alert-success alert-dismissible fade show" role="alert">
-                    {{ session('success') }}
-                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-                </div>
-            @endif
-            @if(session('error'))
-                <div class="alert alert-danger alert-dismissible fade show" role="alert">
-                    {{ session('error') }}
-                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-                </div>
-            @endif
-
-            <div class="table-responsive">
-                <table class="table mb-0">
-                    <thead>
-                        <tr>
-                            <th style="width:70px;">S.No.</th>
-                            <th>Card Type Name</th>
-                            <th style="width:140px;">Status</th>
-                            <th style="width:140px;">Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @forelse($cardTypes as $index => $ct)
+            <div class="programme-dt-panel">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0 w-100 programme-dt-table" id="cardTypeTable">
+                        <thead>
                             <tr>
-                                <td>{{ $cardTypes->firstItem() + $index }}</td>
-                                <td>{{ $ct->sec_card_name }}</td>
-                                <td>
-                                    @php
-                                        $hasStatus = property_exists($ct, 'active_inactive');
-                                        $isActive = $hasStatus ? ((int) $ct->active_inactive === 1) : true;
-                                    @endphp
-                                    @if($hasStatus)
-                                        <div class="form-check form-switch d-inline-block">
-                                            <input class="form-check-input status-toggle"
-                                                   type="checkbox"
-                                                   role="switch"
-                                                   data-table="sec_id_cardno_master"
-                                                   data-column="active_inactive"
-                                                   data-id="{{ $ct->pk }}"
-                                                   data-id_column="pk"
-                                                   {{ $isActive ? 'checked' : '' }}>
-                                        </div>
-                                    @else
-                                        <span class="badge bg-secondary">N/A</span>
-                                    @endif
-                                </td>
-                                <td>
-                                    <div class="d-flex gap-2">
-                                        <a href="{{ route('admin.security.idcard_card_type.edit', encrypt($ct->pk)) }}" class="text-success openEditCardType" title="Edit">
-                                            <i class="material-icons material-symbols-rounded" style="font-size:22px;">edit</i>
-                                        </a>
-                                        @php
-                                            $canDeleteCardType = ! $hasStatus || ! $isActive;
-                                        @endphp
-                                        @if($canDeleteCardType)
-                                            <form action="{{ route('admin.security.idcard_card_type.delete', encrypt($ct->pk)) }}" method="POST" class="d-inline" onsubmit="return confirm('Delete this Card Type?');">
-                                                @csrf
-                                                @method('DELETE')
-                                                <button type="submit" class="btn btn-link p-0 text-danger" title="Delete">
-                                                    <i class="material-icons material-symbols-rounded" style="font-size:22px;">delete</i>
-                                                </button>
-                                            </form>
+                                <th scope="col" style="width:70px;">S. No.</th>
+                                <th scope="col">Card Type Name</th>
+                                <th scope="col" style="width:120px;">Status</th>
+                                <th scope="col" style="width:220px;">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @forelse($cardTypes as $index => $ct)
+                                @php
+                                    $hasStatus = property_exists($ct, 'active_inactive');
+                                    $isActive = $hasStatus ? ((int) $ct->active_inactive === 1) : true;
+                                    $canDeleteCardType = ! $hasStatus || ! $isActive;
+                                @endphp
+                                <tr>
+                                    <td>{{ $cardTypes->firstItem() + $index }}</td>
+                                    <td>{{ $ct->sec_card_name }}</td>
+                                    <td>
+                                        @if($hasStatus)
+                                            <span class="ds-status {{ $isActive ? 'ds-status--success' : 'ds-status--danger' }}">{{ $isActive ? 'Active' : 'Inactive' }}</span>
                                         @else
-                                            <span class="text-muted" style="cursor:not-allowed;" title="Set status to Inactive before delete">
-                                                <i class="material-icons material-symbols-rounded" style="font-size:22px;opacity:0.4;">delete</i>
-                                            </span>
+                                            <span class="ds-status">N/A</span>
                                         @endif
-                                    </div>
-                                </td>
-                            </tr>
-                        @empty
-                            <tr>
-                                <td colspan="4" class="text-center text-muted">No Card Types found.</td>
-                            </tr>
-                        @endforelse
-                    </tbody>
-                </table>
+                                    </td>
+                                    <td>
+                                        <div class="ds-act-group" role="group" aria-label="Row actions">
+                                            <a href="{{ route('admin.security.idcard_card_type.edit', encrypt($ct->pk)) }}" class="ds-act ds-act--edit openEditCardType">
+                                                <span class="ds-act__icon"><i class="bi bi-pencil" aria-hidden="true"></i></span>
+                                                <span class="ds-act__label">Edit</span>
+                                            </a>
+                                            @if($hasStatus)
+                                                <label class="ds-act ds-act--toggle">
+                                                    <span class="ds-act__icon">
+                                                        <input class="form-check-input status-toggle" type="checkbox" role="switch" data-reload-page
+                                                               data-table="sec_id_cardno_master"
+                                                               data-column="active_inactive"
+                                                               data-id="{{ $ct->pk }}"
+                                                               data-id_column="pk"
+                                                               @checked($isActive)>
+                                                    </span>
+                                                    <span class="ds-act__label">{{ $isActive ? 'Deactivate' : 'Activate' }}</span>
+                                                </label>
+                                            @endif
+                                            @if($canDeleteCardType)
+                                                <form class="ds-act-form" action="{{ route('admin.security.idcard_card_type.delete', encrypt($ct->pk)) }}" method="POST" onsubmit="return confirm('Delete this Card Type?');">
+                                                    @csrf
+                                                    @method('DELETE')
+                                                    <button type="submit" class="ds-act ds-act--del">
+                                                        <span class="ds-act__icon"><i class="bi bi-trash" aria-hidden="true"></i></span>
+                                                        <span class="ds-act__label">Delete</span>
+                                                    </button>
+                                                </form>
+                                            @else
+                                                <span class="ds-act ds-act--del is-disabled" title="Set status to Inactive before delete" aria-disabled="true">
+                                                    <span class="ds-act__icon"><i class="bi bi-trash" aria-hidden="true"></i></span>
+                                                    <span class="ds-act__label">Delete</span>
+                                                </span>
+                                            @endif
+                                        </div>
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr>
+                                    <td colspan="4">
+                                        <div class="ds-empty-state">
+                                            <i class="bi bi-inbox" aria-hidden="true"></i>
+                                            <p class="mb-0">No Card Types found.</p>
+                                        </div>
+                                    </td>
+                                </tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
             </div>
-            <div class="mt-3">
-                {{ $cardTypes->links() }}
+
+            <div class="programme-dt-footer d-flex flex-wrap align-items-center justify-content-between gap-3 mt-3">
+                <div class="programme-dt-pagination">{{ $cardTypes->links('vendor.pagination.custom') }}</div>
+                @if($cardTypes->total())
+                    <div class="ds-footer-count ms-lg-auto">Showing {{ $cardTypes->firstItem() }}–{{ $cardTypes->lastItem() }} of {{ number_format($cardTypes->total()) }} items</div>
+                @endif
             </div>
         </div>
     </div>
 </div>
 
-<div class="modal fade" id="cardTypeModal" tabindex="-1">
-    <div class="modal-dialog">
-        <div class="modal-content" id="cardTypeModalContent">
+<div class="modal fade" id="cardTypeModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content ds-modal border-0 shadow" id="cardTypeModalContent">
             <!-- Loaded via AJAX -->
         </div>
     </div>

@@ -2,316 +2,251 @@
 @section('title', 'Vehicle Pass Request - Sargam')
 @section('setup_content')
 <div class="container-fluid vehicle-pass-index-page">
-    <x-breadcrum title="Vehicle Pass Request"></x-breadcrum>
+    <x-breadcrum title="Vehicle Pass Request">
+        <a href="{{ route('admin.security.vehicle_pass.create') }}" class="btn btn-primary d-inline-flex align-items-center gap-2 px-4 rounded-1 fw-semibold">
+            <i class="bi bi-plus-lg" aria-hidden="true"></i>
+            <span>Request for Vehicle Pass</span>
+        </a>
+    </x-breadcrum>
     <x-session_message />
 
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
-        <ul class="nav nav-pills vehicle-pass-tabs" role="tablist">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
+        <ul class="nav nav-pills gap-2 p-1 rounded-1 programme-status-tabs bg-white mb-0 vehicle-pass-tabs" role="tablist" aria-label="Vehicle pass requests by status">
             <li class="nav-item" role="presentation">
-                <button class="nav-link active" id="active-tab" data-bs-toggle="tab" data-bs-target="#active-panel" type="button" role="tab" aria-controls="active-panel" aria-selected="true">
+                <button class="nav-link rounded-1 px-4 py-2 fw-semibold programme-status-pill active" id="active-tab" data-bs-toggle="tab" data-bs-target="#active-panel" type="button" role="tab" aria-controls="active-panel" aria-selected="true">
                     Active
                     @if($activePasses->total() > 0)
-                        <span class="badge bg-white text-primary ms-1">{{ $activePasses->total() }}</span>
+                        <span class="ms-1">({{ $activePasses->total() }})</span>
                     @endif
                 </button>
             </li>
             <li class="nav-item" role="presentation">
-                <button class="nav-link" id="archive-tab" data-bs-toggle="tab" data-bs-target="#archive-panel" type="button" role="tab" aria-controls="archive-panel" aria-selected="false">
+                <button class="nav-link rounded-1 px-4 py-2 fw-semibold programme-status-pill" id="archive-tab" data-bs-toggle="tab" data-bs-target="#archive-panel" type="button" role="tab" aria-controls="archive-panel" aria-selected="false">
                     Archive
                     @if($archivedPasses->total() > 0)
-                        <span class="badge bg-secondary ms-1">{{ $archivedPasses->total() }}</span>
+                        <span class="ms-1">({{ $archivedPasses->total() }})</span>
                     @endif
                 </button>
             </li>
         </ul>
-        <div class="d-flex align-items-center gap-2 flex-wrap">
-            <div class="dropdown">
-                <button class="btn btn-outline-success dropdown-toggle d-flex align-items-center gap-2 px-4 py-2 rounded-1 shadow-sm" type="button" id="vehiclePassExportDropdown" data-bs-toggle="dropdown" aria-expanded="false">
-                    <i class="material-icons material-symbols-rounded" style="font-size:20px;">download</i>
-                    Export
-                </button>
-                <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 rounded-3 py-2" aria-labelledby="vehiclePassExportDropdown">
-                    <li><h6 class="dropdown-header text-muted small text-uppercase">Active Requests</h6></li>
+        <div class="dropdown">
+            <button class="btn programme-dt-btn-columns border-0 text-primary dropdown-toggle d-inline-flex align-items-center gap-2" type="button" id="vehiclePassExportDropdown" data-bs-toggle="dropdown" aria-expanded="false">
+                <i class="bi bi-download" aria-hidden="true"></i>
+                <span>Export</span>
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 rounded-1 py-2" aria-labelledby="vehiclePassExportDropdown">
+                @foreach(['active' => 'Active Requests', 'archive' => 'Archived Requests', 'all' => 'All Requests'] as $exportTab => $exportLabel)
+                    @if(! $loop->first)
+                        <li><hr class="dropdown-divider"></li>
+                    @endif
+                    <li><h6 class="dropdown-header text-muted small text-uppercase">{{ $exportLabel }}</h6></li>
                     <li>
-                        <a class="dropdown-item d-flex align-items-center gap-2 py-2" href="{{ route('admin.security.vehicle_pass.export', ['tab' => 'active', 'format' => 'xlsx']) }}">
-                            <i class="material-icons material-symbols-rounded text-success" style="font-size:18px;">table_chart</i>
+                        <a class="dropdown-item d-flex align-items-center gap-2 py-2" href="{{ route('admin.security.vehicle_pass.export', ['tab' => $exportTab, 'format' => 'xlsx']) }}">
+                            <i class="bi bi-file-earmark-excel text-success" aria-hidden="true"></i>
                             Export Excel
                         </a>
                     </li>
                     <li>
-                        <a class="dropdown-item d-flex align-items-center gap-2 py-2" href="{{ route('admin.security.vehicle_pass.export', ['tab' => 'active', 'format' => 'csv']) }}">
-                            <i class="material-icons material-symbols-rounded text-info" style="font-size:18px;">description</i>
+                        <a class="dropdown-item d-flex align-items-center gap-2 py-2" href="{{ route('admin.security.vehicle_pass.export', ['tab' => $exportTab, 'format' => 'csv']) }}">
+                            <i class="bi bi-filetype-csv text-info" aria-hidden="true"></i>
                             Export CSV
                         </a>
                     </li>
                     <li>
-                        <a class="dropdown-item d-flex align-items-center gap-2 py-2" href="{{ route('admin.security.vehicle_pass.export', ['tab' => 'active', 'format' => 'pdf']) }}">
-                            <i class="material-icons material-symbols-rounded text-danger" style="font-size:18px;">picture_as_pdf</i>
+                        <a class="dropdown-item d-flex align-items-center gap-2 py-2" href="{{ route('admin.security.vehicle_pass.export', ['tab' => $exportTab, 'format' => 'pdf']) }}">
+                            <i class="bi bi-file-earmark-pdf text-danger" aria-hidden="true"></i>
                             Export PDF
                         </a>
                     </li>
-                    <li><hr class="dropdown-divider"></li>
-                    <li><h6 class="dropdown-header text-muted small text-uppercase">Archived Requests</h6></li>
-                    <li>
-                        <a class="dropdown-item d-flex align-items-center gap-2 py-2" href="{{ route('admin.security.vehicle_pass.export', ['tab' => 'archive', 'format' => 'xlsx']) }}">
-                            <i class="material-icons material-symbols-rounded text-success" style="font-size:18px;">table_chart</i>
-                            Export Excel
-                        </a>
-                    </li>
-                    <li>
-                        <a class="dropdown-item d-flex align-items-center gap-2 py-2" href="{{ route('admin.security.vehicle_pass.export', ['tab' => 'archive', 'format' => 'csv']) }}">
-                            <i class="material-icons material-symbols-rounded text-info" style="font-size:18px;">description</i>
-                            Export CSV
-                        </a>
-                    </li>
-                    <li>
-                        <a class="dropdown-item d-flex align-items-center gap-2 py-2" href="{{ route('admin.security.vehicle_pass.export', ['tab' => 'archive', 'format' => 'pdf']) }}">
-                            <i class="material-icons material-symbols-rounded text-danger" style="font-size:18px;">picture_as_pdf</i>
-                            Export PDF
-                        </a>
-                    </li>
-                    <li><hr class="dropdown-divider"></li>
-                    <li><h6 class="dropdown-header text-muted small text-uppercase">All Requests</h6></li>
-                    <li>
-                        <a class="dropdown-item d-flex align-items-center gap-2 py-2" href="{{ route('admin.security.vehicle_pass.export', ['tab' => 'all', 'format' => 'xlsx']) }}">
-                            <i class="material-icons material-symbols-rounded text-success" style="font-size:18px;">table_chart</i>
-                            Export Excel
-                        </a>
-                    </li>
-                    <li>
-                        <a class="dropdown-item d-flex align-items-center gap-2 py-2" href="{{ route('admin.security.vehicle_pass.export', ['tab' => 'all', 'format' => 'csv']) }}">
-                            <i class="material-icons material-symbols-rounded text-info" style="font-size:18px;">description</i>
-                            Export CSV
-                        </a>
-                    </li>
-                    <li>
-                        <a class="dropdown-item d-flex align-items-center gap-2 py-2" href="{{ route('admin.security.vehicle_pass.export', ['tab' => 'all', 'format' => 'pdf']) }}">
-                            <i class="material-icons material-symbols-rounded text-danger" style="font-size:18px;">picture_as_pdf</i>
-                            Export PDF
-                        </a>
-                    </li>
-                </ul>
-            </div>
-            <a href="{{ route('admin.security.vehicle_pass.create') }}" class="btn btn-primary px-4 py-2 rounded-1 shadow-sm">
-               
-                Request for Vehicle Pass
-            </a>
+                @endforeach
+            </ul>
         </div>
     </div>
 
-    <div class="card border-0 shadow-sm">
-        <div class="card-body p-0">
+    <div class="card border-0 shadow-sm rounded-2">
+        <div class="card-body">
             <div class="tab-content">
                 <div class="tab-pane show active" id="active-panel" role="tabpanel" aria-labelledby="active-tab">
-                    <div class="table-responsive">
-                        <table class="table table-hover mb-0 align-middle vehicle-pass-table">
-                            <thead>
-                                <tr>
-                                    <th style="width: 50px;">
-                                        <input type="checkbox" class="form-check-input select-all-active" aria-label="Select all">
-                                    </th>
-                                    <th>S.No.</th>
-                                    <th>Employee Name</th>
-                                    <th>Vehicle Pass No.</th>
-                                    <th>Vehicle Type</th>
-                                    <th>Vehicle Number</th>
-                                    <th>Uploaded Document</th>
-                                    <th>Requested Date</th>
-                                    <th>Status</th>
-                                    <th>Action</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @forelse($activePasses as $index => $pass)
+                    <div class="programme-dt-panel">
+                        <div class="table-responsive">
+                            <table class="table table-hover align-middle mb-0 w-100 programme-dt-table vehicle-pass-table" id="vehiclePassActiveTable">
+                                <thead>
                                     <tr>
-                                        <td class="align-middle">
-                                            <input type="checkbox" class="form-check-input row-select" value="{{ $pass->vehicle_tw_pk }}" aria-label="Select row">
-                                        </td>
-                                        <td class="fw-medium align-middle">{{ $activePasses->firstItem() + $index }}</td>
-                                        <td class="align-middle">{{ $pass->display_name }}</td>
-                                        <td class="align-middle">{{ $pass->vehicle_req_id ?? '--' }}</td>
-                                        <td class="align-middle">{{ $pass->vehicleType->vehicle_type ?? '--' }}</td>
-                                        <td class="align-middle">{{ $pass->vehicle_no ?? '--' }}</td>
-                                        <td class="align-middle">
-                                            @php
-                                                $docPath = $pass->doc_upload;
-                                                $docExists = $docPath && \Storage::disk('public')->exists($docPath);
-                                            @endphp
-                                            @if($docExists)
-                                                <a href="{{ asset('storage/' . $docPath) }}" target="_blank" class="text-primary" title="View Document" data-bs-toggle="tooltip">
-                                                    <i class="material-icons material-symbols-rounded" style="font-size:22px;">picture_as_pdf</i>
-                                                </a>
-                                            @elseif($docPath)
-                                                <span class="text-warning small">No file available in storage</span>
-                                            @else
-                                                <span class="text-muted">--</span>
-                                            @endif
-                                        </td>
-                                        <td class="align-middle">{{ $pass->created_date ? $pass->created_date->format('d-m-Y H:i') : '--' }}</td>
-                                        <td class="align-middle">
-                                            <span class="badge bg-warning text-dark">Pending</span>
-                                        </td>
-                                        <td class="align-middle">
-                                            <div class="d-flex align-items-center gap-2">
-                                                <a href="{{ route('admin.security.vehicle_pass.show', encrypt($pass->vehicle_tw_pk)) }}" class="text-primary" title="View" data-bs-toggle="tooltip">
-                                                    <i class="material-icons material-symbols-rounded" style="font-size:22px;">visibility</i>
-                                                </a>
-                                                @if(! $pass->approvals_exists)
-                                                    <a href="{{ route('admin.security.vehicle_pass.edit', encrypt($pass->vehicle_tw_pk)) }}" class="text-success" title="Edit" data-bs-toggle="tooltip">
-                                                        <i class="material-icons material-symbols-rounded" style="font-size:22px;">edit</i>
+                                        <th scope="col" style="width: 50px;">
+                                            <input type="checkbox" class="form-check-input select-all-active" aria-label="Select all">
+                                        </th>
+                                        <th scope="col">S. No.</th>
+                                        <th scope="col">Employee Name</th>
+                                        <th scope="col">Vehicle Pass No.</th>
+                                        <th scope="col">Vehicle Type</th>
+                                        <th scope="col">Vehicle Number</th>
+                                        <th scope="col">Uploaded Document</th>
+                                        <th scope="col">Requested Date</th>
+                                        <th scope="col">Status</th>
+                                        <th scope="col">Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @forelse($activePasses as $index => $pass)
+                                        <tr>
+                                            <td>
+                                                <input type="checkbox" class="form-check-input row-select" value="{{ $pass->vehicle_tw_pk }}" aria-label="Select row">
+                                            </td>
+                                            <td>{{ $activePasses->firstItem() + $index }}</td>
+                                            <td>{{ $pass->display_name }}</td>
+                                            <td>{{ $pass->vehicle_req_id ?? '--' }}</td>
+                                            <td>{{ $pass->vehicleType->vehicle_type ?? '--' }}</td>
+                                            <td>{{ $pass->vehicle_no ?? '--' }}</td>
+                                            <td>
+                                                @php
+                                                    $docPath = $pass->doc_upload;
+                                                    $docExists = $docPath && \Storage::disk('public')->exists($docPath);
+                                                @endphp
+                                                @if($docExists)
+                                                    <a href="{{ asset('storage/' . $docPath) }}" target="_blank" class="text-primary" title="View Document" aria-label="View Document" data-bs-toggle="tooltip">
+                                                        <i class="bi bi-file-earmark-pdf fs-5" aria-hidden="true"></i>
                                                     </a>
-                                                    <form action="{{ route('admin.security.vehicle_pass.delete', encrypt($pass->vehicle_tw_pk)) }}" method="POST" class="d-inline" onsubmit="return confirm('Delete this application?');">
-                                                        @csrf
-                                                        @method('DELETE')
-                                                        <button type="submit" class="btn btn-link p-0 text-danger" title="Delete" data-bs-toggle="tooltip">
-                                                            <i class="material-icons material-symbols-rounded" style="font-size:22px;">delete</i>
-                                                        </button>
-                                                    </form>
+                                                @elseif($docPath)
+                                                    <span class="text-warning small">No file available in storage</span>
+                                                @else
+                                                    <span class="text-muted">--</span>
                                                 @endif
-                                            </div>
-                                        </td>
-                                    </tr>
-                                @empty
-                                    <tr>
-                                        <td colspan="10" class="text-center py-5 text-muted">
-                                            <i class="material-icons material-symbols-rounded d-block mb-2" style="font-size:48px; opacity:0.4;">directions_car</i>
-                                            <p class="mb-1">No active vehicle pass requests found.</p>
-                                            <small>Click "Request for Vehicle Pass" to create one.</small>
-                                            <a href="{{ route('admin.security.vehicle_pass.create') }}" class="btn btn-primary  mt-2 rounded-1 px-3">
-                                                <i class="material-icons material-symbols-rounded align-middle me-1" style="font-size:16px;">add</i>
-                                                Request for Vehicle Pass
-                                            </a>
-                                        </td>
-                                    </tr>
-                                @endforelse
-                            </tbody>
-                        </table>
-                    </div>
-                    <div class="d-flex justify-content-between align-items-center px-3 py-3 border-top flex-wrap gap-2">
-                        <div class="small text-muted">
-                            Showing <strong>{{ $activePasses->firstItem() ?? 0 }}</strong> to <strong>{{ $activePasses->lastItem() ?? 0 }}</strong> of <strong>{{ $activePasses->total() }}</strong> active requests
+                                            </td>
+                                            <td>{{ $pass->created_date ? $pass->created_date->format('d-m-Y H:i') : '--' }}</td>
+                                            <td><span class="ds-status ds-status--warning">Pending</span></td>
+                                            <td>
+                                                <div class="ds-act-group" role="group" aria-label="Row actions">
+                                                    <a href="{{ route('admin.security.vehicle_pass.show', encrypt($pass->vehicle_tw_pk)) }}" class="ds-act ds-act--view">
+                                                        <span class="ds-act__icon"><i class="bi bi-eye" aria-hidden="true"></i></span>
+                                                        <span class="ds-act__label">View</span>
+                                                    </a>
+                                                    @if(! $pass->approvals_exists)
+                                                        <a href="{{ route('admin.security.vehicle_pass.edit', encrypt($pass->vehicle_tw_pk)) }}" class="ds-act ds-act--edit">
+                                                            <span class="ds-act__icon"><i class="bi bi-pencil" aria-hidden="true"></i></span>
+                                                            <span class="ds-act__label">Edit</span>
+                                                        </a>
+                                                        <form class="ds-act-form" action="{{ route('admin.security.vehicle_pass.delete', encrypt($pass->vehicle_tw_pk)) }}" method="POST" onsubmit="return confirm('Delete this application?');">
+                                                            @csrf
+                                                            @method('DELETE')
+                                                            <button type="submit" class="ds-act ds-act--del">
+                                                                <span class="ds-act__icon"><i class="bi bi-trash" aria-hidden="true"></i></span>
+                                                                <span class="ds-act__label">Delete</span>
+                                                            </button>
+                                                        </form>
+                                                    @endif
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    @empty
+                                        <tr>
+                                            <td colspan="10">
+                                                <div class="ds-empty-state">
+                                                    <i class="bi bi-car-front" aria-hidden="true"></i>
+                                                    <p class="mb-1">No active vehicle pass requests found.</p>
+                                                    <small class="d-block mb-2">Click "Request for Vehicle Pass" to create one.</small>
+                                                    <a href="{{ route('admin.security.vehicle_pass.create') }}" class="btn btn-primary rounded-1 px-3 d-inline-flex align-items-center gap-1">
+                                                        <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                                                        Request for Vehicle Pass
+                                                    </a>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    @endforelse
+                                </tbody>
+                            </table>
                         </div>
-                        <nav>
-                            {{ $activePasses->links('pagination::bootstrap-5') }}
-                        </nav>
+                    </div>
+                    <div class="programme-dt-footer d-flex flex-wrap align-items-center justify-content-between gap-3 mt-3">
+                        <div class="programme-dt-pagination">{{ $activePasses->links('vendor.pagination.custom') }}</div>
+                        @if($activePasses->total())
+                            <div class="ds-footer-count ms-lg-auto">Showing {{ $activePasses->firstItem() }}–{{ $activePasses->lastItem() }} of {{ number_format($activePasses->total()) }} active requests</div>
+                        @endif
                     </div>
                 </div>
 
                 <div class="tab-pane fade" id="archive-panel" role="tabpanel" aria-labelledby="archive-tab">
-                    <div class="table-responsive">
-                        <table class="table table-hover mb-0 align-middle vehicle-pass-table">
-                            <thead>
-                                <tr>
-                                    <th>S.No.</th>
-                                    <th>Employee Name</th>
-                                    <th>Vehicle Pass No.</th>
-                                    <th>Vehicle Type</th>
-                                    <th>Vehicle Number</th>
-                                    <th>Uploaded Document</th>
-                                    <th>Requested Date</th>
-                                    <th>Status</th>
-                                    <th>Action</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @forelse($archivedPasses as $index => $pass)
+                    <div class="programme-dt-panel">
+                        <div class="table-responsive">
+                            <table class="table table-hover align-middle mb-0 w-100 programme-dt-table vehicle-pass-table" id="vehiclePassArchiveTable">
+                                <thead>
                                     <tr>
-                                        <td class="fw-medium align-middle">{{ $archivedPasses->firstItem() + $index }}</td>
-                                        <td class="align-middle">{{ $pass->display_name }}</td>
-                                        <td class="align-middle">{{ $pass->vehicle_req_id ?? '--' }}</td>
-                                        <td class="align-middle">{{ $pass->vehicleType->vehicle_type ?? '--' }}</td>
-                                        <td class="align-middle">{{ $pass->vehicle_no ?? '--' }}</td>
-                                        <td class="align-middle">
-                                            @php
-                                                $docPath = $pass->doc_upload;
-                                                $docExists = $docPath && \Storage::disk('public')->exists($docPath);
-                                            @endphp
-                                            @if($docExists)
-                                                <a href="{{ asset('storage/' . $docPath) }}" target="_blank" class="text-primary" title="View Document" data-bs-toggle="tooltip">
-                                                    <i class="material-icons material-symbols-rounded" style="font-size:22px;">picture_as_pdf</i>
-                                                </a>
-                                            @elseif($docPath)
-                                                <span class="text-warning small">No file available in storage</span>
-                                            @else
-                                                <span class="text-muted">--</span>
-                                            @endif
-                                        </td>
-                                        <td class="align-middle">{{ $pass->created_date ? $pass->created_date->format('d-m-Y H:i') : '--' }}</td>
-                                        <td class="align-middle">
-                                            @if($pass->vech_card_status == 2)
-                                                <span class="badge bg-success">Approved</span>
-                                            @else
-                                                <span class="badge bg-danger">Rejected</span>
-                                            @endif
-                                        </td>
-                                        <td class="align-middle">
-                                            <a href="{{ route('admin.security.vehicle_pass.show', encrypt($pass->vehicle_tw_pk)) }}" class="text-primary" title="View" data-bs-toggle="tooltip">
-                                                <i class="material-icons material-symbols-rounded" style="font-size:22px;">visibility</i>
-                                            </a>
-                                        </td>
+                                        <th scope="col">S. No.</th>
+                                        <th scope="col">Employee Name</th>
+                                        <th scope="col">Vehicle Pass No.</th>
+                                        <th scope="col">Vehicle Type</th>
+                                        <th scope="col">Vehicle Number</th>
+                                        <th scope="col">Uploaded Document</th>
+                                        <th scope="col">Requested Date</th>
+                                        <th scope="col">Status</th>
+                                        <th scope="col">Action</th>
                                     </tr>
-                                @empty
-                                    <tr>
-                                        <td colspan="9" class="text-center py-5 text-muted">
-                                            <i class="material-icons material-symbols-rounded d-block mb-2" style="font-size:48px; opacity:0.4;">archive</i>
-                                            <p class="mb-1">No archived vehicle pass requests found.</p>
-                                            <small>Approved or rejected applications will appear here.</small>
-                                        </td>
-                                    </tr>
-                                @endforelse
-                            </tbody>
-                        </table>
-                    </div>
-                    <div class="d-flex justify-content-between align-items-center px-3 py-3 border-top flex-wrap gap-2">
-                        <div class="small text-muted">
-                            Showing <strong>{{ $archivedPasses->firstItem() ?? 0 }}</strong> to <strong>{{ $archivedPasses->lastItem() ?? 0 }}</strong> of <strong>{{ $archivedPasses->total() }}</strong> archived requests
+                                </thead>
+                                <tbody>
+                                    @forelse($archivedPasses as $index => $pass)
+                                        <tr>
+                                            <td>{{ $archivedPasses->firstItem() + $index }}</td>
+                                            <td>{{ $pass->display_name }}</td>
+                                            <td>{{ $pass->vehicle_req_id ?? '--' }}</td>
+                                            <td>{{ $pass->vehicleType->vehicle_type ?? '--' }}</td>
+                                            <td>{{ $pass->vehicle_no ?? '--' }}</td>
+                                            <td>
+                                                @php
+                                                    $docPath = $pass->doc_upload;
+                                                    $docExists = $docPath && \Storage::disk('public')->exists($docPath);
+                                                @endphp
+                                                @if($docExists)
+                                                    <a href="{{ asset('storage/' . $docPath) }}" target="_blank" class="text-primary" title="View Document" aria-label="View Document" data-bs-toggle="tooltip">
+                                                        <i class="bi bi-file-earmark-pdf fs-5" aria-hidden="true"></i>
+                                                    </a>
+                                                @elseif($docPath)
+                                                    <span class="text-warning small">No file available in storage</span>
+                                                @else
+                                                    <span class="text-muted">--</span>
+                                                @endif
+                                            </td>
+                                            <td>{{ $pass->created_date ? $pass->created_date->format('d-m-Y H:i') : '--' }}</td>
+                                            <td>
+                                                @if($pass->vech_card_status == 2)
+                                                    <span class="ds-status ds-status--success">Approved</span>
+                                                @else
+                                                    <span class="ds-status ds-status--danger">Rejected</span>
+                                                @endif
+                                            </td>
+                                            <td>
+                                                <div class="ds-act-group" role="group" aria-label="Row actions">
+                                                    <a href="{{ route('admin.security.vehicle_pass.show', encrypt($pass->vehicle_tw_pk)) }}" class="ds-act ds-act--view">
+                                                        <span class="ds-act__icon"><i class="bi bi-eye" aria-hidden="true"></i></span>
+                                                        <span class="ds-act__label">View</span>
+                                                    </a>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    @empty
+                                        <tr>
+                                            <td colspan="9">
+                                                <div class="ds-empty-state">
+                                                    <i class="bi bi-archive" aria-hidden="true"></i>
+                                                    <p class="mb-1">No archived vehicle pass requests found.</p>
+                                                    <small>Approved or rejected applications will appear here.</small>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    @endforelse
+                                </tbody>
+                            </table>
                         </div>
-                        <nav>
-                            {{ $archivedPasses->links('pagination::bootstrap-5', ['pageName' => 'archive_page']) }}
-                        </nav>
+                    </div>
+                    <div class="programme-dt-footer d-flex flex-wrap align-items-center justify-content-between gap-3 mt-3">
+                        <div class="programme-dt-pagination">{{ $archivedPasses->links('vendor.pagination.custom', ['pageName' => 'archive_page']) }}</div>
+                        @if($archivedPasses->total())
+                            <div class="ds-footer-count ms-lg-auto">Showing {{ $archivedPasses->firstItem() }}–{{ $archivedPasses->lastItem() }} of {{ number_format($archivedPasses->total()) }} archived requests</div>
+                        @endif
                     </div>
                 </div>
             </div>
         </div>
     </div>
 </div>
-
-<style>
-.vehicle-pass-index-page .card { border-radius: 0.5rem; overflow: hidden; }
-.vehicle-pass-tabs .nav-link {
-    padding: 0.5rem 1rem;
-    border-radius: 0.375rem;
-    font-weight: 500;
-    color: #6c757d;
-    background: #e9ecef;
-    border: none;
-    margin-right: 0.25rem;
-}
-.vehicle-pass-tabs .nav-link:hover { color: #495057; background: #dee2e6; }
-.vehicle-pass-tabs .nav-link.active {
-    background: #004384;
-    color: #fff;
-}
-.vehicle-pass-table thead tr { background: #122442; color: #fff; }
-.vehicle-pass-table thead th { font-weight: 600; font-size: 0.8125rem; padding: 0.75rem 1rem; border: none; }
-.vehicle-pass-table tbody td { padding: 0.75rem 1rem; vertical-align: middle; border-bottom: 1px solid #f1f3f5; }
-.vehicle-pass-table tbody tr:hover { background: #f8fafc; }
-.vehicle-pass-index-page .pagination .page-item.active .page-link { background-color: #004384; border-color: #004384; color: #fff; }
-.vehicle-pass-index-page .pagination .page-link { color: #004384; }
-.vehicle-pass-index-page .dropdown .btn-outline-success {
-    border-color: #198754;
-    color: #198754;
-    transition: all 0.2s ease;
-}
-.vehicle-pass-index-page .dropdown .btn-outline-success:hover {
-    background: #198754;
-    color: #fff;
-    transform: translateY(-1px);
-}
-.vehicle-pass-index-page .dropdown-menu .dropdown-item:hover {
-    background: #f8fafc;
-}
-</style>
 
 @push('scripts')
 <script>

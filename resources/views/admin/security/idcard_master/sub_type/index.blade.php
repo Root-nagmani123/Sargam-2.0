@@ -2,113 +2,122 @@
 @section('title', 'Card Sub Type Master - Security')
 @section('setup_content')
 <div class="container-fluid">
-    @include('components.breadcrum', ['title' => 'ID Card - Sub Types'])
-    <div class="card" style="border-left:4px solid #004384;">
+    <x-breadcrum title="ID Card - Sub Types">
+        <a href="{{ route('admin.security.idcard_sub_type.create') }}" class="btn btn-primary d-inline-flex align-items-center gap-2 px-4 rounded-1 fw-semibold" id="openCreateSubType">
+            <i class="bi bi-plus-lg" aria-hidden="true"></i>
+            <span>Add Sub Type</span>
+        </a>
+    </x-breadcrum>
+
+    @if(session('success'))
+        <div class="alert alert-success alert-dismissible fade show" role="alert">
+            {{ session('success') }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+    @endif
+    @if(session('error'))
+        <div class="alert alert-danger alert-dismissible fade show" role="alert">
+            {{ session('error') }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+        </div>
+    @endif
+
+    <div class="card border-0 shadow-sm rounded-2">
         <div class="card-body">
-            <div class="d-flex justify-content-between align-items-center mb-3">
-                <h4 class="mb-0">Sub Type & Mapping</h4>
-                <a href="{{ route('admin.security.idcard_sub_type.create') }}" class="btn btn-primary" id="openCreateSubType">
-                    <i class="material-icons material-symbols-rounded" style="font-size:20px;vertical-align:middle;">add</i>
-                    Add Sub Type
-                </a>
-            </div>
-
-            @if(session('success'))
-                <div class="alert alert-success alert-dismissible fade show" role="alert">
-                    {{ session('success') }}
-                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-                </div>
-            @endif
-            @if(session('error'))
-                <div class="alert alert-danger alert-dismissible fade show" role="alert">
-                    {{ session('error') }}
-                    <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-                </div>
-            @endif
-
-            <div class="table-responsive">
-                <table class="table mb-0">
-                    <thead>
-                        <tr>
-                            <th style="width:70px;">S.No.</th>
-                            <th>Card Type</th>
-                            <th>Employee Category</th>
-                            <th>Sub Type</th>
-                            <th style="width:120px;">Status</th>
-                            <th style="width:140px;">Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @forelse($subTypes as $index => $st)
+            <div class="programme-dt-panel">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0 w-100 programme-dt-table" id="subTypeTable">
+                        <thead>
                             <tr>
-                                <td>{{ $subTypes->firstItem() + $index }}</td>
-                                <td>{{ $st->sec_card_name }}</td>
-                                <td>
-                                    @if($st->card_name === 'p')
-                                        <span class="badge bg-primary">Permanent</span>
-                                    @elseif($st->card_name === 'c')
-                                        <span class="badge bg-info">Contractual</span>
-                                    @else
-                                        <span class="badge bg-secondary">{{ $st->card_name }}</span>
-                                    @endif
-                                </td>
-                                <td>{{ $st->config_name }}</td>
-                                <td>
-                                    <div class="form-check form-switch d-inline-block">
-                                        <input class="form-check-input status-toggle"
-                                               type="checkbox"
-                                               role="switch"
-                                               data-table="sec_id_cardno_config_map"
-                                               data-column="active_inactive"
-                                               data-id="{{ $st->pk }}"
-                                               data-id_column="pk"
-                                               {{ ($st->active_inactive ?? 1) == 1 ? 'checked' : '' }}>
-                                    </div>
-                                </td>
-                                <td>
-                                    @php $subIsActive = (int) ($st->active_inactive ?? 1) === 1; @endphp
-                                    <div class="d-flex gap-2 align-items-center">
-                                        <a href="{{ route('admin.security.idcard_sub_type.edit', encrypt($st->pk)) }}" class="text-success openEditSubType" title="Edit">
-                                            <i class="material-icons material-symbols-rounded" style="font-size:22px;">edit</i>
-                                        </a>
-                                        @if($subIsActive)
-                                            <button type="button"
-                                                    class="btn btn-link p-0 text-secondary"
-                                                    disabled
-                                                    aria-disabled="true"
-                                                    title="Cannot delete while active. Set status to inactive first.">
-                                                <i class="material-icons material-symbols-rounded" style="font-size:22px;">delete</i>
-                                            </button>
+                                <th scope="col" style="width:70px;">S. No.</th>
+                                <th scope="col">Card Type</th>
+                                <th scope="col">Employee Category</th>
+                                <th scope="col">Sub Type</th>
+                                <th scope="col" style="width:120px;">Status</th>
+                                <th scope="col" style="width:220px;">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @forelse($subTypes as $index => $st)
+                                @php $subIsActive = (int) ($st->active_inactive ?? 1) === 1; @endphp
+                                <tr>
+                                    <td>{{ $subTypes->firstItem() + $index }}</td>
+                                    <td>{{ $st->sec_card_name }}</td>
+                                    <td>
+                                        @if($st->card_name === 'p')
+                                            <span class="ds-status ds-status--info">Permanent</span>
+                                        @elseif($st->card_name === 'c')
+                                            <span class="ds-status ds-status--warning">Contractual</span>
                                         @else
-                                            <form action="{{ route('admin.security.idcard_sub_type.delete', encrypt($st->pk)) }}" method="POST" class="d-inline" onsubmit="return confirm('Delete this Sub Type mapping?');">
-                                                @csrf
-                                                @method('DELETE')
-                                                <button type="submit" class="btn btn-link p-0 text-danger" title="Delete">
-                                                    <i class="material-icons material-symbols-rounded" style="font-size:22px;">delete</i>
-                                                </button>
-                                            </form>
+                                            <span class="ds-status">{{ $st->card_name }}</span>
                                         @endif
-                                    </div>
-                                </td>
-                            </tr>
-                        @empty
-                            <tr>
-                                <td colspan="6" class="text-center text-muted">No Sub Types found.</td>
-                            </tr>
-                        @endforelse
-                    </tbody>
-                </table>
+                                    </td>
+                                    <td>{{ $st->config_name }}</td>
+                                    <td><span class="ds-status {{ $subIsActive ? 'ds-status--success' : 'ds-status--danger' }}">{{ $subIsActive ? 'Active' : 'Inactive' }}</span></td>
+                                    <td>
+                                        <div class="ds-act-group" role="group" aria-label="Row actions">
+                                            <a href="{{ route('admin.security.idcard_sub_type.edit', encrypt($st->pk)) }}" class="ds-act ds-act--edit openEditSubType">
+                                                <span class="ds-act__icon"><i class="bi bi-pencil" aria-hidden="true"></i></span>
+                                                <span class="ds-act__label">Edit</span>
+                                            </a>
+                                            <label class="ds-act ds-act--toggle">
+                                                <span class="ds-act__icon">
+                                                    <input class="form-check-input status-toggle" type="checkbox" role="switch" data-reload-page
+                                                           data-table="sec_id_cardno_config_map"
+                                                           data-column="active_inactive"
+                                                           data-id="{{ $st->pk }}"
+                                                           data-id_column="pk"
+                                                           @checked($subIsActive)>
+                                                </span>
+                                                <span class="ds-act__label">{{ $subIsActive ? 'Deactivate' : 'Activate' }}</span>
+                                            </label>
+                                            @if($subIsActive)
+                                                <button type="button" class="ds-act ds-act--del" disabled aria-disabled="true"
+                                                        title="Cannot delete while active. Set status to inactive first.">
+                                                    <span class="ds-act__icon"><i class="bi bi-trash" aria-hidden="true"></i></span>
+                                                    <span class="ds-act__label">Delete</span>
+                                                </button>
+                                            @else
+                                                <form class="ds-act-form" action="{{ route('admin.security.idcard_sub_type.delete', encrypt($st->pk)) }}" method="POST" onsubmit="return confirm('Delete this Sub Type mapping?');">
+                                                    @csrf
+                                                    @method('DELETE')
+                                                    <button type="submit" class="ds-act ds-act--del">
+                                                        <span class="ds-act__icon"><i class="bi bi-trash" aria-hidden="true"></i></span>
+                                                        <span class="ds-act__label">Delete</span>
+                                                    </button>
+                                                </form>
+                                            @endif
+                                        </div>
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr>
+                                    <td colspan="6">
+                                        <div class="ds-empty-state">
+                                            <i class="bi bi-inbox" aria-hidden="true"></i>
+                                            <p class="mb-0">No Sub Types found.</p>
+                                        </div>
+                                    </td>
+                                </tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
             </div>
-            <div class="mt-3">
-                {{ $subTypes->links() }}
+
+            <div class="programme-dt-footer d-flex flex-wrap align-items-center justify-content-between gap-3 mt-3">
+                <div class="programme-dt-pagination">{{ $subTypes->links('vendor.pagination.custom') }}</div>
+                @if($subTypes->total())
+                    <div class="ds-footer-count ms-lg-auto">Showing {{ $subTypes->firstItem() }}–{{ $subTypes->lastItem() }} of {{ number_format($subTypes->total()) }} items</div>
+                @endif
             </div>
         </div>
     </div>
 </div>
 
-<div class="modal fade" id="subTypeModal" tabindex="-1">
-    <div class="modal-dialog">
-        <div class="modal-content" id="subTypeModalContent">
+<div class="modal fade" id="subTypeModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content ds-modal border-0 shadow" id="subTypeModalContent">
             <!-- Loaded via AJAX -->
         </div>
     </div>

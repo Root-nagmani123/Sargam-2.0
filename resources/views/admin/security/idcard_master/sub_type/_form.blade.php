@@ -42,14 +42,8 @@
         </div>
     </div>
     <div class="modal-footer">
-        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
-            <i class="material-icons material-symbols-rounded" style="font-size:18px;vertical-align:middle;">close</i>
-            Cancel
-        </button>
-        <button type="submit" class="btn btn-success">
-            <i class="material-icons material-symbols-rounded" style="font-size:18px;vertical-align:middle;">{{ isset($subType) ? 'update' : 'save' }}</i>
-            {{ isset($subType) ? 'Update' : 'Save' }}
-        </button>
+        <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn ds-btn-submit">{{ isset($subType) ? 'Update' : 'Save' }}</button>
     </div>
 </form>
 
