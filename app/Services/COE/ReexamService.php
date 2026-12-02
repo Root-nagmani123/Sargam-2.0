@@ -669,6 +669,7 @@ class ReexamService
     public function setupRows(ExaminationDrive $drive, int $subjectPk, array $requested): array
     {
         $byComponent = collect($requested)->keyBy(fn ($r) => trim((string) ($r['component'] ?? '')));
+        $allowed = $this->candidateCodes($drive, $subjectPk);
         $rows = [];
         foreach (ExaminationDriveComponentMap::with(['component', 'faculty'])->where('examination_drive_id', $drive->id)
             ->where('subject_master_pk', $subjectPk)->orderBy('id')->get() as $map) {
@@ -689,6 +690,43 @@ class ReexamService
                 'codes' => json_encode((object) ($map->faculty_codes ?? [])),
                 'unique_codes' => json_encode((object) ($map->faculty_unique_codes ?? [])),
             ];
+            // Faculty, sub-coordinators and the OTs each one evaluates are chosen on the re-exam
+            // (Assign Faculty & Sub coordinates, as on any drive); kept as copied when not sent.
+            // OTs only from this subject's re-exam candidates.
+            if (array_key_exists('faculty', $in)) {
+                $row['faculty'] = trim((string) $in['faculty']);
+            }
+            foreach (['sub_faculty', 'codes', 'unique_codes'] as $key) {
+                if (array_key_exists($key, $in) && $in[$key] !== null) {
+                    $row[$key] = (string) $in[$key];
+                }
+            }
+            // A code outside the subject's re-exam OTs: refused when newly picked; dropped when it
+            // only came over from the main drive (the page sends the copied lists back as they are).
+            foreach (['codes' => ['rolls', 'faculty_codes'], 'unique_codes' => ['uniques', 'faculty_unique_codes']] as $key => [$kind, $column]) {
+                $copied = collect((array) ($map->{$column} ?? []))->flatten()->map(fn ($c) => trim((string) $c))->all();
+                $byName = [];
+                $outside = [];
+                foreach ((array) json_decode($row[$key], true) as $person => $list) {
+                    foreach ((array) $list as $code) {
+                        $code = trim((string) $code);
+                        if ($code === '') {
+                            continue;
+                        }
+                        if (in_array($code, $allowed[$kind], true)) {
+                            $byName[$person][] = $code;
+                        } elseif (! in_array($code, $copied, true)) {
+                            $outside[] = $code;
+                        }
+                    }
+                }
+                if ($outside !== []) {
+                    $outside = array_values(array_unique($outside));
+                    throw new ResultMarksException("{$name}: ".implode(', ', $outside).' '.(count($outside) === 1 ? 'is' : 'are')
+                        .' not on this re-exam for the subject. Pick only its re-exam OTs.');
+                }
+                $row[$key] = json_encode((object) $byName);
+            }
             foreach (['exam_start_at', 'exam_end_at', 'exam_date', 'exam_end_date'] as $key) {
                 if (filled($in[$key] ?? null)) {
                     $row[$key] = $in[$key];
@@ -698,6 +736,30 @@ class ReexamService
         }
 
         return $rows;
+    }
+
+    /**
+     * The roll numbers and Unique Participant Codes (this subject's) of the OTs sitting
+     * $subjectPk on re-exam drive $drive: what Assign Faculty & Sub coordinates offers and
+     * setupRows accepts. Empty lists when $drive is not a re-exam.
+     *
+     * @return array{rolls: list<string>, uniques: list<string>}
+     */
+    public function candidateCodes(ExaminationDrive $drive, int $subjectPk): array
+    {
+        $students = self::seatingBySubject((int) $drive->id)[$subjectPk] ?? [];
+        $rolls = [];
+        $uniques = [];
+        foreach (array_intersect_key($this->results->participants($drive), array_flip($students)) as $p) {
+            if (filled($p['roll'] ?? null)) {
+                $rolls[] = trim((string) $p['roll']);
+            }
+            if (filled($p['uniques'][$subjectPk] ?? null)) {
+                $uniques[] = trim((string) $p['uniques'][$subjectPk]);
+            }
+        }
+
+        return ['rolls' => $rolls, 'uniques' => $uniques];
     }
 
     /**

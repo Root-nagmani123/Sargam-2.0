@@ -487,14 +487,65 @@ class CoeReexamFlowTest extends TestCase
         $this->assertNull($reexam->fresh()->cc_status);
     }
 
-    public function test_assign_faculty_is_refused_on_a_reexam(): void
+    public function test_faculty_and_their_ots_are_picked_on_a_reexam_from_its_ots_only(): void
     {
-        $reexam = $this->reexamDrive();
+        $this->needsFacultyLogin();
+        $reexam = $this->reexamDrive();   // OT 1 sits subject A
         $component = DB::table('component_master')->where('pk', $this->compX)->value('component_name');
+        $facultyName = trim((string) FacultyMaster::where('pk', $this->facultyPk)->value('full_name'));
+        $people = app(ResultMarksService::class)->participants($this->drive);
+        // The OT's roll number, else its subject A code: whichever the course has.
+        $code = fn (int $pk) => $people[$pk]['roll'] ?? ($people[$pk]['uniques'][$this->subjectA] ?? null);
+        $key = ($people[$this->ots[0]]['roll'] ?? null) !== null ? 'codes' : 'unique_codes';
+        [$mine, $other] = [$code($this->ots[0]), $code($this->ots[1])];
+        if ($mine === null || $other === null) {
+            $this->markTestSkipped('Needs OTs with a roll number or a subject A code.');
+        }
+        $day = now()->addDays(402)->toDateString();
+        $row = fn (string $codes) => [
+            'component' => $component, 'max_marks' => 50, 'source' => 'Faculty', 'faculty' => $facultyName,
+            'sub_faculty' => '[]', 'codes' => '{}', 'unique_codes' => '{}', $key => $codes,
+            'exam_start_at' => $day.' 10:00', 'exam_end_at' => $day.' 13:00',
+            'exam_mode' => 'Offline', 'exam_type' => 'Offline Descriptive',
+        ];
 
-        $this->actingAs($this->admin)->putJson(route('admin.coe.examination-drive.components.assign-faculty', $reexam->id), [
-            'subject_master_pk' => $this->subjectA, 'component' => $component, 'faculty' => null,
-        ])->assertStatus(422);
+        // The page lists only the subject's re-exam OT.
+        $page = $this->actingAs($this->facultyUser)
+            ->get(route('admin.coe.faculty-examination-drive.setup', ['id' => $reexam->id, 'subject' => $this->subjectA]))->assertOk();
+        $listed = $key === 'codes' ? array_column($page->viewData('rollNumbers'), 'code') : $page->viewData('uniqueCodes');
+        $this->assertSame([$mine], array_values($listed));
+
+        // An OT not on the re-exam is refused; the re-exam OT is saved for the faculty.
+        $this->setupRequest($reexam, $row(json_encode([$facultyName => [$other]])))
+            ->assertStatus(422)->assertJsonFragment(['message' => "{$component}: {$other} is not on this re-exam for the subject. Pick only its re-exam OTs."]);
+        $this->setupRequest($reexam, $row(json_encode([$facultyName => [$mine]])))->assertOk();
+
+        $map = \App\Models\ExaminationDriveComponentMap::where('examination_drive_id', $reexam->id)->firstOrFail();
+        $this->assertSame([$facultyName => [$mine]], $key === 'codes' ? $map->faculty_codes : $map->faculty_unique_codes);
+        $this->assertSame($this->facultyPk, (int) $map->faculty_master_pk);
+    }
+
+    public function test_assign_faculty_on_a_reexam_takes_only_its_ots(): void
+    {
+        $reexam = $this->reexamDrive();   // OT 1 sits subject A
+        $component = DB::table('component_master')->where('pk', $this->compX)->value('component_name');
+        $facultyName = trim((string) FacultyMaster::where('pk', $this->facultyPk)->value('full_name'));
+        $people = app(ResultMarksService::class)->participants($this->drive);
+        $key = ($people[$this->ots[0]]['roll'] ?? null) !== null ? 'codes' : 'unique_codes';
+        $code = fn (int $pk) => $key === 'codes' ? $people[$pk]['roll'] : ($people[$pk]['uniques'][$this->subjectA] ?? null);
+        [$mine, $other] = [$code($this->ots[0]), $code($this->ots[1])];
+        if ($mine === null || $other === null) {
+            $this->markTestSkipped('Needs OTs with a roll number or a subject A code.');
+        }
+        $assign = fn (string $c) => $this->actingAs($this->admin)->putJson(route('admin.coe.examination-drive.components.assign-faculty', $reexam->id), [
+            'subject_master_pk' => $this->subjectA, 'component' => $component, 'faculty' => $facultyName, $key => [$facultyName => [$c]],
+        ]);
+
+        $assign($other)->assertStatus(422)->assertJsonFragment(['message' => "{$component}: {$other} is not on this re-exam for the subject. Pick only its re-exam OTs."]);
+        $assign($mine)->assertOk();
+
+        $map = \App\Models\ExaminationDriveComponentMap::where('examination_drive_id', $reexam->id)->firstOrFail();
+        $this->assertSame([$facultyName => [$mine]], $key === 'codes' ? $map->faculty_codes : $map->faculty_unique_codes);
     }
 
     public function test_the_cc_confirms_reexam_slots_inside_the_reexam_dates(): void

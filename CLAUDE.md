@@ -8,6 +8,27 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-02: Faculty setup keeps an unsaved Tentative Exam Range across subject tabs.** Tester:
+  switching subject removed the range picked on the other tab. The tabs are links (a page load) and
+  a range is stored only on Save, so it was lost. The page now keeps it per drive + subject +
+  component in `sessionStorage` (`fedcRange:{drive}:{subject}`, this browser tab only), restores it
+  on return with a "click Save" toast, and clears it after that subject's Save. Any drive, view only.
+  Each subject is still saved on its own. Not a bug: a re-exam slot that overlaps its main drive's
+  exam of the same course is refused (`slotClashError`, OTs can't sit two exams at once).
+
+- **2026-12-01: Re-exam setup: faculty and their OTs can be picked.** Tester: on a re-exam drive's
+  faculty setup the Faculty button was locked ("Kept from the main drive"). It now opens Assign
+  Faculty & Sub coordinates as on any drive (pick faculty → their OTs → tick); Select Roll Number /
+  Unique Codes list only the subject's re-exam OTs (`ReexamService::candidateCodes()`, narrowed in
+  `facultySetup`). `ReexamService::setupRows()` takes `faculty`, `sub_faculty`, `codes`,
+  `unique_codes` from the request (kept as copied when not sent) and refuses a newly picked OT not
+  on the re-exam for that subject (422); one copied from the main drive outside it is dropped.
+  The dialog's Assign saves at once through `assignFaculty`, which used to refuse every re-exam
+  ("A re-exam keeps the faculty of its main drive"); it now takes the same re-exam OTs only, with
+  the same refusal. Component, max marks, Evaluation Through, exam mode / type stay locked. Tests:
+  `CoeReexamFlowTest::test_faculty_and_their_ots_are_picked_on_a_reexam_from_its_ots_only`,
+  `test_assign_faculty_on_a_reexam_takes_only_its_ots`.
+
 - **2026-12-01: Create Re-exam pre-fills Re-exam start / end with the course dates.** Tester: the
   popup opened with both dates empty. `ReexamController::show` now also returns `course_start` /
   `course_end` (the main drive's `course_master.start_year` / `end_date`, Y-m-d, null when missing);

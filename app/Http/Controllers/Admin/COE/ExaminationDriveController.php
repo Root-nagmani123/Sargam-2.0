@@ -1184,8 +1184,33 @@ class ExaminationDriveController extends Controller
         if ($locked = $this->facultyLockMessage($drive)) {
             return response()->json(['message' => $locked], 422);
         }
+        // Re-exam: faculty and their OTs are picked here too, but only from the subject's re-exam
+        // OTs (as ReexamService::setupRows on Save). The lists below then drop any other code.
+        $rollList = array_column($this->courseRollNumbers($drive), 'code');
+        $uniqueList = $this->courseUniqueCodes($drive);
         if (ReexamService::isReexamDrive((int) $drive->id)) {
-            return response()->json(['message' => 'A re-exam keeps the faculty of its main drive. Only the Tentative Exam Range can be set.'], 422);
+            $allowed = app(ReexamService::class)->candidateCodes($drive, (int) $data['subject_master_pk']);
+            [$rollList, $uniqueList] = [$allowed['rolls'], $allowed['uniques']];
+            $stored = ExaminationDriveComponentMap::where('examination_drive_id', $drive->id)
+                ->where('subject_master_pk', (int) $data['subject_master_pk'])
+                ->where('component_master_pk', ComponentMaster::where('component_name', $data['component'])->value('pk'))
+                ->first();
+            // Refuse an OT newly picked outside the re-exam; one copied from the main drive is dropped.
+            $outside = [];
+            foreach (['codes' => [$rollList, 'faculty_codes'], 'unique_codes' => [$uniqueList, 'faculty_unique_codes']] as $key => [$list, $column]) {
+                $copied = collect((array) ($stored?->{$column} ?? []))->flatten()->map(fn ($c) => trim((string) $c))->all();
+                foreach (collect((array) ($data[$key] ?? []))->flatten() as $code) {
+                    $code = trim((string) $code);
+                    if ($code !== '' && ! in_array($code, $list, true) && ! in_array($code, $copied, true)) {
+                        $outside[] = $code;
+                    }
+                }
+            }
+            if ($outside) {
+                $outside = array_values(array_unique($outside));
+                return response()->json(['message' => "{$data['component']}: " . implode(', ', $outside) . ' '
+                    . (count($outside) === 1 ? 'is' : 'are') . ' not on this re-exam for the subject. Pick only its re-exam OTs.'], 422);
+            }
         }
 
         $subNames = $this->cleanNames($data['sub_faculty'] ?? []);
@@ -1229,12 +1254,12 @@ class ExaminationDriveController extends Controller
             'faculty_codes'      => $this->cleanCodes(
                 array_key_exists('codes', $data) ? ($data['codes'] ?? []) : ($map->faculty_codes ?? []),
                 $people = array_merge([trim((string) ($data['faculty'] ?? ''))], $subNames),
-                array_column($this->courseRollNumbers($drive), 'code')
+                $rollList
             ),
             'faculty_unique_codes' => $this->cleanCodes(
                 array_key_exists('unique_codes', $data) ? ($data['unique_codes'] ?? []) : ($map->faculty_unique_codes ?? []),
                 $people,
-                $this->courseUniqueCodes($drive)
+                $uniqueList
             ),
             'modified_date'      => now(),
         ]);
@@ -1605,6 +1630,15 @@ class ExaminationDriveController extends Controller
         // A Draft drive is not released to faculty yet - not in their list, not by URL.
         abort_if($drive->status === ExaminationDrive::STATUS_DRAFT, 404);
 
+        $rollNumbers = $this->courseRollNumbers($drive);
+        $uniqueCodes = $this->courseUniqueCodes($drive);
+        // Re-exam: Assign Faculty & Sub coordinates offers only this subject's re-exam OTs.
+        if (ReexamService::isReexamDrive((int) $drive->id)) {
+            $allowed = app(ReexamService::class)->candidateCodes($drive, (int) $subjectPk);
+            $rollNumbers = array_values(array_filter($rollNumbers, fn ($r) => in_array($r['code'], $allowed['rolls'], true)));
+            $uniqueCodes = array_values(array_filter($uniqueCodes, fn ($c) => in_array($c, $allowed['uniques'], true)));
+        }
+
         return view('admin.coe.examination_drive.faculty_setup', [
             'drive'       => $this->driveViewModel($drive, $subjectPk),
             'components'  => $this->componentNames(),
@@ -1620,10 +1654,10 @@ class ExaminationDriveController extends Controller
             'componentExamTypes' => self::COMPONENT_EXAM_TYPES,
             // Select Roll Number / Select Unique Codes list the course's generated
             // roll numbers and Unique Participant Codes (COE › Roll Numbers / Unique Participant Code).
-            'rollNumbers' => $this->courseRollNumbers($drive),
+            'rollNumbers' => $rollNumbers,
             // Exam Range picker limits: the drive's own dates.
             'driveRange'  => [optional($drive->start_date)->toDateString(), optional($drive->end_date)->toDateString()],
-            'uniqueCodes' => $this->courseUniqueCodes($drive),
+            'uniqueCodes' => $uniqueCodes,
             'limits'      => $this->marksLimits($drive, $subjectPk),
             // Approved: read-only; pending at CC: submitted rows cannot be removed (faculty only).
             'readOnly'    => $this->facultyLockMessage($drive) !== null,
@@ -1635,7 +1669,8 @@ class ExaminationDriveController extends Controller
                 ? SubjectMaster::where('active_inactive', 1)->orderBy('subject_name')->pluck('subject_name', 'pk')->map(fn ($n) => trim((string) $n))->all()
                 : [],
             'subjectPk'   => $subjectPk,
-            // Re-exam: only the Tentative Exam Range is editable (ReexamService::setupRows).
+            // Re-exam: Faculty & Sub coordinates (re-exam OTs only) and the Tentative Exam Range
+            // are editable (ReexamService::setupRows).
             'reexam'      => $this->reexamInfo($drive),
         ]);
     }

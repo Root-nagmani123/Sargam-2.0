@@ -231,9 +231,10 @@
     @elseif ($keepSubmitted)
         <div class="alert alert-info"><i class="bi bi-hourglass-split me-1" aria-hidden="true"></i>This drive is <strong>pending at the Course Coordinator</strong>. You can still correct values, but submitted components cannot be removed.</div>
     @endif
-    {{-- Re-exam: copied from the main drive; only the Tentative Exam Range is set here (ReexamService::setupRows). --}}
+    {{-- Re-exam: copied from the main drive; Faculty & Sub coordinates (re-exam OTs only) and the
+         Tentative Exam Range are set here (ReexamService::setupRows). --}}
     @if ($reexam && ! $readOnly)
-        <div class="alert alert-warning"><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i><strong>Re-exam {{ $reexam['no'] }}</strong> of {{ $reexam['main'] }}. Components, marks, faculty and exam mode stay as in the main drive. Set the <strong>Tentative Exam Range</strong> (date and time) of each component.</div>
+        <div class="alert alert-warning"><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i><strong>Re-exam {{ $reexam['no'] }}</strong> of {{ $reexam['main'] }}. Components, marks and exam mode stay as in the main drive. Set the <strong>Faculty</strong> (and sub-coordinators with their OTs; only this subject's re-exam OTs are listed) and the <strong>Tentative Exam Range</strong> (date and time) of each component.</div>
     @endif
 
     <div class="card overflow-hidden rounded-3">
@@ -291,8 +292,8 @@
                                         data-sub='@json($systemSource ? [] : array_slice($row['sub_coordinators'], 1))'
                                         data-codes='@json($systemSource ? new \stdClass : (object) $row['faculty_codes'])'
                                         data-uniq='@json($systemSource ? new \stdClass : (object) $row['faculty_unique_codes'])'
-                                        @disabled($systemSource || $reexam)
-                                        title="{{ $reexam ? 'Kept from the main drive' : 'Click to assign Faculty & Sub coordinates' }}">
+                                        @disabled($systemSource)
+                                        title="{{ $reexam ? 'Click to assign Faculty & Sub coordinates (re-exam OTs only)' : 'Click to assign Faculty & Sub coordinates' }}">
                                     <span class="fedc-fac-text">
                                     @if($systemSource)
                                         {{ $row['source'] }}
@@ -592,8 +593,36 @@ $(function () {
             defaultDate: v ? new Date(v.replace(' ', 'T')) : null,
             onChange: function (dates, str, fp) {
                 $el.attr('data-value', dates[0] ? fp.formatDate(dates[0], 'Y-m-d H:i') : '').removeClass('is-invalid');
+                keepRange($el);
             }
         });
+    }
+
+    /* Unsaved Tentative Exam Range, per subject: the subject tabs are links (a page load), so a
+       range picked but not saved yet is kept in this browser tab's sessionStorage, put back when
+       the subject is opened again, and cleared once the subject is saved. */
+    var RANGE_KEY = 'fedcRange:' + @json((int) $drive['id']) + ':' + SUBJECT_PK;
+    function rangeDraft() {
+        try { return JSON.parse(sessionStorage.getItem(RANGE_KEY)) || {}; } catch (e) { return {}; }
+    }
+    function keepRange($el) {
+        var $r = $el.closest('.fedc-map-row'), comp = $r.find('.fedc-sel-component').val();
+        if (READ_ONLY || !comp) { return; }
+        var draft = rangeDraft();
+        draft[comp] = { start: $r.find('.fedc-exam-start').attr('data-value') || '', end: $r.find('.fedc-exam-end').attr('data-value') || '' };
+        try { sessionStorage.setItem(RANGE_KEY, JSON.stringify(draft)); } catch (e) { /* storage off: nothing kept */ }
+    }
+    function restoreRanges($rows) {
+        var draft = rangeDraft(), restored = 0;
+        if (READ_ONLY) { return 0; }
+        $rows.each(function () {
+            var $r = $(this), kept = draft[$r.find('.fedc-sel-component').val()];
+            if (!kept) { return; }
+            $r.find('.fedc-exam-start').attr('data-value', kept.start || '');
+            $r.find('.fedc-exam-end').attr('data-value', kept.end || '');
+            restored++;
+        });
+        return restored;
     }
 
     function buildRow() {
@@ -649,6 +678,10 @@ $(function () {
     if ($body.find('.fedc-map-row').length === 0) {
         $body.append(buildRow());
         recalcTotal();
+    }
+    // A range picked before switching subject and not saved yet comes back (see keepRange).
+    if (restoreRanges($body.find('.fedc-map-row'))) {
+        fedcToast('Unsaved Tentative Exam Range restored. Click Save to keep it.');
     }
     $body.find('.fedc-exam-at').each(function () { initDateTime(this); });
     // Exam Type follows Exam Mode: filter saved rows now, and any row when its mode changes.
@@ -821,6 +854,8 @@ $(function () {
             headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' },
             data: { subject_master_pk: SUBJECT_PK, rows: rows }
         }).done(function (res) {
+            // Saved: nothing unsaved is left to restore for this subject.
+            try { sessionStorage.removeItem(RANGE_KEY); } catch (e) { /* storage off */ }
             // Setup done: back to the drive list, where the drive now shows as set up.
             Swal.fire({ icon: 'success', title: 'Saved', text: (res && res.message) || 'Faculty mapping saved.',
                         timer: 1800, showConfirmButton: false })
