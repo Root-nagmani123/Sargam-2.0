@@ -40,12 +40,18 @@ some other way (a migration, a seeder, SQL) cannot bypass them.
 
 - **Exact lowercase tokens.** `{Username}`, `{ username }`, `{password}` and any
   other `{word}` are refused on save with "Unknown variable …".
-- **Query string only.** Tokens must come after `?` and before any `#`.
-  `https://sargam.lbsnaa.gov.in/{username}/x` is refused. A token in the path
-  would break the sidebar's active-menu matching, which compares paths.
-- **`https://` on an allowlisted host.** Exact host match, no wildcards, no
-  `user:pass@` in the Url. `http://`, relative paths (`admin/x?u={username}`)
-  and other hosts are refused.
+- **Path or query string.** Tokens must come after the first `/` following the
+  host and before any `#`, so both
+  `https://sargam.lbsnaa.gov.in/LBSNA/gyanListAllTourReport/{username}` and
+  `...?uname={username}` work. A token in the scheme, host, port or fragment
+  (`https://{username}.sargam.lbsnaa.gov.in/`, `...#{username}`) is refused.
+  These Urls are on an external host, so a token in the path does not touch the
+  sidebar's active-menu matching. `rawurlencode` turns `/` into `%2F`, so a value
+  cannot add path segments; a value made only of dots (`.`, `..`) is treated as
+  missing, so it cannot step up a directory.
+- **A full `http://` or `https://` Url, on any host.** There is no host
+  allowlist. Relative paths (`admin/x?u={username}`, `/admin/{username}`) and
+  other schemes (`ftp://`) are refused.
 - **One variable per Url, used once.** `?u={username}&e={email}` and
   `?u={username}&v={username}` are refused on save with "Use only one variable
   per Url …", and a row written outside the form with more than one goes to
@@ -67,7 +73,7 @@ On the local copy of the data (15,296 users) every user has a `user_name`;
 1,396 have no `email_id` and 1,100 have no `mobile_no`. Those users will see the
 error page on an `{email}` / `{phone}` menu until their profile is filled in.
 
-A Url with a token that fails the host, position or one-variable rules at click
+A Url with a token that fails the Url, position or one-variable rules at click
 time (only possible for a row written outside the form) goes to
 `reason=invalid_route` instead.
 
@@ -78,26 +84,9 @@ On the local data, no pre-existing menu row carried a token, and none would be
 newly refused when edited. Re-check on staging and production with the query
 under "Before deploying".
 
-## Allowlist configuration
+## Configuration
 
-`config/menu_url_variables.php`, read from the environment:
-
-```
-MENU_URL_VARIABLE_HOSTS=sargam.lbsnaa.gov.in
-```
-
-- Comma separated, case-insensitive, exact host match:
-  `MENU_URL_VARIABLE_HOSTS=sargam.lbsnaa.gov.in,other.lbsnaa.gov.in`
-- **Unset:** defaults to `sargam.lbsnaa.gov.in`. Nothing has to be added to
-  `.env` for the initial rollout.
-- **Set to empty** (`MENU_URL_VARIABLE_HOSTS=`): no host is approved. Variables
-  cannot be saved, existing variable menus go to `invalid_route`, and the form's
-  help text says so.
-- Removing a host later immediately stops user values going to it; menus on
-  that host go to `invalid_route` until they are edited.
-
-Adding a host is a decision to send users' usernames, emails and phone numbers
-to it. Record who approved it.
+None. Nothing has to be added to `.env`.
 
 ## Before deploying
 
@@ -116,13 +105,8 @@ WHERE deleted_at IS NULL
 Run on each environment after the code is deployed:
 
 ```sh
-php artisan config:cache   # or config:clear where config is not cached
 php artisan view:clear
 ```
-
-`config:cache` / `config:clear` is **required** where the config is cached:
-otherwise `config/menu_url_variables.php` is not read, the allowlist is empty,
-and every variable menu goes to the error page and cannot be saved.
 
 No `migrate` and no queue restart are needed. The sidebar structure cache
 (`fc_sidebar_structure`, 600 s) needs no clearing: no existing row changes, and
@@ -134,7 +118,7 @@ Record the date, the environment and who ran each step.
 
 1. **Form.** Open `/sidebar/menus` as Super Admin, click Add Menu. The Url field
    has an "Insert variable" picker with Username, Email and Phone Number, and the
-   help text names `sargam.lbsnaa.gov.in`.
+   help text says any http:// or https:// site is allowed.
 2. **Add.** Type
    `https://sargam.lbsnaa.gov.in/LBSNA/gyanListAllTourReport?uname=` and choose
    Username in the picker. The Url ends `?uname={username}` and the picker keeps
@@ -157,9 +141,14 @@ Record the date, the environment and who ran each step.
    Edit); each is refused with a message under the field and nothing is saved:
    - `https://sargam.lbsnaa.gov.in/x?u={username}&e={email}` (more than one variable)
    - `https://sargam.lbsnaa.gov.in/x?u={password}` (unknown variable)
-   - `https://example.com/x?u={username}` (host not approved)
-   - `http://sargam.lbsnaa.gov.in/x?u={username}` (not https)
-   - `https://sargam.lbsnaa.gov.in/{username}` (not in the query string)
+   - `admin/report?u={username}` (not a full http(s) Url)
+   - `https://sargam.lbsnaa.gov.in/x#{username}` (in the fragment)
+   - `https://{username}.sargam.lbsnaa.gov.in/x` (in the host)
+
+   And these are **accepted**:
+   - `https://sargam.lbsnaa.gov.in/LBSNA/gyanListAllTourReport/{username}` (path)
+   - `https://example.com/x?u={username}` (any host)
+   - `http://sargam.lbsnaa.gov.in/x?u={username}` (http too)
 8. **Static menus.** Click a few existing menus (an internal path, an external
    link, an attachment-only menu, a parent with sub-menus). They behave as before.
 9. **Container.** Tick "This menu only holds sub-menus": the Url field and the
@@ -174,7 +163,7 @@ Record the date, the environment and who ran each step.
    would go to the external host with the literal `{username}` in it. No user
    data is sent, but the link is broken.
 2. Revert the release commit and deploy.
-3. Run `php artisan config:cache` (or `config:clear`) and `php artisan view:clear`.
+3. Run `php artisan view:clear`.
 
 There is no data or schema to roll back. Menu rows keep whatever Url was
 last saved.
@@ -184,12 +173,10 @@ last saved.
 - **Personal data leaves the application.** A variable menu sends the user's
   username, email or phone number to another server in a Url. Query strings are
   kept in that server's access logs, the user's browser history, and any proxy
-  in between. That is why the allowlist exists and is exact-match only; keep it
-  to hosts the Academy operates.
-- **Allowlist enforced twice.** On save and on every link build, so a row
-  written outside the form cannot send data to an unapproved host.
-- **https only**, so the values are not sent in clear text; Urls carrying
-  `user:pass@` are refused.
+  in between.
+- **Any host is allowed (by decision).** There is no host allowlist: whoever
+  creates the menu decides which site receives the value. An `http://` Url sends
+  it in clear text; prefer `https://` where the site supports it.
 - **Who can create them.** Menu create / update are already Super Admin only
   (`EnsureRoleAdmin` on the `sidebar.menus` write routes); this release does not
   change that.
@@ -210,7 +197,6 @@ last saved.
 
 - `app/Services/SidebarMenu/MenuUrlVariables.php` (new): tokens, column map,
   validation, resolution
-- `config/menu_url_variables.php` (new): allowlist
 - `app/Services/SidebarMenu/MenuRouteMatcher.php`, `SidebarNavResolver.php`,
   `MenuService.php`: the three places a menu Url becomes a link
 - `app/Http/Requests/SidebarMenu/MenuRequest.php`: save-time validation

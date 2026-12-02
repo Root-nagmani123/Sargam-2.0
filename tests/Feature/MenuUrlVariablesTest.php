@@ -24,13 +24,6 @@ class MenuUrlVariablesTest extends TestCase
 {
     private const TEMPLATE = 'https://sargam.lbsnaa.gov.in/LBSNA/gyanListAllTourReport?uname={username}';
 
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        config(['menu_url_variables.allowed_hosts' => ['sargam.lbsnaa.gov.in']]);
-    }
-
     /** An unsaved user carrying only the columns the variables read. */
     private function user(array $attributes = []): User
     {
@@ -81,6 +74,35 @@ class MenuUrlVariablesTest extends TestCase
             'https://sargam.lbsnaa.gov.in/x?a=1&mob=9876543210',
             $this->hrefAs($this->user(), 'https://sargam.lbsnaa.gov.in/x?a=1&mob={phone}')
         );
+    }
+
+    public function test_a_variable_in_the_path_is_filled_in(): void
+    {
+        $this->assertSame(
+            'https://sargam.lbsnaa.gov.in/LBSNA/gyanListAllTourReport/b.rajender',
+            $this->hrefAs($this->user(), 'https://sargam.lbsnaa.gov.in/LBSNA/gyanListAllTourReport/{username}')
+        );
+        $this->assertSame(
+            'https://sargam.lbsnaa.gov.in/b.rajender/x',
+            $this->hrefAs($this->user(), 'https://sargam.lbsnaa.gov.in/{username}/x')
+        );
+        // A "/" in the value is encoded, so it cannot add path segments.
+        $this->assertSame(
+            'https://sargam.lbsnaa.gov.in/u/a%2Fb',
+            $this->hrefAs($this->user(['user_name' => 'a/b']), 'https://sargam.lbsnaa.gov.in/u/{username}')
+        );
+    }
+
+    public function test_a_dot_only_value_is_never_put_in_the_url(): void
+    {
+        // "." / ".." in a path would step out of the menu's directory.
+        foreach (['.', '..', '...'] as $dots) {
+            $this->assertSame(
+                $this->errorHref('missing_profile'),
+                $this->hrefAs($this->user(['user_name' => $dots]), 'https://sargam.lbsnaa.gov.in/u/{username}/x'),
+                $dots
+            );
+        }
     }
 
     public function test_values_are_url_encoded(): void
@@ -136,16 +158,16 @@ class MenuUrlVariablesTest extends TestCase
         $this->assertSame($this->errorHref('missing_profile'), $this->hrefAs(null, self::TEMPLATE));
     }
 
-    public function test_a_host_outside_the_allowlist_never_receives_user_values(): void
+    public function test_a_badly_placed_variable_is_never_resolved(): void
     {
         // A row written outside the form (migration, seeder) is refused at click time too.
         foreach ([
-            'https://evil.example.com/x?u={username}',
-            'https://sargam.lbsnaa.gov.in.evil.example.com/x?u={username}',
-            'http://sargam.lbsnaa.gov.in/x?u={username}',
-            'https://user:pass@sargam.lbsnaa.gov.in/x?u={username}',
-            'https://sargam.lbsnaa.gov.in/{username}/x',
+            'https://{username}.sargam.lbsnaa.gov.in/x',
+            'https://sargam.lbsnaa.gov.in{username}/x',
+            'https://sargam.lbsnaa.gov.in/x#{username}',
             'admin/report?u={username}',
+            '/admin/report/{username}',
+            'ftp://example.com/x/{username}',
         ] as $route) {
             $href = $this->hrefAs($this->user(), $route);
 
@@ -154,14 +176,15 @@ class MenuUrlVariablesTest extends TestCase
         }
     }
 
-    public function test_the_allowlist_is_read_from_config(): void
+    public function test_any_external_host_is_allowed(): void
     {
-        config(['menu_url_variables.allowed_hosts' => ['other.lbsnaa.gov.in']]);
-
-        $this->assertSame($this->errorHref('invalid_route'), $this->hrefAs($this->user(), self::TEMPLATE));
         $this->assertSame(
-            'https://other.lbsnaa.gov.in/x?u=b.rajender',
-            $this->hrefAs($this->user(), 'https://other.lbsnaa.gov.in/x?u={username}')
+            'https://example.com/report/b.rajender',
+            $this->hrefAs($this->user(), 'https://example.com/report/{username}')
+        );
+        $this->assertSame(
+            'http://intranet.local:8080/x?u=b.rajender',
+            $this->hrefAs($this->user(), 'http://intranet.local:8080/x?u={username}')
         );
     }
 
@@ -222,6 +245,10 @@ class MenuUrlVariablesTest extends TestCase
             'https://sargam.lbsnaa.gov.in/x?a=1&e={email}&b=2',
             'https://sargam.lbsnaa.gov.in/x?p={phone}',
             'https://SARGAM.lbsnaa.gov.in/x?u={username}#top',
+            'https://sargam.lbsnaa.gov.in/LBSNA/gyanListAllTourReport/{username}',
+            'https://sargam.lbsnaa.gov.in/{username}/x?a=1',
+            'http://sargam.lbsnaa.gov.in/x?u={username}',
+            'https://example.com/x/{email}',
         ] as $route) {
             $this->assertSame([], $this->routeErrors($route), (string) $route);
         }
@@ -236,11 +263,11 @@ class MenuUrlVariablesTest extends TestCase
             'https://sargam.lbsnaa.gov.in/x?u={username}&e={email}' => 'only one variable',
             'https://sargam.lbsnaa.gov.in/x?u={username}&e={email}&p={phone}' => 'only one variable',
             'https://sargam.lbsnaa.gov.in/x?u={username}&v={username}' => 'only one variable',
-            'https://sargam.lbsnaa.gov.in/{username}/x' => 'query string',
-            'https://sargam.lbsnaa.gov.in/x?a=1#{username}' => 'query string',
-            'admin/report?u={username}' => 'approved host',
-            'http://sargam.lbsnaa.gov.in/x?u={username}' => 'approved host',
-            'https://evil.example.com/x?u={username}' => 'approved host',
+            'https://{username}.sargam.lbsnaa.gov.in/x' => 'path or the query string',
+            'https://sargam.lbsnaa.gov.in{username}/x' => 'path or the query string',
+            'https://sargam.lbsnaa.gov.in/x?a=1#{username}' => 'path or the query string',
+            'admin/report?u={username}' => 'full http:// or https:// Url',
+            'ftp://example.com/x/{username}' => 'full http:// or https:// Url',
         ] as $route => $expected) {
             $errors = $this->routeErrors($route);
 

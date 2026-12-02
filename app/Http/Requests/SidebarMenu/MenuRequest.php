@@ -31,8 +31,8 @@ class MenuRequest extends FormRequest
             'group_id' => 'required|exists:menu_groups,id',
             'parent_id' => 'nullable|exists:menus,id',
             'name' => 'required',
-            // {username} / {email} / {phone}: known tokens, query string only,
-            // https on an approved host. Static Urls are never touched by it.
+            // {username} / {email} / {phone}: known tokens, path or query string,
+            // full http(s) Url on any host. Static Urls are never touched by it.
             'route' => [
                 'nullable',
                 'string',

@@ -383,7 +383,23 @@
                     var reader = new FileReader();
                     reader.onload = function () {
                         var text = String(reader.result || '');
-                        var found = markers.some(function (m) { return text.indexOf(m) !== -1; });
+                        var found;
+                        if (ext === '.pdf') {
+                            // Mirror the server: skip stream bodies (scanned-image bytes hold
+                            // "/JS" by chance) and match only whole PDF name tokens, so a
+                            // phone scan isn't rejected at random. Compressed object streams
+                            // can't be inflated here; the server scan covers those.
+                            var structure = text.replace(/stream\r?\n[\s\S]*?\r?\nendstream/g, 'stream endstream');
+                            var wanted = markers.map(function (m) { return m.slice(1); });
+                            var nameRe = /\/([^\x00\x09\x0A\x0C\x0D\x20()<>\[\]{}\/%]*)/g, nm;
+                            found = false;
+                            while (!found && (nm = nameRe.exec(structure)) !== null) {
+                                var nameTok = nm[1].replace(/#([0-9A-Fa-f]{2})/g, function (_, h) { return String.fromCharCode(parseInt(h, 16)); });
+                                found = wanted.indexOf(nameTok) !== -1;
+                            }
+                        } else {
+                            found = markers.some(function (m) { return text.indexOf(m) !== -1; });
+                        }
                         if (found) {
                             reject(input, 'This ' + ext.slice(1).toUpperCase()
                                 + ' contains embedded scripts, macros, or auto-run actions and cannot be uploaded. '
