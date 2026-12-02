@@ -70,6 +70,7 @@
   <script src="https://cdn.datatables.net/responsive/2.5.0/js/dataTables.responsive.min.js"></script>
   <script src="https://cdn.datatables.net/responsive/2.5.0/js/responsive.bootstrap5.min.js"></script>
   <script src="{{ asset('js/datatable-global-ui.js') }}?v={{ @filemtime(public_path('js/datatable-global-ui.js')) ?: time() }}"></script>
+  <script src="{{ asset('js/table-stack.js') }}?v={{ @filemtime(public_path('js/table-stack.js')) ?: time() }}"></script>
   <script src="{{asset('js/dropdown-search.js')}}"></script>
   <script src="{{asset('admin_assets/js/forms/form-wizard.js')}}"></script>
   <script>

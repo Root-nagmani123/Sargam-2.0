@@ -1,0 +1,98 @@
+/*
+ * Stacked list tables on phones.
+ *
+ * Labels every cell of a .programme-dt-table with its column header
+ * (data-label) and marks the table .ds-stack; sargam-app.css then turns each
+ * row into a labelled card below 576px. Wider screens are untouched.
+ *
+ * Re-labels whenever the table's rows or header change (DataTables draws,
+ * paging, column show/hide, rows added by page scripts), via one
+ * MutationObserver per table.
+ *
+ * Skipped, because they already handle narrow screens their own way:
+ *   - DataTables scrollX tables (header lives in a separate cloned table)
+ *   - DataTables Responsive tables (columns collapse into a child row)
+ *   - multi-row headers with colspans (no 1:1 header per cell)
+ * Opt out on any table or ancestor with data-ds-stack="false".
+ */
+(function () {
+    'use strict';
+
+    var SELECTOR = 'table.programme-dt-table';
+
+    function headerLabels(table) {
+        var rows = table.tHead ? table.tHead.rows : [];
+        if (!rows.length) return null;
+        var cells = rows[rows.length - 1].cells;
+        var labels = [];
+        for (var i = 0; i < cells.length; i++) {
+            if (cells[i].colSpan > 1) return null;
+            labels.push(cells[i].textContent.replace(/\s+/g, ' ').trim());
+        }
+        return labels;
+    }
+
+    function skipped(table) {
+        return !!(table.closest('[data-ds-stack="false"]')
+            || table.closest('.dataTables_scroll')
+            || table.classList.contains('dtr-inline')
+            || table.classList.contains('dtr-column'));
+    }
+
+    function label(table) {
+        var labels = skipped(table) ? null : headerLabels(table);
+        if (!labels) {
+            table.classList.remove('ds-stack');
+            // scrollX clones the header into its own table, class and all.
+            var scroll = table.closest('.dataTables_scroll');
+            if (scroll) {
+                var clones = scroll.querySelectorAll('table.ds-stack');
+                for (var k = 0; k < clones.length; k++) clones[k].classList.remove('ds-stack');
+            }
+            return;
+        }
+        table.classList.add('ds-stack');
+        for (var b = 0; b < table.tBodies.length; b++) {
+            var rows = table.tBodies[b].rows;
+            for (var r = 0; r < rows.length; r++) {
+                var col = 0;
+                for (var c = 0; c < rows[r].cells.length; c++) {
+                    var td = rows[r].cells[c];
+                    // A cell spanning columns is an empty-state or group row: no label.
+                    var text = td.colSpan > 1 ? '' : labels[col];
+                    if (text) td.setAttribute('data-label', text);
+                    else td.removeAttribute('data-label');
+                    col += td.colSpan;
+                }
+            }
+        }
+    }
+
+    function watch(table) {
+        if (table.__dsStackWatched) return;
+        table.__dsStackWatched = true;
+        label(table);
+        var queued = false;
+        // Only attributes change during labelling, so childList cannot loop.
+        new MutationObserver(function () {
+            if (queued) return;
+            queued = true;
+            requestAnimationFrame(function () { queued = false; label(table); });
+        }).observe(table, { childList: true, subtree: true });
+    }
+
+    function scan() {
+        var tables = document.querySelectorAll(SELECTOR);
+        for (var i = 0; i < tables.length; i++) watch(tables[i]);
+    }
+
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', scan);
+    else scan();
+    // DataTables can wrap or flag a table at init without touching its rows.
+    if (window.jQuery) window.jQuery(document).on('init.dt', function (e, settings) {
+        if (settings && settings.nTable && settings.nTable.matches(SELECTOR)) {
+            watch(settings.nTable);
+            label(settings.nTable);
+        }
+    });
+})();

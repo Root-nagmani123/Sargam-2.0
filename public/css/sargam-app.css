@@ -637,3 +637,84 @@ table.dataTable > thead > tr > th.sorting_desc { cursor: pointer; }
 
 /* Laravel-paginated footer count when the controller has no per-page option. */
 .programme-dt-footer .ds-footer-count { color: #475467; font-size: 0.875rem; }
+
+/* =====================================================================
+   STACKED LIST TABLES (phones)
+   public/js/table-stack.js labels each .programme-dt-table cell with its
+   column header and adds .ds-stack; below 576px each row becomes a card of
+   "Label  value" lines. Opt out with data-ds-stack="false".
+   The !importants only answer custom.css's own !important cell padding and
+   borders, and apply to stacked tables on phones alone.
+   ===================================================================== */
+@media (max-width: 575.98px) {
+    .programme-dt-table.ds-stack thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+    }
+
+    .programme-dt-table.ds-stack,
+    .programme-dt-table.ds-stack > tbody,
+    .programme-dt-table.ds-stack > tbody > tr,
+    .programme-dt-table.ds-stack > tbody > tr > td {
+        display: block;
+        width: 100% !important;
+    }
+
+    .programme-dt-table.ds-stack > tbody > tr {
+        margin-bottom: var(--ds-space-2);
+        padding: var(--ds-space-2) var(--ds-space-3);
+        border: 1px solid var(--ds-line);
+        border-radius: var(--ds-radius-2);
+        background: var(--ds-surface);
+    }
+
+    .programme-dt-table.ds-stack > tbody > tr > td {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: var(--ds-space-3);
+        max-width: none;
+        padding: var(--ds-space-1) 0 !important;
+        border: 0 !important;
+        text-align: right;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
+    .programme-dt-table.ds-stack > tbody > tr > td::before {
+        content: attr(data-label);
+        flex: 0 0 40%;
+        text-align: left;
+        font-weight: 600;
+        color: var(--ds-ink-muted);
+    }
+
+    /* Unlabelled cells (empty states, cells under a blank header) span the card. */
+    .programme-dt-table.ds-stack > tbody > tr > td:not([data-label]) {
+        display: block;
+        text-align: center;
+    }
+
+    .programme-dt-table.ds-stack > tbody > tr > td:not([data-label])::before {
+        content: none;
+    }
+
+    /* Row actions get the full card width (label above) so the icon stacks
+       stay on one line instead of wrapping inside the 60% value column. */
+    .programme-dt-table.ds-stack > tbody > tr > td:has(.ds-act-group) {
+        flex-direction: column;
+        gap: var(--ds-space-2);
+        padding-top: var(--ds-space-2) !important;
+        border-top: 1px solid var(--ds-line) !important;
+        margin-top: var(--ds-space-1);
+    }
+
+    .programme-dt-table.ds-stack .ds-act-group {
+        flex-wrap: wrap;
+        justify-content: flex-start;
+    }
+}
