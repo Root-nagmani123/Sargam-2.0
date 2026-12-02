@@ -9,13 +9,17 @@
     $tabFilters = $filters + ($isCompleted ? ['tab' => 'completed'] : []);
     $reviewUrl = fn ($r) => route('admin.coe.evaluation-marks.review', $tabFilters + ['key' => $r['key'], 'student' => $r['student']]);
     $editable = ! $isCompleted && $shown !== [];
-    $directorHead = 'Director'.($max !== null ? ' /'.$num($max) : '');
-    // Figma "Director assessment · Reviewer": Checkbox, Officer trainee, Course / attendance, Examination,
+    // The Director column's max: the rows this tab shows (other drives may use another max).
+    $shownMaxes = array_values(array_unique(array_map(fn ($r) => (float) $r['max'], $shown)));
+    $directorHead = 'Director'.(count($shownMaxes) === 1 ? ' /'.$num($shownMaxes[0]) : '');
+    // Figma "Director assessment · Reviewer": Checkbox, Officer trainee, Course / subject, Examination,
     // Source / faculty, one column per faculty component (read-only, e.g. "Journaling /50"),
     // Director /max (the TI's), Director remarks, Faculty remarks, Notices, Review status.
     // Send to COE waits for the faculty marks (2026-12-01).
+    // Columns come from the rows this tab shows only (tester, 2026-12-02: another drive's
+    // component appeared, and a name shared across drives lost its max).
     $facultyComponents = [];
-    foreach ($rows as $row) {
+    foreach ($shown as $row) {
         foreach ($row['faculty'] as $f) {
             $facultyComponents[$f['component']][] = $f['max'];
         }
@@ -26,11 +30,13 @@
     $noteCol = $directorCol + 1;
     $statusCol = $directorCol + 4;
     $noSortCols = array_merge([0, 4], range(5, 4 + $nFac), [$directorCol, $noteCol, $noteCol + 1, $statusCol]);
-    $facultyCell = function (?array $f) use ($two) {
+    // A component's cell; absent shows there, on that component (tester, 2026-12-02). With no
+    // common max in the header, the cell carries its own ("10.00 / 40").
+    $facultyCell = function (?array $f, ?float $headerMax = null) use ($two, $num) {
         return match (true) {
             $f === null => ['—', ''],
-            $f['state'] === 'approved' && $f['absent'] => ['Not applicable', 'is-done'],
-            $f['state'] === 'approved' => [$two($f['value']), 'is-done'],
+            $f['state'] === 'approved' && $f['absent'] => ['Absent', 'is-absent'],
+            $f['state'] === 'approved' => [$two($f['value']).($headerMax === null ? ' / '.$num($f['max']) : ''), 'is-done'],
             ! $f['over'] => ['Exam not over', ''],
             $f['state'] === 'draft' => ['Draft', 'is-waiting'],
             default => ['Not entered', 'is-waiting'],
@@ -77,6 +83,8 @@
 .da-status__label--sent { color: #067647; font-weight: 600; }
 .da-fac { min-width: 72px; font-size: .8125rem; color: #344054; white-space: nowrap; }
 .da-fac.is-waiting { color: #b54708; font-size: .75rem; }
+.da-fac.is-absent { color: #b42318; font-weight: 600; }
+.da-absent-note { display: block; margin-top: 3px; font-size: .6875rem; color: #b42318; }
 .da-src { min-width: 110px; font-size: .8125rem; color: #344054; }
 .da-src__who { display: block; font-size: .75rem; color: var(--da-muted); }
 .da-att--absent { color: #b42318; }
@@ -205,7 +213,7 @@
                                     @endif
                                 </th>
                                 <th scope="col">Officer trainee</th>
-                                <th scope="col">Course /<br>attendance</th>
+                                <th scope="col">Course /<br>subject</th>
                                 <th scope="col">Examination</th>
                                 <th scope="col">Source /<br>faculty</th>
                                 @foreach ($facultyComponents as $component => $componentMax)
@@ -245,8 +253,8 @@
                                     </td>
                                     <td>
                                         <div class="da-course">
-                                            {{ $r['course'] }} · {{ $r['subject'] }}
-                                            <span class="da-att {{ $r['attendance'] === 'Absent' ? 'da-att--absent' : '' }}">{{ $r['attendance'] }}</span>
+                                            {{ $r['course'] }}
+                                            <span class="da-att">{{ $r['subject'] }}</span>
                                         </div>
                                     </td>
                                     <td><div class="da-course">{{ $r['drive'] }}</div></td>
@@ -257,7 +265,7 @@
                                         </div>
                                     </td>
                                     @foreach ($facultyComponents as $component => $componentMax)
-                                        @php [$value, $state] = $facultyCell(collect($r['faculty'])->firstWhere('component', $component)); @endphp
+                                        @php [$value, $state] = $facultyCell(collect($r['faculty'])->firstWhere('component', $component), $componentMax); @endphp
                                         <td><div class="da-fac {{ $state }}">{{ $value }}</div></td>
                                     @endforeach
                                     <td>
@@ -267,9 +275,13 @@
                                         @else
                                             <input type="text" inputmode="decimal" class="form-control form-control-sm da-mark"
                                                    value="{{ $two($r['marks']) }}" data-initial="{{ $two($r['marks']) }}"
-                                                   data-max="{{ $r['max'] }}" placeholder="{{ $r['absent'] ? 'AB' : '0–'.$num($r['max']) }}" autocomplete="off"
+                                                   data-max="{{ $r['max'] }}" data-absent="{{ $r['reviewed'] && $r['absent'] ? 1 : 0 }}"
+                                                   placeholder="0–{{ $num($r['max']) }}" autocomplete="off"
                                                    @disabled($locked) @if ($locked) title="Opens once the faculty approve this mark on Result Entry" @endif
                                                    aria-label="Director marks of {{ $r['name'] }} ({{ $r['code'] }}), out of {{ $num($r['max']) }}">
+                                            @if ($r['reviewed'] && $r['absent'])
+                                                <span class="da-absent-note">Absent (faculty): marks optional</span>
+                                            @endif
                                         @endif
                                     </td>
                                     <td>
@@ -462,7 +474,7 @@ $(function () {
             Swal.fire({ icon: 'error', title: 'Check the marks', text: bad + ' mark(s) are not valid. Fix the highlighted cells.' });
             return;
         }
-        var noMarks = $picked.filter(function () { return $.trim($(this).find('.da-mark').val()) === '' && $(this).find('.da-mark').attr('placeholder') !== 'AB'; });
+        var noMarks = $picked.filter(function () { return $.trim($(this).find('.da-mark').val()) === '' && $(this).find('.da-mark').attr('data-absent') !== '1'; });
         if (noMarks.length) {
             noMarks.find('.da-mark').addClass('is-invalid').attr('title', 'Enter the Director marks');
             Swal.fire({ icon: 'error', title: 'Enter the marks', text: noMarks.length + ' ticked OT(s) have no Director marks yet. Enter them in the highlighted cells.' });

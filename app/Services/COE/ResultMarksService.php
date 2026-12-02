@@ -1647,6 +1647,8 @@ class ResultMarksService
                     // Who gives these marks: faculty, or the Training Section (Director assessment).
                     'director' => $director,
                     'given_by' => $this->givenBy($drive, $spk, $s['columns']),
+                    // The subject's components (Result Compilation's Component filter, 2026-12-02).
+                    'components' => array_values(array_unique(array_column($s['columns'], 'component'))),
                     'blocker' => match (true) {
                         ! collect($s['columns'])->contains('open', true) => 'Waiting for Course Coordinator approval',
                         ! collect($s['columns'])->contains('held', true) => 'Exam not held yet',
@@ -1835,6 +1837,7 @@ class ResultMarksService
                     'total' => count($sitting),
                     'director' => collect($s['columns'])->every(fn ($c) => $c['director']),
                     'given_by' => $this->givenBy($drive, $spk, $s['columns']),
+                    'components' => array_values(array_unique(array_column($s['columns'], 'component'))),
                     'blocker' => match (true) {
                         ! collect($s['columns'])->contains('open', true) => 'Waiting for Course Coordinator approval',
                         ! collect($s['columns'])->every(fn ($c) => $c['held']) => 'Re-exam not held yet',

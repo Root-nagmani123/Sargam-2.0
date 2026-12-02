@@ -142,6 +142,12 @@ A row appears for every OT × Director component when **all** of these hold:
   - Notices: "N Notices / M Memos", always shown (0 too), linking to the OT profile
   - Review status with **Review profile**
   The column-visibility key includes the component names (they change with the filter).
+  Tester fixes (2026-12-02): the component columns and the Director header's max come from the
+  rows **this tab shows** (another drive's component no longer appears; a name used with another
+  max elsewhere keeps "/40"; with no common max each cell reads "10.00 / 40"). Absent shows as
+  **Absent** in that component's own cell (Course / subject no longer carries one Absent for the
+  row). The Director input's placeholder is always "0–max" (it read "AB" for an absent OT, which
+  looked filled in); an absent OT on a reviewed paper gets "Absent (faculty): marks optional".
 - Typing a Director mark or remarks and leaving the field saves a **draft**.
 - **Approve** (header) sends the ticked rows to COE. Every ticked row needs marks; ticked rows
   without remarks get the one remark typed in the confirm dialog (rows with their own keep it).

@@ -178,10 +178,22 @@ class CoeDirectorAssessmentFlowTest extends TestCase
             ->assertSee('Waiting for faculty marks')
             // Figma: one column per faculty component, Source / faculty, Faculty remarks, attendance.
             ->assertSee($rows[0]['faculty'][0]['component'])->assertSee('Source /<br>faculty', false)
-            ->assertSee('Faculty remarks')->assertSee('Course /<br>attendance', false)->assertSee('Not entered');
+            ->assertSee('Faculty remarks')->assertSee('Course /<br>subject', false)->assertSee('Not entered');
         $this->assertSame(['Present', ['Faculty']], [$rows[0]['attendance'], $rows[0]['sources']]);
 
         // Once the faculty approve, the row shows their marks and may be sent.
+        // Tester, 2026-12-02: OT 0 absent on Discipline shows "Absent" in that component's cell,
+        // the Director input is never pre-filled with "AB", and the header carries the max.
+        $discipline = collect($this->ots)->mapWithKeys(fn ($o) => [$o['pk'] => '40'])->all();
+        $discipline[$this->ots[0]['pk']] = 'AB';
+        $this->actingAs($this->faculty)->postJson(route('admin.coe.faculty-result-entry.save'), [
+            'course' => $this->drive->course_master_pk, 'marks' => [$this->key('D') => $discipline], 'approve' => true,
+        ])->assertOk();
+        $page = $this->sheet()->assertSee('da-fac is-absent', false)->assertDontSee('placeholder="AB"', false)
+            ->assertSee(e($rows[0]['faculty'][0]['component']).'<br>/50', false);
+        $this->assertTrue($page->viewData('rows')[0]['faculty'][0]['absent']);
+        DB::table('coe_evaluation_marks')->where('examination_drive_id', $this->drive->id)
+            ->where('component_master_pk', $this->components['D'])->delete();
         $this->facultyApproves('40');
         $row = $this->sheet()->viewData('rows')[0];
         $this->assertSame(['approved', 40.0], [$row['faculty'][0]['state'], (float) $row['faculty'][0]['value']]);

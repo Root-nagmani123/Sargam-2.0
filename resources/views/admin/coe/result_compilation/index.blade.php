@@ -48,6 +48,23 @@
                             @endforeach
                         </select>
                     </div>
+                    {{-- Subject and Component (tester, 2026-12-02); they narrow with the Course picked. --}}
+                    <div class="programme-dt-filter-select">
+                        <select id="rcpFilterSubject" class="form-select" data-placeholder="Subject" aria-label="Subject">
+                            <option value="">Subject</option>
+                            @foreach (collect($rows)->pluck('subject')->unique()->sort(SORT_NATURAL | SORT_FLAG_CASE) as $name)
+                                <option value="{{ $name }}">{{ $name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="programme-dt-filter-select">
+                        <select id="rcpFilterComponent" class="form-select" data-placeholder="Component" aria-label="Component">
+                            <option value="">Component</option>
+                            @foreach (collect($rows)->pluck('components')->flatten()->filter()->unique()->sort(SORT_NATURAL | SORT_FLAG_CASE) as $name)
+                                <option value="{{ $name }}">{{ $name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
                     <button type="button" id="rcpResetFilters" class="btn programme-dt-btn-reset">Remove Filter</button>
                 </div>
                 <div class="d-flex flex-wrap align-items-center gap-2 ms-lg-auto">
@@ -86,7 +103,8 @@
                                         + ($row['reexam'] ? ['reexam' => $row['reexam']] : [])
                                         + (($row['drive_id'] ?? null) ? ['drive' => $row['drive_id']] : []);
                                 @endphp
-                                <tr>
+                                <tr data-course="{{ $row['course'] }}" data-subject="{{ $row['subject'] }}"
+                                    data-components="{{ json_encode(array_values($row['components'] ?? [])) }}">
                                     {{-- The Course filter matches the course name exactly, not the drive under it. --}}
                                     <td data-search="{{ $row['course'] }}">
                                         {{ $row['course'] }}
@@ -95,6 +113,7 @@
                                     <td class="coe-col-wrap">
                                         {{ $row['subject'] }}
                                         <div class="coe-muted small">{{ $row['code'] !== '' ? $row['code'].' · ' : '' }}Maximum {{ \App\Services\COE\ResultMarksService::number($row['max']) }}@if ($row['reexam']) <span class="rcp-reexam-tag">(Re-exam)</span>@endif</div>
+                                        @if (! empty($row['components']))<div class="coe-muted small">{{ implode(', ', $row['components']) }}</div>@endif
                                     </td>
                                     {{-- Faculty, or the Training Section for a Director Assessment paper. --}}
                                     <td class="coe-col-wrap">
@@ -142,7 +161,7 @@
 $(function () {
     'use strict';
 
-    CoeGrid.init({
+    var dt = CoeGrid.init({
         table: '#rcpTable',
         title: @json($isArchived ? 'Result Compilation - Archived' : 'Result Compilation'),
         snoCol: false,
@@ -150,6 +169,7 @@ $(function () {
         noSort: [6],
         exclude: [6],
         filters: { '#rcpFilterCourse': 0 },
+        rowFilters: { '#rcpFilterSubject': 'subject' },
         reset: '#rcpResetFilters',
         download: '#rcpDownloadExcel',
         pdf: '#rcpDownloadPdf',
@@ -160,6 +180,20 @@ $(function () {
         colvisKey: 'coeResultCompilation:hiddenColumns:v2',
         empty: { title: 'No Results', zeroTitle: 'No Results Found', text: 'Results appear here once faculty approve marks in Result Entry, or the Training Section sends the Director assessment.' }
     });
+
+    // Component: a row (drive × subject) matches when any of its components is the one picked.
+    var $component = $('#rcpFilterComponent');
+    if (window.DropdownSearch) { window.DropdownSearch.init($component[0], { placeholder: 'Component', allowClear: false }); }
+    $.fn.dataTable.ext.search.push(function (settings, data, index) {
+        if (settings.nTable.id !== 'rcpTable') { return true; }
+        var want = $component.val();
+        if (!want) { return true; }
+        var node = dt.row(index).node(), list = [];
+        try { list = JSON.parse((node && node.getAttribute('data-components')) || '[]'); } catch (e) { list = []; }
+        return list.indexOf(want) !== -1;
+    });
+    $component.on('change', function () { dt.draw(); });
+    $('#rcpResetFilters').on('click', function () { $component.val('').trigger('change.select2'); dt.draw(); });
 
     // Bell notification to whoever still owes marks for this course + subject: the faculty, or
     // the Training Section for a Director assessment.

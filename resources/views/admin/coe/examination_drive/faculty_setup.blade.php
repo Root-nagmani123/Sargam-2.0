@@ -115,6 +115,24 @@
 .fedc-rn-sum-taken { background:#fef3c7;color:#b45309; }
 .fedc-rn-sum-free  { background:#dcfce7;color:#15803d; }
 .fedc-rn-sum-sel   { background:#dbeafe;color:#1d4ed8; }
+/* Director drive: the subject picker panel (clearly a field, not part of the note). */
+.fedc-subject-bar { display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px;padding:14px 18px;background:#fff;
+    border:1px solid #d0d5dd;border-left:4px solid var(--coe-brand, #004a93);border-radius:10px; }
+.fedc-subject-bar__icon { width:40px;height:40px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;
+    background:#eef3fb;color:var(--coe-brand, #004a93);font-size:20px;flex-shrink:0; }
+.fedc-subject-bar__label { display:block;margin:0;font-weight:600;font-size:15px;color:#101828; }
+.fedc-subject-bar__hint { font-size:12.5px;color:#475467;margin-top:2px; }
+.fedc-subject-bar__pick { position:relative;display:flex;align-items:center;gap:8px;width:320px;max-width:100%; }
+.fedc-subject-bar__select,
+.fedc-subject-bar__pick .select2-container--default .select2-selection--single {
+    width:100% !important;min-height:42px;border:1.5px solid var(--coe-brand, #004a93) !important;border-radius:8px !important;
+    background-color:#fff !important;font-weight:600;color:#101828;cursor:pointer; }
+.fedc-subject-bar__select:focus { box-shadow:0 0 0 3px rgba(0,74,147,.15); }
+.fedc-subject-bar__pick .select2-container { flex:1;min-width:0; }
+.fedc-subject-bar__pick .select2-selection__rendered { line-height:40px !important;color:#101828 !important;font-weight:600;padding-left:12px !important; }
+.fedc-subject-bar__pick .select2-selection__arrow { height:40px !important; }
+.fedc-subject-bar__swap { color:var(--coe-brand, #004a93);font-size:18px; }
+@media (max-width: 575.98px) { .fedc-subject-bar__pick { width:100%; } }
 </style>
 @endpush
 
@@ -191,20 +209,31 @@
     {{-- Director Assessment: no Subject / Faculty mapping. The Training Section picks the subject
          (any active one); a subject with components gets a tab below. Unsaved until Save. --}}
     @if (! empty($directorDrive))
-        <div class="alert alert-info d-flex flex-wrap align-items-center gap-2 mb-3" role="note">
-            <span><i class="bi bi-person-badge me-1" aria-hidden="true"></i>Director Assessment drive, set up by the
-                <strong>Training Section</strong>: pick a subject, add its components, and assign each to a faculty with their OTs.
-                Saving sends the drive to the Course Coordinator.</span>
-            @unless ($readOnly)
-                <label for="fedcDirectorSubject" class="ms-lg-auto mb-0 fw-semibold">Subject</label>
-                <select id="fedcDirectorSubject" class="form-select form-select-sm" style="max-width:280px" aria-label="Subject to set up">
-                    @foreach ($subjectOptions as $pk => $name)
-                        <option value="{{ route('admin.coe.faculty-examination-drive.setup', ['id' => $drive['id'], 'subject' => $pk]) }}"
-                                @selected($pk === $subjectPk)>{{ $name }}</option>
-                    @endforeach
-                </select>
-            @endunless
+        {{-- The subject picker sits in its own panel, not inside the info note (tester, 2026-12-02:
+             in the note it blended in, and nobody saw the subject could be changed). --}}
+        <div class="alert alert-info mb-2" role="note">
+            <i class="bi bi-person-badge me-1" aria-hidden="true"></i>Director Assessment drive, set up by the
+            <strong>Training Section</strong>: pick a subject, add its components, and assign each to a faculty with their OTs.
+            Saving sends the drive to the Course Coordinator.
         </div>
+        @unless ($readOnly)
+            <div class="fedc-subject-bar mb-3">
+                <span class="fedc-subject-bar__icon" aria-hidden="true"><i class="bi bi-journal-bookmark"></i></span>
+                <div class="flex-grow-1">
+                    <label for="fedcDirectorSubject" class="fedc-subject-bar__label">Subject to set up</label>
+                    <div class="fedc-subject-bar__hint">Change the subject here to add or edit another subject's components. Each subject is saved on its own.</div>
+                </div>
+                <div class="fedc-subject-bar__pick">
+                    <select id="fedcDirectorSubject" class="form-select fedc-subject-bar__select" aria-label="Subject to set up">
+                        @foreach ($subjectOptions as $pk => $name)
+                            <option value="{{ route('admin.coe.faculty-examination-drive.setup', ['id' => $drive['id'], 'subject' => $pk]) }}"
+                                    @selected($pk === $subjectPk)>{{ $name }}</option>
+                        @endforeach
+                    </select>
+                    <i class="bi bi-arrow-left-right fedc-subject-bar__swap" aria-hidden="true" title="Change subject"></i>
+                </div>
+            </div>
+        @endunless
         @push('scripts')
         <script>
         $(function () {

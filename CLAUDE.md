@@ -8,6 +8,18 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-02: Tester fixes after merge (Director reviewer, Compilation, Merit, setup).**
+  (1) Evaluation & Marks: faculty component columns and the Director max come from the rows the
+  tab shows (another drive's component no longer appears; "/40" kept), Absent shows in that
+  component's cell, the Director input never shows "AB" as placeholder. (2) Result Compilation:
+  **Subject** and **Component** filters (rows carry `components`). (3) Merit & Ranking: no
+  **Total (A)** column when the drive has no Part A subject (Director drive; "Grand Total").
+  (4) Director drive setup: the subject picker is its own panel ("Subject to set up").
+  (5) Marksheet Generation / Verified Marksheet: Course filter lists **full course names** and
+  matches the row's course (`data-course`; it matched the cell text, which also names the drive,
+  so it never matched), plus an **Examination Drive** filter (`data-drive`).
+  Views only, plus `compilation()` `components`.
+
 - **2026-12-02: Director drive: the same OTs may go to another faculty on another component.**
   On a Director Assessment drive "one code, one faculty" is per **component** (was per subject):
   the Select Roll Number / Unique Codes picker no longer shows another component's faculty's OTs

@@ -44,8 +44,17 @@
                     <div class="programme-dt-filter-select">
                         <select id="vmFilterCourse" class="form-select" data-placeholder="Course" aria-label="Course">
                             <option value="">Course</option>
-                            @foreach ($courses as $c)
-                                <option value="{{ $c['name'] }}">{{ $c['short'] }}</option>
+                            {{-- Full course names, matched on the row's course (tester, 2026-12-02). --}}
+                            @foreach ($courses as $key => $c)
+                                <option value="{{ $key }}">{{ $c['name'] }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="programme-dt-filter-select">
+                        <select id="vmFilterDrive" class="form-select" data-placeholder="Examination Drive" aria-label="Examination Drive">
+                            <option value="">Examination Drive</option>
+                            @foreach (collect($rows)->pluck('examination')->filter(fn ($d) => $d && $d !== '-')->unique()->sort(SORT_NATURAL | SORT_FLAG_CASE) as $drive)
+                                <option value="{{ $drive }}">{{ $drive }}</option>
                             @endforeach
                         </select>
                     </div>
@@ -102,7 +111,7 @@
                                     $show = $rx ? ['reexam' => $rx, 'ot' => $row['code']] : ['sheet' => $row['sheet_key'], 'ot' => $row['code']];
                                     $showRoute = $rx ? 'admin.coe.reexam-marksheet.show' : 'admin.coe.marksheet.show';
                                 @endphp
-                                <tr data-result="{{ $row['result'] }}" data-type="{{ $row['exam_type'] }}">
+                                <tr data-result="{{ $row['result'] }}" data-type="{{ $row['exam_type'] }}" data-course="{{ $row['course_key'] ?? '' }}" data-drive="{{ $row['examination'] ?? '' }}">
                                     <td class="coe-nowrap">{{ $row['name'] }}@if ($rx)<div class="coe-reexam-tag">(Re-exam)</div>@endif</td>
                                     <td class="coe-nowrap">{{ $row['roll'] }}</td>
                                     <td class="coe-col-wrap">{{ $row['course'] }}</td>
@@ -150,8 +159,7 @@ $(function () {
         order: [[1, 'asc']],
         noSort: [7],
         exclude: [7],
-        filters: { '#vmFilterCourse': 2 },
-        rowFilters: { '#vmFilterResult': 'result', '#vmFilterType': 'type' },
+        rowFilters: { '#vmFilterCourse': 'course', '#vmFilterDrive': 'drive', '#vmFilterResult': 'result', '#vmFilterType': 'type' },
         reset: '#vmResetFilters',
         download: '#vmDownloadBtn',
         print: '#vmPrintBtn',
