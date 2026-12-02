@@ -55,22 +55,22 @@
                 <div class="modal-body">
                     <div class="row g-3">
                         <div class="col-12">
-                            <label class="form-label">Sub Store Name <span class="text-danger">*</span></label>
-                            <input type="text" name="sub_store_name" class="form-control" required value="{{ old('sub_store_name') }}">
-                            @error('sub_store_name')<div class="text-danger small">{{ $message }}</div>@enderror
+                            <label for="create_sub_store_name" class="ds-form-label">Sub Store Name <span class="ds-req" aria-hidden="true">*</span></label>
+                            <input type="text" name="sub_store_name" id="create_sub_store_name" class="form-control ds-control @error('sub_store_name') is-invalid @enderror" required aria-required="true" value="{{ old('sub_store_name') }}" @error('sub_store_name') aria-invalid="true" aria-describedby="create_sub_store_name_error" @enderror>
+                            @error('sub_store_name')<div id="create_sub_store_name_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
                         </div>
                         <div class="col-12">
-                            <label class="form-label">Status</label>
-                            <select name="status" class="form-select">
+                            <label for="create_status" class="ds-form-label">Status</label>
+                            <select name="status" id="create_status" class="form-select ds-control @error('status') is-invalid @enderror" aria-describedby="create_status_help @error('status') create_status_error @enderror">
                                 <option value="active" {{ old('status', 'active') === 'active' ? 'selected' : '' }}>Active</option>
                                 <option value="inactive" {{ old('status') === 'inactive' ? 'selected' : '' }}>Inactive</option>
                             </select>
-                            <div class="text-muted small mt-1">Default is Active.</div>
-                            @error('status')<div class="text-danger small">{{ $message }}</div>@enderror
+                            <div id="create_status_help" class="ds-form-help">Default is Active.</div>
+                            @error('status')<div id="create_status_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer">
+                <div class="modal-footer ds-form-footer mt-0">
                     <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button>
                     <button type="submit" class="btn ds-btn-submit">Save</button>
                 </div>
@@ -93,19 +93,19 @@
                 <div class="modal-body">
                     <div class="row g-3">
                         <div class="col-12">
-                            <label class="form-label">Sub Store Name <span class="text-danger">*</span></label>
-                            <input type="text" name="sub_store_name" id="edit_sub_store_name" class="form-control" required>
+                            <label for="edit_sub_store_name" class="ds-form-label">Sub Store Name <span class="ds-req" aria-hidden="true">*</span></label>
+                            <input type="text" name="sub_store_name" id="edit_sub_store_name" class="form-control ds-control" required aria-required="true">
                         </div>
                         <div class="col-12">
-                            <label class="form-label">Status</label>
-                            <select name="status" id="edit_status" class="form-select">
+                            <label for="edit_status" class="ds-form-label">Status</label>
+                            <select name="status" id="edit_status" class="form-select ds-control">
                                 <option value="active">Active</option>
                                 <option value="inactive">Inactive</option>
                             </select>
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer">
+                <div class="modal-footer ds-form-footer mt-0">
                     <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button>
                     <button type="submit" class="btn ds-btn-submit">Update</button>
                 </div>
@@ -126,6 +126,10 @@
 @push('scripts')
 <script>
 document.addEventListener('DOMContentLoaded', function() {
+    {{-- Edit posts carry _method=PUT; reopening Create with them would turn a failed update into a new record. --}}
+    @if($errors->isNotEmpty() && old('_method') !== 'PUT')
+    new bootstrap.Modal(document.getElementById('createSubStoreModal')).show();
+    @endif
     document.addEventListener('mousedown', function(e) {
         var btn = e.target.closest('.btn-edit-substore');
         if (!btn) return;

@@ -77,37 +77,37 @@
                 <div class="modal-body">
                     <div class="row g-3">
                         <div class="col-12">
-                            <label class="form-label">Category Name <span class="text-danger">*</span></label>
-                            <input type="text" name="category_name" class="form-control" required value="{{ old('category_name') }}">
-                            @error('category_name')<div class="text-danger small">{{ $message }}</div>@enderror
+                            <label for="create_category_name" class="ds-form-label">Category Name <span class="ds-req" aria-hidden="true">*</span></label>
+                            <input type="text" name="category_name" id="create_category_name" class="form-control ds-control @error('category_name') is-invalid @enderror" required aria-required="true" value="{{ old('category_name') }}" @error('category_name') aria-invalid="true" aria-describedby="create_category_name_error" @enderror>
+                            @error('category_name')<div id="create_category_name_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
                         </div>
                         <div class="col-12">
-                            <label class="form-label">Category Type <span class="text-danger">*</span></label>
-                            <select name="category_type" class="form-select" required>
+                            <label for="create_category_type" class="ds-form-label">Category Type <span class="ds-req" aria-hidden="true">*</span></label>
+                            <select name="category_type" id="create_category_type" class="form-select ds-control @error('category_type') is-invalid @enderror" required aria-required="true" @error('category_type') aria-invalid="true" aria-describedby="create_category_type_error" @enderror>
                                 <option value="">Select</option>
                                 @foreach($categoryTypes as $value => $label)
                                     <option value="{{ $value }}" {{ old('category_type') === $value ? 'selected' : '' }}>{{ $label }}</option>
                                 @endforeach
                             </select>
-                            @error('category_type')<div class="text-danger small">{{ $message }}</div>@enderror
+                            @error('category_type')<div id="create_category_type_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
                         </div>
                         <div class="col-12">
-                            <label class="form-label">Item Category Description</label>
-                            <textarea name="description" class="form-control" rows="3">{{ old('description') }}</textarea>
-                            @error('description')<div class="text-danger small">{{ $message }}</div>@enderror
+                            <label for="create_description" class="ds-form-label">Item Category Description</label>
+                            <textarea name="description" id="create_description" class="form-control ds-control @error('description') is-invalid @enderror" rows="3" @error('description') aria-invalid="true" aria-describedby="create_description_error" @enderror>{{ old('description') }}</textarea>
+                            @error('description')<div id="create_description_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
                         </div>
                         <div class="col-12">
-                            <label class="form-label">Status</label>
-                            <select name="status" class="form-select">
+                            <label for="create_status" class="ds-form-label">Status</label>
+                            <select name="status" id="create_status" class="form-select ds-control @error('status') is-invalid @enderror" aria-describedby="create_status_help @error('status') create_status_error @enderror">
                                 <option value="active" {{ old('status', 'active') === 'active' ? 'selected' : '' }}>Active</option>
                                 <option value="inactive" {{ old('status') === 'inactive' ? 'selected' : '' }}>Inactive</option>
                             </select>
-                            <div class="text-muted small">Default is Active.</div>
-                            @error('status')<div class="text-danger small">{{ $message }}</div>@enderror
+                            <div id="create_status_help" class="ds-form-help">Default is Active.</div>
+                            @error('status')<div id="create_status_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer">
+                <div class="modal-footer ds-form-footer mt-0">
                     <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button>
                     <button type="submit" class="btn ds-btn-submit">Save</button>
                 </div>
@@ -130,12 +130,12 @@
                 <div class="modal-body">
                     <div class="row g-3">
                         <div class="col-12">
-                            <label class="form-label">Category Name <span class="text-danger">*</span></label>
-                            <input type="text" name="category_name" id="edit_category_name" class="form-control" required>
+                            <label for="edit_category_name" class="ds-form-label">Category Name <span class="ds-req" aria-hidden="true">*</span></label>
+                            <input type="text" name="category_name" id="edit_category_name" class="form-control ds-control" required aria-required="true">
                         </div>
                         <div class="col-12">
-                            <label class="form-label">Category Type <span class="text-danger">*</span></label>
-                            <select name="category_type" id="edit_category_type" class="form-select" required>
+                            <label for="edit_category_type" class="ds-form-label">Category Type <span class="ds-req" aria-hidden="true">*</span></label>
+                            <select name="category_type" id="edit_category_type" class="form-select ds-control" required aria-required="true">
                                 <option value="">Select</option>
                                 @foreach($categoryTypes as $value => $label)
                                     <option value="{{ $value }}">{{ $label }}</option>
@@ -143,19 +143,19 @@
                             </select>
                         </div>
                         <div class="col-12">
-                            <label class="form-label">Item Category Description</label>
-                            <textarea name="description" id="edit_description" class="form-control" rows="3"></textarea>
+                            <label for="edit_description" class="ds-form-label">Item Category Description</label>
+                            <textarea name="description" id="edit_description" class="form-control ds-control" rows="3"></textarea>
                         </div>
                         <div class="col-12">
-                            <label class="form-label">Status</label>
-                            <select name="status" id="edit_status" class="form-select">
+                            <label for="edit_status" class="ds-form-label">Status</label>
+                            <select name="status" id="edit_status" class="form-select ds-control">
                                 <option value="active">Active</option>
                                 <option value="inactive">Inactive</option>
                             </select>
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer">
+                <div class="modal-footer ds-form-footer mt-0">
                     <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button>
                     <button type="submit" class="btn ds-btn-submit">Update</button>
                 </div>
@@ -176,6 +176,10 @@
 @push('scripts')
 <script>
 document.addEventListener('DOMContentLoaded', function() {
+    {{-- Edit posts carry _method=PUT; reopening Create with them would turn a failed update into a new record. --}}
+    @if($errors->isNotEmpty() && old('_method') !== 'PUT')
+    new bootstrap.Modal(document.getElementById('createItemCategoryModal')).show();
+    @endif
     document.addEventListener('mousedown', function(e) {
         var btn = e.target.closest('.btn-edit-itemcategory');
         if (!btn) return;

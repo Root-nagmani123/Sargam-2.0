@@ -785,6 +785,8 @@ textarea.ds-control { min-height: 5rem; resize: vertical; }
 }
 .ds-btn-cancel,
 .ds-btn-submit { min-height: var(--ds-control-h); }
+/* The footer spaces its buttons with gap; drop .modal-footer's per-child margin. */
+.ds-form-footer > .btn { margin: 0; }
 
 /* Phones: one column, full-width buttons, submit first under the thumb. */
 @media (max-width: 575.98px) {

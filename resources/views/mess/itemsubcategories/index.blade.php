@@ -84,56 +84,56 @@
                 </div>
                 <div class="modal-body">
                     <div class="row g-3">
-                        <div class="col-6">
-                            <label class="form-label">Category <span class="text-danger">*</span></label>
-                            <select name="category_id" id="create_category_id" class="form-select form-select-sm js-choices" data-placeholder="Select Category" required>
+                        <div class="col-md-6">
+                            <label for="create_category_id" class="ds-form-label">Category <span class="ds-req" aria-hidden="true">*</span></label>
+                            <select name="category_id" id="create_category_id" class="form-select ds-control js-choices @error('category_id') is-invalid @enderror" data-placeholder="Select Category" required aria-required="true" @error('category_id') aria-invalid="true" aria-describedby="create_category_id_error" @enderror>
                                 <option value="">Select Category</option>
                                 @foreach($categories as $cat)
                                     <option value="{{ $cat->id }}" {{ old('category_id') == $cat->id ? 'selected' : '' }}>{{ $cat->category_name }}</option>
                                 @endforeach
                             </select>
-                            @error('category_id')<div class="text-danger small">{{ $message }}</div>@enderror
+                            @error('category_id')<div id="create_category_id_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label">Item Name <span class="text-danger">*</span></label>
-                            <input type="text" name="item_name" id="create_item_name" class="form-control" required
-                                   value="{{ old('item_name') }}" pattern="[a-zA-Z0-9\s\-]+" autocomplete="off">
-                            <div class="text-danger small mt-1" id="create_item_name_error" role="alert">@error('item_name'){{ $message }}@enderror</div>
+                            <label for="create_item_name" class="ds-form-label">Item Name <span class="ds-req" aria-hidden="true">*</span></label>
+                            <input type="text" name="item_name" id="create_item_name" class="form-control ds-control @error('item_name') is-invalid @enderror" required aria-required="true"
+                                   value="{{ old('item_name') }}" pattern="[a-zA-Z0-9\s\-]+" autocomplete="off" aria-describedby="create_item_name_error">
+                            <div class="ds-field-error" id="create_item_name_error" role="alert">@error('item_name'){{ $message }}@enderror</div>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label">Item Code <span class="text-danger">*</span></label>
-                            <input type="text" class="form-control bg-light" value="" readonly placeholder="Auto-generated on save">
-                            <small class="text-muted">Mandatory. Auto-generated.</small>
+                            <label for="create_item_code_display" class="ds-form-label">Item Code</label>
+                            <input type="text" id="create_item_code_display" class="form-control ds-control" value="" readonly placeholder="Auto-generated on save" aria-describedby="create_item_code_help">
+                            <div id="create_item_code_help" class="ds-form-help">Auto-generated on save.</div>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label">Unit Measurement <span class="text-danger">*</span></label>
-                            <input type="text" name="unit_measurement" id="create_unit_measurement" class="form-control"
-                                   value="{{ old('unit_measurement') }}" placeholder="e.g., kg, liter, piece" required
-                                   pattern="[a-zA-Z0-9\s\-\/\.]+" autocomplete="off">
-                            <div class="text-danger small mt-1" id="create_unit_measurement_error" role="alert">@error('unit_measurement'){{ $message }}@enderror</div>
+                            <label for="create_unit_measurement" class="ds-form-label">Unit Measurement <span class="ds-req" aria-hidden="true">*</span></label>
+                            <input type="text" name="unit_measurement" id="create_unit_measurement" class="form-control ds-control @error('unit_measurement') is-invalid @enderror"
+                                   value="{{ old('unit_measurement') }}" placeholder="e.g., kg, liter, piece" required aria-required="true"
+                                   pattern="[a-zA-Z0-9\s\-\/\.]+" autocomplete="off" aria-describedby="create_unit_measurement_error">
+                            <div class="ds-field-error" id="create_unit_measurement_error" role="alert">@error('unit_measurement'){{ $message }}@enderror</div>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label">Alert Quantity (min. stock)</label>
-                            <input type="number" name="alert_quantity" class="form-control" step="0.0001" min="0" value="{{ old('alert_quantity') }}" placeholder="Optional">
-                            <small class="text-muted">Low stock alert when remaining &le; this</small>
-                            @error('alert_quantity')<div class="text-danger small">{{ $message }}</div>@enderror
+                            <label for="create_alert_quantity" class="ds-form-label">Alert Quantity (min. stock)</label>
+                            <input type="number" name="alert_quantity" id="create_alert_quantity" class="form-control ds-control @error('alert_quantity') is-invalid @enderror" step="0.0001" min="0" value="{{ old('alert_quantity') }}" placeholder="Optional" aria-describedby="create_alert_quantity_help @error('alert_quantity') create_alert_quantity_error @enderror">
+                            <div id="create_alert_quantity_help" class="ds-form-help">Low stock alert when remaining &le; this</div>
+                            @error('alert_quantity')<div id="create_alert_quantity_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label">Status</label>
-                            <select name="status" id="create_status" class="form-select form-select-sm js-choices">
+                            <label for="create_status" class="ds-form-label">Status</label>
+                            <select name="status" id="create_status" class="form-select ds-control js-choices @error('status') is-invalid @enderror" @error('status') aria-describedby="create_status_error" @enderror>
                                 <option value="active" {{ old('status', 'active') === 'active' ? 'selected' : '' }}>Active</option>
                                 <option value="inactive" {{ old('status') === 'inactive' ? 'selected' : '' }}>Inactive</option>
                             </select>
-                            @error('status')<div class="text-danger small">{{ $message }}</div>@enderror
+                            @error('status')<div id="create_status_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
                         </div>
                         <div class="col-12">
-                            <label class="form-label">Description</label>
-                            <textarea name="description" class="form-control" rows="3">{{ old('description') }}</textarea>
-                            @error('description')<div class="text-danger small">{{ $message }}</div>@enderror
+                            <label for="create_description" class="ds-form-label">Description</label>
+                            <textarea name="description" id="create_description" class="form-control ds-control @error('description') is-invalid @enderror" rows="3" @error('description') aria-describedby="create_description_error" @enderror>{{ old('description') }}</textarea>
+                            @error('description')<div id="create_description_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer">
+                <div class="modal-footer ds-form-footer mt-0">
                     <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button>
                     <button type="submit" class="btn ds-btn-submit">Save</button>
                 </div>
@@ -155,9 +155,9 @@
                 </div>
                 <div class="modal-body">
                     <div class="row g-3">
-                        <div class="col-6">
-                            <label class="form-label">Category <span class="text-danger">*</span></label>
-                            <select name="category_id" id="edit_category_id" class="form-select" required>
+                        <div class="col-md-6">
+                            <label for="edit_category_id" class="ds-form-label">Category <span class="ds-req" aria-hidden="true">*</span></label>
+                            <select name="category_id" id="edit_category_id" class="form-select ds-control" required aria-required="true">
                                 <option value="">Select Category</option>
                                 @foreach($categories as $cat)
                                     <option value="{{ $cat->id }}">{{ $cat->category_name }}</option>
@@ -165,41 +165,41 @@
                             </select>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label">Item Name <span class="text-danger">*</span></label>
-                            <input type="text" name="item_name" id="edit_item_name" class="form-control" required
-                                   pattern="[a-zA-Z0-9\s\-]+" autocomplete="off">
-                            <div class="text-danger small mt-1" id="edit_item_name_error" role="alert"></div>
+                            <label for="edit_item_name" class="ds-form-label">Item Name <span class="ds-req" aria-hidden="true">*</span></label>
+                            <input type="text" name="item_name" id="edit_item_name" class="form-control ds-control" required aria-required="true"
+                                   pattern="[a-zA-Z0-9\s\-]+" autocomplete="off" aria-describedby="edit_item_name_error">
+                            <div class="ds-field-error" id="edit_item_name_error" role="alert"></div>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label">Item Code <span class="text-danger">*</span></label>
-                            <input type="text" id="edit_item_code_display" class="form-control bg-light" readonly>
-                            <small class="text-muted">Mandatory. Auto-generated; read-only.</small>
+                            <label for="edit_item_code_display" class="ds-form-label">Item Code</label>
+                            <input type="text" id="edit_item_code_display" class="form-control ds-control" readonly aria-describedby="edit_item_code_help">
+                            <div id="edit_item_code_help" class="ds-form-help">Auto-generated; read-only.</div>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label">Unit Measurement <span class="text-danger">*</span></label>
-                            <input type="text" name="unit_measurement" id="edit_unit_measurement" class="form-control" required
-                                   pattern="[a-zA-Z0-9\s\-\/\.]+" autocomplete="off">
-                            <div class="text-danger small mt-1" id="edit_unit_measurement_error" role="alert"></div>
+                            <label for="edit_unit_measurement" class="ds-form-label">Unit Measurement <span class="ds-req" aria-hidden="true">*</span></label>
+                            <input type="text" name="unit_measurement" id="edit_unit_measurement" class="form-control ds-control" required aria-required="true"
+                                   pattern="[a-zA-Z0-9\s\-\/\.]+" autocomplete="off" aria-describedby="edit_unit_measurement_error">
+                            <div class="ds-field-error" id="edit_unit_measurement_error" role="alert"></div>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label">Alert Quantity (min. stock)</label>
-                            <input type="number" name="alert_quantity" id="edit_alert_quantity" class="form-control" step="0.0001" min="0" placeholder="Optional">
-                            <small class="text-muted">Low stock alert when remaining &le; this</small>
+                            <label for="edit_alert_quantity" class="ds-form-label">Alert Quantity (min. stock)</label>
+                            <input type="number" name="alert_quantity" id="edit_alert_quantity" class="form-control ds-control" step="0.0001" min="0" placeholder="Optional" aria-describedby="edit_alert_quantity_help">
+                            <div id="edit_alert_quantity_help" class="ds-form-help">Low stock alert when remaining &le; this</div>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label">Status</label>
-                            <select name="status" id="edit_status" class="form-select">
+                            <label for="edit_status" class="ds-form-label">Status</label>
+                            <select name="status" id="edit_status" class="form-select ds-control">
                                 <option value="active">Active</option>
                                 <option value="inactive">Inactive</option>
                             </select>
                         </div>
                         <div class="col-12">
-                            <label class="form-label">Description</label>
-                            <textarea name="description" id="edit_description" class="form-control" rows="3"></textarea>
+                            <label for="edit_description" class="ds-form-label">Description</label>
+                            <textarea name="description" id="edit_description" class="form-control ds-control" rows="3"></textarea>
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer">
+                <div class="modal-footer ds-form-footer mt-0">
                     <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button>
                     <button type="submit" class="btn ds-btn-submit">Update</button>
                 </div>
@@ -413,6 +413,11 @@ function initItemSubcategoryScripts() {
             });
         });
     }
+
+    {{-- Edit posts carry _method=PUT; reopening Create with them would turn a failed update into a new record. --}}
+    @if($errors->isNotEmpty() && old('_method') !== 'PUT')
+    new bootstrap.Modal(document.getElementById('createItemSubcategoryModal')).show();
+    @endif
 
     document.addEventListener('mousedown', function(e) {
         var btn = e.target.closest('.btn-edit-itemsubcategory');

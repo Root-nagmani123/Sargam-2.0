@@ -61,43 +61,43 @@
                 <div class="modal-body">
                     <div class="row g-3">
                         <div class="col-12">
-                            <label class="form-label">Store Name <span class="text-danger">*</span></label>
-                            <input type="text" name="store_name" id="create_store_name" class="form-control" required
+                            <label for="create_store_name" class="ds-form-label">Store Name <span class="ds-req" aria-hidden="true">*</span></label>
+                            <input type="text" name="store_name" id="create_store_name" class="form-control ds-control @error('store_name') is-invalid @enderror" required aria-required="true"
                                    value="{{ old('store_name') }}"
                                    pattern="[a-zA-Z0-9\s\-]+"
-                                   autocomplete="off">
-                            <div class="text-danger small mt-1" id="create_store_name_error" role="alert">@error('store_name'){{ $message }}@enderror</div>
+                                   autocomplete="off" aria-describedby="create_store_name_error">
+                            <div class="ds-field-error" id="create_store_name_error" role="alert">@error('store_name'){{ $message }}@enderror</div>
                         </div>
                         <div class="col-12">
-                            <label class="form-label">Store Type <span class="text-danger">*</span></label>
-                            <select name="store_type" class="form-select" required>
+                            <label for="create_store_type" class="ds-form-label">Store Type <span class="ds-req" aria-hidden="true">*</span></label>
+                            <select name="store_type" id="create_store_type" class="form-select ds-control @error('store_type') is-invalid @enderror" required aria-required="true" @error('store_type') aria-invalid="true" aria-describedby="create_store_type_error" @enderror>
                                 <option value="">Select</option>
                                 @foreach($storeTypes as $value => $label)
                                     <option value="{{ $value }}" {{ old('store_type', 'mess') === $value ? 'selected' : '' }}>{{ $label }}</option>
                                 @endforeach
                             </select>
-                            @error('store_type')<div class="text-danger small">{{ $message }}</div>@enderror
+                            @error('store_type')<div id="create_store_type_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
                         </div>
                         <div class="col-12">
-                            <label class="form-label">Location</label>
-                            <input type="text" name="location" id="create_location" class="form-control"
+                            <label for="create_location" class="ds-form-label">Location</label>
+                            <input type="text" name="location" id="create_location" class="form-control ds-control @error('location') is-invalid @enderror"
                                    value="{{ old('location') }}"
                                    pattern="[a-zA-Z0-9\s\-\.\,]*"
-                                   autocomplete="off">
-                            <div class="text-danger small mt-1" id="create_location_error" role="alert">@error('location'){{ $message }}@enderror</div>
+                                   autocomplete="off" aria-describedby="create_location_error">
+                            <div class="ds-field-error" id="create_location_error" role="alert">@error('location'){{ $message }}@enderror</div>
                         </div>
                         <div class="col-12">
-                            <label class="form-label">Status</label>
-                            <select name="status" class="form-select">
+                            <label for="create_status" class="ds-form-label">Status</label>
+                            <select name="status" id="create_status" class="form-select ds-control @error('status') is-invalid @enderror" aria-describedby="create_status_help @error('status') create_status_error @enderror">
                                 <option value="active" {{ old('status', 'active') === 'active' ? 'selected' : '' }}>Active</option>
                                 <option value="inactive" {{ old('status') === 'inactive' ? 'selected' : '' }}>Inactive</option>
                             </select>
-                            <div class="text-muted small">Default is Active.</div>
-                            @error('status')<div class="text-danger small">{{ $message }}</div>@enderror
+                            <div id="create_status_help" class="ds-form-help">Default is Active.</div>
+                            @error('status')<div id="create_status_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer">
+                <div class="modal-footer ds-form-footer mt-0">
                     <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button>
                     <button type="submit" class="btn ds-btn-submit">Save</button>
                 </div>
@@ -120,15 +120,15 @@
                 <div class="modal-body">
                     <div class="row g-3">
                         <div class="col-12">
-                            <label class="form-label">Store Name <span class="text-danger">*</span></label>
-                            <input type="text" name="store_name" id="edit_store_name" class="form-control" required
+                            <label for="edit_store_name" class="ds-form-label">Store Name <span class="ds-req" aria-hidden="true">*</span></label>
+                            <input type="text" name="store_name" id="edit_store_name" class="form-control ds-control" required aria-required="true"
                                    pattern="[a-zA-Z0-9\s\-]+"
-                                   autocomplete="off">
-                            <div class="text-danger small mt-1" id="edit_store_name_error" role="alert"></div>
+                                   autocomplete="off" aria-describedby="edit_store_name_error">
+                            <div class="ds-field-error" id="edit_store_name_error" role="alert"></div>
                         </div>
                         <div class="col-12">
-                            <label class="form-label">Store Type <span class="text-danger">*</span></label>
-                            <select name="store_type" id="edit_store_type" class="form-select" required>
+                            <label for="edit_store_type" class="ds-form-label">Store Type <span class="ds-req" aria-hidden="true">*</span></label>
+                            <select name="store_type" id="edit_store_type" class="form-select ds-control" required aria-required="true">
                                 <option value="">Select</option>
                                 @foreach($storeTypes as $value => $label)
                                     <option value="{{ $value }}">{{ $label }}</option>
@@ -136,22 +136,22 @@
                             </select>
                         </div>
                         <div class="col-12">
-                            <label class="form-label">Location</label>
-                            <input type="text" name="location" id="edit_location" class="form-control"
+                            <label for="edit_location" class="ds-form-label">Location</label>
+                            <input type="text" name="location" id="edit_location" class="form-control ds-control"
                                    pattern="[a-zA-Z0-9\s\-\.\,]*"
-                                   autocomplete="off">
-                            <div class="text-danger small mt-1" id="edit_location_error" role="alert"></div>
+                                   autocomplete="off" aria-describedby="edit_location_error">
+                            <div class="ds-field-error" id="edit_location_error" role="alert"></div>
                         </div>
                         <div class="col-12">
-                            <label class="form-label">Status</label>
-                            <select name="status" id="edit_status" class="form-select">
+                            <label for="edit_status" class="ds-form-label">Status</label>
+                            <select name="status" id="edit_status" class="form-select ds-control">
                                 <option value="active">Active</option>
                                 <option value="inactive">Inactive</option>
                             </select>
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer">
+                <div class="modal-footer ds-form-footer mt-0">
                     <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button>
                     <button type="submit" class="btn ds-btn-submit">Update</button>
                 </div>
@@ -306,6 +306,11 @@ document.addEventListener('DOMContentLoaded', function() {
             document.getElementById('edit_location').classList.remove('is-invalid');
         });
     }
+
+    {{-- Edit posts carry _method=PUT; reopening Create with them would turn a failed update into a new record. --}}
+    @if($errors->isNotEmpty() && old('_method') !== 'PUT')
+    new bootstrap.Modal(document.getElementById('createStoreModal')).show();
+    @endif
 
     document.addEventListener('mousedown', function(e) {
         var btn = e.target.closest('.btn-edit-store');

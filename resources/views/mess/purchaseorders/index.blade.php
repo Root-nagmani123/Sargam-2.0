@@ -977,21 +977,19 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
                                 <div class="card-body p-3 bg-white">
                                     <div class="row g-3">
                                         <div class="col-md-4">
-                                            <label class="form-label small mb-1">Order number</label>
-                                            <input type="text" class="form-control form-control-sm bg-body-secondary"
-                                                value="{{ $po_number }}" readonly>
-                                            <div class="form-text">Auto-generated</div>
+                                            <label for="create_po_number_display" class="ds-form-label">Order number</label>
+                                            <input type="text" id="create_po_number_display" class="form-control ds-control"
+                                                value="{{ $po_number }}" readonly aria-describedby="create_po_number_help">
+                                            <div id="create_po_number_help" class="ds-form-help">Auto-generated</div>
                                         </div>
                                         <div class="col-md-4">
-                                            <label class="form-label small mb-1">Order date <span
-                                                    class="text-danger">*</span></label>
-                                            <input type="date" name="po_date" class="form-control form-control-sm"
-                                                value="{{ date('Y-m-d') }}" max="{{ date('Y-m-d') }}" required>
+                                            <label for="create_po_date" class="ds-form-label">Order date <span class="ds-req" aria-hidden="true">*</span></label>
+                                            <input type="date" name="po_date" id="create_po_date" class="form-control ds-control"
+                                                value="{{ date('Y-m-d') }}" max="{{ date('Y-m-d') }}" required aria-required="true">
                                         </div>
                                         <div class="col-md-4">
-                                            <label class="form-label small mb-1">Store <span
-                                                    class="text-danger">*</span></label>
-                                            <select name="store_id" class="form-select form-select-sm" required>
+                                            <label for="create_store_id" class="ds-form-label">Store <span class="ds-req" aria-hidden="true">*</span></label>
+                                            <select name="store_id" id="create_store_id" class="form-select ds-control" required aria-required="true">
                                                 <option value="">Select Store</option>
                                                 @foreach($stores as $store)
                                                 <option value="{{ $store->id }}">{{ $store->store_name }}</option>
@@ -999,9 +997,8 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
                                             </select>
                                         </div>
                                         <div class="col-md-4">
-                                            <label class="form-label small mb-1">Vendor <span
-                                                    class="text-danger">*</span></label>
-                                            <select name="vendor_id" class="form-select form-select-sm" required>
+                                            <label for="create_vendor_id" class="ds-form-label">Vendor <span class="ds-req" aria-hidden="true">*</span></label>
+                                            <select name="vendor_id" id="create_vendor_id" class="form-select ds-control" required aria-required="true">
                                                 <option value="">Select Vendor</option>
                                                 @foreach($vendors as $vendor)
                                                 <option value="{{ $vendor->id }}">{{ $vendor->name }}</option>
@@ -1009,8 +1006,8 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
                                             </select>
                                         </div>
                                         <div class="col-md-4">
-                                            <label class="form-label small mb-1">Payment mode</label>
-                                            <select name="payment_code" class="form-select form-select-sm">
+                                            <label for="create_payment_code" class="ds-form-label">Payment mode</label>
+                                            <select name="payment_code" id="create_payment_code" class="form-select ds-control">
                                                 <option value="">Select Payment Mode</option>
                                                 @foreach($paymentModes as $value => $label)
                                                 <option value="{{ $value }}">{{ $label }}</option>
@@ -1018,23 +1015,23 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
                                             </select>
                                         </div>
                                         <div class="col-md-4">
-                                            <label class="form-label small mb-1">Bill / invoice no.</label>
-                                            <input type="text" name="bill_no" class="form-control form-control-sm"
+                                            <label for="create_bill_no" class="ds-form-label">Bill / invoice no.</label>
+                                            <input type="text" name="bill_no" id="create_bill_no" class="form-control ds-control"
                                                 maxlength="100" placeholder="Optional">
                                         </div>
                                         <div class="col-md-4">
-                                            <label class="form-label small mb-1">Bill date</label>
-                                            <input type="date" name="bill_date" class="form-control form-control-sm"
+                                            <label for="create_bill_date" class="ds-form-label">Bill date</label>
+                                            <input type="date" name="bill_date" id="create_bill_date" class="form-control ds-control"
                                                 max="{{ date('Y-m-d') }}">
                                         </div>
                                         <div class="col-md-4">
-                                            <label class="form-label small mb-1">Challan / reference</label>
-                                            <input type="text" name="challan_no" class="form-control form-control-sm"
+                                            <label for="create_challan_no" class="ds-form-label">Challan / reference</label>
+                                            <input type="text" name="challan_no" id="create_challan_no" class="form-control ds-control"
                                                 maxlength="100" placeholder="Optional">
                                         </div>
                                         <div class="col-md-4">
-                                            <label class="form-label small mb-1">Challan date</label>
-                                            <input type="date" name="challan_date" class="form-control form-control-sm"
+                                            <label for="create_challan_date" class="ds-form-label">Challan date</label>
+                                            <input type="date" name="challan_date" id="create_challan_date" class="form-control ds-control"
                                                 max="{{ date('Y-m-d') }}">
                                         </div>
                                     </div>
@@ -1047,10 +1044,10 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
                                             style="font-size:.65rem;">Optional</span>
                                     </div>
                                     <div class="mb-auto">
-                                        <label class="form-label small mb-1">Attachment</label>
-                                        <input type="file" name="bill_file" class="form-control form-control-sm"
-                                            accept=".pdf,.jpg,.jpeg,.png,.webp" id="createBillFileInput">
-                                        <div class="form-text">PDF, JPG, PNG, WEBP · max 5 MB</div>
+                                        <label for="createBillFileInput" class="ds-form-label">Attachment</label>
+                                        <input type="file" name="bill_file" class="form-control ds-control"
+                                            accept=".pdf,.jpg,.jpeg,.png,.webp" id="createBillFileInput" aria-describedby="createBillFileHelp">
+                                        <div id="createBillFileHelp" class="ds-form-help">PDF, JPG, PNG, WEBP · max 5 MB</div>
                                         <button type="button" class="btn btn-sm btn-outline-secondary mt-2"
                                             id="createBillClearBtn">Remove file</button>
                                     </div>
@@ -1146,11 +1143,9 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer bg-body-tertiary border-top border-light-subtle py-3 px-4">
-                    <button type="button" class="btn btn-light border px-4" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary px-4 d-inline-flex align-items-center gap-2">
-                        <i class="material-icons material-symbol-rounded" style="font-size:1rem;">check</i> Create
-                    </button>
+                <div class="modal-footer ds-form-footer mt-0 border-top">
+                    <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn ds-btn-submit">Create</button>
                 </div>
             </form>
         </div>
@@ -1198,23 +1193,21 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
                         <div class="card-body p-3 bg-white">
                             <div class="row g-3">
                                 <div class="col-md-4">
-                                    <label class="form-label small mb-1">Order number</label>
+                                    <label for="editPoNumber" class="ds-form-label">Order number</label>
                                     <input type="text" id="editPoNumber"
-                                        class="form-control form-control-sm bg-body-secondary"
+                                        class="form-control ds-control"
                                         readonly>
                                 </div>
                                 <div class="col-md-4">
-                                    <label class="form-label small mb-1">Order date <span
-                                            class="text-danger">*</span></label>
+                                    <label for="editPoDate" class="ds-form-label">Order date <span class="ds-req" aria-hidden="true">*</span></label>
                                     <input type="date" name="po_date" id="editPoDate"
-                                        class="form-control form-control-sm"
-                                        max="{{ date('Y-m-d') }}" required>
+                                        class="form-control ds-control"
+                                        max="{{ date('Y-m-d') }}" required aria-required="true">
                                 </div>
                                 <div class="col-md-4">
-                                    <label class="form-label small mb-1">Store <span
-                                            class="text-danger">*</span></label>
+                                    <label for="editStoreId" class="ds-form-label">Store <span class="ds-req" aria-hidden="true">*</span></label>
                                     <select name="store_id" id="editStoreId"
-                                        class="form-select form-select-sm" required>
+                                        class="form-select ds-control" required aria-required="true">
                                         <option value="">Select Store</option>
                                         @foreach($stores as $store)
                                         <option value="{{ $store->id }}">{{ $store->store_name }}</option>
@@ -1222,10 +1215,9 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
                                     </select>
                                 </div>
                                 <div class="col-md-4">
-                                    <label class="form-label small mb-1">Vendor <span
-                                            class="text-danger">*</span></label>
+                                    <label for="editVendorId" class="ds-form-label">Vendor <span class="ds-req" aria-hidden="true">*</span></label>
                                     <select name="vendor_id" id="editVendorId"
-                                        class="form-select form-select-sm" required>
+                                        class="form-select ds-control" required aria-required="true">
                                         <option value="">Select Vendor</option>
                                         @foreach($vendors as $vendor)
                                         <option value="{{ $vendor->id }}">{{ $vendor->name }}</option>
@@ -1233,9 +1225,9 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
                                     </select>
                                 </div>
                                 <div class="col-md-4">
-                                    <label class="form-label small mb-1">Payment mode</label>
+                                    <label for="editPaymentCode" class="ds-form-label">Payment mode</label>
                                     <select name="payment_code" id="editPaymentCode"
-                                        class="form-select form-select-sm">
+                                        class="form-select ds-control">
                                         <option value="">Select Payment Mode</option>
                                         @foreach($paymentModes as $value => $label)
                                         <option value="{{ $value }}">{{ $label }}</option>
@@ -1243,27 +1235,27 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
                                     </select>
                                 </div>
                                 <div class="col-md-4">
-                                    <label class="form-label small mb-1">Bill / invoice no.</label>
+                                    <label for="editBillNo" class="ds-form-label">Bill / invoice no.</label>
                                     <input type="text" name="bill_no" id="editBillNo"
-                                        class="form-control form-control-sm" maxlength="100"
+                                        class="form-control ds-control" maxlength="100"
                                         placeholder="Optional">
                                 </div>
                                 <div class="col-md-4">
-                                    <label class="form-label small mb-1">Bill date</label>
+                                    <label for="editBillDate" class="ds-form-label">Bill date</label>
                                     <input type="date" name="bill_date" id="editBillDate"
-                                        class="form-control form-control-sm"
+                                        class="form-control ds-control"
                                         max="{{ date('Y-m-d') }}">
                                 </div>
                                 <div class="col-md-4">
-                                    <label class="form-label small mb-1">Challan / reference</label>
+                                    <label for="editChallanNo" class="ds-form-label">Challan / reference</label>
                                     <input type="text" name="challan_no" id="editChallanNo"
-                                        class="form-control form-control-sm" maxlength="100"
+                                        class="form-control ds-control" maxlength="100"
                                         placeholder="Optional">
                                 </div>
                                 <div class="col-md-4">
-                                    <label class="form-label small mb-1">Challan date</label>
+                                    <label for="editChallanDate" class="ds-form-label">Challan date</label>
                                     <input type="date" name="challan_date" id="editChallanDate"
-                                        class="form-control form-control-sm"
+                                        class="form-control ds-control"
                                         max="{{ date('Y-m-d') }}">
                                 </div>
                             </div>
@@ -1285,15 +1277,15 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
                         <div class="card-body p-3 bg-white">
                             <div class="row">
                                 <div class="col-md-12">
-                                    <label class="form-label small mb-1">Attachment <span
-                                            class="text-body-secondary fw-normal fst-italic">· leave blank to keep
-                                            current file</span></label>
+                                    <span class="ds-form-label">Attachment <span
+                                            class="text-body-secondary fw-normal">· leave blank to keep
+                                            current file</span></span>
                                     <div class="d-flex align-items-center border rounded-2 px-3 py-2 bg-white gap-2"
                                         style="min-height: 42px;">
                                         <span id="editCurrentBillPath"
                                             class="flex-grow-1 text-muted small text-truncate me-2"
                                             style="min-width: 0;">No file chosen</span>
-                                        <label class="mb-0 btn btn-outline-secondary py-1 px-3 rounded-1 fw-semibold"
+                                        <label for="editBillFileInput" class="mb-0 btn btn-outline-secondary py-1 px-3 rounded-1 fw-semibold"
                                             style="cursor: pointer;">
                                             Choose file
                                             <input type="file" name="bill_file" class="d-none"
@@ -1305,7 +1297,7 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
                                             Remove
                                         </button>
                                     </div>
-                                    <div class="form-text fst-italic">PDF, JPG, JPEG, PNG or WEBP · max 5 MB</div>
+                                    <div class="ds-form-help">PDF, JPG, JPEG, PNG or WEBP · max 5 MB</div>
                                     <p class="mb-0 mt-2 small" id="editCurrentBillLink"></p>
                                 </div>
                             </div>
@@ -1367,10 +1359,10 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer bg-body-tertiary border-top border-light-subtle py-3 px-4">
-                    <button type="button" class="btn btn-outline-secondary rounded-1 px-4 fw-semibold"
+                <div class="modal-footer ds-form-footer mt-0 border-top">
+                    <button type="button" class="btn ds-btn-cancel"
                         data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary px-4 fw-semibold"
+                    <button type="submit" class="btn ds-btn-submit"
                         id="editPoSubmitBtn">Update purchase order</button>
                 </div>
                 {{-- Must stay the LAST field of this form: PHP drops fields from the end when a request is
@@ -3070,12 +3062,15 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
                 .then(function(res) {
                     var data = res.payload;
                     if (res.ok && data && data.success) {
+                        if (window.SargamForm) SargamForm.clearErrors(form);
                         resetCreatePurchaseOrderForm();
                         if (window.toastr && data.message) {
                             toastr.success(data.message);
                         } else if (data.message) {
                             alert(data.message);
                         }
+                    } else if (res.status === 422 && window.SargamForm && SargamForm.showResponseErrors(form, data)) {
+                        // Shown under the fields.
                     } else {
                         var msg = (data && data.message) ? data.message :
                             'Failed to create purchase order. Please try again.';

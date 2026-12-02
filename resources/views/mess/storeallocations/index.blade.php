@@ -222,8 +222,8 @@
                         <div class="card-body">
                             <div class="row g-3">
                                 <div class="col-md-6">
-                                    <label class="form-label">Store Name <span class="text-danger">*</span></label>
-                                    <select name="sub_store_id" class="form-select choices-select" data-placeholder="Select Sub Store" required>
+                                    <label for="create_sub_store_id" class="ds-form-label">Store Name <span class="ds-req" aria-hidden="true">*</span></label>
+                                    <select name="sub_store_id" id="create_sub_store_id" class="form-select ds-control choices-select" data-placeholder="Select Sub Store" required aria-required="true">
                                         <option value="">Select Sub Store</option>
                                         @foreach($subStores as $store)
                                             <option value="{{ $store->id }}">{{ $store->sub_store_name }}</option>
@@ -231,8 +231,8 @@
                                     </select>
                                 </div>
                                 <div class="col-md-6">
-                                    <label class="form-label">Date <span class="text-danger">*</span></label>
-                                    <input type="date" name="allocation_date" class="form-control" value="{{ date('Y-m-d') }}" required>
+                                    <label for="create_allocation_date" class="ds-form-label">Date <span class="ds-req" aria-hidden="true">*</span></label>
+                                    <input type="date" name="allocation_date" id="create_allocation_date" class="form-control ds-control" value="{{ date('Y-m-d') }}" required aria-required="true">
                                 </div>
                             </div>
                         </div>
@@ -278,9 +278,9 @@
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer border-top">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary">Save Store Allocation</button>
+                <div class="modal-footer ds-form-footer mt-0 border-top">
+                    <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn ds-btn-submit">Save Store Allocation</button>
                 </div>
             </form>
         </div>
@@ -306,8 +306,8 @@
                         <div class="card-body">
                             <div class="row g-3">
                                 <div class="col-md-6">
-                                    <label class="form-label">Store Name <span class="text-danger">*</span></label>
-                                    <select name="sub_store_id" id="editSubStoreId" class="form-select choices-select" data-placeholder="Select Sub Store" required>
+                                    <label for="editSubStoreId" class="ds-form-label">Store Name <span class="ds-req" aria-hidden="true">*</span></label>
+                                    <select name="sub_store_id" id="editSubStoreId" class="form-select ds-control choices-select" data-placeholder="Select Sub Store" required aria-required="true">
                                         <option value="">Select Sub Store</option>
                                         @foreach($subStores as $store)
                                             <option value="{{ $store->id }}">{{ $store->sub_store_name }}</option>
@@ -315,8 +315,8 @@
                                     </select>
                                 </div>
                                 <div class="col-md-6">
-                                    <label class="form-label">Date <span class="text-danger">*</span></label>
-                                    <input type="date" name="allocation_date" id="editAllocationDate" class="form-control" required>
+                                    <label for="editAllocationDate" class="ds-form-label">Date <span class="ds-req" aria-hidden="true">*</span></label>
+                                    <input type="date" name="allocation_date" id="editAllocationDate" class="form-control ds-control" required aria-required="true">
                                 </div>
                             </div>
                         </div>
@@ -345,9 +345,9 @@
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer border-top">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary">Update Store Allocation</button>
+                <div class="modal-footer ds-form-footer mt-0 border-top">
+                    <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn ds-btn-submit">Update Store Allocation</button>
                 </div>
             </form>
         </div>

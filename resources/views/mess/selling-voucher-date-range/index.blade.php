@@ -908,9 +908,8 @@ $selectedClientType = (string) request()->input('client_type', '');
                         <div class="card-body">
                             <div class="row g-3">
                                 <div class="col-md-12">
-                                    <label class="form-label voucher-label">Client Type <span
-                                            class="text-danger">*</span></label>
-                                    <div class="d-flex flex-wrap gap-3 pt-1">
+                                    <span class="ds-form-label" id="drClientTypeLabel">Client Type <span class="ds-req" aria-hidden="true">*</span></span>
+                                    <div class="d-flex flex-wrap gap-3 pt-1" role="radiogroup" aria-labelledby="drClientTypeLabel" aria-required="true">
                                         @foreach($clientTypes as $slug => $label)
                                         <div class="form-check">
                                             <input class="form-check-input dr-client-type-radio" type="radio"
@@ -922,9 +921,8 @@ $selectedClientType = (string) request()->input('client_type', '');
                                     </div>
                                 </div>
                                 <div class="col-md-4">
-                                    <label class="form-label voucher-label">Payment Type <span
-                                            class="text-danger">*</span></label>
-                                    <select name="payment_type" class="form-select " required>
+                                    <label for="drPaymentType" class="ds-form-label">Payment Type <span class="ds-req" aria-hidden="true">*</span></label>
+                                    <select name="payment_type" id="drPaymentType" class="form-select ds-control" required aria-required="true" aria-describedby="drPaymentTypeHint">
                                         <option value="1" {{ old('payment_type', '1') == '1' ? 'selected' : '' }}>Credit
                                         </option>
                                         <option value="0" {{ old('payment_type') == '0' ? 'selected' : '' }}>Cash
@@ -932,13 +930,11 @@ $selectedClientType = (string) request()->input('client_type', '');
                                         <option value="2" {{ old('payment_type') == '2' ? 'selected' : '' }}>UPI
                                         </option>
                                     </select>
-                                    <small class="form-text text-muted" id="drPaymentTypeHint">Cash / UPI /
-                                        Credit</small>
+                                    <div class="ds-form-help" id="drPaymentTypeHint">Cash / UPI / Credit</div>
                                 </div>
                                 <div class="col-md-4" id="drClientNameWrap" style="display:none;">
-                                    <label class="form-label voucher-label">Client Name <span
-                                            class="text-danger">*</span></label>
-                                    <select name="client_type_pk" class="form-select " id="drClientNameSelect">
+                                    <label for="drClientNameSelect" class="ds-form-label">Client Name <span class="ds-req" aria-hidden="true">*</span></label>
+                                    <select name="client_type_pk" class="form-select ds-control" id="drClientNameSelect">
                                         <option value="">Select Client Name</option>
                                         @foreach($clientNamesByType as $type => $list)
                                         @foreach($list as $c)
@@ -948,7 +944,7 @@ $selectedClientType = (string) request()->input('client_type', '');
                                         @endforeach
                                         @endforeach
                                     </select>
-                                    <select id="drOtCourseSelect" class="form-select " style="display:none;">
+                                    <select id="drOtCourseSelect" class="form-select ds-control" style="display:none;" aria-label="Course">
                                         <option value="">Select Course</option>
                                         @foreach($otCourses ?? [] as $course)
                                         <option value="{{ $course->pk }}"
@@ -956,7 +952,7 @@ $selectedClientType = (string) request()->input('client_type', '');
                                             {{ e($course->course_name) }} [{{ (int)($course->active_inactive ?? 0) === 1 ? 'Active' : 'Archived' }}]</option>
                                         @endforeach
                                     </select>
-                                    <select id="drCourseSelect" class="form-select " style="display:none;">
+                                    <select id="drCourseSelect" class="form-select ds-control" style="display:none;" aria-label="Course">
                                         <option value="">Select Course</option>
                                         @foreach($otCourses ?? [] as $course)
                                         <option value="{{ $course->pk }}"
@@ -966,38 +962,37 @@ $selectedClientType = (string) request()->input('client_type', '');
                                     </select>
                                 </div>
                                 <div class="col-md-4" id="drNameFieldWrap" style="display:none;">
-                                    <label class="form-label voucher-label">Name <span
-                                            class="text-danger">*</span></label>
-                                    <input type="text" name="client_name" id="drClientNameInput" class="form-control "
+                                    <label for="drClientNameInput" class="ds-form-label">Name <span class="ds-req" aria-hidden="true">*</span></label>
+                                    <input type="text" name="client_name" id="drClientNameInput" class="form-control ds-control"
                                         value="{{ old('client_name') }}" placeholder="Client / section / role name"
-                                        required>
+                                        required aria-required="true">
                                     <datalist id="drCourseBuyerNames"></datalist>
                                     <datalist id="drGenericBuyerNames"></datalist>
-                                    <select id="drFacultySelect" class="form-select " style="display:none;">
+                                    <select id="drFacultySelect" class="form-select ds-control" style="display:none;" aria-label="Faculty">
                                         <option value="">Select Faculty</option>
                                         @foreach($faculties ?? [] as $f)
                                         <option value="{{ e($f->full_name) }}" data-pk="{{ $f->pk }}">
                                             {{ e($f->full_name_with_code ?? $f->full_name) }}</option>
                                         @endforeach
                                     </select>
-                                    <select id="drAcademyStaffSelect" class="form-select " style="display:none;">
+                                    <select id="drAcademyStaffSelect" class="form-select ds-control" style="display:none;" aria-label="Academy staff">
                                         <option value="">Select Academy Staff</option>
                                         @foreach($employees ?? [] as $e)
                                         <option value="{{ e($e->full_name_with_department ?? $e->full_name) }}" data-pk="{{ $e->pk }}">
                                             {{ e($e->full_name_with_department ?? $e->full_name) }}</option>
                                         @endforeach
                                     </select>
-                                    <select id="drMessStaffSelect" class="form-select " style="display:none;">
+                                    <select id="drMessStaffSelect" class="form-select ds-control" style="display:none;" aria-label="Mess staff">
                                         <option value="">Select Mess Staff</option>
                                         @foreach($messStaff ?? [] as $e)
                                         <option value="{{ e($e->full_name_with_department ?? $e->full_name) }}" data-pk="{{ $e->pk }}">
                                             {{ e($e->full_name_with_department ?? $e->full_name) }}</option>
                                         @endforeach
                                     </select>
-                                    <select id="drOtStudentSelect" class="form-select " style="display:none;">
+                                    <select id="drOtStudentSelect" class="form-select ds-control" style="display:none;" aria-label="Student">
                                         <option value="">Select Student</option>
                                     </select>
-                                    <select id="drCourseNameSelect" class="form-select " style="display:none;">
+                                    <select id="drCourseNameSelect" class="form-select ds-control" style="display:none;" aria-label="Course">
                                         <option value="">Select Course</option>
                                         @foreach($otCourses ?? [] as $course)
                                         <option value="{{ $course->pk }}">{{ e($course->course_name) }} [{{ (int)($course->active_inactive ?? 0) === 1 ? 'Active' : 'Archived' }}]</option>
@@ -1005,9 +1000,8 @@ $selectedClientType = (string) request()->input('client_type', '');
                                     </select>
                                 </div>
                                 <div class="col-md-4">
-                                    <label class="form-label voucher-label">Transfer From Store <span
-                                            class="text-danger">*</span></label>
-                                    <select name="inve_store_master_pk" class="form-select " required>
+                                    <label for="drStoreId" class="ds-form-label">Transfer From Store <span class="ds-req" aria-hidden="true">*</span></label>
+                                    <select name="inve_store_master_pk" id="drStoreId" class="form-select ds-control" required aria-required="true">
                                         <option value="">Select Store</option>
                                         @foreach($stores as $store)
                                         <option value="{{ $store['id'] }}"
@@ -1017,9 +1011,8 @@ $selectedClientType = (string) request()->input('client_type', '');
                                     </select>
                                 </div>
                                 <div class="col-md-4">
-                                    <label class="form-label voucher-label">Remarks / Reference Number / Order
-                                        By</label>
-                                    <input type="text" name="remarks" class="form-control " value="{{ old('remarks') }}"
+                                    <label for="drRemarks" class="ds-form-label">Remarks / Reference Number / Order By</label>
+                                    <input type="text" name="remarks" id="drRemarks" class="form-control ds-control" value="{{ old('remarks') }}"
                                         placeholder="Remarks / Reference Number / Order By (optional)">
                                 </div>
                             </div>
@@ -1104,12 +1097,9 @@ $selectedClientType = (string) request()->input('client_type', '');
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer border-top">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary d-inline-flex align-items-center gap-1">
-                        <i class="material-symbols-rounded" style="font-size: 1rem;">save</i>
-                        <span>Save Selling Voucher</span>
-                    </button>
+                <div class="modal-footer ds-form-footer mt-0 border-top">
+                    <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn ds-btn-submit">Save Selling Voucher</button>
                 </div>
             </form>
         </div>
@@ -1438,9 +1428,8 @@ $selectedClientType = (string) request()->input('client_type', '');
                         <div class="card-body">
                             <div class="row g-3">
                                 <div class="col-md-12 edit-client-identity-locked">
-                                    <label class="form-label voucher-label">Client Type <span
-                                            class="text-danger">*</span></label>
-                                    <div class="d-flex flex-wrap gap-3 pt-1">
+                                    <span class="ds-form-label" id="editDrClientTypeLabel">Client Type <span class="ds-req" aria-hidden="true">*</span></span>
+                                    <div class="d-flex flex-wrap gap-3 pt-1" role="radiogroup" aria-labelledby="editDrClientTypeLabel" aria-required="true">
                                         @foreach($clientTypes as $slug => $label)
                                         <div class="form-check">
                                             <input class="form-check-input edit-dr-client-type-radio" type="radio"
@@ -1453,18 +1442,16 @@ $selectedClientType = (string) request()->input('client_type', '');
                                     </div>
                                 </div>
                                 <div class="col-md-4">
-                                    <label class="form-label voucher-label">Payment Type <span
-                                            class="text-danger">*</span></label>
-                                    <select name="payment_type" class="form-select  edit-payment-type" required>
+                                    <label for="editDrPaymentType" class="ds-form-label">Payment Type <span class="ds-req" aria-hidden="true">*</span></label>
+                                    <select name="payment_type" id="editDrPaymentType" class="form-select ds-control edit-payment-type" required aria-required="true">
                                         <option value="1">Credit</option>
                                         <option value="0">Cash</option>
                                         <option value="2">UPI</option>
                                     </select>
                                 </div>
                                 <div class="col-md-4 edit-client-identity-locked" id="editDrClientNameWrap" style="display:none;">
-                                    <label class="form-label voucher-label">Client Name <span
-                                            class="text-danger">*</span></label>
-                                    <select name="client_type_pk" class="form-select  edit-client-type-pk"
+                                    <label for="editDrClientNameSelect" class="ds-form-label">Client Name <span class="ds-req" aria-hidden="true">*</span></label>
+                                    <select name="client_type_pk" class="form-select ds-control edit-client-type-pk"
                                         id="editDrClientNameSelect">
                                         <option value="">Select Client Name</option>
                                         @foreach($clientNamesByType as $type => $list)
@@ -1475,7 +1462,7 @@ $selectedClientType = (string) request()->input('client_type', '');
                                         @endforeach
                                         @endforeach
                                     </select>
-                                    <select id="editDrOtCourseSelect" class="form-select " style="display:none;">
+                                    <select id="editDrOtCourseSelect" class="form-select ds-control" style="display:none;" aria-label="Course">
                                         <option value="">Select Course</option>
                                         @foreach($otCourses ?? [] as $course)
                                         <option value="{{ $course->pk }}"
@@ -1483,7 +1470,7 @@ $selectedClientType = (string) request()->input('client_type', '');
                                             {{ e($course->course_name) }} [{{ (int)($course->active_inactive ?? 0) === 1 ? 'Active' : 'Archived' }}]</option>
                                         @endforeach
                                     </select>
-                                    <select id="editDrCourseSelect" class="form-select " style="display:none;">
+                                    <select id="editDrCourseSelect" class="form-select ds-control" style="display:none;" aria-label="Course">
                                         <option value="">Select Course</option>
                                         @foreach($otCourses ?? [] as $course)
                                         <option value="{{ $course->pk }}"
@@ -1493,37 +1480,36 @@ $selectedClientType = (string) request()->input('client_type', '');
                                     </select>
                                 </div>
                                 <div class="col-md-4 edit-client-identity-locked" id="editDrNameFieldWrap" style="display:none;">
-                                    <label class="form-label voucher-label">Name <span
-                                            class="text-danger">*</span></label>
-                                    <input type="text" name="client_name" class="form-control  edit-client-name bg-light"
-                                        id="editDrClientNameInput" placeholder="Client / section / role name" required readonly>
+                                    <label for="editDrClientNameInput" class="ds-form-label">Name <span class="ds-req" aria-hidden="true">*</span></label>
+                                    <input type="text" name="client_name" class="form-control ds-control edit-client-name bg-light"
+                                        id="editDrClientNameInput" placeholder="Client / section / role name" required aria-required="true" readonly>
                                     <datalist id="editDrCourseBuyerNames"></datalist>
                                     <datalist id="editDrGenericBuyerNames"></datalist>
-                                    <select id="editDrFacultySelect" class="form-select " style="display:none;">
+                                    <select id="editDrFacultySelect" class="form-select ds-control" style="display:none;" aria-label="Faculty">
                                         <option value="">Select Faculty</option>
                                         @foreach($faculties ?? [] as $f)
                                         <option value="{{ e($f->full_name) }}" data-pk="{{ $f->pk }}">
                                             {{ e($f->full_name_with_code ?? $f->full_name) }}</option>
                                         @endforeach
                                     </select>
-                                    <select id="editDrAcademyStaffSelect" class="form-select " style="display:none;">
+                                    <select id="editDrAcademyStaffSelect" class="form-select ds-control" style="display:none;" aria-label="Academy staff">
                                         <option value="">Select Academy Staff</option>
                                         @foreach($employees ?? [] as $e)
                                         <option value="{{ e($e->full_name_with_department ?? $e->full_name) }}" data-pk="{{ $e->pk }}">
                                             {{ e($e->full_name_with_department ?? $e->full_name) }}</option>
                                         @endforeach
                                     </select>
-                                    <select id="editDrMessStaffSelect" class="form-select " style="display:none;">
+                                    <select id="editDrMessStaffSelect" class="form-select ds-control" style="display:none;" aria-label="Mess staff">
                                         <option value="">Select Mess Staff</option>
                                         @foreach($messStaff ?? [] as $e)
                                         <option value="{{ e($e->full_name_with_department ?? $e->full_name) }}" data-pk="{{ $e->pk }}">
                                             {{ e($e->full_name_with_department ?? $e->full_name) }}</option>
                                         @endforeach
                                     </select>
-                                    <select id="editDrOtStudentSelect" class="form-select " style="display:none;">
+                                    <select id="editDrOtStudentSelect" class="form-select ds-control" style="display:none;" aria-label="Student">
                                         <option value="">Select Student</option>
                                     </select>
-                                    <select id="editDrCourseNameSelect" class="form-select " style="display:none;">
+                                    <select id="editDrCourseNameSelect" class="form-select ds-control" style="display:none;" aria-label="Course">
                                         <option value="">Select Course</option>
                                         @foreach($otCourses ?? [] as $course)
                                         <option value="{{ $course->pk }}">{{ e($course->course_name) }} [{{ (int)($course->active_inactive ?? 0) === 1 ? 'Active' : 'Archived' }}]</option>
@@ -1531,9 +1517,8 @@ $selectedClientType = (string) request()->input('client_type', '');
                                     </select>
                                 </div>
                                 <div class="col-md-4">
-                                    <label class="form-label voucher-label">Remarks / Reference Number / Order
-                                        By</label>
-                                    <input type="text" name="remarks" class="form-control  edit-remarks"
+                                    <label for="editDrRemarks" class="ds-form-label">Remarks / Reference Number / Order By</label>
+                                    <input type="text" name="remarks" id="editDrRemarks" class="form-control ds-control edit-remarks"
                                         placeholder="Remarks / Reference Number / Order By (optional)">
                                     <select name="inve_store_master_pk" class="form-select edit-store-id d-none" tabindex="-1" aria-hidden="true">
                                         <option value="">Select Store</option>
@@ -1589,12 +1574,9 @@ $selectedClientType = (string) request()->input('client_type', '');
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer border-top">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary d-inline-flex align-items-center gap-1">
-                        <i class="material-symbols-rounded" style="font-size: 1rem;">save</i>
-                        <span>Update Selling Voucher</span>
-                    </button>
+                <div class="modal-footer ds-form-footer mt-0 border-top">
+                    <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn ds-btn-submit">Update Selling Voucher</button>
                 </div>
             </form>
         </div>
@@ -5393,6 +5375,7 @@ $selectedClientType = (string) request()->input('client_type', '');
                             'select[name="inve_store_master_pk"]') : null;
                         var savedStoreId = getSelectValue(storeSelect);
 
+                        if (window.SargamForm) SargamForm.clearErrors(form);
                         resetAddReportForm();
 
                         function afterAddModalInventoryRefresh() {
@@ -5429,6 +5412,8 @@ $selectedClientType = (string) request()->input('client_type', '');
                         } else if (data.message) {
                             alert(data.message);
                         }
+                    } else if (res.status === 422 && window.SargamForm && SargamForm.showResponseErrors(form, data)) {
+                        // Shown under the fields.
                     } else {
                         var msg = (data && data.message) ? data.message :
                             'Failed to save voucher. Please try again.';

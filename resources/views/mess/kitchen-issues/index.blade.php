@@ -531,8 +531,8 @@
                         <div class="card-body p-1">
                             <div class="row g-3">
                                 <div class="col-md-12">
-                                    <label class="form-label">Client Type <span class="text-danger">*</span></label>
-                                    <div class="d-flex flex-wrap gap-3 pt-1">
+                                    <span class="ds-form-label" id="modalClientTypeLabel">Client Type <span class="ds-req" aria-hidden="true">*</span></span>
+                                    <div class="d-flex flex-wrap gap-3 pt-1" role="radiogroup" aria-labelledby="modalClientTypeLabel" aria-required="true">
                                         @foreach($clientTypes as $slug => $label)
                                             <div class="form-check">
                                                 <input class="form-check-input client-type-radio" type="radio" name="client_type_slug" id="modal_ct_{{ $slug }}" value="{{ $slug }}" {{ old('client_type_slug', 'employee') === $slug ? 'checked' : '' }} required>
@@ -542,17 +542,17 @@
                                     </div>
                                 </div>
                                 <div class="col-md-4">
-                                    <label class="form-label">Payment Type <span class="text-danger">*</span></label>
-                                    <select name="payment_type" class="form-select" required>
+                                    <label for="modalPaymentType" class="ds-form-label">Payment Type <span class="ds-req" aria-hidden="true">*</span></label>
+                                    <select name="payment_type" id="modalPaymentType" class="form-select ds-control" required aria-required="true" aria-describedby="modalPaymentTypeHint">
                                         <option value="1" {{ old('payment_type', '1') == '1' ? 'selected' : '' }}>Credit</option>
                                         <option value="0" {{ old('payment_type') == '0' ? 'selected' : '' }}>Cash</option>
                                         <option value="2" {{ old('payment_type') == '2' ? 'selected' : '' }}>UPI</option>
                                     </select>
-                                    <small class="text-muted" id="modalPaymentTypeHint">Cash / UPI / Credit</small>
+                                    <div class="ds-form-help" id="modalPaymentTypeHint">Cash / UPI / Credit</div>
                                 </div>
                                 <div class="col-md-4" id="modalClientNameWrap">
-                                    <label class="form-label">Client Name <span class="text-danger">*</span></label>
-                                    <select name="client_type_pk" class="form-select" id="modalClientNameSelect">
+                                    <label for="modalClientNameSelect" class="ds-form-label">Client Name <span class="ds-req" aria-hidden="true">*</span></label>
+                                    <select name="client_type_pk" class="form-select ds-control" id="modalClientNameSelect">
                                         <option value="">Select Client Name</option>
                                         @foreach($clientNamesByType as $type => $list)
                                             @foreach($list as $c)
@@ -560,13 +560,13 @@
                                             @endforeach
                                         @endforeach
                                     </select>
-                                    <select id="modalOtCourseSelect" class="form-select" style="display:none;">
+                                    <select id="modalOtCourseSelect" class="form-select ds-control" style="display:none;" aria-label="Course">
                                         <option value="">Select Course</option>
                                         @foreach($otCourses ?? [] as $course)
                                             <option value="{{ $course->pk }}" data-course-name="{{ e($course->course_name) }}">{{ e($course->course_name) }} [{{ (int)($course->active_inactive ?? 0) === 1 ? 'Active' : 'Archived' }}]</option>
                                         @endforeach
                                     </select>
-                                    <select id="modalCourseSelect" class="form-select" style="display:none;">
+                                    <select id="modalCourseSelect" class="form-select ds-control" style="display:none;" aria-label="Course">
                                         <option value="">Select Course</option>
                                         @foreach($otCourses ?? [] as $course)
                                             <option value="{{ $course->pk }}" data-course-name="{{ e($course->course_name) }}">{{ e($course->course_name) }} [{{ (int)($course->active_inactive ?? 0) === 1 ? 'Active' : 'Archived' }}]</option>
@@ -574,32 +574,32 @@
                                     </select>
                                 </div>
                                 <div class="col-md-4" id="modalNameFieldWrap">
-                                    <label class="form-label">Name <span class="text-danger">*</span></label>
-                                    <input type="text" name="client_name" id="modalClientNameInput" class="form-control" value="{{ old('client_name') }}" placeholder="Client / section / role name" required>
+                                    <label for="modalClientNameInput" class="ds-form-label">Name <span class="ds-req" aria-hidden="true">*</span></label>
+                                    <input type="text" name="client_name" id="modalClientNameInput" class="form-control ds-control" value="{{ old('client_name') }}" placeholder="Client / section / role name" required aria-required="true">
                                     <datalist id="modalCourseBuyerNames"></datalist>
                                     <datalist id="modalGenericBuyerNames"></datalist>
-                                    <select id="modalFacultySelect" class="form-select" style="display:none;">
+                                    <select id="modalFacultySelect" class="form-select ds-control" style="display:none;" aria-label="Faculty">
                                         <option value="">Select Faculty</option>
                                         @foreach($faculties ?? [] as $f)
                                             <option value="{{ e($f->full_name) }}" data-pk="{{ $f->pk }}">{{ e($f->full_name_with_code ?? $f->full_name) }}</option>
                                         @endforeach
                                     </select>
-                                    <select id="modalAcademyStaffSelect" class="form-select" style="display:none;">
+                                    <select id="modalAcademyStaffSelect" class="form-select ds-control" style="display:none;" aria-label="Academy staff">
                                         <option value="">Select Academy Staff</option>
                                         @foreach($employees ?? [] as $e)
                                             <option value="{{ e($e->full_name_with_department ?? $e->full_name) }}" data-pk="{{ $e->pk }}">{{ e($e->full_name_with_department ?? $e->full_name) }}</option>
                                         @endforeach
                                     </select>
-                                    <select id="modalMessStaffSelect" class="form-select" style="display:none;">
+                                    <select id="modalMessStaffSelect" class="form-select ds-control" style="display:none;" aria-label="Mess staff">
                                         <option value="">Select Mess Staff</option>
                                         @foreach($messStaff ?? [] as $e)
                                             <option value="{{ e($e->full_name_with_department ?? $e->full_name) }}" data-pk="{{ $e->pk }}">{{ e($e->full_name_with_department ?? $e->full_name) }}</option>
                                         @endforeach
                                     </select>
-                                    <select id="modalOtStudentSelect" class="form-select" style="display:none;">
+                                    <select id="modalOtStudentSelect" class="form-select ds-control" style="display:none;" aria-label="Student">
                                         <option value="">Select Student</option>
                                     </select>
-                                    <select id="modalCourseNameSelect" class="form-select" style="display:none;">
+                                    <select id="modalCourseNameSelect" class="form-select ds-control" style="display:none;" aria-label="Course">
                                         <option value="">Select Course</option>
                                         @foreach($otCourses ?? [] as $course)
                                             <option value="{{ $course->pk }}">{{ e($course->course_name) }}</option>
@@ -607,12 +607,12 @@
                                     </select>
                                 </div>
                                 <div class="col-md-4">
-                                    <label class="form-label">Issue Date <span class="text-danger">*</span></label>
-                                    <input type="date" name="issue_date" class="form-control" value="{{ old('issue_date', date('Y-m-d')) }}" required>
+                                    <label for="modalIssueDate" class="ds-form-label">Issue Date <span class="ds-req" aria-hidden="true">*</span></label>
+                                    <input type="date" name="issue_date" id="modalIssueDate" class="form-control ds-control" value="{{ old('issue_date', date('Y-m-d')) }}" required aria-required="true">
                                 </div>
                                 <div class="col-md-4">
-                                    <label class="form-label">Transfer From Store <span class="text-danger">*</span></label>
-                                    <select name="store_id" class="form-select" required>
+                                    <label for="modalStoreId" class="ds-form-label">Transfer From Store <span class="ds-req" aria-hidden="true">*</span></label>
+                                    <select name="store_id" id="modalStoreId" class="form-select ds-control" required aria-required="true">
                                         <option value="">Select Store</option>
                                         @foreach($stores as $store)
                                             <option value="{{ $store['id'] }}" {{ old('store_id') == $store['id'] ? 'selected' : '' }}>{{ $store['store_name'] }}</option>
@@ -620,8 +620,8 @@
                                     </select>
                                 </div>
                                 <div class="col-md-4">
-                                    <label class="form-label">Remarks / Reference Number / Order By</label>
-                                    <input type="text" name="remarks" class="form-control" value="{{ old('remarks') }}" placeholder="Remarks / Reference Number / Order By (optional)">
+                                    <label for="modalRemarks" class="ds-form-label">Remarks / Reference Number / Order By</label>
+                                    <input type="text" name="remarks" id="modalRemarks" class="form-control ds-control" value="{{ old('remarks') }}" placeholder="Remarks / Reference Number / Order By (optional)">
                                 </div>
                             </div>
                         </div>
@@ -685,9 +685,9 @@
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer border-top">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary">Save Selling Voucher</button>
+                <div class="modal-footer ds-form-footer mt-0 border-top">
+                    <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn ds-btn-submit">Save Selling Voucher</button>
                 </div>
             </form>
         </div>
@@ -718,8 +718,8 @@
                         <div class="card-body">
                             <div class="row g-3">
                                 <div class="col-md-12">
-                                    <label class="form-label">Client Type <span class="text-danger">*</span></label>
-                                    <div class="d-flex flex-wrap gap-3 pt-1">
+                                    <span class="ds-form-label" id="editModalClientTypeLabel">Client Type <span class="ds-req" aria-hidden="true">*</span></span>
+                                    <div class="d-flex flex-wrap gap-3 pt-1" role="radiogroup" aria-labelledby="editModalClientTypeLabel" aria-required="true">
                                         @foreach($clientTypes as $slug => $label)
                                             <div class="form-check">
                                                 <input class="form-check-input edit-client-type-radio" type="radio" name="client_type_slug" id="edit_ct_{{ $slug }}" value="{{ $slug }}" required>
@@ -729,16 +729,16 @@
                                     </div>
                                 </div>
                                 <div class="col-md-4">
-                                    <label class="form-label">Payment Type <span class="text-danger">*</span></label>
-                                    <select name="payment_type" class="form-select edit-payment-type" required>
+                                    <label for="editModalPaymentType" class="ds-form-label">Payment Type <span class="ds-req" aria-hidden="true">*</span></label>
+                                    <select name="payment_type" id="editModalPaymentType" class="form-select ds-control edit-payment-type" required aria-required="true">
                                         <option value="1">Credit</option>
                                         <option value="0">Cash</option>
                                         <option value="2">UPI</option>
                                     </select>
                                 </div>
                                 <div class="col-md-4" id="editModalClientNameWrap">
-                                    <label class="form-label">Client Name <span class="text-danger">*</span></label>
-                                    <select name="client_type_pk" class="form-select" id="editClientNameSelect">
+                                    <label for="editClientNameSelect" class="ds-form-label">Client Name <span class="ds-req" aria-hidden="true">*</span></label>
+                                    <select name="client_type_pk" class="form-select ds-control" id="editClientNameSelect">
                                         <option value="">Select Client Name</option>
                                         @foreach($clientNamesByType as $type => $list)
                                             @foreach($list as $c)
@@ -746,13 +746,13 @@
                                             @endforeach
                                         @endforeach
                                     </select>
-                                    <select id="editModalOtCourseSelect" class="form-select" style="display:none;">
+                                    <select id="editModalOtCourseSelect" class="form-select ds-control" style="display:none;" aria-label="Course">
                                         <option value="">Select Course</option>
                                         @foreach($otCourses ?? [] as $course)
                                             <option value="{{ $course->pk }}" data-course-name="{{ e($course->course_name) }}">{{ e($course->course_name) }} [{{ (int)($course->active_inactive ?? 0) === 1 ? 'Active' : 'Archived' }}]</option>
                                         @endforeach
                                     </select>
-                                    <select id="editModalCourseSelect" class="form-select" style="display:none;">
+                                    <select id="editModalCourseSelect" class="form-select ds-control" style="display:none;" aria-label="Course">
                                         <option value="">Select Course</option>
                                         @foreach($otCourses ?? [] as $course)
                                             <option value="{{ $course->pk }}" data-course-name="{{ e($course->course_name) }}">{{ e($course->course_name) }} [{{ (int)($course->active_inactive ?? 0) === 1 ? 'Active' : 'Archived' }}]</option>
@@ -760,29 +760,29 @@
                                     </select>
                                 </div>
                                 <div class="col-md-4" id="editModalNameFieldWrap">
-                                    <label class="form-label">Name <span class="text-danger">*</span></label>
-                                    <input type="text" name="client_name" class="form-control edit-client-name" id="editModalClientNameInput" placeholder="Client / section / role name" required>
+                                    <label for="editModalClientNameInput" class="ds-form-label">Name <span class="ds-req" aria-hidden="true">*</span></label>
+                                    <input type="text" name="client_name" class="form-control ds-control edit-client-name" id="editModalClientNameInput" placeholder="Client / section / role name" required aria-required="true">
                                     <datalist id="editCourseBuyerNames"></datalist>
                                     <datalist id="editGenericBuyerNames"></datalist>
-                                    <select id="editModalFacultySelect" class="form-select" style="display:none;">
+                                    <select id="editModalFacultySelect" class="form-select ds-control" style="display:none;" aria-label="Faculty">
                                         <option value="">Select Faculty</option>
                                         @foreach($faculties ?? [] as $f)
                                             <option value="{{ e($f->full_name) }}" data-pk="{{ $f->pk }}">{{ e($f->full_name_with_code ?? $f->full_name) }}</option>
                                         @endforeach
                                     </select>
-                                    <select id="editModalAcademyStaffSelect" class="form-select" style="display:none;">
+                                    <select id="editModalAcademyStaffSelect" class="form-select ds-control" style="display:none;" aria-label="Academy staff">
                                         <option value="">Select Academy Staff</option>
                                         @foreach($employees ?? [] as $e)
                                             <option value="{{ e($e->full_name_with_department ?? $e->full_name) }}" data-pk="{{ $e->pk }}">{{ e($e->full_name_with_department ?? $e->full_name) }}</option>
                                         @endforeach
                                     </select>
-                                    <select id="editModalMessStaffSelect" class="form-select" style="display:none;">
+                                    <select id="editModalMessStaffSelect" class="form-select ds-control" style="display:none;" aria-label="Mess staff">
                                         <option value="">Select Mess Staff</option>
                                         @foreach($messStaff ?? [] as $e)
                                             <option value="{{ e($e->full_name_with_department ?? $e->full_name) }}" data-pk="{{ $e->pk }}">{{ e($e->full_name_with_department ?? $e->full_name) }}</option>
                                         @endforeach
                                     </select>
-                                    <select id="editModalCourseNameSelect" class="form-select" style="display:none;">
+                                    <select id="editModalCourseNameSelect" class="form-select ds-control" style="display:none;" aria-label="Course">
                                         <option value="">Select Course</option>
                                         @foreach($otCourses ?? [] as $course)
                                             <option value="{{ $course->pk }}">{{ e($course->course_name) }} [{{ (int)($course->active_inactive ?? 0) === 1 ? 'Active' : 'Archived' }}]</option>
@@ -790,12 +790,12 @@
                                     </select>
                                 </div>
                                 <div class="col-md-4">
-                                    <label class="form-label">Issue Date <span class="text-danger">*</span></label>
-                                    <input type="date" name="issue_date" class="form-control edit-issue-date" required>
+                                    <label for="editModalIssueDate" class="ds-form-label">Issue Date <span class="ds-req" aria-hidden="true">*</span></label>
+                                    <input type="date" name="issue_date" id="editModalIssueDate" class="form-control ds-control edit-issue-date" required aria-required="true">
                                 </div>
                                 <div class="col-md-4">
-                                    <label class="form-label">Transfer From Store <span class="text-danger">*</span></label>
-                                    <select name="store_id" class="form-select edit-store" required>
+                                    <label for="editModalStoreId" class="ds-form-label">Transfer From Store <span class="ds-req" aria-hidden="true">*</span></label>
+                                    <select name="store_id" id="editModalStoreId" class="form-select ds-control edit-store" required aria-required="true">
                                         <option value="">Select Store</option>
                                         @foreach($stores as $store)
                                             <option value="{{ $store['id'] }}">{{ $store['store_name'] }}</option>
@@ -803,8 +803,8 @@
                                     </select>
                                 </div>
                                 <div class="col-md-4">
-                                    <label class="form-label">Remarks / Reference Number / Order By</label>
-                                    <input type="text" name="remarks" class="form-control edit-remarks" placeholder="Remarks / Reference Number / Order By (optional)">
+                                    <label for="editModalRemarks" class="ds-form-label">Remarks / Reference Number / Order By</label>
+                                    <input type="text" name="remarks" id="editModalRemarks" class="form-control ds-control edit-remarks" placeholder="Remarks / Reference Number / Order By (optional)">
                                 </div>
                             </div>
                         </div>
@@ -842,9 +842,9 @@
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer border-top">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary">Update Selling Voucher</button>
+                <div class="modal-footer ds-form-footer mt-0 border-top">
+                    <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn ds-btn-submit">Update Selling Voucher</button>
                 </div>
             </form>
         </div>
@@ -2342,6 +2342,7 @@ document.addEventListener('DOMContentLoaded', function() {
                             }
                         }
 
+                        if (window.SargamForm) SargamForm.clearErrors(form);
                         resetSellingVoucherModalForm(true);
 
                         function finishAddModalAfterSave() {
@@ -2376,6 +2377,8 @@ document.addEventListener('DOMContentLoaded', function() {
                         } else if (data.message) {
                             alert(data.message);
                         }
+                    } else if (res.status === 422 && window.SargamForm && SargamForm.showResponseErrors(form, data)) {
+                        // Shown under the fields.
                     } else {
                         var msg = (data && data.message) ? data.message : 'Failed to save voucher. Please try again.';
                         if (res.status === 422 && data && data.errors) {

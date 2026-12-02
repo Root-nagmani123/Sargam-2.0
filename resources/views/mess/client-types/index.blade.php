@@ -59,32 +59,32 @@
                 <div class="modal-body">
                     <div class="row g-3">
                         <div class="col-12">
-                            <label class="form-label">Client Types <span class="text-danger">*</span></label>
-                            <select name="client_type" class="form-select" required>
+                            <label for="create_client_type" class="ds-form-label">Client Types <span class="ds-req" aria-hidden="true">*</span></label>
+                            <select name="client_type" id="create_client_type" class="form-select ds-control @error('client_type') is-invalid @enderror" required aria-required="true" @error('client_type') aria-invalid="true" aria-describedby="create_client_type_error" @enderror>
                                 <option value="">Select</option>
                                 @foreach($clientTypeOptions as $value => $label)
                                     <option value="{{ $value }}" {{ old('client_type') === $value ? 'selected' : '' }}>{{ $label }}</option>
                                 @endforeach
                             </select>
-                            @error('client_type')<div class="text-danger small">{{ $message }}</div>@enderror
+                            @error('client_type')<div id="create_client_type_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
                         </div>
                         <div class="col-12">
-                            <label class="form-label">Client Name <span class="text-danger">*</span></label>
-                            <input type="text" name="client_name" class="form-control" required value="{{ old('client_name') }}">
-                            @error('client_name')<div class="text-danger small">{{ $message }}</div>@enderror
+                            <label for="create_client_name" class="ds-form-label">Client Name <span class="ds-req" aria-hidden="true">*</span></label>
+                            <input type="text" name="client_name" id="create_client_name" class="form-control ds-control @error('client_name') is-invalid @enderror" required aria-required="true" value="{{ old('client_name') }}" @error('client_name') aria-invalid="true" aria-describedby="create_client_name_error" @enderror>
+                            @error('client_name')<div id="create_client_name_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
                         </div>
                         <div class="col-12">
-                            <label class="form-label">Status</label>
-                            <select name="status" class="form-select">
+                            <label for="create_status" class="ds-form-label">Status</label>
+                            <select name="status" id="create_status" class="form-select ds-control @error('status') is-invalid @enderror" aria-describedby="create_status_help @error('status') create_status_error @enderror">
                                 <option value="active" {{ old('status', 'active') === 'active' ? 'selected' : '' }}>Active</option>
                                 <option value="inactive" {{ old('status') === 'inactive' ? 'selected' : '' }}>Inactive</option>
                             </select>
-                            <div class="text-muted small">Default is Active.</div>
-                            @error('status')<div class="text-danger small">{{ $message }}</div>@enderror
+                            <div id="create_status_help" class="ds-form-help">Default is Active.</div>
+                            @error('status')<div id="create_status_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer">
+                <div class="modal-footer ds-form-footer mt-0">
                     <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button>
                     <button type="submit" class="btn ds-btn-submit">Save</button>
                 </div>
@@ -107,8 +107,8 @@
                 <div class="modal-body">
                     <div class="row g-3">
                         <div class="col-12">
-                            <label class="form-label">Client Types <span class="text-danger">*</span></label>
-                            <select name="client_type" id="edit_client_type" class="form-select" required>
+                            <label for="edit_client_type" class="ds-form-label">Client Types <span class="ds-req" aria-hidden="true">*</span></label>
+                            <select name="client_type" id="edit_client_type" class="form-select ds-control" required aria-required="true">
                                 <option value="">Select</option>
                                 @foreach($clientTypeOptions as $value => $label)
                                     <option value="{{ $value }}">{{ $label }}</option>
@@ -116,19 +116,19 @@
                             </select>
                         </div>
                         <div class="col-12">
-                            <label class="form-label">Client Name <span class="text-danger">*</span></label>
-                            <input type="text" name="client_name" id="edit_client_name" class="form-control" required>
+                            <label for="edit_client_name" class="ds-form-label">Client Name <span class="ds-req" aria-hidden="true">*</span></label>
+                            <input type="text" name="client_name" id="edit_client_name" class="form-control ds-control" required aria-required="true">
                         </div>
                         <div class="col-12">
-                            <label class="form-label">Status</label>
-                            <select name="status" id="edit_status" class="form-select">
+                            <label for="edit_status" class="ds-form-label">Status</label>
+                            <select name="status" id="edit_status" class="form-select ds-control">
                                 <option value="active">Active</option>
                                 <option value="inactive">Inactive</option>
                             </select>
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer">
+                <div class="modal-footer ds-form-footer mt-0">
                     <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button>
                     <button type="submit" class="btn ds-btn-submit">Update</button>
                 </div>
@@ -149,7 +149,8 @@
 @push('scripts')
 <script>
 document.addEventListener('DOMContentLoaded', function() {
-    @if($errors->isNotEmpty())
+    {{-- Edit posts carry _method=PUT; reopening Create with them would turn a failed update into a new record. --}}
+    @if($errors->isNotEmpty() && old('_method') !== 'PUT')
     new bootstrap.Modal(document.getElementById('createClientTypeModal')).show();
     @endif
     document.addEventListener('mousedown', function(e) {

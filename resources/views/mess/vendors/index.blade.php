@@ -59,82 +59,74 @@
                 <div class="modal-body">
                     <div class="row g-3">
                         <div class="col-12">
-                            <label class="form-label">Vendor Name <span class="text-danger">*</span></label>
-                            <input type="text" name="name" id="create_vendor_name" class="form-control" required
-                                value="{{ old('name') }}" pattern="[a-zA-Z0-9\s\-]+" maxlength="255" autocomplete="off">
-                            <div class="text-danger small mt-1" id="create_vendor_name_error" role="alert">
-                                @error('name'){{ $message }}@enderror</div>
+                            <label for="create_vendor_name" class="ds-form-label">Vendor Name <span class="ds-req" aria-hidden="true">*</span></label>
+                            <input type="text" name="name" id="create_vendor_name" class="form-control ds-control @error('name') is-invalid @enderror" required aria-required="true"
+                                value="{{ old('name') }}" pattern="[a-zA-Z0-9\s\-]+" maxlength="255" autocomplete="off" aria-describedby="create_vendor_name_error">
+                            <div class="ds-field-error" id="create_vendor_name_error" role="alert">@error('name'){{ $message }}@enderror</div>
                         </div>
                         <div class="col-12">
-                            <label class="form-label">Email</label>
-                            <input type="email" name="email" id="create_email" class="form-control"
-                                value="{{ old('email') }}" maxlength="255" placeholder="Optional">
-                            @error('email')<div class="text-danger small">{{ $message }}</div>@enderror
+                            <label for="create_email" class="ds-form-label">Email</label>
+                            <input type="email" name="email" id="create_email" class="form-control ds-control @error('email') is-invalid @enderror"
+                                value="{{ old('email') }}" maxlength="255" placeholder="Optional" @error('email') aria-invalid="true" aria-describedby="create_email_error" @enderror>
+                            @error('email')<div id="create_email_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label">Contact Person <span class="text-danger">*</span></label>
-                            <input type="text" name="contact_person" id="create_contact_person" class="form-control"
-                                required value="{{ old('contact_person') }}" pattern="[a-zA-Z0-9\s\-]+" maxlength="255"
-                                autocomplete="off">
-                            <div class="text-danger small mt-1" id="create_contact_person_error" role="alert">
-                                @error('contact_person'){{ $message }}@enderror</div>
+                            <label for="create_contact_person" class="ds-form-label">Contact Person <span class="ds-req" aria-hidden="true">*</span></label>
+                            <input type="text" name="contact_person" id="create_contact_person" class="form-control ds-control @error('contact_person') is-invalid @enderror"
+                                required aria-required="true" value="{{ old('contact_person') }}" pattern="[a-zA-Z0-9\s\-]+" maxlength="255"
+                                autocomplete="off" aria-describedby="create_contact_person_error">
+                            <div class="ds-field-error" id="create_contact_person_error" role="alert">@error('contact_person'){{ $message }}@enderror</div>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label">Phone <span class="text-danger">*</span></label>
-                            <input type="text" name="phone" id="create_phone" class="form-control" required
+                            <label for="create_phone" class="ds-form-label">Phone <span class="ds-req" aria-hidden="true">*</span></label>
+                            <input type="text" name="phone" id="create_phone" class="form-control ds-control @error('phone') is-invalid @enderror" required aria-required="true"
                                 value="{{ old('phone') }}" inputmode="numeric" pattern="[0-9]{10}" maxlength="10"
-                                placeholder="10 digit mobile number">
-                            <div class="text-danger small mt-1" id="create_phone_error" role="alert">
-                                @error('phone'){{ $message }}@enderror</div>
+                                placeholder="10 digit mobile number" aria-describedby="create_phone_error">
+                            <div class="ds-field-error" id="create_phone_error" role="alert">@error('phone'){{ $message }}@enderror</div>
                         </div>
                         <div class="col-12">
-                            <label class="form-label">Address <span class="text-danger">*</span></label>
-                            <textarea name="address" id="create_address" class="form-control" rows="3" required
+                            <label for="create_address" class="ds-form-label">Address <span class="ds-req" aria-hidden="true">*</span></label>
+                            <textarea name="address" id="create_address" class="form-control ds-control @error('address') is-invalid @enderror" rows="3" required aria-required="true"
                                 maxlength="2000" autocomplete="off"
-                                placeholder="Up to 2000 characters">{{ old('address') }}</textarea>
-                            <div class="text-danger small mt-1" id="create_address_error" role="alert">
-                                @error('address'){{ $message }}@enderror</div>
+                                placeholder="Up to 2000 characters" aria-describedby="create_address_error">{{ old('address') }}</textarea>
+                            <div class="ds-field-error" id="create_address_error" role="alert">@error('address'){{ $message }}@enderror</div>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label">GST Number</label>
-                            <input type="text" name="gst_number" id="create_gst_number" class="form-control"
+                            <label for="create_gst_number" class="ds-form-label">GST Number</label>
+                            <input type="text" name="gst_number" id="create_gst_number" class="form-control ds-control @error('gst_number') is-invalid @enderror"
                                 value="{{ old('gst_number') }}" maxlength="15" pattern="[A-Za-z0-9]+"
-                                placeholder="Letters & numbers, max 15">
-                            <div class="text-danger small mt-1" id="create_gst_number_error" role="alert">
-                                @error('gst_number'){{ $message }}@enderror</div>
+                                placeholder="Letters & numbers, max 15" aria-describedby="create_gst_number_error">
+                            <div class="ds-field-error" id="create_gst_number_error" role="alert">@error('gst_number'){{ $message }}@enderror</div>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label">Bank Name</label>
-                            <input type="text" name="bank_name" id="create_bank_name" class="form-control"
+                            <label for="create_bank_name" class="ds-form-label">Bank Name</label>
+                            <input type="text" name="bank_name" id="create_bank_name" class="form-control ds-control @error('bank_name') is-invalid @enderror"
                                 value="{{ old('bank_name') }}" maxlength="255" pattern="[a-zA-Z0-9\s\-]+"
-                                placeholder="No special characters, max 255">
-                            <div class="text-danger small mt-1" id="create_bank_name_error" role="alert">
-                                @error('bank_name'){{ $message }}@enderror</div>
+                                placeholder="No special characters, max 255" aria-describedby="create_bank_name_error">
+                            <div class="ds-field-error" id="create_bank_name_error" role="alert">@error('bank_name'){{ $message }}@enderror</div>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label">IFSC Code</label>
-                            <input type="text" name="ifsc_code" id="create_ifsc_code" class="form-control"
+                            <label for="create_ifsc_code" class="ds-form-label">IFSC Code</label>
+                            <input type="text" name="ifsc_code" id="create_ifsc_code" class="form-control ds-control @error('ifsc_code') is-invalid @enderror"
                                 value="{{ old('ifsc_code') }}" maxlength="11" pattern="[A-Za-z0-9]+"
-                                placeholder="Letters & numbers, max 11">
-                            <div class="text-danger small mt-1" id="create_ifsc_code_error" role="alert">
-                                @error('ifsc_code'){{ $message }}@enderror</div>
+                                placeholder="Letters & numbers, max 11" aria-describedby="create_ifsc_code_error">
+                            <div class="ds-field-error" id="create_ifsc_code_error" role="alert">@error('ifsc_code'){{ $message }}@enderror</div>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label">Account Number</label>
-                            <input type="text" name="account_number" id="create_account_number" class="form-control"
+                            <label for="create_account_number" class="ds-form-label">Account Number</label>
+                            <input type="text" name="account_number" id="create_account_number" class="form-control ds-control @error('account_number') is-invalid @enderror"
                                 value="{{ old('account_number') }}" inputmode="numeric" pattern="[0-9]*" maxlength="18"
-                                placeholder="Digits only, max 18">
-                            <div class="text-danger small mt-1" id="create_account_number_error" role="alert">
-                                @error('account_number'){{ $message }}@enderror</div>
+                                placeholder="Digits only, max 18" aria-describedby="create_account_number_error">
+                            <div class="ds-field-error" id="create_account_number_error" role="alert">@error('account_number'){{ $message }}@enderror</div>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label">Upload Licence</label>
-                            <input type="file" name="licence_document" class="form-control">
-                            @error('licence_document')<div class="text-danger small">{{ $message }}</div>@enderror
+                            <label for="create_licence_document" class="ds-form-label">Upload Licence</label>
+                            <input type="file" name="licence_document" id="create_licence_document" class="form-control ds-control @error('licence_document') is-invalid @enderror" @error('licence_document') aria-invalid="true" aria-describedby="create_licence_document_error" @enderror>
+                            @error('licence_document')<div id="create_licence_document_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer">
+                <div class="modal-footer ds-form-footer mt-0">
                     <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button>
                     <button type="submit" class="btn ds-btn-submit">Save</button>
                 </div>
@@ -251,80 +243,75 @@
                         <div class="card-body p-3 p-lg-4">
                             <div class="row g-3">
                                 <div class="col-12">
-                                    <label class="form-label fw-medium">Vendor Name <span
-                                            class="text-danger">*</span></label>
-                                    <input type="text" name="name" id="edit_vendor_name" class="form-control form-control-sm" required
-                                        pattern="[a-zA-Z0-9\s\-]+" maxlength="255" autocomplete="off">
-                                    <div class="text-danger small mt-1" id="edit_vendor_name_error" role="alert"></div>
+                                    <label for="edit_vendor_name" class="ds-form-label">Vendor Name <span class="ds-req" aria-hidden="true">*</span></label>
+                                    <input type="text" name="name" id="edit_vendor_name" class="form-control ds-control" required aria-required="true"
+                                        pattern="[a-zA-Z0-9\s\-]+" maxlength="255" autocomplete="off" aria-describedby="edit_vendor_name_error">
+                                    <div class="ds-field-error" id="edit_vendor_name_error" role="alert"></div>
                                 </div>
                                 <div class="col-12">
-                                    <label class="form-label fw-medium">Email</label>
-                                    <input type="email" name="email" id="edit_vendor_email" class="form-control form-control-sm"
+                                    <label for="edit_vendor_email" class="ds-form-label">Email</label>
+                                    <input type="email" name="email" id="edit_vendor_email" class="form-control ds-control"
                                         maxlength="255" placeholder="Optional">
                                 </div>
                                 <div class="col-12 col-md-6">
-                                    <label class="form-label fw-medium">Contact Person <span
-                                            class="text-danger">*</span></label>
+                                    <label for="edit_vendor_contact_person" class="ds-form-label">Contact Person <span class="ds-req" aria-hidden="true">*</span></label>
                                     <input type="text" name="contact_person" id="edit_vendor_contact_person"
-                                        class="form-control form-control-sm" required pattern="[a-zA-Z0-9\s\-]+" maxlength="255"
-                                        autocomplete="off">
-                                    <div class="text-danger small mt-1" id="edit_vendor_contact_person_error"
+                                        class="form-control ds-control" required aria-required="true" pattern="[a-zA-Z0-9\s\-]+" maxlength="255"
+                                        autocomplete="off" aria-describedby="edit_vendor_contact_person_error">
+                                    <div class="ds-field-error" id="edit_vendor_contact_person_error"
                                         role="alert"></div>
                                 </div>
                                 <div class="col-12 col-md-6">
-                                    <label class="form-label fw-medium">Phone <span class="text-danger">*</span></label>
-                                    <input type="text" name="phone" id="edit_vendor_phone" class="form-control form-control-sm" required
+                                    <label for="edit_vendor_phone" class="ds-form-label">Phone <span class="ds-req" aria-hidden="true">*</span></label>
+                                    <input type="text" name="phone" id="edit_vendor_phone" class="form-control ds-control" required aria-required="true"
                                         inputmode="numeric" pattern="[0-9]{10}" maxlength="10"
-                                        placeholder="10 digit mobile number">
-                                    <div class="text-danger small mt-1" id="edit_phone_error" role="alert"></div>
+                                        placeholder="10 digit mobile number" aria-describedby="edit_phone_error">
+                                    <div class="ds-field-error" id="edit_phone_error" role="alert"></div>
                                 </div>
                                 <div class="col-12">
-                                    <label class="form-label fw-medium">Address <span
-                                            class="text-danger">*</span></label>
-                                    <textarea name="address" id="edit_vendor_address" class="form-control form-control-sm" rows="3"
-                                        required maxlength="2000" autocomplete="off"
-                                        placeholder="Up to 2000 characters"></textarea>
-                                    <div class="text-danger small mt-1" id="edit_vendor_address_error" role="alert">
-                                    </div>
+                                    <label for="edit_vendor_address" class="ds-form-label">Address <span class="ds-req" aria-hidden="true">*</span></label>
+                                    <textarea name="address" id="edit_vendor_address" class="form-control ds-control" rows="3"
+                                        required aria-required="true" maxlength="2000" autocomplete="off"
+                                        placeholder="Up to 2000 characters" aria-describedby="edit_vendor_address_error"></textarea>
+                                    <div class="ds-field-error" id="edit_vendor_address_error" role="alert"></div>
                                 </div>
                                 <div class="col-12 col-md-6">
-                                    <label class="form-label fw-medium">GST Number</label>
+                                    <label for="edit_vendor_gst_number" class="ds-form-label">GST Number</label>
                                     <input type="text" name="gst_number" id="edit_vendor_gst_number"
-                                        class="form-control form-control-sm" maxlength="15" pattern="[A-Za-z0-9]+"
-                                        placeholder="Letters & numbers, max 15">
-                                    <div class="text-danger small mt-1" id="edit_gst_number_error" role="alert"></div>
+                                        class="form-control ds-control" maxlength="15" pattern="[A-Za-z0-9]+"
+                                        placeholder="Letters & numbers, max 15" aria-describedby="edit_gst_number_error">
+                                    <div class="ds-field-error" id="edit_gst_number_error" role="alert"></div>
                                 </div>
                                 <div class="col-12 col-md-6">
-                                    <label class="form-label fw-medium">Bank Name</label>
-                                    <input type="text" name="bank_name" id="edit_vendor_bank_name" class="form-control form-control-sm"
+                                    <label for="edit_vendor_bank_name" class="ds-form-label">Bank Name</label>
+                                    <input type="text" name="bank_name" id="edit_vendor_bank_name" class="form-control ds-control"
                                         maxlength="255" pattern="[a-zA-Z0-9\s\-]+"
-                                        placeholder="No special characters, max 255">
-                                    <div class="text-danger small mt-1" id="edit_bank_name_error" role="alert"></div>
+                                        placeholder="No special characters, max 255" aria-describedby="edit_bank_name_error">
+                                    <div class="ds-field-error" id="edit_bank_name_error" role="alert"></div>
                                 </div>
                                 <div class="col-12 col-md-6">
-                                    <label class="form-label fw-medium">IFSC Code</label>
+                                    <label for="edit_vendor_ifsc_code" class="ds-form-label">IFSC Code</label>
                                     <input type="text" name="ifsc_code" id="edit_vendor_ifsc_code"
-                                        class="form-control form-control-sm text-uppercase" maxlength="11" pattern="[A-Za-z0-9]+"
-                                        placeholder="Letters & numbers, max 11">
-                                    <div class="text-danger small mt-1" id="edit_ifsc_code_error" role="alert"></div>
+                                        class="form-control ds-control text-uppercase" maxlength="11" pattern="[A-Za-z0-9]+"
+                                        placeholder="Letters & numbers, max 11" aria-describedby="edit_ifsc_code_error">
+                                    <div class="ds-field-error" id="edit_ifsc_code_error" role="alert"></div>
                                 </div>
                                 <div class="col-12 col-md-6">
-                                    <label class="form-label fw-medium">Account Number</label>
+                                    <label for="edit_vendor_account_number" class="ds-form-label">Account Number</label>
                                     <input type="text" name="account_number" id="edit_vendor_account_number"
-                                        class="form-control form-control-sm" inputmode="numeric" pattern="[0-9]*" maxlength="18"
-                                        placeholder="Digits only, max 18">
-                                    <div class="text-danger small mt-1" id="edit_account_number_error" role="alert">
-                                    </div>
+                                        class="form-control ds-control" inputmode="numeric" pattern="[0-9]*" maxlength="18"
+                                        placeholder="Digits only, max 18" aria-describedby="edit_account_number_error">
+                                    <div class="ds-field-error" id="edit_account_number_error" role="alert"></div>
                                 </div>
                                 <div class="col-12 col-md-6">
-                                    <label class="form-label fw-medium">Upload Licence</label>
-                                    <input type="file" name="licence_document" class="form-control form-control-sm">
+                                    <label for="edit_licence_document" class="ds-form-label">Upload Licence</label>
+                                    <input type="file" name="licence_document" id="edit_licence_document" class="form-control ds-control">
                                 </div>
                             </div>
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer bg-body border-top pt-3 position-sticky bottom-0 z-3">
+                <div class="modal-footer ds-form-footer mt-0 bg-body border-top pt-3 position-sticky bottom-0 z-3">
                     <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button>
                     <button type="submit" class="btn ds-btn-submit">Update</button>
                 </div>
@@ -715,6 +702,11 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         });
     }
+
+    {{-- Edit posts carry _method=PUT; reopening Create with them would turn a failed update into a new record. --}}
+    @if($errors->isNotEmpty() && old('_method') !== 'PUT')
+    if (createVendorModal) new bootstrap.Modal(createVendorModal).show();
+    @endif
 
     var editVendorModal = document.getElementById('editVendorModal');
     if (editVendorModal) {

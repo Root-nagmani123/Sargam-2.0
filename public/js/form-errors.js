@@ -45,8 +45,16 @@
             note.setAttribute('role', 'alert');
             note.setAttribute('data-sargam-error', '');
             note.textContent = msg;
-            // Select2 / Choices replace the control visually; put the note after their widget.
-            var anchor = el.nextElementSibling && /select2|choices/.test(el.nextElementSibling.className) ? el.nextElementSibling : el;
+            // Put the note after whatever the user sees: the whole radio/checkbox group,
+            // or the widget Choices / Select2 / TomSelect draws in place of the control.
+            var anchor = el;
+            if (el.type === 'radio' || el.type === 'checkbox') {
+                anchor = el.closest('[role="radiogroup"], fieldset') || el.closest('.form-check') || el;
+            } else if (el.closest('.choices')) {
+                anchor = el.closest('.choices');
+            } else if (el.nextElementSibling && /select2|ts-wrapper/.test(el.nextElementSibling.className)) {
+                anchor = el.nextElementSibling;
+            }
             anchor.insertAdjacentElement('afterend', note);
             el.classList.add('is-invalid');
             el.setAttribute('aria-invalid', 'true');
@@ -61,7 +69,8 @@
             box.setAttribute('role', 'alert');
             box.setAttribute('data-sargam-error-summary', '');
             box.textContent = orphans.join(' ');
-            form.insertAdjacentElement('afterbegin', box);
+            // A <form> wrapping a whole modal would put it above the header.
+            (form.querySelector('.modal-body') || form).insertAdjacentElement('afterbegin', box);
         }
         if (first) first.focus();
         return true;
