@@ -235,7 +235,7 @@
     <style>
         .profile-dd .profile-dd-item {
             padding: .68rem .8rem;
-            border-radius: .65rem;
+            border-radius: var(--ds-radius-1);
             font-size: .9rem;
             font-weight: 500;
             color: #1f2937;
@@ -243,6 +243,8 @@
             transition: background-color .15s ease, color .15s ease;
         }
         .profile-dd li:last-child .profile-dd-item { border-bottom: 0; }
+        /* The theme's text-body-secondary (rgb 152,164,174) is ~2.5:1 on these backgrounds. */
+        .header-profile-role { color: var(--ds-ink-muted); }
         .profile-dd .profile-dd-item i {
             font-size: 1.05rem;
             color: #6b7280;
@@ -253,10 +255,10 @@
         .profile-dd .profile-dd-item:hover,
         .profile-dd .profile-dd-item:focus {
             background-color: #f3f6fb;
-            color: #0d6efd;
+            color: var(--ds-primary);
         }
         .profile-dd .profile-dd-item:hover i,
-        .profile-dd .profile-dd-item:focus i { color: #0d6efd; }
+        .profile-dd .profile-dd-item:focus i { color: var(--ds-primary); }
         .profile-dd .profile-dd-logout:hover,
         .profile-dd .profile-dd-logout:focus { background-color: #fdecec; color: #dc3545; }
         .profile-dd .profile-dd-logout:hover i,
@@ -270,21 +272,21 @@
             </span>
             <span class="lh-sm text-start d-none d-xl-block">
                 <span class="d-block fw-semibold text-dark text-truncate" style="font-size: 1.05rem; max-width:220px;">{{ trim((Auth::user()->first_name ?? '') . ' ' . (Auth::user()->last_name ?? '')) ?: (Auth::user()->name ?? 'User') }}</span>
-                <span class="d-block text-body-secondary text-truncate" style="font-size:0.8125rem; max-width:220px;">{{ Auth::user()->getRoleNames()->implode(', ') ?: 'Employee' }}</span>
+                <span class="d-block header-profile-role text-truncate" style="font-size:0.8125rem; max-width:220px;">{{ Auth::user()->getRoleNames()->implode(', ') ?: 'Employee' }}</span>
             </span>
             <i class="bi bi-chevron-down header-profile-caret text-body-secondary ms-1" style="font-size:11px;"></i>
         </button>
-        <ul class="dropdown-menu dropdown-menu-end shadow-lg border-0 rounded-3 p-2 mt-2" style="min-width: 250px;">
+        <ul class="dropdown-menu dropdown-menu-end shadow-lg border-0 rounded-2 p-2 mt-2 profile-dd" style="min-width: 250px;">
             <!-- User identity card -->
             <li class="px-1 pt-1 pb-2">
-                <div class="d-flex align-items-center gap-2 p-2 rounded-3 bg-primary-subtle">
+                <div class="d-flex align-items-center gap-2 p-2 rounded-2 bg-light border">
                     <span class="rounded-circle bg-white border border-primary-subtle d-flex align-items-center justify-content-center flex-shrink-0 overflow-hidden" style="width:44px; height:44px;">
                         <img src="{{ get_profile_pic() }}" alt="Profile photo" class="w-100 h-100 object-fit-cover"
                             onerror="this.onerror=null;this.src='{{ asset('images/dummypic.jpeg') }}';">
                     </span>
                     <div class="lh-sm overflow-hidden">
                         <div class="fw-semibold text-dark text-truncate" style="font-size:0.9rem;">{{ trim((Auth::user()->first_name ?? '') . ' ' . (Auth::user()->last_name ?? '')) ?: (Auth::user()->name ?? 'User') }}</div>
-                        <div class="text-body-secondary text-truncate" style="font-size:0.78rem;">{{ Auth::user()->getRoleNames()->implode(', ') ?: 'Employee' }}</div>
+                        <div class="header-profile-role text-truncate" style="font-size:0.78rem;">{{ Auth::user()->getRoleNames()->implode(', ') ?: 'Employee' }}</div>
                     </div>
                 </div>
             </li>
@@ -307,22 +309,22 @@
                 || \App\Http\Middleware\EnsureMemberPiiAccess::grantsAccess())
             <li>
                 <a class="dropdown-item profile-dd-item d-flex align-items-center gap-3" href="{{ route('member.profile.edit', Auth::user()->user_id ?? 0) }}">
-                    <i class="material-icons material-symbols-rounded">edit</i>
+                    <i class="bi bi-person-gear" aria-hidden="true"></i>
                     <span>Edit Profile</span>
                 </a>
             </li>
             @endif
             <li>
                 <a class="dropdown-item profile-dd-item d-flex align-items-center gap-3" href="{{ route('admin.password.change_password') }}">
-                    <i class="material-icons material-symbols-rounded">lock</i>
+                    <i class="bi bi-key" aria-hidden="true"></i>
                     <span>Change Password</span>
                 </a>
             </li>
             <li>
                 <form action="{{ route('logout') }}" method="POST" class="m-0">
                     @csrf
-                    <button type="submit" class="dropdown-item header-profile-logout-item d-flex align-items-center gap-3 rounded-2 py-2 px-3">
-                        <i class="material-icons material-symbols-rounded">logout</i>
+                    <button type="submit" class="dropdown-item profile-dd-item profile-dd-logout header-profile-logout-item d-flex align-items-center gap-3">
+                        <i class="bi bi-box-arrow-right" aria-hidden="true"></i>
                         <span>Log out</span>
                     </button>
                 </form>
