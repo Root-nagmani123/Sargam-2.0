@@ -18,7 +18,7 @@ use Illuminate\Database\Eloquent\Model;
  *  - one token per Url, used once;
  *  - tokens may sit in the path or the query string ("/LBSNA/report/{username}",
  *    "?uname={username}"), never in the scheme, host, port or fragment;
- *  - the Url must be https on a host in config('menu_url_variables.allowed_hosts');
+ *  - the Url must be a full http:// or https:// Url with a host; any host is allowed;
  *  - a user with no value for a token gets the navigation-error page
  *    (reason=missing_profile), never a Url with the value left empty.
  */
@@ -81,11 +81,8 @@ class MenuUrlVariables
             return 'Use only one variable per Url ('.implode(', ', self::tokenStrings()).'), once.';
         }
 
-        if (! self::isAllowedHost($url)) {
-            $hosts = implode(', ', self::allowedHosts());
-
-            return 'Variables can only be used in an https:// Url on an approved host'
-                .($hosts !== '' ? ' ('.$hosts.')' : '').'.';
+        if (! self::isExternalUrl($url)) {
+            return 'Variables can only be used in a full http:// or https:// Url, e.g. https://example.com/page?uname={username}.';
         }
 
         if (! self::tokensInPathOrQuery($url)) {
@@ -104,7 +101,7 @@ class MenuUrlVariables
     {
         $url = trim($url);
 
-        if (self::tokenCount($url) > 1 || ! self::tokensInPathOrQuery($url) || ! self::isAllowedHost($url)) {
+        if (self::tokenCount($url) > 1 || ! self::tokensInPathOrQuery($url) || ! self::isExternalUrl($url)) {
             return self::errorHref('invalid_route', $menuId);
         }
 
@@ -140,15 +137,6 @@ class MenuUrlVariables
         }
 
         return strtr($url, $replace);
-    }
-
-    /** @return list<string> */
-    public static function allowedHosts(): array
-    {
-        return array_values(array_filter(array_map(
-            static fn ($host) => strtolower(trim((string) $host)),
-            (array) config('menu_url_variables.allowed_hosts', [])
-        )));
     }
 
     /** @return list<string> e.g. ['{username}', '{email}', '{phone}'] */
@@ -198,8 +186,8 @@ class MenuUrlVariables
         return true;
     }
 
-    /** https, no credentials in the Url, and an exact match on the allowlist. */
-    private static function isAllowedHost(string $url): bool
+    /** A full http(s) Url with a host - any host. */
+    private static function isExternalUrl(string $url): bool
     {
         // Tokens out first: parse_url is not guaranteed to cope with braces.
         $parts = parse_url(strtr($url, array_fill_keys(self::tokenStrings(), 'x')));
@@ -207,17 +195,8 @@ class MenuUrlVariables
             return false;
         }
 
-        if (strtolower($parts['scheme'] ?? '') !== 'https') {
-            return false;
-        }
-
-        if (isset($parts['user']) || isset($parts['pass'])) {
-            return false;
-        }
-
-        $host = strtolower($parts['host'] ?? '');
-
-        return $host !== '' && in_array($host, self::allowedHosts(), true);
+        return in_array(strtolower($parts['scheme'] ?? ''), ['http', 'https'], true)
+            && ($parts['host'] ?? '') !== '';
     }
 
     private static function errorHref(string $reason, ?int $menuId): string

@@ -32,7 +32,7 @@ class MenuRequest extends FormRequest
             'parent_id' => 'nullable|exists:menus,id',
             'name' => 'required',
             // {username} / {email} / {phone}: known tokens, path or query string,
-            // https on an approved host. Static Urls are never touched by it.
+            // full http(s) Url on any host. Static Urls are never touched by it.
             'route' => [
                 'nullable',
                 'string',

@@ -24,13 +24,6 @@ class MenuUrlVariablesTest extends TestCase
 {
     private const TEMPLATE = 'https://sargam.lbsnaa.gov.in/LBSNA/gyanListAllTourReport?uname={username}';
 
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        config(['menu_url_variables.allowed_hosts' => ['sargam.lbsnaa.gov.in']]);
-    }
-
     /** An unsaved user carrying only the columns the variables read. */
     private function user(array $attributes = []): User
     {
@@ -165,18 +158,16 @@ class MenuUrlVariablesTest extends TestCase
         $this->assertSame($this->errorHref('missing_profile'), $this->hrefAs(null, self::TEMPLATE));
     }
 
-    public function test_a_host_outside_the_allowlist_never_receives_user_values(): void
+    public function test_a_badly_placed_variable_is_never_resolved(): void
     {
         // A row written outside the form (migration, seeder) is refused at click time too.
         foreach ([
-            'https://evil.example.com/x?u={username}',
-            'https://sargam.lbsnaa.gov.in.evil.example.com/x?u={username}',
-            'http://sargam.lbsnaa.gov.in/x?u={username}',
-            'https://user:pass@sargam.lbsnaa.gov.in/x?u={username}',
             'https://{username}.sargam.lbsnaa.gov.in/x',
             'https://sargam.lbsnaa.gov.in{username}/x',
             'https://sargam.lbsnaa.gov.in/x#{username}',
             'admin/report?u={username}',
+            '/admin/report/{username}',
+            'ftp://example.com/x/{username}',
         ] as $route) {
             $href = $this->hrefAs($this->user(), $route);
 
@@ -185,14 +176,15 @@ class MenuUrlVariablesTest extends TestCase
         }
     }
 
-    public function test_the_allowlist_is_read_from_config(): void
+    public function test_any_external_host_is_allowed(): void
     {
-        config(['menu_url_variables.allowed_hosts' => ['other.lbsnaa.gov.in']]);
-
-        $this->assertSame($this->errorHref('invalid_route'), $this->hrefAs($this->user(), self::TEMPLATE));
         $this->assertSame(
-            'https://other.lbsnaa.gov.in/x?u=b.rajender',
-            $this->hrefAs($this->user(), 'https://other.lbsnaa.gov.in/x?u={username}')
+            'https://example.com/report/b.rajender',
+            $this->hrefAs($this->user(), 'https://example.com/report/{username}')
+        );
+        $this->assertSame(
+            'http://intranet.local:8080/x?u=b.rajender',
+            $this->hrefAs($this->user(), 'http://intranet.local:8080/x?u={username}')
         );
     }
 
@@ -255,6 +247,8 @@ class MenuUrlVariablesTest extends TestCase
             'https://SARGAM.lbsnaa.gov.in/x?u={username}#top',
             'https://sargam.lbsnaa.gov.in/LBSNA/gyanListAllTourReport/{username}',
             'https://sargam.lbsnaa.gov.in/{username}/x?a=1',
+            'http://sargam.lbsnaa.gov.in/x?u={username}',
+            'https://example.com/x/{email}',
         ] as $route) {
             $this->assertSame([], $this->routeErrors($route), (string) $route);
         }
@@ -269,12 +263,11 @@ class MenuUrlVariablesTest extends TestCase
             'https://sargam.lbsnaa.gov.in/x?u={username}&e={email}' => 'only one variable',
             'https://sargam.lbsnaa.gov.in/x?u={username}&e={email}&p={phone}' => 'only one variable',
             'https://sargam.lbsnaa.gov.in/x?u={username}&v={username}' => 'only one variable',
-            'https://{username}.sargam.lbsnaa.gov.in/x' => 'approved host',
-            'https://sargam.lbsnaa.gov.in{username}/x' => 'approved host',
+            'https://{username}.sargam.lbsnaa.gov.in/x' => 'path or the query string',
+            'https://sargam.lbsnaa.gov.in{username}/x' => 'path or the query string',
             'https://sargam.lbsnaa.gov.in/x?a=1#{username}' => 'path or the query string',
-            'admin/report?u={username}' => 'approved host',
-            'http://sargam.lbsnaa.gov.in/x?u={username}' => 'approved host',
-            'https://evil.example.com/x?u={username}' => 'approved host',
+            'admin/report?u={username}' => 'full http:// or https:// Url',
+            'ftp://example.com/x/{username}' => 'full http:// or https:// Url',
         ] as $route => $expected) {
             $errors = $this->routeErrors($route);
 
