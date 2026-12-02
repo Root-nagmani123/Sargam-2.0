@@ -29,18 +29,22 @@ class HostelBuildingFloorMappingDataTable extends DataTable
                 return '<label class="text-dark">' . $row->building->hostel_building_name . '</label>';
             })
             ->addColumn('hostel_floor_name', fn($row) => '<label class="text-dark">' . $row->floor->hostel_floor_name . '</label>')
-            ->addColumn('actions', function($row) {
-                return '<a href="' . route('hostel.building.map.edit', encrypt($row->pk)) . '" class="btn btn-sm btn-primary">Edit</a>
-                ';
-
+            // Actions: Edit · status switch (docs/new-design-index-page.md §3b).
+            ->addColumn('actions', function ($row) {
+                return view('admin.master.partials.grid-actions', [
+                    'edit'   => ['href' => route('hostel.building.map.edit', encrypt($row->pk))],
+                    'toggle' => [
+                        'active' => $row->active_inactive == 1,
+                        'table'  => 'hostel_building_floor_mapping',
+                        'column' => 'active_inactive',
+                        'id'     => $row->pk,
+                    ],
+                ])->render();
             })
-            ->addColumn('status', function ($row) {
-                $checked = $row->active_inactive == 1 ? 'checked' : '';
-                return '<div class="form-check form-switch d-inline-block ms-2">
-                <input class="form-check-input status-toggle" type="checkbox" role="switch"
-                    data-table="hostel_building_floor_mapping" data-column="active_inactive" data-id="' . $row->pk . '" ' . $checked . '>
-            </div>';
-            })
+            // Status: display-only badge; the switch lives in the Actions column.
+            ->addColumn('status', fn ($row) => view('admin.master.partials.grid-status', [
+                'active' => $row->active_inactive == 1,
+            ])->render())
             ->rawColumns(['hostel_building_name', 'hostel_floor_name', 'actions', 'status']);
     }
 

@@ -26,17 +26,23 @@ class HostelRoomMasterDataTable extends DataTable
             ->addIndexColumn()
             ->addColumn('hostel_room_name', fn($row) => $row->hostel_room_name ?? '-')
             ->addColumn('capacity', fn($row) => $row->capacity ?? '-')
+            // Action: Edit · status switch (docs/new-design-index-page.md §3b).
             ->addColumn('action', function ($row) {
-                $editUrl = route('master.hostel.room.edit', ['id' => encrypt($row->pk)]);
-                return '<a href="' . $editUrl . '" class="btn btn-primary btn-sm">Edit</a>';
+                return view('admin.master.partials.grid-actions', [
+                    'name'   => $row->hostel_room_name ?? '',
+                    'edit'   => ['href' => route('master.hostel.room.edit', ['id' => encrypt($row->pk)])],
+                    'toggle' => [
+                        'active' => (int) $row->active_inactive === 1,
+                        'table'  => 'hostel_room_master',
+                        'column' => 'active_inactive',
+                        'id'     => $row->pk,
+                    ],
+                ])->render();
             })
-            ->addColumn('status', function ($row) {
-                $checked = $row->active_inactive == 1 ? 'checked' : '';
-                return '<div class="form-check form-switch d-inline-block ms-2">
-                <input class="form-check-input status-toggle" type="checkbox" role="switch"
-                    data-table="hostel_room_master" data-column="active_inactive" data-id="' . $row->pk . '" ' . $checked . '>
-            </div>';
-            })
+            // Status: display-only badge; the switch lives in the Action column.
+            ->addColumn('status', fn ($row) => view('admin.master.partials.grid-status', [
+                'active' => (int) $row->active_inactive === 1,
+            ])->render())
 
             ->setRowId('pk')
             ->setRowClass('text-center')
