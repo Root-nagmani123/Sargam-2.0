@@ -2,139 +2,139 @@
 @section('title', 'Edit Travel Plan — '.($displayName ?? $userId))
 
 @section('setup_content')
-<div class="container-fluid px-3">
-    <nav aria-label="breadcrumb" class="mb-3">
-        <ol class="breadcrumb mb-0 small">
-            <li class="breadcrumb-item"><a href="{{ route('admin.travel.index') }}">Travel Plans</a></li>
-            <li class="breadcrumb-item"><a href="{{ route('admin.travel.show', $userId) }}">{{ $displayName ?? $userId }}</a></li>
-            <li class="breadcrumb-item active">Edit</li>
-        </ol>
-    </nav>
+<div class="container-fluid">
+    <x-breadcrum title="Edit Travel Plan" :items="[
+        ['label' => 'Travel Plans', 'url' => route('admin.travel.index')],
+        ['label' => $displayName ?? $userId, 'url' => route('admin.travel.show', $userId)],
+        ['label' => 'Edit Travel Plan', 'url' => null],
+    ]" />
 
-    <div class="row justify-content-center">
-        <div class="col-12 col-xl-10">
-            <div class="card border-0 shadow-sm" style="border-radius:10px;">
-                <div class="card-header bg-white border-bottom py-3 px-4">
-                    <h5 class="fw-bold mb-0" style="color:#1a3c6e;">
-                        <i class="bi bi-pencil-square me-2"></i>Edit Travel Plan
-                    </h5>
-                    <small class="text-muted">{{ $displayName ?? $userId }}</small>
+    @if(session('error'))
+        <div class="alert alert-danger" role="alert">{{ session('error') }}</div>
+    @endif
+
+    <form method="POST" action="{{ route('admin.travel.update', $userId) }}">
+        @csrf
+        @method('PUT')
+
+        <div class="ds-form-section">
+            <h2 class="ds-form-section-title">Arrival</h2>
+            <div class="row g-3">
+                <div class="col-12 col-md-6">
+                    <label for="joiningDateSelect" class="ds-form-label">Arrival date <span class="ds-req" aria-hidden="true">*</span></label>
+                    <select name="joining_date" id="joiningDateSelect" class="form-select ds-control @error('joining_date') is-invalid @enderror" required aria-required="true"
+                            @error('joining_date') aria-invalid="true" aria-describedby="joiningDateSelect_error" @enderror>
+                        <option value="">-- Select arrival date --</option>
+                        @foreach($availableDates as $date)
+                            <option value="{{ $date }}" {{ old('joining_date', $plan->joining_date?->format('Y-m-d')) === $date ? 'selected' : '' }}>
+                                {{ \Carbon\Carbon::parse($date)->format('d M Y') }}
+                            </option>
+                        @endforeach
+                    </select>
+                    @error('joining_date')<div id="joiningDateSelect_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
                 </div>
-                <div class="card-body p-4">
-                    @if(session('error'))
-                        <div class="alert alert-danger small py-2">{{ session('error') }}</div>
-                    @endif
 
-                    <form method="POST" action="{{ route('admin.travel.update', $userId) }}">
-                        @csrf
-                        @method('PUT')
+                <div class="col-12 col-md-6">
+                    <label for="arrivalSlotSelect" class="ds-form-label">Activity slot <span class="ds-req" aria-hidden="true">*</span></label>
+                    <select name="fc_travel_arrival_slot_id" id="arrivalSlotSelect" class="form-select ds-control @error('fc_travel_arrival_slot_id') is-invalid @enderror" required aria-required="true"
+                            @error('fc_travel_arrival_slot_id') aria-invalid="true" aria-describedby="arrivalSlotSelect_error" @enderror>
+                        <option value="">-- Select slot --</option>
+                        @foreach($slots as $s)
+                            @php
+                                $sel = (string) old('fc_travel_arrival_slot_id', $plan->fc_travel_arrival_slot_id) === (string) $s->id;
+                                $noRoom = ! $s->hasRoomForUser($userId) && ! $sel;
+                                $cap = $s->max_capacity;
+                                $other = $s->countOtherBookings($userId);
+                                $left = $cap ? max(0, (int) $cap - $other) : null;
+                            @endphp
+                            @if($noRoom)
+                                @continue
+                            @endif
+                            <option value="{{ $s->id }}" data-slot-date="{{ $s->slot_date?->format('Y-m-d') }}" {{ $sel ? 'selected' : '' }}>
+                                {{ $s->slot_label }}
+                                @if($s->time_start && $s->time_end)
+                                    ({{ \Illuminate\Support\Str::substr($s->time_start, 0, 5) }}–{{ \Illuminate\Support\Str::substr($s->time_end, 0, 5) }})
+                                @endif
+                                @if($left !== null) — {{ $left }} left @endif
+                            </option>
+                        @endforeach
+                    </select>
+                    @error('fc_travel_arrival_slot_id')<div id="arrivalSlotSelect_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                </div>
 
-                        <div class="row g-3 mb-1">
-                            <div class="col-12 col-md-6">
-                                <label class="form-label">Arrival date <span class="text-danger">*</span></label>
-                                <select name="joining_date" id="joiningDateSelect" class="form-select" required>
-                                    <option value="">-- Select arrival date --</option>
-                                    @foreach($availableDates as $date)
-                                        <option value="{{ $date }}" {{ old('joining_date', $plan->joining_date?->format('Y-m-d')) === $date ? 'selected' : '' }}>
-                                            {{ \Carbon\Carbon::parse($date)->format('d M Y') }}
-                                        </option>
-                                    @endforeach
-                                </select>
+                <div class="col-12 col-md-6">
+                    <label for="travelArrivalTime" class="ds-form-label">Arrival time at Dehradun Airport/Railway Station <span class="ds-req" aria-hidden="true">*</span></label>
+                    <input type="text" name="arrival_time_dehradun" id="travelArrivalTime" class="form-control ds-control @error('arrival_time_dehradun') is-invalid @enderror" maxlength="120" required aria-required="true"
+                           value="{{ old('arrival_time_dehradun', $plan->arrival_time_dehradun) }}"
+                           @error('arrival_time_dehradun') aria-invalid="true" aria-describedby="travelArrivalTime_error" @enderror>
+                    @error('arrival_time_dehradun')<div id="travelArrivalTime_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                </div>
+
+                <div class="col-12 col-md-6">
+                    @php
+                        $requireValue = old('require_academy_vehicle');
+                        if ($requireValue === null) {
+                            $requireValue = \App\Models\FC\StudentTravelPlanMaster::interpretRequiresAcademyVehicle($plan->getRawOriginal('require_academy_vehicle')) ? '1' : '0';
+                        }
+                    @endphp
+                    <fieldset @error('require_academy_vehicle') aria-describedby="reqVeh_error" @enderror>
+                        <legend class="ds-form-label">Whether Require Academy Vehicle From Dehradun Airport/Railway Station to Academy <span class="ds-req" aria-hidden="true">*</span></legend>
+                        <div class="d-flex gap-3">
+                            <div class="form-check">
+                                <input class="form-check-input @error('require_academy_vehicle') is-invalid @enderror" type="radio" name="require_academy_vehicle" id="reqVehYes" value="1" required aria-required="true"
+                                    {{ (string) $requireValue === '1' ? 'checked' : '' }}>
+                                <label class="form-check-label" for="reqVehYes">Yes</label>
                             </div>
-
-                            <div class="col-12 col-md-6">
-                                <label class="form-label">Activity slot <span class="text-danger">*</span></label>
-                                <select name="fc_travel_arrival_slot_id" id="arrivalSlotSelect" class="form-select" required>
-                                    <option value="">-- Select slot --</option>
-                                    @foreach($slots as $s)
-                                        @php
-                                            $sel = (string) old('fc_travel_arrival_slot_id', $plan->fc_travel_arrival_slot_id) === (string) $s->id;
-                                            $noRoom = ! $s->hasRoomForUser($userId) && ! $sel;
-                                            $cap = $s->max_capacity;
-                                            $other = $s->countOtherBookings($userId);
-                                            $left = $cap ? max(0, (int) $cap - $other) : null;
-                                        @endphp
-                                        @if($noRoom)
-                                            @continue
-                                        @endif
-                                        <option value="{{ $s->id }}" data-slot-date="{{ $s->slot_date?->format('Y-m-d') }}" {{ $sel ? 'selected' : '' }}>
-                                            {{ $s->slot_label }}
-                                            @if($s->time_start && $s->time_end)
-                                                ({{ \Illuminate\Support\Str::substr($s->time_start, 0, 5) }}–{{ \Illuminate\Support\Str::substr($s->time_end, 0, 5) }})
-                                            @endif
-                                            @if($left !== null) — {{ $left }} left @endif
-                                        </option>
-                                    @endforeach
-                                </select>
-                            </div>
-                        </div>
-
-                        <div class="row g-3 mb-1">
-                            <div class="col-12 col-md-6">
-                                <label class="form-label">Mode of journey <span class="text-danger">*</span></label>
-                                {{-- Options come from mctp_travel_mode_masters (active rows),
-                                     plus this plan's own saved value if it predates the list. --}}
-                                <select name="mode_of_journey" class="form-select" required>
-                                    <option value="">-- Select --</option>
-                                    @foreach(($travelModes ?? []) as $m)
-                                        <option value="{{ $m }}" {{ old('mode_of_journey', $plan->mode_of_journey) === $m ? 'selected' : '' }}>{{ $m }}</option>
-                                    @endforeach
-                                </select>
-                            </div>
-                            <div class="col-12 col-md-6">
-                                <label class="form-label">Flight No / Train No / Vehicle No <span class="text-danger">*</span></label>
-                                <input type="text" name="journey_vehicle_no" class="form-control" maxlength="200" required
-                                       value="{{ old('journey_vehicle_no', $plan->journey_vehicle_no) }}">
+                            <div class="form-check">
+                                <input class="form-check-input @error('require_academy_vehicle') is-invalid @enderror" type="radio" name="require_academy_vehicle" id="reqVehNo" value="0" required aria-required="true"
+                                    {{ (string) $requireValue === '0' ? 'checked' : '' }}>
+                                <label class="form-check-label" for="reqVehNo">No</label>
                             </div>
                         </div>
-
-                        <div class="row g-3 mb-1">
-                            <div class="col-12 col-md-6">
-                                <label class="form-label">Arrival time at Dehradun Airport/Railway Station <span class="text-danger">*</span></label>
-                                <input type="text" name="arrival_time_dehradun" class="form-control" maxlength="120" required
-                                       value="{{ old('arrival_time_dehradun', $plan->arrival_time_dehradun) }}">
-                            </div>
-                            <div class="col-12 col-md-6">
-                                <label class="form-label">Whether Require Academy Vehicle From Dehradun Airport/Railway Station to Academy <span class="text-danger">*</span></label>
-                                @php
-                                    $requireValue = old('require_academy_vehicle');
-                                    if ($requireValue === null) {
-                                        $requireValue = \App\Models\FC\StudentTravelPlanMaster::interpretRequiresAcademyVehicle($plan->getRawOriginal('require_academy_vehicle')) ? '1' : '0';
-                                    }
-                                @endphp
-                                <div class="d-flex gap-3 pt-1">
-                                    <div class="form-check">
-                                        <input class="form-check-input" type="radio" name="require_academy_vehicle" id="reqVehYes" value="1" required
-                                            {{ (string) $requireValue === '1' ? 'checked' : '' }}>
-                                        <label class="form-check-label" for="reqVehYes">Yes</label>
-                                    </div>
-                                    <div class="form-check">
-                                        <input class="form-check-input" type="radio" name="require_academy_vehicle" id="reqVehNo" value="0" required
-                                            {{ (string) $requireValue === '0' ? 'checked' : '' }}>
-                                        <label class="form-check-label" for="reqVehNo">No</label>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="row g-3 mb-3">
-                            <div class="col-12">
-                                <label class="form-label">Remarks (optional)</label>
-                                <textarea name="special_requirements" class="form-control" rows="2" maxlength="1000">{{ old('special_requirements', $plan->special_requirements) }}</textarea>
-                            </div>
-                        </div>
-
-                        <div class="d-flex justify-content-between flex-wrap gap-2 border-top pt-3">
-                            <a href="{{ route('admin.travel.show', $userId) }}" class="btn btn-outline-secondary btn-sm">Cancel</a>
-                            <button type="submit" class="btn btn-success px-4">
-                                <i class="bi bi-save me-1"></i>Save Changes
-                            </button>
-                        </div>
-                    </form>
+                    </fieldset>
+                    @error('require_academy_vehicle')<div id="reqVeh_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
                 </div>
             </div>
         </div>
-    </div>
+
+        <div class="ds-form-section">
+            <h2 class="ds-form-section-title">Journey</h2>
+            <div class="row g-3">
+                <div class="col-12 col-md-6">
+                    <label for="travelModeOfJourney" class="ds-form-label">Mode of journey <span class="ds-req" aria-hidden="true">*</span></label>
+                    {{-- Options come from mctp_travel_mode_masters (active rows),
+                         plus this plan's own saved value if it predates the list. --}}
+                    <select name="mode_of_journey" id="travelModeOfJourney" class="form-select ds-control @error('mode_of_journey') is-invalid @enderror" required aria-required="true"
+                            @error('mode_of_journey') aria-invalid="true" aria-describedby="travelModeOfJourney_error" @enderror>
+                        <option value="">-- Select --</option>
+                        @foreach(($travelModes ?? []) as $m)
+                            <option value="{{ $m }}" {{ old('mode_of_journey', $plan->mode_of_journey) === $m ? 'selected' : '' }}>{{ $m }}</option>
+                        @endforeach
+                    </select>
+                    @error('mode_of_journey')<div id="travelModeOfJourney_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                </div>
+                <div class="col-12 col-md-6">
+                    <label for="travelVehicleNo" class="ds-form-label">Flight No / Train No / Vehicle No <span class="ds-req" aria-hidden="true">*</span></label>
+                    <input type="text" name="journey_vehicle_no" id="travelVehicleNo" class="form-control ds-control @error('journey_vehicle_no') is-invalid @enderror" maxlength="200" required aria-required="true"
+                           value="{{ old('journey_vehicle_no', $plan->journey_vehicle_no) }}"
+                           @error('journey_vehicle_no') aria-invalid="true" aria-describedby="travelVehicleNo_error" @enderror>
+                    @error('journey_vehicle_no')<div id="travelVehicleNo_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                </div>
+
+                <div class="col-12">
+                    <label for="travelRemarks" class="ds-form-label">Remarks (optional)</label>
+                    <textarea name="special_requirements" id="travelRemarks" class="form-control ds-control @error('special_requirements') is-invalid @enderror" rows="2" maxlength="1000"
+                              @error('special_requirements') aria-invalid="true" aria-describedby="travelRemarks_error" @enderror>{{ old('special_requirements', $plan->special_requirements) }}</textarea>
+                    @error('special_requirements')<div id="travelRemarks_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                </div>
+            </div>
+        </div>
+
+        <div class="ds-form-footer">
+            <a href="{{ route('admin.travel.show', $userId) }}" class="btn ds-btn-cancel">Cancel</a>
+            <button type="submit" class="btn ds-btn-submit">Save Changes</button>
+        </div>
+    </form>
 </div>
 
 <script>

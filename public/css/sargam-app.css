@@ -752,6 +752,8 @@ table.dataTable > thead > tr > th.sorting_desc { cursor: pointer; }
     color: #101828;
     box-shadow: none;
 }
+/* Keep Bootstrap's room for the chevron, which the padding above would remove. */
+.form-select.ds-control { padding-right: 2.25rem; }
 .ds-control::placeholder { color: #98a2b3; }
 .ds-control:focus {
     border-color: var(--ds-primary);
