@@ -310,6 +310,10 @@ Route::middleware(['auth'])->prefix('admin/reports')->name('admin.reports.')->gr
     // Descriptive Roll (first 2 steps) — course-wise, per-student PDF + bulk ZIP
     Route::get('/descriptive-roll',                        [ReportController::class, 'firstTwoStepsIndex'])->name('descriptive-roll');
     Route::get('/descriptive-roll/zip',                    [ReportController::class, 'firstTwoStepsZip'])->name('descriptive-roll.zip');
+    // Step-wise ZIP: start → step (one small batch per request, with progress) → download.
+    Route::post('/descriptive-roll/zip/start',             [ReportController::class, 'firstTwoStepsZipStart'])->name('descriptive-roll.zip.start');
+    Route::post('/descriptive-roll/zip/step',              [ReportController::class, 'firstTwoStepsZipStep'])->name('descriptive-roll.zip.step');
+    Route::get('/descriptive-roll/zip/download',           [ReportController::class, 'firstTwoStepsZipDownload'])->name('descriptive-roll.zip.download');
     Route::get('/descriptive-roll/student/{username}/pdf', [ReportController::class, 'firstTwoStepsStudentPdf'])->name('descriptive-roll.student.pdf');
 
     // Descriptive Data — the Descriptive Roll fields as a filterable table + Excel/PDF export.
