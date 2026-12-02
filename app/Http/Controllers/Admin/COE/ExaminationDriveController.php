@@ -1432,11 +1432,13 @@ class ExaminationDriveController extends Controller
             ? $drive->proposed_start_date->format('d-m-Y H:i') . ' to ' . $drive->proposed_end_date->format('d-m-Y H:i')
             : optional($drive->start_date)->format('d-m-Y') . ' to ' . optional($drive->end_date)->format('d-m-Y');
         $sent = 0;
+        // A re-exam drive's bell says so (tester: "Re-Examination").
+        $title = ReexamService::isReexamDrive((int) $drive->id) ? 'Re-Examination Approved' : 'Examination Drive Approved';
         try {
             $service = app(NotificationService::class);
             foreach ($userIds as $facultyPk => $userId) {
                 $service->create(
-                    (int) $userId, 'exam_drive', 'ExaminationDriveApproved', $drive->id, 'Examination Drive Approved',
+                    (int) $userId, 'exam_drive', 'ExaminationDriveApproved', $drive->id, $title,
                     "{$name} has been approved by the Course Coordinator (exam dates {$dates}). "
                         . 'You can now create the question paper for ' . implode(', ', $facultySubjects[$facultyPk]) . '.'
                 );
@@ -1605,7 +1607,8 @@ class ExaminationDriveController extends Controller
         $name = filled($drive->drive_name) ? $drive->drive_name : 'Examination Drive #' . $drive->id;
         try {
             app(NotificationService::class)->createMultiple(
-                $userIds, 'exam_drive', 'ExaminationDriveCc', $drive->id, 'Examination Drive for Approval',
+                $userIds, 'exam_drive', 'ExaminationDriveCc', $drive->id,
+                ReexamService::isReexamDrive((int) $drive->id) ? 'Re-Examination for Approval' : 'Examination Drive for Approval',
                 "{$name} has been set up by " . (self::isDirectorDrive($drive) ? 'the Training Section' : 'faculty') . ' and is waiting for your approval.'
             );
         } catch (\Throwable $e) {

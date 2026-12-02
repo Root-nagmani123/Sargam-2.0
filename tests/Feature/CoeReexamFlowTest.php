@@ -569,6 +569,35 @@ class CoeReexamFlowTest extends TestCase
         $this->assertSame(ExaminationDrive::CC_APPROVED, $reexam->fresh()->cc_status);
     }
 
+    public function test_a_reexams_cc_and_approval_bells_say_re_examination(): void
+    {
+        $this->needsFacultyLogin();
+        $reexam = $this->reexamDrive();
+        $component = DB::table('component_master')->where('pk', $this->compX)->value('component_name');
+        $day = now()->addDays(402)->toDateString();
+        $bells = fn (string $module) => DB::table('notifications')->where('type', 'exam_drive')
+            ->where('reference_pk', $reexam->id)->where('module_name', $module);
+
+        // Faculty setup sends it to the CC: "Re-Examination for Approval" (when the course has a CC login).
+        $this->setupRequest($reexam, [
+            'component' => $component, 'max_marks' => 50, 'source' => 'Faculty',
+            'faculty' => trim((string) FacultyMaster::where('pk', $this->facultyPk)->value('full_name')),
+            'exam_start_at' => $day.' 10:00', 'exam_end_at' => $day.' 13:00', 'exam_mode' => 'Offline', 'exam_type' => 'Offline Objective',
+        ])->assertOk();
+        $this->assertSame(0, $bells('ExaminationDriveCc')->where('title', 'Examination Drive for Approval')->count());
+        $this->assertSame($bells('ExaminationDriveCc')->count(), $bells('ExaminationDriveCc')->where('title', 'Re-Examination for Approval')->count());
+
+        // CC approves: the subject's faculty is told to create the question paper, titled "Re-Examination Approved".
+        $mapId = (int) DB::table('examination_drive_component_maps')->where('examination_drive_id', $reexam->id)->value('id');
+        $this->actingAs($this->admin)->putJson(route('admin.coe.cc-examination-drive.approve', $reexam->id), ['slots' => [$mapId => [
+            'start' => $day.'T10:00', 'end' => $day.'T13:00',
+        ]]])->assertOk();
+        $bell = $bells('ExaminationDriveApproved')->where('receiver_user_id', $this->facultyUser->user_id)->first();
+        $this->assertNotNull($bell);
+        $this->assertSame('Re-Examination Approved', $bell->title);
+        $this->assertStringContainsString('You can now create the question paper for', $bell->message);
+    }
+
     public function test_the_faculty_list_marks_a_reexam(): void
     {
         $this->reexamDrive();

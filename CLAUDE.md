@@ -8,6 +8,17 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-02: A re-exam drive's CC bells say "Re-Examination".** Tester: the CC got "Examination
+  Drive for Approval" for a re-exam. Now a re-exam drive (`ReexamService::isReexamDrive`) sends
+  **Re-Examination for Approval** (CC, `sendToCoordinator`) and **Re-Examination Approved** (faculty,
+  `notifyFacultyApproved`, "You can now create the question paper for …"). Message, recipients and
+  the page opened unchanged; normal drives unchanged. Tester also said the faculty got no paper bell on
+  approval: it is sent (checked on dev), but only to the **subject's faculty** (`examination_drive_faculty_maps`,
+  copied from the main drive; they write the paper) **with a linked login**; a component evaluator
+  picked on the re-exam setup gets none. The approve message says "N faculty notified / M could not be
+  notified (no login linked)". Tests:
+  `CoeReexamFlowTest::test_a_reexams_cc_and_approval_bells_say_re_examination`.
+
 - **2026-12-02: Faculty setup keeps an unsaved Tentative Exam Range across subject tabs.** Tester:
   switching subject removed the range picked on the other tab. The tabs are links (a page load) and
   a range is stored only on Save, so it was lost. The page now keeps it per drive + subject +
