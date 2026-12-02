@@ -329,6 +329,7 @@
                                         class="form-check form-switch d-inline-flex align-items-center justify-content-center">
                                         <input class="form-check-input status-toggle" type="checkbox" role="switch"
                                             data-table="notices_notification" data-column="active_inactive"
+                                            aria-label="Active"
                                             data-id="{{ $n->pk }}" {{ $n->active_inactive == 1 ? 'checked' : '' }}>
                                     </div>
                                     <div class="js-notice-delete-actions" data-id="{{ $n->pk }}">

@@ -793,3 +793,89 @@ textarea.ds-control { min-height: 5rem; resize: vertical; }
     .ds-form-footer { flex-direction: column-reverse; }
     .ds-form-footer > .btn { width: 100%; }
 }
+
+/* =====================================================================
+   CONTRAST (WCAG 2.1 AA, 1.4.3) — measured against this theme:
+   text-body-secondary / .form-text 1.95:1, success 2.2:1, info 1.93:1,
+   warning 1.65:1 (white text on the theme's light green / cyan / yellow).
+   Text utilities move to darker tones of the same hue; the light info and
+   warning buttons keep their fill and take dark text; success darkens.
+   The !important only answers the theme's own !important utilities.
+   ===================================================================== */
+.text-body-secondary { color: var(--ds-ink-muted) !important; }
+.form-text { color: var(--ds-ink-muted); }
+.text-success { color: #146c43 !important; }
+.text-info { color: #0b6178 !important; }
+.text-warning { color: #8a5300 !important; }
+
+.btn-success {
+    --bs-btn-color: #fff;
+    --bs-btn-bg: #146c43;
+    --bs-btn-border-color: #146c43;
+    --bs-btn-hover-color: #fff;
+    --bs-btn-hover-bg: #0f5132;
+    --bs-btn-hover-border-color: #0f5132;
+    --bs-btn-active-color: #fff;
+    --bs-btn-active-bg: #0f5132;
+    --bs-btn-active-border-color: #0f5132;
+    --bs-btn-disabled-color: #fff;
+    --bs-btn-disabled-bg: #146c43;
+    --bs-btn-disabled-border-color: #146c43;
+}
+.btn-outline-success {
+    --bs-btn-color: #146c43;
+    --bs-btn-border-color: #146c43;
+    --bs-btn-hover-color: #fff;
+    --bs-btn-hover-bg: #146c43;
+    --bs-btn-hover-border-color: #146c43;
+    --bs-btn-active-color: #fff;
+    --bs-btn-active-bg: #146c43;
+    --bs-btn-active-border-color: #146c43;
+}
+.btn-info,
+.btn-warning {
+    --bs-btn-color: #101828;
+    --bs-btn-hover-color: #101828;
+    --bs-btn-active-color: #101828;
+    --bs-btn-disabled-color: #101828;
+}
+
+/* Theme table headers: #787878 on #F3F3F3 is 3.97:1 (styles.css, !important). */
+table > thead,
+.table th { color: #475467 !important; }
+
+/* Solid status badges: white on the theme's light green fails; light info /
+   warning fills take dark text, as Bootstrap's own text-bg-* helpers do. */
+.badge.bg-success { background-color: #146c43 !important; }
+.badge.bg-info,
+.badge.bg-warning { color: #101828 !important; }
+
+/* The theme paints outline-danger pink (#ff6692): 2.77:1 on white. */
+.btn-outline-danger {
+    --bs-btn-color: #b42318;
+    --bs-btn-border-color: #b42318;
+    --bs-btn-hover-color: #fff;
+    --bs-btn-hover-bg: #b42318;
+    --bs-btn-hover-border-color: #b42318;
+    --bs-btn-active-color: #fff;
+    --bs-btn-active-bg: #912018;
+    --bs-btn-active-border-color: #912018;
+}
+
+/* Phones/tablets: the ⋮ toggle's panel (account menu) drops down as a sheet
+   under the header instead of sharing the logo row (which is nowrap < 400px). */
+@media (max-width: 991.98px) {
+    .header-bottom-bar nav.navbar { position: relative; }
+    .header-bottom-bar #navbarNav {
+        position: absolute;
+        top: 100%;
+        left: 0;
+        right: 0;
+        z-index: 1035;
+        padding: 0 var(--ds-space-3);
+        background: var(--ds-surface);
+        border-bottom: 1px solid var(--ds-line);
+        box-shadow: var(--ds-shadow-lg);
+    }
+    .header-bottom-bar #navbarNav .header-mobile-account { margin-top: 0; border-top: 0; }
+}

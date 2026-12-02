@@ -153,21 +153,21 @@
                 <input type="hidden" name="refresh" value="1">
                 <div class="row g-3 align-items-end">
                     <div class="col-md-3">
-                        <label class="form-label small fw-semibold text-dark mb-2"><i class="material-symbols-rounded align-middle me-1" style="font-size: 1.1rem;">event</i>Date From <span class="text-danger">*</span></label>
+                        <label for="date_from" class="form-label small fw-semibold text-dark mb-2"><i class="material-symbols-rounded align-middle me-1" style="font-size: 1.1rem;">event</i>Date From <span class="text-danger">*</span></label>
                         <input type="text" name="date_from" id="date_from" class="form-select"
                                value="{{ $effectiveDateFrom ?? request('date_from', now()->startOfMonth()->format('d-m-Y')) }}"
                                data-default-ymd="{{ $effectiveDateFromYmd ?? now()->startOfMonth()->format('Y-m-d') }}"
                                placeholder="dd-mm-yyyy" autocomplete="off">
                     </div>
                     <div class="col-md-3">
-                        <label class="form-label small fw-semibold text-dark mb-2"><i class="material-symbols-rounded align-middle me-1" style="font-size: 1.1rem;">event</i>Date To <span class="text-danger">*</span></label>
+                        <label for="date_to" class="form-label small fw-semibold text-dark mb-2"><i class="material-symbols-rounded align-middle me-1" style="font-size: 1.1rem;">event</i>Date To <span class="text-danger">*</span></label>
                         <input type="text" name="date_to" id="date_to" class="form-select"
                                value="{{ $effectiveDateTo ?? request('date_to', now()->endOfMonth()->format('d-m-Y')) }}"
                                data-default-ymd="{{ $effectiveDateToYmd ?? now()->endOfMonth()->format('Y-m-d') }}"
                                placeholder="dd-mm-yyyy" autocomplete="off">
                     </div>
                     <div class="col-md-3">
-                        <label class="form-label small fw-semibold text-dark mb-2"><i class="material-symbols-rounded align-middle me-1" style="font-size: 1.1rem;">person</i>Employee / OT / Course</label>
+                        <label for="filterClientTypeSlug" class="form-label small fw-semibold text-dark mb-2"><i class="material-symbols-rounded align-middle me-1" style="font-size: 1.1rem;">person</i>Employee / OT / Course</label>
                         @php
                             $selectedClientTypes = request('client_type', []);
                             if (!is_array($selectedClientTypes)) {
@@ -181,7 +181,7 @@
                         </select>
                     </div>
                     <div class="col-md-3">
-                        <label class="form-label small fw-semibold text-dark mb-2"><i class="material-symbols-rounded align-middle me-1" style="font-size: 1.1rem;">category</i>Client Type</label>
+                        <label for="filterClientTypePk" class="form-label small fw-semibold text-dark mb-2"><i class="material-symbols-rounded align-middle me-1" style="font-size: 1.1rem;">category</i>Client Type</label>
                         @php
                             $selectedClientTypePks = request('client_type_pk', []);
                             if (!is_array($selectedClientTypePks)) {
@@ -195,7 +195,7 @@
                         $selectedBuyerNames = (array) ($buyerName ?? request('buyer_name', []));
                     @endphp
                     <div class="col-md-3">
-                        <label class="form-label small fw-semibold text-dark mb-2"><i class="material-symbols-rounded align-middle me-1" style="font-size: 1.1rem;">badge</i>Buyer Name</label>
+                        <label for="filterBuyerName" class="form-label small fw-semibold text-dark mb-2"><i class="material-symbols-rounded align-middle me-1" style="font-size: 1.1rem;">badge</i>Buyer Name</label>
                         <select name="buyer_name[]" id="filterBuyerName" class="form-select shadow-sm border-0 choices-select" multiple data-placeholder="All Buyers">
                             @if(($clientType ?? request('client_type')) === 'ot' && isset($otBuyerNames) && $otBuyerNames->isNotEmpty())
                                 @foreach($otBuyerNames as $buyer)
@@ -217,7 +217,7 @@
                         </select>
                     </div>
                     <div class="col-md-3">
-                        <label class="form-label small fw-semibold">Status</label>
+                        <label for="filterStatus" class="form-label small fw-semibold">Status</label>
                         @php $currentStatus = $statusFilter ?? request('status', ''); @endphp
                         <select name="status" id="filterStatus" class="form-select">
                             <option value="">All Status</option>
@@ -227,7 +227,7 @@
                         </select>
                     </div>
                     <div class="col-md-3">
-                        <label class="form-label small fw-semibold text-dark mb-2"><i class="material-symbols-rounded align-middle me-1" style="font-size: 1.1rem;">mail</i>Invoice Sent</label>
+                        <label for="filterInvoiceSent" class="form-label small fw-semibold text-dark mb-2"><i class="material-symbols-rounded align-middle me-1" style="font-size: 1.1rem;">mail</i>Invoice Sent</label>
                         @php $currentInvoiceSent = $invoiceSentFilter ?? (request()->has('invoice_sent') ? request('invoice_sent') : 'sent'); @endphp
                         <select name="invoice_sent" id="filterInvoiceSent" class="form-select">
                             <option value="">All</option>
@@ -578,7 +578,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     @csrf
                     <div class="payment-detail-grid">
                         <div class="payment-detail-row">
-                            <label class="payment-detail-label">Payment Mode</label>
+                            <label for="payNowPaymentMode" class="payment-detail-label">Payment Mode</label>
                             <select name="payment_mode" id="payNowPaymentMode" class="payment-detail-input form-select  choices-select" data-placeholder="Select mode">
                                 <option value="cash">Cash</option>
                                 <option value="cheque">Cheque</option>
@@ -586,14 +586,14 @@ document.addEventListener('DOMContentLoaded', function () {
                                 <option value="online">Online</option>
                             </select>
                             <div class="payment-detail-bank-wrap">
-                                <label class="payment-detail-label">Bank Name</label>
+                                <label for="payNowBankName" class="payment-detail-label">Bank Name</label>
                                 <input type="text" name="bank_name" id="payNowBankName" class="payment-detail-input form-control " placeholder="Bank Name" autocomplete="off">
                             </div>
                         </div>
                         <div class="payment-detail-row payment-detail-cheque-row" id="payNowChequeRow">
-                            <label class="payment-detail-label">Cheque Number</label>
+                            <label for="payNowChequeNumber" class="payment-detail-label">Cheque Number</label>
                             <input type="text" name="cheque_number" id="payNowChequeNumber" class="payment-detail-input form-control " placeholder="Cheque Number" autocomplete="off">
-                            <label class="payment-detail-label">Cheque Date</label>
+                            <label for="payNowChequeDate" class="payment-detail-label">Cheque Date</label>
                             <input type="text" name="cheque_date" id="payNowChequeDate" class="payment-detail-input form-control " value="{{ now()->format('d-m-Y') }}" placeholder="dd-mm-yyyy" autocomplete="off">
                         </div>
                         <div class="payment-detail-row payment-detail-total-due-row">
@@ -601,9 +601,9 @@ document.addEventListener('DOMContentLoaded', function () {
                             <span id="payNowTotalDueAmount" class="payment-detail-total-due-value">—</span>
                         </div>
                         <div class="payment-detail-row">
-                            <label class="payment-detail-label">Amount</label>
+                            <label for="payNowAmount" class="payment-detail-label">Amount</label>
                             <input type="number" name="amount" id="payNowAmount" class="payment-detail-input form-control " step="0.01" min="0" required placeholder="0.00">
-                            <label class="payment-detail-label">Payment Date</label>
+                            <label for="payNowPaymentDate" class="payment-detail-label">Payment Date</label>
                             <input type="text" name="payment_date" id="payNowPaymentDate" class="payment-detail-input form-control " value="{{ now()->format('d-m-Y') }}" placeholder="dd-mm-yyyy" autocomplete="off">
                         </div>
                     </div>
@@ -976,17 +976,17 @@ document.addEventListener('DOMContentLoaded', function () {
                     @csrf
                     <div class="row g-3 mb-3">
                         <div class="col-md-3">
-                            <label class="form-label small fw-semibold text-dark mb-2"><i class="material-symbols-rounded align-middle me-1" style="font-size: 1rem;">event</i>Date From <span class="text-danger">*</span></label>
+                            <label for="modal_date_from" class="form-label small fw-semibold text-dark mb-2"><i class="material-symbols-rounded align-middle me-1" style="font-size: 1rem;">event</i>Date From <span class="text-danger">*</span></label>
                             <input type="text" name="modal_date_from" id="modal_date_from" class="form-control "
                                    value="{{ now()->startOfMonth()->format('d-m-Y') }}" placeholder="dd-mm-yyyy" autocomplete="off" required>
                         </div>
                         <div class="col-md-3">
-                            <label class="form-label small fw-semibold text-dark mb-2"><i class="material-symbols-rounded align-middle me-1" style="font-size: 1rem;">event</i>Date To <span class="text-danger">*</span></label>
+                            <label for="modal_date_to" class="form-label small fw-semibold text-dark mb-2"><i class="material-symbols-rounded align-middle me-1" style="font-size: 1rem;">event</i>Date To <span class="text-danger">*</span></label>
                             <input type="text" name="modal_date_to" id="modal_date_to" class="form-control "
                                    value="{{ now()->endOfMonth()->format('d-m-Y') }}" placeholder="dd-mm-yyyy" autocomplete="off" required>
                         </div>
                         <div class="col-md-3">
-                            <label class="form-label small fw-semibold text-dark mb-2"><i class="material-symbols-rounded align-middle me-1" style="font-size: 1rem;">person</i>Employee / OT / Course</label>
+                            <label for="modal_client_type" class="form-label small fw-semibold text-dark mb-2"><i class="material-symbols-rounded align-middle me-1" style="font-size: 1rem;">person</i>Employee / OT / Course</label>
                             <select name="modal_client_type[]" id="modal_client_type" class="form-select shadow-sm border-0 choices-select" multiple data-placeholder="Select Client Types">
                                 @foreach($clientTypes ?? [] as $key => $label)
                                     <option value="{{ $key }}">{{ $label }}</option>
@@ -994,7 +994,7 @@ document.addEventListener('DOMContentLoaded', function () {
                             </select>
                         </div>
                         <div class="col-md-3">
-                            <label class="form-label small fw-semibold text-dark mb-2"><i class="material-symbols-rounded align-middle me-1" style="font-size: 1rem;">category</i>Client Type</label>
+                            <label for="modal_client_type_pk" class="form-label small fw-semibold text-dark mb-2"><i class="material-symbols-rounded align-middle me-1" style="font-size: 1rem;">category</i>Client Type</label>
                             <select name="modal_client_type_pk[]" id="modal_client_type_pk" class="form-select choices-select" multiple data-placeholder="Select Client Types">
                             </select>
                         </div>
@@ -1002,7 +1002,7 @@ document.addEventListener('DOMContentLoaded', function () {
                             $selectedModalBuyerNames = (array) ($buyerName ?? request('buyer_name', []));
                         @endphp
                         <div class="col-md-3">
-                        <label class="form-label small fw-semibold text-dark mb-2"><i class="material-symbols-rounded align-middle me-1" style="font-size: 1.1rem;">badge</i>Buyer Name</label>
+                        <label for="modal_buyer_name" class="form-label small fw-semibold text-dark mb-2"><i class="material-symbols-rounded align-middle me-1" style="font-size: 1.1rem;">badge</i>Buyer Name</label>
                         <select name="modal_buyer_name[]" id="modal_buyer_name" class="form-select choices-select" multiple data-placeholder="Select Buyers">
                             @if(($clientType ?? request('client_type')) === 'course' && isset($courseBuyerNames) && $courseBuyerNames->isNotEmpty())
                                 @foreach($courseBuyerNames as $buyer)
@@ -1020,12 +1020,12 @@ document.addEventListener('DOMContentLoaded', function () {
                         </select>
                     </div>
                         <div class="col-md-3">
-                            <label class="form-label small fw-semibold text-dark mb-2"><i class="material-symbols-rounded align-middle me-1" style="font-size: 1rem;">receipt</i>Invoice Date</label>
+                            <label for="modal_invoice_date" class="form-label small fw-semibold text-dark mb-2"><i class="material-symbols-rounded align-middle me-1" style="font-size: 1rem;">receipt</i>Invoice Date</label>
                             <input type="text" name="modal_invoice_date" id="modal_invoice_date" class="form-control"
                                    value="{{ now()->format('d-m-Y') }}" placeholder="dd-mm-yyyy" autocomplete="off">
                         </div>
                         <div class="col-md-3">
-                            <label class="form-label small fw-semibold text-dark mb-2"><i class="material-symbols-rounded align-middle me-1" style="font-size: 1rem;">payments</i>Mode of Payment</label>
+                            <label for="modal_mode_of_payment" class="form-label small fw-semibold text-dark mb-2"><i class="material-symbols-rounded align-middle me-1" style="font-size: 1rem;">payments</i>Mode of Payment</label>
                             <select name="mode_of_payment" id="modal_mode_of_payment" class="form-select choices-select" data-placeholder="Select mode">
                                 <option value="deduct_from_salary" selected>Deduct From Salary</option>
                                 <option value="cash">Cash</option>

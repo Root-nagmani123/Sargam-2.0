@@ -81,13 +81,45 @@
         }).observe(table, { childList: true, subtree: true });
     }
 
+    // A table wider than its box must be scrollable from the keyboard too (WCAG 2.1.1):
+    // make the overflowing wrapper focusable and name it.
+    function focusableScrollRegions() {
+        var boxes = document.querySelectorAll('.table-responsive, .dataTables_scrollBody');
+        for (var i = 0; i < boxes.length; i++) {
+            var box = boxes[i];
+            var overflows = box.scrollWidth > box.clientWidth + 1;
+            if (overflows && !box.hasAttribute('tabindex')) {
+                box.setAttribute('tabindex', '0');
+                box.setAttribute('role', 'region');
+                box.setAttribute('aria-label', 'Scrollable table');
+                box.setAttribute('data-ds-scroll-region', '');
+            } else if (!overflows && box.hasAttribute('data-ds-scroll-region')) {
+                box.removeAttribute('tabindex');
+                box.removeAttribute('role');
+                box.removeAttribute('aria-label');
+                box.removeAttribute('data-ds-scroll-region');
+            }
+        }
+    }
+
+    var regionsQueued = false;
+    function queueRegions() {
+        if (regionsQueued) return;
+        regionsQueued = true;
+        requestAnimationFrame(function () { regionsQueued = false; focusableScrollRegions(); });
+    }
+
     function scan() {
         var tables = document.querySelectorAll(SELECTOR);
         for (var i = 0; i < tables.length; i++) watch(tables[i]);
+        queueRegions();
     }
 
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', scan);
     else scan();
+    window.addEventListener('load', queueRegions);
+    window.addEventListener('resize', queueRegions);
+    if (window.jQuery) window.jQuery(document).on('draw.dt', queueRegions);
     // DataTables can wrap or flag a table at init without touching its rows.
     if (window.jQuery) window.jQuery(document).on('init.dt', function (e, settings) {
         if (settings && settings.nTable && settings.nTable.matches(SELECTOR)) {

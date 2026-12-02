@@ -40,7 +40,7 @@
                 <form method="GET" action="{{ route('admin.mess.material-management.index') }}">
                     <div class="sv-filter-fields-grid">
                         <div class="sv-filter-field">
-                            <label class="form-label small text-muted mb-1">Status</label>
+                            <label for="filter_status" class="form-label small text-muted mb-1">Status</label>
                             <select name="status[]" id="filter_status" class="form-select w-100" multiple>
                                 @php
                                     $selectedStatuses = request('status', []);
@@ -53,7 +53,7 @@
                             </select>
                         </div>
                         <div class="sv-filter-field">
-                            <label class="form-label small text-muted mb-1">Store</label>
+                            <label for="filter_store" class="form-label small text-muted mb-1">Store</label>
                             <select name="store[]" id="filter_store" class="form-select w-100" multiple>
                                 @php
                                     $selectedStores = request('store', []);
@@ -76,7 +76,7 @@
                             ];
                         @endphp
                         <div class="sv-filter-field">
-                            <label class="form-label small text-muted mb-1">Client type</label>
+                            <label for="filter_client_type" class="form-label small text-muted mb-1">Client type</label>
                             <select name="client_type" id="filter_client_type" class="form-select w-100">
                                 <option value="" {{ $selectedClientType === '' ? 'selected' : '' }}>All</option>
                                 @foreach($filterClientTypes as $value => $label)
@@ -85,7 +85,7 @@
                             </select>
                         </div>
                         <div class="sv-filter-field">
-                            <label class="form-label small text-muted mb-1">Client category</label>
+                            <label for="filter_client_type_pk" class="form-label small text-muted mb-1">Client category</label>
                             <select name="client_type_pk" id="filter_client_type_pk" class="form-select w-100">
                                 <option value="">All categories</option>
                                 @foreach(($filterClientTypePkOptions ?? collect()) as $option)
@@ -96,7 +96,7 @@
                             </select>
                         </div>
                         <div class="sv-filter-field">
-                            <label class="form-label small text-muted mb-1">Buyer name</label>
+                            <label for="filter_buyer_name" class="form-label small text-muted mb-1">Buyer name</label>
                             <select name="buyer_name" id="filter_buyer_name" class="form-select w-100">
                                 <option value="">All Buyers</option>
                                 @foreach(($filterBuyerNames ?? collect()) as $buyerName)
@@ -111,7 +111,7 @@
                             </select>
                         </div>
                         <div class="sv-filter-field">
-                            <label class="form-label small text-muted mb-1">Return status</label>
+                            <label for="filter_return_status" class="form-label small text-muted mb-1">Return status</label>
                             <select name="return_status" id="filter_return_status" class="form-select w-100">
                                 <option value="" {{ request('return_status', '') === '' ? 'selected' : '' }}>All</option>
                                 <option value="returned" {{ request('return_status') === 'returned' ? 'selected' : '' }}>Returned</option>
@@ -119,11 +119,11 @@
                             </select>
                         </div>
                         <div class="sv-filter-field">
-                            <label class="form-label small text-muted mb-1">Start Date</label>
+                            <label for="filter_start_date" class="form-label small text-muted mb-1">Start Date</label>
                             <input type="date" name="start_date" id="filter_start_date" class="form-control w-100" value="{{ request('start_date') }}">
                         </div>
                         <div class="sv-filter-field">
-                            <label class="form-label small text-muted mb-1">End Date</label>
+                            <label for="filter_end_date" class="form-label small text-muted mb-1">End Date</label>
                             <input type="date" name="end_date" id="filter_end_date" class="form-control w-100" value="{{ request('end_date') }}" @if(request()->filled('start_date')) min="{{ request('start_date') }}" @endif>
                         </div>
                     </div>

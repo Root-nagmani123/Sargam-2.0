@@ -427,9 +427,9 @@ $greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good
                                     data-notice-badge="{{ $noticeCategory }}"
                                     data-notice-meta="{{ $noticeMeta }}"
                                     data-notice-doc="{{ $notice->document ? route('admin.notice.attachment', $notice->pk) : '' }}"
-                                    role="button" tabindex="0"
-                                    aria-label="View notice: {{ $notice->notice_title ?? 'Notice' }}">
-                                    <span class="dashboard-notice-title">{{ $notice->notice_title }}</span>
+                                    >
+                                    {{-- The title is the keyboard control: the item also holds the attachment link, and a button may not contain a link. --}}
+                                    <span class="dashboard-notice-title" role="button" tabindex="0" aria-label="View notice: {{ $notice->notice_title ?? 'Notice' }}">{{ $notice->notice_title }}</span>
                                     <div class="dashboard-notice-meta">
                                         <small class="dashboard-notice-byline">
                                             @if($noticeAuthor !== '')
@@ -1768,6 +1768,8 @@ $greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good
 
         document.addEventListener('keydown', function (e) {
             if (e.key !== 'Enter' && e.key !== ' ') return;
+            // Enter on the attachment link must follow the link, as a click does.
+            if (e.target.closest && e.target.closest('.dashboard-notice-attachment')) return;
             var card = e.target.closest ? e.target.closest('.dashboard-notice-item[data-notice-pk]') : null;
             if (!card) return;
             e.preventDefault();

@@ -164,12 +164,11 @@ class SidebarController extends Controller
                     <a class="'.$parentLinkClass.' d-flex justify-content-between align-items-center"
                         data-bs-toggle="collapse"
                         href="#'.$collapseId.'"
-                        aria-expanded="'.$ariaExpanded.'">
-                        <i class="material-icons material-symbols-rounded">'.e($this->menuIcon($menu)).'</i>
+                        aria-expanded="'.$ariaExpanded.'" aria-controls="'.$collapseId.'">
+                        <i class="material-icons material-symbols-rounded" aria-hidden="true">'.e($this->menuIcon($menu)).'</i>
                         <span class="hide-menu fw-bold">'.e($menu->name).'</span>
-                        <i class="material-icons">chevron_right</i>
+                        <i class="material-icons" aria-hidden="true">chevron_right</i>
                     </a>
-                </li>
                 <ul class="'.$collapseClass.' list-unstyled ps-3" id="'.$collapseId.'">';
 
                 foreach ($children as $submenu) {
@@ -184,7 +183,9 @@ class SidebarController extends Controller
                 </li>';
                 }
 
-                $html .= '</ul>';
+                // The sub-list lives inside its group's <li>, so the nesting is announced.
+                $html .= '</ul>
+                </li>';
             } else {
                 if ($hasMenuPermission) {
                     $activeClass = $this->isWinningLink($menu->route, $currentPath, $currentRouteName, $bestScore) ? ' active' : '';
@@ -193,7 +194,7 @@ class SidebarController extends Controller
                     $html .= '
                 <li class="sidebar-item">
                     <a class="sidebar-link'.$activeClass.'" href="'.e($href).'" target="'.$target.'"'.($target === '_blank' ? ' rel="noopener"' : '').'>
-                        <i class="material-icons material-symbols-rounded">'.e($this->menuIcon($menu)).'</i>
+                        <i class="material-icons material-symbols-rounded" aria-hidden="true">'.e($this->menuIcon($menu)).'</i>
                         <span class="hide-menu">'.e($menu->name).'</span>
                     </a>
                 </li>';

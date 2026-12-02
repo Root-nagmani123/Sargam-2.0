@@ -70,28 +70,28 @@
                 <form method="POST" action="{{ route('admin.travel.slots.store') }}" class="row g-2 align-items-end">
                     @csrf
                     <div class="col-md-2">
-                        <label class="form-label small mb-0">Date <span class="text-danger">*</span></label>
-                        <input type="date" name="slot_date" class="form-control form-control-sm" required>
+                        <label for="singleSlotDate" class="form-label small mb-0">Date <span class="text-danger">*</span></label>
+                        <input type="date" name="slot_date" id="singleSlotDate" class="form-control form-control-sm" required>
                     </div>
                     <div class="col-md-2">
-                        <label class="form-label small mb-0">Label <span class="text-danger">*</span></label>
+                        <label for="singleSlotLabel" class="form-label small mb-0">Label <span class="text-danger">*</span></label>
                         <input type="text" name="slot_label" id="singleSlotLabel" class="form-control form-control-sm" required placeholder="8AM-9AM" maxlength="100">
                     </div>
                     <div class="col-md-1">
-                        <label class="form-label small mb-0">From</label>
+                        <label for="singleTimeStart" class="form-label small mb-0">From</label>
                         <input type="time" name="time_start" id="singleTimeStart" class="form-control form-control-sm">
                     </div>
                     <div class="col-md-1">
-                        <label class="form-label small mb-0">To</label>
+                        <label for="singleTimeEnd" class="form-label small mb-0">To</label>
                         <input type="time" name="time_end" id="singleTimeEnd" class="form-control form-control-sm">
                     </div>
                     <div class="col-md-1">
-                        <label class="form-label small mb-0">Max</label>
-                        <input type="number" name="max_capacity" class="form-control form-control-sm" min="0" placeholder="Blank = no limit">
+                        <label for="singleMaxCapacity" class="form-label small mb-0">Max</label>
+                        <input type="number" name="max_capacity" id="singleMaxCapacity" class="form-control form-control-sm" min="0" placeholder="Blank = no limit">
                     </div>
                     <div class="col-md-1">
-                        <label class="form-label small mb-0">Sort</label>
-                        <input type="number" name="sort_order" class="form-control form-control-sm" value="0" min="0">
+                        <label for="singleSortOrder" class="form-label small mb-0">Sort</label>
+                        <input type="number" name="sort_order" id="singleSortOrder" class="form-control form-control-sm" value="0" min="0">
                     </div>
                     <div class="col-md-2 form-check align-self-end mb-1">
                         <input type="checkbox" name="is_active" value="1" class="form-check-input" id="nAct" checked>

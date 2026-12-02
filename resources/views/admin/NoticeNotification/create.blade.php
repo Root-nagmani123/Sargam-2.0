@@ -203,6 +203,8 @@
 
         $('#editor').summernote({
             height: 200,
+            // Name the editable area after its label (the hidden textarea keeps the <label for>).
+            callbacks: { onInit: function () { $('#editor').next('.note-editor').find('.note-editable').attr({ 'aria-label': 'Description', 'aria-multiline': 'true' }); } },
             placeholder: 'Write here...',
             toolbar: [
                 ['style', ['style']],
