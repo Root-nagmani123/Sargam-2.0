@@ -5,38 +5,43 @@
     $clientTypeOptions = \App\Models\Mess\ClientType::clientTypes();
 @endphp
 <div class="container-fluid">
-    <x-breadcrum title="Client Types Master"></x-breadcrum>
-    <div class="datatables">
-        <div class="card">
-            <div class="card-body">
-            <div class="d-flex justify-content-between align-items-center mb-3">
-                <h4 class="mb-0">Client Types Master</h4>
-                <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#createClientTypeModal">
-                    Add Client Type
-                </button>
-            </div>
+    <x-breadcrum title="Client Types Master">
+        <button type="button" class="btn btn-primary d-inline-flex align-items-center gap-2 px-4 rounded-1 fw-semibold" data-bs-toggle="modal" data-bs-target="#createClientTypeModal">
+            <i class="bi bi-plus-lg" aria-hidden="true"></i>
+            <span>Add Client Type</span>
+        </button>
+    </x-breadcrum>
 
+    <div class="card border-0 shadow-sm rounded-2">
+        <div class="card-body">
             @if(session('success'))
                 <div class="alert alert-success alert-dismissible fade show" role="alert">
                     {{ session('success') }}
                     <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
                 </div>
             @endif
-<hr class="my-2">
-            <div class="table-responsive">
-                <table id="clientTypesTable" class="table  align-middle w-100">
-                    <thead>
-                        <tr>
-                            <th>Client Types</th>
-                            <th>Client Name</th>
-                            <th>Status</th>
-                            <th>Action</th>
-                        </tr>
-                    </thead>
-                    <tbody></tbody>
-                </table>
+
+            <div class="d-flex flex-wrap align-items-center justify-content-end gap-2 mb-4 programme-dt-toolbar">
+                <div data-mess-cols-for="clientTypesTable"></div>
+                <div class="programme-dt-search" data-dt-search-for="clientTypesTable"></div>
             </div>
-        </div>
+
+            <div class="programme-dt-panel">
+                <div class="table-responsive">
+                    <table id="clientTypesTable" class="table table-hover align-middle mb-0 w-100 programme-dt-table">
+                        <thead>
+                            <tr>
+                                <th>Client Types</th>
+                                <th>Client Name</th>
+                                <th>Status</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="programme-dt-footer d-flex flex-wrap align-items-center justify-content-between gap-3 mt-3" data-dt-footer-for="clientTypesTable"></div>
         </div>
     </div>
 </div>
@@ -44,10 +49,10 @@
 {{-- Create Client Type Modal --}}
 <div class="modal fade" id="createClientTypeModal" tabindex="-1" aria-labelledby="createClientTypeModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content">
+        <div class="modal-content ds-modal border-0 shadow">
             <form method="POST" action="{{ route('admin.mess.client-types.store') }}">
                 @csrf
-                <div class="modal-header border-bottom bg-light">
+                <div class="modal-header">
                     <h5 class="modal-title fw-semibold" id="createClientTypeModalLabel">Add Client Type</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
@@ -79,9 +84,9 @@
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer border-top bg-light">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary">Save</button>
+                <div class="modal-footer">
+                    <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn ds-btn-submit">Save</button>
                 </div>
             </form>
         </div>
@@ -91,11 +96,11 @@
 {{-- Edit Client Type Modal --}}
 <div class="modal fade" id="editClientTypeModal" tabindex="-1" aria-labelledby="editClientTypeModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content">
+        <div class="modal-content ds-modal border-0 shadow">
             <form id="editClientTypeForm" method="POST" action="">
                 @csrf
                 @method('PUT')
-                <div class="modal-header border-bottom bg-light">
+                <div class="modal-header">
                     <h5 class="modal-title fw-semibold" id="editClientTypeModalLabel">Edit Client Type</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
@@ -123,9 +128,9 @@
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer border-top bg-light">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary">Update</button>
+                <div class="modal-footer">
+                    <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn ds-btn-submit">Update</button>
                 </div>
             </form>
         </div>
@@ -160,9 +165,6 @@ document.addEventListener('DOMContentLoaded', function() {
     }, true);
 });
 </script>
+@include('mess.partials.dt-columns-button', ['tableId' => 'clientTypesTable'])
 @endpush
-
-<style>
-.table thead th { background-color: #004384 !important; color: #fff !important; }
-</style>
 @endsection

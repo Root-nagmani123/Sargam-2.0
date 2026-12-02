@@ -2,27 +2,30 @@
 @section('title', 'Mess Vendors')
 @section('content')
 <div class="container-fluid">
-    <x-breadcrum title="Mess Stores"></x-breadcrum>
-    <div class="datatables">
-        <div class="card">
-            <div class="card-body">
-                <div class="d-flex justify-content-between align-items-center mb-3">
-                    <h4 class="mb-0">Vendor Master</h4>
-                    <button type="button" class="btn btn-primary" data-bs-toggle="modal"
-                        data-bs-target="#createVendorModal">
-                        Add Vendor
-                    </button>
-                </div>
+    <x-breadcrum title="Vendor Master">
+        <button type="button" class="btn btn-primary d-inline-flex align-items-center gap-2 px-4 rounded-1 fw-semibold" data-bs-toggle="modal" data-bs-target="#createVendorModal">
+            <i class="bi bi-plus-lg" aria-hidden="true"></i>
+            <span>Add Vendor</span>
+        </button>
+    </x-breadcrum>
 
-                @if(session('success'))
-                <div class="alert alert-success alert-dismissible fade show" role="alert">
-                    {{ session('success') }}
-                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-                </div>
-                @endif
+    <div class="card border-0 shadow-sm rounded-2">
+        <div class="card-body">
+            @if(session('success'))
+            <div class="alert alert-success alert-dismissible fade show" role="alert">
+                {{ session('success') }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+            </div>
+            @endif
 
+            <div class="d-flex flex-wrap align-items-center justify-content-end gap-2 mb-4 programme-dt-toolbar">
+                <div data-mess-cols-for="vendorsTable"></div>
+                <div class="programme-dt-search" data-dt-search-for="vendorsTable"></div>
+            </div>
+
+            <div class="programme-dt-panel">
                 <div class="table-responsive">
-                    <table id="vendorsTable" class="table align-middle w-100">
+                    <table id="vendorsTable" class="table table-hover align-middle mb-0 w-100 programme-dt-table">
                         <thead>
                             <tr>
                                 <th>Vendor Name</th>
@@ -37,6 +40,7 @@
                     </table>
                 </div>
             </div>
+            <div class="programme-dt-footer d-flex flex-wrap align-items-center justify-content-between gap-3 mt-3" data-dt-footer-for="vendorsTable"></div>
         </div>
     </div>
 </div>
@@ -45,10 +49,10 @@
 <div class="modal fade" id="createVendorModal" tabindex="-1" aria-labelledby="createVendorModalLabel"
     aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-xl">
-        <div class="modal-content">
+        <div class="modal-content ds-modal border-0 shadow">
             <form method="POST" action="{{ route('admin.mess.vendors.store') }}" enctype="multipart/form-data">
                 @csrf
-                <div class="modal-header border-bottom bg-light">
+                <div class="modal-header">
                     <h5 class="modal-title fw-semibold" id="createVendorModalLabel">Add Vendor</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
@@ -130,9 +134,9 @@
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer border-top bg-light">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary">Save</button>
+                <div class="modal-footer">
+                    <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn ds-btn-submit">Save</button>
                 </div>
             </form>
         </div>
@@ -142,8 +146,8 @@
 {{-- View Vendor Modal --}}
 <div class="modal fade" id="viewVendorModal" tabindex="-1" aria-labelledby="viewVendorModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-lg">
-        <div class="modal-content border-0 shadow">
-            <div class="modal-header bg-body-tertiary border-0 py-3 px-4">
+        <div class="modal-content ds-modal border-0 shadow">
+            <div class="modal-header">
                 <h5 class="modal-title fw-semibold" id="viewVendorModalLabel">Vendor Details</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
@@ -209,8 +213,8 @@
                     </div>
                 </div>
             </div>
-            <div class="modal-footer bg-white border-0 pt-2 px-4 pb-4">
-                <button type="button" class="btn btn-outline-secondary px-4" data-bs-dismiss="modal">Close</button>
+            <div class="modal-footer">
+                <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Close</button>
             </div>
         </div>
     </div>
@@ -234,20 +238,12 @@
 </style>
 <div class="modal fade" id="editVendorModal" tabindex="-1" aria-labelledby="editVendorModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
-        <div class="modal-content border-0 shadow-lg rounded-4 overflow-hidden">
+        <div class="modal-content ds-modal border-0 shadow overflow-hidden">
             <form id="editVendorForm" method="POST" action="" enctype="multipart/form-data">
                 @csrf
                 @method('PUT')
-                <div class="modal-header bg-body border-bottom py-3 px-3 px-lg-4 position-sticky top-0 z-3">
-                    <div class="d-flex align-items-center gap-3">
-                        <span class="rounded-circle bg-primary-subtle text-primary d-inline-flex align-items-center justify-content-center flex-shrink-0" style="width: 36px; height: 36px;">
-                            <i class="material-symbols-rounded" style="font-size: 1.35rem;">storefront</i>
-                        </span>
-                        <div class="lh-sm">
-                            <h5 class="modal-title fw-semibold mb-0" id="editVendorModalLabel">Edit Vendor</h5>
-                            <div class="small text-muted">Update vendor details and click Update.</div>
-                        </div>
-                    </div>
+                <div class="modal-header bg-body position-sticky top-0 z-3">
+                    <h5 class="modal-title" id="editVendorModalLabel">Edit Vendor</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body p-3 p-lg-4 bg-body-tertiary">
@@ -328,9 +324,9 @@
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer bg-body border-top py-3 px-3 px-lg-4 position-sticky bottom-0 z-3">
-                    <button type="button" class="btn btn-outline-secondary btn-sm px-4" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary btn-sm px-4">Update</button>
+                <div class="modal-footer bg-body border-top pt-3 position-sticky bottom-0 z-3">
+                    <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn ds-btn-submit">Update</button>
                 </div>
             </form>
         </div>
@@ -785,5 +781,6 @@ document.addEventListener('DOMContentLoaded', function() {
     }, true);
 });
 </script>
+@include('mess.partials.dt-columns-button', ['tableId' => 'vendorsTable'])
 @endpush
 @endsection

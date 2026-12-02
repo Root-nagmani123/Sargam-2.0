@@ -6,43 +6,15 @@
     $canDeleteItemSubcategory = hasRole('Super Admin') || hasRole('Mess-Admin');
 @endphp
 <div class="container-fluid">
-    <x-breadcrum title="Subcategory Item Master"></x-breadcrum>
-    <div class="card shadow-sm border-0">
-            <div class="card-body">
-            <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-                <div>
-                    <h4 class="mb-0">Subcategory Item Master</h4>
-                    <p class="mb-0 text-muted small">Manage mess item subcategories, codes and alert quantities.</p>
-                </div>
-                <button type="button" class="btn btn-primary d-inline-flex align-items-center gap-1" data-bs-toggle="modal" data-bs-target="#createItemSubcategoryModal">
-                    <i class="material-icons material-symbol-rounded" style="font-size: 1.1rem;">add</i>
-                    <span>Add Subcategory Item</span>
-                </button>
-            </div>
+    <x-breadcrum title="Subcategory Item Master">
+        <button type="button" class="btn btn-primary d-inline-flex align-items-center gap-2 px-4 rounded-1 fw-semibold" data-bs-toggle="modal" data-bs-target="#createItemSubcategoryModal">
+            <i class="bi bi-plus-lg" aria-hidden="true"></i>
+            <span>Add Subcategory Item</span>
+        </button>
+    </x-breadcrum>
 
-            <form method="GET" action="{{ route('admin.mess.itemsubcategories.index') }}" class="itemsubcategories-filter-form mb-3 row g-3 align-items-end">
-                <div class="col-sm-6 col-md-4 col-lg-3">
-                    <label for="filter_category_id" class="form-label mb-1 small fw-semibold">Category name</label>
-                    <select name="category_id" id="filter_category_id" class="form-select js-choices" data-placeholder="All">
-                        <option value="">All</option>
-                        @foreach($categories as $cat)
-                            <option value="{{ $cat->id }}" {{ (string) $selectedCategoryId === (string) $cat->id ? 'selected' : '' }}>{{ $cat->category_name }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div class="col-sm-6 col-md-auto d-flex gap-2">
-                    <button type="submit" class="btn btn-primary d-inline-flex align-items-center gap-1">
-                        <i class="material-symbols-rounded">filter_list</i>
-                        <span>Filter</span>
-                    </button>
-                    @if($selectedCategoryId !== '')
-                        <a href="{{ route('admin.mess.itemsubcategories.index') }}" class="btn  btn-outline-secondary">
-                            Clear
-                        </a>
-                    @endif
-                </div>
-            </form>
-
+    <div class="card border-0 shadow-sm rounded-2">
+        <div class="card-body">
             @if(session('success'))
                 <div class="alert alert-success alert-dismissible fade show" role="alert">
                     {{ session('success') }}
@@ -50,23 +22,48 @@
                 </div>
             @endif
 
-            <div class="table-responsive">
-                <table id="itemSubcategoriesTable" class="table align-middle mb-0">
-                    <thead>
-                        <tr>
-                            <th>Category</th>
-                            <th>Item Name</th>
-                            <th>Item Code</th>
-                            <th>Unit Measurement</th>
-                            <th>Alert Qty</th>
-                            <th>Status</th>
-                            <th>Action</th>
-                        </tr>
-                    </thead>
-                    <tbody></tbody>
-                </table>
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4 programme-dt-toolbar">
+                <form method="GET" action="{{ route('admin.mess.itemsubcategories.index') }}" class="itemsubcategories-filter-form d-flex flex-wrap align-items-center gap-3 mb-0">
+                    <span class="programme-dt-filters-label">Filters</span>
+                    <div class="programme-dt-filter-select">
+                        <label for="filter_category_id" class="visually-hidden">Category name</label>
+                        <select name="category_id" id="filter_category_id" class="form-select js-choices" data-placeholder="All">
+                            <option value="">All</option>
+                            @foreach($categories as $cat)
+                                <option value="{{ $cat->id }}" {{ (string) $selectedCategoryId === (string) $cat->id ? 'selected' : '' }}>{{ $cat->category_name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <button type="submit" class="btn btn-primary rounded-1 px-3">Filter</button>
+                    <a href="{{ route('admin.mess.itemsubcategories.index') }}" class="btn programme-dt-btn-reset d-inline-flex align-items-center">Reset Filters</a>
+                </form>
+                <div class="d-flex flex-wrap align-items-center gap-2 ms-auto">
+                    <div data-mess-cols-for="itemSubcategoriesTable"></div>
+                    <div class="programme-dt-search" data-dt-search-for="itemSubcategoriesTable"></div>
+                </div>
             </div>
+
+            <div class="programme-dt-panel">
+                <div class="table-responsive">
+                    <table id="itemSubcategoriesTable" class="table table-hover align-middle mb-0 w-100 programme-dt-table">
+                        <thead>
+                            <tr>
+                                <th>Category</th>
+                                <th>Item Name</th>
+                                <th>Item Code</th>
+                                <th>Unit Measurement</th>
+                                <th>Alert Qty</th>
+                                <th>Status</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="programme-dt-footer d-flex flex-wrap align-items-center justify-content-between gap-3 mt-3" data-dt-footer-for="itemSubcategoriesTable"></div>
         </div>
+    </div>
 </div>
 
 {{-- Tom Select CSS --}}
@@ -78,10 +75,10 @@
 {{-- Create Item Modal --}}
 <div class="modal fade" id="createItemSubcategoryModal" tabindex="-1" aria-labelledby="createItemSubcategoryModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable rounded-1">
-        <div class="modal-content">
+        <div class="modal-content ds-modal border-0 shadow">
             <form method="POST" action="{{ route('admin.mess.itemsubcategories.store') }}">
                 @csrf
-                <div class="modal-header border-bottom bg-light">
+                <div class="modal-header">
                     <h5 class="modal-title fw-semibold" id="createItemSubcategoryModalLabel">Add Subcategory Item</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
@@ -136,9 +133,9 @@
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer border-top bg-light">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary">Save</button>
+                <div class="modal-footer">
+                    <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn ds-btn-submit">Save</button>
                 </div>
             </form>
         </div>
@@ -148,11 +145,11 @@
 {{-- Edit Subcategory Item Modal --}}
 <div class="modal fade" id="editItemSubcategoryModal" tabindex="-1" aria-labelledby="editItemSubcategoryModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-lg">
-        <div class="modal-content">
+        <div class="modal-content ds-modal border-0 shadow">
             <form id="editItemSubcategoryForm" method="POST" action="">
                 @csrf
                 @method('PUT')
-                <div class="modal-header border-bottom bg-light">
+                <div class="modal-header">
                     <h5 class="modal-title fw-semibold" id="editItemSubcategoryModalLabel">Edit Subcategory Item</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
@@ -202,9 +199,9 @@
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer border-top bg-light">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary">Update</button>
+                <div class="modal-footer">
+                    <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn ds-btn-submit">Update</button>
                 </div>
             </form>
         </div>
@@ -456,13 +453,12 @@ if (document.readyState === 'loading') {
 } else {
     initItemSubcategoryScripts();
 }
-})(); 
+})();
 </script>
+@include('mess.partials.dt-columns-button', ['tableId' => 'itemSubcategoriesTable'])
 @endpush
 
 <style>
-.table thead th { background-color: #004384 !important; color: #fff !important; }
-
 /* Ensure Tom Select dropdowns appear above modals/backdrop */
 .ts-dropdown {
     z-index: 10000 !important;

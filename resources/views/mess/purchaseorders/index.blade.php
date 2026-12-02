@@ -8,13 +8,13 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
     <div class="no-print">
         <x-breadcrum title="Purchase Orders">
             <button type="button" class="btn btn-outline-primary d-inline-flex align-items-center gap-2"
-                id="poPrintListBtn" title="Print purchase order list">
-                <i class="material-icons material-symbols-rounded" style="font-size:18px;" aria-hidden="true">print</i>
+                id="poPrintListBtn" title="Print purchase order list" aria-label="Print purchase order list">
+                <i class="bi bi-printer" aria-hidden="true"></i>
                 <span class="d-none d-sm-inline">Print List</span>
             </button>
-            <button type="button" class="btn btn-primary d-inline-flex align-items-center gap-2"
+            <button type="button" class="btn btn-primary d-inline-flex align-items-center gap-2 px-4 rounded-1 fw-semibold"
                 data-bs-toggle="modal" data-bs-target="#createPurchaseOrderModal">
-                <i class="material-icons material-symbols-rounded" style="font-size:18px;" aria-hidden="true">add</i>
+                <i class="bi bi-plus-lg" aria-hidden="true"></i>
                 <span>Create Purchase Order</span>
             </button>
         </x-breadcrum>
@@ -47,10 +47,11 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
     <div class="datatables">
         <div class="ds-card">
             <div class="ds-card-body">
-                {{-- Filters: single inline toolbar --}}
+                {{-- Filters (left) · Columns + search (right) --}}
+                <div class="d-flex flex-column flex-xl-row align-items-xl-center justify-content-between gap-3 mb-4 programme-dt-toolbar no-print">
                 <form method="GET" action="{{ route('admin.mess.purchaseorders.index') }}"
-                    class="po-filterbar mb-3 no-print" aria-label="Purchase order list filters">
-                    <span class="po-filters-label">Filters</span>
+                    class="po-filterbar" aria-label="Purchase order list filters">
+                    <span class="programme-dt-filters-label">Filters</span>
 
                     <label class="po-filter-field" for="poFilterDateFrom">
                         <span>From</span>
@@ -92,18 +93,18 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
                         @endforeach
                     </select>
 
-                    <div class="ms-auto d-flex align-items-center gap-2">
-                        <button type="submit" class="btn btn-primary po-filter-btn d-inline-flex align-items-center gap-1">
-                            <i class="material-icons material-symbols-rounded" style="font-size:18px;" aria-hidden="true">filter_alt</i>
-                            Apply
-                        </button>
-                        <a href="{{ route('admin.mess.purchaseorders.index') }}" id="poResetFilters"
-                            class="btn btn-outline-danger po-filter-btn d-inline-flex align-items-center gap-1">
-                            <i class="material-icons material-symbols-rounded" style="font-size:18px;" aria-hidden="true">restart_alt</i>
-                            Reset Filters
-                        </a>
-                    </div>
+                    <button type="submit" class="btn btn-primary po-filter-btn d-inline-flex align-items-center gap-1">
+                        <i class="bi bi-funnel" aria-hidden="true"></i>
+                        Apply
+                    </button>
+                    <a href="{{ route('admin.mess.purchaseorders.index') }}" id="poResetFilters"
+                        class="btn programme-dt-btn-reset d-inline-flex align-items-center">Reset Filters</a>
                 </form>
+                <div class="d-flex flex-wrap align-items-center gap-2 ms-xl-auto">
+                    <div data-mess-cols-for="purchaseOrdersTable"></div>
+                    <div class="programme-dt-search" data-dt-search-for="purchaseOrdersTable"></div>
+                </div>
+                </div>
 
                 {{-- Printable area: isolation in @media print shows only header + table (LBSNAA branding + list) --}}
                 <div class="po-print-area">
@@ -124,8 +125,9 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
                             {{ now()->format('d-m-Y, h:i A') }}</div>
                     </div>
 
+                    <div class="programme-dt-panel">
                     <div class="table-responsive">
-                        <table id="purchaseOrdersTable" class="table align-middle mb-0 w-100 po-data-table">
+                        <table id="purchaseOrdersTable" class="table table-hover align-middle mb-0 w-100 programme-dt-table po-data-table">
                             <thead>
                                 <tr>
                                     <th scope="col">#</th>
@@ -139,7 +141,9 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
                             <tbody></tbody>
                         </table>
                     </div>
+                    </div>
                 </div>{{-- /.po-print-area --}}
+                <div class="programme-dt-footer d-flex flex-wrap align-items-center justify-content-between gap-3 no-print" data-dt-footer-for="purchaseOrdersTable"></div>
             </div>
         </div>
     </div>
@@ -149,8 +153,6 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
 .po-ux .letter-spacing-1 {
     letter-spacing: 0.04em;
 }
-
-/* ── Navy table header ── */
 
 /* ── Row hover / transition ── */
 .po-row {
@@ -463,6 +465,7 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
 'ajaxUrlBase' => route('admin.mess.purchaseorders.index')
 ])
 @include('mess.partials.modal-dropdown-stability')
+@include('mess.partials.dt-columns-button', ['tableId' => 'purchaseOrdersTable'])
 
 @push('scripts')
 <script>
@@ -869,13 +872,6 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
     gap: var(--ds-space-2);
 }
 
-.po-filters-label {
-    font-weight: 600;
-    font-size: 0.9rem;
-    color: var(--ds-ink);
-    margin-right: var(--ds-space-1);
-}
-
 .po-filter-field {
     display: inline-flex;
     align-items: center;
@@ -953,12 +949,11 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
 <div class="modal fade" id="createPurchaseOrderModal" tabindex="-1" aria-labelledby="createPurchaseOrderModalLabel"
     aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-scrollable modal-fullscreen-lg-down modal-dialog-centered">
-        <div class="modal-content border-0 shadow rounded-3">
+        <div class="modal-content ds-modal border-0 shadow">
             <form method="POST" action="{{ route('admin.mess.purchaseorders.store') }}" id="createPOForm"
                 enctype="multipart/form-data">
                 @csrf
-                <div class="modal-header bg-white border-bottom border-light-subtle py-3 px-4"
-                    style="border-top:4px solid var(--ds-primary) !important;">
+                <div class="modal-header bg-white border-bottom border-light-subtle py-3 px-4">
                     <div>
                         <h5 class="modal-title fw-semibold mb-0 text-body" id="createPurchaseOrderModalLabel">Create
                             Purchase Order</h5>
@@ -1166,7 +1161,7 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
 <div class="modal fade" id="editPurchaseOrderModal" tabindex="-1" aria-labelledby="editPurchaseOrderModalLabel"
     aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-scrollable modal-fullscreen-lg-down modal-dialog-centered">
-        <div class="modal-content border-0 shadow rounded-3">
+        <div class="modal-content ds-modal border-0 shadow">
             <form method="POST" id="editPOForm" action="" enctype="multipart/form-data">
                 @csrf
                 @method('PUT')
@@ -1390,7 +1385,7 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
 <div class="modal fade" id="viewPurchaseOrderModal" tabindex="-1" aria-labelledby="viewPurchaseOrderModalLabel"
     aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-fullscreen-lg-down modal-xl modal-dialog-scrollable">
-        <div class="modal-content border-0 shadow rounded-3">
+        <div class="modal-content ds-modal border-0 shadow">
             <div class="modal-header bg-white border-bottom border-light-subtle py-3 px-4">
                 <h5 class="modal-title fw-semibold mb-0 text-body" id="viewPurchaseOrderModalLabel">Purchase Order Details</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>

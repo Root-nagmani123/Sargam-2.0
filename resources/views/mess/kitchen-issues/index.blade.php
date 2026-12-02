@@ -5,7 +5,14 @@
     $canDeleteSellingVoucher = hasRole('Super Admin') || hasRole('Mess-Admin');
 @endphp
 <div class="container-fluid py-3">
-    <x-breadcrum title="Selling Voucher" />
+    <x-breadcrum title="Selling Voucher">
+        <button type="button" class="btn btn-primary d-inline-flex align-items-center gap-2 px-4 rounded-1 fw-semibold"
+                data-bs-toggle="modal"
+                data-bs-target="#addSellingVoucherModal">
+            <i class="bi bi-plus-lg" aria-hidden="true"></i>
+            <span>Add Selling Voucher</span>
+        </button>
+    </x-breadcrum>
 
     @if(session('success'))
         <div class="alert alert-success alert-dismissible fade show shadow-sm border-0 mt-2" role="alert">
@@ -20,22 +27,16 @@
         </div>
     @endif
 
-    <div class="card mb-3 border-0 shadow-sm rounded-3">
+    <div class="card border-0 shadow-sm rounded-2">
         <div class="card-body">
-            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-                <div>
-                    <h5 class="mb-1 fw-semibold">Selling Voucher</h5>
-                    <p class="text-muted mb-0 small">Quickly filter and manage selling vouchers from here.</p>
+            <div class="programme-dt-toolbar mb-4 sv-selling-voucher-filters">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
+                    <span class="programme-dt-filters-label">Filters</span>
+                    <div class="d-flex flex-wrap align-items-center gap-2 ms-lg-auto">
+                        <div data-mess-cols-for="sellingVouchersTable"></div>
+                        <div class="programme-dt-search" data-dt-search-for="sellingVouchersTable"></div>
+                    </div>
                 </div>
-                <button type="button"
-                        class="btn btn-primary d-inline-flex align-items-center gap-2"
-                        data-bs-toggle="modal"
-                        data-bs-target="#addSellingVoucherModal">
-                    <span class="material-symbols-rounded" style="font-size: 1.1rem;">add</span>
-                    <span class="fw-semibold">Add Selling Voucher</span>
-                </button>
-            </div>
-            <div class="border rounded-3 bg-light p-3 sv-selling-voucher-filters">
                 <form method="GET" action="{{ route('admin.mess.material-management.index') }}">
                     <div class="sv-filter-fields-grid">
                         <div class="sv-filter-field">
@@ -126,47 +127,43 @@
                             <input type="date" name="end_date" id="filter_end_date" class="form-control w-100" value="{{ request('end_date') }}" @if(request()->filled('start_date')) min="{{ request('start_date') }}" @endif>
                         </div>
                     </div>
-                    <div class="d-flex flex-wrap gap-2 justify-content-lg-end align-items-center mt-3 pt-2 border-top border-light-subtle">
+                    <div class="d-flex flex-wrap gap-2 align-items-center mt-3">
                         <button type="submit" class="btn btn-primary d-inline-flex align-items-center gap-1">
-                            <span class="material-symbols-rounded" style="font-size: 1rem;">filter_list</span>
+                            <i class="bi bi-funnel" aria-hidden="true"></i>
                             <span>Filter</span>
                         </button>
-                        <a href="{{ route('admin.mess.material-management.index') }}" class="btn btn-outline-secondary d-inline-flex align-items-center gap-1">
-                            <span class="material-symbols-rounded" style="font-size: 1rem;">refresh</span>
-                            <span>Clear</span>
-                        </a>
+                        <a href="{{ route('admin.mess.material-management.index') }}" class="btn programme-dt-btn-reset d-inline-flex align-items-center">Reset Filters</a>
                     </div>
                 </form>
             </div>
-        </div>
-    </div>
 
-    <div class="card">
-        <div class="card-body">
+            <div class="programme-dt-panel">
             <div class="table-responsive">
-                <table class="table align-middle mb-0 w-100" id="sellingVouchersTable">
-                    <thead class="table-light">
-                         <tr class="small">
-                            <th scope="col" class="text-center text-secondary fw-semibold text-uppercase" style="width: 3.5rem;">S. No.</th>
-                            <th scope="col" class="text-secondary fw-semibold text-uppercase">Item Name</th>
-                            <th scope="col" class="text-end text-secondary fw-semibold text-uppercase">Item Qty</th>
-                            <th scope="col" class="text-end text-secondary fw-semibold text-uppercase">Return Qty</th>
-                            <th scope="col" class="text-secondary fw-semibold text-uppercase">Transfer From Store</th>
-                            <th scope="col" class="text-secondary fw-semibold text-uppercase">Client Type</th>
-                            <th scope="col" class="text-secondary fw-semibold text-uppercase">Client Name</th>
-                            <th scope="col" class="text-secondary fw-semibold text-uppercase">Name</th>
-                            <th scope="col" class="text-secondary fw-semibold text-uppercase">Payment</th>
-                            <th scope="col" class="text-nowrap text-secondary fw-semibold text-uppercase">Request Date</th>
-                            <th scope="col" class="text-center text-secondary fw-semibold text-uppercase">Status</th>
-                            <th scope="col" class="text-center text-secondary fw-semibold text-uppercase">Return Item</th>
-                            <th scope="col" class="text-center text-secondary fw-semibold text-uppercase" style="width: 1%;">Action</th>
+                <table class="table table-hover align-middle mb-0 w-100 programme-dt-table" id="sellingVouchersTable">
+                    <thead>
+                         <tr>
+                            <th scope="col" class="text-center" style="width: 3.5rem;">S. No.</th>
+                            <th scope="col">Item Name</th>
+                            <th scope="col" class="text-end">Item Qty</th>
+                            <th scope="col" class="text-end">Return Qty</th>
+                            <th scope="col">Transfer From Store</th>
+                            <th scope="col">Client Type</th>
+                            <th scope="col">Client Name</th>
+                            <th scope="col">Name</th>
+                            <th scope="col">Payment</th>
+                            <th scope="col" class="text-nowrap">Request Date</th>
+                            <th scope="col" class="text-center">Status</th>
+                            <th scope="col" class="text-center">Return Item</th>
+                            <th scope="col" class="text-center" style="width: 1%;">Action</th>
                         </tr>
                     </thead>
                     <tbody class="small"></tbody>
                 </table>
             </div>
+            </div>
+            <div class="programme-dt-footer d-flex flex-wrap align-items-center justify-content-between gap-3" data-dt-footer-for="sellingVouchersTable"></div>
+        </div>
     </div>
-   </div>
 
     @include('components.mess-master-datatables', [
         'tableId' => 'sellingVouchersTable',
@@ -184,6 +181,7 @@
         ],
     ])
     @include('mess.partials.modal-dropdown-stability')
+    @include('mess.partials.dt-columns-button', ['tableId' => 'sellingVouchersTable'])
 </div>
 
 {{-- Choices.js (Bootstrap-aligned styling below) --}}
@@ -503,13 +501,13 @@
 </style>
 <div class="modal fade" id="addSellingVoucherModal" tabindex="-1" aria-labelledby="addSellingVoucherModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-scrollable modal-fullscreen-lg-down modal-dialog-centered">
-        <div class="modal-content">
+        <div class="modal-content ds-modal">
             <form action="{{ route('admin.mess.material-management.store') }}" method="POST" id="sellingVoucherModalForm" enctype="multipart/form-data">
                 @csrf
                 {{-- Forces JSON response from store() so the modal can reset without a full page redirect --}}
                 <input type="hidden" name="respond_json" value="1">
                 <input type="hidden" name="client_id" id="modalClientId" value="{{ old('client_id') }}">
-                <div class="modal-header border-bottom bg-light">
+                <div class="modal-header">
                     <h5 class="modal-title fw-semibold" id="addSellingVoucherModalLabel">Add Selling Voucher</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
@@ -644,12 +642,12 @@
                                 <table class="table align-middle mb-0" id="svItemsTable">
                                     <thead>
                                         <tr>
-                                            <th style="min-width: 280px;">Item Name <span class="text-white">*</span></th>
+                                            <th style="min-width: 280px;">Item Name <span class="text-danger" aria-hidden="true">*</span></th>
                                             <th style="min-width: 80px;">Unit</th>
                                             <th style="min-width: 100px;">Available Qty</th>
-                                            <th style="min-width: 100px;">Issue Qty <span class="text-white">*</span></th>
+                                            <th style="min-width: 100px;">Issue Qty <span class="text-danger" aria-hidden="true">*</span></th>
                                             <th style="min-width: 100px;">Left Qty</th>
-                                            <th style="min-width: 100px;">Rate <span class="text-white">*</span></th>
+                                            <th style="min-width: 100px;">Rate <span class="text-danger" aria-hidden="true">*</span></th>
                                             <th style="min-width: 100px;">Total Amount</th>
                                             <th style="min-width: 50px;"></th>
                                         </tr>
@@ -703,12 +701,12 @@
 </style>
 <div class="modal fade" id="editSellingVoucherModal" tabindex="-1" aria-labelledby="editSellingVoucherModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-scrollable modal-fullscreen-lg-down modal-dialog-centered">
-        <div class="modal-content">
+        <div class="modal-content ds-modal">
             <form id="editSellingVoucherForm" method="POST" action="" enctype="multipart/form-data">
                 @csrf
                 @method('PUT')
                 <input type="hidden" name="client_id" id="editModalClientId" value="">
-                <div class="modal-header border-bottom bg-light">
+                <div class="modal-header">
                     <h5 class="modal-title fw-semibold" id="editSellingVoucherModalLabel">Edit Selling Voucher</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
@@ -822,12 +820,12 @@
                                 <table class="table align-middle mb-0">
                                     <thead>
                                         <tr>
-                                            <th style="min-width: 280px;">Item Name <span class="text-white">*</span></th>
+                                            <th style="min-width: 280px;">Item Name <span class="text-danger" aria-hidden="true">*</span></th>
                                             <th style="min-width: 80px;">Unit</th>
                                             <th style="min-width: 100px;">Available Qty</th>
-                                            <th style="min-width: 100px;">Issue Qty <span class="text-white">*</span></th>
+                                            <th style="min-width: 100px;">Issue Qty <span class="text-danger" aria-hidden="true">*</span></th>
                                             <th style="min-width: 100px;">Left Qty</th>
-                                            <th style="min-width: 100px;">Rate <span class="text-white">*</span></th>
+                                            <th style="min-width: 100px;">Rate <span class="text-danger" aria-hidden="true">*</span></th>
                                             <th style="min-width: 100px;">Total Amount</th>
                                             <th style="min-width: 50px;"></th>
                                         </tr>
@@ -857,7 +855,7 @@
 <style>
 #viewSellingVoucherModal .modal-dialog { max-height: calc(100dvh - 2rem); margin: 1rem auto; }
 #viewSellingVoucherModal .modal-content { max-height: calc(100dvh - 2rem); display: flex; flex-direction: column; background: #fff; color: #212529; }
-#viewSellingVoucherModal .modal-header { background: #f8f9fa !important; color: #212529 !important; }
+#viewSellingVoucherModal .modal-header { color: #212529 !important; }
 #viewSellingVoucherModal .modal-header * { color: #212529 !important; }
 #viewSellingVoucherModal .modal-title { color: #212529 !important; }
 #viewSellingVoucherModal .modal-body { overflow-y: auto; max-height: calc(100dvh - 10rem); background: #fff; color: #212529 !important; }
@@ -870,7 +868,6 @@
 #viewSellingVoucherModal .card-body table td { color: #212529 !important; }
 #viewSellingVoucherModal .card-body .table-borderless th { background: transparent !important; }
 #viewSellingVoucherModal .card-body .table-borderless td { background: transparent !important; }
-#viewSellingVoucherModal #viewItemsCard .table thead th { color: #fff !important; background: #af2910 !important; border-color: #af2910; }
 #viewSellingVoucherModal #viewItemsCard .table tbody td { color: #212529 !important; background: #fff !important; }
 #viewSellingVoucherModal #viewModalGrandTotal { color: #212529 !important; }
 #viewSellingVoucherModal .text-muted { color: #495057 !important; }
@@ -881,8 +878,8 @@
 </style>
 <div class="modal fade" id="viewSellingVoucherModal" tabindex="-1" aria-labelledby="viewSellingVoucherModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-scrollable modal-fullscreen-lg-down modal-dialog-centered">
-        <div class="modal-content">
-            <div class="modal-header border-bottom bg-light">
+        <div class="modal-content ds-modal">
+            <div class="modal-header">
                 <h5 class="modal-title fw-semibold" id="viewSellingVoucherModalLabel" style="color: #212529;">View Selling Voucher</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
@@ -957,11 +954,11 @@
 {{-- Return Item Modal (Transfer To) --}}
 <div class="modal fade" id="returnItemModal" tabindex="-1" aria-labelledby="returnItemModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-scrollable modal-fullscreen-lg-down modal-dialog-centered">
-        <div class="modal-content">
+        <div class="modal-content ds-modal">
             <form id="returnItemForm" method="POST" action="">
                 @csrf
                 @method('PUT')
-                <div class="modal-header border-bottom bg-light">
+                <div class="modal-header">
                     <h5 class="modal-title fw-semibold" id="returnItemModalLabel">Transfer To</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
@@ -977,14 +974,14 @@
                         <div class="card-body p-0">
                             <div class="table-responsive">
                                 <table class="table table-bordered mb-0">
-                                    <thead style="background-color: #af2910;">
+                                    <thead>
                                         <tr>
-                                            <th style="color: #fff;">Item Name</th>
-                                            <th style="color: #fff;">Issued Quantity</th>
-                                            <th style="color: #fff;">Item Unit</th>
-                                            <th style="color: #fff;">Item Issue Date</th>
-                                            <th style="color: #fff;">Return Quantity</th>
-                                            <th style="color: #fff;">Return Date</th>
+                                            <th>Item Name</th>
+                                            <th>Issued Quantity</th>
+                                            <th>Item Unit</th>
+                                            <th>Item Issue Date</th>
+                                            <th>Return Quantity</th>
+                                            <th>Return Date</th>
                                         </tr>
                                     </thead>
                                     <tbody id="returnItemModalBody"></tbody>
