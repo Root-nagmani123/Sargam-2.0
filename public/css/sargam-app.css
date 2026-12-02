@@ -518,3 +518,122 @@ table.dataTable > thead > tr > th.sorting_desc { cursor: pointer; }
         margin: 0 var(--ds-space-2);
     }
 }
+
+/* =====================================================================
+   LAYER C (cont.) — list-page components shared by every module
+   Promoted from Centcom's .ic-* layer (issue-management-admin.css) so the
+   ~65 index pages being moved onto the new design reuse ONE definition
+   instead of a copy per module. Opt-in: inert until a page uses the class.
+   ===================================================================== */
+
+/* Status badge — soft fill + emphasis text, never colour alone (label is
+   always the state's name). Tones: success/danger/warning/info/neutral. */
+.ds-status {
+    display: inline-block;
+    padding: 0.4em 0.85em;
+    border-radius: var(--ds-radius-1);
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    background: #f2f4f7;
+    color: #344054;
+}
+.ds-status--success { background: #d1e7dd; color: #146c43; }
+.ds-status--danger  { background: #f8d7da; color: #b02a37; }
+.ds-status--warning { background: #fff3cd; color: #8a5300; }
+.ds-status--info    { background: #dbeafe; color: #1d4ed8; }
+
+/* Row actions — equal-width icon-over-caption stacks on one baseline.
+   The status switch goes inside .ds-act__icon with NO .form-check /
+   .form-switch wrapper (custom.css pulls it -2.375rem left otherwise). */
+.ds-act-group {
+    display: inline-flex;
+    align-items: stretch;
+    gap: var(--ds-space-1);
+}
+.ds-act {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    gap: var(--ds-space-1);
+    min-width: 62px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    font-size: 0.72rem;
+    font-weight: 500;
+    line-height: 1;
+    text-decoration: none;
+    cursor: pointer;
+}
+.ds-act__icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 22px;
+}
+.ds-act__icon > i { font-size: 1.1rem; line-height: 1; }
+.ds-act__icon .form-check-input { margin: 0; float: none; }
+.ds-act__label { white-space: nowrap; }
+.ds-act--edit,
+.ds-act--view   { color: #2563eb; }
+.ds-act--del    { color: var(--bs-danger, #dc3545); }
+.ds-act--toggle { color: #475467; }
+.ds-act.is-disabled,
+.ds-act:disabled {
+    color: #98a2b3;
+    cursor: not-allowed;
+    opacity: 0.65;
+}
+.ds-act:focus-visible {
+    outline: none;
+    box-shadow: var(--ds-focus-ring);
+    border-radius: var(--ds-radius-1);
+}
+/* A <form> wrapping Delete is only a carrier; it must add no box. */
+.ds-act-form { display: flex; margin: 0; padding: 0; }
+
+/* Modal chrome — same header / body / footer on every Create & Edit. */
+.ds-modal { border-radius: var(--ds-radius-2); }
+.ds-modal .modal-header {
+    padding: var(--ds-space-3) 1.25rem;
+    border-bottom: 1px solid #eaecf0;
+    background: transparent;
+}
+.ds-modal .modal-title {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: #101828;
+}
+.ds-modal .modal-body { padding: 1.25rem; }
+.ds-modal .modal-footer {
+    justify-content: flex-end;
+    gap: 0.75rem;
+    padding: var(--ds-space-1) 1.25rem 1.25rem;
+    border-top: 0;
+}
+.ds-btn-cancel {
+    min-width: 108px;
+    border: 1px solid #fca5a5;
+    border-radius: var(--ds-radius-1);
+    background: #fff;
+    color: #dc2626;
+    font-weight: 500;
+}
+.ds-btn-cancel:hover { background: #fef2f2; border-color: #f87171; color: #dc2626; }
+.ds-btn-submit {
+    min-width: 140px;
+    border: 1px solid var(--ds-primary);
+    border-radius: var(--ds-radius-1);
+    background: var(--ds-primary);
+    color: #fff;
+    font-weight: 600;
+}
+.ds-btn-submit:hover { background: #00356a; border-color: #00356a; color: #fff; }
+
+/* Laravel-paginated footer count when the controller has no per-page option. */
+.programme-dt-footer .ds-footer-count { color: #475467; font-size: 0.875rem; }

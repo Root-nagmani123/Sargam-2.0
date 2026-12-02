@@ -2,72 +2,88 @@
 @section('title', 'Employee Group')
 @section('setup_content')
 <div class="container-fluid">
-    <div class="card" style="border-left:4px solid #004384;">
+    <x-breadcrum title="Employee Groups">
+        <a href="{{ route('admin.setup.employee_group.create') }}" class="btn btn-primary d-inline-flex align-items-center gap-2 px-4 rounded-1 fw-semibold" id="openCreateEmployeeGroup">
+            <i class="bi bi-plus-lg" aria-hidden="true"></i>
+            <span>Add Employee Group</span>
+        </a>
+    </x-breadcrum>
+
+    <div class="card border-0 shadow-sm rounded-2">
         <div class="card-body">
-            <div class="d-flex justify-content-between align-items-center mb-3">
-                <h4 class="mb-0">Employee Groups</h4>
-                <a href="{{ route('admin.setup.employee_group.create') }}" class="btn btn-primary" id="openCreateEmployeeGroup">
-                    <i class="material-icons material-symbols-rounded" style="font-size:20px;vertical-align:middle;">add</i>
-                    Add Employee Group
-                </a>
-            </div>
-            <div class="table-responsive">
-                <table class="table mb-0" id="employeeGroupTable">
-                    <thead>
-                        <tr>
-                            <th style="width:70px;">S.No.</th>
-                            <th>Employee Group Name</th>
-                            <th style="width:160px;">Actions</th>
-                            <th style="width:110px;">Status</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @forelse($employeeGroups as $index => $eg)
-                            <tr data-pk="{{ $eg->pk }}">
-                                <td>{{ $employeeGroups->firstItem() + $index }}</td>
-                                <td>{{ $eg->emp_group_name }}</td>
-                                <td>
-                                    <div class="d-flex gap-2">
-                                        <a href="{{ route('admin.setup.employee_group.edit', encrypt($eg->pk)) }}" class="text-success openEditEmployeeGroup" title="Edit">
-                                            <i class="material-icons material-symbols-rounded" style="font-size:22px;">edit</i>
-                                        </a>
-                                        <form action="{{ route('admin.setup.employee_group.delete', encrypt($eg->pk)) }}" method="POST" onsubmit="return confirm('Delete this Employee Group?')">
-                                            @csrf
-                                            @method('DELETE')
-                                            <button type="submit" class="btn btn-link p-0 text-danger" title="Delete"><i class="material-icons material-symbols-rounded" style="font-size:22px;">delete</i></button>
-                                        </form>
-                                    </div>
-                                </td>
-                                <td>
-                                    <div class="form-check form-switch d-inline-block">
-                                             <input class="form-check-input status-toggle" type="checkbox" role="switch"
-                                                 data-table="employee_group_master" data-column="active_inactive" data-id="{{ $eg->pk }}" {{ $eg->active_inactive == 1 ? 'checked' : '' }}>
-                                    </div>
-                                </td>
-                            </tr>
-                        @empty
+            <div class="programme-dt-panel">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0 w-100 programme-dt-table" id="employeeGroupTable">
+                        <thead>
                             <tr>
-                                <td colspan="4" class="text-center text-muted">No Employee Groups found.</td>
+                                <th scope="col" style="width:70px;">S. No.</th>
+                                <th scope="col">Employee Group Name</th>
+                                <th scope="col" style="width:120px;">Status</th>
+                                <th scope="col" style="width:220px;">Action</th>
                             </tr>
-                        @endforelse
-                    </tbody>
-                </table>
+                        </thead>
+                        <tbody>
+                            @forelse($employeeGroups as $index => $eg)
+                                @php $isActive = $eg->active_inactive == 1; @endphp
+                                <tr data-pk="{{ $eg->pk }}">
+                                    <td>{{ $employeeGroups->firstItem() + $index }}</td>
+                                    <td>{{ $eg->emp_group_name }}</td>
+                                    <td><span class="ds-status {{ $isActive ? 'ds-status--success' : 'ds-status--danger' }}">{{ $isActive ? 'Active' : 'Inactive' }}</span></td>
+                                    <td>
+                                        <div class="ds-act-group" role="group" aria-label="Row actions">
+                                            <a href="{{ route('admin.setup.employee_group.edit', encrypt($eg->pk)) }}" class="ds-act ds-act--edit openEditEmployeeGroup">
+                                                <span class="ds-act__icon"><i class="bi bi-pencil" aria-hidden="true"></i></span>
+                                                <span class="ds-act__label">Edit</span>
+                                            </a>
+                                            <label class="ds-act ds-act--toggle">
+                                                <span class="ds-act__icon">
+                                                    <input class="form-check-input status-toggle" type="checkbox" role="switch" data-reload-page
+                                                        data-table="employee_group_master" data-column="active_inactive" data-id="{{ $eg->pk }}" @checked($isActive)>
+                                                </span>
+                                                <span class="ds-act__label">{{ $isActive ? 'Deactivate' : 'Activate' }}</span>
+                                            </label>
+                                            <form class="ds-act-form" action="{{ route('admin.setup.employee_group.delete', encrypt($eg->pk)) }}" method="POST" onsubmit="return confirm('Delete this Employee Group?')">
+                                                @csrf
+                                                @method('DELETE')
+                                                <button type="submit" class="ds-act ds-act--del">
+                                                    <span class="ds-act__icon"><i class="bi bi-trash" aria-hidden="true"></i></span>
+                                                    <span class="ds-act__label">Delete</span>
+                                                </button>
+                                            </form>
+                                        </div>
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr>
+                                    <td colspan="4">
+                                        <div class="ds-empty-state">
+                                            <i class="bi bi-inbox" aria-hidden="true"></i>
+                                            <p class="mb-0">No Employee Groups found.</p>
+                                        </div>
+                                    </td>
+                                </tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
             </div>
-            <div class="d-flex justify-content-between align-items-center mt-3 flex-wrap">
-                <div class="small text-muted mb-2">Showing {{ $employeeGroups->firstItem() }} to {{ $employeeGroups->lastItem() }} of {{ $employeeGroups->total() }} items</div>
-                <div>{{ $employeeGroups->links('pagination::bootstrap-5') }}</div>
+
+            <div class="programme-dt-footer d-flex flex-wrap align-items-center justify-content-between gap-3 mt-3">
+                <div class="programme-dt-pagination">{{ $employeeGroups->links('vendor.pagination.custom') }}</div>
+                @if($employeeGroups->total())
+                    <div class="ds-footer-count ms-lg-auto">Showing {{ $employeeGroups->firstItem() }}–{{ $employeeGroups->lastItem() }} of {{ number_format($employeeGroups->total()) }} items</div>
+                @endif
             </div>
         </div>
     </div>
 </div>
 
-<!-- Modal -->
-<div class="modal fade" id="employeeGroupModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
-    <div class="modal-dialog modal-md modal-dialog-centered">
-        <div class="modal-content border-0 shadow-lg">
-            <div class="modal-header" style="background:#af2910;">
-                <h5 class="modal-title text-white">Employee Group</h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+<div class="modal fade" id="employeeGroupModal" tabindex="-1" aria-labelledby="employeeGroupModalTitle" aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog modal-md modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content ds-modal border-0 shadow">
+            <div class="modal-header">
+                <h5 class="modal-title" id="employeeGroupModalTitle">Employee Group</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
                 <div class="text-center py-4 placeholder-loading d-none">
@@ -88,23 +104,23 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function loadForm(url, title){
         modalTitle.textContent = title || 'Employee Group';
-        modalBody.innerHTML = '<div class="text-center py-4"><div class="spinner-border" role="status"><span class="visually-hidden">Loading...</span></div></div>';
+        modalBody.innerHTML = '<div class="text-center py-4"><div class="spinner-border text-primary" role="status"><span class="visually-hidden">Loading...</span></div></div>';
         fetch(url, { headers: { 'X-Requested-With':'XMLHttpRequest' }})
             .then(r => r.text())
             .then(html => { modalBody.innerHTML = html; })
             .catch(()=>{ modalBody.innerHTML = '<div class="alert alert-danger">Failed to load form.</div>'; });
-        (new bootstrap.Modal(modalEl)).show();
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
     }
 
     document.getElementById('openCreateEmployeeGroup')?.addEventListener('click', e => {
         e.preventDefault();
-        loadForm(e.currentTarget.getAttribute('href'), 'Create Employee Group');
+        loadForm(e.currentTarget.getAttribute('href'),'Create Employee Group');
     });
 
     document.querySelectorAll('.openEditEmployeeGroup').forEach(link => {
         link.addEventListener('click', e => {
             e.preventDefault();
-            loadForm(e.currentTarget.getAttribute('href'), 'Edit Employee Group');
+            loadForm(e.currentTarget.getAttribute('href'),'Edit Employee Group');
         });
     });
 
@@ -117,53 +133,16 @@ document.addEventListener('DOMContentLoaded', () => {
         fetch(form.action, { method: form.method || 'POST', headers:{'X-Requested-With':'XMLHttpRequest'}, body:new FormData(form) })
             .then(async res => {
                 if(res.status === 422){
-                    const html = await res.text();
-                    modalBody.innerHTML = html; return;
+                    modalBody.innerHTML = await res.text(); return;
                 }
                 if(!res.ok){ throw new Error('Save failed'); }
                 const data = await res.json();
-                if(data && data.success){ updateTable(data); bootstrap.Modal.getInstance(modalEl)?.hide(); }
+                // Reload so the serials, status badge and pager stay server-drawn.
+                if(data && data.success){ bootstrap.Modal.getInstance(modalEl)?.hide(); window.location.reload(); }
             })
             .catch(()=>{ modalBody.insertAdjacentHTML('afterbegin','<div class="alert alert-danger">Error saving.</div>'); })
             .finally(()=>{ if(submitBtn) submitBtn.disabled = false; });
     });
-
-    function buildEditUrl(encrypted){ return `${window.location.origin}/admin/setup/employee-group/edit/${encodeURIComponent(encrypted)}`; }
-
-    function updateTable(payload){
-        if(!payload || !payload.data) return;
-        const { action, data } = payload;
-        const tbody = document.querySelector('#employeeGroupTable tbody');
-        if(!tbody) return;
-        if(action === 'create'){
-            const newRow = document.createElement('tr');
-            newRow.setAttribute('data-pk', data.pk);
-            newRow.innerHTML = `
-                <td>1</td>
-                <td>${escapeHtml(data.emp_group_name)}</td>
-                <td>
-                    <div class=\"d-flex gap-2\">
-                        <a href=\"${buildEditUrl(data.encrypted_pk)}\" class=\"text-success openEditEmployeeGroup\" title=\"Edit\"><i class=\"material-icons material-symbols-rounded\" style=\"font-size:22px;\">edit</i></a>
-                        <form action=\"${window.location.origin}/admin/setup/employee-group/delete/${encodeURIComponent(data.encrypted_pk)}\" method=\"POST\" onsubmit=\"return confirm('Delete this Employee Group?')\">
-                            <input type=\"hidden\" name=\"_token\" value=\"{{ csrf_token() }}\">
-                            <input type=\"hidden\" name=\"_method\" value=\"DELETE\">
-                            <button type=\"submit\" class=\"btn btn-link p-0 text-danger\" title=\"Delete\"><i class=\"material-icons material-symbols-rounded\" style=\"font-size:22px;\">delete</i></button>
-                        </form>
-                    </div>
-                </td>
-                <td><div class=\"form-check form-switch d-inline-block\"><input class=\"form-check-input status-toggle\" type=\"checkbox\" role=\"switch\" data-table=\"employee_group_master\" data-column=\"active_inactive\" data-id=\"${data.pk}\" checked></div></td>`;
-            tbody.prepend(newRow);
-            reindexSerials(tbody);
-            newRow.querySelector('.openEditEmployeeGroup')?.addEventListener('click', interceptEdit);
-        } else if(action === 'update') {
-            const row = tbody.querySelector(`tr[data-pk='${data.pk}']`);
-            if(row){ row.querySelectorAll('td')[1].textContent = data.emp_group_name; }
-        }
-    }
-
-    function reindexSerials(tbody){ Array.from(tbody.querySelectorAll('tr')).forEach((r,i)=>{ const cell=r.querySelector('td'); if(cell) cell.textContent=i+1; }); }
-    function interceptEdit(e){ e.preventDefault(); loadForm(this.getAttribute('href'),'Edit Employee Group'); }
-    function escapeHtml(str){ return String(str).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]); }
 });
 </script>
 @endpush
