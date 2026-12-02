@@ -346,7 +346,7 @@ $greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good
         </div>
         @endif
 
-        <div class="row g-3 g-lg-4">
+        <div class="row g-3 g-lg-4 dashboard-widget-row">
             <div class="col-12 col-xl">
                 {{-- Level with the right-hand panels (House wise Performance, ...). --}}
                 @include('admin.dashboard.partials.module-preview')
