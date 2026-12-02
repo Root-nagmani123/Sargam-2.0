@@ -110,9 +110,12 @@
         box-sizing: border-box;
     }
 
+    /* Grow past one screen when needed (short phones, landscape, an open keyboard
+       used to push Sign In out of reach). Only sideways overflow stays clipped:
+       the decorative shapes spill horizontally on purpose. */
     html, body {
-        height: 100%;
-        overflow: hidden;
+        min-height: 100%;
+        overflow-x: clip; /* clip, not hidden: hidden would turn the other axis into a scroll box */
     }
 
     body {
@@ -156,11 +159,12 @@
 
     /* ===== Main Layout ===== */
     .login-wrapper {
-        height: 100vh;
+        min-height: 100vh;
+        min-height: 100dvh;
         display: flex;
         flex-direction: column;
         position: relative;
-        overflow: hidden;
+        overflow-x: clip;
     }
 
     /* ===== Background Carousel ===== */
@@ -992,6 +996,7 @@
         .gigw-toolbar-left { display: none; }
         .footer-links .container { gap: 0.25rem 0.75rem; }
         .national-emblem { height: 28px; }
+        .header-lbsnaa { width: 120px !important; }
     }
 
     @media (min-width: 576px) and (max-width: 768px) {
@@ -1139,7 +1144,7 @@
                                 <span lang="hi">भारत सरकार</span>
                                 <span class="d-none d-sm-inline">| Government of India</span>
                             </div>
-                            <a href="{{ url('/') }}" class="d-none d-lg-inline-flex align-items-center text-decoration-none" aria-label="LBSNAA Home">
+                            <a href="{{ url('/') }}" class="d-inline-flex align-items-center text-decoration-none" aria-label="LBSNAA Home">
                                 {{-- Right-sized web variants (400px) instead of the 1193px shared logo.png,
                                      which stays in place for PDF/print exports. WebP with PNG fallback. --}}
                                 <picture>
@@ -1248,11 +1253,13 @@
                         Sign In
                     </button>
 
-                    <!-- Security -->
+                    <!-- Security: shown only when true - the site is also served over plain HTTP. -->
+                    @if (request()->secure())
                     <div class="security-badge">
                         <i class="bi bi-shield-lock-fill" aria-hidden="true"></i>
                         <span>Secure & Encrypted Connection</span>
                     </div>
+                    @endif
                 </form>
 
                 <!-- Word of Day -->
