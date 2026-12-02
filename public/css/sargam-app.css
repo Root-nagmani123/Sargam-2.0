@@ -45,7 +45,7 @@
     --ds-shadow-lg: 0 4px 12px rgba(16, 24, 40, 0.10), 0 2px 4px rgba(16, 24, 40, 0.06);
 
     /* --- Brand (mirror theme; do NOT redefine --bs-*) ------------- */
-    --ds-primary: var(--bs-primary, #004a93);
+    --ds-primary: var(--bs-primary, #004384);
     --ds-secondary: #b12923;
     /* Comma-separated channels, for rgba() tints of the brand red.
        --bs-primary-rgb already ships the same thing for the blue. */
@@ -60,7 +60,7 @@
     /* --- Control sizing ------------------------------------------- */
     --ds-control-h: 2.5rem;     /* 40px — consistent input/button height */
     --ds-control-h-sm: 2rem;    /* 32px */
-    --ds-focus-ring: 0 0 0 0.2rem rgba(var(--bs-primary-rgb, 0 74 147), 0.20);
+    --ds-focus-ring: 0 0 0 0.2rem rgba(var(--bs-primary-rgb, 0 67 132), 0.20);
 }
 
 /* =====================================================================
@@ -265,7 +265,7 @@ a.dropdown-item:focus-visible {
     align-items: center;
     justify-content: center;
     border-radius: var(--ds-radius-1);
-    background: rgba(var(--bs-primary-rgb, 0 74 147), 0.12);
+    background: rgba(var(--bs-primary-rgb, 0 67 132), 0.12);
     color: var(--ds-primary);
 }
 
@@ -422,7 +422,7 @@ table.dataTable > thead > tr > th.sorting_desc::after,
 table.dataTable > thead > tr > td.sorting_asc::before,
 table.dataTable > thead > tr > td.sorting_desc::after {
     opacity: 1 !important;
-    color: #004a93 !important;
+    color: #004384 !important;
 }
 
 table.dataTable > thead > tr > th.sorting,

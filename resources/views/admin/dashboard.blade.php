@@ -125,7 +125,7 @@ $greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good
                         <ellipse cx="80" cy="114" rx="60" ry="6" fill="#e5e7eb" />
 
                         {{-- Bottom tier --}}
-                        <rect x="28" y="78" width="104" height="34" rx="6" fill="#004a93" />
+                        <rect x="28" y="78" width="104" height="34" rx="6" fill="#004384" />
                         <rect x="28" y="98" width="104" height="4" fill="#f5b301" />
                         <g fill="#ffffff" opacity="0.85">
                             <circle cx="40" cy="90" r="2.2" /><circle cx="56" cy="90" r="2.2" /><circle cx="72" cy="90" r="2.2" />
@@ -1479,7 +1479,7 @@ $greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good
         var ctx = canvas.getContext('2d');
         var BURST_EVERY = 2500;
         var GRAVITY = 0.15;
-        var colors = ['#004a93', '#3498db', '#b12923', '#e74c3c', '#f5b301', '#ffd666', '#2ecc71', '#9b59b6', '#ff7aa2'];
+        var colors = ['#004384', '#3498db', '#b12923', '#e74c3c', '#f5b301', '#ffd666', '#2ecc71', '#9b59b6', '#ff7aa2'];
         var W = 0, H = 0, pieces = [], lastBurst = -Infinity, animFrame;
 
         function resize() {
@@ -1557,7 +1557,7 @@ $greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good
         var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         var canvas = document.getElementById('bday-celebration-canvas');
         var ctx = canvas.getContext('2d');
-        var colors = ['#f5b301', '#ffd666', '#b12923', '#e74c3c', '#004a93', '#3498db', '#2ecc71', '#9b59b6', '#ff7aa2', '#ffffff'];
+        var colors = ['#f5b301', '#ffd666', '#b12923', '#e74c3c', '#004384', '#3498db', '#2ecc71', '#9b59b6', '#ff7aa2', '#ffffff'];
         var pieces = [], raf = null, closed = false, W = 0, H = 0;
 
         function resize() {

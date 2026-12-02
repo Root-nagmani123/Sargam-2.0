@@ -10,7 +10,7 @@
     #usersTableContainer.users-loading { opacity: .55; pointer-events: none; }
     /* Column Visibility modal items */
     #usersColumnToggleGrid .colvis-item { cursor: pointer; transition: border-color .15s ease, background-color .15s ease; }
-    #usersColumnToggleGrid .colvis-item:hover { border-color: #004a93 !important; background-color: rgba(0,74,147,.04); }
+    #usersColumnToggleGrid .colvis-item:hover { border-color: #004384 !important; background-color: rgba(0,67,132,.04); }
     #usersColumnToggleGrid .colvis-item .form-check-input { cursor: pointer; flex-shrink: 0; }
 
     /* ===== Reference-matched polish (presentation only) ===== */
