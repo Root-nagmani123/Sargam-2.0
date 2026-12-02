@@ -29,211 +29,243 @@
         @csrf
 
         {{-- ============ Basic Information ============ --}}
-        <section class="card cal-ce-card border-0 shadow-sm rounded-3 mb-3">
-            <div class="card-body p-4">
-                <h2 class="cal-ce-section-title h6 fw-bold mb-3">Basic Information</h2>
-                <div class="row g-3">
-                    <div class="col-md-6 col-lg-4">
-                        <label for="start_datetime" class="form-label required">Date</label>
-                        <input type="date" name="start_datetime" id="start_datetime"
-                            class="form-control" required value="{{ old('start_datetime', $prefillDate) }}">
-                    </div>
-                    <div class="col-md-6 col-lg-4">
-                        <label for="Course_name" class="form-label required">Course Name</label>
-                        <select name="Course_name" id="Course_name" class="form-select" required>
-                            <option value="">Select Course Name</option>
-                            @foreach($courseMaster as $course)
-                                <option value="{{ $course->pk }}" @selected(old('Course_name') == $course->pk)>{{ $course->course_name }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div class="col-md-6 col-lg-4">
-                        <label for="group_type" class="form-label required">Group Type</label>
-                        <select name="group_type" id="group_type" class="form-select" required>
-                            <option value="">Select Group Type</option>
-                        </select>
-                    </div>
+        <section class="ds-form-section">
+            <h2 class="ds-form-section-title">Basic Information</h2>
+            <div class="row g-3">
+                <div class="col-md-6 col-lg-4">
+                    <label for="start_datetime" class="ds-form-label">Date <span class="ds-req" aria-hidden="true">*</span></label>
+                    <input type="date" name="start_datetime" id="start_datetime"
+                        class="form-control ds-control @error('start_datetime') is-invalid @enderror" required aria-required="true" value="{{ old('start_datetime', $prefillDate) }}" @error('start_datetime') aria-describedby="start_datetime_error" @enderror>
+                    @error('start_datetime')
+                        <div id="start_datetime_error" class="ds-field-error" role="alert">{{ $message }}</div>
+                    @enderror
+                </div>
+                <div class="col-md-6 col-lg-4">
+                    <label for="Course_name" class="ds-form-label">Course Name <span class="ds-req" aria-hidden="true">*</span></label>
+                    <select name="Course_name" id="Course_name" class="form-select ds-control @error('Course_name') is-invalid @enderror" required aria-required="true" @error('Course_name') aria-describedby="Course_name_error" @enderror>
+                        <option value="">Select Course Name</option>
+                        @foreach($courseMaster as $course)
+                            <option value="{{ $course->pk }}" @selected(old('Course_name') == $course->pk)>{{ $course->course_name }}</option>
+                        @endforeach
+                    </select>
+                    @error('Course_name')
+                        <div id="Course_name_error" class="ds-field-error" role="alert">{{ $message }}</div>
+                    @enderror
+                </div>
+                <div class="col-md-6 col-lg-4">
+                    <label for="group_type" class="ds-form-label">Group Type <span class="ds-req" aria-hidden="true">*</span></label>
+                    <select name="group_type" id="group_type" class="form-select ds-control @error('group_type') is-invalid @enderror" required aria-required="true" @error('group_type') aria-describedby="group_type_error" @enderror>
+                        <option value="">Select Group Type</option>
+                    </select>
+                    @error('group_type')
+                        <div id="group_type_error" class="ds-field-error" role="alert">{{ $message }}</div>
+                    @enderror
+                </div>
 
-                    <div class="col-12">
-                        <label class="form-label required">Group Type Name</label>
-                        <div id="type_name_container" class="cal-ce-group-names border rounded-2 p-3">
-                            <div class="text-center text-muted small py-2" id="groupTypePlaceholder">
-                                Select a Group Type first
-                            </div>
+                <div class="col-12">
+                    <span class="ds-form-label" id="type_name_label">Group Type Name <span class="ds-req" aria-hidden="true">*</span></span>
+                    <div id="type_name_container" class="cal-ce-group-names border rounded-2 p-3" role="group" aria-labelledby="type_name_label" @error('type_names') aria-describedby="type_names_error" @enderror>
+                        <div class="text-center text-muted small py-2" id="groupTypePlaceholder">
+                            Select a Group Type first
                         </div>
                     </div>
+                    @error('type_names')
+                        <div id="type_names_error" class="ds-field-error" role="alert">{{ $message }}</div>
+                    @enderror
+                </div>
 
-                    <div class="col-md-4">
-                        <label for="subject_module" class="form-label required">Module Name</label>
-                        <select name="subject_module" id="subject_module" class="form-select" required>
-                            <option value="">Select Module Name</option>
-                            @foreach($subjects as $subject)
-                                <option value="{{ $subject->pk }}" @selected(old('subject_module') == $subject->pk)>{{ $subject->module_name }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div class="col-md-4">
-                        <label for="subject_name" class="form-label required">Subject Name</label>
-                        <select name="subject_name" id="subject_name" class="form-select" required>
-                            <option value="">Select Subject Name</option>
-                        </select>
-                    </div>
+                <div class="col-md-4">
+                    <label for="subject_module" class="ds-form-label">Module Name <span class="ds-req" aria-hidden="true">*</span></label>
+                    <select name="subject_module" id="subject_module" class="form-select ds-control @error('subject_module') is-invalid @enderror" required aria-required="true" @error('subject_module') aria-describedby="subject_module_error" @enderror>
+                        <option value="">Select Module Name</option>
+                        @foreach($subjects as $subject)
+                            <option value="{{ $subject->pk }}" @selected(old('subject_module') == $subject->pk)>{{ $subject->module_name }}</option>
+                        @endforeach
+                    </select>
+                    @error('subject_module')
+                        <div id="subject_module_error" class="ds-field-error" role="alert">{{ $message }}</div>
+                    @enderror
+                </div>
+                <div class="col-md-4">
+                    <label for="subject_name" class="ds-form-label">Subject Name <span class="ds-req" aria-hidden="true">*</span></label>
+                    <select name="subject_name" id="subject_name" class="form-select ds-control @error('subject_name') is-invalid @enderror" required aria-required="true" @error('subject_name') aria-describedby="subject_name_error" @enderror>
+                        <option value="">Select Subject Name</option>
+                    </select>
+                    @error('subject_name')
+                        <div id="subject_name_error" class="ds-field-error" role="alert">{{ $message }}</div>
+                    @enderror
+                </div>
 
-                    <div class="col-md-4">
-                        <label for="sector" class="form-label">Sector Name</label>
-                        <select name="sector" id="sector" class="form-select">
-                            <option value="">Select Sector</option>
-                            @foreach($sectors as $sector)
-                                <option value="{{ $sector->pk }}" @selected(old('sector') == $sector->pk)>{{ $sector->sector_name }}</option>
-                            @endforeach
-                        </select>
-                    </div>
+                <div class="col-md-4">
+                    <label for="sector" class="ds-form-label">Sector Name</label>
+                    <select name="sector" id="sector" class="form-select ds-control @error('sector') is-invalid @enderror" @error('sector') aria-describedby="sector_error" @enderror>
+                        <option value="">Select Sector</option>
+                        @foreach($sectors as $sector)
+                            <option value="{{ $sector->pk }}" @selected(old('sector') == $sector->pk)>{{ $sector->sector_name }}</option>
+                        @endforeach
+                    </select>
+                    @error('sector')
+                        <div id="sector_error" class="ds-field-error" role="alert">{{ $message }}</div>
+                    @enderror
+                </div>
 
-                    <div class="col-12">
-                        <label for="topic" class="form-label required">Topic</label>
-                        <input type="text" name="topic" id="topic" class="form-control"
-                            placeholder="" value="{{ old('topic') }}">
-                    </div>
+                <div class="col-12">
+                    <label for="topic" class="ds-form-label">Topic <span class="ds-req" aria-hidden="true">*</span></label>
+                    <input type="text" name="topic" id="topic" class="form-control ds-control @error('topic') is-invalid @enderror" aria-required="true"
+                        placeholder="" value="{{ old('topic') }}" @error('topic') aria-describedby="topic_error" @enderror>
+                    @error('topic')
+                        <div id="topic_error" class="ds-field-error" role="alert">{{ $message }}</div>
+                    @enderror
                 </div>
             </div>
         </section>
 
         {{-- ============ Venue ============ --}}
-        <section class="card cal-ce-card border-0 shadow-sm rounded-3 mb-3">
-            <div class="card-body p-4">
-                <h2 class="cal-ce-section-title h6 fw-bold mb-3">Venue</h2>
-                <div class="row g-3">
-                    <div class="col-md-12">
-                        <label for="vanue" class="form-label required">Location</label>
-                        <select name="vanue" id="vanue" class="form-select" required>
-                            <option value="">Select Location</option>
-                            @foreach($venueMaster as $loc)
-                                <option value="{{ $loc->venue_id }}" @selected(old('vanue') == $loc->venue_id)>{{ $loc->venue_name }}</option>
-                            @endforeach
-                        </select>
-                    </div>
+        <section class="ds-form-section">
+            <h2 class="ds-form-section-title">Venue</h2>
+            <div class="row g-3">
+                <div class="col-md-12">
+                    <label for="vanue" class="ds-form-label">Location <span class="ds-req" aria-hidden="true">*</span></label>
+                    <select name="vanue" id="vanue" class="form-select ds-control @error('vanue') is-invalid @enderror" required aria-required="true" @error('vanue') aria-describedby="vanue_error" @enderror>
+                        <option value="">Select Location</option>
+                        @foreach($venueMaster as $loc)
+                            <option value="{{ $loc->venue_id }}" @selected(old('vanue') == $loc->venue_id)>{{ $loc->venue_name }}</option>
+                        @endforeach
+                    </select>
+                    @error('vanue')
+                        <div id="vanue_error" class="ds-field-error" role="alert">{{ $message }}</div>
+                    @enderror
                 </div>
             </div>
         </section>
 
         {{-- ============ Faculty (dynamic rows) ============ --}}
-        <section class="card cal-ce-card border-0 shadow-sm rounded-3 mb-3">
-            <div class="card-body p-4">
-                <h2 class="cal-ce-section-title h6 fw-bold mb-3">Faculty</h2>
-                <div id="facultyRows">
-                    {{-- rows injected by JS (and rebuilt from old input on validation error) --}}
-                </div>
-                <div class="d-flex justify-content-end mt-2">
-                    <button type="button" id="btnAddFaculty"
-                        class="btn btn-outline-primary btn-sm d-inline-flex align-items-center gap-1 rounded-2">
-                        <i class="material-icons material-symbols-rounded fs-6 lh-1" aria-hidden="true">add</i>
-                        <span>Add Faculty</span>
-                    </button>
-                </div>
+        <section class="ds-form-section">
+            <h2 class="ds-form-section-title">Faculty</h2>
+            <div id="facultyRows">
+                {{-- rows injected by JS (and rebuilt from old input on validation error) --}}
+            </div>
+            <div class="d-flex justify-content-end mt-2">
+                <button type="button" id="btnAddFaculty"
+                    class="btn btn-outline-primary btn-sm d-inline-flex align-items-center gap-1">
+                    <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                    <span>Add Faculty</span>
+                </button>
             </div>
         </section>
 
         {{-- ============ Schedule ============ --}}
-        <section class="card cal-ce-card border-0 shadow-sm rounded-3 mb-3">
-            <div class="card-body p-4">
-                <h2 class="cal-ce-section-title h6 fw-bold mb-3">Schedule</h2>
-                <div class="row g-3">
-                    <div class="col-12">
-                        <span class="form-label required d-block">Shift Name</span>
-                        <div class="d-flex flex-wrap gap-4">
-                            <div class="form-check mb-0">
-                                <input type="radio" name="shift_type" id="normalShift" value="1"
-                                    class="form-check-input" @checked(old('shift_type', '1') == '1')>
-                                <label class="form-check-label" for="normalShift">Normal Shift</label>
-                            </div>
-                            <div class="form-check mb-0">
-                                <input type="radio" name="shift_type" id="manualShift" value="2"
-                                    class="form-check-input" @checked(old('shift_type') == '2')>
-                                <label class="form-check-label" for="manualShift">Manual Shift</label>
-                            </div>
+        <section class="ds-form-section">
+            <h2 class="ds-form-section-title">Schedule</h2>
+            <div class="row g-3">
+                <div class="col-12">
+                    <span class="ds-form-label" id="shift_type_label">Shift Name <span class="ds-req" aria-hidden="true">*</span></span>
+                    <div class="d-flex flex-wrap gap-4" role="radiogroup" aria-labelledby="shift_type_label">
+                        <div class="form-check mb-0">
+                            <input type="radio" name="shift_type" id="normalShift" value="1"
+                                class="form-check-input" @checked(old('shift_type', '1') == '1')>
+                            <label class="form-check-label" for="normalShift">Normal Shift</label>
                         </div>
-                    </div>
-
-                    <div class="col-md-12" id="shiftSelectWrap">
-                        <label for="shift" class="form-label required">Shift</label>
-                        <select name="shift" id="shift" class="form-select">
-                            <option value="">Select Shift</option>
-                            @foreach($classSessionMaster as $shift)
-                                <option value="{{ $shift->shift_time }}" @selected(old('shift') == $shift->shift_time)>
-                                    {{ $shift->shift_name }} ({{ $shift->shift_time }})
-                                </option>
-                            @endforeach
-                        </select>
-                    </div>
-
-                    <div class="col-12 d-none" id="manualShiftFields">
-                        <div class="row g-3">
-                            <div class="col-md-6">
-                                <label for="start_time" class="form-label required">Start Time</label>
-                                <input type="time" name="start_time" id="start_time" class="form-control" value="{{ old('start_time') }}">
-                            </div>
-                            <div class="col-md-6">
-                                <label for="end_time" class="form-label required">End Time</label>
-                                <input type="time" name="end_time" id="end_time" class="form-control" value="{{ old('end_time') }}">
-                            </div>
+                        <div class="form-check mb-0">
+                            <input type="radio" name="shift_type" id="manualShift" value="2"
+                                class="form-check-input" @checked(old('shift_type') == '2')>
+                            <label class="form-check-label" for="manualShift">Manual Shift</label>
                         </div>
                     </div>
                 </div>
 
-                {{-- Break (Tea/Lunch/Snacks) --}}
-                <hr class="my-4">
-                <h3 class="cal-ce-subsection-title h6 fw-semibold mb-3">Break (Tea/Lunch/Snacks)</h3>
-                <div class="row g-3">
-                    <div class="col-12">
-                        <span class="form-label d-block">Break Type</span>
-                        <div class="d-flex flex-wrap gap-4">
-                            <div class="form-check mb-0">
-                                <input type="radio" name="break_type" id="breakTea" value="tea"
-                                    class="form-check-input" @checked(old('break_type') == 'tea')>
-                                <label class="form-check-label" for="breakTea">Tea</label>
-                            </div>
-                            <div class="form-check mb-0">
-                                <input type="radio" name="break_type" id="breakLunch" value="lunch"
-                                    class="form-check-input" @checked(old('break_type') == 'lunch')>
-                                <label class="form-check-label" for="breakLunch">Lunch</label>
-                            </div>
-                            <div class="form-check mb-0">
-                                <input type="radio" name="break_type" id="breakSnacks" value="snacks"
-                                    class="form-check-input" @checked(old('break_type') == 'snacks')>
-                                <label class="form-check-label" for="breakSnacks">Snacks</label>
-                            </div>
+                <div class="col-md-12" id="shiftSelectWrap">
+                    <label for="shift" class="ds-form-label">Shift <span class="ds-req" aria-hidden="true">*</span></label>
+                    <select name="shift" id="shift" class="form-select ds-control @error('shift') is-invalid @enderror" @error('shift') aria-describedby="shift_error" @enderror>
+                        <option value="">Select Shift</option>
+                        @foreach($classSessionMaster as $shift)
+                            <option value="{{ $shift->shift_time }}" @selected(old('shift') == $shift->shift_time)>
+                                {{ $shift->shift_name }} ({{ $shift->shift_time }})
+                            </option>
+                        @endforeach
+                    </select>
+                    @error('shift')
+                        <div id="shift_error" class="ds-field-error" role="alert">{{ $message }}</div>
+                    @enderror
+                </div>
+
+                <div class="col-12 d-none" id="manualShiftFields">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label for="start_time" class="ds-form-label">Start Time <span class="ds-req" aria-hidden="true">*</span></label>
+                            <input type="time" name="start_time" id="start_time" class="form-control ds-control @error('start_time') is-invalid @enderror" value="{{ old('start_time') }}" @error('start_time') aria-describedby="start_time_error" @enderror>
+                            @error('start_time')
+                                <div id="start_time_error" class="ds-field-error" role="alert">{{ $message }}</div>
+                            @enderror
+                        </div>
+                        <div class="col-md-6">
+                            <label for="end_time" class="ds-form-label">End Time <span class="ds-req" aria-hidden="true">*</span></label>
+                            <input type="time" name="end_time" id="end_time" class="form-control ds-control @error('end_time') is-invalid @enderror" value="{{ old('end_time') }}" @error('end_time') aria-describedby="end_time_error" @enderror>
+                            @error('end_time')
+                                <div id="end_time_error" class="ds-field-error" role="alert">{{ $message }}</div>
+                            @enderror
                         </div>
                     </div>
-                    <div class="col-md-6">
-                        <label for="break_start_time" class="form-label">Break Start Time</label>
-                        <input type="time" name="break_start_time" id="break_start_time" class="form-control" value="{{ old('break_start_time') }}">
+                </div>
+            </div>
+
+            {{-- Break (Tea/Lunch/Snacks) --}}
+            <hr class="my-4">
+            <h3 class="cal-ce-subsection-title h6 fw-semibold mb-3">Break (Tea/Lunch/Snacks)</h3>
+            <div class="row g-3">
+                <div class="col-12">
+                    <span class="ds-form-label" id="break_type_label">Break Type</span>
+                    <div class="d-flex flex-wrap gap-4" role="radiogroup" aria-labelledby="break_type_label">
+                        <div class="form-check mb-0">
+                            <input type="radio" name="break_type" id="breakTea" value="tea"
+                                class="form-check-input" @checked(old('break_type') == 'tea')>
+                            <label class="form-check-label" for="breakTea">Tea</label>
+                        </div>
+                        <div class="form-check mb-0">
+                            <input type="radio" name="break_type" id="breakLunch" value="lunch"
+                                class="form-check-input" @checked(old('break_type') == 'lunch')>
+                            <label class="form-check-label" for="breakLunch">Lunch</label>
+                        </div>
+                        <div class="form-check mb-0">
+                            <input type="radio" name="break_type" id="breakSnacks" value="snacks"
+                                class="form-check-input" @checked(old('break_type') == 'snacks')>
+                            <label class="form-check-label" for="breakSnacks">Snacks</label>
+                        </div>
                     </div>
-                    <div class="col-md-6">
-                        <label for="break_end_time" class="form-label">Break End Time</label>
-                        <input type="time" name="break_end_time" id="break_end_time" class="form-control" value="{{ old('break_end_time') }}">
-                    </div>
+                </div>
+                <div class="col-md-6">
+                    <label for="break_start_time" class="ds-form-label">Break Start Time</label>
+                    <input type="time" name="break_start_time" id="break_start_time" class="form-control ds-control @error('break_start_time') is-invalid @enderror" value="{{ old('break_start_time') }}" @error('break_start_time') aria-describedby="break_start_time_error" @enderror>
+                    @error('break_start_time')
+                        <div id="break_start_time_error" class="ds-field-error" role="alert">{{ $message }}</div>
+                    @enderror
+                </div>
+                <div class="col-md-6">
+                    <label for="break_end_time" class="ds-form-label">Break End Time</label>
+                    <input type="time" name="break_end_time" id="break_end_time" class="form-control ds-control @error('break_end_time') is-invalid @enderror" value="{{ old('break_end_time') }}" @error('break_end_time') aria-describedby="break_end_time_error" @enderror>
+                    @error('break_end_time')
+                        <div id="break_end_time_error" class="ds-field-error" role="alert">{{ $message }}</div>
+                    @enderror
                 </div>
             </div>
         </section>
 
         {{-- ============ Additional Options ============ --}}
-        <section class="card cal-ce-card border-0 shadow-sm rounded-3 mb-3">
-            <div class="card-body p-4">
-                <h2 class="cal-ce-section-title h6 fw-bold mb-3">Additional Options</h2>
-                <div class="cal-ce-option-row d-flex align-items-center justify-content-between border rounded-2 px-3 py-2">
-                    <span class="fw-medium">Bio Attendance</span>
-                    <div class="form-check form-switch mb-0">
-                        <input class="form-check-input" type="checkbox" id="bio_attendanceCheckbox" name="bio_attendanceCheckbox" value="1" @checked(old('bio_attendanceCheckbox'))>
-                        <label class="form-check-label visually-hidden" for="bio_attendanceCheckbox">Bio Attendance</label>
-                    </div>
+        <section class="ds-form-section">
+            <h2 class="ds-form-section-title">Additional Options</h2>
+            <div class="cal-ce-option-row d-flex align-items-center justify-content-between border rounded-2 px-3 py-2">
+                <span class="fw-medium">Bio Attendance</span>
+                <div class="form-check form-switch mb-0">
+                    <input class="form-check-input" type="checkbox" id="bio_attendanceCheckbox" name="bio_attendanceCheckbox" value="1" @checked(old('bio_attendanceCheckbox'))>
+                    <label class="form-check-label visually-hidden" for="bio_attendanceCheckbox">Bio Attendance</label>
                 </div>
             </div>
         </section>
 
         {{-- ============ Footer actions ============ --}}
-        <div class="d-flex justify-content-end gap-2 mb-4">
-            <a href="{{ route('calendar.index') }}" class="btn btn-outline-secondary rounded-2 px-4">Cancel</a>
-            <button type="submit" class="btn btn-primary rounded-2 px-4">Add Event</button>
+        <div class="ds-form-footer mb-4">
+            <a href="{{ route('calendar.index') }}" class="btn ds-btn-cancel">Cancel</a>
+            <button type="submit" class="btn ds-btn-submit">Add Event</button>
         </div>
     </form>
 </div>
@@ -243,8 +275,8 @@
     <div class="cal-ce-faculty-row border rounded-3 p-3 mb-3" data-faculty-row>
         <div class="row g-3 align-items-end">
             <div class="col-md-4">
-                <label class="form-label required">Faculty Name</label>
-                <select name="faculty[__IDX__]" class="form-select cal-ce-faculty-select" required>
+                <label for="cal_faculty___IDX__" class="ds-form-label">Faculty Name <span class="ds-req" aria-hidden="true">*</span></label>
+                <select name="faculty[__IDX__]" id="cal_faculty___IDX__" class="form-select ds-control cal-ce-faculty-select" required aria-required="true">
                     <option value="">Select Faculty</option>
                     @foreach($facultyMaster as $faculty)
                         <option value="{{ $faculty->pk }}" data-faculty_type="{{ $faculty->faculty_type }}">{{ $faculty->full_name }}</option>
@@ -252,8 +284,8 @@
                 </select>
             </div>
             <div class="col-md-4">
-                <label class="form-label required">Faculty Type</label>
-                <select name="faculty_row_type[__IDX__]" class="form-select cal-ce-faculty-type" required>
+                <label for="cal_faculty_type___IDX__" class="ds-form-label">Faculty Type <span class="ds-req" aria-hidden="true">*</span></label>
+                <select name="faculty_row_type[__IDX__]" id="cal_faculty_type___IDX__" class="form-select ds-control cal-ce-faculty-type" required aria-required="true">
                     <option value="">Select Faculty Type</option>
                     <option value="1">Internal</option>
                     <option value="2">Guest</option>
@@ -261,8 +293,8 @@
                 </select>
             </div>
             <div class="col-md-4">
-                <label class="form-label required">Role</label>
-                <select name="faculty_role[__IDX__]" class="form-select" required>
+                <label for="cal_faculty_role___IDX__" class="ds-form-label">Role <span class="ds-req" aria-hidden="true">*</span></label>
+                <select name="faculty_role[__IDX__]" id="cal_faculty_role___IDX__" class="form-select ds-control" required aria-required="true">
                     <option value="">Select Role</option>
                     @foreach($facultyRoles as $role)
                         <option value="{{ $role }}">{{ $role }}</option>
@@ -284,7 +316,7 @@
                         </div>
                     </span>
                     <button type="button" class="btn btn-outline-danger btn-sm ms-auto cal-ce-remove-faculty d-inline-flex align-items-center justify-content-center" title="Remove faculty" aria-label="Remove faculty">
-                        <i class="material-icons material-symbols-rounded fs-6 lh-1" aria-hidden="true">remove</i>
+                        <i class="bi bi-dash-lg" aria-hidden="true"></i>
                     </button>
                 </div>
             </div>
@@ -297,31 +329,26 @@
 @push('styles')
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/choices.js/public/assets/styles/choices.min.css" />
 <style>
-    .cal-ce-section-title { color: #004384; }
-    /* Choices.js: match Bootstrap form-control sizing/appearance */
+    /* Choices.js: the visible box matches .ds-control. The shorthand background
+       is deliberate - it drops .form-select's chevron, Choices draws its own. */
     .cal-create-event-page .choices { margin-bottom: 0; }
     .cal-create-event-page .choices__inner {
-        min-height: calc(1.5em + .75rem + 2px);
-        padding: .375rem .75rem;
-        background: #fff;
-        border: 1px solid var(--bs-border-color, #ced4da);
-        border-radius: .5rem;
-        font-size: 1rem;
+        min-height: var(--ds-control-h);
+        padding: .25rem .75rem;
+        background: var(--bs-body-bg);
+        border: 1px solid var(--bs-border-color);
+        border-radius: var(--ds-radius-1);
+        font-size: .875rem;
     }
     .cal-create-event-page .choices__list--dropdown,
     .cal-create-event-page .choices__list[aria-expanded] { z-index: 1100; }
     .cal-create-event-page .is-focused .choices__inner {
-        border-color: #86b7fe;
-        box-shadow: 0 0 0 .25rem rgba(13,110,253,.25);
+        border-color: var(--ds-primary);
+        box-shadow: var(--ds-focus-ring);
     }
-    .cal-ce-subsection-title { color: #1f2937; }
-    .cal-ce-card { background: #fff; }
-    .cal-ce-page .form-label.required::after,
-    .cal-create-event-page .form-label.required::after { content: " *"; color: #dc3545; }
+    .cal-ce-subsection-title { color: var(--ds-ink); }
     .cal-ce-faculty-row { background: #f6f9fe; }
     .cal-ce-option-row { background: #fff; }
-    .cal-create-event-page .form-control,
-    .cal-create-event-page .form-select { border-radius: .5rem; }
 </style>
 @endpush
 
