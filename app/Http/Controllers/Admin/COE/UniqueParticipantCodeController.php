@@ -47,6 +47,19 @@ class UniqueParticipantCodeController extends Controller
     /** Same ceiling as one roll-number run. */
     private const MAX_PARTICIPANTS_PER_RUN = 2000;
 
+    /**
+     * "What information would show to the Faculty?" on Generate: the form value => its column
+     * on coe_participant_code_display. The Unique Code is always shown, so it is not listed.
+     */
+    private const DISPLAY_FIELDS = [
+        'ot_code' => 'show_ot_code',
+        'roll_number' => 'show_roll_number',
+        'ot_name' => 'show_ot_name',
+        'user_name' => 'show_user_name',
+    ];
+
+    private const DISPLAY_TABLE = 'coe_participant_code_display';
+
     public function index(Request $request)
     {
         $scope = in_array($request->query('scope'), self::SCOPES, true)
@@ -61,6 +74,7 @@ class UniqueParticipantCodeController extends Controller
             // Generate: the active courses (as Examination Drive) and every active subject.
             'cohorts' => $this->cohorts(),
             'activeSubjects' => $this->activeSubjects(),
+            'displaySettings' => $this->displaySettings(),
             'otCourses' => $this->otCourses($rows),
             'otRows' => $this->otRows($rows),
         ]);
@@ -95,6 +109,7 @@ class UniqueParticipantCodeController extends Controller
             'presetCourse' => (string) ($rows->firstWhere('course_pk', $course)['course_name'] ?? ''),
             'cohorts' => $this->cohorts(),
             'activeSubjects' => $this->activeSubjects(),
+            'displaySettings' => $this->displaySettings(),
         ]);
     }
 
@@ -107,6 +122,8 @@ class UniqueParticipantCodeController extends Controller
             'subject' => ['required', 'integer'],
             'prefix' => ['required', 'string', 'max:20', self::PREFIX_REGEX],
             'count_start' => ['required', 'string', 'regex:/^\d{1,9}$/'],
+            'show' => ['nullable', 'array'],
+            'show.*' => ['string', 'in:' . implode(',', array_keys(self::DISPLAY_FIELDS))],
         ], [
             'course.required' => 'Select a course.',
             'batch.required' => 'Select a batch.',
@@ -126,6 +143,7 @@ class UniqueParticipantCodeController extends Controller
         $prefix = trim($validated['prefix']);
         $start = (int) $validated['count_start'];
         $padding = strlen($validated['count_start']);
+        $show = array_values(array_unique($validated['show'] ?? []));
 
         if ($start < 1) {
             return $this->fail('The start number must be at least 1.');
@@ -166,7 +184,14 @@ class UniqueParticipantCodeController extends Controller
             ->mapWithKeys(fn ($code, $pk) => [(int) $pk => trim((string) $code)]);
         $missing = $participants->reject(fn ($pk) => $existing->has($pk))->values();
         if ($missing->isEmpty()) {
-            return $this->fail("All {$participants->count()} OT(s) of that course and batch already have a code for this subject. Nothing was changed.");
+            // No codes to add, but the faculty display options are still saved: otherwise they
+            // could never be changed once every OT is coded.
+            $this->saveDisplay($courseId, $batch, $subjectId, $show);
+
+            return response()->json([
+                'message' => "All {$participants->count()} OT(s) of that course and batch already have a code for this subject, so no codes were generated. The faculty display options were saved.",
+                'written' => 0,
+            ]);
         }
 
         // New codes carry on after the subject's own codes of the same prefix (UC-0324…0333 → UC-0334).
@@ -187,7 +212,7 @@ class UniqueParticipantCodeController extends Controller
         }
 
         try {
-            DB::transaction(function () use ($codes, $courseId, $batch, $subjectId) {
+            DB::transaction(function () use ($codes, $courseId, $batch, $subjectId, $show) {
                 // Re-checked under lock: a parallel run for the same subject loses cleanly.
                 $taken = ParticipantCode::where('course_master_pk', $courseId)
                     ->where('batch', $batch)
@@ -218,6 +243,8 @@ class UniqueParticipantCodeController extends Controller
                 foreach (array_chunk($rows, 500) as $chunk) {
                     ParticipantCode::insert($chunk);
                 }
+
+                $this->saveDisplay($courseId, $batch, $subjectId, $show);
             });
         } catch (\DomainException $e) {
             return $this->fail($e->getMessage());
@@ -249,6 +276,48 @@ class UniqueParticipantCodeController extends Controller
             'scope' => $scope,
             'redirect' => route('admin.coe.unique-participant-code.index', ['scope' => $scope]),
         ]);
+    }
+
+    /**
+     * Store what the faculty is shown for a course + batch + subject (one row; the latest
+     * Generate's choice replaces the previous one).
+     *
+     * @param  list<string>  $show  keys of DISPLAY_FIELDS that were ticked
+     */
+    private function saveDisplay(int $courseId, int $batch, int $subjectId, array $show): void
+    {
+        $values = [];
+        foreach (self::DISPLAY_FIELDS as $key => $column) {
+            $values[$column] = in_array($key, $show, true);
+        }
+
+        $key = ['course_master_pk' => $courseId, 'batch' => $batch, 'subject_master_pk' => $subjectId];
+        $now = now();
+        if (DB::table(self::DISPLAY_TABLE)->where($key)->exists()) {
+            DB::table(self::DISPLAY_TABLE)->where($key)
+                ->update($values + ['modified_by' => Auth::id(), 'modified_date' => $now]);
+        } else {
+            DB::table(self::DISPLAY_TABLE)->insert($key + $values + ['created_by' => Auth::id(), 'created_date' => $now]);
+        }
+    }
+
+    /**
+     * Saved display options for the Generate modal, keyed "course|batch|subject" => ticked keys,
+     * so picking a course + batch + subject shows its earlier choice.
+     *
+     * @return array<string, list<string>>
+     */
+    private function displaySettings(): array
+    {
+        $out = [];
+        foreach (DB::table(self::DISPLAY_TABLE)->get() as $row) {
+            $out[$row->course_master_pk . '|' . $row->batch . '|' . $row->subject_master_pk] = array_keys(array_filter(
+                self::DISPLAY_FIELDS,
+                fn ($column) => (bool) $row->{$column}
+            ));
+        }
+
+        return $out;
     }
 
     /** Freeze one or more codes. Idempotent: an already-frozen code keeps its frozen_at. */

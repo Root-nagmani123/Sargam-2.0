@@ -145,6 +145,21 @@ Each COE change gets a line here; the details live in its section below.
   (`sharedCodesCheck()`). Within one component still one faculty per OT. Normal drives unchanged.
   Tests: `CoeDirectorDriveSetupFlowTest::test_a_director_drive_gives_the_same_ots_to_another_faculty_on_another_component`.
 
+- **2026-12-03: every drive: the same OTs may go to another faculty on another component.**
+  The 2026-12-02 Director rule now applies to all drives (e.g. an Aptitude Test drive whose
+  second component has a different faculty could not be given the subject's OTs). The picker
+  marks as taken only the same component's other faculty; `saveComponents` and `assignFaculty`
+  check each component on its own (`sharedCodesCheck()`). Within one component still one faculty
+  per OT. Replaces the 2026-11-11 "one OT code per faculty per subject" rule.
+
+- **2026-12-03: Unique Participant Code: what the faculty is shown.** Generate Unique Code has
+  "What information would show to the Faculty?" (Unique Code always; OT Code, Roll Number, OT
+  Name, User name optional). Saved per course + batch + subject on `coe_participant_code_display`
+  (migration `2026_12_03_000001_create_coe_participant_code_display_table`) by every Generate,
+  also when every OT already has a code (that run now answers OK with `written: 0` instead of
+  422), and pre-ticked in the modal for a saved course + batch + subject. Only stored so far: no
+  faculty screen reads it yet. Tests: `CoeParticipantCodeFlowTest::test_generate_saves_what_the_faculty_is_shown`.
+
 - **2026-12-02: Faculty setup keeps an unsaved Tentative Exam Range across subject tabs.** Tester:
   switching subject removed the range picked on the other tab. The tabs are links (a page load) and
   a range is stored only on Save, so it was lost. The page now keeps it per drive + subject +
@@ -664,9 +679,10 @@ Masters (type, term, component, building/floor/room, subject max marks,
   - Sum of a subject's component `max_marks` ≤ its active **Subject Max Marks**;
     total weightage ≤ 100. Missing master value = save fails.
   - Exam range must fall inside the drive dates.
-  - **OT codes:** within one subject, a roll number / UPC belongs to only one faculty
-    (`sharedCodesError`); the same faculty may hold it on several components. A Director
-    Assessment drive checks it per component instead (`sharedCodesCheck()`, 2026-12-02).
+  - **OT codes:** within one **component**, a roll number / UPC belongs to only one faculty
+    (`sharedCodesCheck()` / `sharedCodesError`); another component of the subject may give the
+    same OTs to a different faculty. Every drive since 2026-12-03 (was per subject; Director
+    Assessment drives per component since 2026-12-02).
   - Course codes come from the batch equal to `academic_session`, else the latest batch.
   - When every mapped subject has components, the drive goes to the CC
     (`sendToCoordinator`, `cc_status=pending`). An admin save never sends it.

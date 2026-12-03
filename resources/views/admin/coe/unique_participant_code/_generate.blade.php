@@ -54,6 +54,23 @@
                                    placeholder="eg. 324" maxlength="9" inputmode="numeric" pattern="\d*" required autocomplete="off">
                         </div>
                         <div class="col-12">
+                            {{-- Saved per course + batch + subject (coe_participant_code_display);
+                                 the Unique Code itself is always shown. --}}
+                            <span class="coe-form-label d-block">What information would show to the Faculty?</span>
+                            <div class="d-flex flex-wrap gap-3" id="upcGenShow">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" id="upcShowUnique" checked disabled>
+                                    <label class="form-check-label" for="upcShowUnique">Unique Code</label>
+                                </div>
+                                @foreach (['ot_code' => 'OT Code', 'roll_number' => 'Roll Number', 'ot_name' => 'OT Name', 'user_name' => 'User name'] as $value => $label)
+                                    <div class="form-check">
+                                        <input class="form-check-input upc-show" type="checkbox" name="show[]" value="{{ $value }}" id="upcShow_{{ $value }}">
+                                        <label class="form-check-label" for="upcShow_{{ $value }}">{{ $label }}</label>
+                                    </div>
+                                @endforeach
+                            </div>
+                        </div>
+                        <div class="col-12">
                             <div class="form-text">
                                 One code per OT of the course and batch for the chosen subject, given in name order. An OT that already has a code for the subject keeps it: generating again gives codes only to OTs without one, numbered on from the subject's last code.
                             </div>
@@ -82,6 +99,15 @@ $(function () {
     var $subject = $('#upcGenSubject');
     var $prefix  = $('#upcGenPrefix');
     var $start   = $('#upcGenStart');
+    // Saved "show to the Faculty" options: "course|batch|subject" => ['ot_code', ...].
+    var DISPLAY  = @json((object) ($displaySettings ?? []));
+
+    // Tick the options saved for the picked course + batch + subject (none saved: all off).
+    function fillShow() {
+        var saved = ($course.val() && $batch.val() && $subject.val())
+            ? (DISPLAY[$course.val() + '|' + $batch.val() + '|' + $subject.val()] || []) : [];
+        $modal.find('.upc-show').each(function () { this.checked = saved.indexOf(this.value) !== -1; });
+    }
 
     function fieldError($el, msg) {
         var $wrap = $el.closest('[class*="col-"]');
@@ -136,8 +162,12 @@ $(function () {
         var n = $batch.find(':selected').attr('data-count');
         $('#upcGenOtCount').val(this.value ? String(n || 0) : '');
         if (this.value) { fieldError($batch, ''); }
+        fillShow();
     });
-    $subject.on('change', function () { if (this.value) { fieldError($subject, ''); } });
+    $subject.on('change', function () {
+        if (this.value) { fieldError($subject, ''); }
+        fillShow();
+    });
     $prefix.on('input', function () { if ($.trim(this.value)) { fieldError($prefix, ''); } });
     $start.on('input', function () { if ($.trim(this.value)) { fieldError($start, ''); } });
 
@@ -157,7 +187,10 @@ $(function () {
 
         $.ajax({
             url: URL_GENERATE, type: 'POST', dataType: 'json',
-            data: { course: $course.val(), batch: $batch.val(), subject: $subject.val(), prefix: prefix, count_start: start },
+            data: {
+                course: $course.val(), batch: $batch.val(), subject: $subject.val(), prefix: prefix, count_start: start,
+                show: $modal.find('.upc-show:checked').map(function () { return this.value; }).get()
+            },
             headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') || '', 'Accept': 'application/json' }
         }).done(function (res) {
             bootstrap.Modal.getOrCreateInstance($modal[0]).hide();

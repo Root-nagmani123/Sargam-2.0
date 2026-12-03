@@ -1108,8 +1108,8 @@ $(function () {
             items: UNIQUE_CODES.map(function (c) { return { value: c, label: '<strong>' + esc(c) + '</strong>' }; }),
             picked: $tr.data('uniq') || [],
             // Codes picked on the other Multi Faculty rows of this component.
-            // Codes of other faculty: on this subject's other component rows, and on the
-            // other Multi Faculty rows of this one (not yet applied to the row).
+            // Codes of other faculty on the other Multi Faculty rows of this component (not yet
+            // applied to the row). Other components' faculty may hold the same OTs.
             taken: (function () {
                 var taken = subjectTaken('uniq', name, $activeRowBtn);
                 $('#fedcMultiBody .fedc-multi-row').not($tr).each(function () {
@@ -1132,22 +1132,13 @@ $(function () {
 
     /* ── Code picker (Select Roll Number / Select Unique Codes) ─────────── */
     // {faculty: [codes]} -> {code: faculty} for every faculty except `name`.
-    /* Codes held by other faculty on any component row of this subject (the page shows
-       one subject): {code: faculty}. kind = 'codes' (roll numbers) or 'uniq'.
-       $skipBtn: a row whose own list is being edited elsewhere (Multi Faculty tab). */
-    // A Director Assessment drive: one code, one faculty per component (2026-12-02), so only
-    // the row's own other faculty count; elsewhere across every component of the subject.
-    var PER_COMPONENT = @json(! empty($directorDrive));
+    /* Codes held by other faculty on the same component row: {code: faculty}.
+       kind = 'codes' (roll numbers) or 'uniq'. */
+    // One code, one faculty per component (Director drives 2026-12-02, every drive 2026-12-03):
+    // only the row's own other faculty count, so another component's faculty may hold the same
+    // OTs. $skipBtn is kept for the callers; with no own row nothing is taken.
     function subjectTaken(kind, name, $skipBtn, $ownBtn) {
-        var taken = {};
-        if (PER_COMPONENT) {
-            return $ownBtn ? takenBy($ownBtn.data(kind) || {}, name) : taken;
-        }
-        $('#fedcMapBody .fedc-fac-open-btn').each(function () {
-            if ($skipBtn && this === $skipBtn[0]) { return; }
-            $.extend(taken, takenBy($(this).data(kind) || {}, name));
-        });
-        return taken;
+        return $ownBtn ? takenBy($ownBtn.data(kind) || {}, name) : {};
     }
 
     function takenBy(byFaculty, name) {
