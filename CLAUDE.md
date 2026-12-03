@@ -8,6 +8,14 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-03: OT Laptop Status: a new scriber shows in the dialog without a reload.** Tester
+  (staging): a scriber made in Scriber's Master was not offered as Primary / Secondary. The list was
+  read once with the page (`$scribers`), and the dialog's "Scriber's Master" link opens another tab.
+  The dialog now re-reads it (`GET ot-laptop-status/scribers`, `scribers()`) each time it opens and
+  when the tab is returned to while it is open; picks are kept. Still offered: **Active** scribers
+  of that **role** only (Primary list = role Primary). Tests:
+  `CoeLaptopDeclarationFlowTest::test_the_dialog_refreshes_its_scriber_list`.
+
 - **2026-12-03: Evaluation & Marks: two Director papers no longer look duplicated.** Tester: a
   drive with "Director Assisment" /75 and "Director Assessment - Discussion" /15 (both Evaluation
   Through = Faculty) listed each OT twice with the same data. The list is one row per OT × Director

@@ -934,6 +934,25 @@ $(function () {
         bootstrap.Tab.getOrCreateInstance(document.getElementById('olsModeBulkTab')).show();
     });
 
+    // The scriber list is fresh each time the dialog opens and when this tab is returned to
+    // while it is open: one just made in Scriber's Master (another tab) shows without a reload.
+    // Each row keeps its pick and its enabled / disabled state.
+    function refreshScribers() {
+        $.getJSON(@json(route('admin.coe.ot-laptop-status.scribers'))).done(function (res) {
+            if (!res || !$.isArray(res.scribers)) { return; }
+            SCRIBERS = res.scribers;
+            $scrRows.children().each(function () {
+                var $r = $(this);
+                fillScriberSelect($r.find('.ols-scr-primary'), SCRIBER_ROLE.primary, $r.find('.ols-scr-primary').val());
+                fillScriberSelect($r.find('.ols-scr-secondary'), SCRIBER_ROLE.secondary, $r.find('.ols-scr-secondary').val());
+            });
+        });
+    }
+    $('#olsImportModal').on('show.bs.modal', refreshScribers);
+    $(window).on('focus', function () {
+        if ($('#olsImportModal').hasClass('show')) { refreshScribers(); }
+    });
+
     resetSingle();
 });
 </script>

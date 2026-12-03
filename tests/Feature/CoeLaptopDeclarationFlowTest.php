@@ -332,6 +332,18 @@ class CoeLaptopDeclarationFlowTest extends TestCase
      * active course without them was missing. It lists every course of the tab now (Active:
      * running; Archived: finished / disabled), each in one tab only.
      */
+    /** Tester (2026-12-03): a scriber made in Scriber's Master shows in the dialog without a reload. */
+    public function test_the_dialog_refreshes_its_scriber_list(): void
+    {
+        $pk = DB::table('coe_scriber_master')->insertGetId([
+            'scriber_name' => 'ZZ Fresh Scriber', 'phone_number' => '9999999999', 'email' => 'zz.fresh.'.uniqid().'@example.test',
+            'scriber_role' => ScriberMaster::ROLE_SECONDARY, 'active_inactive' => 1,
+        ], 'pk');
+
+        $this->actingAs($this->admin)->getJson(route('admin.coe.ot-laptop-status.scribers'))->assertOk()
+            ->assertJsonFragment(['pk' => $pk, 'name' => 'ZZ Fresh Scriber', 'role' => ScriberMaster::ROLE_SECONDARY, 'active' => true]);
+    }
+
     public function test_add_single_record_lists_every_course_of_its_tab(): void
     {
         $running = DB::table('course_master')->insertGetId(['course_name' => 'ZZ Laptop Running '.uniqid(), 'course_year' => now()->year,

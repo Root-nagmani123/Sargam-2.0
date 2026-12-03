@@ -494,6 +494,16 @@ class OtLaptopStatusController extends Controller
     }
 
     /**
+     * The scriber list again, for the dialog to refresh its dropdowns when it opens or the
+     * tab is returned to: a scriber made in Scriber's Master (opened in another tab) was
+     * missing until this page was reloaded (tester, 2026-12-03).
+     */
+    public function scribers(): JsonResponse
+    {
+        return response()->json(['scribers' => $this->scriberOptions()]);
+    }
+
+    /**
      * Every scriber, for the Scribers Details dropdowns. Inactive ones are included so an
      * existing assignment still shows its name; the dialog offers them only in a row
      * that already holds them.

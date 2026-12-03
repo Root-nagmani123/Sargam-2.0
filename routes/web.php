@@ -2336,6 +2336,8 @@ Route::middleware(['auth'])->prefix('admin/coe')->name('admin.coe.')->group(func
         ->name('ot-laptop-status.index');
     Route::get('ot-laptop-status/participants', [\App\Http\Controllers\Admin\COE\OtLaptopStatusController::class, 'participants'])
         ->name('ot-laptop-status.participants');
+    Route::get('ot-laptop-status/scribers', [\App\Http\Controllers\Admin\COE\OtLaptopStatusController::class, 'scribers'])
+        ->name('ot-laptop-status.scribers');
     Route::get('ot-laptop-status/template', [\App\Http\Controllers\Admin\COE\OtLaptopStatusController::class, 'importTemplate'])
         ->name('ot-laptop-status.template');
     Route::post('ot-laptop-status', [\App\Http\Controllers\Admin\COE\OtLaptopStatusController::class, 'store'])
