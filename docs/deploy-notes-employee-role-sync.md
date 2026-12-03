@@ -7,8 +7,9 @@ where `idx_user_id` is already present (F-019). One **data step** is required
 (section 3): the PR ships a one-off reconcile command, `members:reconcile-role-mappings`,
 which changes `employee_role_mapping`.
 
-Last updated: 3 Dec 2026 (after PR #354 review round 18; F-021: maintenance window so the
-migration runs before the new code serves requests).
+Last updated: 3 Dec 2026 (after PR #354 review round 19; F-021: maintenance window so the
+migration runs before the new code serves requests; F-022: local SHOW INDEX row owned by the
+developer; F-023: index removal on rollback also runs inside a maintenance window).
 
 ---
 
@@ -140,7 +141,7 @@ Notes:
 | Decision: run `--apply` at deploy (section 3.2), **or** let records converge as employees are re-saved | *pending* | Product owner | |
 | Confirm: notification routing stays unchanged (section 2), as implemented | *pending* | Product owner | |
 | Confirm: a Member wizard save changes a routing row only on an explicit tick/untick (section 2), as implemented | *pending* | Product owner | |
-| `SHOW INDEX FROM user_credentials` on `sargam_8nov`, a **local copy, not live** (confirmed by the developer, 3 Dec 2026; evidence only, it does not close the live row below): 8 entries. `idx_user_id`: column `user_id`, `Seq_in_index` 1, non-unique, BTREE, `Visible` YES, cardinality 14760. So an index led by `user_id` exists and is usable there, and the migration is a no-op on it. The output has `Visible` and `Expression` columns, so that server is MySQL 8.0.13 or later | recorded | DBA | 3 Dec 2026 |
+| `SHOW INDEX FROM user_credentials` on `sargam_8nov`, a **local copy, not live** (confirmed by the developer, 3 Dec 2026; evidence only, it does not close the live row below): 8 entries. `idx_user_id`: column `user_id`, `Seq_in_index` 1, non-unique, BTREE, `Visible` YES, cardinality 14760. So an index led by `user_id` exists and is usable there, and the migration is a no-op on it. The output has `Visible` and `Expression` columns, so that server is MySQL 8.0.13 or later | recorded | Developer | 3 Dec 2026 |
 | `SHOW INDEX FROM user_credentials` on live shows an index led by `user_id` (else the migration adds one) | *pending* | DBA | |
 
 If the decision is **converge on save**: skip section 3.2 steps 5–7 (steps 1–4, including the
@@ -153,15 +154,21 @@ save made as displayed; only an explicit wizard tick or untick changes one.
 
 - Migration: `2026_11_26_000001_ensure_user_credentials_user_id_index` is additive and
   non-unique, so the default is to **leave the index in place**. Old code runs unchanged
-  with it. To remove it anyway, do it **before** reverting the code, while the migration
-  file still exists:
-  `php artisan migrate:rollback --path=database/migrations/2026_11_26_000001_ensure_user_credentials_user_id_index.php`.
-  `down()` drops only `user_credentials_user_id_index`, the index this migration created,
-  never a pre-existing `idx_user_id`. That command only rolls back the migration if it is
-  in the latest batch. If a later deploy has migrated since, the DBA drops that index by
-  hand (only if it exists) and deletes its row from `migrations`.
-- Code: revert the PR's commits, after the migration step above if you chose to roll it
-  back. If you left the index, the `migrations` row stays. That is harmless.
+  with it. To remove it anyway, do it inside a maintenance window, so the new Member wizard
+  save (which locks by `user_id`, F-018) is never served without the index (the same rule
+  as section 3.2):
+  1. `php artisan down`
+  2. `php artisan migrate:rollback --force --path=database/migrations/2026_11_26_000001_ensure_user_credentials_user_id_index.php`
+     (run it while the migration file still exists, i.e. before the code revert).
+     `down()` drops only `user_credentials_user_id_index`, the index this migration
+     created, never a pre-existing `idx_user_id`. That command only rolls back the
+     migration if it is in the latest batch. If a later deploy has migrated since, the DBA
+     drops that index by hand (only if it exists) and deletes its row from `migrations`.
+  3. Revert the code (next bullet).
+  4. `php artisan up`
+- Code: revert the PR's commits. If you chose to remove the index, do this as step 3 of the
+  window above, never with the site up between the index removal and the revert. If you left
+  the index, the `migrations` row stays. That is harmless.
 - Data: a code revert does **not** restore `employee_role_mapping` rows written by `--apply`,
   by Users-screen saves, or by wizard saves. To undo `--apply`, use
   `reconcile-apply-prod.log`. Each line reads
