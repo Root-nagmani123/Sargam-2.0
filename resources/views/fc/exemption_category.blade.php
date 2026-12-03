@@ -20,6 +20,17 @@
                             Choose the appropriate exemption category based on your circumstances. Each category has specific
                             requirements and documentation needs.
                         </p>
+                        @php $fcSupportEmail = trim((string) config('fc.support_email', '')); @endphp
+                        @if ($fcSupportEmail !== '')
+                            <div class="alert alert-warning d-flex align-items-start gap-2 text-start small mt-3 mb-0" role="note">
+                                <i class="bi bi-info-circle-fill flex-shrink-0 mt-1" aria-hidden="true"></i>
+                                <div>
+                                    <strong>Note:</strong> For any other extenuating circumstances/reasons, candidates may
+                                    submit specific request along with supporting justification/ document to
+                                    <a href="mailto:{{ $fcSupportEmail }}" class="fw-semibold">{{ $fcSupportEmail }}</a>
+                                </div>
+                            </div>
+                        @endif
                     </div>
                 </div>
             </header>

@@ -72,6 +72,7 @@ use App\Http\Controllers\Admin\Setup\EmployeeTypeController;
 use App\Http\Controllers\Admin\Setup\QuickLinksSetupController;
 use App\Http\Controllers\AccountDeletionController;
 use App\Http\Controllers\PrivacyPolicyController;
+use App\Http\Controllers\PublicPageController;
 use App\Http\Controllers\Admin\AccountDeletionRequestController;
 use App\Http\Controllers\Admin\Setup\UsefulLinksSetupController;
 use App\Http\Controllers\Admin\StationedLeaveMasterController;
@@ -162,7 +163,13 @@ Route::get('/logout', function () {
 Route::get('/', [LoginController::class, 'showLoginForm'])->name('login');
 Route::post('/login', [LoginController::class, 'authenticate'])->middleware('throttle:login')->name('post_login');
 
-// Privacy Policy: public (linked from the login page), signed-in users see it inside the app layout.
+// Public information pages (no sign-in), built from resources/static-pages/src. /delete-account was
+// the first address handed out, so it stays as a redirect.
+Route::get('/support', [PublicPageController::class, 'show'])->defaults('page', 'support')->name('support');
+Route::get('/deletion-account', [PublicPageController::class, 'show'])->defaults('page', 'deletion-account')->name('deletion-account');
+Route::redirect('/delete-account', '/deletion-account', 301);
+
+// Privacy Policy: public (linked from the login page), the same page as /support and /deletion-account.
 Route::prefix('privacy-policy')->name('privacy-policy')->controller(PrivacyPolicyController::class)->group(function () {
     Route::get('/', 'show');
     Route::get('/print', 'print')->name('.print');
