@@ -33,7 +33,8 @@ class MarksheetController extends Controller
 
     /**
      * Verify Document. ?sheet=…&ots[]=… — the marksheets ticked (Verify, Verify Selected);
-     * ?sheet=…&first=… — View & Verify: every marksheet of the drive the user may still verify, the clicked one first.
+     * ?sheet=…&first=… — View & Verify: only the clicked OT's marksheet, if the user may still verify it
+     * (was every marksheet of the drive, the clicked one first; tester 2026-12-03).
      */
     public function verify(Request $request)
     {
@@ -42,8 +43,7 @@ class MarksheetController extends Controller
 
         if ($request->filled('first')) {
             $first = (string) $request->query('first');
-            $rows = array_values(array_filter($rows, fn ($m) => $m['can_verify']));
-            usort($rows, fn ($a, $b) => ($b['code'] === $first) <=> ($a['code'] === $first));
+            $rows = array_values(array_filter($rows, fn ($m) => $m['can_verify'] && $m['code'] === $first));
         } else {
             $codes = array_filter((array) $request->query('ots', []), 'is_string');
             $rows = array_values(array_filter($rows, fn ($m) => in_array($m['code'], $codes, true)));

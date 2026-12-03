@@ -8,6 +8,12 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-03: View & Verify opens only the clicked OT's marksheet.** Tester (UDC): verifying
+  one OT showed every OT of the drive. `MarksheetController::verify` with `first` now keeps only
+  that OT (and only if the user may still sign it, else 404), so the page's Verify & Publish All
+  signs that one. Bulk signing stays on Verify Selected (`ots[]`). Tests:
+  `CoeMarksheetFlowTest::test_view_and_verify_shows_only_the_clicked_marksheet`.
+
 - **2026-12-02: Tester fixes after merge (Director reviewer, Compilation, Merit, setup).**
   (1) Evaluation & Marks: faculty component columns and the Director max come from the rows the
   tab shows (another drive's component no longer appears; "/40" kept), Absent shows in that

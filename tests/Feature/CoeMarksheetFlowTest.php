@@ -89,20 +89,17 @@ class CoeMarksheetFlowTest extends TestCase
         }
     }
 
-    public function test_view_and_verify_lists_every_marksheet_awaiting_the_coe_clicked_one_first(): void
+    public function test_view_and_verify_shows_only_the_clicked_marksheet(): void
     {
         $row = $this->generated(true);
         $this->verifiedByUdcAndAao($row);
-        // The Super Admin signs as the COE, so sees only the marksheets the AAO has verified.
-        $pending = collect(app(MarksheetService::class)->sheetRows($row['sheet_key']))
-            ->filter(fn ($m) => ! $m['published'] && isset($m['signatures']['AAO']) && ! isset($m['signatures']['COE']));
 
         $rows = $this->actingAs($this->admin())
             ->get(route('admin.coe.marksheet-generation.verify', ['sheet' => $row['sheet_key'], 'first' => $row['code']]))
             ->assertOk()->viewData('rows');
 
-        $this->assertSame($row['code'], $rows[0]['code']);
-        $this->assertEqualsCanonicalizing($pending->pluck('code')->all(), array_column($rows, 'code'));
+        // Only that OT's marksheet, never the drive's other OTs (tester 2026-12-03).
+        $this->assertSame([$row['code']], array_column($rows, 'code'));
     }
 
     public function test_publish_is_validated(): void
