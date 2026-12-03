@@ -140,7 +140,7 @@ Notes:
 | Decision: run `--apply` at deploy (section 3.2), **or** let records converge as employees are re-saved | *pending* | Product owner | |
 | Confirm: notification routing stays unchanged (section 2), as implemented | *pending* | Product owner | |
 | Confirm: a Member wizard save changes a routing row only on an explicit tick/untick (section 2), as implemented | *pending* | Product owner | |
-| `SHOW INDEX FROM user_credentials` on `sargam_8nov` (DBA output; not confirmed as live): 8 entries. `idx_user_id`: column `user_id`, `Seq_in_index` 1, non-unique, BTREE, `Visible` YES, cardinality 14760. So an index led by `user_id` exists and is usable there, and the migration is a no-op on it. The output has `Visible` and `Expression` columns, so that server is MySQL 8.0.13 or later | recorded | DBA | 3 Dec 2026 |
+| `SHOW INDEX FROM user_credentials` on `sargam_8nov`, a **local copy, not live** (confirmed by the developer, 3 Dec 2026; evidence only, it does not close the live row below): 8 entries. `idx_user_id`: column `user_id`, `Seq_in_index` 1, non-unique, BTREE, `Visible` YES, cardinality 14760. So an index led by `user_id` exists and is usable there, and the migration is a no-op on it. The output has `Visible` and `Expression` columns, so that server is MySQL 8.0.13 or later | recorded | DBA | 3 Dec 2026 |
 | `SHOW INDEX FROM user_credentials` on live shows an index led by `user_id` (else the migration adds one) | *pending* | DBA | |
 
 If the decision is **converge on save**: skip section 3.2 steps 5–7 (steps 1–4, including the
