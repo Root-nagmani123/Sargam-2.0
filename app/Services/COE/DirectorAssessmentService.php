@@ -58,8 +58,77 @@ class DirectorAssessmentService
     /** coe_evaluation_marks.remarks is varchar(500). */
     public const REMARKS_MAX = 500;
 
+    /** The Director's mark is out of this (2026-12-03, "abhi ke liye 100"). */
+    public const DIRECTOR_MAX = 100;
+
+    /**
+     * Component Master row the Director rows point at (coe_evaluation_marks needs a real
+     * component). Made inactive, so no setup offers it; found by this name only to reuse it.
+     * Which row is the Director's is told by its source, never by this name.
+     */
+    public const DIRECTOR_COMPONENT = "Director's Assessment (Training Section)";
+
     public function __construct(private ResultMarksService $results)
     {
+    }
+
+    /**
+     * Gives every subject of each CC-approved Director Assessment drive its Director row, once
+     * (2026-12-03): Evaluation Through = Training Section, max DIRECTOR_MAX, no faculty, no exam
+     * slot (it opens with the drive's end date). Every other component stays the faculty's.
+     * Results then count faculty marks + the Director's mark. Reloads the drives' componentMaps
+     * (with the row) when it adds one. Idempotent; a failure is logged and never blocks a page.
+     *
+     * @template T of iterable<ExaminationDrive>
+     * @param  T  $drives  loaded with ExaminationDrive::resultRelations()
+     * @return T
+     */
+    public static function ensureRows(iterable $drives): iterable
+    {
+        foreach ($drives as $drive) {
+            if ($drive->cc_status !== ExaminationDrive::CC_APPROVED || ! ResultMarksService::isDirectorAssessment($drive->loadMissing('examinationType'))) {
+                continue;
+            }
+            try {
+                $maps = ExaminationDriveComponentMap::withoutGlobalScope(ExaminationDriveComponentMap::HIDE_DIRECTOR)
+                    ->where('examination_drive_id', $drive->id)->get(['subject_master_pk', 'source']);
+                $missing = $maps->reject(fn ($m) => $m->isDirectorRow())->pluck('subject_master_pk')->filter()->unique()
+                    ->diff($maps->filter(fn ($m) => $m->isDirectorRow())->pluck('subject_master_pk'));
+                if ($missing->isEmpty()) {
+                    continue;
+                }
+                $component = self::directorComponentPk();
+                foreach ($missing as $subjectPk) {
+                    DB::table('examination_drive_component_maps')->insertOrIgnore([
+                        'examination_drive_id' => $drive->id,
+                        'subject_master_pk' => $subjectPk,
+                        'faculty_master_pk' => null,
+                        'component_master_pk' => $component,
+                        'max_marks' => self::DIRECTOR_MAX,
+                        'passing_marks' => ResultMarksService::passingMarks(self::DIRECTOR_MAX, null),
+                        'source' => ExaminationDriveComponentMap::DIRECTOR_SOURCE,
+                        'weightage' => 0,
+                        'created_date' => now(),
+                        'modified_date' => now(),
+                    ]);
+                }
+                $drive->unsetRelation('componentMaps');
+                $drive->load([
+                    'componentMaps' => fn ($q) => $q->withoutGlobalScope(ExaminationDriveComponentMap::HIDE_DIRECTOR),
+                    'componentMaps.component', 'componentMaps.subject', 'componentMaps.faculty',
+                ]);
+            } catch (\Throwable $e) {
+                Log::error('Director Assessment row not added', ['drive' => $drive->id, 'error' => $e->getMessage()]);
+            }
+        }
+
+        return $drives;
+    }
+
+    private static function directorComponentPk(): int
+    {
+        return (int) (DB::table('component_master')->where('component_name', self::DIRECTOR_COMPONENT)->value('pk')
+            ?? DB::table('component_master')->insertGetId(['component_name' => self::DIRECTOR_COMPONENT, 'active_inactive' => 0], 'pk'));
     }
 
     /**
@@ -75,7 +144,7 @@ class DirectorAssessmentService
         // Re-exam drives too (2026-12-01): only their candidates are listed (mapped()).
         foreach ($this->results->entryDrives(null, true) as $drive) {
             foreach ($drive->componentMaps->sortBy('id') as $map) {
-                if (ResultMarksService::isDirectorPaper($drive, $map) && $this->results->examOver($drive, $map)) {
+                if (ResultMarksService::isDirectorComponent($drive, $map) && $this->results->examOver($drive, $map)) {
                     $col = $this->results->column($drive, $map);
                     $out[$col['key']] = ['col' => $col, 'drive' => $drive, 'map' => $map];
                 }
@@ -206,7 +275,7 @@ class DirectorAssessmentService
         $rows = [];
         foreach ($columns as $key => $c) {
             $col = $c['col'];
-            $facultyMaps = $this->facultyMaps($c['drive'], $col['subject_pk'], $c['map']);
+            $facultyMaps = $this->facultyMaps($c['drive'], $col['subject_pk']);
             $sno = 0;
             foreach ($this->mapped($c['drive'], $col['subject_pk']) as $pk => $p) {
                 $sno++;
@@ -257,24 +326,17 @@ class DirectorAssessmentService
     }
 
     /**
-     * The faculty components shown on (and awaited by) one Director column's rows: the plain
-     * faculty components of the drive's subject, whatever their exam date, plus, for a
-     * faculty-evaluated Director paper, that paper itself. Their marks must all be approved
-     * before the Director assessment goes to COE.
-     *
-     * Another Director paper of the subject is left out (tester, 2026-12-03): it has rows of its
-     * own, so with two Director components ("Director Assessment" /75 and "… - Discussion" /15)
-     * every OT showed both papers' faculty marks on both its rows (looked duplicated), and one
-     * paper's Send to COE waited for the other's faculty.
+     * The faculty components of a Director drive's subject: every component there except the
+     * Director row the Training Section enters (ResultMarksService::isDirectorComponent()),
+     * whatever their name or exam date. Their marks must all be approved before the Director
+     * assessment goes to COE.
      *
      * @return list<ExaminationDriveComponentMap>
      */
-    private function facultyMaps(ExaminationDrive $drive, int $subjectPk, ExaminationDriveComponentMap $own): array
+    private function facultyMaps(ExaminationDrive $drive, int $subjectPk): array
     {
         return $drive->componentMaps->where('subject_master_pk', $subjectPk)->sortBy('id')
-            ->filter(fn ($m) => ! ResultMarksService::isDirectorPaper($drive, $m)
-                || ((int) $m->id === (int) $own->id && ResultMarksService::evaluatedByFaculty($m)))
-            ->values()->all();
+            ->reject(fn ($m) => ResultMarksService::isDirectorComponent($drive, $m))->values()->all();
     }
 
     /**

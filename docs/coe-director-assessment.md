@@ -29,6 +29,40 @@ to COE. It then counts as part B of Merit & Ranking and appears on the marksheet
 `EvaluationMarksController` remains only as the faculty-side mock (`faculty-evaluation-marks`,
 sample data).
 
+## The Director row (2026-12-03, replaces the name rule)
+
+Tester: "component me director naming se kyu utha rhe ho, waise nhi uthana hai". A component is
+**never** told apart by its name any more.
+
+- A **Director Assessment drive** is still found by its exam type (Examination Type Master name
+  contains "director", `ResultMarksService::isDirectorAssessment()`; kept by decision).
+- **Every component the Training Section sets up on it is a faculty component**, whatever it is
+  called ("Director Assisment", "Discussion", …): the faculty picked for it enters it on Result
+  Entry, and it is **final on Approve** (no reviewer step; `col['reviewed']` is always false now).
+  Mapped OTs only (roll number + the subject's UPC): `isDirectorPaper()` = any component of a
+  Director drive.
+- The **Director's own mark** goes on a row the system adds per subject once the drive is
+  CC-approved (`DirectorAssessmentService::ensureRows()`, called on CC approve and by every results
+  loader): `examination_drive_component_maps.source` = **`Training Section`**
+  (`ExaminationDriveComponentMap::DIRECTOR_SOURCE`), max **100** (`DIRECTOR_MAX`), no faculty, no
+  exam slot (opens with the drive's end date), weightage 0. It points at an inactive Component
+  Master row "Director's Assessment (Training Section)" (`DIRECTOR_COMPONENT`), because
+  `coe_evaluation_marks` needs a real component; that name is only used to find the row again.
+  `isDirectorComponent()` = Director drive + that source.
+- The row is **hidden by a global scope** (`HIDE_DIRECTOR`) from setup, CC, coordinates, exports,
+  re-exam copying and Subject Max Marks totals. Results ask for it:
+  `ExaminationDrive::resultRelations()` (Result Entry, Evaluation & Marks, Compilation, Merit,
+  marksheets), re-exam marksheets, the bells' redirects. Venue Allocation's raw queries skip it.
+- Evaluation & Marks: one row per OT, the faculty components read-only, one **Director /100**
+  input, Director remarks. Send to COE waits for all the OT's faculty marks.
+- **Results count faculty marks + the Director's mark**: the Director row is a component of the
+  drive like the others (Compilation, Moderation, Merit B = Grand Total, marksheet).
+- Older data: marks saved under the 2026-12-01 flow (status 3 "faculty approved", or `review_marks`
+  on a faculty component) are not converted by code; see the staging SQL in the commit / chat.
+
+The sections below describe earlier rounds; where they speak of a "Director…" component, read
+the Director row above.
+
 ## Setup (who does what)
 
 1. **Masters, once:**

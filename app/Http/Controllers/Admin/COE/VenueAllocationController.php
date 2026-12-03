@@ -8,6 +8,7 @@ use App\Models\COE\SeatAllocation;
 use App\Models\COE\SeatPlan;
 use App\Models\COE\SeatPlanVenue;
 use App\Models\COE\VenueSeatLayout;
+use App\Models\ExaminationDriveComponentMap;
 use App\Models\ExaminationDrive;
 use App\Services\COE\CourseParticipants;
 use App\Services\COE\ExamRooms;
@@ -121,6 +122,8 @@ class VenueAllocationController extends Controller
             ->join('examination_drives as ed', 'ed.id', '=', 'dcm.examination_drive_id')
             ->join('component_master as comp', 'comp.pk', '=', 'dcm.component_master_pk')
             ->leftJoin('subject_master as sub', 'sub.pk', '=', 'dcm.subject_master_pk')
+            // The Director Assessment row is no exam: nothing to seat.
+            ->where('dcm.source', '!=', ExaminationDriveComponentMap::DIRECTOR_SOURCE)
             ->where('ed.course_master_pk', $courseId)
             ->where('ed.cc_status', ExaminationDrive::CC_APPROVED), 'ed.id')
             ->orderBy('sub.subject_name')
@@ -235,6 +238,7 @@ class VenueAllocationController extends Controller
             ->join('component_master as comp', 'comp.pk', '=', 'dcm.component_master_pk')
             ->leftJoin('subject_master as sub', 'sub.pk', '=', 'dcm.subject_master_pk')
             ->where('dcm.examination_drive_id', $id)
+            ->where('dcm.source', '!=', ExaminationDriveComponentMap::DIRECTOR_SOURCE)
             ->orderBy('sub.subject_name')
             ->orderBy('dcm.exam_date')
             ->orderBy('comp.component_name')
@@ -325,6 +329,7 @@ class VenueAllocationController extends Controller
             ->join('component_master as comp', 'comp.pk', '=', 'dcm.component_master_pk')
             ->leftJoin('subject_master as sub', 'sub.pk', '=', 'dcm.subject_master_pk')
             ->where('dcm.examination_drive_id', $drive['id'])
+            ->where('dcm.source', '!=', ExaminationDriveComponentMap::DIRECTOR_SOURCE)
             ->get(['dcm.id', 'sub.subject_name', 'comp.component_name'])
             ->keyBy(fn ($c) => (int) $c->id);
 
@@ -552,6 +557,7 @@ class VenueAllocationController extends Controller
             ->join('component_master as comp', 'comp.pk', '=', 'dcm.component_master_pk')
             ->leftJoin('subject_master as sub', 'sub.pk', '=', 'dcm.subject_master_pk')
             ->where('dcm.id', $validated['component_map_id'])
+            ->where('dcm.source', '!=', ExaminationDriveComponentMap::DIRECTOR_SOURCE)
             ->where('ed.course_master_pk', $courseId)
             ->where('ed.cc_status', ExaminationDrive::CC_APPROVED)
             ->first(['dcm.id', DB::raw('COALESCE(DATE(dcm.proposed_start_at), DATE(dcm.exam_start_at), dcm.exam_date) as exam_date'), 'sub.subject_name', 'comp.component_name']);

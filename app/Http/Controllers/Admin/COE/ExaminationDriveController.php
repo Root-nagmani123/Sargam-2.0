@@ -1418,6 +1418,9 @@ class ExaminationDriveController extends Controller
     private function notifyFacultyApproved(ExaminationDrive $drive): string
     {
         if (self::isDirectorDrive($drive)) {
+            // Each subject gets its Director row (Training Section, /100) now it is approved.
+            \App\Services\COE\DirectorAssessmentService::ensureRows([$drive->fresh(['examinationType'])]);
+
             return $this->tellTrainingSection($drive, 'Director Assessment Drive Approved',
                 'has been approved by the Course Coordinator. Faculty enter their components\' marks after each exam; the Director\'s marks are entered on Evaluation & Marks.');
         }

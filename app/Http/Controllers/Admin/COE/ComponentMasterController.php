@@ -108,7 +108,7 @@ class ComponentMasterController extends Controller
         if ((int) $model->active_inactive === 1) {
             return response()->json(['status' => 'error', 'message' => 'An active component cannot be deleted. Deactivate it first.'], 422);
         }
-        $drives = ExaminationDriveComponentMap::where('component_master_pk', $model->pk)->distinct()->count('examination_drive_id');
+        $drives = ExaminationDriveComponentMap::withoutGlobalScope(ExaminationDriveComponentMap::HIDE_DIRECTOR)->where('component_master_pk', $model->pk)->distinct()->count('examination_drive_id');
         if ($drives > 0) {
             return response()->json(['status' => 'error',
                 'message' => "This component is used by {$drives} examination drive(s) and cannot be deleted."], 422);

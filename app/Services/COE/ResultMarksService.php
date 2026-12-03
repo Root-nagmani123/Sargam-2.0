@@ -215,14 +215,14 @@ class ResultMarksService
      */
     public function entryDrives(?int $coursePk = null, bool $withReexams = false): Collection
     {
-        $query = ExaminationDrive::with(['course', 'examinationType', 'facultyMaps.faculty', 'componentMaps.component', 'componentMaps.subject', 'componentMaps.faculty'])
+        $query = ExaminationDrive::with(ExaminationDrive::resultRelations())
             ->where('status', ExaminationDrive::STATUS_ACTIVE)
             ->where('cc_status', ExaminationDrive::CC_APPROVED)
             ->when($coursePk, fn ($q) => $q->where('course_master_pk', $coursePk));
 
-        return ($withReexams ? $query : ReexamService::excludeFrom($query))
+        return DirectorAssessmentService::ensureRows(($withReexams ? $query : ReexamService::excludeFrom($query))
             ->orderBy('id')
-            ->get();
+            ->get());
     }
 
     /** @var array<int, array<int, list<int>>|null> drive id => its re-exam candidates per subject (null: not a re-exam) */
@@ -291,20 +291,25 @@ class ResultMarksService
         return ! empty($col['director']) || ! empty($col['reviewed']);
     }
 
+    /**
+     * The Director Assessment row the Training Section enters (2026-12-03): on a Director
+     * Assessment drive, the system's row with Evaluation Through = Training Section
+     * (ExaminationDriveComponentMap::DIRECTOR_SOURCE, added per subject by
+     * DirectorAssessmentService::ensureRows). Never told by the component's name: every other
+     * component of the drive, whatever it is called, is a faculty component.
+     */
     public static function isDirectorComponent(ExaminationDrive $drive, ExaminationDriveComponentMap $map): bool
     {
-        return self::isDirectorPaper($drive, $map) && ! self::evaluatedByFaculty($map);
+        return self::isDirectorAssessment($drive) && $map->isDirectorRow();
     }
 
     /**
-     * A Director assessment paper, whoever enters it: a "Director…" component on a Director
-     * Assessment drive. It is assessed only for mapped OTs (roll number + that subject's Unique
-     * Participant Code), on Evaluation & Marks and on faculty Result Entry alike.
+     * Any component of a Director Assessment drive: assessed only for mapped OTs (roll number +
+     * that subject's Unique Participant Code), on Evaluation & Marks and on faculty Result Entry.
      */
     public static function isDirectorPaper(ExaminationDrive $drive, ExaminationDriveComponentMap $map): bool
     {
-        return self::isDirectorAssessment($drive)
-            && (bool) preg_match('/director/i', (string) ($map->component->component_name ?? ''));
+        return self::isDirectorAssessment($drive);
     }
 
     /** The OT holds a roll number and the subject's Unique Participant Code. */
@@ -522,9 +527,10 @@ class ResultMarksService
             'director' => self::isDirectorComponent($drive, $map),
             // Owed only by mapped OTs (roll number + the subject's code), whoever enters it.
             'mapped_only' => self::isDirectorPaper($drive, $map),
-            // A Director paper the faculty evaluate: their Approve hands it to the Training
-            // Section's review (STATUS_FACULTY_APPROVED); the TI's Send to COE makes it final.
-            'reviewed' => self::isDirectorPaper($drive, $map) && self::evaluatedByFaculty($map),
+            // Retired 2026-12-03: a faculty component of a Director drive is final on the
+            // faculty's Approve; the TI gives the Director's own mark on the Director row instead.
+            // Kept (always false) for older status-3 marks and the screens that read it.
+            'reviewed' => false,
         ];
     }
 
@@ -900,13 +906,14 @@ class ResultMarksService
      */
     private function scopeDrives(string $scope, ?int $coursePk = null, ?int $driveId = null): Collection
     {
-        return ReexamService::excludeFrom(ExaminationDrive::with(['course', 'examinationType', 'facultyMaps.faculty', 'componentMaps.component', 'componentMaps.subject', 'componentMaps.faculty'])
+        return ReexamService::excludeFrom(ExaminationDrive::with(ExaminationDrive::resultRelations())
             ->where('status', $scope === 'archived' ? ExaminationDrive::STATUS_CLOSED : ExaminationDrive::STATUS_ACTIVE)
             ->when($coursePk, fn ($q) => $q->where('course_master_pk', $coursePk))
             ->when($driveId, fn ($q) => $q->where('id', $driveId))
             ->whereHas('componentMaps'))
             ->orderBy('id')
-            ->get();
+            ->get()
+            ->pipe(fn ($drives) => DirectorAssessmentService::ensureRows($drives));
     }
 
     /* ───────────── Merit & Ranking ───────────── */
@@ -1738,13 +1745,14 @@ class ResultMarksService
             return collect();
         }
 
-        return ExaminationDrive::with(['course', 'examinationType', 'facultyMaps.faculty', 'componentMaps.component', 'componentMaps.subject', 'componentMaps.faculty'])
+        return ExaminationDrive::with(ExaminationDrive::resultRelations())
             ->where('status', $scope === 'archived' ? ExaminationDrive::STATUS_CLOSED : ExaminationDrive::STATUS_ACTIVE)
             ->whereIn('id', DB::table('coe_reexams')->select('reexam_drive_id'))
             ->when($driveId, fn ($q) => $q->whereKey($driveId))
             ->whereHas('componentMaps')
             ->orderBy('id')
-            ->get();
+            ->get()
+            ->pipe(fn ($drives) => DirectorAssessmentService::ensureRows($drives));
     }
 
     /**

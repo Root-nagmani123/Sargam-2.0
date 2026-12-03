@@ -16,6 +16,20 @@ Each COE change gets a line here; the details live in its section below.
   of that **role** only (Primary list = role Primary). Tests:
   `CoeLaptopDeclarationFlowTest::test_the_dialog_refreshes_its_scriber_list`.
 
+- **2026-12-03: Director drive: components are never told by name; the TI's Director mark is
+  its own row (/100).** Tester: "component me director naming se kyu utha rhe ho". On a Director
+  Assessment drive (still found by exam type) every component, whatever its name, is the faculty's
+  (Result Entry, final on Approve; the 2026-12-01 reviewer step and `reviewed` are retired). The
+  system adds one **Director row** per subject once CC-approved (`DirectorAssessmentService::ensureRows`):
+  `source` = `Training Section` (`ExaminationDriveComponentMap::DIRECTOR_SOURCE`), max 100, inactive
+  Component Master row "Director's Assessment (Training Section)". `isDirectorComponent()` = Director
+  drive + that source; `isDirectorPaper()` = any component of a Director drive (mapped OTs only).
+  A global scope (`HIDE_DIRECTOR`) hides the row from setup / CC / coordinates / re-exam copy;
+  results load it via `ExaminationDrive::resultRelations()`; Venue Allocation skips it. Results =
+  faculty marks + Director. Old status-3 / `review_marks` data is not converted. Details:
+  `docs/coe-director-assessment.md` → "The Director row". Tests:
+  `CoeDirectorAssessmentFlowTest::test_director_named_components_are_the_facultys_and_the_ti_gives_one_mark_out_of_100`.
+
 - **2026-12-03: Evaluation & Marks: one row per OT, a Director column per paper.** Tester: a drive
   with "Director Assisment" /75 and "Director Assessment - discussion" /15 (both Evaluation Through =
   Faculty) listed each OT twice, and a first fix (paper name in the Examination cell) broke the

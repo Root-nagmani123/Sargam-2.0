@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -11,6 +12,32 @@ class ExaminationDriveComponentMap extends Model
     protected $table = 'examination_drive_component_maps';
 
     protected $guarded = [];
+
+    /**
+     * Evaluation Through of the Director Assessment row (2026-12-03): on a Director Assessment
+     * drive the system adds one per subject (DirectorAssessmentService::ensureRows), on which the
+     * Training Section enters the Director's mark (/100). It is told apart by this source, never
+     * by a component's name; every other component of the drive is a faculty component.
+     */
+    public const DIRECTOR_SOURCE = 'Training Section';
+
+    /** Global scope hiding that row from setup, CC, coordinates, exports and re-exam copying. */
+    public const HIDE_DIRECTOR = 'hideDirectorAssessment';
+
+    protected static function booted(): void
+    {
+        // Only the results side (marks entry, Evaluation & Marks, Compilation, Merit,
+        // marksheets, bells) asks for it: ->withoutGlobalScope(self::HIDE_DIRECTOR).
+        static::addGlobalScope(self::HIDE_DIRECTOR, function (Builder $q) {
+            $q->where($q->getModel()->getTable().'.source', '!=', self::DIRECTOR_SOURCE);
+        });
+    }
+
+    /** The system's Director Assessment row (DIRECTOR_SOURCE). */
+    public function isDirectorRow(): bool
+    {
+        return trim((string) $this->source) === self::DIRECTOR_SOURCE;
+    }
 
     public $timestamps = false;
 

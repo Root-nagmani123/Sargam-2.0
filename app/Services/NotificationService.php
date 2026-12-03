@@ -456,7 +456,7 @@ class NotificationService
         // COE marks entry open: reference_pk is the component map; open that component's sheet.
         // COE "Marks Pending" reminder about one component (FacultyResultEntryPending): same sheet.
         if ($type === 'coe_result_entry' && in_array($moduleName, ['facultyresultentryready', 'facultyresultentrypending'], true)) {
-            $map = \App\Models\ExaminationDriveComponentMap::with('drive')->find((int) $notification->reference_pk);
+            $map = \App\Models\ExaminationDriveComponentMap::withoutGlobalScope(\App\Models\ExaminationDriveComponentMap::HIDE_DIRECTOR)->with('drive')->find((int) $notification->reference_pk);
             if ($map && $map->drive) {
                 return route('admin.coe.faculty-result-entry.index', [
                     'course' => $map->drive->course_master_pk,
@@ -469,7 +469,7 @@ class NotificationService
         // COE "Director assessment ready" / "pending" (Training Section): reference_pk is the
         // Director component map; open Evaluation & Marks on that course, drive and subject.
         if ($type === 'coe_result_entry' && in_array($moduleName, ['directorassessmentready', 'directorassessmentpending'], true)) {
-            $map = \App\Models\ExaminationDriveComponentMap::with('drive')->find((int) $notification->reference_pk);
+            $map = \App\Models\ExaminationDriveComponentMap::withoutGlobalScope(\App\Models\ExaminationDriveComponentMap::HIDE_DIRECTOR)->with('drive')->find((int) $notification->reference_pk);
             if ($map && $map->drive) {
                 return route('admin.coe.evaluation-marks.index', [
                     'course' => $map->drive->course_master_pk,
@@ -482,7 +482,7 @@ class NotificationService
         // COE "Marks Approved by Faculty" / "Director Assessment Sent to COE": reference_pk is the
         // component map; open Result Compilation filtered on that paper and who sent it.
         if ($type === 'coe_marks_given' && $moduleName === 'resultcompilationpaper') {
-            $map = \App\Models\ExaminationDriveComponentMap::with(['drive', 'component'])->find((int) $notification->reference_pk);
+            $map = \App\Models\ExaminationDriveComponentMap::withoutGlobalScope(\App\Models\ExaminationDriveComponentMap::HIDE_DIRECTOR)->with(['drive', 'component'])->find((int) $notification->reference_pk);
             if ($map && $map->drive) {
                 $query = [
                     'course' => $map->drive->course_master_pk,

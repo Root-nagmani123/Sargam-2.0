@@ -86,7 +86,7 @@ class ReexamMarksheetService
         }
 
         $candidates = [];
-        $links = Reexam::with(['reexamDrive.course', 'reexamDrive.term', 'reexamDrive.examinationType', 'reexamDrive.componentMaps.subject', 'mainDrive'])
+        $links = Reexam::with(['reexamDrive.course', 'reexamDrive.term', 'reexamDrive.examinationType', 'reexamDrive.componentMaps' => fn ($q) => $q->withoutGlobalScope(\App\Models\ExaminationDriveComponentMap::HIDE_DIRECTOR), 'reexamDrive.componentMaps.subject', 'mainDrive'])
             ->orderBy('id')->get();
         foreach ($links as $link) {
             if (! $link->reexamDrive) {

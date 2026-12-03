@@ -78,6 +78,22 @@ class ExaminationDrive extends Model
         return $this->hasMany(ExaminationDriveComponentMap::class, 'examination_drive_id');
     }
 
+    /**
+     * Eager loads for the results side: componentMaps WITH the Director Assessment row the
+     * global scope hides elsewhere (ExaminationDriveComponentMap::DIRECTOR_SOURCE), plus
+     * what every results screen reads.
+     *
+     * @return array<int|string, mixed>
+     */
+    public static function resultRelations(): array
+    {
+        return [
+            'course', 'examinationType', 'facultyMaps.faculty',
+            'componentMaps' => fn ($q) => $q->withoutGlobalScope(ExaminationDriveComponentMap::HIDE_DIRECTOR),
+            'componentMaps.component', 'componentMaps.subject', 'componentMaps.faculty',
+        ];
+    }
+
     public function facultyMaps(): HasMany
     {
         return $this->hasMany(ExaminationDriveFacultyMap::class, 'examination_drive_id');
