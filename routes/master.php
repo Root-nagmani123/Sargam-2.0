@@ -29,6 +29,7 @@ use App\Http\Controllers\Admin\Master\MemoTypeMasterController;
 use App\Http\Controllers\Admin\Master\AppointmentOrderController;
 use App\Http\Controllers\Admin\Master\NominationDrawController;
 use App\Http\Controllers\Admin\Master\NominationDriveController;
+use App\Http\Controllers\Admin\Master\OfficeBearerChangeController;
 use App\Http\Controllers\Admin\Master\OfficeBearerController;
 use App\Http\Middleware\EnsureClubSocietySuperAdmin;
 use App\Http\Middleware\EnsureMenuPermission;
@@ -407,6 +408,22 @@ Route::prefix('master')->name('master.')->middleware('auth')->group(function () 
             Route::get('/', 'index')->name('index');
             Route::get('/export', 'export')->name('export');
             Route::get('/print', 'print')->name('print');
+        });
+
+    // Office Bearers of a course with a published order (Club/ Society Election, Phase 4;
+    // BRD Feature B): list and Change History for holders of `officer_bearers`; editing
+    // and the revised order are Super Admin only. History has no edit or delete route (B-23).
+    Route::prefix('officer-bearers')->name('office.bearer.')
+        ->middleware(EnsureMenuPermission::class.':officer_bearers')
+        ->controller(OfficeBearerChangeController::class)->group(function () {
+            Route::get('/course/{course}', 'course')->name('course');
+            Route::get('/course/{course}/history/{format}', 'historyExport')->name('history.export');
+            Route::get('/course/{course}/orders/{order}/pdf', 'orderPdf')->name('order.pdf');
+            Route::middleware(EnsureClubSocietySuperAdmin::class)->group(function () {
+                Route::get('/assignments/{assignment}/edit', 'edit')->name('edit');
+                Route::post('/assignments/{assignment}', 'update')->name('update');
+                Route::post('/course/{course}/revised-order', 'publishRevised')->name('revised');
+            });
         });
 
     // Hostel Building Master

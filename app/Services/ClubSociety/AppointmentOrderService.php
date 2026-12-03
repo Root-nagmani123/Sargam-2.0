@@ -280,14 +280,6 @@ class AppointmentOrderService
     /** A-04 to A-06: the order as PDF, A4 portrait, running header from page 2, "Page n of N". */
     public static function pdf(int $coursePk, object $order, ?object $built = null): string
     {
-        $tempDir = storage_path('app/mpdf-temp');
-        if (! is_dir($tempDir)) {
-            @mkdir($tempDir, 0775, true);
-        }
-        if ((int) ini_get('pcre.backtrack_limit') < 50000000) {
-            ini_set('pcre.backtrack_limit', '50000000');
-        }
-
         $html = view('admin.master.appointment_order.document', [
             'order'  => $order,
             'course' => self::course($coursePk),
@@ -296,10 +288,24 @@ class AppointmentOrderService
             'pdf'    => true,
         ])->render();
 
+        return self::renderPdf($html, "Appointment order {$order->order_no}", $order->status !== 'PUBLISHED');
+    }
+
+    /** The order's mPDF settings, shared with the corrigendum and the Change History export. */
+    public static function renderPdf(string $html, string $title, bool $draft = false, string $orientation = 'P'): string
+    {
+        $tempDir = storage_path('app/mpdf-temp');
+        if (! is_dir($tempDir)) {
+            @mkdir($tempDir, 0775, true);
+        }
+        if ((int) ini_get('pcre.backtrack_limit') < 50000000) {
+            ini_set('pcre.backtrack_limit', '50000000');
+        }
+
         $mpdf = new Mpdf([
             'mode'          => 'utf-8',
-            'format'        => 'A4',
-            'orientation'   => 'P',
+            'format'        => $orientation === 'L' ? 'A4-L' : 'A4',
+            'orientation'   => $orientation,
             'tempDir'       => $tempDir,
             'default_font'  => 'dejavusans',
             // Hindi in the letterhead: dejavusans has no Devanagari, so let mPDF switch faces.
@@ -312,9 +318,9 @@ class AppointmentOrderService
             'margin_header' => 8,
             'margin_footer' => 8,
         ]);
-        $mpdf->SetTitle("Appointment order {$order->order_no}");
+        $mpdf->SetTitle($title);
         $mpdf->SetHTMLFooter('<div style="text-align:center; font-size:8pt; color:#555;">Page {PAGENO} of {nbpg}</div>');
-        if ($order->status !== 'PUBLISHED') {
+        if ($draft) {
             $mpdf->SetWatermarkText('DRAFT');
             $mpdf->showWatermarkText = true;
         }
@@ -358,7 +364,7 @@ class AppointmentOrderService
     }
 
     /** OT profile data at generation time (A-03). */
-    private static function students(array $pks): array
+    public static function students(array $pks): array
     {
         if (! $pks) {
             return [];
@@ -377,7 +383,7 @@ class AppointmentOrderService
     }
 
     /** Employee data at generation time (A-03): the official email when there is one. */
-    private static function employees(array $pks): array
+    public static function employees(array $pks): array
     {
         $pks = array_values(array_unique(array_filter(array_map('intval', $pks))));
         if (! $pks) {

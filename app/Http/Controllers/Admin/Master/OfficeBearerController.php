@@ -6,9 +6,11 @@ use App\DataTables\Master\OfficeBearerDataTable;
 use App\Exports\OfficeBearerExport;
 use App\Http\Controllers\Controller;
 use App\Models\ClubSocietyMaster;
+use App\Services\ClubSociety\OfficeBearerChangeService;
 use App\Services\ClubSociety\OfficeBearerService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Maatwebsite\Excel\Facades\Excel;
 
 /**
@@ -28,6 +30,8 @@ class OfficeBearerController extends Controller
             'archiveCourses' => $this->courseOptions('archive'),
             'clubSocieties'  => ClubSocietyMaster::where('active_inactive', 1)
                 ->orderBy('club_society_name')->get(['pk', 'club_society_name']),
+            // Phase 4: courses whose appointment order is published open the per-course page.
+            'orderCourses'   => Schema::hasTable('appointment_order') ? OfficeBearerChangeService::courses() : collect(),
         ]);
     }
 

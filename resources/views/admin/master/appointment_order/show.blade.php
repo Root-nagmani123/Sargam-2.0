@@ -53,7 +53,7 @@
     </div>
 
     @if ($published)
-        <div class="alert alert-info" role="status">This order is published and can't be edited. Appointees appear under Office Bearers; changes go through Office Bearers (revised order).</div>
+        <div class="alert alert-info" role="status">This order is published and can't be edited. Appointees appear under Office Bearers; changes go through Office Bearers (revised order). <a href="{{ route('master.office.bearer.course', ['course' => $coursePk]) }}" class="alert-link">Open Office Bearers</a></div>
         <div class="ao-card p-3 p-md-4 mb-3">
             <h3 class="h6 fw-bold">Change History</h3>
             <div class="table-responsive">
