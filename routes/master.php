@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\LocationController;
+use App\Http\Controllers\ClubSociety\OtNominationController;
 use App\Http\Controllers\Admin\Master\CasteCategoryMasterController;
 use App\Http\Controllers\Admin\Master\ClubSocietyMasterController;
 use App\Http\Controllers\Admin\Master\ClubSocietyProgrammeMappingController;
@@ -18,6 +19,7 @@ use App\Http\Controllers\Admin\Master\ExemptionCategoryController;
 use App\Http\Controllers\Admin\Master\FacultyExpertiseMasterController;
 use App\Http\Controllers\Admin\Master\FacultyTypeMasterController;
 use App\Http\Controllers\Admin\Master\HostelBuildingMasterController;
+use App\Http\Controllers\Admin\Master\HouseNominationController;
 use App\Http\Controllers\Admin\Master\HostelFloorMasterController;
 use App\Http\Controllers\Admin\Master\HostelRoomMasterController;
 use App\Http\Controllers\Admin\Master\MDODutyTypeController;
@@ -355,6 +357,17 @@ Route::prefix('master')->name('master.')->middleware('auth')->group(function () 
             });
         });
 
+    // House Nominations (Communications -> Club/ Society; Club/ Society Election, Phase 1).
+    // Holders of `house_nominations` may view; adding a DN/ADN nomination is Super Admin only.
+    Route::prefix('house-nominations')->name('house.nominations.')
+        ->middleware(EnsureMenuPermission::class.':house_nominations')
+        ->controller(HouseNominationController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/{course}/dn-adn', 'storeStaffNomination')
+                ->middleware(EnsureClubSocietySuperAdmin::class)
+                ->name('dn_adn.store');
+        });
+
     // Officer Bearers (Communications -> Club/ Society) — read-only listing
     Route::prefix('officer-bearers')->name('office.bearer.')
         ->middleware(EnsureMenuPermission::class.':officer_bearers')
@@ -409,3 +422,21 @@ Route::prefix('master')->name('master.')->middleware('auth')->group(function () 
     });
 
 });
+
+// OT panel -> Club/ Society -> Nominations (Club/ Society Election, Phase 1; BRD Feature D).
+// Gated on the OT menu permission; the controller also refuses anyone who is not an
+// OT login, and takes the OT from the session, never from the request (BR-D3).
+Route::prefix('club-society/nominations')->name('club.society.nominations.')
+    ->middleware(['auth', EnsureMenuPermission::class.':ot_club_society_nominations'])
+    ->controller(OtNominationController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/candidates', 'candidates')->name('candidates');
+        Route::middleware('throttle:30,1')->group(function () {
+            Route::post('/self', 'nominateSelf')->name('self');
+            Route::post('/request', 'sendRequest')->name('request');
+            Route::post('/requests/{requestPk}/accept', 'accept')->name('accept')->whereNumber('requestPk');
+            Route::post('/requests/{requestPk}/decline', 'decline')->name('decline')->whereNumber('requestPk');
+            Route::post('/requests/{requestPk}/withdraw', 'withdrawRequest')->name('request.withdraw')->whereNumber('requestPk');
+            Route::post('/{nominationPk}/withdraw', 'withdrawNomination')->name('withdraw')->whereNumber('nominationPk');
+        });
+    });
