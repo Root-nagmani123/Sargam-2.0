@@ -217,19 +217,36 @@ class NominationBoard
             ->map(fn ($e) => NominationService::fullName($e));
 
         $postTitles = $posts->pluck('title', 'pk');
+        $rule       = ElectionSetupService::rule($coursePk);
+        $live       = $nominations->where('status', 'SUBMITTED');
 
         return (object) [
-            'posts' => $posts->map(function ($p) use ($nominations, $people, $employees) {
-                $rows = $nominations->where('election_post_pk', $p->pk);
+            'posts' => $posts->map(function ($p) use ($nominations, $people, $employees, $rule, $live, $postTitles) {
+                $rows    = $nominations->where('election_post_pk', $p->pk);
+                $genders = $rows->where('status', 'SUBMITTED')
+                    ->map(fn ($n) => $people->get((int) $n->nominee_student_pk)->gender ?? '');
+                $min     = $rule ? DrawService::stage1Minimum($rule, $p) : null;
+                $women   = $genders->filter(fn ($g) => $g === 'F')->count();
+                $men     = $genders->filter(fn ($g) => $g === 'M')->count();
 
                 return (object) [
                     'pk'        => (int) $p->pk,
                     'title'     => $p->title,
                     'seats'     => (int) $p->seats_per_house,
-                    'submitted' => $rows->where('status', 'SUBMITTED')->count(),
+                    'submitted' => $genders->count(),
+                    'women'     => $women,
+                    'men'       => $men,
+                    // Stage 1 cannot meet the gender rule with these nominees (decision D-2).
+                    'genderShort' => $min !== null && ($women < $min || $men < $min),
+                    'min'       => $min,
                     'rows'      => $rows->map(fn ($n) => (object) [
                         'pk'      => (int) $n->pk,
                         'nominee' => $people->get((int) $n->nominee_student_pk),
+                        'alsoFor' => $n->status === 'SUBMITTED'
+                            ? $live->where('nominee_student_pk', $n->nominee_student_pk)
+                                ->where('election_post_pk', '!=', $p->pk)
+                                ->map(fn ($o) => $postTitles[$o->election_post_pk] ?? '')->values()->all()
+                            : [],
                         'source'  => self::sourceLong($n, $people, $employees),
                         'sourceCode' => $n->source,
                         'submitted' => $n->submitted_at,

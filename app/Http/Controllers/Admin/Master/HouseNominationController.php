@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin\Master;
 
 use App\Http\Controllers\Concerns\AuditsClubSocietyActions;
 use App\Http\Controllers\Controller;
+use App\Services\ClubSociety\DrawService as Draw;
 use App\Services\ClubSociety\ElectionSetupService as Setup;
 use App\Services\ClubSociety\NominationBoard;
 use App\Services\ClubSociety\NominationService as Nominations;
@@ -45,6 +46,7 @@ class HouseNominationController extends Controller
                 'board'    => $housePk ? NominationBoard::forHouse($coursePk, $housePk, $isAdmin) : null,
                 'members'  => $housePk ? Nominations::houseMembers($housePk)->map(fn ($s) => Nominations::person($s))->values() : collect(),
                 'staff'    => $housePk ? $this->houseStaff($coursePk, $housePk) : collect(),
+                'stage1'   => $housePk ? Draw::run($coursePk, $housePk, Draw::STAGE1) : null,
             ]);
         }
 
@@ -118,20 +120,9 @@ class HouseNominationController extends Controller
         return (int) $course;
     }
 
-    /** The House's staff from Election Rules (DN, ADN, clerk), for the "nominated by" list. */
+    /** The House's DN and ADN from Election Rules, for the "nominated by" list. */
     private function houseStaff(int $coursePk, int $housePk)
     {
-        return DB::table('office_bearer_assignment as a')
-            ->join('election_responsibility as r', 'r.pk', '=', 'a.election_responsibility_pk')
-            ->join('election_body as b', 'b.pk', '=', 'r.election_body_pk')
-            ->join('employee_master as e', 'e.pk', '=', 'a.employee_pk')
-            ->where('a.course_master_pk', $coursePk)
-            ->where('b.house_group_pk', $housePk)
-            ->where('a.person_type', 'STAFF')
-            ->where('r.title', 'like', '%Nominee%') // DN and ADN, not the clerk
-            ->whereIn('a.status', ['DRAFT', 'ACTIVE'])
-            ->orderBy('r.rank_order')
-            ->get(['e.pk', 'e.first_name', 'e.middle_name', 'e.last_name', 'r.title'])
-            ->map(fn ($e) => (object) ['pk' => (int) $e->pk, 'label' => Nominations::fullName($e) . " ({$e->title})"]);
+        return Draw::houseNominees($coursePk, $housePk);
     }
 }

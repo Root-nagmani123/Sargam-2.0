@@ -26,6 +26,7 @@ use App\Http\Controllers\Admin\Master\MDODutyTypeController;
 use App\Http\Controllers\Admin\Master\MedicalCaseMasterController;
 use App\Http\Controllers\Admin\Master\MemoConclusionMasterController;
 use App\Http\Controllers\Admin\Master\MemoTypeMasterController;
+use App\Http\Controllers\Admin\Master\NominationDrawController;
 use App\Http\Controllers\Admin\Master\NominationDriveController;
 use App\Http\Controllers\Admin\Master\OfficeBearerController;
 use App\Http\Middleware\EnsureClubSocietySuperAdmin;
@@ -366,6 +367,22 @@ Route::prefix('master')->name('master.')->middleware('auth')->group(function () 
             Route::post('/{course}/dn-adn', 'storeStaffNomination')
                 ->middleware(EnsureClubSocietySuperAdmin::class)
                 ->name('dn_adn.store');
+        });
+
+    // Nomination Randomisation (Club/ Society Election, Phase 2): Stage 1, two-post choices,
+    // open seats and the Chief Steward draw. Holders of `nomination_randomisation` may view;
+    // every write is Super Admin only.
+    Route::prefix('nomination-randomisation')->name('election.draw.')
+        ->middleware(EnsureMenuPermission::class.':nomination_randomisation')
+        ->controller(NominationDrawController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/employees', 'employees')->name('employees');
+            Route::middleware(EnsureClubSocietySuperAdmin::class)->group(function () {
+                Route::post('/{course}/{house}/stage1', 'runStage1')->name('stage1');
+                Route::post('/runs/{run}/two-post', 'confirmChoice')->name('two_post');
+                Route::post('/choices/{choice}/fill', 'fillOpenSeat')->name('open_seat');
+                Route::post('/{course}/{house}/chief', 'runChief')->name('chief');
+            });
         });
 
     // Officer Bearers (Communications -> Club/ Society) — read-only listing

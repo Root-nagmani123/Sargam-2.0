@@ -1,0 +1,652 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Services\ClubSociety\DrawService as Draw;
+use App\Services\ClubSociety\ElectionSetupService as Setup;
+use App\Services\ClubSociety\NominationService as Nominations;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\ViewErrorBag;
+use Illuminate\Validation\ValidationException;
+use Tests\TestCase;
+
+/**
+ * Club/ Society Election, Phase 2: Stage 1, two-post choices, open seats (decision
+ * D-1), the gender pre-check (decision D-2) and the Chief Steward draw.
+ *
+ * The draw order is fixed through DrawService::$shuffler so the Figma Kangchenjunga
+ * example (screens 07 and 08) is reproduced exactly. In-memory SQLite built from the
+ * module's own migrations; never touches an application database.
+ */
+class ElectionDrawTest extends TestCase
+{
+    private const FC = 101;
+    private const DN = 501;
+    private const ADN = 502;
+    private const IT_TA = 503;
+
+    /** first name => [pk, last name, OT code, gender] — Kangchendjunga House */
+    private const OTS = [
+        'Rohan'     => [2001, 'Mehta', 'A19', 'Male'],
+        'Kabir'     => [2002, 'Singh', 'B07', 'Male'],
+        'Tanvi'     => [2003, 'Rao', 'C12', 'Female'],
+        'Siddharth' => [2004, 'Jain', 'A27', 'Male'],
+        'Riya'      => [2005, 'Das', 'D05', 'Female'],
+        'Aditya'    => [2006, 'Kumar', 'B30', 'Male'],
+        'Karan'     => [2007, 'Malhotra', 'C08', 'Male'],
+        'Diya'      => [2008, 'Shah', 'A33', 'Female'],
+        'Yash'      => [2009, 'Verma', 'D14', 'Male'],
+        'Dev'       => [2010, 'Patel', 'B16', 'Male'],
+        'Manav'     => [2011, 'Gill', 'C25', 'Male'],
+        'Neha'      => [2012, 'Joshi', 'D21', 'Female'],
+        'Varun'     => [2013, 'Ahuja', 'A08', 'Male'],
+        'Ishita'    => [2014, 'Goel', 'B02', 'Female'],
+        'Hemant'    => [2015, 'Rao', 'B11', 'Male'],
+        'Tushar'    => [2016, 'Pillai', 'C03', 'Male'],
+        'Pooja'     => [2017, 'Venkat', 'D09', 'Female'],
+        'Shreya'    => [2018, 'Iyer', 'A02', 'Female'],
+        'Rahul'     => [2019, 'Nair', 'B21', 'Male'],
+        'Meher'     => [2020, 'Kaur', 'C17', 'Female'],
+        'Ira'       => [2021, 'Sen', 'D30', 'Female'],
+        'Sana'      => [2022, 'Khan', 'A40', 'Female'],
+        'Arjun'     => [2023, 'Bose', 'B40', 'Male'],
+    ];
+
+    /** Figma 07: who is nominated for what, in the draw order of each post. */
+    private array $orders = [
+        'Steward' => ['Rohan', 'Kabir', 'Tanvi', 'Siddharth', 'Riya', 'Aditya', 'Karan', 'Diya', 'Yash', 'Dev', 'Manav', 'Neha', 'Varun', 'Ishita'],
+        'Mess Representative' => ['Tanvi', 'Hemant', 'Tushar', 'Pooja'],
+        'Society for Social Service Representative' => ['Shreya', 'Rahul', 'Karan'],
+        'House Journal Society Representative' => ['Meher'],
+        'Alumni Association Representative' => ['Ira'],
+        'CHIEF' => ['Kabir', 'Rohan', 'Siddharth', 'Riya', 'Aditya', 'Karan', 'Diya', 'Yash', 'Neha', 'Ishita'],
+    ];
+
+    private ?string $previousConnection = null;
+    private int $kj;
+    /** @var array<string, int> */
+    private array $posts = [];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        config(['database.connections.election_probe' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '']]);
+        $this->previousConnection = DB::getDefaultConnection();
+        DB::setDefaultConnection('election_probe');
+        $this->createAppTables();
+
+        foreach ([
+            '2026_09_07_000001_create_club_society_master_table.php',
+            '2026_12_03_000015_create_election_setup_tables.php',
+            '2026_12_04_000017_create_election_nomination_tables.php',
+            '2026_12_04_000020_create_election_draw_tables.php',
+        ] as $file) {
+            (include database_path('migrations/society/'.$file))->up();
+        }
+
+        $this->withoutMiddleware();
+        view()->share('errors', new ViewErrorBag());
+        $this->stubLayout();
+        $this->seedCourse();
+
+        Draw::$shuffler = function (array $pks, object $post, string $stage) {
+            $names = $this->orders[$stage === Draw::CHIEF ? 'CHIEF' : $post->title] ?? [];
+            $order = array_values(array_filter(array_map(fn ($n) => self::OTS[$n][0], $names), fn ($pk) => in_array($pk, $pks, true)));
+
+            return array_merge($order, array_values(array_diff($pks, $order)));
+        };
+    }
+
+    protected function tearDown(): void
+    {
+        Draw::$shuffler = null;
+        DB::purge('election_probe');
+        DB::setDefaultConnection($this->previousConnection);
+
+        parent::tearDown();
+    }
+
+    // ---- helpers ------------------------------------------------------------------
+
+    private function pk(string $name): int
+    {
+        return self::OTS[$name][0];
+    }
+
+    private function postPk(string $title): int
+    {
+        return $this->posts[$title];
+    }
+
+    private function atIst(string $ist): void
+    {
+        $this->travelTo(Carbon::parse($ist, 'Asia/Kolkata'));
+    }
+
+    /** Self-nominate everyone in $orders (except the Chief order) while the window is open, then close it. */
+    private function nominateAll(): void
+    {
+        $this->atIst('2026-08-26 12:00');
+        foreach ($this->orders as $title => $names) {
+            if ($title === 'CHIEF') {
+                continue;
+            }
+            foreach ($names as $name) {
+                Nominations::nominateSelf($this->pk($name), self::FC, $this->postPk($title));
+            }
+        }
+        $this->atIst('2026-08-28 10:00');
+    }
+
+    private function meta(): array
+    {
+        return ['venue' => 'Ambedkar Hall', 'run_at' => '2026-08-28T11:00', 'run_by' => self::IT_TA, 'witness' => self::DN];
+    }
+
+    private function runStage1(): object
+    {
+        return Draw::runStage1(self::FC, $this->kj, $this->meta(), 1);
+    }
+
+    /** @return array<string, array{0:string, 1:?string, 2:?string}> name => [outcome, remark, seat] */
+    private function result(object $run, string $post): array
+    {
+        $names = collect(self::OTS)->mapWithKeys(fn ($o, $n) => [$o[0] => $n]);
+
+        return DB::table('election_draw_rank')
+            ->where('election_draw_run_pk', $run->pk)
+            ->where('election_post_pk', $this->postPk($post))
+            ->orderBy('rank_no')
+            ->get()
+            ->mapWithKeys(fn ($r) => [$names[(int) $r->student_pk] => [$r->outcome, $r->remark, $r->seat]])
+            ->all();
+    }
+
+    private function holders(object $run, string $post): array
+    {
+        return collect($this->result($run, $post))->filter(fn ($r) => in_array($r[2], ['HELD', 'FILLED'], true))->keys()->all();
+    }
+
+    private function refused(callable $call, string $contains): void
+    {
+        try {
+            $call();
+        } catch (ValidationException $e) {
+            $this->assertStringContainsString($contains, implode(' ', $e->validator->errors()->all()));
+
+            return;
+        }
+        $this->fail("Expected a refusal containing \"{$contains}\".");
+    }
+
+    // ---- Stage 1 ------------------------------------------------------------------
+
+    public function test_stage1_reproduces_the_figma_kangchenjunga_result(): void
+    {
+        $this->nominateAll();
+        $run = $this->runStage1();
+
+        $this->assertSame('RND-FC101-KJ-01', $run->run_code);
+        $this->assertSame(['Ambedkar Hall', '2026-08-28 11:00:00', self::IT_TA, self::DN],
+            [$run->venue, $run->run_at, (int) $run->run_by_employee_pk, (int) $run->witness_employee_pk]);
+
+        $steward = $this->result($run, 'Steward');
+        $this->assertSame(array_slice($this->orders['Steward'], 0, 14), array_keys($steward), 'ranks follow the shuffled order');
+        foreach (['Rohan', 'Kabir', 'Tanvi', 'Siddharth', 'Riya', 'Aditya', 'Karan', 'Diya', 'Yash'] as $name) {
+            $this->assertSame(['SELECTED', null, 'HELD'], $steward[$name], $name);
+        }
+        $this->assertSame(['SKIPPED_GENDER', 'Skipped: a woman is needed to meet the ⅓ rule', null], $steward['Dev']);
+        $this->assertSame(['SKIPPED_GENDER', 'Skipped: a woman is needed to meet the ⅓ rule', null], $steward['Manav']);
+        $this->assertSame(['MOVED_UP', 'Moved up to meet the ⅓ rule (4th woman)', 'HELD'], $steward['Neha']);
+        $this->assertSame(['BELOW_LIMIT', 'Below the seat limit', null], $steward['Varun']);
+        $this->assertSame(['BELOW_LIMIT', 'Below the seat limit', null], $steward['Ishita']);
+
+        $this->assertSame(['Tanvi', 'Hemant'], $this->holders($run, 'Mess Representative'));
+        $this->assertSame(['Shreya', 'Rahul'], $this->holders($run, 'Society for Social Service Representative'));
+        $this->assertSame('BELOW_LIMIT', $this->result($run, 'Society for Social Service Representative')['Karan'][0]);
+
+        $board = Draw::houseBoard(self::FC, $this->kj);
+        $stewardResult = $board->results->firstWhere('title', 'Steward');
+        $this->assertSame([10, 4, 6], [$stewardResult->held, $stewardResult->women, $stewardResult->men]);
+        $this->assertSame(1, $board->summary->twoPost, 'Tanvi is selected as Steward and Mess Representative');
+        $this->assertSame([$this->pk('Tanvi')], $board->conflicts->map(fn ($c) => $c->student->pk)->all());
+    }
+
+    public function test_stage1_runs_once_after_the_close_and_needs_the_meeting_details(): void
+    {
+        $this->nominateAll();
+        $this->atIst('2026-08-27 22:00');
+        $this->refused(fn () => $this->runStage1(), 'after the nomination window closes');
+
+        $this->atIst('2026-08-28 10:00');
+        $this->refused(fn () => Draw::runStage1(self::FC, $this->kj, ['venue' => ''] + $this->meta(), 1), 'venue');
+        $this->refused(fn () => Draw::runStage1(self::FC, $this->kj, ['witness' => null] + $this->meta(), 1), 'DN/ADN present');
+        $this->refused(fn () => Draw::runStage1(self::FC, $this->kj, ['witness' => self::IT_TA] + $this->meta(), 1), 'DN or ADN of this House');
+
+        $run = $this->runStage1();
+        $this->refused(fn () => $this->runStage1(), 'already been run for Kangchendjunga (Run ID RND-FC101-KJ-01)');
+
+        // Nominations of the House are locked once the order is drawn.
+        $this->refused(fn () => Nominations::addStaffNomination(self::FC, $this->kj, $this->postPk('Steward'), $this->pk('Sana'), self::DN, 1), 'Stage 1 has been run');
+        $this->assertSame(1, DB::table('election_draw_run')->count());
+        $this->assertSame($run->pk, Draw::run(self::FC, $this->kj, Draw::STAGE1)->pk);
+    }
+
+    public function test_the_shuffle_is_a_permutation_of_the_nominees(): void
+    {
+        Draw::$shuffler = null;
+        $post  = (object) ['title' => 'Steward'];
+        $order = Draw::shuffle([5, 3, 9, 1, 7], $post, Draw::STAGE1);
+        sort($order);
+        $this->assertSame([1, 3, 5, 7, 9], $order);
+    }
+
+    // ---- D-2: gender pre-check --------------------------------------------------------
+
+    public function test_D2_stage1_waits_for_a_dn_adn_gender_top_up_on_stage1_posts(): void
+    {
+        $this->orders['Steward'] = array_values(array_diff($this->orders['Steward'], ['Neha', 'Ishita']));
+        $this->nominateAll();
+
+        $ready = Draw::readiness(self::FC, $this->kj);
+        $this->assertStringContainsString('Steward: the ⅓ rule needs at least 4 women among the nominees; there are 3', implode(' ', $ready->blocking));
+        $this->refused(fn () => $this->runStage1(), 'needs at least 4 women');
+
+        // 12 nominations for 10 seats: no seat shortfall, but a woman can still be added; a man cannot.
+        $this->refused(fn () => Nominations::addStaffNomination(self::FC, $this->kj, $this->postPk('Steward'), $this->pk('Arjun'), self::DN, 1),
+            'no shortfall and 9 men already meet the ⅓ rule');
+        Nominations::addStaffNomination(self::FC, $this->kj, $this->postPk('Steward'), $this->pk('Sana'), self::DN, 1);
+
+        $this->assertSame([], Draw::readiness(self::FC, $this->kj)->blocking);
+        $this->runStage1();
+    }
+
+    public function test_D2_single_seat_stage2_posts_are_never_blocked_by_gender(): void
+    {
+        $this->orders['House Journal Society Representative'] = ['Arjun'];
+        $this->nominateAll();
+
+        $ready = Draw::readiness(self::FC, $this->kj);
+        $this->assertSame([], $ready->blocking);
+        $this->assertSame('⅓ rule checked across Houses in Stage 2', $ready->posts->firstWhere('title', 'House Journal Society Representative')->applied);
+        $this->assertSame('No gender rule', $ready->posts->firstWhere('title', 'Mess Representative')->applied);
+        $this->assertSame('At least 4 women and 4 men (⅓ rule)', $ready->posts->firstWhere('title', 'Steward')->applied);
+    }
+
+    public function test_a_seat_shortfall_blocks_stage1_when_dn_adn_fill_it(): void
+    {
+        $this->orders['Alumni Association Representative'] = [];
+        $this->nominateAll();
+
+        $this->refused(fn () => $this->runStage1(), 'Alumni Association Representative: short by 1');
+
+        DB::table('election_rule')->update(['shortfall_mode' => 'VACANT']);
+        $this->assertSame(['Alumni Association Representative: 1 seat will stay vacant.'], Draw::readiness(self::FC, $this->kj)->warnings);
+        $this->runStage1();
+    }
+
+    // ---- two-post choices -------------------------------------------------------------
+
+    public function test_figma_08_tanvi_keeps_mess_and_her_steward_seat_goes_to_ishita(): void
+    {
+        $this->nominateAll();
+        $run = $this->runStage1();
+
+        $option = Draw::houseBoard(self::FC, $this->kj)->conflicts->first()->options->firstWhere('title', 'Mess Representative');
+        $this->assertSame(['The Steward seat goes to Ishita Goel (B02), the next eligible woman (⅓ rule).'], $option->effects);
+
+        $this->refused(fn () => Draw::confirmChoice($run->pk, $this->pk('Tanvi'), $this->postPk('Mess Representative'), self::IT_TA, null, 1), 'DN or ADN');
+
+        Draw::confirmChoice($run->pk, $this->pk('Tanvi'), $this->postPk('Mess Representative'), self::ADN, 'Prefers the Mess', 1);
+
+        $steward = $this->result($run, 'Steward');
+        $this->assertSame(['SELECTED', null, 'RELEASED'], $steward['Tanvi'], 'the draw result never changes; only the seat does');
+        $this->assertSame('FILLED', $steward['Ishita'][2]);
+        $this->assertSame(['Rohan', 'Kabir', 'Siddharth', 'Riya', 'Aditya', 'Karan', 'Diya', 'Yash', 'Neha', 'Ishita'], $this->holders($run, 'Steward'));
+        $this->assertSame(['Tanvi', 'Hemant'], $this->holders($run, 'Mess Representative'));
+        $this->assertSame('Next eligible woman (⅓ rule): takes the seat Tanvi Rao released',
+            DB::table('election_draw_rank')->where('student_pk', $this->pk('Ishita'))->value('seat_remark'));
+
+        $choice = DB::table('election_two_post_choice')->first();
+        $this->assertSame(['OT_CHOOSES', $this->pk('Ishita'), 'NEXT_IN_ORDER', self::ADN, 'Prefers the Mess'],
+            [$choice->mode, (int) $choice->replacement_student_pk, $choice->replacement_via, (int) $choice->confirmed_by_employee_pk, $choice->remarks]);
+
+        // Final: the choice cannot be made again or changed, and the Run ID is unchanged.
+        $this->refused(fn () => Draw::confirmChoice($run->pk, $this->pk('Tanvi'), $this->postPk('Steward'), self::DN, null, 1), 'holds only one post');
+        $this->assertSame(['RND-FC101-KJ-01'], DB::table('election_draw_run')->pluck('run_code')->all());
+        $this->assertTrue(Draw::houseBoard(self::FC, $this->kj)->conflicts->isEmpty());
+    }
+
+    public function test_keeping_steward_gives_the_mess_seat_to_the_next_in_order(): void
+    {
+        $this->nominateAll();
+        $run = $this->runStage1();
+
+        Draw::confirmChoice($run->pk, $this->pk('Tanvi'), $this->postPk('Steward'), self::DN, null, 1);
+
+        $this->assertSame(['Hemant', 'Tushar'], $this->holders($run, 'Mess Representative'));
+        $this->assertSame('Next in order: takes the seat Tanvi Rao released',
+            DB::table('election_draw_rank')->where('student_pk', $this->pk('Tushar'))->value('seat_remark'));
+    }
+
+    public function test_higher_rank_mode_keeps_the_better_ranked_post_automatically(): void
+    {
+        DB::table('election_rule')->update(['two_post_mode' => 'HIGHER_RANK']);
+        $this->nominateAll();
+        $run = $this->runStage1();
+
+        // Tanvi ranked 1st for Mess and 3rd for Steward.
+        $this->assertSame('RELEASED', $this->result($run, 'Steward')['Tanvi'][2]);
+        $this->assertContains('Ishita', $this->holders($run, 'Steward'));
+        $this->assertSame('HIGHER_RANK', DB::table('election_two_post_choice')->value('mode'));
+        $this->refused(fn () => Draw::confirmChoice($run->pk, $this->pk('Tanvi'), $this->postPk('Steward'), self::DN, null, 1), 'ranked higher');
+    }
+
+    // ---- D-1: open seat after a two-post choice ---------------------------------------
+
+    public function test_D1_no_woman_left_so_the_dn_adn_adds_one_who_takes_the_seat(): void
+    {
+        $this->orders['Steward'] = array_values(array_diff($this->orders['Steward'], ['Ishita']));
+        $this->nominateAll();
+        $run = $this->runStage1();
+
+        Draw::confirmChoice($run->pk, $this->pk('Tanvi'), $this->postPk('Mess Representative'), self::DN, null, 1);
+
+        $open = Draw::openSeats($run->pk);
+        $this->assertCount(1, $open);
+        $this->assertSame([null, 'GENDER'], [$open->first()->replacement_via, $open->first()->open_reason]);
+        $this->assertSame('F', Draw::houseBoard(self::FC, $this->kj)->open->first()->gender);
+        $this->refused(fn () => Draw::runChief(self::FC, $this->kj, $this->meta(), 1), 'Fill the open seats first');
+
+        $choicePk = (int) $open->first()->pk;
+        $this->refused(fn () => Draw::fillOpenSeat($choicePk, $this->pk('Arjun'), self::DN, 1), 'A woman is needed to meet the ⅓ rule for Steward');
+        $this->refused(fn () => Draw::fillOpenSeat($choicePk, $this->pk('Ira'), self::DN, 1), 'already holds a seat');
+        $this->refused(fn () => Draw::fillOpenSeat($choicePk, $this->pk('Tanvi'), self::DN, 1), 'gave up the seat');
+        $this->refused(fn () => Draw::fillOpenSeat($choicePk, $this->pk('Sana'), self::IT_TA, 1), 'DN or ADN');
+
+        Draw::fillOpenSeat($choicePk, $this->pk('Sana'), self::ADN, 1);
+
+        $this->assertSame(['ADDED', 'Gender shortfall after two-post choice', 'FILLED'], $this->result($run, 'Steward')['Sana']);
+        $this->assertSame(14, (int) DB::table('election_draw_rank')->where('student_pk', $this->pk('Sana'))->value('rank_no'));
+        $this->assertSame(['DN_ADN', self::ADN], [
+            DB::table('election_nomination')->where('nominee_student_pk', $this->pk('Sana'))->value('source'),
+            (int) DB::table('election_nomination')->where('nominee_student_pk', $this->pk('Sana'))->value('nominated_by_employee_pk'),
+        ]);
+        $this->assertSame(['RND-FC101-KJ-01'], DB::table('election_draw_run')->pluck('run_code')->all(), 'the Run ID is unchanged');
+        $this->assertTrue(Draw::openSeats($run->pk)->isEmpty());
+        $this->refused(fn () => Draw::fillOpenSeat($choicePk, $this->pk('Pooja'), self::DN, 1), 'no longer open');
+    }
+
+    public function test_D1_in_vacant_mode_the_seat_stays_vacant(): void
+    {
+        DB::table('election_rule')->update(['shortfall_mode' => 'VACANT']);
+        $this->orders['Steward'] = array_values(array_diff($this->orders['Steward'], ['Ishita']));
+        $this->nominateAll();
+        $run = $this->runStage1();
+
+        Draw::confirmChoice($run->pk, $this->pk('Tanvi'), $this->postPk('Mess Representative'), self::DN, null, 1);
+
+        $this->assertSame('VACANT', DB::table('election_two_post_choice')->value('replacement_via'));
+        $this->assertTrue(Draw::openSeats($run->pk)->isEmpty());
+        $this->assertCount(9, $this->holders($run, 'Steward'));
+    }
+
+    // ---- Chief Steward ------------------------------------------------------------------
+
+    public function test_figma_09_the_chief_steward_is_drawn_from_the_final_stewards(): void
+    {
+        $this->nominateAll();
+        $run = $this->runStage1();
+        $this->refused(fn () => Draw::runChief(self::FC, $this->kj, $this->meta(), 1), 'Confirm every two-post choice first');
+
+        Draw::confirmChoice($run->pk, $this->pk('Tanvi'), $this->postPk('Mess Representative'), self::DN, null, 1);
+        $chief = Draw::runChief(self::FC, $this->kj, $this->meta(), 1);
+
+        $this->assertSame('RND-FC101-KJ-02', $chief->run_code);
+        $order = DB::table('election_draw_rank')->where('election_draw_run_pk', $chief->pk)->orderBy('rank_no')->get();
+        $this->assertCount(10, $order);
+        $this->assertSame([$this->pk('Kabir'), 'CHIEF', 'Chief Steward'], [(int) $order[0]->student_pk, $order[0]->outcome, $order[0]->remark]);
+        $this->assertSame(['STEWARD'], $order->slice(1)->pluck('outcome')->unique()->values()->all());
+        $this->assertNotContains($this->pk('Tanvi'), $order->pluck('student_pk')->map(fn ($p) => (int) $p)->all());
+
+        $this->refused(fn () => Draw::runChief(self::FC, $this->kj, $this->meta(), 1), 'already been drawn (Run ID RND-FC101-KJ-02)');
+        $this->refused(fn () => Draw::confirmChoice($run->pk, $this->pk('Karan'), $this->postPk('Steward'), self::DN, null, 1), 'Chief Steward has been drawn');
+
+        $kj = Draw::overview(self::FC)->houses->firstWhere('pk', $this->kj);
+        $this->assertSame(['Done', 'Kabir Singh'], [$kj->status, $kj->chief->name]);
+    }
+
+    // ---- codes -----------------------------------------------------------------------
+
+    public function test_run_codes_follow_course_and_house(): void
+    {
+        $this->assertSame('FC101', Draw::courseCode(self::FC));
+        DB::table('course_master')->where('pk', self::FC)->update(['couse_short_name' => null]);
+        $this->assertSame('FC101', Draw::courseCode(self::FC), 'read from "101st Foundation Course"');
+
+        $this->assertSame(['KJ', 'KJ', 'ND', 'SK', 'NB', 'RO', 'AB'], array_map([Draw::class, 'houseCode'],
+            ['Kangchendjunga', 'Kangchenjunga House', 'Nanda Devi', 'Stok Kangri', 'Namcha Barwa', 'Rohtang', 'Annapurna Base']));
+    }
+
+    // ---- screens ----------------------------------------------------------------------
+
+    public function test_the_screens_show_overview_readiness_result_and_choices(): void
+    {
+        $this->nominateAll();
+
+        $this->get(route('master.election.draw.index', ['course' => self::FC, 'house' => $this->kj]))
+            ->assertOk()
+            ->assertSee('Drive overview')
+            ->assertSee('Ready for Stage 1')
+            ->assertSee('At least 4 women and 4 men (⅓ rule)');
+
+        $this->get(route('master.house.nominations.index', ['course' => self::FC, 'house' => $this->kj]))
+            ->assertOk()
+            ->assertSee('Also nominated for')
+            ->assertSee('Women 5 · Men 9 · needs 4 each')
+            ->assertSee('Mess Representative');
+
+        $this->post(route('master.election.draw.stage1', ['course' => self::FC, 'house' => $this->kj]), $this->meta())
+            ->assertSessionHasNoErrors()
+            ->assertRedirect(route('master.election.draw.index', ['course' => self::FC, 'house' => $this->kj]));
+
+        $this->get(route('master.election.draw.index', ['course' => self::FC, 'house' => $this->kj]))
+            ->assertOk()
+            ->assertSee('RND-FC101-KJ-01')
+            ->assertSee('Two-post choices pending (1)')
+            ->assertSee('Moved up to meet the ⅓ rule (4th woman)')
+            ->assertSee('Also selected as Mess Representative')
+            ->assertSee('Resolve two-post selections')
+            ->assertSee('The Steward seat goes to Ishita Goel (B02), the next eligible woman (⅓ rule).');
+
+        $runPk = (int) DB::table('election_draw_run')->value('pk');
+        $this->post(route('master.election.draw.two_post', ['run' => $runPk]), [
+            'student' => $this->pk('Tanvi'), 'keep' => $this->postPk('Mess Representative'), 'employee' => self::DN,
+        ])->assertSessionHasNoErrors();
+
+        $this->get(route('master.election.draw.index', ['course' => self::FC, 'house' => $this->kj]))
+            ->assertOk()
+            ->assertSee('Ready for Chief Steward draw')
+            ->assertSee('Next eligible woman (⅓ rule): takes the seat Tanvi Rao released');
+    }
+
+    public function test_the_super_admin_sees_each_form_in_turn(): void
+    {
+        $admin = (new \App\Models\User())->forceFill(['pk' => 1, 'user_id' => 1, 'user_category' => 'E']);
+        $this->actingAs($admin)->withSession(['user_roles' => ['Super Admin']]);
+        $url = route('master.election.draw.index', ['course' => self::FC, 'house' => $this->kj]);
+
+        $this->orders['Steward'] = array_values(array_diff($this->orders['Steward'], ['Ishita']));
+        $this->nominateAll();
+        $this->get($url)->assertOk()
+            ->assertSee('Run Stage 1')
+            ->assertSee('Once run, the shuffled order is locked and saved with a Run ID.')
+            ->assertSee('Radhika Menon (Director&#039;s Nominee)', false);
+
+        $run = $this->runStage1();
+        $this->get($url)->assertOk()->assertSee('Choice confirmed by')->assertSee('Keep Mess Representative')
+            ->assertSee('The Steward seat stays open: no eligible nominee is left to meet the ⅓ rule. The DN/ADN adds a nomination for it.');
+
+        Draw::confirmChoice($run->pk, $this->pk('Tanvi'), $this->postPk('Mess Representative'), self::DN, null, 1);
+        $this->get($url)->assertOk()
+            ->assertSee('Open seats')
+            ->assertSee('Gender shortfall after two-post choice')
+            ->assertSee('Choose a woman to meet the ⅓ rule.')
+            ->assertSee('Sana Khan')
+            ->assertDontSee('<option value="' . $this->pk('Arjun') . '">', false);
+
+        Draw::fillOpenSeat((int) Draw::openSeats($run->pk)->first()->pk, $this->pk('Sana'), self::DN, 1);
+        $this->get($url)->assertOk()->assertSee('Run Chief Steward Draw')->assertSee('Mohan Lal');
+
+        Draw::runChief(self::FC, $this->kj, $this->meta(), 1);
+        $this->get($url)->assertOk()->assertSee('RND-FC101-KJ-02')->assertDontSee('Run Chief Steward Draw');
+    }
+
+    // ---- fixture ------------------------------------------------------------------------
+
+    private function seedCourse(): void
+    {
+        DB::table('course_master')->insert(['pk' => self::FC, 'course_name' => '101st Foundation Course', 'couse_short_name' => '101st FC', 'start_year' => '2026-08-20']);
+        DB::table('course_group_type_master')->insert([['pk' => 20, 'type_name' => 'House Group']]);
+        $houses = [];
+        foreach (['Nanda Devi', 'Kangchendjunga', 'Namcha Barwa', 'Stok Kangri'] as $name) {
+            $houses[$name] = (int) DB::table('group_type_master_course_master_map')->insertGetId(['type_name' => 20, 'group_name' => $name, 'course_name' => self::FC]);
+        }
+        $this->kj = $houses['Kangchendjunga'];
+
+        DB::table('club_society_master')->insert(['pk' => 7, 'club_society_name' => "Officers' Mess", 'active_inactive' => 1]);
+        DB::table('employee_master')->insert([
+            ['pk' => self::DN, 'first_name' => 'Radhika', 'last_name' => 'Menon'],
+            ['pk' => self::ADN, 'first_name' => 'Alok', 'last_name' => 'Sinha'],
+            ['pk' => self::IT_TA, 'first_name' => 'Mohan', 'last_name' => 'Lal'],
+        ]);
+
+        foreach (self::OTS as $first => [$pk, $last, $code, $gender]) {
+            DB::table('student_master')->insert(['pk' => $pk, 'first_name' => $first, 'last_name' => $last, 'generated_OT_code' => $code, 'gender' => $gender]);
+            DB::table('student_course_group_map')->insert(['student_master_pk' => $pk, 'group_type_master_course_master_map_pk' => $this->kj]);
+        }
+
+        Setup::createDefaults(self::FC, 1);
+        DB::table('election_rule')->where('course_master_pk', self::FC)->update([
+            'nomination_open_at'     => '2026-08-25 09:00:00',
+            'nomination_close_at'    => '2026-08-27 22:30:00',
+            'max_nominations_per_ot' => 2,
+        ]);
+        DB::table('election_body')->where('house_group_pk', $this->kj)->update(['meeting_venue' => 'Ambedkar Hall']);
+        $this->posts = Setup::posts(self::FC)->pluck('pk', 'title')->map(fn ($p) => (int) $p)->all();
+
+        $kjBody = Setup::bodies(self::FC)->firstWhere('house_group_pk', $this->kj);
+        $resps  = collect(Setup::responsibilities(self::FC)->get($kjBody->pk));
+        Setup::saveStaff(self::FC, [
+            $resps->firstWhere('title', "Director's Nominee")->pk           => self::DN,
+            $resps->firstWhere('title', "Director's Associate Nominee")->pk => self::ADN,
+        ], 1);
+    }
+
+    private function createAppTables(): void
+    {
+        Schema::create('course_master', function ($t) {
+            $t->increments('pk');
+            $t->string('course_name')->nullable();
+            $t->string('couse_short_name')->nullable();
+            $t->date('start_year')->nullable();
+            $t->integer('active_inactive')->default(1);
+        });
+        Schema::create('course_group_type_master', function ($t) {
+            $t->increments('pk');
+            $t->string('type_name');
+        });
+        Schema::create('group_type_master_course_master_map', function ($t) {
+            $t->increments('pk');
+            $t->integer('type_name');
+            $t->string('group_name');
+            $t->integer('course_name');
+            $t->integer('active_inactive')->default(1);
+        });
+        Schema::create('student_master', function ($t) {
+            $t->increments('pk');
+            $t->string('first_name')->nullable();
+            $t->string('middle_name')->nullable();
+            $t->string('last_name')->nullable();
+            $t->string('generated_OT_code')->nullable();
+            $t->string('photo_path')->nullable();
+            $t->string('gender')->nullable();
+            $t->string('email')->nullable();
+        });
+        Schema::create('student_course_group_map', function ($t) {
+            $t->increments('pk');
+            $t->integer('student_master_pk');
+            $t->integer('group_type_master_course_master_map_pk');
+            $t->integer('active_inactive')->default(1);
+        });
+        Schema::create('employee_master', function ($t) {
+            $t->increments('pk');
+            $t->string('first_name')->nullable();
+            $t->string('middle_name')->nullable();
+            $t->string('last_name')->nullable();
+            $t->string('emp_id')->nullable();
+            $t->integer('status')->default(1);
+        });
+        Schema::create('user_credentials', function ($t) {
+            $t->increments('pk');
+            $t->string('first_name')->nullable();
+            $t->string('last_name')->nullable();
+        });
+        foreach (['roles', 'permissions'] as $name) {
+            Schema::create($name, function ($t) {
+                $t->increments('id');
+                $t->string('name');
+                $t->string('guard_name')->default('web');
+                $t->timestamps();
+            });
+        }
+        Schema::create('model_has_roles', function ($t) {
+            $t->integer('role_id');
+            $t->string('model_type');
+            $t->integer('model_id');
+        });
+        Schema::create('model_has_permissions', function ($t) {
+            $t->integer('permission_id');
+            $t->string('model_type');
+            $t->integer('model_id');
+        });
+        Schema::create('role_has_permissions', function ($t) {
+            $t->integer('permission_id');
+            $t->integer('role_id');
+        });
+        Schema::create('sidebar_categories', function ($t) {
+            $t->increments('id');
+            $t->string('icon')->nullable();
+            $t->string('name');
+            $t->string('slug');
+            $t->integer('is_active')->default(1);
+            $t->integer('order')->default(0);
+            $t->timestamp('deleted_at')->nullable();
+        });
+        Schema::create('notifications', function ($t) {
+            $t->increments('pk');
+            $t->integer('sender_user_id')->nullable();
+            $t->integer('receiver_user_id');
+            $t->string('type')->nullable();
+            $t->string('module_name')->nullable();
+            $t->integer('reference_pk')->nullable();
+            $t->string('title')->nullable();
+            $t->text('message')->nullable();
+            $t->integer('is_read')->default(0);
+            $t->timestamp('created_at')->nullable();
+        });
+    }
+
+    /** The real admin layout needs the sidebar tables; render only the screen. */
+    private function stubLayout(): void
+    {
+        $dir = storage_path('framework/testing/election-draw-views');
+        @mkdir("{$dir}/admin/layouts", 0777, true);
+        file_put_contents("{$dir}/admin/layouts/master.blade.php", "@yield('setup_content') @stack('scripts')");
+        view()->getFinder()->prependLocation($dir);
+        view()->getFinder()->flush();
+    }
+}

@@ -30,6 +30,7 @@ class ClubSocietyRouteGateTest extends TestCase
         'master.nomination.drive.'                    => 'create_nomination_drive',
         'master.election.drive.'                      => 'create_election_drive',
         'master.election.rules.'                      => 'election_rules',
+        'master.election.draw.'                       => 'nomination_randomisation',
         'master.house.nominations.'                   => 'house_nominations',
         'master.office.bearer.'                       => 'officer_bearers',
     ];
@@ -56,7 +57,7 @@ class ClubSocietyRouteGateTest extends TestCase
     {
         $routes = $this->moduleRoutes();
 
-        $this->assertCount(58, $routes, 'Route count changed: update this test and the gate together.');
+        $this->assertCount(64, $routes, 'Route count changed: update this test and the gate together.');
 
         foreach ($routes as $name => [$route, $permission]) {
             $this->assertContains(

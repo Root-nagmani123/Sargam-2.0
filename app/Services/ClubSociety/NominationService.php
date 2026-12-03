@@ -131,7 +131,7 @@ class NominationService
 
         return DB::table('student_master')
             ->whereIn('pk', array_unique($pks))
-            ->get(['pk', 'first_name', 'middle_name', 'last_name', 'generated_OT_code', 'photo_path'])
+            ->get(['pk', 'first_name', 'middle_name', 'last_name', 'generated_OT_code', 'photo_path', 'gender'])
             ->keyBy(fn ($s) => (int) $s->pk)
             ->map(fn ($s) => self::person($s));
     }
@@ -143,6 +143,7 @@ class NominationService
             'name'  => self::fullName($s),
             'code'  => (string) ($s->generated_OT_code ?? ''),
             'photo' => OfficeBearerService::photoUrl($s->photo_path ?? null),
+            'gender' => DrawService::genderCode($s->gender ?? null),
         ];
     }
 
@@ -439,9 +440,10 @@ class NominationService
 
     /**
      * A DN/ADN nomination on shortfall (Election Rules card 2: "DN/ADN nominate"),
-     * entered by the Super Admin after the window has closed, for a post and House that
-     * got fewer nominations than seats. The nominating DN/ADN must be staff of that
-     * House in Election Rules. The OT's limit still applies.
+     * entered by the Super Admin after the window has closed and before the House's
+     * Stage 1 draw, for a post and House that got fewer nominations than seats, or too
+     * few of one gender for the Stage 1 rule (decision D-2). The nominating DN/ADN must
+     * be staff of that House in Election Rules. The OT's limit still applies.
      */
     public static function addStaffNomination(int $coursePk, int $housePk, int $postPk, int $studentPk, int $employeePk, ?int $userPk): int
     {
@@ -482,14 +484,32 @@ class NominationService
                 self::fail('employee', "Choose the DN or ADN of {$house->group_name}, as set in Election Rules.");
             }
 
-            $filled = DB::table('election_nomination')
-                ->where('course_master_pk', $coursePk)
-                ->where('house_group_pk', $housePk)
-                ->where('election_post_pk', $postPk)
-                ->where('status', 'SUBMITTED')
-                ->count();
+            if (DrawService::hasStage1($coursePk, $housePk)) {
+                self::fail('post', "Stage 1 has been run for {$house->group_name}, so its nominations are locked. An open seat is filled from Nomination Randomisation.");
+            }
+
+            $submitted = DB::table('election_nomination as n')
+                ->join('student_master as s', 's.pk', '=', 'n.nominee_student_pk')
+                ->where('n.course_master_pk', $coursePk)
+                ->where('n.house_group_pk', $housePk)
+                ->where('n.election_post_pk', $postPk)
+                ->where('n.status', 'SUBMITTED')
+                ->pluck('s.gender')
+                ->map(fn ($g) => DrawService::genderCode($g));
+            $filled = $submitted->count();
+
+            // A full post still takes a DN/ADN nomination of a gender the Stage 1 rule
+            // is short of (decision D-2): without it the draw cannot meet the rule.
             if ($filled >= (int) $post->seats_per_house) {
-                self::fail('post', "{$post->title} already has {$filled} nominations for {$post->seats_per_house} seats in {$house->group_name}; there is no shortfall.");
+                $min    = DrawService::stage1Minimum($rule, $post);
+                $gender = DrawService::genderCode(DB::table('student_master')->where('pk', $studentPk)->value('gender'));
+                $has    = $submitted->filter(fn ($g) => $g === $gender)->count();
+
+                if (! $min || $gender === '' || $has >= $min) {
+                    self::fail('post', "{$post->title} already has {$filled} nominations for {$post->seats_per_house} seats in {$house->group_name}; there is no shortfall"
+                        . ($min && $gender !== '' ? " and {$has} " . DrawService::genderWord($gender, $has !== 1) . ' already meet the ' . DrawService::ruleLabel($rule) : '')
+                        . '.');
+                }
             }
 
             if (self::holdsPost($coursePk, $postPk, $studentPk)) {
@@ -668,7 +688,8 @@ class NominationService
         }
     }
 
-    private static function insertNomination(array $row): int
+    /** Insert a SUBMITTED nomination with its live key; also used by the draw for an open seat (decision D-1). */
+    public static function insertNomination(array $row): int
     {
         return (int) DB::table('election_nomination')->insertGetId($row + [
             'status'   => 'SUBMITTED',

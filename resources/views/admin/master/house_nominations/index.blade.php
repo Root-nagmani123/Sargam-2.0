@@ -90,18 +90,26 @@
             @endforeach
         </ul>
 
-        @php $showAdd = $canEdit && $state === 'CLOSED' && $rule->shortfall_mode === 'DN_ADN'; @endphp
+        @php $showAdd = $canEdit && $state === 'CLOSED' && ! $stage1; @endphp
+        @if ($stage1)
+            <div class="alert alert-info" role="status">Stage 1 was run for this House (Run ID {{ $stage1->run_code }}), so its nominations are locked. See Nomination Randomisation for the result.</div>
+        @endif
 
         @foreach ($board->posts as $post)
-            @php $short = $post->submitted < $post->seats; @endphp
+            @php
+                $short   = $post->submitted < $post->seats && $rule->shortfall_mode === 'DN_ADN';
+                $canAdd  = $showAdd && ($short || $post->genderShort);
+            @endphp
             <div class="hn-card p-3 p-md-4 mb-3">
                 <div class="d-flex flex-wrap justify-content-between gap-2 mb-2">
                     <h2 class="h6 fw-bold mb-0">{{ $post->title }}</h2>
                     <div class="d-flex gap-2 align-items-center">
-                        <span class="hn-chip {{ $short ? 'hn-chip-short' : 'hn-chip-ok' }}">
-                            {{ $post->submitted }} nominated · {{ $post->seats }} seat{{ $post->seats > 1 ? 's' : '' }}{{ $short ? ' · short by ' . ($post->seats - $post->submitted) : '' }}
+                        @php $isShort = $post->submitted < $post->seats; @endphp
+                        <span class="hn-chip {{ $isShort ? 'hn-chip-short' : 'hn-chip-ok' }}">
+                            {{ $post->submitted }} nominated · {{ $post->seats }} seat{{ $post->seats > 1 ? 's' : '' }}{{ $isShort ? ' · short by ' . ($post->seats - $post->submitted) : '' }}
                         </span>
-                        @if ($showAdd && $short)
+                        <span class="hn-chip {{ $post->genderShort ? 'hn-chip-short' : '' }}" title="Submitted nominees by gender">Women {{ $post->women }} · Men {{ $post->men }}@if ($post->min) · needs {{ $post->min }} each @endif</span>
+                        @if ($canAdd)
                             <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#dnAdnModal"
                                     data-post="{{ $post->pk }}" data-title="{{ $post->title }}">Add DN/ADN Nomination</button>
                         @endif
@@ -110,19 +118,21 @@
                 <div class="table-responsive">
                     <table class="table align-middle mb-0">
                         <thead class="table-light">
-                            <tr><th scope="col">S No.</th><th scope="col">Officer Trainee</th><th scope="col">Source</th><th scope="col">Submitted on</th><th scope="col">Status</th></tr>
+                            <tr><th scope="col">S No.</th><th scope="col">Officer Trainee</th><th scope="col">Gender</th><th scope="col">Also nominated for</th><th scope="col">Source</th><th scope="col">Submitted on</th><th scope="col">Status</th></tr>
                         </thead>
                         <tbody>
                             @forelse ($post->rows as $i => $row)
                                 <tr class="{{ $row->status === 'WITHDRAWN' ? 'hn-withdrawn' : '' }}">
                                     <td>{{ $i + 1 }}</td>
                                     <td>{!! $who($row->nominee) !!}</td>
+                                    <td>{{ ['F' => 'Female', 'M' => 'Male'][$row->nominee->gender ?? ''] ?? '—' }}</td>
+                                    <td>{{ $row->alsoFor ? implode(', ', $row->alsoFor) : '—' }}</td>
                                     <td>{{ $row->source }}</td>
                                     <td>{{ $dt($row->submitted) }}</td>
                                     <td>{{ $row->status === 'SUBMITTED' ? 'Submitted' : 'Withdrawn ' . $dt($row->withdrawn) }}</td>
                                 </tr>
                             @empty
-                                <tr><td colspan="5" class="hn-sub">No nominations.</td></tr>
+                                <tr><td colspan="7" class="hn-sub">No nominations.</td></tr>
                             @endforelse
                         </tbody>
                     </table>
