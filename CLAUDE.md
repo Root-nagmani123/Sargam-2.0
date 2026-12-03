@@ -16,13 +16,17 @@ Each COE change gets a line here; the details live in its section below.
   of that **role** only (Primary list = role Primary). Tests:
   `CoeLaptopDeclarationFlowTest::test_the_dialog_refreshes_its_scriber_list`.
 
-- **2026-12-03: Evaluation & Marks: two Director papers no longer look duplicated.** Tester: a
-  drive with "Director Assisment" /75 and "Director Assessment - Discussion" /15 (both Evaluation
-  Through = Faculty) listed each OT twice with the same data. The list is one row per OT × Director
-  paper (unchanged), but every row showed **both** papers' faculty marks, and one paper's Send to
-  COE waited for the other's faculty. Now a row's faculty columns are the plain faculty components
-  plus **its own** paper only (`DirectorAssessmentService::facultyMaps($drive, $subject, $own)`),
-  and the Examination cell names the paper ("Director Assisment /75"). Tests:
+- **2026-12-03: Evaluation & Marks: one row per OT, a Director column per paper.** Tester: a drive
+  with "Director Assisment" /75 and "Director Assessment - discussion" /15 (both Evaluation Through =
+  Faculty) listed each OT twice, and a first fix (paper name in the Examination cell) broke the
+  Figma layout. The service still gives one row per OT × paper (save, Send to COE, OT profile
+  unchanged); the **view groups them** by drive + subject + OT: faculty columns for all the OT's
+  papers, one **Director** input per paper ("Director · <paper> /max" when several), one Director
+  remarks box saved to each open paper, status "N of M sent to COE" when partly sent. Pending
+  lists an OT while any paper is unsent, Completed while any is sent. Approve sends each ready
+  paper and names the rest per paper. Each paper waits only for the plain faculty components and
+  its own faculty (`DirectorAssessmentService::facultyMaps($drive, $subject, $own)`; it waited for
+  the other paper's faculty too). Column-visibility key `v6`. Tests:
   `CoeDirectorAssessmentFlowTest::test_two_director_papers_each_show_only_their_own_faculty_marks`.
 
 - **2026-12-03: OT Laptop Status: Add Single Record lists every course of its tab.** Tester: not

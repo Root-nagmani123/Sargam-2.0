@@ -296,9 +296,9 @@ class CoeDirectorAssessmentFlowTest extends TestCase
      * Director paper is reviewed on Evaluation & Marks for its candidates only.
      */
     /**
-     * Tester (2026-12-03): two faculty-evaluated Director papers on one drive listed every OT twice
-     * with both papers' faculty marks on each row (looked duplicated). Each row now shows its own
-     * paper (+ the plain faculty components), names it, and waits only for that paper's faculty.
+     * Tester (2026-12-03): two faculty-evaluated Director papers on one drive listed every OT twice.
+     * Each paper waits only for its own faculty (+ the plain faculty components), and the list shows
+     * one row per OT with a Director input per paper.
      */
     public function test_two_director_papers_each_show_only_their_own_faculty_marks(): void
     {
@@ -339,7 +339,12 @@ class CoeDirectorAssessmentFlowTest extends TestCase
         $this->assertTrue($rows->where('key', $this->key('O'))->every(fn ($r) => $r['faculty_ready']));
         $this->assertTrue($rows->where('key', $this->key('X'))->every(fn ($r) => ! $r['faculty_ready']
             && \App\Services\COE\DirectorAssessmentService::facultyWaiting($r) === $name('X')));
-        $sheet->assertSee($name('X').' /15');
+        // One row per OT (as the Figma), with a Director column per paper.
+        $html = $sheet->getContent();
+        $this->assertSame(count($this->ots), substr_count($html, 'form-check-input da-check"'));
+        $this->assertSame(2, substr_count($html, 'class="da-dir-head"'));
+        $this->assertSame(2 * count($this->ots), substr_count($html, 'da-mark"'));
+        $sheet->assertSee('Director<br>'.e($name('X')).'<br>/15', false);
     }
 
     public function test_a_director_drive_gets_a_reexam_once_merit_shows_pass_or_fail(): void

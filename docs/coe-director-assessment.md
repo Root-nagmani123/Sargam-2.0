@@ -108,7 +108,8 @@ A Sargam 2.0 Director component still works as below (the TI enters it from scra
 
 Another Director paper of the same subject is **not** one of a row's faculty components
 (2026-12-03): it has rows of its own. A faculty-evaluated Director row shows (and waits for) the
-plain faculty components plus its own paper; the Examination cell names the paper and its max.
+plain faculty components plus its own paper. The list view groups the rows per OT (one row per
+OT, a Director input per paper, one remarks box saved to each open paper), as in the Figma.
 
 ### When OTs show on Evaluation & Marks
 
