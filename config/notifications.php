@@ -284,6 +284,19 @@ return [
         ],
     ],
 
+    // MarksheetService::notifyNextSigner(): the UDC verified marksheets (bell to the AAO), or the
+    // AAO did (bell to the COE); opens Marksheet Generation, or its Re-exam tab.
+    'coe_marksheet' => [
+        'MarksheetVerify' => [
+            'route' => 'admin.coe.marksheet-generation.index',
+            'params' => [],
+        ],
+        'MarksheetVerifyReexam' => [
+            'route' => 'admin.coe.reexam-marksheet.index',
+            'params' => [],
+        ],
+    ],
+
     // COE question papers (App\Services\COE\QuestionPaperNotifier): each receiver's own list.
     'coe_question_paper' => [
         'FacultyQuestionPaper' => [

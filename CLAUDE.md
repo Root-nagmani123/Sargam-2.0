@@ -8,6 +8,16 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-03: Marksheets: the next signer gets a bell.** Tester: AAO should be told when the UDC
+  has verified, COE when the AAO has. `MarksheetService::notifyNextSigner()` (called by the main and
+  the re-exam `verify()`, after the commit): UDC signed → every user whose `signerRole()` is AAO;
+  AAO signed → every COE (never the signer; the COE's signature publishes, no bell). Type
+  `coe_marksheet`, module `MarksheetVerify` (reference = drive id, opens Marksheet Generation) or
+  `MarksheetVerifyReexam` (re-exam id, opens the Re-exam tab). Title "Marksheets Ready for AAO /
+  COE Verification"; message: who, how many, drive (course), up to 5 OT names (roll number when
+  the name is blank) "+N more". Tests:
+  `CoeMarksheetSigningFlowTest::test_the_next_signer_is_told_when_marksheets_are_ready_for_them`.
+
 - **2026-12-03: Marksheet lists print in the standard branded format.** Tester: Marksheet
   Generation's Print was plain (no LBSNAA header, 17 pages, "PRANAY MITTALResult locked").
   Marksheet Generation, Verified Marksheet and Re-exam now include `partials/print_brand` (header,
@@ -874,7 +884,8 @@ All rules in `ResultMarksService` (RMS) and `MarksModeration`.
 In-app bell only (`NotificationService::createMultiple`, routes in
 `config/notifications.php`), no mail. Types: `exam_drive`, `coe_question_paper`,
 `coe_roll_number`, `coe_seat_allocation`, `coe_result_entry`, `coe_invigilation` (opens My
-Invigilation Duty), `coe_marks_given` (OT, on Approve or Director Send to COE; no config entry, opens the dashboard). Failures are logged and
+Invigilation Duty), `coe_marks_given` (OT, on Approve or Director Send to COE; no config entry, opens the dashboard),
+`coe_marksheet` (UDC verified → AAO, AAO verified → COE; opens Marksheet Generation / its Re-exam tab). Failures are logged and
 never block the action. `coe_roll_number` has no entry in `config/notifications.php`, so clicking it falls back to the
 dashboard; `coe_seat_allocation` opens My Exam Seat.
 

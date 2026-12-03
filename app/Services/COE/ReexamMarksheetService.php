@@ -301,9 +301,10 @@ class ReexamMarksheetService
             ->mapWithKeys(fn (SignatureMaster $s) => [MarksheetService::signatoryOf($s->designation_name) => (int) $s->pk])->all();
         $now = now();
 
-        [$signed, $published] = DB::transaction(function () use ($rows, $codes, $reexamKey, $before, $as, $signatureOf, $user, $now) {
+        [$signed, $published, $signedCodes] = DB::transaction(function () use ($rows, $codes, $reexamKey, $before, $as, $signatureOf, $user, $now) {
             $signed = 0;
             $published = 0;
+            $signedCodes = [];
             foreach ($codes as $code) {
                 $record = ReexamMarksheet::where('reexam_id', (int) $reexamKey)->where('student_master_pk', (int) $code)
                     ->lockForUpdate()->first();
@@ -332,11 +333,14 @@ class ReexamMarksheetService
                 }
                 $record->save();
                 $signed++;
+                $signedCodes[] = $code;
             }
 
-            return [$signed, $published];
+            return [$signed, $published, $signedCodes];
         });
         $this->rowCache = null;
+        // As the main marksheet: UDC signed → AAO told; AAO signed → COE told.
+        $this->marksheets->notifyNextSigner($user, $as, array_map(fn ($c) => $rows[$c], $signedCodes), (int) $reexamKey, true);
 
         return ['as' => $as, 'signed' => $signed, 'published' => $published, 'error' => null];
     }

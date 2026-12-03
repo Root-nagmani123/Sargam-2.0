@@ -112,6 +112,42 @@ class CoeMarksheetSigningFlowTest extends TestCase
         $this->assertEqualsCanonicalizing(['UDC', 'AAO', 'COE'], array_keys($record->snapshot['signatures']));
     }
 
+    public function test_the_next_signer_is_told_when_marksheets_are_ready_for_them(): void
+    {
+        $row = $this->unsigned();
+        $bells = fn (User $to) => \App\Models\Notification::where('receiver_user_id', $to->user_id)
+            ->where('type', MarksheetService::NOTIFY_TYPE)->where('module_name', MarksheetService::NOTIFY_MODULE);
+
+        $udc = $this->signer('UDC', 0);
+        $aao = $this->signer('AAO', 0);
+        $coe = $this->signer('COE', 0);
+        $this->assertSame(0, $bells($aao)->count());
+
+        // UDC verifies: every AAO is told (not the COE yet), naming the OT; it opens Marksheet Generation.
+        $this->verify($udc, $row)->assertOk()->assertJsonPath('signed', 1);
+        $bell = $bells($aao)->latest('pk')->first();
+        $this->assertNotNull($bell);
+        $this->assertSame('Marksheets Ready for AAO Verification', $bell->title);
+        $this->assertStringContainsString('(UDC) verified 1 marksheet', $bell->message);
+        $this->assertStringContainsString(\App\Services\COE\CourseParticipants::plainName($row['name']), $bell->message);
+        $this->assertSame((int) $row['sheet_key'], (int) $bell->reference_pk);
+        $this->assertSame(0, $bells($coe)->count());
+        $this->assertSame(0, $bells($udc)->count());
+
+        // AAO verifies: the COE is told.
+        $this->verify($aao, $row)->assertOk()->assertJsonPath('signed', 1);
+        $this->assertSame('Marksheets Ready for COE Verification', $bells($coe)->latest('pk')->value('title'));
+        $this->assertStringContainsString('(AAO) verified 1 marksheet', $bells($coe)->latest('pk')->value('message'));
+
+        // COE verifies = published: nobody is told to verify again.
+        $before = \App\Models\Notification::where('type', MarksheetService::NOTIFY_TYPE)->count();
+        $this->verify($coe, $row)->assertOk()->assertJsonPath('published', 1);
+        $this->assertSame($before, \App\Models\Notification::where('type', MarksheetService::NOTIFY_TYPE)->count());
+
+        // The bell opens Marksheet Generation.
+        $this->assertSame(route('admin.coe.marksheet-generation.index'), app(\App\Services\NotificationService::class)->getRedirectUrl($bell->pk));
+    }
+
     public function test_aao_cannot_verify_before_the_udc(): void
     {
         $row = $this->unsigned();

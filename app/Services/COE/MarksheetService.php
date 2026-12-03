@@ -502,6 +502,58 @@ class MarksheetService
         return null;
     }
 
+    /** Bell type / modules of "ready for your verification" (config/notifications.php). */
+    public const NOTIFY_TYPE = 'coe_marksheet';
+    public const NOTIFY_MODULE = 'MarksheetVerify';
+    public const NOTIFY_MODULE_REEXAM = 'MarksheetVerifyReexam';
+
+    /**
+     * After the UDC (or the AAO) signs marksheets, tell the next signer (every AAO, or every COE)
+     * that they are ready for their verification. Recipients: users whose signerRole() is that
+     * designation (so a user who is AAO and COE, signing as COE, gets the COE bell only), never the
+     * signer. Sent after the commit; a failure is logged and never blocks the verify.
+     *
+     * @param  array<int, array>  $rows  the marksheet rows just signed (name, course, examination)
+     */
+    public function notifyNextSigner(User $user, string $as, array $rows, int $referencePk, bool $reexam = false): void
+    {
+        $order = array_keys(self::SIGNATORIES);
+        $next = $order[array_search($as, $order, true) + 1] ?? null;
+        if ($next === null || $rows === []) {
+            return;
+        }
+        try {
+            if (! \Spatie\Permission\Models\Role::where('name', $next)->where('guard_name', 'web')->exists()) {
+                return;
+            }
+            $to = User::role($next)->get()
+                ->filter(fn (User $u) => self::signerRole($u) === $next && (int) $u->user_id !== (int) $user->user_id)
+                ->map(fn (User $u) => (int) $u->user_id)->filter()->unique()->values()->all();
+            if ($to === []) {
+                return;
+            }
+
+            $plain = fn ($v) => CourseParticipants::plainName((string) $v);
+            $first = reset($rows);
+            // An OT without a name on record is named by roll number.
+            $names = array_values(array_filter(array_map(fn ($r) => $plain($r['name'] ?? '') ?: trim((string) ($r['roll'] ?? '')), array_values($rows))));
+            $shown = implode(', ', array_slice($names, 0, 5)).(count($names) > 5 ? ' +'.(count($names) - 5).' more' : '');
+            $n = count($rows);
+            $what = ($n === 1 ? '1 ' : "{$n} ").($reexam ? 're-exam ' : '').($n === 1 ? 'marksheet' : 'marksheets');
+            $by = trim(($user->first_name ?? '').' '.($user->last_name ?? '')) ?: ($user->user_name ?? 'The '.$as);
+            $of = $plain($first['examination'] ?? '-').' ('.$plain($first['course'] ?? '').')';
+
+            app(\App\Services\NotificationService::class)->createMultiple(
+                $to, self::NOTIFY_TYPE, $reexam ? self::NOTIFY_MODULE_REEXAM : self::NOTIFY_MODULE, $referencePk,
+                "Marksheets Ready for {$next} Verification",
+                "{$by} ({$as}) verified {$what} of {$of}".($shown === '' ? '' : ": {$shown}").'. Ready for your verification.',
+                (int) $user->user_id
+            );
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::error('COE marksheet ready notification failed', ['as' => $as, 'error' => $e->getMessage()]);
+        }
+    }
+
     /** The designation that signs before $designation (the AAO after the UDC, the COE after the AAO), or null for the UDC. */
     public static function signsBefore(string $designation): ?string
     {
@@ -569,9 +621,10 @@ class MarksheetService
         $signatureOf = $this->activeSignatures()->mapWithKeys(fn (SignatureMaster $s) => [self::signatoryOf($s->designation_name) => (int) $s->pk])->all();
         $now = now();
 
-        [$signed, $published] = DB::transaction(function () use ($rows, $codes, $driveId, $before, $as, $signatureOf, $user, $now) {
+        [$signed, $published, $signedCodes] = DB::transaction(function () use ($rows, $codes, $driveId, $before, $as, $signatureOf, $user, $now) {
             $signed = 0;
             $published = 0;
+            $signedCodes = [];
             foreach ($codes as $code) {
                 $record = Marksheet::where('examination_drive_id', $driveId)->where('student_master_pk', (int) $code)
                     ->lockForUpdate()->first();
@@ -599,11 +652,14 @@ class MarksheetService
                 }
                 $record->save();
                 $signed++;
+                $signedCodes[] = $code;
             }
 
-            return [$signed, $published];
+            return [$signed, $published, $signedCodes];
         });
         $this->rowCache = [];
+        // UDC signed → the AAO is told; AAO signed → the COE (the COE's signature publishes: no bell).
+        $this->notifyNextSigner($user, $as, array_map(fn ($c) => $rows[$c], $signedCodes), $driveId);
 
         return ['as' => $as, 'signed' => $signed, 'published' => $published, 'error' => null];
     }
