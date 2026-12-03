@@ -31,10 +31,12 @@
                 transform: translate(-50%, -50%); opacity: .12; z-index: -1; pointer-events: none; user-select: none;
                 -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 @media print {
-    @page { size: A4; margin: 12mm; }
+    /* No page margin: the browser then has nowhere to print its header / footer (date, title,
+       server address); the sheet keeps its 12mm inside instead (tester 2026-12-03). */
+    @page { size: A4; margin: 0; }
     body * { visibility: hidden !important; }
     .ms-sheet, .ms-sheet * { visibility: visible !important; }
-    .ms-sheet { position: absolute; left: 0; top: 0; width: 100%; max-width: none; box-shadow: none; }
+    .ms-sheet { position: absolute; left: 0; top: 0; width: 100%; max-width: none; box-shadow: none; padding: 12mm; box-sizing: border-box; }
 }
 </style>
 @endpush

@@ -8,6 +8,12 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-03: Printed marksheet carries no browser header / footer.** Tester: the downloaded
+  marksheet showed the date, page title and server address (`74.225…/marksheet-generation/view/…`).
+  Those are the browser's "Headers and footers", drawn in the page margin. `show` and
+  `reexam_show` print with `@page { margin: 0 }` (no room for them) and pad the sheet 12mm instead.
+  Print CSS only.
+
 - **2026-12-03: Marksheets: the next signer gets a bell.** Tester: AAO should be told when the UDC
   has verified, COE when the AAO has. `MarksheetService::notifyNextSigner()` (called by the main and
   the re-exam `verify()`, after the commit): UDC signed → every user whose `signerRole()` is AAO;
@@ -873,7 +879,7 @@ All rules in `ResultMarksService` (RMS) and `MarksModeration`.
   Signature Master now picks the designation from `designation_master` full names
   (e.g. `UPPER DIVISION CLERK`). Rows saved that way are never found, so verify fails
   with "Upload the UDC signature…". The two must be reconciled (mapping or codes).
-- No server PDF: `marksheet/show.blade.php` prints A4 via `window.print()`. The sheet
+- No server PDF: `marksheet/show.blade.php` prints A4 via `window.print()` with `@page { margin: 0 }`, so the browser adds no date / title / URL (the sheet pads 12mm itself). The sheet
   itself doesn't print the marksheet number; under the table it has a blank
   "Remarks: ____" line (handwritten) next to Result. The LBSNAA logo
   (`images/lbsnaa_logo.jpg`) sits centred behind the sheet as a 12% opacity watermark
