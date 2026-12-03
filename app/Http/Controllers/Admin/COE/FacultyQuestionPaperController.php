@@ -217,6 +217,49 @@ class FacultyQuestionPaperController extends Controller
     }
 
     /**
+     * Edit & Self-Translate — while it is Pending Verification (after Rajbhasha's translation, or
+     * a COE unfreeze), the faculty edits the original themselves without sending it back to
+     * Rajbhasha; Upload Paper then opens Edit Translated Paper to update the translation.
+     */
+    public function selfEdit(Request $request, int $paper)
+    {
+        $facultyPk = $this->facultyPk();
+        $row = $this->papers->findForFaculty($facultyPk, $paper);
+        abort_if($row === null, 404);
+        if (! $this->papers->selfEditable($facultyPk, $paper)) {
+            return redirect()->route('admin.coe.faculty-question-paper.index')
+                ->with('error', QuestionPaperService::TRANSLATION_LOCKED_MESSAGE);
+        }
+
+        return view('admin.coe.question_paper_editor', [
+            'pageTitle' => 'Edit & Self-Translate',
+            'paper' => $row,
+            'editorHtml' => $this->papers->editorHtmlFor($facultyPk, $paper),
+            'templates' => self::TEMPLATES,
+            'listUrl' => route('admin.coe.faculty-question-paper.index'),
+            'saveUrl' => route('admin.coe.faculty-question-paper.self.store', $paper),
+            'hiddenUrl' => route('admin.coe.faculty-question-paper.hidden', $paper),
+            'watermark' => $this->paperStamp($request),
+        ]);
+    }
+
+    /**
+     * Upload Paper on Edit & Self-Translate: the next version, still Pending Verification with
+     * the faculty; Rajbhasha is not notified. The page goes on to Edit Translated Paper.
+     */
+    public function storeSelfEdit(UploadQuestionPaperRequest $request, int $paper): JsonResponse
+    {
+        $qp = $this->papers->saveOriginalSelf($this->facultyPk(), $paper, $request->input('paper_html'));
+        $this->log->record(QuestionPaperLogger::ROLE_FACULTY, QuestionPaperLogger::MODULE_PAPER,
+            QuestionPaperLogger::UPDATED, $qp, 'V'.$qp->version.' · self-translate');
+
+        return response()->json([
+            'message' => 'Question paper updated (V'.$qp->version.'). It stays with you: update the translation now, then freeze it.',
+            'redirect' => route('admin.coe.faculty-question-paper.translation.edit', $paper),
+        ]);
+    }
+
+    /**
      * Edit Translated Paper — while it is Pending Verification (sent back by
      * Rajbhasha, or unfrozen by COE), the faculty corrects the translation in the
      * editor themselves; no need to send it back to Rajbhasha.

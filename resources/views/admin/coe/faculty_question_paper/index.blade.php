@@ -127,6 +127,7 @@
                                     data-coe-translated="{{ $paper['translated_file'] ? '1' : '0' }}"
                                     data-coe-create-url="{{ $paper['editable'] ? route('admin.coe.faculty-question-paper.create', $paper['id']) : '' }}"
                                     data-coe-translate-url="{{ $paper['translation_editable'] ? route('admin.coe.faculty-question-paper.translation.edit', $paper['id']) : '' }}"
+                                    data-coe-self-url="{{ $paper['translation_editable'] ? route('admin.coe.faculty-question-paper.self.edit', $paper['id']) : '' }}"
                                     data-coe-drive-approved="{{ $paper['drive_approved'] ? '1' : '0' }}">
                                     <td class="coe-col-check">
                                         <input type="checkbox" class="form-check-input m-0 qpf-row-check"
@@ -246,10 +247,13 @@ $(function () {
         // Papers are only ever viewed here, never downloaded. Pending Verification:
         // Freeze publishes it; Edit Original Paper sends it back to Rajbhasha.
         // Edit Translated Paper (the row's translate URL): stays Pending Verification, to freeze.
+        // Edit & Self-Translate (the row's self URL): edits the original, stays with the faculty
+        // (Rajbhasha not told), then on to Edit Translated Paper.
         'translated': [
             ['coe-act--download', 'bi-eye', 'View Original Paper', null, 'original'],
             ['coe-act--download', 'bi-translate', 'View Translated Paper', null, 'translated'],
             ['coe-act--create coe-act--wide', 'bi-pencil-square', 'Edit Translated Paper', 'translate'],
+            ['coe-act--create coe-act--wide', 'bi-pencil', 'Edit & Self-Translate', 'self'],
             ['coe-act--create coe-act--wide coe-act--resend', 'bi-pencil-square', 'Edit Original Paper', 'create'],
             ['coe-act--freeze', 'bi-snow', 'Freeze']
         ],
@@ -274,6 +278,7 @@ $(function () {
         var list = (ACTIONS[$row.attr('data-coe-state')] || []).filter(function (a) {
             if (a[3] === 'create') { return waitsForCc || !!$row.attr('data-coe-create-url'); }   // locked: no Add / Edit
             if (a[3] === 'translate') { return !!$row.attr('data-coe-translate-url'); }
+            if (a[3] === 'self') { return !!$row.attr('data-coe-self-url'); }
             return !a[4] || $row.attr('data-coe-' + a[4]) === '1';
         });
         $row.find('.coe-cell-actions').html(
@@ -281,7 +286,8 @@ $(function () {
             list.map(function (a) {
                 if (a[3] === 'create' && waitsForCc) { return waitingAct(a[1], a[2]); }
                 var href = a[3] === 'create' ? $row.attr('data-coe-create-url')
-                    : a[3] === 'translate' ? $row.attr('data-coe-translate-url') : a[3];
+                    : a[3] === 'translate' ? $row.attr('data-coe-translate-url')
+                    : a[3] === 'self' ? $row.attr('data-coe-self-url') : a[3];
                 return act(a[0], a[1], a[2], href, a[4]);
             }).join('') + '</div>'
         );

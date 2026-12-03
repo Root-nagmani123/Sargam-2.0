@@ -394,8 +394,9 @@ $(function () {
             data: { paper_html: code() },
             headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}', 'Accept': 'application/json' }
         }).done(function (res) {
+            // A save may name the next page (Edit & Self-Translate goes on to Edit Translated Paper).
             Swal.fire({ icon: 'success', title: 'Success', text: (res && res.message) || 'Question paper uploaded.' })
-                .then(function () { window.location.href = LIST_URL; });
+                .then(function () { window.location.href = (res && res.redirect) || LIST_URL; });
         }).fail(function (xhr) {
             submitting = false;
             refresh();

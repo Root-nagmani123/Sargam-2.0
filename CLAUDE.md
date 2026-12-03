@@ -8,6 +8,17 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-03: Faculty question paper: Edit & Self-Translate.** Tester: after Rajbhasha's
+  translation the faculty should be able to edit / translate it themselves, without it going (or a
+  bell going) to Rajbhasha. Decided: keep both. On Pending Verification the row now has **Edit &
+  Self-Translate** (`GET/POST faculty-question-paper/{paper}/self-edit`, `selfEdit` /
+  `storeSelfEdit`): the original's next version, still with the faculty, translation kept, no
+  Rajbhasha bell; Upload Paper goes on to Edit Translated Paper (the editor follows a `redirect` in
+  the save's JSON), then Freeze. **Edit Original Paper** is unchanged (back to Rajbhasha + "Question
+  Paper Updated" bell). Details: Question papers → Flow. Tests:
+  `FacultyQuestionPaperUploadTest::test_faculty_self_edits_and_self_translates_without_rajbhasha_then_freezes`,
+  `test_edit_original_after_the_translation_still_goes_back_to_rajbhasha_with_a_bell`.
+
 - **2026-12-03: OTs are told when their marksheet is published, and see it on My Marksheet.**
   Tester. The COE's signature (main or re-exam `verify()`, which publishes) →
   `MarksheetService::notifyPublished()`: each OT with a login gets "Marksheet Published"
@@ -678,8 +689,11 @@ Table `question_papers` (one per drive + subject, soft deletes), `question_paper
   faculty either **edits the original** (next version → back to Rajbhasha, translation kept
   for Rajbhasha to correct), or **edits the translation itself** (Edit Translated Paper,
   `QuestionPaperService::translationEditable()`: stays `sent-for-approval`, no trip back
-  to Rajbhasha, `translated_by` unchanged, logged as Faculty / Translation / Updated), then
-  **freezes with a 5-digit SMS OTP** → `published`. COE can **unfreeze** (back to
+  to Rajbhasha, `translated_by` unchanged, logged as Faculty / Translation / Updated), or
+  **Edit & Self-Translate** (2026-12-03: edits the original as the next version but keeps it,
+  `saveOriginalSelf()` → `addNextVersion(..., false)`: stays `sent-for-approval`, translation
+  kept, **no Rajbhasha bell**, logged "V<n> · self-translate"; the save goes on to Edit Translated
+  Paper), then **freezes with a 5-digit SMS OTP** → `published`. COE can **unfreeze** (back to
   `sent-for-approval`, same choices again; **remarks required**,
   `QuestionPaperListController::unfreeze` validates `remarks` required|max:500, the popup
   keeps itself open while the box is empty; stored in `unfreeze_remarks`, logged, and sent

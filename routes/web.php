@@ -2076,6 +2076,11 @@ Route::middleware(['auth'])->prefix('admin/coe')->name('admin.coe.')->group(func
             ->whereNumber('paper')->name('faculty-question-paper.translation.edit');
         Route::post('faculty-question-paper/{paper}/translation', [\App\Http\Controllers\Admin\COE\FacultyQuestionPaperController::class, 'storeTranslation'])
             ->whereNumber('paper')->name('faculty-question-paper.translation.store');
+        // Edit & Self-Translate: the original, while Pending Verification; stays with the faculty, Rajbhasha not told.
+        Route::get('faculty-question-paper/{paper}/self-edit', [\App\Http\Controllers\Admin\COE\FacultyQuestionPaperController::class, 'selfEdit'])
+            ->whereNumber('paper')->name('faculty-question-paper.self.edit');
+        Route::post('faculty-question-paper/{paper}/self-edit', [\App\Http\Controllers\Admin\COE\FacultyQuestionPaperController::class, 'storeSelfEdit'])
+            ->whereNumber('paper')->name('faculty-question-paper.self.store');
         // Throttled per user on top of FreezeOtpService's own per-paper limits.
         Route::post('faculty-question-paper/{paper}/freeze-otp', [\App\Http\Controllers\Admin\COE\FacultyQuestionPaperController::class, 'freezeOtp'])
             ->whereNumber('paper')->middleware('throttle:10,1')->name('faculty-question-paper.freeze-otp');

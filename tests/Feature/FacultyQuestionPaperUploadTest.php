@@ -424,6 +424,69 @@ class FacultyQuestionPaperUploadTest extends TestCase
             ->assertStatus(422)->assertJsonValidationErrors('paper');
     }
 
+    public function test_faculty_self_edits_and_self_translates_without_rajbhasha_then_freezes(): void
+    {
+        $rajbhasha = $this->nonFaculty();
+        $rajbhasha->givePermissionTo(RajbhashaPaperService::PERMISSION);   // rolled back with the test
+        $selfUrl = route('admin.coe.faculty-question-paper.self.edit', $this->map->id);
+        $saveUrl = route('admin.coe.faculty-question-paper.self.store', $this->map->id);
+        $rajbhashaBells = fn () => Notification::where('receiver_user_id', $rajbhasha->user_id)
+            ->where('type', QuestionPaperNotifier::TYPE)->where('reference_pk', $this->paper()->id)->count();
+
+        // Before Rajbhasha's translation is back: no Edit & Self-Translate.
+        $this->write()->assertOk();
+        $this->actingAs($this->faculty)->get(route('admin.coe.faculty-question-paper.index'))->assertOk()->assertDontSee($selfUrl, false);
+        $this->actingAs($this->faculty)->get($selfUrl)->assertRedirect(route('admin.coe.faculty-question-paper.index'));
+        $this->actingAs($this->faculty)->postJson($saveUrl, ['paper_html' => '<p>Q1 changed</p>'])
+            ->assertStatus(422)->assertJsonValidationErrors('paper');
+
+        // Rajbhasha sent it back: the faculty edits the original themselves.
+        $this->sentBackTranslated();
+        $before = $rajbhashaBells();
+        $translator = $this->paper()->translated_by;
+        $translation = $this->paper()->translated_file_path;
+        $this->actingAs($this->faculty)->get(route('admin.coe.faculty-question-paper.index'))->assertOk()->assertSee($selfUrl, false);
+        $this->actingAs($this->faculty)->get($selfUrl)->assertOk()->assertSee('Edit &amp; Self-Translate', false)
+            ->assertSee('Explain the Constitution');
+        $this->actingAs($this->faculty)->postJson($saveUrl, ['paper_html' => '<p>Q1 Explain the Constitution (self-revised).</p>'])
+            ->assertOk()
+            ->assertJsonPath('redirect', route('admin.coe.faculty-question-paper.translation.edit', $this->map->id))
+            ->assertJson(['message' => 'Question paper updated (V2). It stays with you: update the translation now, then freeze it.']);
+
+        // Next version, still with the faculty (Pending Verification), translation kept, Rajbhasha not told.
+        $paper = $this->paper();
+        $this->assertSame(2, (int) $paper->version);
+        $this->assertSame(QuestionPaper::STATUS_SENT_FOR_APPROVAL, $paper->status);
+        $this->assertSame($translator, $paper->translated_by);
+        $this->assertSame($translation, $paper->translated_file_path);
+        $this->assertStringContainsString('self-revised', Storage::disk(QuestionPaper::DISK)->get($paper->original_file_path));
+        $this->assertSame($before, $rajbhashaBells());
+        $this->assertTrue(QuestionPaperLog::where('question_paper_id', $paper->id)->where('detail', 'like', '%self-translate%')->exists());
+
+        // Then the translation, and freeze.
+        $this->actingAs($this->faculty)->postJson(route('admin.coe.faculty-question-paper.translation.store', $this->map->id),
+            ['paper_html' => '<p>प्रश्न 1 (स्वयं संशोधित)</p>'])->assertOk();
+        $this->assertSame($before, $rajbhashaBells());
+        $this->action('freeze', ['otp' => $this->sendOtp()])->assertOk();
+        $this->assertSame(QuestionPaper::STATUS_PUBLISHED, $this->paper()->status);
+        $this->actingAs($this->faculty)->postJson($saveUrl, ['paper_html' => '<p>again</p>'])
+            ->assertStatus(422)->assertJsonValidationErrors('paper');
+    }
+
+    public function test_edit_original_after_the_translation_still_goes_back_to_rajbhasha_with_a_bell(): void
+    {
+        $rajbhasha = $this->nonFaculty();
+        $rajbhasha->givePermissionTo(RajbhashaPaperService::PERMISSION);
+
+        $this->write()->assertOk();
+        $this->sentBackTranslated();
+        $this->upload(['paper_html' => '<p>Q1 Explain the Constitution (for Rajbhasha).</p>'])->assertOk();
+
+        $this->assertSame(QuestionPaper::STATUS_PENDING_RAJBHASHA, $this->paper()->status);
+        $this->assertTrue(Notification::where('receiver_user_id', $rajbhasha->user_id)->where('type', QuestionPaperNotifier::TYPE)
+            ->where('reference_pk', $this->paper()->id)->where('title', 'Question Paper Updated')->exists());
+    }
+
     public function test_after_coe_unfreezes_it_the_faculty_edits_the_translation(): void
     {
         $this->write()->assertOk();

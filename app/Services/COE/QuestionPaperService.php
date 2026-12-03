@@ -75,7 +75,7 @@ class QuestionPaperService
 
     private const PUBLISHED_MESSAGE = 'This question paper is published, so it can no longer be changed.';
 
-    private const TRANSLATION_LOCKED_MESSAGE = 'The translated paper can be edited only while it is Pending Verification with you.';
+    public const TRANSLATION_LOCKED_MESSAGE = 'The translated paper can be edited only while it is Pending Verification with you.';
 
     private const DRIVE_NOT_APPROVED_MESSAGE = 'The Course Coordinator has not approved this examination drive yet. You can upload the question paper once it is approved.';
 
@@ -274,6 +274,40 @@ class QuestionPaperService
             fn (QuestionPaper $p) => $this->translationEditable($p), self::TRANSLATION_LOCKED_MESSAGE);
     }
 
+    /**
+     * "Edit & Self-Translate" on a paper Pending Verification (Rajbhasha's translation is back, or
+     * COE unfroze it): the faculty edits the original themselves. It becomes the next version but
+     * stays with the faculty (Pending Verification, translation kept, `translated_by` unchanged),
+     * and Rajbhasha is not sent it or told: the faculty updates the translation themselves (Edit
+     * Translated Paper) and freezes it. "Edit Original Paper" still sends it back to Rajbhasha.
+     *
+     * @throws ModelNotFoundException when the paper is not this faculty's
+     * @throws ValidationException when it is not Pending Verification with an editor translation, or blank
+     */
+    public function saveOriginalSelf(int $facultyPk, int $paperId, string $html): QuestionPaper
+    {
+        $row = $this->findForFaculty($facultyPk, $paperId);
+        if ($row === null) {
+            throw (new ModelNotFoundException())->setModel(ExaminationDriveFacultyMap::class, [$paperId]);
+        }
+        if (! $this->translationEditable($this->ownPaper($facultyPk, $paperId))) {
+            throw ValidationException::withMessages(['paper' => self::TRANSLATION_LOCKED_MESSAGE]);
+        }
+
+        $clean = $this->sanitizer->clean($html);
+        if ($this->sanitizer->isBlank($clean)) {
+            throw ValidationException::withMessages(['paper_html' => 'Write the question paper before uploading it.']);
+        }
+
+        return $this->addNextVersion($facultyPk, $paperId, $this->sanitizer->toDocument($row['name'], $clean), false);
+    }
+
+    /** Whether "Edit & Self-Translate" is open on the faculty's paper (as Edit Translated Paper). */
+    public function selfEditable(int $facultyPk, int $paperId): bool
+    {
+        return $this->translationEditable($this->paperFor($facultyPk, $paperId));
+    }
+
     private function addFirstVersion(int $paperId, array $row, string $contents): QuestionPaper
     {
         $map = ExaminationDriveFacultyMap::findOrFail($paperId);
@@ -325,17 +359,21 @@ class QuestionPaperService
 
     /**
      * Edit: the new paper becomes the next version, still Pending at Rajbhasha.
-     * The previous version's file is removed once the new one is recorded.
+     * With $toRajbhasha false (Edit & Self-Translate) it stays Pending Verification with
+     * the faculty instead. The previous version's file is removed once the new one is recorded.
      */
-    private function addNextVersion(int $facultyPk, int $paperId, string $contents): QuestionPaper
+    private function addNextVersion(int $facultyPk, int $paperId, string $contents, bool $toRajbhasha = true): QuestionPaper
     {
         $paper = $this->ownPaper($facultyPk, $paperId);
         $version = (int) $paper->version + 1;
         $path = $this->files->store($paper->examination_drive_id, $paper->paper_code.'_v'.$version, 'html', null, $contents);
 
         try {
-            $oldPath = DB::transaction(function () use ($paper, $path, $version) {
+            $oldPath = DB::transaction(function () use ($paper, $path, $version, $toRajbhasha) {
                 $locked = QuestionPaper::lockForUpdate()->findOrFail($paper->id);
+                if (! $toRajbhasha && ! $this->translationEditable($locked)) {
+                    throw ValidationException::withMessages(['paper' => self::TRANSLATION_LOCKED_MESSAGE]);
+                }
                 if (! in_array($locked->status, self::EDITABLE, true)) {
                     throw ValidationException::withMessages(['paper' => $locked->status === QuestionPaper::STATUS_PUBLISHED
                         ? self::PUBLISHED_MESSAGE
@@ -346,6 +384,17 @@ class QuestionPaperService
                 }
 
                 $oldPath = $locked->original_file_path;
+                if (! $toRajbhasha) {
+                    // Self-edit: the faculty keeps it (Pending Verification) and the translation stays.
+                    $locked->update([
+                        'original_file_path' => $path,
+                        'original_file_name' => $locked->paper_code.'_v'.$version.'.html',
+                        'version' => $version,
+                        'original_uploaded_at' => now(),
+                    ]);
+
+                    return $oldPath;
+                }
                 // Back to Rajbhasha. A translation sent for approval stays on the
                 // paper, so Rajbhasha corrects it rather than starting again.
                 $locked->update([
