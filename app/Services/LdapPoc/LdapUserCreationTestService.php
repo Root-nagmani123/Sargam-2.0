@@ -35,11 +35,13 @@ class LdapUserCreationTestService
 
     private array $config;
     private array $ldapSettings;
+    private LdapConnectionFactory $connections;
 
-    public function __construct(private LdapPocRegistry $registry)
+    public function __construct(private LdapPocRegistry $registry, ?LdapConnectionFactory $connections = null)
     {
         $this->config = (array) config('ldap_poc');
         $this->ldapSettings = (array) config('ldap.connections.default.settings');
+        $this->connections = $connections ?? new LdapConnectionFactory();
     }
 
     /* ===================================================================
@@ -585,58 +587,17 @@ class LdapUserCreationTestService
     /** The login connection's settings, with the POC-only transport overrides applied. */
     private function connectionSettings(): array
     {
-        $s = $this->ldapSettings;
-        $o = (array) ($this->config['connection'] ?? []);
-
-        if (trim((string) ($o['hosts'] ?? '')) !== '') {
-            $s['hosts'] = preg_split('/\s+/', trim($o['hosts']));
-        }
-        if (($o['port'] ?? null) !== null && $o['port'] !== '') {
-            $s['port'] = (int) $o['port'];
-        }
-        foreach (['use_ssl', 'use_tls'] as $key) {
-            if (($o[$key] ?? null) !== null && $o[$key] !== '') {
-                $s[$key] = filter_var($o[$key], FILTER_VALIDATE_BOOLEAN);
-            }
-        }
-        if (trim((string) ($o['username'] ?? '')) !== '') {
-            $s['username'] = trim($o['username']);
-            $s['password'] = (string) ($o['password'] ?? '');
-        }
-        $s['timeout'] = max(1, (int) ($o['timeout'] ?? 10));
-
-        return $s;
+        return $this->connections->settings();
     }
 
     private function caCertPath(): ?string
     {
-        $path = trim((string) ($this->config['connection']['ca_cert'] ?? ''));
-
-        return $path === '' ? null : $path;
+        return $this->connections->caCertPath();
     }
 
-    /**
-     * Point OpenLDAP at the CA for LDAPS and require a valid certificate.
-     *
-     * Set globally (null link) because this PHP build has no
-     * LDAP_OPT_X_TLS_NEWCTX, so per-connection TLS options set after
-     * ldap_connect() are not guaranteed to be honoured. The global only adds
-     * trust in this CA for this PHP process; the login connection is plain
-     * LDAP and does not use TLS. Without LDAP_POC_CA_CERT the system
-     * ldap.conf (TLS_CACERT) applies.
-     */
     private function applyTlsTrust(): void
     {
-        $settings = $this->connectionSettings();
-        if (! $settings['use_ssl'] && ! $settings['use_tls']) {
-            return;
-        }
-
-        @ldap_set_option(null, LDAP_OPT_X_TLS_REQUIRE_CERT, LDAP_OPT_X_TLS_DEMAND);
-
-        if ($ca = $this->caCertPath()) {
-            @ldap_set_option(null, LDAP_OPT_X_TLS_CACERTFILE, $ca);
-        }
+        $this->connections->applyTlsTrust();
     }
 
     private function guardConfiguration(array &$report): bool
