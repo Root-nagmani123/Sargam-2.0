@@ -59,15 +59,25 @@ class CarryForwardService
             ->all();
     }
 
+    /** A course is offered only when at least this share of the source's OT office bearers is enrolled in it. */
+    public const MIN_OVERLAP = 0.5;
+
     /**
-     * C-01: courses that start after the source and have no office bearers yet (no
-     * published or copied list, no draw of their own).
+     * C-01: courses that start after the source, have no office bearers yet (no published
+     * or copied list, no draw of their own), and continue the same programme.
+     *
+     * Sargam records no programme link between courses, so "the same programme" is read
+     * from enrolment: at least MIN_OVERLAP of the source's OT office bearers (or, when it
+     * has none, of its OTs) are enrolled in the target. The FC's Phase I qualifies (in the
+     * Figma example 58 of 64); an unrelated in-service course, with none of them, does not.
+     *
+     * @return Collection<int, object{pk:int, label:string, start:?string, enrolled:int, of:int}>
      */
     public static function targets(int $sourcePk): Collection
     {
         $start = DB::table('course_master')->where('pk', $sourcePk)->value('start_year');
 
-        return DB::table('course_master')
+        $candidates = DB::table('course_master')
             ->where('pk', '!=', $sourcePk)
             ->when($start, fn ($q) => $q->where('start_year', '>', $start))
             ->whereNotIn('pk', DB::table('office_bearer_assignment')->whereIn('status', ['ACTIVE', 'VACANT', 'ENDED'])->select('course_master_pk'))
@@ -75,8 +85,61 @@ class CarryForwardService
             ->whereNotIn('pk', DB::table('appointment_order')->where('status', 'PUBLISHED')->select('course_master_pk'))
             ->orderBy('start_year')
             ->orderBy('course_name')
-            ->get(['pk', 'course_name', 'couse_short_name', 'start_year'])
-            ->map(fn ($c) => (object) ['pk' => (int) $c->pk, 'label' => $c->couse_short_name ?: $c->course_name, 'start' => $c->start_year]);
+            ->get(['pk', 'course_name', 'couse_short_name', 'start_year']);
+        if ($candidates->isEmpty()) {
+            return collect();
+        }
+
+        $ots = self::sourceOts($sourcePk);
+        if (! $ots) {
+            return collect();
+        }
+        $overlap = self::overlap($ots, $candidates->pluck('pk')->map(fn ($p) => (int) $p)->all());
+        $needed  = (int) ceil(count($ots) * self::MIN_OVERLAP);
+
+        return $candidates
+            ->filter(fn ($c) => ($overlap[(int) $c->pk] ?? 0) >= max(1, $needed))
+            ->values()
+            ->map(fn ($c) => (object) [
+                'pk'       => (int) $c->pk,
+                'label'    => $c->couse_short_name ?: $c->course_name,
+                'start'    => $c->start_year,
+                'enrolled' => (int) ($overlap[(int) $c->pk] ?? 0),
+                'of'       => count($ots),
+            ]);
+    }
+
+    /** The OTs holding a seat in the source now; when there are none, the source's OTs. */
+    private static function sourceOts(int $sourcePk): array
+    {
+        $holders = DB::table('office_bearer_assignment')->where('course_master_pk', $sourcePk)->where('status', 'ACTIVE')
+            ->where('person_type', 'OT')->whereNotNull('student_pk')->pluck('student_pk')->map(fn ($p) => (int) $p)->unique()->values()->all();
+        if ($holders) {
+            return $holders;
+        }
+
+        return ElectionSetupService::houseGroups($sourcePk)
+            ->flatMap(fn ($h) => NominationService::houseMembers((int) $h->pk)->keys()->all())
+            ->merge(self::enrolledPks($sourcePk))
+            ->map(fn ($p) => (int) $p)->unique()->values()->all();
+    }
+
+    /** course pk => how many of $students are enrolled in it (course map or an active House). */
+    private static function overlap(array $students, array $coursePks): array
+    {
+        $pairs = collect();
+        if (Schema::hasTable('student_master_course__map')) {
+            $pairs = $pairs->merge(DB::table('student_master_course__map')
+                ->whereIn('course_master_pk', $coursePks)->whereIn('student_master_pk', $students)->where('active_inactive', 1)
+                ->get(['course_master_pk as c', 'student_master_pk as s']));
+        }
+        $pairs = $pairs->merge(DB::table('student_course_group_map as m')
+            ->join('group_type_master_course_master_map as g', 'g.pk', '=', 'm.group_type_master_course_master_map_pk')
+            ->whereIn('g.course_name', $coursePks)->whereIn('m.student_master_pk', $students)
+            ->where('m.active_inactive', 1)->where('g.active_inactive', 1)
+            ->get(['g.course_name as c', 'm.student_master_pk as s']));
+
+        return $pairs->unique(fn ($p) => $p->c . ':' . $p->s)->countBy(fn ($p) => (int) $p->c)->all();
     }
 
     /** C-03: what the dialog counts. */
@@ -186,7 +249,7 @@ class CarryForwardService
                 }
                 DB::table('course_master')->where('pk', $targetPk)->lockForUpdate()->first();
                 if (! self::targets($sourcePk)->contains('pk', $targetPk)) {
-                    self::fail('to', 'Choose a course that starts after this one and has no office bearers yet.');
+                    self::fail('to', 'Choose a later course that has no office bearers yet and in which at least half of these OT office bearers are enrolled.');
                 }
 
                 $review = self::review($sourcePk, $targetPk, $opts);

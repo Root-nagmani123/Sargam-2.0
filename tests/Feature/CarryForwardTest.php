@@ -78,6 +78,40 @@ class CarryForwardTest extends TestCase
         $this->refused(fn () => CarryForward::copy(self::FC, self::PHASE1, [], 1), 'no office bearers yet');
     }
 
+    public function test_a_later_course_is_offered_only_when_at_least_half_the_ot_office_bearers_are_enrolled(): void
+    {
+        $this->publish();
+        $holders = DB::table('office_bearer_assignment')->where('course_master_pk', self::FC)->where('status', 'ACTIVE')
+            ->where('person_type', 'OT')->pluck('student_pk')->map(fn ($p) => (int) $p)->all();
+        $this->assertCount(64, $holders);
+
+        // An unrelated in-service course (nobody enrolled), one with 31 of 64, one with 32 of 64 through Houses.
+        DB::table('course_master')->insert([
+            ['pk' => 104, 'course_name' => 'In-Service Programme', 'couse_short_name' => 'IST-2027', 'start_year' => '2027-01-10'],
+            ['pk' => 105, 'course_name' => 'Short Attachment', 'couse_short_name' => 'ATT-2027', 'start_year' => '2027-02-01'],
+            ['pk' => 106, 'course_name' => 'IAS Professional Course Phase II', 'couse_short_name' => 'IAS Phase II', 'start_year' => '2027-03-01'],
+        ]);
+        foreach (array_slice($holders, 0, 31) as $pk) {
+            DB::table('student_master_course__map')->insert(['student_master_pk' => $pk, 'course_master_pk' => 105]);
+        }
+        $house = (int) DB::table('group_type_master_course_master_map')->insertGetId(['type_name' => 20, 'group_name' => 'Phase II House', 'course_name' => 106]);
+        foreach (array_slice($holders, 0, 32) as $pk) {
+            DB::table('student_course_group_map')->insert(['student_master_pk' => $pk, 'group_type_master_course_master_map_pk' => $house]);
+        }
+
+        $targets = CarryForward::targets(self::FC)->keyBy('pk');
+        $this->assertSame([self::PHASE1, 106], $targets->keys()->all(), 'not the in-service course, not 31 of 64');
+        $this->assertSame([58, 64], [$targets[self::PHASE1]->enrolled, $targets[self::PHASE1]->of]);
+        $this->assertSame(32, $targets[106]->enrolled);
+        $this->refused(fn () => CarryForward::copy(self::FC, 105, [], 1), 'no office bearers yet');
+
+        $admin = (new \App\Models\User())->forceFill(['pk' => 1, 'user_id' => 1, 'user_category' => 'E']);
+        $this->actingAs($admin)->withSession(['user_roles' => ['Super Admin']]);
+        $this->get(route('master.office.bearer.course', ['course' => self::FC]))->assertOk()
+            ->assertSee('IAS Phase I · 58 of 64 OT office bearers enrolled')
+            ->assertDontSee('IST-2027');
+    }
+
     // ---- C-04 to C-08, C-11 ---------------------------------------------------------------
 
     public function test_the_101st_fc_is_copied_to_phase_i_81_copied_and_6_vacant(): void

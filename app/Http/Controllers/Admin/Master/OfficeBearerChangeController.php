@@ -289,7 +289,7 @@ class OfficeBearerChangeController extends Controller
     private function targetOrFail(int $coursePk, $to): int
     {
         if (! is_scalar($to) || ! ctype_digit((string) $to) || ! CarryForward::targets($coursePk)->contains('pk', (int) $to)) {
-            throw ValidationException::withMessages(['to' => 'Choose a course that starts after this one and has no office bearers yet.']);
+            throw ValidationException::withMessages(['to' => 'Choose a later course that has no office bearers yet and in which at least half of these OT office bearers are enrolled.']);
         }
 
         return (int) $to;

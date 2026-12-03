@@ -278,7 +278,7 @@
                     </div>
                     <div class="modal-body">
                         @if ($targets->isEmpty())
-                            <p class="mb-0">No course starts after {{ $course->short }} without office bearers of its own. Set up the next course (Phase I / Phase II) first.</p>
+                            <p class="mb-0">No course can take these office bearers yet. A course is offered when it starts after {{ $course->short }}, has no office bearers of its own, and at least half of the OT office bearers of {{ $course->short }} are enrolled in it. Set up the next course (Phase I / Phase II) and its enrolment first.</p>
                         @else
                             <div class="mb-3">
                                 <label class="form-label fw-semibold" for="obcFrom">From course</label>
@@ -286,9 +286,10 @@
                             </div>
                             <div class="mb-3">
                                 <label class="form-label fw-semibold" for="obcTo">To course <span class="text-danger">*</span></label>
-                                <select id="obcTo" name="to" class="form-select" required>
-                                    @foreach ($targets as $t)<option value="{{ $t->pk }}">{{ $t->label }}</option>@endforeach
+                                <select id="obcTo" name="to" class="form-select" required aria-describedby="obcToHelp">
+                                    @foreach ($targets as $t)<option value="{{ $t->pk }}">{{ $t->label }} · {{ $t->enrolled }} of {{ $t->of }} OT office bearers enrolled</option>@endforeach
                                 </select>
+                                <div id="obcToHelp" class="form-text">Only later courses in which at least half of these OT office bearers are enrolled are listed.</div>
                             </div>
                             <fieldset class="mb-3">
                                 <legend class="form-label fw-semibold fs-6">Method <span class="text-danger">*</span></legend>
