@@ -66,6 +66,7 @@
                 </select>
             </div>
             <div class="col-auto"><noscript><button type="submit" class="btn btn-outline-primary">Open</button></noscript></div>
+            <div class="col-auto ms-auto"><a class="btn btn-outline-secondary" href="{{ route('master.election.draw.index') }}"><i class="bi bi-arrow-left" aria-hidden="true"></i> All drives</a></div>
         </form>
         <p class="nd-sub mt-3 mb-0">
             Stage 1 is run once per House in its house meeting and is locked with a Run ID. An OT selected for two posts keeps one;

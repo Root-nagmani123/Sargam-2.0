@@ -126,13 +126,41 @@ class OfficeBearerChangeService
             ->get(['a.*', 'r.title', 'r.election_body_pk']);
 
         $people = self::people($rows);
+        $former = self::formerHolders($rows->where('status', 'VACANT'), $coursePk);
 
         return ElectionSetupService::bodies($coursePk)->map(fn ($b) => (object) [
             'pk'   => (int) $b->pk,
             'name' => $b->name,
             'kind' => $b->kind,
-            'rows' => $rows->where('election_body_pk', $b->pk)->values()->map(fn ($a) => self::seatRow($a, $people))->all(),
+            'rows' => $rows->where('election_body_pk', $b->pk)->values()
+                ->map(fn ($a) => tap(self::seatRow($a, $people), fn ($r) => $r->former = $former[(int) $a->pk] ?? null))->all(),
         ]);
+    }
+
+    /**
+     * B5 (Figma): a seat left vacant by Copy to Next Course names whom it was copied from,
+     * e.g. "C08 · not in Phase I". Keyed by the vacant assignment's pk.
+     */
+    private static function formerHolders(Collection $vacant, int $coursePk): array
+    {
+        $sourcePks = $vacant->pluck('source_assignment_pk')->filter()->map(fn ($p) => (int) $p)->all();
+        if (! $sourcePks) {
+            return [];
+        }
+        $sources = DB::table('office_bearer_assignment')->whereIn('pk', $sourcePks)->where('course_master_pk', '!=', $coursePk)
+            ->get(['pk', 'student_pk'])->keyBy(fn ($r) => (int) $r->pk);
+        $codes = DB::table('student_master')->whereIn('pk', $sources->pluck('student_pk')->filter()->all())->pluck('generated_OT_code', 'pk');
+        $short = AppointmentOrderService::course($coursePk)->short;
+
+        $out = [];
+        foreach ($vacant as $a) {
+            $src = $sources->get((int) $a->source_assignment_pk);
+            if ($src && $src->student_pk) {
+                $out[(int) $a->pk] = trim(($codes[$src->student_pk] ?? 'OT') . " · not in {$short}");
+            }
+        }
+
+        return $out;
     }
 
     /** One seat with everything the Update Office Bearer screen and the rules need. */
@@ -970,6 +998,7 @@ class OfficeBearerChangeService
             'photoUrl'       => $p->photoUrl ?? null,
             'photoFile'      => $p->photoFile ?? null,
             'missing'        => false,
+            'former'         => null,
             'gender'         => $p->gender ?? '',
             'since'          => $a->start_date,
             'until'          => $a->end_date ?? null,

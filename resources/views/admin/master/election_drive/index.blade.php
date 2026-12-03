@@ -89,42 +89,6 @@
 
         </div>
     </div>
-
-    @if (($copiedCourses ?? collect())->isNotEmpty())
-        {{-- C-09: a course whose office bearers were copied holds no election; its row opens the copied list. --}}
-        <div class="card overflow-hidden rounded-3 mt-3">
-            <div class="card-body p-3 p-md-4">
-                <h2 class="h6 fw-bold mb-3">Courses with copied office bearers</h2>
-                <div class="table-responsive">
-                    <table class="table align-middle mb-0" id="edCopiedTable">
-                        <thead class="table-light">
-                            <tr>
-                                <th scope="col">S. No.</th><th scope="col">Course Name</th><th scope="col">Schedule Status</th>
-                                <th scope="col">Randomisation Status</th><th scope="col" class="text-center">Action</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach ($copiedCourses as $copied)
-                                @php $listUrl = route('master.office.bearer.course', ['course' => $copied->coursePk]); @endphp
-                                <tr>
-                                    <td>{{ $loop->iteration }}</td>
-                                    <td>{{ $copied->course }}</td>
-                                    <td><span class="badge rounded-1 programme-status-badge ed-status-pending">Not Needed</span></td>
-                                    <td>Copied from {{ $copied->source }}</td>
-                                    <td class="text-center">
-                                        <div class="d-inline-flex cs-action-group ed-action-group" role="group" aria-label="Row actions">
-                                            <a href="{{ $listUrl }}" class="cs-action-btn" aria-label="View office bearers of {{ $copied->course }}"><i class="bi bi-eye" aria-hidden="true"></i><span>View</span></a>
-                                            <a href="{{ $listUrl }}" class="cs-action-btn" aria-label="View result of {{ $copied->course }}"><i class="bi bi-file-earmark-text" aria-hidden="true"></i><span>View Result</span></a>
-                                        </div>
-                                    </td>
-                                </tr>
-                            @endforeach
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
-    @endif
 </div>
 
 <!-- Create / Edit Election Drive Modal -->

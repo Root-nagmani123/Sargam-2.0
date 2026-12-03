@@ -151,6 +151,19 @@ class OfficeBearerViewAndExportTest extends TestCase
         $this->assertSame([[self::PHASE1, 'IAS Phase I', '101st FC']], $copied->map(fn ($c) => [$c->coursePk, $c->course, $c->source])->all());
         $this->assertSame([], CarryForward::copiedCourses('archive')->all());
 
+        // Figma 01 drives list: the FC is published, Phase I is copied with no schedule.
+        $drives = \App\Services\ClubSociety\DrawService::drives()->keyBy('coursePk');
+        $this->assertSame(['PUBLISHED', 'Published', 'Closed'], [$drives[self::FC]->state, $drives[self::FC]->label, $drives[self::FC]->schedule]);
+        $this->assertSame(['COPIED', 'Copied from 101st FC', 'Not needed', null], [$drives[self::PHASE1]->state, $drives[self::PHASE1]->label, $drives[self::PHASE1]->schedule, $drives[self::PHASE1]->nominations]);
+        $copiedList = route('master.office.bearer.course', ['course' => self::PHASE1]);
+        $this->get(route('master.election.draw.index'))->assertOk()
+            ->assertSee('Office Bearers – IAS Phase I')
+            ->assertSee('Copied from 101st FC')
+            ->assertSee('Not needed')
+            ->assertSee($copiedList, false)
+            ->assertSee(route('master.election.draw.order.show', ['course' => self::FC]), false);
+        $this->get(route('master.election.draw.index', ['status' => 'archive']))->assertOk()->assertDontSee('IAS Phase I');
+
         // An OT of Phase I sees the copied list.
         $this->actAsOt(self::DEV);
         $this->get(route('club.society.office.bearers.index', ['course' => self::PHASE1]))->assertOk()

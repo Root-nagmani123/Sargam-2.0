@@ -24,7 +24,10 @@
     $dt = fn ($v) => $v ? \App\Services\ClubSociety\NominationService::at($v)->format('d/m/Y, h:i A') : '—';
     $person = function ($p) {
         if (! $p || $p->vacant) {
-            return '<span class="obc-vacant">Vacant</span>';
+            // Figma B5: a seat the copy left vacant says whose it was and why.
+            return '<span class="d-inline-flex align-items-center"><span class="obc-nophoto me-2" aria-hidden="true"><i class="bi bi-person"></i></span>'
+                . '<span><span class="obc-vacant">Seat vacant</span>'
+                . (! empty($p->former) ? '<span class="d-block obc-sub">' . e($p->former) . '</span>' : '') . '</span></span>';
         }
         $img = $p->photoUrl
             ? '<img src="' . e($p->photoUrl) . '" alt="" class="obc-photo me-2" loading="lazy" width="32" height="40">'
@@ -86,9 +89,20 @@
     @if ($base->copy && $base->source)
         {{-- C-08 --}}
         <div class="alert alert-primary" role="note">
-            Copied from {{ $base->source->short }} on {{ $d($base->copy->effective_date) }}@if ($base->by) by {{ $base->by }}@endif.
-            @php $vacantSeats = $bodies->sum(fn ($b) => collect($b->rows)->where('vacant', true)->count()); @endphp
-            @if ($vacantSeats) {{ $vacantSeats }} {{ $vacantSeats === 1 ? 'seat is' : 'seats are' }} vacant; use Fill Seat to fill {{ $vacantSeats === 1 ? 'it' : 'them' }}. @endif
+            @php
+                $allRows     = $bodies->flatMap(fn ($b) => $b->rows);
+                $vacantSeats = $allRows->where('vacant', true)->count();
+                $notIn       = $allRows->where('vacant', true)->filter(fn ($r) => $r->former)->count();
+                $filled      = $allRows->count() - $vacantSeats;
+            @endphp
+            Copied from the {{ $base->source->short }} on {{ $d($base->copy->effective_date) }}@if ($base->by) by {{ $base->by }}@endif.
+            {{ $filled }} office {{ $filled === 1 ? 'bearer' : 'bearers' }} in place;
+            @if ($vacantSeats)
+                {{ $vacantSeats }} {{ $vacantSeats === 1 ? 'seat is' : 'seats are' }} vacant{{ $notIn === $vacantSeats ? ' because ' . ($vacantSeats === 1 ? 'that OT is' : 'those OTs are') . ' not in ' . $course->short : '' }}; use Fill Seat to fill {{ $vacantSeats === 1 ? 'it' : 'them' }}.
+            @else
+                no seat is vacant.
+            @endif
+            Only the Super Admin can change this list.
         </div>
     @endif
 
@@ -146,7 +160,7 @@
                                     <td>{{ $row->vacant ? '—' : ($row->mobile ?: '—') }}</td>
                                     <td>{{ $d($row->since) }}</td>
                                     @if ($canEdit)
-                                        <td><a class="btn btn-sm btn-outline-primary" href="{{ route('master.office.bearer.edit', ['assignment' => $row->pk]) }}">{{ $row->vacant ? 'Fill Seat' : 'Edit' }}</a></td>
+                                        <td><a class="btn btn-sm {{ $row->vacant ? 'btn-primary' : 'btn-outline-primary' }}" href="{{ route('master.office.bearer.edit', ['assignment' => $row->pk]) }}">{{ $row->vacant ? 'Fill Seat' : 'Edit' }}</a></td>
                                     @endif
                                 </tr>
                             @endforeach

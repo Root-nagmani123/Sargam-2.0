@@ -26,6 +26,16 @@ class NominationDrawController extends Controller
 
     public function index(Request $request)
     {
+        // Figma 01: without a course, the list of drives (one per course), with C-09 copied rows.
+        if (! $request->filled('course')) {
+            $status = $request->query('status') === 'archive' ? 'archive' : 'active';
+
+            return view('admin.master.nomination_draw.drives', [
+                'drives' => Draw::drives($status),
+                'status' => $status,
+            ]);
+        }
+
         $courses  = $this->coursesWithRules();
         $coursePk = $this->pick($courses->pluck('pk'), $request->query('course'));
         $data     = ['courses' => $courses, 'coursePk' => $coursePk, 'overview' => null, 'board' => null, 'housePk' => null,

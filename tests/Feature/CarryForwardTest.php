@@ -247,9 +247,14 @@ class CarryForwardTest extends TestCase
 
         $this->get(route('master.office.bearer.course', ['course' => self::PHASE1]))->assertOk()
             ->assertSee('Office Bearers – IAS Phase I')
-            ->assertSee('Copied from 101st FC on')
-            ->assertSee('6 seats are vacant; use Fill Seat')
+            ->assertSee('Copied from the 101st FC on')
+            ->assertSee('81 office bearers in place;')
+            ->assertSee('6 seats are vacant because those OTs are not in IAS Phase I; use Fill Seat', false)
             ->assertSee('No appointment order for this course');
+        // Figma B5: the vacant seat names whose it was and why (A01 is Nanda Devi's Chief Steward, not in Phase I).
+        $nandaDevi = (int) DB::table('election_body')->where('course_master_pk', self::PHASE1)->where('name', 'like', 'Nanda Devi%')->value('pk');
+        $this->get(route('master.office.bearer.course', ['course' => self::PHASE1, 'body' => $nandaDevi]))->assertOk()
+            ->assertSee('Seat vacant')->assertSee('A01 · not in IAS Phase I')->assertSee('btn-primary" href', false);
         $this->get(route('master.office.bearer.course', ['course' => self::PHASE1, 'tab' => 'history']))->assertOk()->assertSee('Copied from another course');
         $this->get(route('master.office.bearer.copy.review', ['course' => self::FC, 'to' => self::EARLIER]))->assertSessionHasErrors('to');
     }

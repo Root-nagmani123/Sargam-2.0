@@ -918,6 +918,80 @@ class DrawService
         ];
     }
 
+    /**
+     * Figma 01 and BRD C-09: one row per course with Election Rules, newest first. A course
+     * whose office bearers were copied holds no election: its schedule is "Not needed" and
+     * its randomisation reads "Copied from <course>".
+     *
+     * Progress counts draw units: each House is done when its Chief Steward is drawn, each
+     * society when its Stage 2 is run.
+     */
+    public static function drives(string $status = 'active'): Collection
+    {
+        $courses = DB::table('election_rule as r')
+            ->join('course_master as c', 'c.pk', '=', 'r.course_master_pk')
+            ->where('c.active_inactive', $status === 'archive' ? 0 : 1)
+            ->orderByDesc('c.start_year')
+            ->orderByDesc('c.pk')
+            ->get(['c.pk', 'c.course_name', 'c.couse_short_name', 'c.start_year', 'r.nomination_open_at', 'r.nomination_close_at']);
+        if ($courses->isEmpty()) {
+            return collect();
+        }
+        $pks = $courses->pluck('pk')->map(fn ($p) => (int) $p)->all();
+
+        $copies = CarryForwardService::copiedCourses($status)->keyBy('coursePk');
+        $orders = DB::table('appointment_order')->whereIn('course_master_pk', $pks)->where('type', 'ORIGINAL')
+            ->get(['pk', 'course_master_pk', 'status'])->keyBy(fn ($o) => (int) $o->course_master_pk);
+        $nominations = DB::table('election_nomination')->whereIn('course_master_pk', $pks)->where('status', 'SUBMITTED')
+            ->select('course_master_pk', DB::raw('COUNT(*) as c'))->groupBy('course_master_pk')->pluck('c', 'course_master_pk');
+        $runs = DB::table('election_draw_run')->whereIn('course_master_pk', $pks)->whereIn('stage', [self::CHIEF, self::STAGE2])
+            ->select('course_master_pk', DB::raw('COUNT(*) as c'))->groupBy('course_master_pk')->pluck('c', 'course_master_pk');
+        $anyRun = DB::table('election_draw_run')->whereIn('course_master_pk', $pks)->distinct()->pluck('course_master_pk')
+            ->map(fn ($p) => (int) $p)->all();
+
+        return $courses->map(function ($c) use ($copies, $orders, $nominations, $runs, $anyRun) {
+            $pk     = (int) $c->pk;
+            $short  = $c->couse_short_name ?: $c->course_name;
+            $houses = ElectionSetupService::houseGroups($pk)->count();
+            $socs   = self::societies($pk)->count();
+            $order  = $orders->get($pk);
+            $copy   = in_array($pk, $anyRun, true) ? null : $copies->get($pk);
+            $done   = (int) ($runs[$pk] ?? 0);
+            $total  = $houses + $socs;
+
+            if ($copy) {
+                [$state, $label] = ['COPIED', "Copied from {$copy->source}"];
+            } elseif (($order->status ?? null) === 'PUBLISHED') {
+                [$state, $label] = ['PUBLISHED', 'Published'];
+            } elseif (in_array($pk, $anyRun, true)) {
+                [$state, $label] = ['IN_PROGRESS', 'In Progress · ' . min($done, $total) . "/{$total}"];
+            } else {
+                [$state, $label] = ['NOT_STARTED', 'Not started'];
+            }
+
+            $window = NominationService::windowState((object) ['nomination_open_at' => $c->nomination_open_at, 'nomination_close_at' => $c->nomination_close_at]);
+
+            return (object) [
+                'coursePk'    => $pk,
+                'drive'       => "Office Bearers – {$short}",
+                'course'      => $short,
+                'year'        => $c->start_year ? substr((string) $c->start_year, 0, 4) : '',
+                'schedule'    => $copy ? 'Not needed' : [
+                    NominationService::STATE_NOT_SCHEDULED => 'Not scheduled',
+                    NominationService::STATE_UPCOMING      => 'Scheduled',
+                    NominationService::STATE_OPEN          => 'Open',
+                    NominationService::STATE_CLOSED        => 'Closed',
+                ][$window] ?? '—',
+                'bodies'      => "{$houses} " . ($houses === 1 ? 'House' : 'Houses') . " · {$socs} " . ($socs === 1 ? 'Society' : 'Societies'),
+                'nominations' => $copy ? null : (int) ($nominations[$pk] ?? 0),
+                'state'       => $state,
+                'label'       => $label,
+                'copied'      => (bool) $copy,
+                'orderReady'  => $order !== null || in_array($pk, $anyRun, true),
+            ];
+        });
+    }
+
     /** Figma 02, lower table: one row per society. */
     public static function stage2Overview(int $coursePk): Collection
     {
