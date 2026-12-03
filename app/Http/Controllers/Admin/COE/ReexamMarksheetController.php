@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin\COE;
 
+use App\Http\Controllers\Concerns\ExportsMasterGrid;
 use App\Http\Controllers\Controller;
 use App\Services\COE\MarksheetService;
 use App\Services\COE\ReexamMarksheetService;
@@ -15,6 +16,8 @@ use Illuminate\Http\Request;
  */
 class ReexamMarksheetController extends Controller
 {
+    use ExportsMasterGrid;
+
     public function __construct(private ReexamMarksheetService $marksheets)
     {
     }
@@ -72,10 +75,56 @@ class ReexamMarksheetController extends Controller
         ]);
     }
 
-    private function listing(Request $request, bool $verifiedOnly)
+    /** CSV / Excel / PDF of the Re-exam tab in the Sargam master format (POST; rows as MarksheetController::exportRows()). */
+    public function exportGeneration(Request $request, string $format)
+    {
+        return $this->export($request, $format, false);
+    }
+
+    public function exportVerified(Request $request, string $format)
+    {
+        return $this->export($request, $format, true);
+    }
+
+    private function export(Request $request, string $format, bool $verifiedOnly)
+    {
+        $rows = MarksheetController::exportRows($request, $this->listRows($request, $verifiedOnly));
+        $page = $verifiedOnly ? 'Verified Marksheet' : 'Marksheet Generation';
+
+        $columns = [
+            'sno' => ['heading' => 'S. No.', 'width' => '4%', 'align' => 'center', 'value' => fn ($m, int $i) => $i + 1],
+            'name' => ['heading' => 'Participant', 'width' => '11%', 'value' => fn ($m) => $m['name']],
+            'service' => ['heading' => 'Service', 'width' => '5%', 'value' => fn ($m) => $m['service'] ?? '-'],
+            'roll' => ['heading' => 'Roll Number', 'width' => '8%', 'value' => fn ($m) => $m['roll']],
+            'course' => ['heading' => 'Course', 'width' => '13%', 'value' => fn ($m) => $m['course']],
+            'reexam' => ['heading' => 'Re-exam', 'width' => '13%', 'value' => fn ($m) => $m['examination'].' (of '.$m['main_examination'].')'],
+            'subjects' => ['heading' => 'Re-exam Subjects', 'width' => '13%', 'value' => fn ($m) => collect($m['subjects'])
+                ->map(fn ($s) => $s['name'].': '.$s['result'])->implode('; ')],
+            'result' => ['heading' => 'Result', 'width' => '5%', 'align' => 'center', 'value' => fn ($m) => $m['result']],
+            'number' => ['heading' => 'Marksheet Number', 'width' => '13%', 'value' => fn ($m) => $m['number']],
+            'generated' => ['heading' => 'Generated On', 'width' => '7%', 'align' => 'center', 'value' => fn ($m) => $m['generated_on']],
+            'status' => ['heading' => 'Status', 'width' => '8%', 'align' => 'center', 'value' => fn ($m) => $m['status']],
+        ];
+
+        return $this->renderMasterExport(
+            $format, $rows, $this->resolveExportColumns($request, $columns),
+            $page.' - Re-exam', $verifiedOnly ? 'VerifiedMarksheet_Reexam' : 'MarksheetGeneration_Reexam',
+            MarksheetController::exportFilterLine($request, 'Re-exam marksheets'),
+            'No re-exam marksheets to export', 'landscape'
+        );
+    }
+
+    /** The tab's rows, each with `can_verify` (and `reexam_key`, so MarksheetController::rowKey() reads them). */
+    private function listRows(Request $request, bool $verifiedOnly): array
     {
         $rows = array_values(array_filter($this->marksheets->rows(), fn ($m) => ! $verifiedOnly || $m['published']));
-        $rows = $this->withCanVerify($request, $rows);
+
+        return $this->withCanVerify($request, $rows);
+    }
+
+    private function listing(Request $request, bool $verifiedOnly)
+    {
+        $rows = $this->listRows($request, $verifiedOnly);
 
         return view('admin.coe.marksheet.reexam_index', [
             'rows' => $rows,

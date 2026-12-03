@@ -108,10 +108,21 @@
             format: { body: function (data, row, column, node) {
                 // An editable cell exports what is typed in it.
                 var $field = $(node).find('input, select, textarea');
-                var text = $field.length ? $field.map(function () { return $(this).val(); }).get().join(' ') : $(node).text();
+                var text = $field.length ? $field.map(function () { return $(this).val(); }).get().join(' ') : plainText(node);
                 return String(text).replace(/\s+/g, ' ').trim();
             } }
         };
+        // A cell's text for export / print: a screen-only bit (.coe-no-export, e.g. "Result locked")
+        // is left out, and a sub-line (a block under the value) is set off with " · " instead of
+        // running into it ("PRANAY MITTALResult locked").
+        function plainText(node) {
+            var $c = $(node).clone();
+            $c.find('.coe-no-export').remove();
+            $c.find('div, p, li, br').before('\u0001');
+            return $c.text().split('\u0001')
+                .map(function (s) { return s.replace(/\s+/g, ' ').trim(); })
+                .filter(Boolean).join(' · ');
+        }
         var cellText = exportOptions.format.body;
         // CSV opens in Excel, which runs a cell starting = + - @ as a formula. Quote
         // it the way the server's ExportCellValue does (numbers and "-" excepted).
@@ -220,10 +231,38 @@
                 && dt.rows({ search: 'applied' }).nodes().to$().find(o.rowCheck + ':checked').length > 0;
             dt.button(button).trigger();
         }
-        $(o.download).on('click', function () { exportWith(0); });
+        /* serverExport: { url: '…/export/__FORMAT__?…', cols: [export key(s) per column index, null = none], always: [keys] }
+           — CSV / Excel / PDF come from the server in the Sargam master format
+           (ExportsMasterGrid::renderMasterExport: LBSNAA header, filters, total, page
+           numbers, audit log). The page posts the rows it shows, in order (each <tr
+           data-key>; only the ticked ones when any are), the visible columns and its
+           filter line; the server builds every value itself from its own rows. */
+        function serverExport(format) {
+            var se = o.serverExport;
+            var $rows = dt.rows({ search: 'applied', order: 'applied' }).nodes().to$();
+            if (o.rowCheck && $rows.find(o.rowCheck + ':checked').length) {
+                $rows = $rows.filter(function () { return $(this).find(o.rowCheck).prop('checked'); });
+            }
+            var keys = $rows.map(function () { return $(this).attr('data-key'); }).get().filter(Boolean);
+            var cols = (se.always || []).slice();   // e.g. ['sno'] on a grid without an S. No. column
+            dt.columns().every(function () {
+                var key = se.cols[this.index()];
+                if (key && this.visible()) { cols = cols.concat(key); }
+            });
+            var url = se.url.replace('__FORMAT__', format);
+            url += (url.indexOf('?') === -1 ? '?' : '&') + 'cols=' + encodeURIComponent(cols.join(','));
+            var $form = $('<form method="POST" class="d-none">').attr('action', url)
+                .append($('<input type="hidden" name="_token">').val($('meta[name="csrf-token"]').attr('content')))
+                // No rows on screen: an empty export, not the whole list.
+                .append($('<input type="hidden" name="keys">').val(keys.length ? keys.join(',') : '-'))
+                .append($('<input type="hidden" name="filters">').val(filterLine()));
+            $form.appendTo(document.body).trigger('submit').remove();
+        }
+        var exportBy = o.serverExport ? serverExport : null;
+        $(o.download).on('click', function () { exportBy ? exportBy('excel') : exportWith(0); });
         $(o.print).on('click', function () { exportWith(1); });
-        $(o.pdf).on('click', function () { exportWith(2); });
-        $(o.csv).on('click', function () { exportWith(3); });
+        $(o.pdf).on('click', function () { exportBy ? exportBy('pdf') : exportWith(2); });
+        $(o.csv).on('click', function () { exportBy ? exportBy('csv') : exportWith(3); });
 
         /* Filters. Initialised here rather than through the global data-searchable
            hook: that one runs before admin_assets/js/custom.js, whose unscoped

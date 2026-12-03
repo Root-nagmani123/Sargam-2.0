@@ -8,6 +8,23 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-03: Marksheet lists print in the standard branded format.** Tester: Marksheet
+  Generation's Print was plain (no LBSNAA header, 17 pages, "PRANAY MITTALResult locked").
+  Marksheet Generation, Verified Marksheet and Re-exam now include `partials/print_brand` (header,
+  title, generated time, filters, total, footer, as on UPC / QP Logs). In `coe-grid.js`, export
+  and print text leave out `.coe-no-export` (here "Result locked") and set a cell's sub-line off
+  with " · " (`plainText()`; every COE grid). Same day, tester: their Download is the shared
+  `partials/download_menu` (**CSV / Excel / PDF**, prefixes `mg`, `vm`, `rm`), and the files are the
+  **Sargam master export** (`ExportsMasterGrid::renderMasterExport`: LBSNAA band, filters, total,
+  PDF page numbers, audit log), not DataTables' plain ones. CoeGrid option `serverExport: {url,
+  cols, always}` posts the rows on screen in order (`<tr data-key>` =
+  `MarksheetController::rowKey()`: `<sheet>-<ot>`, re-exam `r<reexam>-<ot>`; ticked only when any
+  are), `?cols=` (visible columns) and the filter line; the server picks those keys from the user's
+  own list (`exportRows()`) and builds every value. Routes (POST, `csv|excel|pdf`):
+  `marksheet-generation.export`, `verified-marksheet.export`, `reexam-marksheet.export`,
+  `reexam-marksheet.verified-export`. Print stays the client branded print. Tests:
+  `CoeMarksheetFlowTest::test_export_gives_the_rows_the_page_sent_in_every_format`.
+
 - **2026-12-03: Marksheet Generation: View & Verify Selected works for several OTs.** Tester
   (UDC): ticking two main marksheets said "Select one kind" (re-exam vs main). The page used
   `$.unique` on strings, which stops at the empty re-exam key, so it never de-duplicated; now a

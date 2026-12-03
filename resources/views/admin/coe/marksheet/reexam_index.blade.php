@@ -34,9 +34,8 @@
                class="coe-tab is-active" aria-current="page">Re-exam</a>
         </nav>
         <div class="d-flex flex-wrap gap-2 coe-secondary-actions">
-            <button type="button" id="rmDownloadBtn" class="btn programme-dt-btn-columns" title="Download as Excel">
-                <i class="bi bi-download" aria-hidden="true"></i><span>Download</span>
-            </button>
+            @include('admin.coe.partials.download_menu', ['prefix' => 'rm', 'csv' => true])
+            @include('admin.coe.partials.print_brand')
             <button type="button" id="rmPrintBtn" class="btn programme-dt-btn-columns" title="Print">
                 <i class="bi bi-printer" aria-hidden="true"></i><span>Print</span>
             </button>
@@ -116,7 +115,7 @@
                         <tbody>
                             @foreach ($rows as $row)
                                 @php $show = ['reexam' => $row['reexam_key'], 'ot' => $row['code']]; @endphp
-                                <tr data-reexam="{{ $row['reexam_key'] }}" data-code="{{ $row['code'] }}">
+                                <tr data-key="{{ \App\Http\Controllers\Admin\COE\MarksheetController::rowKey($row) }}" data-reexam="{{ $row['reexam_key'] }}" data-code="{{ $row['code'] }}">
                                     <td><input type="checkbox" class="form-check-input rm-row-check" aria-label="Select {{ $row['name'] }}"></td>
                                     <td></td>
                                     <td class="coe-nowrap">{{ $row['name'] }}<div class="coe-muted small">{{ $row['service'] }}</div></td>
@@ -186,7 +185,12 @@ $(function () {
         rowCheck: '.rm-row-check',
         filters: filters,
         reset: '#rmResetFilters',
-        download: '#rmDownloadBtn',
+        download: '#rmDownloadExcel', pdf: '#rmDownloadPdf', csv: '#rmDownloadCsv',
+        // Sargam master format from the server (ReexamMarksheetController::export…); keys by column index.
+        serverExport: {
+            url: @json(route($verifiedOnly ? 'admin.coe.reexam-marksheet.verified-export' : 'admin.coe.reexam-marksheet.export', ['format' => '__FORMAT__'])),
+            cols: [null, 'sno', ['name', 'service'], 'roll', 'course', 'reexam', 'subjects', 'result', 'number', 'generated', 'status', null]
+        },
         print: '#rmPrintBtn',
         searchToggle: '#rmSearchToggle',
         searchSlot: '#rmDtSearch',

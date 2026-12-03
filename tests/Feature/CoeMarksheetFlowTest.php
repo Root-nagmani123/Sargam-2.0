@@ -120,6 +120,48 @@ class CoeMarksheetFlowTest extends TestCase
         $this->assertSame([$row['code']], array_column($rows, 'code'));
     }
 
+    public function test_export_gives_the_rows_the_page_sent_in_every_format(): void
+    {
+        $row = $this->generated();
+        $other = collect(app(MarksheetService::class)->rows('active'))->merge(app(MarksheetService::class)->rows('archived'))
+            ->first(fn ($m) => $m['code'] !== $row['code'] || $m['sheet_key'] !== $row['sheet_key']);
+        $admin = $this->actingAs($this->admin());
+        $scope = collect(app(MarksheetService::class)->rows('archived'))->contains(fn ($m) => $m['number'] === $row['number']) ? ['scope' => 'archived'] : [];
+        $key = $row['sheet_key'].'-'.$row['code'];
+
+        // CSV: the Sargam band (title, filters), then only the row sent, with its columns.
+        $csv = $admin->post(route('admin.coe.marksheet-generation.export', ['format' => 'csv', 'cols' => 'sno,name,number'] + $scope),
+            ['keys' => $key, 'filters' => 'Course: Test'])->assertOk()->streamedContent();
+        $this->assertStringContainsString('MARKSHEET GENERATION', $csv);
+        $this->assertStringContainsString('Total Records: 1', $csv);
+        $this->assertStringContainsString('Course: Test', $csv);
+        $this->assertStringContainsString($row['number'], $csv);
+        $this->assertStringNotContainsString('Roll Number', $csv);
+        if ($other !== null && $other['number'] !== $row['number']) {
+            $this->assertStringNotContainsString($other['number'], $csv);
+        }
+
+        // A key that is not on the user's list exports nothing.
+        $none = $admin->post(route('admin.coe.marksheet-generation.export', ['format' => 'csv']), ['keys' => '999999-1'])
+            ->assertOk()->streamedContent();
+        $this->assertStringNotContainsString('MS/', $none);
+
+        $admin->post(route('admin.coe.marksheet-generation.export', ['format' => 'excel'] + $scope), ['keys' => $key])->assertOk()
+            ->assertHeader('content-disposition');
+        $admin->post(route('admin.coe.marksheet-generation.export', ['format' => 'pdf'] + $scope), ['keys' => $key])->assertOk()
+            ->assertHeader('content-type', 'application/pdf');
+        $admin->post(route('admin.coe.verified-marksheet.export', ['format' => 'csv']), ['keys' => '-'])->assertOk();
+        $admin->post(route('admin.coe.reexam-marksheet.export', ['format' => 'csv']), ['keys' => '-'])->assertOk();
+        $admin->post(route('admin.coe.reexam-marksheet.verified-export', ['format' => 'csv']), ['keys' => '-'])->assertOk();
+        $admin->post('/admin/coe/marksheet-generation/export/print', ['keys' => $key])->assertNotFound();
+
+        // Each page points its Download menu at its own export.
+        $admin->get(route('admin.coe.marksheet-generation.index'))->assertOk()->assertSee('marksheet-generation\/export\/__FORMAT__', false);
+        $admin->get(route('admin.coe.verified-marksheet.index'))->assertOk()->assertSee('verified-marksheet\/export\/__FORMAT__', false);
+        $admin->get(route('admin.coe.reexam-marksheet.index'))->assertOk()->assertSee('marksheet-generation\/reexam\/export\/__FORMAT__', false);
+        $admin->get(route('admin.coe.reexam-marksheet.verified'))->assertOk()->assertSee('verified-marksheet\/reexam\/export\/__FORMAT__', false);
+    }
+
     public function test_publish_is_validated(): void
     {
         $this->actingAs($this->admin())->postJson(route('admin.coe.marksheet-generation.publish'), ['sheet' => 'x', 'ots' => []])

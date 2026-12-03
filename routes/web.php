@@ -2424,4 +2424,17 @@ Route::middleware(['auth'])->prefix('admin/coe')->name('admin.coe.')->group(func
     Route::get('marksheet-generation/reexam/view/{reexam}/{ot}', [\App\Http\Controllers\Admin\COE\ReexamMarksheetController::class, 'show'])
         ->whereNumber(['reexam', 'ot'])
         ->middleware('menu.permission:coe_marksheet_generation,coe_verified_marksheet')->name('reexam-marksheet.show');
+    // CSV / Excel / PDF in the Sargam master format (POST: the page sends the rows it shows, `keys`).
+    Route::post('marksheet-generation/export/{format}', [\App\Http\Controllers\Admin\COE\MarksheetController::class, 'exportGeneration'])
+        ->whereIn('format', ['csv', 'excel', 'pdf'])
+        ->middleware('menu.permission:coe_marksheet_generation')->name('marksheet-generation.export');
+    Route::post('verified-marksheet/export/{format}', [\App\Http\Controllers\Admin\COE\MarksheetController::class, 'exportVerified'])
+        ->whereIn('format', ['csv', 'excel', 'pdf'])
+        ->middleware('menu.permission:coe_verified_marksheet')->name('verified-marksheet.export');
+    Route::post('marksheet-generation/reexam/export/{format}', [\App\Http\Controllers\Admin\COE\ReexamMarksheetController::class, 'exportGeneration'])
+        ->whereIn('format', ['csv', 'excel', 'pdf'])
+        ->middleware('menu.permission:coe_marksheet_generation')->name('reexam-marksheet.export');
+    Route::post('verified-marksheet/reexam/export/{format}', [\App\Http\Controllers\Admin\COE\ReexamMarksheetController::class, 'exportVerified'])
+        ->whereIn('format', ['csv', 'excel', 'pdf'])
+        ->middleware('menu.permission:coe_verified_marksheet')->name('reexam-marksheet.verified-export');
 });

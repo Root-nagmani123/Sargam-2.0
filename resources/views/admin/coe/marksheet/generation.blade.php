@@ -30,9 +30,8 @@
             @endif
         </nav>
         <div class="d-flex flex-wrap gap-2 coe-secondary-actions">
-            <button type="button" id="mgDownloadBtn" class="btn programme-dt-btn-columns" title="Download as Excel">
-                <i class="bi bi-download" aria-hidden="true"></i><span>Download</span>
-            </button>
+            @include('admin.coe.partials.download_menu', ['prefix' => 'mg', 'csv' => true])
+            @include('admin.coe.partials.print_brand')
             <button type="button" id="mgPrintBtn" class="btn programme-dt-btn-columns" title="Print">
                 <i class="bi bi-printer" aria-hidden="true"></i><span>Print</span>
             </button>
@@ -129,10 +128,10 @@
                                     $show = $rx ? ['reexam' => $rx, 'ot' => $row['code']] : ['sheet' => $row['sheet_key'], 'ot' => $row['code']];
                                     $showRoute = $rx ? 'admin.coe.reexam-marksheet.show' : 'admin.coe.marksheet.show';
                                 @endphp
-                                <tr data-course="{{ $row['course_key'] ?? '' }}" data-drive="{{ $row['examination'] ?? '' }}" data-sheet="{{ $row['sheet_key'] ?? '' }}" data-code="{{ $row['code'] }}" data-reexam="{{ $rx }}" data-can-verify="{{ $row['can_verify'] ? 1 : 0 }}">
+                                <tr data-key="{{ \App\Http\Controllers\Admin\COE\MarksheetController::rowKey($row) }}" data-course="{{ $row['course_key'] ?? '' }}" data-drive="{{ $row['examination'] ?? '' }}" data-sheet="{{ $row['sheet_key'] ?? '' }}" data-code="{{ $row['code'] }}" data-reexam="{{ $rx }}" data-can-verify="{{ $row['can_verify'] ? 1 : 0 }}">
                                     <td><input type="checkbox" class="form-check-input mg-row-check" aria-label="Select {{ $row['name'] }}"></td>
                                     <td></td>
-                                    <td class="coe-nowrap">{{ $row['name'] }}<div class="coe-muted small">Result locked</div>@if ($rx)<div class="coe-reexam-tag">(Re-exam)</div>@endif</td>
+                                    <td class="coe-nowrap">{{ $row['name'] }}<div class="coe-muted small coe-no-export">Result locked</div>@if ($rx)<div class="coe-reexam-tag">(Re-exam)</div>@endif</td>
                                     <td class="coe-nowrap">{{ $row['roll'] }}</td>
                                     {{-- One marksheet per examination drive: name the drive under its course. --}}
                                     <td class="coe-col-wrap">{{ $row['course'] }}@if (($row['examination'] ?? '-') !== '-')<div class="coe-muted small">{{ $row['examination'] }}</div>@endif</td>
@@ -199,7 +198,12 @@ $(function () {
         filters: { '#mgFilterResult': COL.result, '#mgFilterStatus': COL.status, '#mgFilterType': COL.type },
         rowFilters: { '#mgFilterCourse': 'course', '#mgFilterDrive': 'drive' },
         reset: '#mgResetFilters',
-        download: '#mgDownloadBtn',
+        download: '#mgDownloadExcel', pdf: '#mgDownloadPdf', csv: '#mgDownloadCsv',
+        // Sargam master format from the server (MarksheetController::exportGeneration); keys by column index.
+        serverExport: {
+            url: @json(route('admin.coe.marksheet-generation.export', ['format' => '__FORMAT__'] + ($isArchived ? ['scope' => 'archived'] : []))),
+            cols: [null, 'sno', 'name', 'roll', ['course', 'drive'], 'batch', 'term', 'type', 'result', 'number', 'generated', 'status', null]
+        },
         print: '#mgPrintBtn',
         searchToggle: '#mgSearchToggle',
         searchSlot: '#mgDtSearch',

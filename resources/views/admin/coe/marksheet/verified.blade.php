@@ -27,9 +27,8 @@
             @endif
         </nav>
         <div class="d-flex flex-wrap gap-2 coe-secondary-actions">
-            <button type="button" id="vmDownloadBtn" class="btn programme-dt-btn-columns" title="Download as Excel">
-                <i class="bi bi-download" aria-hidden="true"></i><span>Download</span>
-            </button>
+            @include('admin.coe.partials.download_menu', ['prefix' => 'vm', 'csv' => true])
+            @include('admin.coe.partials.print_brand')
             <button type="button" id="vmPrintBtn" class="btn programme-dt-btn-columns" title="Print">
                 <i class="bi bi-printer" aria-hidden="true"></i><span>Print</span>
             </button>
@@ -111,7 +110,7 @@
                                     $show = $rx ? ['reexam' => $rx, 'ot' => $row['code']] : ['sheet' => $row['sheet_key'], 'ot' => $row['code']];
                                     $showRoute = $rx ? 'admin.coe.reexam-marksheet.show' : 'admin.coe.marksheet.show';
                                 @endphp
-                                <tr data-result="{{ $row['result'] }}" data-type="{{ $row['exam_type'] }}" data-course="{{ $row['course_key'] ?? '' }}" data-drive="{{ $row['examination'] ?? '' }}">
+                                <tr data-key="{{ \App\Http\Controllers\Admin\COE\MarksheetController::rowKey($row) }}" data-result="{{ $row['result'] }}" data-type="{{ $row['exam_type'] }}" data-course="{{ $row['course_key'] ?? '' }}" data-drive="{{ $row['examination'] ?? '' }}">
                                     <td class="coe-nowrap">{{ $row['name'] }}@if ($rx)<div class="coe-reexam-tag">(Re-exam)</div>@endif</td>
                                     <td class="coe-nowrap">{{ $row['roll'] }}</td>
                                     <td class="coe-col-wrap">{{ $row['course'] }}</td>
@@ -161,7 +160,13 @@ $(function () {
         exclude: [7],
         rowFilters: { '#vmFilterCourse': 'course', '#vmFilterDrive': 'drive', '#vmFilterResult': 'result', '#vmFilterType': 'type' },
         reset: '#vmResetFilters',
-        download: '#vmDownloadBtn',
+        download: '#vmDownloadExcel', pdf: '#vmDownloadPdf', csv: '#vmDownloadCsv',
+        // Sargam master format from the server (MarksheetController::exportVerified); keys by column index.
+        serverExport: {
+            url: @json(route('admin.coe.verified-marksheet.export', ['format' => '__FORMAT__'] + ($isArchived ? ['scope' => 'archived'] : []))),
+            cols: ['name', 'roll', 'course', 'drive', 'number', 'generated', 'status', null],
+            always: ['sno']
+        },
         print: '#vmPrintBtn',
         searchToggle: '#vmSearchToggle',
         searchSlot: '#vmDtSearch',

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin\COE;
 
+use App\Http\Controllers\Concerns\ExportsMasterGrid;
 use App\Http\Controllers\Controller;
 use App\Services\COE\MarksheetService;
 use App\Services\COE\ReexamMarksheetService;
@@ -17,6 +18,8 @@ use Illuminate\Http\Request;
  */
 class MarksheetController extends Controller
 {
+    use ExportsMasterGrid;
+
     public function __construct(private MarksheetService $marksheets)
     {
     }
@@ -108,6 +111,102 @@ class MarksheetController extends Controller
     private function listing(Request $request, string $view, callable $keep)
     {
         $scope = $request->query('scope') === 'archived' ? 'archived' : 'active';
+        $rows = $this->listRows($request, $scope, $keep);
+
+        return view($view, ['scope' => $scope, 'courses' => MarksheetService::courses($rows), 'rows' => $rows]);
+    }
+
+    /** CSV / Excel / PDF of Marksheet Generation in the Sargam master format (POST, see exportRows()). */
+    public function exportGeneration(Request $request, string $format)
+    {
+        $scope = $request->query('scope') === 'archived' ? 'archived' : 'active';
+        $rows = self::exportRows($request, $this->listRows($request, $scope, fn ($m) => true));
+
+        $columns = [
+            'sno' => ['heading' => 'S. No.', 'width' => '4%', 'align' => 'center', 'value' => fn ($m, int $i) => $i + 1],
+            'name' => ['heading' => 'Participant', 'width' => '11%', 'value' => fn ($m) => $m['name'].($m['reexam_key'] ? ' (Re-exam)' : '')],
+            'roll' => ['heading' => 'Roll Number', 'width' => '8%', 'value' => fn ($m) => $m['roll']],
+            'course' => ['heading' => 'Course', 'width' => '14%', 'value' => fn ($m) => $m['course']],
+            'drive' => ['heading' => 'Examination Drive', 'width' => '9%', 'value' => fn ($m) => $m['examination'] ?? '-'],
+            'batch' => ['heading' => 'Batch / Phase', 'width' => '6%', 'value' => fn ($m) => $m['batch']],
+            'term' => ['heading' => 'Examination Term', 'width' => '7%', 'value' => fn ($m) => $m['exam_term']],
+            'type' => ['heading' => 'Examination Type', 'width' => '7%', 'value' => fn ($m) => $m['exam_type']],
+            'result' => ['heading' => 'Result', 'width' => '5%', 'align' => 'center', 'value' => fn ($m) => $m['result']],
+            'number' => ['heading' => 'Marksheet Number', 'width' => '14%', 'value' => fn ($m) => $m['number']],
+            'generated' => ['heading' => 'Generated On', 'width' => '7%', 'align' => 'center', 'value' => fn ($m) => $m['generated_on']],
+            'status' => ['heading' => 'Status', 'width' => '8%', 'align' => 'center', 'value' => fn ($m) => $m['status']],
+        ];
+
+        return $this->renderMasterExport(
+            $format, $rows, $this->resolveExportColumns($request, $columns),
+            'Marksheet Generation'.($scope === 'archived' ? ' - Archived' : ''), 'MarksheetGeneration',
+            self::exportFilterLine($request, $scope === 'archived' ? 'Archived courses' : 'Active courses'),
+            'No marksheets to export', 'landscape'
+        );
+    }
+
+    /** CSV / Excel / PDF of Verified Marksheet (published only) in the Sargam master format. */
+    public function exportVerified(Request $request, string $format)
+    {
+        $scope = $request->query('scope') === 'archived' ? 'archived' : 'active';
+        $rows = self::exportRows($request, $this->listRows($request, $scope, fn ($m) => $m['published']));
+
+        $columns = [
+            'sno' => ['heading' => 'S. No.', 'width' => '5%', 'align' => 'center', 'value' => fn ($m, int $i) => $i + 1],
+            'name' => ['heading' => 'Participant', 'width' => '16%', 'value' => fn ($m) => $m['name'].($m['reexam_key'] ? ' (Re-exam)' : '')],
+            'roll' => ['heading' => 'Roll Number', 'width' => '10%', 'value' => fn ($m) => $m['roll']],
+            'course' => ['heading' => 'Course', 'width' => '20%', 'value' => fn ($m) => $m['course']],
+            'drive' => ['heading' => 'Examination', 'width' => '14%', 'value' => fn ($m) => $m['examination'] ?? '-'],
+            'number' => ['heading' => 'Marksheet Number', 'width' => '17%', 'value' => fn ($m) => $m['number']],
+            'generated' => ['heading' => 'Issue Date', 'width' => '9%', 'align' => 'center', 'value' => fn ($m) => $m['generated_on']],
+            'status' => ['heading' => 'Document Status', 'width' => '9%', 'align' => 'center', 'value' => fn ($m) => 'Published'],
+        ];
+
+        return $this->renderMasterExport(
+            $format, $rows, $this->resolveExportColumns($request, $columns),
+            'Verified Marksheet'.($scope === 'archived' ? ' - Archived' : ''), 'VerifiedMarksheet',
+            self::exportFilterLine($request, $scope === 'archived' ? 'Archived courses' : 'Active courses'),
+            'No verified marksheets to export', 'landscape'
+        );
+    }
+
+    /** A list row's key, as the page's `data-key`: "<sheet>-<ot>", a re-exam one "r<reexam>-<ot>". */
+    public static function rowKey(array $m): string
+    {
+        return (! empty($m['reexam_key']) ? 'r'.$m['reexam_key'] : $m['sheet_key']).'-'.$m['code'];
+    }
+
+    /**
+     * The rows an export covers: `keys` (POST, comma-separated row keys) are the rows the page
+     * shows, in its order (filters, search, sort; only the ticked ones when any are). Only rows of
+     * the user's own list can come out; no `keys` = the whole list.
+     */
+    public static function exportRows(Request $request, array $rows): \Illuminate\Support\Collection
+    {
+        $request->validate(['keys' => ['nullable', 'string', 'max:300000'], 'filters' => ['nullable', 'string', 'max:1000']]);
+        $wanted = array_values(array_filter(explode(',', (string) $request->input('keys', ''))));
+        if ($wanted === []) {
+            return collect($rows);
+        }
+        $byKey = [];
+        foreach ($rows as $m) {
+            $byKey[self::rowKey($m)] = $m;
+        }
+
+        return collect($wanted)->unique()->map(fn ($k) => $byKey[$k] ?? null)->filter()->values();
+    }
+
+    /** The export's filter band: the scope, then the page's filters and search as it sent them. */
+    public static function exportFilterLine(Request $request, string $scope): string
+    {
+        $sent = trim(preg_replace('/\s+/', ' ', (string) $request->input('filters', '')));
+
+        return $scope.($sent === '' ? '' : '  |  '.$sent);
+    }
+
+    /** The listing's rows (main + re-exam, as listing()), each with `can_verify`. */
+    private function listRows(Request $request, string $scope, callable $keep): array
+    {
         $rows = array_map(fn ($m) => $m + ['reexam_key' => null], array_values(array_filter($this->marksheets->rows($scope), $keep)));
         foreach (array_filter(app(ReexamMarksheetService::class)->scopeRows($scope), $keep) as $rx) {
             $at = null;
@@ -118,9 +217,8 @@ class MarksheetController extends Controller
             }
             array_splice($rows, $at === null ? count($rows) : $at + 1, 0, [$rx]);
         }
-        $rows = $this->withCanVerify($request, $rows);
 
-        return view($view, ['scope' => $scope, 'courses' => MarksheetService::courses($rows), 'rows' => $rows]);
+        return $this->withCanVerify($request, $rows);
     }
 
     /**
