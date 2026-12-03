@@ -265,7 +265,8 @@ class OfficeBearerChangeTest extends TestCase
         $this->get($url)->assertOk()->assertSee('Dev Chauhan')->assertSee('obc-highlight', false)->assertSee('Publish Revised Order')->assertSee('(Corr. 1)');
 
         $this->get(route('master.office.bearer.course', ['course' => self::FC, 'tab' => 'history']))->assertOk()
-            ->assertSee('Change History')->assertSee('Awaiting revised order')->assertSee('Rank 11 in RND-FC101-KJ-01');
+            ->assertSee('Change History')->assertSee('Awaiting revised order')->assertSee('Rank 11 in RND-FC101-KJ-01')
+            ->assertSee('Change History (1)')->assertSee('Showing 2 entries.')->assertSee('Every change made to the office bearers of the 101st FC');
 
         $this->post(route('master.office.bearer.revised', ['course' => self::FC]), [
             'order_date' => '2026-09-20', 'signed_by' => self::SIGNER, 'signer_designation' => 'Deputy Director',

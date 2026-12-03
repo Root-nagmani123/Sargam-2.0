@@ -132,6 +132,11 @@ class CarryForwardService
         }
 
         $rows   = collect($rows);
+
+        // Figma B3: "Not enrolled · IPS", the service the OT belongs to, where Sargam records it.
+        $services = self::services($rows->where('status', 'NOT_ENROLLED')->pluck('studentPk')->filter()->all());
+        $rows->each(fn ($r) => $r->service = $r->studentPk ? ($services[$r->studentPk] ?? null) : null);
+
         $copied = $rows->where('status', 'COPY')->pluck('studentPk')->filter()->all();
         $options = collect(array_diff($enrolled, $copied))->isEmpty()
             ? collect()
@@ -148,6 +153,10 @@ class CarryForwardService
             'total'       => $rows->count(),
             'copy'        => $rows->where('status', 'COPY')->count(),
             'notEnrolled' => $rows->where('status', 'NOT_ENROLLED')->count(),
+            'split'       => [
+                'total' => ['ot' => $rows->where('type', 'OT')->count(), 'staff' => $rows->where('type', 'STAFF')->count()],
+                'copy'  => ['ot' => $rows->where('status', 'COPY')->where('type', 'OT')->count(), 'staff' => $rows->where('status', 'COPY')->where('type', 'STAFF')->count()],
+            ],
             'attention'   => $rows->where('attention', true)->count(),
             'options'     => $options,
             'createsRules' => $map === null,
@@ -301,6 +310,21 @@ class CarryForwardService
             'source'   => (string) ($r->source_label ?? '—'),
             'date'     => substr((string) $r->effective_date, 0, 10),
         ]);
+    }
+
+    /** student pk => service short name (IAS, IPS, ...), when the service tables are there. */
+    private static function services(array $studentPks): array
+    {
+        if (! $studentPks || ! Schema::hasColumn('student_master', 'service_master_pk') || ! Schema::hasTable('service_master')) {
+            return [];
+        }
+
+        return DB::table('student_master as s')
+            ->join('service_master as v', 'v.pk', '=', 's.service_master_pk')
+            ->whereIn('s.pk', $studentPks)
+            ->get(['s.pk', 'v.service_short_name', 'v.service_name'])
+            ->mapWithKeys(fn ($r) => [(int) $r->pk => trim((string) ($r->service_short_name ?: $r->service_name)) ?: null])
+            ->filter()->all();
     }
 
     // ------------------------------------------------------------------ helpers

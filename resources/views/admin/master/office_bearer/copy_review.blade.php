@@ -14,6 +14,13 @@
     .obr-page .obr-chip-ok { background: #e7f5ec; border-color: #a3d9b8; color: #146c43; }
     .obr-page .obr-chip-warn { background: #fff4e5; border-color: #ffd8a8; color: #8a4b00; }
     .obr-page .select2-container { width: 100% !important; }
+    .obr-page .obr-segment { display: inline-flex; flex-wrap: wrap; gap: .25rem; padding: .25rem; border-radius: .5rem; background: var(--bs-secondary-bg); }
+    .obr-page .obr-segment button { border: 0; padding: .5rem 1rem; border-radius: .375rem; background: #fff; color: var(--bs-body-color); }
+    .obr-page .obr-segment button.active { background: var(--bs-primary); color: #fff; }
+    .obr-page .obr-segment button:focus-visible { outline: 2px solid var(--bs-primary); outline-offset: 2px; }
+    .obr-page .obr-photo { width: 32px; height: 40px; object-fit: cover; border-radius: .25rem; }
+    .obr-page .obr-nophoto { width: 32px; height: 40px; border-radius: .25rem; background: var(--bs-light); border: 1px solid var(--bs-border-color); display: inline-flex; align-items: center; justify-content: center; color: var(--bs-secondary-color); }
+    .obr-page .obr-warn-text { color: #8a4b00; }
 </style>
 @endpush
 
@@ -31,26 +38,30 @@
         </div>
     @endif
 
-    <div class="obr-card p-3 p-md-4 mb-3 d-flex flex-wrap justify-content-between gap-2 align-items-center">
-        <div>
-            <h2 class="h5 fw-bold mb-1">Review before copying</h2>
-            <div class="obr-sub">{{ $review->source->short }} → {{ $review->target->short }} · enrolment checked against {{ $review->target->short }}</div>
+    {{-- Figma B3: back arrow, title and the copy button in the header. --}}
+    <div class="obr-card p-3 p-md-4 mb-3 d-flex flex-wrap justify-content-between gap-3 align-items-center">
+        <div class="d-flex align-items-center gap-3">
+            <a class="btn btn-link text-body p-0 fs-4" href="{{ route('master.office.bearer.course', ['course' => $coursePk]) }}" aria-label="Back to the office bearers of {{ $review->source->short }}"><i class="bi bi-arrow-left" aria-hidden="true"></i></a>
+            <div>
+                <h2 class="h4 fw-bold mb-1">Copy Office Bearers – {{ $review->source->short }} to {{ $review->target->short }}</h2>
+                <div class="obr-sub">Review before copying · enrolment checked against {{ $review->target->short }}</div>
+            </div>
         </div>
-        <a class="btn btn-outline-secondary" href="{{ route('master.office.bearer.course', ['course' => $coursePk]) }}">Back</a>
+        <button type="submit" form="obrCopyForm" class="btn btn-primary btn-lg obr-submit" data-base="{{ $review->copy }}"><i class="bi bi-check-lg" aria-hidden="true"></i> <span class="obr-submit-text">Copy {{ $review->copy }} Office Bearers</span></button>
     </div>
 
     <div class="row g-3 mb-3">
-        <div class="col-6 col-lg-3"><div class="obr-card p-3"><div class="obr-sub">Total responsibilities</div><div class="obr-stat">{{ $review->total }}</div></div></div>
-        <div class="col-6 col-lg-3"><div class="obr-card p-3"><div class="obr-sub">Will be copied</div><div class="obr-stat text-success">{{ $review->copy }}</div></div></div>
-        <div class="col-6 col-lg-3"><div class="obr-card p-3"><div class="obr-sub">Not enrolled</div><div class="obr-stat text-warning">{{ $review->notEnrolled }}</div></div></div>
-        <div class="col-6 col-lg-3"><div class="obr-card p-3"><div class="obr-sub">Target course</div><div class="fw-semibold">{{ $review->target->name }}</div></div></div>
+        <div class="col-6 col-lg-3"><div class="obr-card p-3 h-100"><div class="obr-sub">Responsibilities in {{ $review->source->short }}</div><div class="obr-stat">{{ $review->total }}</div><div class="obr-sub">{{ $review->split['total']['ot'] }} OTs · {{ $review->split['total']['staff'] }} staff</div></div></div>
+        <div class="col-6 col-lg-3"><div class="obr-card p-3 h-100"><div class="obr-sub">Will be copied</div><div class="obr-stat">{{ $review->copy }}</div><div class="obr-sub">{{ $review->split['copy']['ot'] }} OTs · {{ $review->split['copy']['staff'] }} staff (DN, ADN, clerks)</div></div></div>
+        <div class="col-6 col-lg-3"><div class="obr-card p-3 h-100"><div class="obr-sub">Not enrolled in {{ $review->target->short }}</div><div class="obr-stat obr-warn-text">{{ $review->notEnrolled }}</div><div class="obr-sub">Seats left vacant after copying</div></div></div>
+        <div class="col-6 col-lg-3"><div class="obr-card p-3 h-100"><div class="obr-sub">Copy to</div><div class="obr-stat">{{ $review->target->short }}</div><div class="obr-sub">{{ $review->target->name }}</div></div></div>
     </div>
 
     @if ($review->createsRules)
-        <div class="alert alert-info" role="note">{{ $review->target->short }} has no Election Rules yet. They are copied from {{ $review->source->short }} with the office bearers.</div>
+        <div class="alert alert-info d-flex gap-2" role="note"><i class="bi bi-info-circle-fill" aria-hidden="true"></i><div>{{ $review->target->short }} has no Election Rules yet. They are copied from {{ $review->source->short }} with the office bearers.</div></div>
     @endif
 
-    <form method="POST" action="{{ route('master.office.bearer.copy', ['course' => $coursePk]) }}">
+    <form method="POST" id="obrCopyForm" action="{{ route('master.office.bearer.copy', ['course' => $coursePk]) }}">
         @csrf
         <input type="hidden" name="to" value="{{ $review->targetPk }}">
         <input type="hidden" name="ot" value="{{ $review->opts['ot'] ? 1 : 0 }}">
@@ -58,24 +69,54 @@
         <input type="hidden" name="publish" value="{{ $publish ? 1 : 0 }}">
 
         <div class="obr-card p-3 p-md-4 mb-3">
-            <ul class="nav nav-pills gap-2 mb-3" role="tablist" aria-label="Filter seats">
-                <li class="nav-item"><button type="button" class="nav-link active obr-tab" data-filter="all" aria-pressed="true">All ({{ $review->total }})</button></li>
-                <li class="nav-item"><button type="button" class="nav-link obr-tab" data-filter="copy" aria-pressed="false">Will be copied ({{ $review->copy }})</button></li>
-                <li class="nav-item"><button type="button" class="nav-link obr-tab" data-filter="attention" aria-pressed="false">Needs attention ({{ $review->attention }})</button></li>
-            </ul>
+            @if ($review->notEnrolled)
+                <div class="alert alert-warning d-flex gap-2" role="note">
+                    <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
+                    <div>{{ $review->notEnrolled }} office {{ $review->notEnrolled === 1 ? 'bearer is' : 'bearers are' }} not enrolled in {{ $review->target->short }}, for example because they belong to other services.
+                        Their seats will be left vacant unless you choose an OT below. You can fill them later using Fill Seat on Office Bearers.</div>
+                </div>
+            @endif
+
+            <div class="obr-segment mb-3" role="group" aria-label="Filter seats">
+                <button type="button" class="active obr-tab" data-filter="all" aria-pressed="true">All ({{ $review->total }})</button>
+                <button type="button" class="obr-tab" data-filter="copy" aria-pressed="false">Will be copied ({{ $review->copy }})</button>
+                <button type="button" class="obr-tab" data-filter="attention" aria-pressed="false">Needs attention ({{ $review->attention }})</button>
+            </div>
             <div class="table-responsive">
                 <table class="table align-middle mb-0">
+                    <caption class="visually-hidden">Seats of {{ $review->source->short }} and what the copy does to each</caption>
                     <thead class="table-light">
-                        <tr><th scope="col">Body</th><th scope="col">Responsibility</th><th scope="col">Office Bearer in {{ $review->source->short }}</th><th scope="col">Status</th><th scope="col">In {{ $review->target->short }}</th></tr>
+                        <tr><th scope="col">S No.</th><th scope="col">Body</th><th scope="col">Responsibility</th><th scope="col">Office Bearer</th><th scope="col">{{ $review->target->short }} enrolment</th><th scope="col">After copying</th></tr>
                     </thead>
                     <tbody>
                         @foreach ($review->rows as $r)
                             <tr class="obr-row" data-copy="{{ $r->status === 'COPY' ? 1 : 0 }}" data-attention="{{ $r->attention ? 1 : 0 }}">
+                                <td class="obr-sno">{{ $loop->iteration }}</td>
                                 <td>{{ $r->body }}</td>
                                 <td>{{ $r->responsibility }}</td>
-                                <td>{{ $who($r) }}</td>
-                                <td><span class="obr-chip {{ $r->status === 'COPY' ? 'obr-chip-ok' : ($r->attention ? 'obr-chip-warn' : '') }}">{{ $r->label }}</span>
-                                    @if ($r->note)<span class="d-block obr-sub mt-1">{{ $r->note }}</span>@endif</td>
+                                <td>
+                                    @if ($r->vacant)
+                                        <span class="obr-sub fst-italic">Vacant</span>
+                                    @else
+                                        <span class="d-inline-flex align-items-center">
+                                            @if ($r->photoUrl)
+                                                <img src="{{ $r->photoUrl }}" alt="" class="obr-photo me-2" loading="lazy" width="32" height="40">
+                                            @else
+                                                <span class="obr-nophoto me-2" aria-hidden="true"><i class="bi bi-person"></i></span>
+                                            @endif
+                                            <span>{{ $r->name }}<span class="d-block obr-sub">{{ $r->type === 'OT' ? ($r->code ? 'OT Code ' . $r->code : 'OT') : 'Faculty / Staff' }}</span></span>
+                                        </span>
+                                    @endif
+                                </td>
+                                <td>
+                                    @if ($r->status === 'NOT_ENROLLED')
+                                        <span class="obr-chip obr-chip-warn">Not enrolled{{ $r->service ? ' · ' . $r->service : '' }}</span>
+                                        <span class="visually-hidden">{{ $r->note }}</span>
+                                    @else
+                                        <span class="obr-chip {{ $r->status === 'COPY' ? 'obr-chip-ok' : ($r->attention ? 'obr-chip-warn' : '') }}">{{ $r->label }}</span>
+                                        @if ($r->note)<span class="d-block obr-sub mt-1">{{ $r->note }}</span>@endif
+                                    @endif
+                                </td>
                                 <td style="min-width: 16rem;">
                                     @if ($r->status === 'NOT_ENROLLED')
                                         <label for="obrChoice{{ $r->pk }}" class="visually-hidden">Seat in {{ $review->target->short }}</label>
@@ -98,8 +139,8 @@
                     </tbody>
                 </table>
             </div>
+            <p class="obr-sub mt-3 mb-0">Nothing is copied until you select “<span class="obr-submit-text">Copy {{ $review->copy }} Office Bearers</span>”. Copied office bearers keep their responsibility, photo, email and mobile from Sargam. The office bearers of {{ $review->source->short }} stay as they are.</p>
         </div>
-
         @if ($publish)
             <div class="obr-card p-3 p-md-4 mb-3">
                 <h3 class="h6 fw-bold">Appointment order for {{ $review->target->short }}</h3>
@@ -130,10 +171,6 @@
             </div>
         @endif
 
-        <div class="d-flex flex-wrap gap-2 align-items-center">
-            <button type="submit" class="btn btn-primary" id="obrSubmit" data-base="{{ $review->copy }}">Copy {{ $review->copy }} Office Bearers</button>
-            <span class="obr-sub">The office bearers of {{ $review->source->short }} stay as they are.</span>
-        </div>
     </form>
 </div>
 @endsection
@@ -145,15 +182,17 @@
             var f = $(this).data('filter');
             $('.obr-tab').removeClass('active').attr('aria-pressed', 'false');
             $(this).addClass('active').attr('aria-pressed', 'true');
+            var i = 0;
             $('.obr-row').each(function () {
                 var show = f === 'all' || (f === 'copy' && $(this).data('copy') === 1) || (f === 'attention' && $(this).data('attention') === 1);
                 $(this).toggle(show);
+                if (show) { $(this).find('.obr-sno').text(++i); }
             });
         });
 
         function count() {
-            var n = parseInt($('#obrSubmit').data('base'), 10) + $('.obr-choice').filter(function () { return $(this).val() !== 'VACANT'; }).length;
-            $('#obrSubmit').text('Copy ' + n + ' Office Bearers');
+            var n = parseInt($('.obr-submit').data('base'), 10) + $('.obr-choice').filter(function () { return $(this).val() !== 'VACANT'; }).length;
+            $('.obr-submit-text').text('Copy ' + n + ' Office Bearers');
         }
         $('.obr-choice').on('change', count);
         count();
