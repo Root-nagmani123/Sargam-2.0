@@ -50,8 +50,12 @@
         <div>
             <h2 class="h5 fw-bold mb-1">Office Bearers – {{ $course->short }}</h2>
             <div class="obc-sub">
-                Order No. {{ $original->order_no }} dated {{ $d($original->order_date) }}
-                @foreach ($corrigenda as $c) · <a href="{{ route('master.office.bearer.order.pdf', ['course' => $coursePk, 'order' => $c->pk]) }}">Corr. {{ $c->corr_no }}</a> @endforeach
+                @if ($original)
+                    <a href="{{ route('master.office.bearer.order.pdf', ['course' => $coursePk, 'order' => $original->pk]) }}">Order No. {{ $original->order_no }}</a> dated {{ $d($original->order_date) }}
+                    @foreach ($corrigenda as $c) · <a href="{{ route('master.office.bearer.order.pdf', ['course' => $coursePk, 'order' => $c->pk]) }}">Corr. {{ $c->corr_no }}</a> @endforeach
+                @else
+                    No appointment order for this course
+                @endif
             </div>
         </div>
         <div class="d-flex flex-wrap gap-2 align-items-center">
@@ -66,8 +70,20 @@
             <span class="obc-chip"><i class="bi bi-lock" aria-hidden="true"></i> Only Super Admin can edit</span>
             <a class="btn btn-outline-primary" href="{{ route('master.office.bearer.export', ['course_master_pk' => $coursePk]) }}"><i class="bi bi-download" aria-hidden="true"></i> Download</a>
             <a class="btn btn-outline-primary" href="{{ route('master.office.bearer.print', ['course_master_pk' => $coursePk]) }}" target="_blank" rel="noopener"><i class="bi bi-printer" aria-hidden="true"></i> Print</a>
+            @if ($canEdit)
+                <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#obcCopyModal"><i class="bi bi-copy" aria-hidden="true"></i> Copy to Next Course</button>
+            @endif
         </div>
     </div>
+
+    @if ($base->copy && $base->source)
+        {{-- C-08 --}}
+        <div class="alert alert-primary" role="note">
+            Copied from {{ $base->source->short }} on {{ $d($base->copy->effective_date) }}@if ($base->by) by {{ $base->by }}@endif.
+            @php $vacantSeats = $bodies->sum(fn ($b) => collect($b->rows)->where('vacant', true)->count()); @endphp
+            @if ($vacantSeats) {{ $vacantSeats }} {{ $vacantSeats === 1 ? 'seat is' : 'seats are' }} vacant; use Fill Seat to fill {{ $vacantSeats === 1 ? 'it' : 'them' }}. @endif
+        </div>
+    @endif
 
     <div class="alert alert-info" role="note">
         After the order is published, only the Super Admin can change an office bearer. The old record is kept with an end date,
@@ -115,7 +131,7 @@
                         </thead>
                         <tbody>
                             @foreach ($body->rows as $row)
-                                <tr class="{{ in_array($row->pk, $highlight, true) ? 'obc-highlight' : '' }}">
+                                <tr class="{{ in_array($row->pk, $highlight, true) ? 'obc-highlight' : ($row->vacant ? 'table-warning' : '') }}">
                                     <td>{{ $loop->iteration }}</td>
                                     <td>{{ $row->responsibility }}</td>
                                     <td>{!! $person($row) !!}</td>
@@ -187,6 +203,67 @@
         </div>
     @endif
 
+    @if ($canEdit)
+        {{-- C-01 to C-03: Copy to Next Course --}}
+        <div class="modal fade" id="obcCopyModal" tabindex="-1" aria-labelledby="obcCopyTitle" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <form method="GET" action="{{ route('master.office.bearer.copy.review', ['course' => $coursePk]) }}" class="modal-content">
+                    <div class="modal-header">
+                        <h2 class="modal-title h5" id="obcCopyTitle">Copy Office Bearers to Next Course</h2>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        @if ($targets->isEmpty())
+                            <p class="mb-0">No course starts after {{ $course->short }} without office bearers of its own. Set up the next course (Phase I / Phase II) first.</p>
+                        @else
+                            <div class="mb-3">
+                                <label class="form-label fw-semibold" for="obcFrom">From course</label>
+                                <input type="text" id="obcFrom" class="form-control" value="{{ $course->name }}" readonly>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label fw-semibold" for="obcTo">To course <span class="text-danger">*</span></label>
+                                <select id="obcTo" name="to" class="form-select" required>
+                                    @foreach ($targets as $t)<option value="{{ $t->pk }}">{{ $t->label }}</option>@endforeach
+                                </select>
+                            </div>
+                            <fieldset class="mb-3">
+                                <legend class="form-label fw-semibold fs-6">Method <span class="text-danger">*</span></legend>
+                                <div class="form-check">
+                                    <input class="form-check-input obc-method" type="radio" name="method" id="obcMethodCopy" value="COPY" @checked($carryMode !== 'NEW_DRIVE')>
+                                    <label class="form-check-label" for="obcMethodCopy">Copy the same office bearers</label>
+                                </div>
+                                <div class="form-check">
+                                    <input class="form-check-input obc-method" type="radio" name="method" id="obcMethodNew" value="NEW_DRIVE" @checked($carryMode === 'NEW_DRIVE')>
+                                    <label class="form-check-label" for="obcMethodNew">Run a new election drive</label>
+                                </div>
+                            </fieldset>
+                            <fieldset class="obc-copy-options">
+                                <legend class="form-label fw-semibold fs-6">Copy</legend>
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="ot" value="1" id="obcOt" checked>
+                                    <label class="form-check-label" for="obcOt">OT office bearers ({{ $counts->ot }})</label>
+                                </div>
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="staff" value="1" id="obcStaff" checked>
+                                    <label class="form-check-label" for="obcStaff">DN/ADN and Accountant-cum-clerks ({{ $counts->staff }})</label>
+                                </div>
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" name="publish" value="1" id="obcPublish">
+                                    <label class="form-check-label" for="obcPublish">Publish an appointment order for the new course after copying</label>
+                                </div>
+                            </fieldset>
+                            <p class="obc-sub mt-3 mb-0">The next screen checks enrolment in the new course. Nothing is copied until you confirm there.</p>
+                        @endif
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                        @if ($targets->isNotEmpty())<button type="submit" class="btn btn-primary">Continue</button>@endif
+                    </div>
+                </form>
+            </div>
+        </div>
+    @endif
+
     @if ($canEdit && $pending->isNotEmpty())
         {{-- B-20: Publish Revised Order confirmation --}}
         <div class="modal fade" id="obcRevisedModal" tabindex="-1" aria-labelledby="obcRevisedTitle" aria-hidden="true">
@@ -251,6 +328,10 @@
 @push('scripts')
 <script>
     $(function () {
+        function copyMethod() { $('.obc-copy-options').toggle($('.obc-method:checked').val() !== 'NEW_DRIVE'); }
+        $('.obc-method').on('change', copyMethod);
+        copyMethod();
+
         if (!$.fn.select2) { return; }
         $('.obc-employee').select2({
             width: '100%',

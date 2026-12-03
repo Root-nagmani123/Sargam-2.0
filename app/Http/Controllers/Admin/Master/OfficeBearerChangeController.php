@@ -6,6 +6,8 @@ use App\Exports\OfficeBearerChangeExport;
 use App\Http\Controllers\Concerns\AuditsClubSocietyActions;
 use App\Http\Controllers\Controller;
 use App\Services\ClubSociety\AppointmentOrderService as Orders;
+use App\Services\ClubSociety\CarryForwardService as CarryForward;
+use App\Services\ClubSociety\ElectionSetupService as Setup;
 use App\Services\ClubSociety\OfficeBearerChangeService as Changes;
 use App\Services\NoticeBellNotifier;
 use Illuminate\Http\Request;
@@ -17,8 +19,8 @@ use Maatwebsite\Excel\Facades\Excel;
 
 /**
  * Office Bearers of a course with a published appointment order (Club/ Society
- * Election, Phase 4; BRD Feature B): the current list per body, Change History,
- * Update Office Bearer and Publish Revised Order.
+ * Election, Phases 4 and 5; BRD Features B and C): the current list per body, Change
+ * History, Update Office Bearer, Publish Revised Order and Copy to Next Course.
  *
  * Holders of `officer_bearers` see the list and the history read-only (B-02); the
  * edit form, saving a change and publishing a revised order are Super Admin only
@@ -37,7 +39,9 @@ class OfficeBearerChangeController extends Controller
         $bodyPk   = (int) $request->query('body');
         $body     = $bodies->firstWhere('pk', $bodyPk) ?? $bodies->first();
         $history  = Changes::history($coursePk);
-        $original = Orders::original($coursePk);
+        $base     = Changes::baseline($coursePk);
+        $original = $base->order;
+        $canEdit  = (bool) isSidebarPrivilegedUser();
 
         return view('admin.master.office_bearer.course', [
             'courses'   => $courses,
@@ -50,9 +54,14 @@ class OfficeBearerChangeController extends Controller
             'changes'   => $history->where('type', '!=', 'PUBLISH')->count(),
             'pending'   => $history->where('pending', true)->values(),
             'original'  => $original,
-            'signer'    => Orders::signer($original),
+            'signer'    => $original ? Orders::signer($original) : null,
+            'base'      => $base,
+            // Phase 5 (C-01 to C-03): Copy to Next Course.
+            'targets'   => $canEdit ? CarryForward::targets($coursePk) : collect(),
+            'counts'    => $canEdit ? CarryForward::counts($coursePk) : null,
+            'carryMode' => Setup::rule($coursePk)->carry_forward_mode ?? 'ASK',
             'corrigenda' => Changes::corrigenda($coursePk),
-            'canEdit'   => (bool) isSidebarPrivilegedUser(),
+            'canEdit'   => $canEdit,
             'highlight' => (array) session('ob_changed', []),
         ]);
     }
@@ -137,6 +146,70 @@ class OfficeBearerChangeController extends Controller
             ->with('success', "Revised order {$order->order_no} published and sent to All OTs and All LBSNAA through Sargam.");
     }
 
+    /**
+     * C-02, C-04, C-05: Copy to Next Course. "Run a new election drive" goes to Election
+     * Rules for the target course (C-10); "Copy" shows the enrolment review. Nothing is
+     * written here.
+     */
+    public function copyReview(Request $request, $course)
+    {
+        $coursePk = $this->courseOrFail($course, Changes::courses());
+        $targetPk = $this->targetOrFail($coursePk, $request->query('to'));
+
+        if ($request->query('method') === 'NEW_DRIVE') {
+            return redirect()->route('master.election.rules.index', ['course' => $targetPk])
+                ->with('success', 'Set up Election Rules and the nomination window for the new course to run its own election.');
+        }
+
+        $opts = ['ot' => $request->boolean('ot'), 'staff' => $request->boolean('staff')];
+        $review = CarryForward::review($coursePk, $targetPk, $opts);
+        $original = Orders::original($coursePk);
+
+        return view('admin.master.office_bearer.copy_review', [
+            'coursePk' => $coursePk,
+            'review'   => $review,
+            'publish'  => $request->boolean('publish'),
+            'signerPk' => $original->signed_by_employee_pk ?? null,
+            'signer'   => $original ? Orders::signer($original) : null,
+        ]);
+    }
+
+    /** C-06 to C-08, C-11: write the copy and open the target's list. */
+    public function copy(Request $request, $course)
+    {
+        $coursePk = $this->courseOrFail($course, Changes::courses());
+        $targetPk = $this->targetOrFail($coursePk, $request->input('to'));
+
+        $result = CarryForward::copy($coursePk, $targetPk, $request->only([
+            'ot', 'staff', 'publish', 'choice', 'order_no', 'order_date', 'signed_by', 'signer_designation', 'intro',
+        ]), Auth::id());
+
+        $this->auditClubSociety('office_bearer.copied', [
+            'source_course_pk' => $coursePk, 'target_course_pk' => $targetPk,
+            'copied' => $result->copied, 'vacant' => $result->vacant, 'change_pk' => $result->changePk,
+            'order_pk' => $result->order ? (int) $result->order->pk : null,
+            'created_rules' => $result->createdRules,
+        ]);
+
+        if ($result->order) {
+            $noticePk = (int) $result->order->notice_pk;
+            $sender   = Auth::id();
+            app()->terminating(function () use ($noticePk, $sender) {
+                try {
+                    app(NoticeBellNotifier::class)->publish($noticePk, false, $sender);
+                } catch (\Throwable $e) {
+                    report($e);
+                }
+            });
+        }
+
+        $message = "Copied {$result->copied} office bearers."
+            . ($result->vacant ? " {$result->vacant} seats are vacant: use Fill Seat to fill them." : '')
+            . ($result->order ? " Appointment order {$result->order->order_no} published." : '');
+
+        return redirect()->route('master.office.bearer.course', ['course' => $targetPk])->with('success', $message);
+    }
+
     /** A published order or corrigendum of the course, as stored. */
     public function orderPdf($course, $order)
     {
@@ -189,6 +262,15 @@ class OfficeBearerChangeController extends Controller
         }
 
         return (int) $course;
+    }
+
+    private function targetOrFail(int $coursePk, $to): int
+    {
+        if (! is_scalar($to) || ! ctype_digit((string) $to) || ! CarryForward::targets($coursePk)->contains('pk', (int) $to)) {
+            throw ValidationException::withMessages(['to' => 'Choose a course that starts after this one and has no office bearers yet.']);
+        }
+
+        return (int) $to;
     }
 
     private function pk($value, string $field): int

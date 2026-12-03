@@ -131,6 +131,24 @@ class AppointmentOrderService
         ];
     }
 
+    /**
+     * The order's content from the live office bearer rows instead of the draws: for a
+     * list copied from another course (Phase 5, C-03). Same shape as build().
+     */
+    public static function fromAssignments(int $coursePk): object
+    {
+        $bodies = OfficeBearerChangeService::current($coursePk)
+            ->map(fn ($b) => (object) ['pk' => $b->pk, 'name' => $b->name, 'kind' => $b->kind, 'rows' => collect($b->rows)]);
+        $all = $bodies->flatMap(fn ($b) => $b->rows);
+
+        return (object) [
+            'bodies' => $bodies,
+            'ot'     => $all->where('type', 'OT')->where('vacant', false)->count(),
+            'staff'  => $all->where('type', 'STAFF')->where('vacant', false)->count(),
+            'vacant' => $all->where('vacant', true)->count(),
+        ];
+    }
+
     /** Letterhead values for a course: name, dates, default intro. */
     public static function course(int $coursePk): object
     {
@@ -414,7 +432,7 @@ class AppointmentOrderService
         return is_file($file) ? $file : null;
     }
 
-    private static function checkHeader(array $data): array
+    public static function checkHeader(array $data): array
     {
         $orderNo = trim((string) ($data['order_no'] ?? ''));
         if ($orderNo === '' || mb_strlen($orderNo) > 100) {

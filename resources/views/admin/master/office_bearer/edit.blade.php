@@ -162,20 +162,24 @@
             <div class="col-12 col-md-6">
                 <label for="obeEffective" class="form-label fw-semibold">Effective from <span class="text-danger">*</span></label>
                 <input type="date" id="obeEffective" name="effective_date" class="form-control" required
-                    min="{{ max(substr((string) $seat->order->order_date, 0, 10), substr((string) ($a->start_date ?? ''), 0, 10)) }}"
+                    min="{{ max($seat->since, substr((string) ($a->start_date ?? ''), 0, 10)) }}"
                     value="{{ old('effective_date', now('Asia/Kolkata')->toDateString()) }}">
             </div>
             <div class="col-12">
                 <label for="obeRemarks" class="form-label fw-semibold">Remarks</label>
                 <textarea id="obeRemarks" name="remarks" class="form-control" rows="2" maxlength="500">{{ old('remarks') }}</textarea>
             </div>
-            <div class="col-12">
-                <div class="form-check">
-                    <input type="hidden" name="revised_order" value="0">
-                    <input class="form-check-input" type="checkbox" name="revised_order" id="obeRevise" value="1" @checked(old('revised_order', $seat->rule->revised_order_on_change ? '1' : '0') === '1')>
-                    <label class="form-check-label" for="obeRevise">Prepare a revised appointment order (corrigendum)</label>
+            @if ($seat->order)
+                <div class="col-12">
+                    <div class="form-check">
+                        <input type="hidden" name="revised_order" value="0">
+                        <input class="form-check-input" type="checkbox" name="revised_order" id="obeRevise" value="1" @checked(old('revised_order', $seat->rule->revised_order_on_change ? '1' : '0') === '1')>
+                        <label class="form-check-label" for="obeRevise">Prepare a revised appointment order (corrigendum)</label>
+                    </div>
                 </div>
-            </div>
+            @else
+                <div class="col-12"><p class="obe-sub mb-0">This list was copied without an appointment order, so no revised order is prepared. The change is kept in Change History.</p></div>
+            @endif
         </div>
 
         <div class="mt-3 d-flex gap-2">

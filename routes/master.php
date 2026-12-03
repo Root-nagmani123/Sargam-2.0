@@ -423,6 +423,9 @@ Route::prefix('master')->name('master.')->middleware('auth')->group(function () 
                 Route::get('/assignments/{assignment}/edit', 'edit')->name('edit');
                 Route::post('/assignments/{assignment}', 'update')->name('update');
                 Route::post('/course/{course}/revised-order', 'publishRevised')->name('revised');
+                // Phase 5 (Feature C): Copy to Next Course; nothing is written before the POST.
+                Route::get('/course/{course}/copy', 'copyReview')->name('copy.review');
+                Route::post('/course/{course}/copy', 'copy')->name('copy');
             });
         });
 

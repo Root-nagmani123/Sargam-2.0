@@ -63,17 +63,48 @@ class OfficeBearerChangeService
 
     // ------------------------------------------------------------------ reads
 
-    /** Courses whose original order is published: the only ones Feature B applies to. */
+    /**
+     * Courses whose office bearers are live: the original order is published, or the
+     * list was copied from another course (Phase 5). Feature B applies only to these.
+     */
     public static function courses(): Collection
     {
-        return DB::table('appointment_order as o')
-            ->join('course_master as c', 'c.pk', '=', 'o.course_master_pk')
-            ->where('o.type', 'ORIGINAL')
-            ->where('o.status', 'PUBLISHED')
+        $live = DB::table('appointment_order')->where('type', 'ORIGINAL')->where('status', 'PUBLISHED')->select('course_master_pk')
+            ->union(DB::table('office_bearer_change')->where('change_type', 'COPY')->select('course_master_pk'));
+
+        return DB::table('course_master as c')
+            ->whereIn('c.pk', $live)
             ->orderByDesc('c.start_year')
             ->orderBy('c.course_name')
             ->get(['c.pk', 'c.course_name', 'c.couse_short_name'])
             ->map(fn ($c) => (object) ['pk' => (int) $c->pk, 'label' => $c->couse_short_name ?: $c->course_name]);
+    }
+
+    /**
+     * What a course's office bearers stand on: the published original order, and/or the
+     * copy from another course. `date` is the earliest a change may take effect.
+     */
+    public static function baseline(int $coursePk): ?object
+    {
+        $order = AppointmentOrderService::original($coursePk);
+        $order = ($order->status ?? null) === 'PUBLISHED' ? $order : null;
+        $copy  = DB::table('office_bearer_change')->where('course_master_pk', $coursePk)->where('change_type', 'COPY')->orderBy('pk')->first();
+        if (! $order && ! $copy) {
+            return null;
+        }
+
+        $source = $copy && ($copy->source_course_pk ?? null) ? AppointmentOrderService::course((int) $copy->source_course_pk) : null;
+        $by = $copy && $copy->changed_by
+            ? DB::table('user_credentials')->where('pk', $copy->changed_by)->first(['first_name', 'last_name'])
+            : null;
+
+        return (object) [
+            'order'  => $order,
+            'copy'   => $copy,
+            'source' => $source,
+            'by'     => $by ? trim(($by->first_name ?? '') . ' ' . ($by->last_name ?? '')) : null,
+            'date'   => $order ? substr((string) $order->order_date, 0, 10) : substr((string) $copy->effective_date, 0, 10),
+        ];
     }
 
     /**
@@ -112,8 +143,8 @@ class OfficeBearerChangeService
             self::fail('assignment', 'This office bearer has already been changed. Reload the list and try again.');
         }
 
-        $order = AppointmentOrderService::original((int) $a->course_master_pk);
-        if (($order->status ?? null) !== 'PUBLISHED') {
+        $base = self::baseline((int) $a->course_master_pk);
+        if (! $base) {
             self::fail('assignment', 'Office bearers can be changed only after the appointment order is published.');
         }
 
@@ -139,7 +170,8 @@ class OfficeBearerChangeService
             'resp'     => $resp,
             'body'     => $body,
             'rule'     => $rule,
-            'order'    => $order,
+            'order'    => $base->order,
+            'since'    => $base->date,
             'holder'   => $holder,
             'gender'   => $student ? DrawService::genderCode($student->gender) : '',
             'house'    => $house,
@@ -237,7 +269,7 @@ class OfficeBearerChangeService
 
         $members = $seat->house
             ? NominationService::houseMembers($seat->house->pk)
-            : ElectionSetupService::houseGroups($seat->coursePk)->flatMap(fn ($h) => NominationService::houseMembers((int) $h->pk)->all());
+            : self::courseOts($seat->coursePk);
         $holders = self::holders($seat->coursePk);
         $counts  = self::genderCounts($seat);
 
@@ -426,9 +458,8 @@ class OfficeBearerChangeService
         }
 
         $effective = self::date($data['effective_date'] ?? null, 'effective_date', 'Enter the date the change takes effect.');
-        $orderDate = substr((string) $seat->order->order_date, 0, 10);
-        if ($effective < $orderDate) {
-            self::fail('effective_date', 'The effective date cannot be before the order date (' . Carbon::parse($orderDate)->format('d/m/Y') . ').');
+        if ($effective < $seat->since) {
+            self::fail('effective_date', 'The effective date cannot be before the ' . ($seat->order ? 'order' : 'copy') . ' date (' . Carbon::parse($seat->since)->format('d/m/Y') . ').');
         }
         if ($seat->a->start_date && $effective < substr((string) $seat->a->start_date, 0, 10)) {
             self::fail('effective_date', 'The effective date cannot be before ' . Carbon::parse($seat->a->start_date)->format('d/m/Y') . ', when the current holder took over.');
@@ -445,6 +476,9 @@ class OfficeBearerChangeService
         $revise = array_key_exists('revised_order', $data)
             ? filter_var($data['revised_order'], FILTER_VALIDATE_BOOLEAN)
             : (bool) $seat->rule->revised_order_on_change;
+
+        // A copied list without an order of its own has no order to revise.
+        $revise = $revise && $seat->order !== null;
 
         return ['reason' => $reason, 'effective' => $effective, 'remarks' => $remarks !== '' ? $remarks : null, 'revise' => $revise];
     }
@@ -521,6 +555,7 @@ class OfficeBearerChangeService
             $order = $c->appointment_order_pk ? $orders->get((int) $c->appointment_order_pk) : null;
 
             $status = match (true) {
+                $c->change_type === 'COPY' && ! $order  => 'Copied (no order)',
                 $order && $order->type === 'ORIGINAL'    => 'Original order · Published',
                 $order !== null                          => "Corr. {$order->corr_no} · Published",
                 ! $c->in_revised_order                   => 'No revised order',
@@ -546,7 +581,7 @@ class OfficeBearerChangeService
                 'runCode'       => ($c->draw_run_pk ?? null) ? DB::table('election_draw_run')->where('pk', $c->draw_run_pk)->value('run_code') : null,
                 'changedBy'     => $c->changed_by ? ($users->get((int) $c->changed_by) ?: 'User ' . $c->changed_by) : '—',
                 'status'        => $status,
-                'pending'       => ! $order && (bool) $c->in_revised_order && $c->change_type !== 'PUBLISH',
+                'pending'       => ! $order && (bool) $c->in_revised_order && ! in_array($c->change_type, ['PUBLISH', 'COPY'], true),
                 'orderPk'       => $order ? (int) $order->pk : null,
             ];
         });
@@ -716,6 +751,21 @@ class OfficeBearerChangeService
 
     // ------------------------------------------------------------------ helpers
 
+    /** OTs of a course without a House to draw from: its House members and its enrolled OTs. */
+    public static function courseOts(int $coursePk): Collection
+    {
+        $pks = ElectionSetupService::houseGroups($coursePk)
+            ->flatMap(fn ($h) => NominationService::houseMembers((int) $h->pk)->keys()->all())
+            ->merge(CarryForwardService::enrolledPks($coursePk))
+            ->map(fn ($p) => (int) $p)->unique()->values()->all();
+
+        return $pks
+            ? DB::table('student_master')->whereIn('pk', $pks)
+                ->get(['pk', 'first_name', 'middle_name', 'last_name', 'generated_OT_code', 'photo_path', 'gender'])
+                ->keyBy(fn ($s) => (int) $s->pk)
+            : collect();
+    }
+
     /** Student pks holding a post in the course now. */
     private static function holders(int $coursePk): array
     {
@@ -733,7 +783,7 @@ class OfficeBearerChangeService
     private static function houseOfSeat(object $a, object $body): ?object
     {
         if ($body->kind === 'HOUSE') {
-            return (object) ['pk' => (int) $body->house_group_pk, 'name' => $body->name];
+            return $body->house_group_pk ? (object) ['pk' => (int) $body->house_group_pk, 'name' => $body->name] : null;
         }
         if ($a->person_type !== 'OT') {
             return null;
@@ -870,6 +920,8 @@ class OfficeBearerChangeService
             'email'          => $p->email ?? null,
             'mobile'         => $p->mobile ?? null,
             'photoUrl'       => $p->photoUrl ?? null,
+            'photoFile'      => $p->photoFile ?? null,
+            'missing'        => false,
             'gender'         => $p->gender ?? '',
             'since'          => $a->start_date,
             'until'          => $a->end_date ?? null,

@@ -69,6 +69,7 @@ trait PublishedElectionFixture
             '2026_12_04_000020_create_election_draw_tables.php',
             '2026_12_04_000022_create_appointment_order_tables.php',
             '2026_12_04_000023_add_change_details_to_office_bearer_change.php',
+            '2026_12_04_000024_add_source_course_to_office_bearer_change.php',
         ] as $file) {
             (include database_path('migrations/society/'.$file))->up();
         }
@@ -308,6 +309,12 @@ trait PublishedElectionFixture
         Schema::create('role_has_permissions', function ($t) {
             $t->integer('permission_id');
             $t->integer('role_id');
+        });
+        Schema::create('student_master_course__map', function ($t) {
+            $t->increments('pk');
+            $t->integer('student_master_pk');
+            $t->integer('course_master_pk');
+            $t->integer('active_inactive')->default(1);
         });
         Schema::create('sidebar_categories', function ($t) {
             $t->increments('id');
