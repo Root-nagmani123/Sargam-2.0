@@ -206,7 +206,7 @@ class DirectorAssessmentService
         $rows = [];
         foreach ($columns as $key => $c) {
             $col = $c['col'];
-            $facultyMaps = $this->facultyMaps($c['drive'], $col['subject_pk']);
+            $facultyMaps = $this->facultyMaps($c['drive'], $col['subject_pk'], $c['map']);
             $sno = 0;
             foreach ($this->mapped($c['drive'], $col['subject_pk']) as $pk => $p) {
                 $sno++;
@@ -257,16 +257,24 @@ class DirectorAssessmentService
     }
 
     /**
-     * The faculty components of a Director drive's subject: every component there that the
-     * Training Section does not enter (ResultMarksService::isDirectorComponent()), whatever its
-     * exam date. Their marks must all be approved before the Director assessment goes to COE.
+     * The faculty components shown on (and awaited by) one Director column's rows: the plain
+     * faculty components of the drive's subject, whatever their exam date, plus, for a
+     * faculty-evaluated Director paper, that paper itself. Their marks must all be approved
+     * before the Director assessment goes to COE.
+     *
+     * Another Director paper of the subject is left out (tester, 2026-12-03): it has rows of its
+     * own, so with two Director components ("Director Assessment" /75 and "… - Discussion" /15)
+     * every OT showed both papers' faculty marks on both its rows (looked duplicated), and one
+     * paper's Send to COE waited for the other's faculty.
      *
      * @return list<ExaminationDriveComponentMap>
      */
-    private function facultyMaps(ExaminationDrive $drive, int $subjectPk): array
+    private function facultyMaps(ExaminationDrive $drive, int $subjectPk, ExaminationDriveComponentMap $own): array
     {
         return $drive->componentMaps->where('subject_master_pk', $subjectPk)->sortBy('id')
-            ->reject(fn ($m) => ResultMarksService::isDirectorComponent($drive, $m))->values()->all();
+            ->filter(fn ($m) => ! ResultMarksService::isDirectorPaper($drive, $m)
+                || ((int) $m->id === (int) $own->id && ResultMarksService::evaluatedByFaculty($m)))
+            ->values()->all();
     }
 
     /**

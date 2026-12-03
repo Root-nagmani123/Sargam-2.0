@@ -106,6 +106,10 @@ A Director component set to **Faculty** (a faculty picked for it in setup) runs:
 Notify for Pending counts a status-3 mark as owed by the Training Section (TI reminder).
 A Sargam 2.0 Director component still works as below (the TI enters it from scratch).
 
+Another Director paper of the same subject is **not** one of a row's faculty components
+(2026-12-03): it has rows of its own. A faculty-evaluated Director row shows (and waits for) the
+plain faculty components plus its own paper; the Examination cell names the paper and its max.
+
 ### When OTs show on Evaluation & Marks
 
 A row appears for every OT × Director component when **all** of these hold:

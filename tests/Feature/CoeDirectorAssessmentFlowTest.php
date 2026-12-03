@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\COE\EvaluationMark;
+use App\Services\COE\CourseParticipants;
 use App\Models\ExaminationDrive;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -294,6 +295,53 @@ class CoeDirectorAssessmentFlowTest extends TestCase
      * OT who sits it with Pass / Fail; its OTs are absent / failed ones, and the re-exam drive's
      * Director paper is reviewed on Evaluation & Marks for its candidates only.
      */
+    /**
+     * Tester (2026-12-03): two faculty-evaluated Director papers on one drive listed every OT twice
+     * with both papers' faculty marks on each row (looked duplicated). Each row now shows its own
+     * paper (+ the plain faculty components), names it, and waits only for that paper's faculty.
+     */
+    public function test_two_director_papers_each_show_only_their_own_faculty_marks(): void
+    {
+        $facultyPk = DB::table('examination_drive_component_maps')
+            ->where('examination_drive_id', $this->drive->id)->where('component_master_pk', $this->components['D'])->value('faculty_master_pk');
+        $this->components['X'] = DB::table('component_master')->insertGetId(['component_name' => 'ZZ Director Discussion '.uniqid(), 'active_inactive' => 1], 'pk');
+        DB::table('examination_drive_component_maps')
+            ->where('examination_drive_id', $this->drive->id)->where('component_master_pk', $this->components['O'])
+            ->update(['source' => 'Faculty', 'faculty_master_pk' => $facultyPk]);
+
+        // The faculty approve Discipline and the Overall paper.
+        $this->actingAs($this->faculty)->postJson(route('admin.coe.faculty-result-entry.save'), [
+            'course' => $this->drive->course_master_pk,
+            'marks' => [
+                $this->key('D') => collect($this->ots)->mapWithKeys(fn ($o) => [$o['pk'] => '40'])->all(),
+                $this->key('O') => collect($this->ots)->mapWithKeys(fn ($o) => [$o['pk'] => '30'])->all(),
+            ],
+            'approve' => true,
+        ])->assertOk();
+        // Then the Discussion paper is added (not approved by its faculty).
+        DB::table('examination_drive_component_maps')->insert([
+            'examination_drive_id' => $this->drive->id, 'subject_master_pk' => $this->subject,
+            'component_master_pk' => $this->components['X'], 'faculty_master_pk' => $facultyPk,
+            'max_marks' => 15, 'passing_marks' => 0, 'source' => 'Faculty', 'weightage' => 10,
+        ]);
+
+        $sheet = $this->sheet();
+        $rows = collect($sheet->viewData('rows'))->where('drive_id', $this->drive->id);
+        $name = fn (string $c) => CourseParticipants::plainName(DB::table('component_master')->where('pk', $this->components[$c])->value('component_name'));
+        foreach (['O' => 'X', 'X' => 'O'] as $own => $other) {
+            $mine = $rows->where('key', $this->key($own));
+            $this->assertCount(count($this->ots), $mine);
+            foreach ($mine as $r) {
+                $this->assertEqualsCanonicalizing([$name('D'), $name($own)], array_column($r['faculty'], 'component'));
+            }
+        }
+        // The Overall paper is ready; the Discussion still waits for its own faculty only.
+        $this->assertTrue($rows->where('key', $this->key('O'))->every(fn ($r) => $r['faculty_ready']));
+        $this->assertTrue($rows->where('key', $this->key('X'))->every(fn ($r) => ! $r['faculty_ready']
+            && \App\Services\COE\DirectorAssessmentService::facultyWaiting($r) === $name('X')));
+        $sheet->assertSee($name('X').' /15');
+    }
+
     public function test_a_director_drive_gets_a_reexam_once_merit_shows_pass_or_fail(): void
     {
         if (! \App\Services\COE\ReexamService::enabled()) {

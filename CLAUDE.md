@@ -8,6 +8,15 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-03: Evaluation & Marks: two Director papers no longer look duplicated.** Tester: a
+  drive with "Director Assisment" /75 and "Director Assessment - Discussion" /15 (both Evaluation
+  Through = Faculty) listed each OT twice with the same data. The list is one row per OT × Director
+  paper (unchanged), but every row showed **both** papers' faculty marks, and one paper's Send to
+  COE waited for the other's faculty. Now a row's faculty columns are the plain faculty components
+  plus **its own** paper only (`DirectorAssessmentService::facultyMaps($drive, $subject, $own)`),
+  and the Examination cell names the paper ("Director Assisment /75"). Tests:
+  `CoeDirectorAssessmentFlowTest::test_two_director_papers_each_show_only_their_own_faculty_marks`.
+
 - **2026-12-03: OT Laptop Status: Add Single Record lists every course of its tab.** Tester: not
   every active course appeared. The dialog listed only courses with roll numbers generated. Now
   `singleCourseOptions()` lists `CourseMaster::activeRunning()` on Active and `archived()` on

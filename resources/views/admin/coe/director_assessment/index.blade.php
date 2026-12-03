@@ -257,7 +257,9 @@
                                             <span class="da-att">{{ $r['subject'] }}</span>
                                         </div>
                                     </td>
-                                    <td><div class="da-course">{{ $r['drive'] }}</div></td>
+                                    {{-- One row per OT × Director component: name the component (and its max) so an OT's
+                                         rows on a drive with two Director papers tell apart (tester, 2026-12-03). --}}
+                                    <td><div class="da-course">{{ $r['drive'] }}<span class="da-att">{{ $r['component'] }} /{{ $num($r['max']) }}</span></div></td>
                                     <td>
                                         <div class="da-src">
                                             {{ $r['sources'] ? implode(', ', $r['sources']) : '—' }}
