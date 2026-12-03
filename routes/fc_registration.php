@@ -332,6 +332,10 @@ Route::middleware(['auth'])->prefix('admin/reports')->name('admin.reports.')->gr
     Route::get('/descriptive-data/export-photos', [DescriptiveDataReportController::class, 'exportPhotos'])
         ->middleware('fc.reg.admin')
         ->name('descriptive-data.export.photos');
+    // How that archive splits into parts for the current filters. Same gate as the archive.
+    Route::get('/descriptive-data/export-photos/parts', [DescriptiveDataReportController::class, 'exportPhotoParts'])
+        ->middleware('fc.reg.admin')
+        ->name('descriptive-data.export.photos.parts');
 
     // Step reports — one FC registration step, one row per trainee, with Excel/PDF export.
     // All served by StepReportController; the report is pinned per URL with ->defaults() rather
