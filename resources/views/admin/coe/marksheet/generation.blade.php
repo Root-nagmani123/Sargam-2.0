@@ -15,7 +15,7 @@
     <x-breadcrum title="Marksheet Generation" :showBack="false"
                  :items="['Setup', 'COE', 'Document Management', 'Marksheet Generation']">
         <button type="button" class="btn coe-btn-header d-none" id="mgVerifySelected">
-            <i class="bi bi-check2-all" aria-hidden="true"></i><span>Verify Selected</span>
+            <i class="bi bi-check2-all" aria-hidden="true"></i><span>View &amp; Verify Selected</span>
         </button>
     </x-breadcrum>
 
@@ -129,7 +129,7 @@
                                     $show = $rx ? ['reexam' => $rx, 'ot' => $row['code']] : ['sheet' => $row['sheet_key'], 'ot' => $row['code']];
                                     $showRoute = $rx ? 'admin.coe.reexam-marksheet.show' : 'admin.coe.marksheet.show';
                                 @endphp
-                                <tr data-course="{{ $row['course_key'] ?? '' }}" data-drive="{{ $row['examination'] ?? '' }}" data-sheet="{{ $row['sheet_key'] ?? '' }}" data-code="{{ $row['code'] }}" data-reexam="{{ $rx }}">
+                                <tr data-course="{{ $row['course_key'] ?? '' }}" data-drive="{{ $row['examination'] ?? '' }}" data-sheet="{{ $row['sheet_key'] ?? '' }}" data-code="{{ $row['code'] }}" data-reexam="{{ $rx }}" data-can-verify="{{ $row['can_verify'] ? 1 : 0 }}">
                                     <td><input type="checkbox" class="form-check-input mg-row-check" aria-label="Select {{ $row['name'] }}"></td>
                                     <td></td>
                                     <td class="coe-nowrap">{{ $row['name'] }}<div class="coe-muted small">Result locked</div>@if ($rx)<div class="coe-reexam-tag">(Re-exam)</div>@endif</td>
@@ -247,10 +247,19 @@ $(function () {
         verify($tr.attr('data-reexam') || '', $tr.attr('data-sheet'), [String($tr.attr('data-code'))]);
     });
 
+    // Distinct values. Not $.unique: it is for DOM nodes and stops at an empty string, so two
+    // main marksheets (re-exam key '') read as "two kinds" (tester 2026-12-03).
+    function distinct(values) { return values.filter(function (v, i) { return values.indexOf(v) === i; }); }
+
+    // View & Verify Selected: opens Verify Document with the ticked marksheets the user can still sign.
     $('#mgVerifySelected').on('click', function () {
-        var $rows = ticked();
+        var $rows = ticked().filter(function () { return $(this).attr('data-can-verify') === '1'; });
+        if ($rows.length === 0) {
+            Swal.fire({ icon: 'info', title: 'Nothing to verify', text: 'None of the selected marksheets is waiting for your signature.' });
+            return;
+        }
         // Re-exam marksheets are verified on their own, one re-exam at a time (no Verify Document page for them).
-        var reexams = $.unique($rows.map(function () { return $(this).attr('data-reexam') || ''; }).get());
+        var reexams = distinct($rows.map(function () { return $(this).attr('data-reexam') || ''; }).get());
         if (reexams.length > 1) {
             Swal.fire({ icon: 'warning', title: 'Select one kind', text: 'Verify re-exam marksheets separately from the main ones, one re-exam at a time.' });
             return;
@@ -260,7 +269,7 @@ $(function () {
             return;
         }
         // Marksheets are per examination drive: verify one drive's at a time.
-        var sheets = $.unique($rows.map(function () { return $(this).attr('data-sheet'); }).get());
+        var sheets = distinct($rows.map(function () { return $(this).attr('data-sheet'); }).get());
         if (sheets.length !== 1) {
             Swal.fire({ icon: 'warning', title: 'One drive at a time', text: 'Select marksheets of a single examination drive to verify together.' });
             return;

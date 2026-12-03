@@ -8,10 +8,19 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-03: Marksheet Generation: View & Verify Selected works for several OTs.** Tester
+  (UDC): ticking two main marksheets said "Select one kind" (re-exam vs main). The page used
+  `$.unique` on strings, which stops at the empty re-exam key, so it never de-duplicated; now a
+  plain `distinct()`. The button reads **View & Verify Selected**, skips ticked rows the user
+  can't sign (`data-can-verify`; "Nothing to verify" if none), and `MarksheetController::verify`
+  with `ots[]` keeps only marksheets the user may still sign. Mixing re-exam and main (or two
+  re-exams) is still refused. Tests:
+  `CoeMarksheetFlowTest::test_view_and_verify_selected_shows_only_the_ticked_marksheets_the_user_can_sign`.
+
 - **2026-12-03: View & Verify opens only the clicked OT's marksheet.** Tester (UDC): verifying
   one OT showed every OT of the drive. `MarksheetController::verify` with `first` now keeps only
   that OT (and only if the user may still sign it, else 404), so the page's Verify & Publish All
-  signs that one. Bulk signing stays on Verify Selected (`ots[]`). Tests:
+  signs that one. Bulk signing stays on View & Verify Selected (`ots[]`). Tests:
   `CoeMarksheetFlowTest::test_view_and_verify_shows_only_the_clicked_marksheet`.
 
 - **2026-12-02: Tester fixes after merge (Director reviewer, Compilation, Merit, setup).**
@@ -821,7 +830,7 @@ All rules in `ResultMarksService` (RMS) and `MarksModeration`.
   `MS/{COURSE}/{year}/{0001}` with the serial running on **per course** across its drives.
   A marksheet is addressed by its **sheet key**: the drive id, or `c<course pk>` for a legacy
   one (`marksheet-generation/view/{sheet}/{ot}`, `?sheet=` on Verify, `sheet` on publish).
-  Verify Selected takes one drive at a time. Re-exam: opens once the main **drive's** merit
+  View & Verify Selected takes one drive at a time. Re-exam: opens once the main **drive's** merit
   shows Pass / Fail; `reexamMerit()` uses the main drive's ranking and columns.
 - Signing in strict order **UDC (Prepared By) → AAO (Compared By) → COE (Controller of
   Examination)**; signer = user's highest of the Spatie roles COE > AAO > UDC (Super Admin

@@ -46,7 +46,7 @@ class MarksheetController extends Controller
             $rows = array_values(array_filter($rows, fn ($m) => $m['can_verify'] && $m['code'] === $first));
         } else {
             $codes = array_filter((array) $request->query('ots', []), 'is_string');
-            $rows = array_values(array_filter($rows, fn ($m) => in_array($m['code'], $codes, true)));
+            $rows = array_values(array_filter($rows, fn ($m) => $m['can_verify'] && in_array($m['code'], $codes, true)));
         }
         abort_if($rows === [], 404);
 

@@ -102,6 +102,24 @@ class CoeMarksheetFlowTest extends TestCase
         $this->assertSame([$row['code']], array_column($rows, 'code'));
     }
 
+    public function test_view_and_verify_selected_shows_only_the_ticked_marksheets_the_user_can_sign(): void
+    {
+        $row = $this->generated(true);
+        $this->verifiedByUdcAndAao($row);
+        // The Super Admin signs as the COE: another marksheet of the drive without the AAO's signature (or published) is not theirs to sign yet.
+        $other = collect(app(MarksheetService::class)->sheetRows($row['sheet_key']))
+            ->first(fn ($m) => $m['code'] !== $row['code'] && ($m['published'] || ! isset($m['signatures']['AAO'])));
+        if ($other === null) {
+            $this->markTestSkipped('Needs a second marksheet on the drive that the COE cannot sign yet.');
+        }
+
+        $rows = $this->actingAs($this->admin())
+            ->get(route('admin.coe.marksheet-generation.verify', ['sheet' => $row['sheet_key'], 'ots' => [$row['code'], $other['code']]]))
+            ->assertOk()->viewData('rows');
+
+        $this->assertSame([$row['code']], array_column($rows, 'code'));
+    }
+
     public function test_publish_is_validated(): void
     {
         $this->actingAs($this->admin())->postJson(route('admin.coe.marksheet-generation.publish'), ['sheet' => 'x', 'ots' => []])
