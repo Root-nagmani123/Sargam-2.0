@@ -169,6 +169,9 @@ Route::prefix('privacy-policy')->name('privacy-policy')->controller(PrivacyPolic
     Route::get('/download', 'download')->middleware('throttle:20,1')->name('.download');
 });
 
+// Support / contact page: public like the Privacy Policy, inside the app layout when signed in.
+Route::view('/support', 'support.index')->name('support');
+
 // Role and permission administration.
 //
 // Two gates, one per question. `EnsureMenuPermission:roles` answers "may this
