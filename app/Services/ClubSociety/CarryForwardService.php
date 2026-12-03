@@ -269,6 +269,40 @@ class CarryForwardService
         }
     }
 
+    /**
+     * C-09: courses whose office bearers were copied rather than elected, for the Election
+     * Drives list (Schedule Status "Not Needed", Randomisation Status "Copied from ...").
+     *
+     * @return Collection<int, object{coursePk:int, course:string, source:string, date:string}>
+     */
+    public static function copiedCourses(string $status = 'active', $coursePk = null): Collection
+    {
+        if (! Schema::hasTable('office_bearer_change') || ! Schema::hasColumn('office_bearer_change', 'source_course_pk')) {
+            return collect();
+        }
+
+        $query = DB::table('office_bearer_change as ch')
+            ->join('course_master as c', 'c.pk', '=', 'ch.course_master_pk')
+            ->leftJoin('course_master as s', 's.pk', '=', 'ch.source_course_pk')
+            ->where('ch.change_type', 'COPY')
+            ->where('c.active_inactive', $status === 'archive' ? 0 : 1)
+            ->orderByDesc('ch.pk');
+        if (filled($coursePk) && is_scalar($coursePk) && ctype_digit((string) $coursePk)) {
+            $query->where('ch.course_master_pk', (int) $coursePk);
+        }
+
+        return $query->get([
+            'ch.course_master_pk', 'ch.effective_date',
+            DB::raw("COALESCE(NULLIF(c.couse_short_name, ''), c.course_name) as course_label"),
+            DB::raw("COALESCE(NULLIF(s.couse_short_name, ''), s.course_name) as source_label"),
+        ])->unique('course_master_pk')->values()->map(fn ($r) => (object) [
+            'coursePk' => (int) $r->course_master_pk,
+            'course'   => (string) $r->course_label,
+            'source'   => (string) ($r->source_label ?? '—'),
+            'date'     => substr((string) $r->effective_date, 0, 10),
+        ]);
+    }
+
     // ------------------------------------------------------------------ helpers
 
     /** The default opening paragraph of an order issued with the copy. */

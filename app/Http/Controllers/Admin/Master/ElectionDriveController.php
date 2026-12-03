@@ -33,6 +33,8 @@ class ElectionDriveController extends Controller
             'nominationDrives' => $this->nominationDriveOptions(),
             'courses'          => $this->courseOptions('active'),
             'archiveCourses'   => $this->courseOptions('archive'),
+            // C-09: courses whose office bearers were copied, not elected.
+            'copiedCourses'    => \App\Services\ClubSociety\CarryForwardService::copiedCourses('active'),
         ]);
     }
 

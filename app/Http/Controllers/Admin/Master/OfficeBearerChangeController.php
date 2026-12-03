@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin\Master;
 
 use App\Exports\OfficeBearerChangeExport;
+use App\Exports\OfficeBearerListExport;
 use App\Http\Controllers\Concerns\AuditsClubSocietyActions;
 use App\Http\Controllers\Controller;
 use App\Services\ClubSociety\AppointmentOrderService as Orders;
@@ -226,6 +227,27 @@ class OfficeBearerChangeController extends Controller
         $name = 'appointment-order-' . trim(preg_replace('/[^A-Za-z0-9-]+/', '-', $row->order_no), '-') . '.pdf';
 
         return Storage::disk(Orders::DISK)->download($row->pdf_path, $name, ['Content-Type' => 'application/pdf']);
+    }
+
+    /** B-05: the current list with photos and contacts: pdf (download), print (inline PDF) or xlsx. */
+    public function listExport($course, string $format)
+    {
+        $coursePk = $this->courseOrFail($course, Changes::courses());
+        if (! in_array($format, ['pdf', 'print', 'xlsx'], true)) {
+            abort(404);
+        }
+        $name = Changes::listFileName($coursePk);
+
+        $this->auditClubSociety('office_bearer.list_exported', ['course_master_pk' => $coursePk, 'format' => $format]);
+
+        if ($format === 'xlsx') {
+            return Excel::download(new OfficeBearerListExport(Changes::current($coursePk), Orders::course($coursePk)), $name . '.xlsx');
+        }
+
+        return response(Changes::listPdf($coursePk), 200, [
+            'Content-Type'        => 'application/pdf',
+            'Content-Disposition' => ($format === 'print' ? 'inline' : 'attachment') . '; filename="' . $name . '.pdf"',
+        ]);
     }
 
     /** B-23: Change History as Excel or PDF. */

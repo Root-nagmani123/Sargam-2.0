@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\LocationController;
 use App\Http\Controllers\ClubSociety\OtNominationController;
+use App\Http\Controllers\ClubSociety\OtOfficeBearerController;
 use App\Http\Controllers\Admin\Master\CasteCategoryMasterController;
 use App\Http\Controllers\Admin\Master\ClubSocietyMasterController;
 use App\Http\Controllers\Admin\Master\ClubSocietyProgrammeMappingController;
@@ -418,6 +419,7 @@ Route::prefix('master')->name('master.')->middleware('auth')->group(function () 
         ->controller(OfficeBearerChangeController::class)->group(function () {
             Route::get('/course/{course}', 'course')->name('course');
             Route::get('/course/{course}/history/{format}', 'historyExport')->name('history.export');
+            Route::get('/course/{course}/list/{format}', 'listExport')->name('list.export');
             Route::get('/course/{course}/orders/{order}/pdf', 'orderPdf')->name('order.pdf');
             Route::middleware(EnsureClubSocietySuperAdmin::class)->group(function () {
                 Route::get('/assignments/{assignment}/edit', 'edit')->name('edit');
@@ -491,4 +493,14 @@ Route::prefix('club-society/nominations')->name('club.society.nominations.')
             Route::post('/requests/{requestPk}/withdraw', 'withdrawRequest')->name('request.withdraw')->whereNumber('requestPk');
             Route::post('/{nominationPk}/withdraw', 'withdrawNomination')->name('withdraw')->whereNumber('nominationPk');
         });
+    });
+
+// OT panel -> Club/ Society -> Office Bearers (BRD §3: OTs see the list read-only). The
+// controller takes the OT from the session and shows only the courses the OT belongs to.
+Route::prefix('club-society/office-bearers')->name('club.society.office.bearers.')
+    ->middleware(['auth', EnsureMenuPermission::class.':ot_club_society_office_bearers'])
+    ->controller(OtOfficeBearerController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/{course}/print', 'print')->name('print');
+        Route::get('/{course}/orders/{order}/pdf', 'orderPdf')->name('order.pdf');
     });

@@ -3,6 +3,7 @@
 namespace App\Services\ClubSociety;
 
 use App\Models\NoticeNotification;
+use App\Services\Messaging\EmailService;
 use App\Services\NotificationService;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -593,6 +594,29 @@ class OfficeBearerChangeService
         return self::history($coursePk)->where('pending', true)->values();
     }
 
+    /**
+     * B-05: the current list of every body as a PDF, photos embedded from the original
+     * files (print resolution, NF-06) and contact details. Shared by the admin and OT screens.
+     */
+    public static function listPdf(int $coursePk): string
+    {
+        $info = AppointmentOrderService::course($coursePk);
+        $html = view('admin.master.office_bearer.list_pdf', [
+            'course'     => $info,
+            'bodies'     => self::current($coursePk),
+            'order'      => self::baseline($coursePk)?->order,
+            'exportDate' => now('Asia/Kolkata')->format('d/m/Y, h:i A'),
+        ])->render();
+
+        return AppointmentOrderService::renderPdf($html, "Office Bearers – {$info->short}", false);
+    }
+
+    /** Download file name for a course's list export, without extension. */
+    public static function listFileName(int $coursePk): string
+    {
+        return 'office-bearers-' . trim(preg_replace('/[^A-Za-z0-9-]+/', '-', AppointmentOrderService::course($coursePk)->short), '-');
+    }
+
     /** Published corrigenda of the course, newest first. */
     public static function corrigenda(int $coursePk): Collection
     {
@@ -720,6 +744,7 @@ class OfficeBearerChangeService
             }
 
             $history = self::history((int) $changes->first()->course_master_pk)->whereIn('pk', $changes->pluck('pk')->all());
+            $mail = [];
             foreach ($history as $h) {
                 $date = Carbon::parse($h->effective)->format('d/m/Y');
                 $receivers = [];
@@ -742,10 +767,33 @@ class OfficeBearerChangeService
                         continue;
                     }
                     app(NotificationService::class)->create((int) substr($key, 1), NominationNotifier::TYPE, 'OfficeBearerChange', $h->pk, $title, $message);
+                    $mail[] = [$key, $title, $message];
                 }
+            }
+
+            // B-24 email, after every bell is in: one failed address never costs a bell.
+            foreach ($mail as [$key, $title, $message]) {
+                self::email($key, $title, $message);
             }
         } catch (\Throwable $e) {
             Log::warning('club_society.office_bearer_notify_failed', ['changes' => $changePks, 'error' => class_basename($e)]);
+        }
+    }
+
+    /** B-24: the email copy of a change bell, to the OT's or the employee's address on record. */
+    private static function email(string $key, string $title, string $message): void
+    {
+        try {
+            $pk = (int) substr($key, 1);
+            $address = $key[0] === 'S'
+                ? DB::table('student_master')->where('pk', $pk)->value('email')
+                : (($e = DB::table('employee_master')->where('pk', $pk)->first(['email', 'officalemail'])) ? ($e->officalemail ?: $e->email) : null);
+            if (! $address || ! filter_var($address, FILTER_VALIDATE_EMAIL)) {
+                return;
+            }
+            (new EmailService("Sargam: {$title}"))->sendBulk(collect([$address]), $message . "\n\nOpen Sargam > Club/ Society > Office Bearers for the current list.");
+        } catch (\Throwable $e) {
+            Log::warning('club_society.office_bearer_email_failed', ['receiver' => $key, 'error' => class_basename($e)]);
         }
     }
 

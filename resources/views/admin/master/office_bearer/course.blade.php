@@ -27,7 +27,7 @@
             return '<span class="obc-vacant">Vacant</span>';
         }
         $img = $p->photoUrl
-            ? '<img src="' . e($p->photoUrl) . '" alt="" class="obc-photo me-2">'
+            ? '<img src="' . e($p->photoUrl) . '" alt="" class="obc-photo me-2" loading="lazy" width="32" height="40">'
             : '<span class="obc-nophoto me-2" aria-hidden="true"><i class="bi bi-person"></i></span>';
 
         return '<span class="d-inline-flex align-items-center">' . $img . '<span>' . e($p->name)
@@ -68,8 +68,15 @@
                 </select>
             </div>
             <span class="obc-chip"><i class="bi bi-lock" aria-hidden="true"></i> Only Super Admin can edit</span>
-            <a class="btn btn-outline-primary" href="{{ route('master.office.bearer.export', ['course_master_pk' => $coursePk]) }}"><i class="bi bi-download" aria-hidden="true"></i> Download</a>
-            <a class="btn btn-outline-primary" href="{{ route('master.office.bearer.print', ['course_master_pk' => $coursePk]) }}" target="_blank" rel="noopener"><i class="bi bi-printer" aria-hidden="true"></i> Print</a>
+            {{-- B-05: the current list of every body, with photos and contact details. --}}
+            <div class="dropdown">
+                <button type="button" class="btn btn-outline-primary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-download" aria-hidden="true"></i> Download</button>
+                <ul class="dropdown-menu">
+                    <li><a class="dropdown-item" href="{{ route('master.office.bearer.list.export', ['course' => $coursePk, 'format' => 'pdf']) }}">PDF (with photos)</a></li>
+                    <li><a class="dropdown-item" href="{{ route('master.office.bearer.list.export', ['course' => $coursePk, 'format' => 'xlsx']) }}">Excel</a></li>
+                </ul>
+            </div>
+            <a class="btn btn-outline-primary" href="{{ route('master.office.bearer.list.export', ['course' => $coursePk, 'format' => 'print']) }}" target="_blank" rel="noopener"><i class="bi bi-printer" aria-hidden="true"></i> Print</a>
             @if ($canEdit)
                 <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#obcCopyModal"><i class="bi bi-copy" aria-hidden="true"></i> Copy to Next Course</button>
             @endif

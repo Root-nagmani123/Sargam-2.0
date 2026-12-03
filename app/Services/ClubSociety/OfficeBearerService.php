@@ -36,8 +36,9 @@ class OfficeBearerService
             return null;
         }
 
-        return file_exists(public_path('storage/' . $photoPath))
-            ? asset('storage/' . $photoPath)
+        // NF-06: listings get the compressed thumbnail (at most 200 KB), stored once.
+        return ! str_contains($photoPath, '..') && file_exists(public_path('storage/' . $photoPath))
+            ? PhotoThumbnail::url($photoPath)
             : null;
     }
 
