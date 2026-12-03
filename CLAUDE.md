@@ -8,6 +8,21 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-03: OTs are told when their marksheet is published, and see it on My Marksheet.**
+  Tester. The COE's signature (main or re-exam `verify()`, which publishes) →
+  `MarksheetService::notifyPublished()`: each OT with a login gets "Marksheet Published"
+  (`coe_marksheet` / `MyMarksheet`, no marks), opening **My Marksheet** (`GET admin/coe/my-marksheet`,
+  `MyMarksheetController`, auth only, OT from the session as on My Exam Seat): a card per
+  **published** marksheet (drive, course, number, result, issue date, Re-exam tag) with View /
+  Download (`my-marksheet/view/{sheet}`, `my-marksheet/reexam/{reexam}`: the same `show` /
+  `reexam_show` views, no Verify; 404 when not theirs or not published). Generated / UDC- /
+  AAO-signed ones stay hidden. Sidebar + permission `coe_my_marksheet` (Officer Trainee,
+  Student-OT) by migration `2026_12_03_000001_add_coe_my_marksheet_menu` (run on dev: after My
+  Exam Seat); the permission also opens `signature-master.file`, so the signatures show. The
+  controller resolves its services per request (a route reuses its controller object; the services
+  cache rows). Tests: `CoeMarksheetSigningFlowTest::test_the_ot_is_told_once_published_*`,
+  `test_my_marksheet_is_for_ots_only_*`.
+
 - **2026-12-03: Printed marksheet carries no browser header / footer.** Tester: the downloaded
   marksheet showed the date, page title and server address (`74.225…/marksheet-generation/view/…`).
   Those are the browser's "Headers and footers", drawn in the page margin. `show` and
@@ -561,7 +576,7 @@ Masters (type, term, component, building/floor/room, subject max marks,
   `coe_omr_evaluation` (OMR Evaluation, every `omr/` route).
 - **Not enforced (`auth` only):** all Master Data routes, Examination Drive (admin,
   faculty, CC, COE), Roll Numbers, UPC, Laptop & Scriber Seats, OT Laptop Status,
-  Venue Allocation, My Invigilation Duty / My Exam Seat (each shows only the user's own data), Scriber Master,
+  Venue Allocation, My Invigilation Duty / My Exam Seat / My Marksheet (each shows only the user's own data), Scriber Master,
   the faculty Evaluation & Marks mock screen. The menu keys
   exist but no route checks them. Some controllers check access themselves (`coeIndex`
   needs role COE/Super Admin, CC approve/reject checks coordinator, Laptop Declaration
@@ -891,7 +906,7 @@ In-app bell only (`NotificationService::createMultiple`, routes in
 `config/notifications.php`), no mail. Types: `exam_drive`, `coe_question_paper`,
 `coe_roll_number`, `coe_seat_allocation`, `coe_result_entry`, `coe_invigilation` (opens My
 Invigilation Duty), `coe_marks_given` (OT, on Approve or Director Send to COE; no config entry, opens the dashboard),
-`coe_marksheet` (UDC verified → AAO, AAO verified → COE; opens Marksheet Generation / its Re-exam tab). Failures are logged and
+`coe_marksheet` (UDC verified → AAO, AAO verified → COE; opens Marksheet Generation / its Re-exam tab; COE published → the OT, module `MyMarksheet`, opens My Marksheet). Failures are logged and
 never block the action. `coe_roll_number` has no entry in `config/notifications.php`, so clicking it falls back to the
 dashboard; `coe_seat_allocation` opens My Exam Seat.
 

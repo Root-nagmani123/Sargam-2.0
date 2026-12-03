@@ -2261,6 +2261,14 @@ Route::middleware(['auth'])->prefix('admin/coe')->name('admin.coe.')->group(func
     });
     Route::get('faculty-evaluation-marks', [\App\Http\Controllers\Admin\COE\EvaluationMarksController::class, 'facultyIndex'])
         ->name('faculty-evaluation-marks.index');
+    // OT: their own published marksheets, main and re-exam (bell: coe_marksheet / MyMarksheet).
+    // auth only, as My Exam Seat: the OT comes from the session, never from the address.
+    Route::get('my-marksheet', [\App\Http\Controllers\Admin\COE\MyMarksheetController::class, 'index'])
+        ->name('my-marksheet.index');
+    Route::get('my-marksheet/view/{sheet}', [\App\Http\Controllers\Admin\COE\MyMarksheetController::class, 'show'])
+        ->where('sheet', 'c?\d+')->name('my-marksheet.show');
+    Route::get('my-marksheet/reexam/{reexam}', [\App\Http\Controllers\Admin\COE\MyMarksheetController::class, 'showReexam'])
+        ->whereNumber('reexam')->name('my-marksheet.reexam');
     // OT: their own seats on frozen seating plans (bell: coe_seat_allocation).
     Route::get('my-exam-seat', [\App\Http\Controllers\Admin\COE\VenueAllocationController::class, 'mySeats'])
         ->name('my-exam-seat.index');
@@ -2399,7 +2407,8 @@ Route::middleware(['auth'])->prefix('admin/coe')->name('admin.coe.')->group(func
     });
     // The marksheet prints the signatures, so its screens may fetch the image too.
     Route::get('signature-master/{signature}/file', [\App\Http\Controllers\Admin\COE\SignatureMasterController::class, 'file'])
-        ->middleware('menu.permission:coe_signature_master,coe_marksheet_generation,coe_verified_marksheet')
+        // coe_my_marksheet: the OT's own published marksheet (My Marksheet) shows the three signatures.
+        ->middleware('menu.permission:coe_signature_master,coe_marksheet_generation,coe_verified_marksheet,coe_my_marksheet')
         ->whereNumber('signature')->name('signature-master.file');
     Route::middleware('menu.permission:coe_marksheet_generation')->group(function () {
         Route::get('marksheet-generation', [\App\Http\Controllers\Admin\COE\MarksheetController::class, 'generation'])

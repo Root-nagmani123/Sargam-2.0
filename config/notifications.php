@@ -295,6 +295,11 @@ return [
             'route' => 'admin.coe.reexam-marksheet.index',
             'params' => [],
         ],
+        // MarksheetService::notifyPublished(): the OT's marksheet was published; opens My Marksheet.
+        'MyMarksheet' => [
+            'route' => 'admin.coe.my-marksheet.index',
+            'params' => [],
+        ],
     ],
 
     // COE question papers (App\Services\COE\QuestionPaperNotifier): each receiver's own list.

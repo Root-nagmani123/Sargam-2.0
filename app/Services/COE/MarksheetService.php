@@ -506,6 +506,7 @@ class MarksheetService
     public const NOTIFY_TYPE = 'coe_marksheet';
     public const NOTIFY_MODULE = 'MarksheetVerify';
     public const NOTIFY_MODULE_REEXAM = 'MarksheetVerifyReexam';
+    public const NOTIFY_MODULE_OT = 'MyMarksheet';
 
     /**
      * After the UDC (or the AAO) signs marksheets, tell the next signer (every AAO, or every COE)
@@ -517,6 +518,12 @@ class MarksheetService
      */
     public function notifyNextSigner(User $user, string $as, array $rows, int $referencePk, bool $reexam = false): void
     {
+        // The COE's signature publishes: the OTs are told instead.
+        if ($as === 'COE') {
+            $this->notifyPublished($user, $rows, $referencePk, $reexam);
+
+            return;
+        }
         $order = array_keys(self::SIGNATORIES);
         $next = $order[array_search($as, $order, true) + 1] ?? null;
         if ($next === null || $rows === []) {
@@ -551,6 +558,40 @@ class MarksheetService
             );
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::error('COE marksheet ready notification failed', ['as' => $as, 'error' => $e->getMessage()]);
+        }
+    }
+
+    /**
+     * The COE published these marksheets: each OT with a login (user_credentials category S,
+     * user_id = student_master.pk) gets "Marksheet Published", opening My Marksheet. No marks in
+     * the message. Failures logged, never block the publish.
+     *
+     * @param  array<int, array>  $rows  the marksheet rows just published (code, course, examination)
+     */
+    public function notifyPublished(User $user, array $rows, int $referencePk, bool $reexam = false): void
+    {
+        if ($rows === []) {
+            return;
+        }
+        try {
+            $codes = array_map(fn ($r) => (int) $r['code'], array_values($rows));
+            $hasLogin = array_flip(DB::table('user_credentials')->where('user_category', 'S')
+                ->whereIn('user_id', $codes)->pluck('user_id')->map(fn ($id) => (int) $id)->all());
+            $to = array_values(array_filter(array_unique($codes), fn ($pk) => isset($hasLogin[$pk])));
+            if ($to === []) {
+                return;
+            }
+            $plain = fn ($v) => CourseParticipants::plainName((string) $v);
+            $first = reset($rows);
+            $of = $plain($first['examination'] ?? '-').' ('.$plain($first['course'] ?? '').')';
+
+            app(\App\Services\NotificationService::class)->createMultiple(
+                $to, self::NOTIFY_TYPE, self::NOTIFY_MODULE_OT, $referencePk, 'Marksheet Published',
+                'Your '.($reexam ? 're-exam ' : '')."marksheet for {$of} has been published. Open My Marksheet to view or download it.",
+                (int) $user->user_id
+            );
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::error('COE marksheet published notification failed', ['error' => $e->getMessage()]);
         }
     }
 

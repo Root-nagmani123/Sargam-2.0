@@ -139,13 +139,85 @@ class CoeMarksheetSigningFlowTest extends TestCase
         $this->assertSame('Marksheets Ready for COE Verification', $bells($coe)->latest('pk')->value('title'));
         $this->assertStringContainsString('(AAO) verified 1 marksheet', $bells($coe)->latest('pk')->value('message'));
 
-        // COE verifies = published: nobody is told to verify again.
-        $before = \App\Models\Notification::where('type', MarksheetService::NOTIFY_TYPE)->count();
+        // COE verifies = published: nobody is told to verify again (the OT is told instead, tested below).
+        $verifyBells = fn () => \App\Models\Notification::where('type', MarksheetService::NOTIFY_TYPE)
+            ->whereIn('module_name', [MarksheetService::NOTIFY_MODULE, MarksheetService::NOTIFY_MODULE_REEXAM])->count();
+        $before = $verifyBells();
         $this->verify($coe, $row)->assertOk()->assertJsonPath('published', 1);
-        $this->assertSame($before, \App\Models\Notification::where('type', MarksheetService::NOTIFY_TYPE)->count());
+        $this->assertSame($before, $verifyBells());
 
         // The bell opens Marksheet Generation.
         $this->assertSame(route('admin.coe.marksheet-generation.index'), app(\App\Services\NotificationService::class)->getRedirectUrl($bell->pk));
+    }
+
+    /** A Generated, unsigned marksheet of an OT who has a login, with that login. */
+    private function unsignedWithLogin(): array
+    {
+        $this->unsigned();   // skips when signing cannot run here
+        foreach (['active', 'archived'] as $scope) {
+            foreach (app(MarksheetService::class)->rows($scope) as $row) {
+                if ($row['published'] || ! empty($row['signatures'])) {
+                    continue;
+                }
+                $ot = User::where('user_category', 'S')->where('user_id', (int) $row['code'])->first();
+                if ($ot) {
+                    return [$row, $ot];
+                }
+            }
+        }
+        $this->markTestSkipped('Needs a Generated marksheet of an OT with a login.');
+    }
+
+    public function test_the_ot_is_told_once_published_and_sees_only_their_published_marksheet(): void
+    {
+        [$row, $ot] = $this->unsignedWithLogin();
+        $bells = fn () => \App\Models\Notification::where('receiver_user_id', $ot->user_id)
+            ->where('type', MarksheetService::NOTIFY_TYPE)->where('module_name', MarksheetService::NOTIFY_MODULE_OT);
+        $page = route('admin.coe.my-marksheet.show', ['sheet' => $row['sheet_key']]);
+
+        // Not published yet (UDC and AAO signed): no bell, not on My Marksheet, cannot be opened.
+        $this->verify($this->signer('UDC', 0), $row)->assertOk();
+        $this->verify($this->signer('AAO', 0), $row)->assertOk();
+        $this->assertSame(0, $bells()->count());
+        $this->actingAs($ot)->get(route('admin.coe.my-marksheet.index'))->assertOk()->assertDontSee($row['number']);
+        $this->actingAs($ot)->get($page)->assertNotFound();
+
+        // The COE publishes: the OT is told, and sees and opens it (no Verify on it).
+        $this->verify($this->signer('COE', 0), $row)->assertOk()->assertJsonPath('published', 1);
+        $bell = $bells()->latest('pk')->first();
+        $this->assertNotNull($bell);
+        $this->assertSame('Marksheet Published', $bell->title);
+        $this->assertStringContainsString('Open My Marksheet', $bell->message);
+        $this->assertSame(route('admin.coe.my-marksheet.index'), app(\App\Services\NotificationService::class)->getRedirectUrl($bell->pk));
+        $this->actingAs($ot)->get(route('admin.coe.my-marksheet.index'))->assertOk()->assertSee($row['number'])->assertSee($page, false);
+        $view = $this->actingAs($ot)->get($page)->assertOk()->assertViewHas('verifying', false)->assertDontSee('id="msPublish"', false);
+
+        // The three signatures on it load for the OT (coe_my_marksheet, given to the OT role by migration).
+        if ($ot->can('coe_my_marksheet')) {
+            foreach ($view->viewData('signatures') as $sig) {
+                $this->actingAs($ot)->get(route('admin.coe.signature-master.file', ['signature' => $sig->pk]))->assertOk();
+            }
+        }
+    }
+
+    public function test_my_marksheet_is_for_ots_only_and_never_shows_another_ots(): void
+    {
+        // Not an OT: sent back to the dashboard; the marksheet view refuses.
+        $staff = $this->signer('UDC', 0);
+        $this->actingAs($staff)->get(route('admin.coe.my-marksheet.index'))->assertRedirect(route('admin.dashboard'));
+        $this->actingAs($staff)->get(route('admin.coe.my-marksheet.show', ['sheet' => '1']))->assertForbidden();
+
+        // An OT asking for a drive where they have no published marksheet gets 404, never someone else's.
+        $service = app(MarksheetService::class);
+        $published = collect($service->rows('active'))->merge($service->rows('archived'))->first(fn ($m) => $m['published']);
+        $other = $published ? User::where('user_category', 'S')
+            ->whereNotIn('user_id', collect($service->sheetRows($published['sheet_key']))->pluck('code')->map(fn ($c) => (int) $c))
+            ->first() : null;
+        if ($other === null) {
+            $this->markTestSkipped('Needs a published marksheet and an OT login without one on that drive.');
+        }
+        $this->actingAs($other)->get(route('admin.coe.my-marksheet.show', ['sheet' => $published['sheet_key']]))->assertNotFound();
+        $this->actingAs($other)->get(route('admin.coe.my-marksheet.index'))->assertOk()->assertDontSee($published['number']);
     }
 
     public function test_aao_cannot_verify_before_the_udc(): void
