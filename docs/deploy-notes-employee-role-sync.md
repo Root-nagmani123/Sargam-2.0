@@ -7,7 +7,8 @@ where `idx_user_id` is already present (F-019). One **data step** is required
 (section 3): the PR ships a one-off reconcile command, `members:reconcile-role-mappings`,
 which changes `employee_role_mapping`.
 
-Last updated: 26 Nov 2026 (after PR #354 review round 16; F-020: migration step and rollback).
+Last updated: 3 Dec 2026 (after PR #354 review round 18; F-021: maintenance window so the
+migration runs before the new code serves requests).
 
 ---
 
@@ -96,18 +97,21 @@ Step 3 and the show page by design.
 
 Only after section 4 is filled in and the decision allows it:
 
-1. Deploy the code.
-2. `php artisan migrate --force`. This runs
+1. `php artisan down`. From here until step 4, no Member wizard save can run.
+2. Deploy the code.
+3. `php artisan migrate --force`. This runs
    `2026_11_26_000001_ensure_user_credentials_user_id_index`, which adds an index on
    `user_credentials.user_id` only if none led by `user_id` exists (F-019). If the release
    process already runs `migrate`, confirm in its output that this migration ran (or was
-   already recorded) before going on. Do not continue until it has run: the Member wizard
-   save locks by `user_id` (F-018) and relies on this index.
-3. `php artisan members:reconcile-role-mappings -v > reconcile-dryrun-prod.log`, and compare
+   already recorded) before going on. Do not go on to step 4 until it has run. The new
+   Member wizard save locks by `user_id` (F-018) and relies on this index, so the site must
+   not serve that save before the index exists. Steps 1–3 make sure it does not.
+4. `php artisan up`.
+5. `php artisan members:reconcile-role-mappings -v > reconcile-dryrun-prod.log`, and compare
    its totals with the staging ones.
-4. `php artisan members:reconcile-role-mappings --apply -v > reconcile-apply-prod.log`
-5. `php artisan members:reconcile-role-mappings`, which must report 0 logins to change.
-6. Keep both log files with the release record. They are the rollback record (section 5).
+6. `php artisan members:reconcile-role-mappings --apply -v > reconcile-apply-prod.log`
+7. `php artisan members:reconcile-role-mappings`, which must report 0 logins to change.
+8. Keep both log files with the release record. They are the rollback record (section 5).
 
 Notes:
 
@@ -123,7 +127,7 @@ Notes:
   (F-017). A Users-screen role save made while the command runs is never undone, so role
   edits do not need to be frozen during the run. The `-v` line for each login is printed
   after its write and lists the rows actually `added` / `removed`.
-- If step 5's second dry run reports any login, re-run `--apply --user=<pk>` for it.
+- If step 7's second dry run reports any login, re-run `--apply --user=<pk>` for it.
 
 ## 4. Sign-off (fill in before production)
 
@@ -138,8 +142,8 @@ Notes:
 | Confirm: a Member wizard save changes a routing row only on an explicit tick/untick (section 2), as implemented | *pending* | Product owner | |
 | `SHOW INDEX FROM user_credentials` on live shows an index led by `user_id` (else the migration adds one) | *pending* | DBA | |
 
-If the decision is **converge on save**: skip section 3.2 steps 3–5 (step 2, the migration,
-still runs). For non-routing
+If the decision is **converge on save**: skip section 3.2 steps 5–7 (steps 1–4, including the
+migration, still run). For non-routing
 options, Step 3 and the show/print pages will disagree for unsaved employees until each is
 re-saved. Routing rows are not changed by `--apply`, by Users-screen saves, or by a wizard
 save made as displayed; only an explicit wizard tick or untick changes one.
