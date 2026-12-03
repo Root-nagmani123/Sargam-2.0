@@ -53,6 +53,15 @@ class QuestionPaperNotifier
         $this->send($paper, self::MODULE_RAJBHASHA, $this->rajbhashaUserIds(), $title, $message);
     }
 
+    /** The faculty sent a paper Pending Verification back for translation (Send to Rajbhasha) → Rajbhasha. */
+    public function sentBackForTranslation(QuestionPaper $paper, ?string $remarks): void
+    {
+        $remarks = trim((string) $remarks);
+        $this->send($paper, self::MODULE_RAJBHASHA, $this->rajbhashaUserIds(), 'Question Paper Sent for Re-translation',
+            'The faculty has sent the question paper for '.$this->subject($paper).' (V'.$paper->version.') back for translation.'
+            .($remarks === '' ? '' : ' Remarks: '.$remarks));
+    }
+
     /** N-029 / N-030 (one moment: sent for approval is Pending Verification) → the faculty. */
     public function translationReady(QuestionPaper $paper): void
     {

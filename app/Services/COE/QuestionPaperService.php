@@ -77,6 +77,8 @@ class QuestionPaperService
 
     public const TRANSLATION_LOCKED_MESSAGE = 'The translated paper can be edited only while it is Pending Verification with you.';
 
+    public const SEND_BACK_LOCKED_MESSAGE = 'The paper can be sent to Rajbhasha only while it is Pending Verification with you.';
+
     private const DRIVE_NOT_APPROVED_MESSAGE = 'The Course Coordinator has not approved this examination drive yet. You can upload the question paper once it is approved.';
 
     public function __construct(
@@ -300,6 +302,38 @@ class QuestionPaperService
         }
 
         return $this->addNextVersion($facultyPk, $paperId, $this->sanitizer->toDocument($row['name'], $clean), false);
+    }
+
+    /**
+     * "Send to Rajbhasha" on a paper Pending Verification (Rajbhasha's translation is back, or COE
+     * reopened it): the same version goes back to Rajbhasha to translate again, as often as the
+     * faculty wants. Their translation stays on the paper (Rajbhasha's editor starts from it); the
+     * faculty's remarks, if any, become the paper's comments. The caller rings Rajbhasha's bell.
+     *
+     * @throws ModelNotFoundException when the paper is not this faculty's
+     * @throws ValidationException when it is not Pending Verification
+     */
+    public function sendBackToRajbhasha(int $facultyPk, int $paperId, ?string $remarks): QuestionPaper
+    {
+        $paper = $this->ownPaper($facultyPk, $paperId);
+        $remarks = trim((string) $remarks);
+
+        return DB::transaction(function () use ($paper, $remarks) {
+            $locked = QuestionPaper::lockForUpdate()->findOrFail($paper->id);
+            if ($locked->status !== QuestionPaper::STATUS_SENT_FOR_APPROVAL) {
+                throw ValidationException::withMessages(['paper' => self::SEND_BACK_LOCKED_MESSAGE]);
+            }
+            $locked->update([
+                'status' => QuestionPaper::STATUS_PENDING_RAJBHASHA,
+                'sent_for_approval_at' => null,
+                'sent_for_approval_by' => null,
+                // Back in the usual flow (after a reopen): the translation is Rajbhasha's again.
+                'unfrozen_at' => null,
+                'comments' => $remarks === '' ? null : $remarks,
+            ]);
+
+            return $locked;
+        });
     }
 
     /** Whether "Edit & Self-Translate" is open on the faculty's paper (as Edit Translated Paper). */
@@ -569,6 +603,8 @@ class QuestionPaperService
             'editable' => $driveApproved && ($paper === null || in_array($paper->status, self::EDITABLE, true)),
             // Edit Translated Paper: while it is Pending Verification.
             'translation_editable' => $this->translationEditable($paper),
+            // Send to Rajbhasha (again): while it is Pending Verification with the faculty.
+            'resendable' => $paper?->status === QuestionPaper::STATUS_SENT_FOR_APPROVAL,
         ];
     }
 

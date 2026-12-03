@@ -217,6 +217,22 @@ class FacultyQuestionPaperController extends Controller
     }
 
     /**
+     * Send to Rajbhasha — while it is Pending Verification (after Rajbhasha's translation, or a COE
+     * reopen), the same version goes back to Rajbhasha to translate again, any number of times.
+     * Optional remarks (what to correct) become the paper's comments and go in Rajbhasha's bell.
+     */
+    public function sendBack(Request $request, int $paper): JsonResponse
+    {
+        $data = $request->validate(['remarks' => ['nullable', 'string', 'max:500']]);
+        $qp = $this->papers->sendBackToRajbhasha($this->facultyPk(), $paper, $data['remarks'] ?? null);
+        $this->log->record(QuestionPaperLogger::ROLE_FACULTY, QuestionPaperLogger::MODULE_PAPER, QuestionPaperLogger::SENT_BACK, $qp,
+            'V'.$qp->version.($qp->comments ? ' · '.mb_strimwidth($qp->comments, 0, 100, '…') : ''));
+        $this->notify->sentBackForTranslation($qp, $qp->comments);
+
+        return response()->json(['message' => 'Question paper sent to Rajbhasha for translation.']);
+    }
+
+    /**
      * Edit & Self-Translate — while it is Pending Verification (after Rajbhasha's translation, or
      * a COE unfreeze), the faculty edits the original themselves without sending it back to
      * Rajbhasha; Upload Paper then opens Edit Translated Paper to update the translation.

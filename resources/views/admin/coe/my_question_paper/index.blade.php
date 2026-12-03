@@ -126,7 +126,7 @@
                                     data-coe-translate-url="{{ in_array($status, [$QP::STATUS_PENDING, $QP::STATUS_TRANSLATED], true) ? route('admin.coe.my-question-paper.translate', $paper['id']) : '' }}">
                                     <td></td>
                                     <td>{{ $paper['code'] }}</td>
-                                    <td>{{ $paper['name'] }}</td>
+                                    <td>{{ $paper['name'] }}@if (($paper['comments'] ?? null) && in_array($status, [$QP::STATUS_PENDING, $QP::STATUS_TRANSLATED], true))<div class="coe-muted small" title="{{ $paper['comments'] }}">Faculty remarks: {{ \Illuminate\Support\Str::limit($paper['comments'], 80) }}</div>@endif</td>
                                     <td class="coe-col-wrap">{{ $paper['drive'] }}</td>
                                     <td>{{ $paper['batch'] }}</td>
                                     <td data-order="{{ $paper['deadline']->timestamp }}">

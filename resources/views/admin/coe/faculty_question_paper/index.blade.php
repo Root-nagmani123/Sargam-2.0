@@ -128,6 +128,7 @@
                                     data-coe-create-url="{{ $paper['editable'] ? route('admin.coe.faculty-question-paper.create', $paper['id']) : '' }}"
                                     data-coe-translate-url="{{ $paper['translation_editable'] ? route('admin.coe.faculty-question-paper.translation.edit', $paper['id']) : '' }}"
                                     data-coe-self-url="{{ $paper['translation_editable'] ? route('admin.coe.faculty-question-paper.self.edit', $paper['id']) : '' }}"
+                                    data-coe-resendable="{{ $paper['resendable'] ? '1' : '0' }}"
                                     data-coe-drive-approved="{{ $paper['drive_approved'] ? '1' : '0' }}">
                                     <td class="coe-col-check">
                                         <input type="checkbox" class="form-check-input m-0 qpf-row-check"
@@ -254,6 +255,8 @@ $(function () {
             ['coe-act--download', 'bi-translate', 'View Translated Paper', null, 'translated'],
             ['coe-act--create coe-act--wide', 'bi-pencil-square', 'Edit Translated Paper', 'translate'],
             ['coe-act--create coe-act--wide', 'bi-pencil', 'Edit & Self-Translate', 'self'],
+            // Same version back to Rajbhasha to translate again (any number of times), with remarks.
+            ['coe-act--create coe-act--wide coe-act--sendback', 'bi-send', 'Send to Rajbhasha', 'sendback'],
             ['coe-act--create coe-act--wide coe-act--resend', 'bi-pencil-square', 'Edit Original Paper', 'create'],
             ['coe-act--freeze', 'bi-snow', 'Freeze']
         ],
@@ -279,6 +282,7 @@ $(function () {
             if (a[3] === 'create') { return waitsForCc || !!$row.attr('data-coe-create-url'); }   // locked: no Add / Edit
             if (a[3] === 'translate') { return !!$row.attr('data-coe-translate-url'); }
             if (a[3] === 'self') { return !!$row.attr('data-coe-self-url'); }
+            if (a[3] === 'sendback') { return $row.attr('data-coe-resendable') === '1'; }
             return !a[4] || $row.attr('data-coe-' + a[4]) === '1';
         });
         $row.find('.coe-cell-actions').html(
@@ -287,7 +291,8 @@ $(function () {
                 if (a[3] === 'create' && waitsForCc) { return waitingAct(a[1], a[2]); }
                 var href = a[3] === 'create' ? $row.attr('data-coe-create-url')
                     : a[3] === 'translate' ? $row.attr('data-coe-translate-url')
-                    : a[3] === 'self' ? $row.attr('data-coe-self-url') : a[3];
+                    : a[3] === 'self' ? $row.attr('data-coe-self-url')
+                    : a[3] === 'sendback' ? null : a[3];
                 return act(a[0], a[1], a[2], href, a[4]);
             }).join('') + '</div>'
         );
@@ -340,7 +345,8 @@ $(function () {
         original: @json(route('admin.coe.faculty-question-paper.original', ['paper' => '__PAPER__'])),
         translated: @json(route('admin.coe.faculty-question-paper.translated', ['paper' => '__PAPER__'])),
         freezeOtp: @json(route('admin.coe.faculty-question-paper.freeze-otp', ['paper' => '__PAPER__'])),
-        freeze: @json(route('admin.coe.faculty-question-paper.freeze', ['paper' => '__PAPER__']))
+        freeze: @json(route('admin.coe.faculty-question-paper.freeze', ['paper' => '__PAPER__'])),
+        sendBack: @json(route('admin.coe.faculty-question-paper.send-back', ['paper' => '__PAPER__']))
     };
 
     function url(name, $row) { return URLS[name].replace('__PAPER__', $row.attr('data-coe-id')); }
@@ -357,6 +363,31 @@ $(function () {
             confirmButtonText: 'Edit Paper',
             cancelButtonText: 'Cancel'
         }).then(function (r) { if (r.isConfirmed) { window.location.href = href; } });
+    });
+
+    // Send to Rajbhasha: the same version goes back to be translated again; optional remarks
+    // (what to correct) go to Rajbhasha with the bell and show in Comments.
+    $table.on('click', 'button.coe-act--sendback', function (e) {
+        e.preventDefault();
+        var $row = $(this).closest('tr');
+        Swal.fire({
+            icon: 'question',
+            title: 'Send to Rajbhasha?',
+            text: $row.attr('data-coe-code') + ' goes back to Rajbhasha to translate again. You can freeze it once the translation is sent to you.',
+            input: 'textarea',
+            inputLabel: 'Remarks for Rajbhasha (optional)',
+            inputPlaceholder: 'What should be corrected in the translation?',
+            inputAttributes: { maxlength: 500 },
+            showCancelButton: true,
+            confirmButtonText: 'Send',
+            cancelButtonText: 'Cancel',
+            showLoaderOnConfirm: true,
+            preConfirm: function (remarks) {
+                return send('POST', url('sendBack', $row), { remarks: remarks || '' })
+                    .then(function (res) { return res; }, function (msg) { Swal.showValidationMessage(msg); });
+            },
+            allowOutsideClick: function () { return !Swal.isLoading(); }
+        }).then(function (r) { if (r.isConfirmed && r.value) { successThenReload(r.value); } });
     });
 
     // See Attachment / View … Paper: read-only viewer, no download.

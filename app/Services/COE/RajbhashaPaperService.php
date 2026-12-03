@@ -128,6 +128,8 @@ class RajbhashaPaperService
                 'original_file' => $p->original_file_name,
                 'translated_file' => $p->translated_file_path ? $p->translated_file_name : null,
                 'status' => self::VIEW[$p->status],
+                // The faculty's remarks when they sent it back for translation (Send to Rajbhasha).
+                'comments' => $p->comments,
             ])
             ->values();
     }

@@ -487,6 +487,51 @@ class FacultyQuestionPaperUploadTest extends TestCase
             ->where('reference_pk', $this->paper()->id)->where('title', 'Question Paper Updated')->exists());
     }
 
+    public function test_faculty_sends_the_paper_to_rajbhasha_again_any_number_of_times_with_a_bell(): void
+    {
+        $rajbhasha = $this->nonFaculty();
+        $rajbhasha->givePermissionTo(RajbhashaPaperService::PERMISSION);   // rolled back with the test
+        $sendUrl = route('admin.coe.faculty-question-paper.send-back', $this->map->id);
+        $bells = fn () => Notification::where('receiver_user_id', $rajbhasha->user_id)->where('type', QuestionPaperNotifier::TYPE)
+            ->where('reference_pk', $this->paper()->id)->where('title', 'Question Paper Sent for Re-translation');
+
+        // With Rajbhasha already: nothing to send.
+        $this->write()->assertOk();
+        $this->actingAs($this->faculty)->postJson($sendUrl)->assertStatus(422)->assertJsonValidationErrors('paper');
+
+        // Round 1: Rajbhasha's translation is back; the faculty sends the same version back, with remarks.
+        $translation = $this->sentBackTranslated();
+        $this->actingAs($this->faculty)->get(route('admin.coe.faculty-question-paper.index'))->assertOk()
+            ->assertSee('data-coe-resendable="1"', false);
+        $this->actingAs($this->faculty)->postJson($sendUrl, ['remarks' => 'Fix the Hindi of question 2.'])
+            ->assertOk()->assertJson(['message' => 'Question paper sent to Rajbhasha for translation.']);
+        $paper = $this->paper();
+        $this->assertSame(QuestionPaper::STATUS_PENDING_RAJBHASHA, $paper->status);
+        $this->assertSame(1, (int) $paper->version);
+        $this->assertSame($translation, $paper->translated_file_path);   // Rajbhasha corrects it, not from scratch
+        $this->assertNull($paper->sent_for_approval_at);
+        $this->assertSame('Fix the Hindi of question 2.', $paper->comments);
+        $this->assertSame(1, $bells()->count());
+        $this->assertStringContainsString('Remarks: Fix the Hindi of question 2.', $bells()->value('message'));
+        $this->assertTrue(QuestionPaperLog::where('question_paper_id', $paper->id)->where('action', 'Sent back to Rajbhasha')->exists());
+
+        // Rajbhasha sees it Pending, with the remarks, and can translate it.
+        $this->actingAs($rajbhasha)->get(route('admin.coe.my-question-paper.index'))->assertOk()
+            ->assertSee('Faculty remarks: Fix the Hindi of question 2.')
+            ->assertSee(route('admin.coe.my-question-paper.translate', $paper->id), false);
+
+        // Round 2 (after a COE reopen): sent again, no remarks; another bell.
+        $this->sentBackTranslated();
+        $this->paper()->update(['status' => QuestionPaper::STATUS_PUBLISHED, 'frozen_at' => now()]);
+        app(AdminPaperService::class)->unfreeze($this->paper()->id, 'Reopened for a check.');
+        $this->assertSame(QuestionPaper::STATUS_SENT_FOR_APPROVAL, $this->paper()->status);
+        $this->actingAs($this->faculty)->postJson($sendUrl)->assertOk();
+        $this->assertSame(QuestionPaper::STATUS_PENDING_RAJBHASHA, $this->paper()->status);
+        $this->assertNull($this->paper()->unfrozen_at);
+        $this->assertNull($this->paper()->comments);
+        $this->assertSame(2, $bells()->count());
+    }
+
     public function test_after_coe_unfreezes_it_the_faculty_edits_the_translation(): void
     {
         $this->write()->assertOk();

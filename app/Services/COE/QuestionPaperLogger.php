@@ -41,6 +41,9 @@ class QuestionPaperLogger
 
     public const SENT = 'Sent for Approval';
 
+    /** The faculty sent a paper Pending Verification back to Rajbhasha to translate again. */
+    public const SENT_BACK = 'Sent back to Rajbhasha';
+
     public const FROZEN = 'Frozen';
 
     public const UNFROZEN = 'Unfrozen';
@@ -63,6 +66,7 @@ class QuestionPaperLogger
         self::CREATED => 'green',
         self::UPDATED => 'amber',
         self::SENT => 'green',
+        self::SENT_BACK => 'amber',
         self::FROZEN => 'teal',
         self::UNFROZEN => 'red',
         self::PRINTED => 'amber',

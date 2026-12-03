@@ -8,6 +8,19 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-03: Faculty question paper: Send to Rajbhasha, any number of times.** Tester: the
+  faculty should be able to send a paper to Rajbhasha for translation again, also after a COE
+  reopen (it stayed "Sent for Approval" on Rajbhasha's list: it was with the faculty and the only
+  way back was Edit Original Paper), with a bell. Pending Verification rows now have **Send to
+  Rajbhasha** (`POST faculty-question-paper/{paper}/send-back`, `sendBack`, throttle 20/min): popup
+  with optional remarks (≤ 500) → `QuestionPaperService::sendBackToRajbhasha()`: same version,
+  `pending-rajbhasha`, translation kept, `sent_for_approval_*` / `unfrozen_at` cleared, remarks →
+  `comments` (Comments column; Rajbhasha's list shows "Faculty remarks" under the paper name while
+  Pending / Translated); bell "Question Paper Sent for Re-translation" to Rajbhasha
+  (`QuestionPaperNotifier::sentBackForTranslation()`); log action "Sent back to Rajbhasha"
+  (`QuestionPaperLogger::SENT_BACK`). Rajbhasha's Send for Approval rings the faculty as before.
+  Tests: `FacultyQuestionPaperUploadTest::test_faculty_sends_the_paper_to_rajbhasha_again_any_number_of_times_with_a_bell`.
+
 - **2026-12-03: Faculty question paper: Edit & Self-Translate.** Tester: after Rajbhasha's
   translation the faculty should be able to edit / translate it themselves, without it going (or a
   bell going) to Rajbhasha. Decided: keep both. On Pending Verification the row now has **Edit &
@@ -693,7 +706,10 @@ Table `question_papers` (one per drive + subject, soft deletes), `question_paper
   **Edit & Self-Translate** (2026-12-03: edits the original as the next version but keeps it,
   `saveOriginalSelf()` → `addNextVersion(..., false)`: stays `sent-for-approval`, translation
   kept, **no Rajbhasha bell**, logged "V<n> · self-translate"; the save goes on to Edit Translated
-  Paper), then **freezes with a 5-digit SMS OTP** → `published`. COE can **unfreeze** (back to
+  Paper), or **Send to Rajbhasha** (2026-12-03: same version back to `pending-rajbhasha`, any
+  number of times, also after a reopen; translation kept for Rajbhasha to correct; optional remarks
+  → `comments`, shown on both lists and in the "Question Paper Sent for Re-translation" bell;
+  `sendBackToRajbhasha()`, log "Sent back to Rajbhasha"), then **freezes with a 5-digit SMS OTP** → `published`. COE can **unfreeze** (back to
   `sent-for-approval`, same choices again; **remarks required**,
   `QuestionPaperListController::unfreeze` validates `remarks` required|max:500, the popup
   keeps itself open while the box is empty; stored in `unfreeze_remarks`, logged, and sent
