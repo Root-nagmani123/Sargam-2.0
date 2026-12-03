@@ -116,7 +116,8 @@
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
             <div class="d-flex flex-wrap align-items-center gap-2">
                 <label for="obcCourse" class="obc-sub mb-0">Filter</label>
-                <select id="obcCourse" class="form-select w-auto" onchange="window.location = this.value">
+                <span id="obcCourseHint" class="visually-hidden">Choosing a course opens its page.</span>
+                <select id="obcCourse" aria-describedby="obcCourseHint" class="form-select w-auto" onchange="window.location = this.value">
                     @foreach ($courses as $c)
                         <option value="{{ route('master.office.bearer.course', ['course' => $c->pk, 'tab' => $tab === 'history' ? 'history' : null]) }}" @selected($c->pk === $coursePk)>{{ $c->label }}</option>
                     @endforeach

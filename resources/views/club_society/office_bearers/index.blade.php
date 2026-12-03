@@ -11,6 +11,10 @@
     .oto-page .oto-photo { width: 32px; height: 40px; object-fit: cover; border-radius: .25rem; }
     .oto-page .oto-nophoto { width: 32px; height: 40px; border-radius: .25rem; background: var(--bs-light); border: 1px solid var(--bs-border-color); display: inline-flex; align-items: center; justify-content: center; color: var(--bs-secondary-color); }
     .oto-page .oto-vacant { color: var(--bs-secondary-color); font-style: italic; }
+    .oto-page .oto-segment { display: inline-flex; flex-wrap: wrap; gap: .25rem; padding: .25rem; border-radius: .5rem; background: var(--bs-secondary-bg); }
+    .oto-page .oto-segment a { padding: .5rem 1rem; border-radius: .375rem; background: #fff; color: var(--bs-body-color); text-decoration: none; }
+    .oto-page .oto-segment a.active { background: var(--bs-primary); color: #fff; }
+    .oto-page .oto-segment a:focus-visible { outline: 2px solid var(--bs-primary); outline-offset: 2px; }
 </style>
 @endpush
 
@@ -43,7 +47,8 @@
             <div class="d-flex flex-wrap gap-2 align-items-center">
                 @if ($courses->count() > 1)
                     <label for="otoCourse" class="visually-hidden">Course</label>
-                    <select id="otoCourse" class="form-select w-auto" onchange="window.location = this.value">
+                    <span id="otoCourseHint" class="visually-hidden">Choosing a course opens its page.</span>
+                    <select id="otoCourse" aria-describedby="otoCourseHint" class="form-select w-auto" onchange="window.location = this.value">
                         @foreach ($courses as $c)
                             <option value="{{ route('club.society.office.bearers.index', ['course' => $c->pk]) }}" @selected($c->pk === $coursePk)>{{ $c->label }}</option>
                         @endforeach
@@ -54,13 +59,11 @@
             </div>
         </div>
 
-        <ul class="nav nav-pills gap-2 mb-3 flex-wrap" aria-label="Bodies">
+        <div class="oto-segment mb-3" role="group" aria-label="Bodies">
             @foreach ($bodies as $b)
-                <li class="nav-item">
-                    <a class="nav-link {{ $body && $b->pk === $body->pk ? 'active' : '' }}" @if ($body && $b->pk === $body->pk) aria-current="page" @endif href="{{ route('club.society.office.bearers.index', ['course' => $coursePk, 'body' => $b->pk]) }}">{{ $b->name }}</a>
-                </li>
+                <a class="{{ $body && $b->pk === $body->pk ? 'active' : '' }}" @if ($body && $b->pk === $body->pk) aria-current="page" @endif href="{{ route('club.society.office.bearers.index', ['course' => $coursePk, 'body' => $b->pk]) }}">{{ $b->name }}</a>
             @endforeach
-        </ul>
+        </div>
 
         @if ($body)
             <div class="oto-card p-3 p-md-4 mb-3">
@@ -78,7 +81,7 @@
                                     <td>{{ $row->responsibility }}</td>
                                     <td>
                                         @if ($row->vacant)
-                                            <span class="oto-vacant">Vacant</span>
+                                            <span class="oto-vacant">Seat vacant</span>
                                         @else
                                             <span class="d-inline-flex align-items-center">
                                                 @if ($row->photoUrl)

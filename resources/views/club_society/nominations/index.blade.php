@@ -67,7 +67,8 @@
         @if ($courses->count() > 1)
             <form method="GET" action="{{ route('club.society.nominations.index') }}" class="mb-3 d-flex gap-2 align-items-center">
                 <label for="onCourse" class="form-label mb-0 fw-semibold">Course</label>
-                <select id="onCourse" name="course" class="form-select w-auto" onchange="this.form.submit()">
+                <span id="onCourseHint" class="visually-hidden">Choosing a course opens its page.</span>
+                <select id="onCourse" aria-describedby="onCourseHint" name="course" class="form-select w-auto" onchange="this.form.submit()">
                     @foreach ($courses as $c)
                         <option value="{{ $c->course_master_pk }}" @selected($c->course_master_pk === $b->coursePk)>
                             {{ \App\Services\ClubSociety\NominationBoard::courseLabel($c->course_master_pk) }}

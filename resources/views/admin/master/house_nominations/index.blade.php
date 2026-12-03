@@ -52,7 +52,8 @@
         <form method="GET" action="{{ route('master.house.nominations.index') }}" class="row g-3 align-items-end">
             <div class="col-12 col-md-6 col-lg-5">
                 <label for="hnCourse" class="form-label fw-semibold">Course</label>
-                <select id="hnCourse" name="course" class="form-select" onchange="this.form.submit()">
+                <span id="hnCourseHint" class="visually-hidden">Choosing a course opens its page.</span>
+                <select id="hnCourse" aria-describedby="hnCourseHint" name="course" class="form-select" onchange="this.form.submit()">
                     @forelse ($courses as $course)
                         <option value="{{ $course->pk }}" @selected($coursePk === $course->pk)>{{ $course->label }}</option>
                     @empty
