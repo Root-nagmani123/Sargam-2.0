@@ -13,6 +13,7 @@ use App\Http\Controllers\Admin\Master\DesignationMasterController;
 use App\Http\Controllers\Admin\Master\EmployeeGroupMasterController;
 use App\Http\Controllers\Admin\Master\EmployeeTypeMasterController;
 use App\Http\Controllers\Admin\Master\ElectionDriveController;
+use App\Http\Controllers\Admin\Master\ElectionRulesController;
 use App\Http\Controllers\Admin\Master\ExemptionCategoryController;
 use App\Http\Controllers\Admin\Master\FacultyExpertiseMasterController;
 use App\Http\Controllers\Admin\Master\FacultyTypeMasterController;
@@ -25,6 +26,7 @@ use App\Http\Controllers\Admin\Master\MemoConclusionMasterController;
 use App\Http\Controllers\Admin\Master\MemoTypeMasterController;
 use App\Http\Controllers\Admin\Master\NominationDriveController;
 use App\Http\Controllers\Admin\Master\OfficeBearerController;
+use App\Http\Middleware\EnsureClubSocietySuperAdmin;
 use App\Http\Middleware\EnsureMenuPermission;
 use Illuminate\Support\Facades\Route;
 
@@ -334,6 +336,23 @@ Route::prefix('master')->name('master.')->middleware('auth')->group(function () 
             Route::get('/nominations/{id}/print', 'printNominations')->name('nominations.print');
             Route::get('/result/{id}', 'showResult')->name('result');
             Route::post('/result/{id}/draw-tie', 'drawTie')->name('result.draw.tie');
+        });
+
+    // Election Rules (Communications -> Club/ Society; Club/ Society Election, Phase 0).
+    // Holders of `election_rules` may open it read-only; every write is Super Admin
+    // only and a refusal is logged (BRD BR-01).
+    Route::prefix('election-rules')->name('election.rules.')
+        ->middleware(EnsureMenuPermission::class.':election_rules')
+        ->controller(ElectionRulesController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+
+            Route::middleware(EnsureClubSocietySuperAdmin::class)->group(function () {
+                Route::get('/employees', 'employees')->name('employees');
+                Route::post('/{course}/setup', 'setup')->name('setup');
+                Route::post('/{course}/copy', 'copy')->name('copy');
+                Route::post('/{course}/save', 'save')->name('save');
+                Route::post('/{course}/staff', 'saveStaff')->name('staff');
+            });
         });
 
     // Officer Bearers (Communications -> Club/ Society) — read-only listing
