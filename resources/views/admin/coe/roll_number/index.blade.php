@@ -198,11 +198,11 @@
                             </select>
                         </div>
                         <div class="col-4">
-                            <label class="coe-form-label" for="rnGenBatch">Service Batch<span class="coe-req">*</span></label>
+                            <label class="coe-form-label" for="rnGenBatch">Service Batch</label>
                             <select id="rnGenBatch" class="form-select coe-control">
-                                <option value="">Select Service Batch</option>
+                                <option value="">All Service Batches</option>
                             </select>
-                            <div class="form-text">The OTs' own service batch, not the course year. An in-service course has OTs of several batches: each is numbered separately.</div>
+                            <div class="form-text">Optional. Leave it on All to number every OT of the course in one run; pick a batch to number only its OTs.</div>
                         </div>
                     </div>
                     {{-- The OTs this run will number (course + batch), read-only, as on UPC Generate. --}}
@@ -238,7 +238,7 @@
                             <label class="form-check-label" for="rnRuleGender">Alternate female/male where possible</label>
                         </div>
                     </div>
-                    <p class="text-muted small mt-3 mb-0">Generating again for a course and batch replaces its existing roll numbers, unless any of them is frozen.</p>
+                    <p class="text-muted small mt-3 mb-0">Generating again replaces the existing roll numbers of the course (or the batch picked), unless any of them is frozen.</p>
                 </div>
                 <div class="modal-footer coe-modal-footer">
                     <button type="button" class="btn coe-btn coe-btn-cancel" data-bs-dismiss="modal">Cancel</button>
@@ -343,11 +343,11 @@
                                 </select>
                             </div>
                             <div class="col-4">
-                                <label class="coe-form-label" for="rnSingleBatch">Service Batch<span class="coe-req">*</span></label>
+                                <label class="coe-form-label" for="rnSingleBatch">Service Batch</label>
                                 <select id="rnSingleBatch" class="form-select coe-control">
-                                    <option value="">Select Service Batch</option>
+                                    <option value="">All Service Batches</option>
                                 </select>
-                            <div class="form-text">The OTs' own service batch, not the course year. An in-service course has OTs of several batches: each is numbered separately.</div>
+                            <div class="form-text">Optional: narrows the OT list to one service batch.</div>
                             </div>
                         </div>
                         <div class="mb-3">
@@ -653,19 +653,22 @@ $(function () {
     /* ── Course → Batch pickers ───────────────────────────────────────── */
     function fillBatches($batch, courseId, selected) {
         var list = COURSE_BATCHES[courseId] || [];
-        $batch.empty().append('<option value="">Select Service Batch</option>');
+        // Optional: blank = every service batch of the course.
+        $batch.empty().append('<option value="">All Service Batches</option>');
         list.forEach(function (b) { $batch.append($('<option>').val(b).text(b)); });
         if (selected) { $batch.val(String(selected)); }
-        else if (list.length === 1) { $batch.val(String(list[0])); }
         $batch.trigger('change');
     }
     $('.rn-course-select').on('change', function () {
         fillBatches($($(this).data('batch-target')), this.value);
     });
-    // Generate: how many OTs the picked course + batch will number (blank until both are picked).
+    // Generate: how many OTs the run will number: the picked batch, else the whole course.
     $('#rnGenBatch').on('change', function () {
         var course = $('#rnGenCourse').val();
-        $('#rnGenOtCount').val(course && this.value ? String(((BATCH_COUNTS[course] || {})[this.value]) || 0) : '');
+        var counts = BATCH_COUNTS[course] || {};
+        var n = this.value ? (counts[this.value] || 0)
+            : Object.keys(counts).reduce(function (sum, b) { return sum + (counts[b] || 0); }, 0);
+        $('#rnGenOtCount').val(course ? String(n) : '');
     });
 
     /* ── Generate modal ───────────────────────────────────────────────── */
@@ -701,8 +704,8 @@ $(function () {
             strategy: $genStrategy.val(),
             rules: $allocBox.hasClass('d-none') ? [] : $allocBox.find('input:checked').map(function () { return this.value; }).get()
         };
-        if (!data.course || !data.batch) {
-            Swal.fire({ icon: 'warning', title: 'Missing details', text: 'Select a course and a batch.' });
+        if (!data.course) {
+            Swal.fire({ icon: 'warning', title: 'Missing details', text: 'Select a course.' });
             return;
         }
         busy($btn, true);
@@ -808,8 +811,8 @@ $(function () {
         var course = $('#rnSingleCourse').val();
         var batch = this.value;
         $ot.empty().append('<option value="">Select OT</option>').trigger('change.select2');
-        if (!course || !batch) { return; }
-        $.getJSON(ROUTES.participants, { course: course, batch: batch }).done(function (res) {
+        if (!course) { return; }
+        $.getJSON(ROUTES.participants, { course: course, batch: batch || '' }).done(function (res) {
             (res.data || []).forEach(function (p) {
                 var text = p.label + (p.roll_number ? ' (' + p.roll_number + (p.frozen ? ', frozen' : '') + ')' : '');
                 $ot.append($('<option>').val(p.pk).text(text).prop('disabled', !!p.frozen));

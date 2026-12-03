@@ -160,7 +160,8 @@ class RollNumberController extends Controller
     {
         $validator = Validator::make($request->all(), [
             'course' => ['required', 'integer', Rule::exists('course_master', 'pk')],
-            'batch' => ['required', 'integer', 'min:1'],
+            // Optional: blank numbers every OT of the course, whatever their service batch.
+            'batch' => ['nullable', 'integer', 'min:1'],
             'prefix' => ['required', 'string', 'max:20', self::PREFIX_REGEX],
             // A string: the leading zeros are the padding width. Not asked for under
             // Sequential by OT Code, where the serial comes from the code itself.
@@ -198,17 +199,28 @@ class RollNumberController extends Controller
         }
 
         $courseId = (int) $validated['course'];
-        $batch = (int) $validated['batch'];
+        $batch = ! empty($validated['batch']) ? (int) $validated['batch'] : null;
         $selectedRules = (array) ($validated['rules'] ?? []);
-
-        $existing = $this->existingAllocation($courseId, $batch);
-        if ($existing !== null && ($blocker = $this->regenerationBlocker($existing)) !== null) {
-            return $this->fail($blocker);
-        }
 
         $participants = $this->participantsFor($courseId, $batch);
         if ($participants->isEmpty()) {
-            return $this->fail('No participants are mapped to that course and batch, so there is nothing to number.');
+            return $this->fail($batch === null
+                ? 'No participants are mapped to that course, so there is nothing to number.'
+                : 'No participants are mapped to that course and batch, so there is nothing to number.');
+        }
+
+        // Roll numbers still hang off one allocation per course + service batch: a run over
+        // the whole course (no batch picked) numbers everyone in one sequence and files each
+        // OT's number under their own batch's allocation. Every batch it touches must be
+        // regenerable.
+        $runBatches = $participants->pluck('run_batch')->map(fn ($b) => (int) $b)->unique()->values();
+        $existingByBatch = [];
+        foreach ($runBatches as $runBatch) {
+            $existing = $this->existingAllocation($courseId, $runBatch);
+            if ($existing !== null && ($blocker = $this->regenerationBlocker($existing)) !== null) {
+                return $this->fail($batch === null ? "Service batch {$runBatch}: {$blocker}" : $blocker);
+            }
+            $existingByBatch[$runBatch] = $existing;
         }
 
         // One roll number per OT per course: a number an OT holds on another course is theirs
@@ -251,15 +263,34 @@ class RollNumberController extends Controller
             $validated['strategy']
         );
 
+        // One sequence over the whole run, whichever batch allocation a number is filed under.
+        if ($serials === []) {
+            foreach (array_values($allocation['order']) as $index => $participant) {
+                $serials[(int) $participant->pk] = $startNumber + $index;
+            }
+        }
+        $orderByBatch = [];
+        foreach ($allocation['order'] as $participant) {
+            $orderByBatch[(int) $participant->run_batch][] = $participant;
+        }
+
         try {
-            $written = DB::transaction(function () use ($validated, $courseId, $batch, $startNumber, $padding, $serials, $selectedRules, $allocation, $existing) {
-                $record = $this->persistAllocation($existing, $validated, $courseId, $batch, $startNumber, $padding, $selectedRules, count($allocation['order']));
+            $written = DB::transaction(function () use ($validated, $courseId, $startNumber, $padding, $serials, $selectedRules, $orderByBatch, $existingByBatch) {
+                $records = [];
+                foreach ($orderByBatch as $runBatch => $ordered) {
+                    $records[$runBatch] = $this->persistAllocation($existingByBatch[$runBatch] ?? null, $validated, $courseId, $runBatch, $startNumber, $padding, $selectedRules, count($ordered));
 
-                // Replace, never merge: regeneration reorders everyone, so a leftover row
-                // would hold a roll number that no longer belongs to that position.
-                RollNumber::where('roll_number_allocation_pk', $record->pk)->delete();
+                    // Replace, never merge: regeneration reorders everyone, so a leftover row
+                    // would hold a roll number that no longer belongs to that position.
+                    RollNumber::where('roll_number_allocation_pk', $records[$runBatch]->pk)->delete();
+                }
 
-                return $this->writeRollNumbers($record, $allocation['order'], $startNumber, $serials);
+                $written = 0;
+                foreach ($orderByBatch as $runBatch => $ordered) {
+                    $written += $this->writeRollNumbers($records[$runBatch], $ordered, $startNumber, $serials);
+                }
+
+                return $written;
             });
         } catch (\Throwable $e) {
             Log::error('COE roll number generation failed', [
@@ -363,7 +394,8 @@ class RollNumberController extends Controller
     {
         $validator = Validator::make($request->all(), [
             'course' => ['required', 'integer', Rule::exists('course_master', 'pk')],
-            'batch' => ['required', 'integer', 'min:1'],
+            // Optional: blank = the OT's own service batch on this course.
+            'batch' => ['nullable', 'integer', 'min:1'],
             'student_master_pk' => ['required', 'integer', Rule::exists('student_master', 'pk')],
             'prefix' => ['required', 'string', 'max:20', self::PREFIX_REGEX],
             'number' => ['required', 'string', 'regex:/^\d{1,9}$/'],
@@ -380,6 +412,16 @@ class RollNumberController extends Controller
         $validated = $validator->validated();
         if (! isset($this->activeCourseIds()[(int) $validated['course']])) {
             return $this->fail('Roll numbers can be added only for an active course.');
+        }
+        if (empty($validated['batch'])) {
+            $ownBatch = DB::query()->fromSub(CourseParticipants::query(), 'cp')
+                ->where('cp.course_master_pk', (int) $validated['course'])
+                ->where('cp.student_master_pk', (int) $validated['student_master_pk'])
+                ->value('cp.batch');
+            if ($ownBatch === null) {
+                return $this->fail('That participant is not on the chosen course.');
+            }
+            $validated['batch'] = (int) $ownBatch;
         }
 
         // The participant must actually sit the chosen course+batch, or a hand-edited
@@ -455,14 +497,20 @@ class RollNumberController extends Controller
         $courseId = (int) $request->query('course', 0);
         $batch = (int) $request->query('batch', 0);
 
-        if ($courseId <= 0 || $batch <= 0) {
+        if ($courseId <= 0) {
             return response()->json(['data' => []]);
         }
+        // No batch = every OT of the course (Service Batch is optional).
+        $batch = $batch > 0 ? $batch : null;
+        $onCourse = DB::query()->fromSub(CourseParticipants::query(), 'cp')
+            ->where('cp.course_master_pk', $courseId)
+            ->when($batch !== null, fn ($q) => $q->where('cp.batch', $batch))
+            ->select('cp.student_master_pk');
 
-        // The OT's number on this course + batch only (they may hold others on other courses).
+        // The OT's number on this course (+ batch) only (they may hold others on other courses).
         $rows = DB::table('student_master as sm')
             ->leftJoinSub(CourseParticipants::rollNumbersOn($courseId, $batch)->select('rn.*'), 'rn', 'rn.student_master_pk', '=', 'sm.pk')
-            ->whereIn('sm.pk', CourseParticipants::of($courseId, $batch))
+            ->whereIn('sm.pk', $onCourse)
             ->orderByRaw('rn.serial_number is null, rn.serial_number')
             ->orderBy('sm.display_name')
             ->get(['sm.pk', 'sm.display_name', 'sm.generated_OT_code', 'rn.roll_number', 'rn.status as roll_status']);
@@ -887,12 +935,15 @@ class RollNumberController extends Controller
      *
      * @return Collection<int, object>
      */
-    private function participantsFor(int $courseId, int $batch): Collection
+    private function participantsFor(int $courseId, ?int $batch): Collection
     {
+        // run_batch: the OT's batch on this course (CourseParticipants), whose allocation
+        // the number is filed under. No batch = every OT of the course.
         return DB::table('student_master as sm')
+            ->joinSub(CourseParticipants::query(), 'cpr', fn ($j) => $j->on('cpr.student_master_pk', '=', 'sm.pk')->where('cpr.course_master_pk', '=', $courseId))
+            ->when($batch !== null, fn ($q) => $q->where('cpr.batch', $batch))
             ->leftJoin('service_master as svc', 'svc.pk', '=', 'sm.service_master_pk')
-            ->select('sm.pk', 'sm.service_master_pk', 'sm.gender', 'sm.display_name', 'sm.generated_OT_code', 'svc.service_name')
-            ->whereIn('sm.pk', CourseParticipants::of($courseId, $batch))
+            ->select('sm.pk', 'sm.service_master_pk', 'sm.gender', 'sm.display_name', 'sm.generated_OT_code', 'svc.service_name', 'cpr.batch as run_batch')
             ->orderBy('sm.pk')
             ->get();
     }

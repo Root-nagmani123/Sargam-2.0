@@ -8,6 +8,16 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-03: Roll Numbers: Service Batch is optional.** Tester (staging): course "In Service
+  Training Programme on Building Infrastructure for Vikshit Bharat" has 35 OTs (Course Group Mapping)
+  but Generate's Number of OTs showed one batch's share (its OTs sit in 15 service batches). Generate /
+  Add Single Record now offer **All Service Batches** (blank, the default): Number of OTs = the whole
+  course, Generate numbers every OT of the course in one sequence and files each number under the
+  OT's own batch allocation (allocations stay per course + batch; every touched batch must be
+  regenerable); Add Single Record lists the whole course and takes the OT's own batch. Picking a batch
+  works as before. Tests:
+  `CoeRollNumberFlowTest::test_without_a_service_batch_generate_numbers_every_ot_of_the_course`.
+
 - **2026-12-03: OT Laptop Status: a new scriber shows in the dialog without a reload.** Tester
   (staging): a scriber made in Scriber's Master was not offered as Primary / Secondary. The list was
   read once with the page (`$scribers`), and the dialog's "Scriber's Master" link opens another tab.
