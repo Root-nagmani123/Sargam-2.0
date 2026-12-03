@@ -278,6 +278,15 @@ class CoeDirectorAssessmentFlowTest extends TestCase
 
         // 3. Final now: COE counts it (moderation / merit follow).
         $this->assertSame(2, $this->compilationRowFor('O')['approved']);
+
+        // COE sees the reviewer's remarks (not the faculty's) on the Participants List, and the
+        // Compilation row links there (tester, 2026-12-03).
+        $this->assertTrue($this->compilationRow()['director_remarks']);
+        $this->actingAs($this->admin)->get(route('admin.coe.result-compilation.index'))->assertOk()->assertSee('View Director remarks');
+        $this->actingAs($this->admin)->get(route('admin.coe.result-compilation.participants', [
+            'course' => $this->drive->course_master_pk, 'drive' => $this->drive->id, 'subject' => $this->subject, 'status' => 'evaluated',
+        ]))->assertOk()->assertSee('Director Remarks')->assertSee('Outstanding.')->assertSee('Average.')
+            ->assertSee('Faculty, reviewed by Training Section');
     }
 
     /**
@@ -516,14 +525,21 @@ class CoeDirectorAssessmentFlowTest extends TestCase
         $this->saveAs($this->ti, ['marks' => $this->cell(0, '40'), 'remarks' => $this->cell(0, 'Fine.'),
             'send' => [$this->key('O').'|'.$this->ots[0]['pk']]])->assertOk();
 
-        $toCoe = DB::table('notifications')->where('type', 'coe_marks_given')->where('module_name', 'ResultCompilation')
+        $toCoe = DB::table('notifications')->where('type', 'coe_marks_given')->where('module_name', 'ResultCompilationPaper')
             ->where('receiver_user_id', $coe->user_id)->where('created_at', '>=', $since)
             ->where('message', 'like', '%sent the Director assessment%')->first();
         $this->assertNotNull($toCoe);
         $this->assertStringContainsString('sent the Director assessment', $toCoe->message);
+        // The bell opens Result Compilation on that paper, "by" the Training Section.
+        $url = app(\App\Services\NotificationService::class)->getRedirectUrl((int) $toCoe->pk);
+        parse_str((string) parse_url($url, PHP_URL_QUERY), $q);
+        $this->assertSame('Training Section (Director Assessment)', $q['faculty'] ?? null);
+        $this->assertSame((int) $toCoe->reference_pk, (int) DB::table('examination_drive_component_maps')
+            ->where('examination_drive_id', $q['drive'])->where('subject_master_pk', $q['subject'])
+            ->where('component_master_pk', $q['component'])->value('id'));
 
         // Also anyone who may open Result Compilation (a COE role made in the UI under another name).
-        $this->assertTrue(DB::table('notifications')->where('module_name', 'ResultCompilation')
+        $this->assertTrue(DB::table('notifications')->where('module_name', 'ResultCompilationPaper')
             ->where('receiver_user_id', $this->faculty->user_id)->where('created_at', '>=', $since)->exists());
 
         $hasLogin = DB::table('user_credentials')->where('user_category', 'S')->where('user_id', $this->ots[0]['pk'])->exists();
@@ -552,6 +568,30 @@ class CoeDirectorAssessmentFlowTest extends TestCase
             route('admin.coe.evaluation-marks.index', ['course' => $this->drive->course_master_pk, 'drive' => $this->drive->id, 'subject' => $this->subject]),
             app(\App\Services\NotificationService::class)->getRedirectUrl((int) $bell->pk)
         );
+    }
+
+    /**
+     * Tester, 2026-12-03: a Director component evaluated through Faculty, not yet approved by the
+     * faculty: Notify for Pending reminded the faculty only. The Training Section reviews after
+     * them, so it is told too ("the faculty's marks are still pending").
+     */
+    public function test_notify_for_pending_tells_the_training_section_what_waits_for_faculty(): void
+    {
+        DB::table('examination_drive_component_maps')
+            ->where('examination_drive_id', $this->drive->id)->where('component_master_pk', $this->components['O'])
+            ->update(['source' => 'Faculty', 'faculty_master_pk' => DB::table('examination_drive_component_maps')
+                ->where('examination_drive_id', $this->drive->id)->where('component_master_pk', $this->components['D'])->value('faculty_master_pk')]);
+        $since = now()->subSecond();
+
+        $this->actingAs($this->admin)->postJson(route('admin.coe.result-compilation.notify'), [
+            'course' => $this->drive->course_master_pk, 'subject' => $this->subject, 'drive' => $this->drive->id,
+        ])->assertOk()->assertJsonPath('message', fn ($m) => str_contains($m, 'Training Section'));
+
+        $bell = DB::table('notifications')->where('type', 'coe_result_entry')->where('title', 'Director Assessment Pending')
+            ->where('receiver_user_id', $this->ti->user_id)->where('created_at', '>=', $since)->latest('pk')->first();
+        $this->assertNotNull($bell, 'the Training Section is reminded');
+        $this->assertStringContainsString("the faculty's marks are still pending", $bell->message);
+        $this->assertStringContainsString($this->ots[0]['code'], $bell->message);
     }
 
     public function test_the_training_section_is_told_once_a_subject_is_ready(): void

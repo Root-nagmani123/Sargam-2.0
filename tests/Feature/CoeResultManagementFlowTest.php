@@ -452,7 +452,7 @@ class CoeResultManagementFlowTest extends TestCase
 
         $this->save(3, $this->fill($z, '18'))->assertOk();
         $bells = fn () => DB::table('notifications')->where('type', \App\Services\COE\ResultMarksService::MARKS_GIVEN_TYPE)
-            ->where('module_name', \App\Services\COE\ResultMarksService::COE_APPROVED_MODULE)->where('created_at', '>=', $since);
+            ->where('module_name', \App\Services\COE\ResultMarksService::COE_APPROVED_PAPER_MODULE)->where('created_at', '>=', $since);
         $this->assertSame(0, $bells()->count(), 'A draft is not announced');
 
         $this->save(3, $this->fill($z, '18'), true)->assertOk();
@@ -460,6 +460,21 @@ class CoeResultManagementFlowTest extends TestCase
         $this->assertEqualsCanonicalizing($coe, $bells()->pluck('receiver_user_id')->map(fn ($id) => (int) $id)->all());
         // $this->ots lists an OT once per subject code: count the OTs.
         $this->assertStringContainsString(count(array_unique(array_column($this->ots, 'pk'))).' OTs', (string) $bells()->value('message'));
+
+        // Clicking it lands on Result Compilation filtered on that course, subject, component and faculty.
+        $url = app(\App\Services\NotificationService::class)->getRedirectUrl((int) $bells()->value('pk'));
+        parse_str((string) parse_url($url, PHP_URL_QUERY), $q);
+        [$driveId, $subjectPk, $componentPk] = array_map('intval', explode(':', $z));
+        $this->assertSame([$driveId, $subjectPk, $componentPk], [(int) $q['drive'], (int) $q['subject'], (int) $q['component']]);
+        $preset = $this->actingAs($this->admin)->get($url)->assertOk()->viewData('preset');
+        $row = collect($this->actingAs($this->admin)->get(route('admin.coe.result-compilation.index'))->viewData('rows'))
+            ->first(fn ($r) => $r['drive_id'] === $driveId && $r['subject_pk'] === $subjectPk);
+        $this->assertSame($row['course'], $preset['course']);
+        $this->assertSame($row['subject'], $preset['subject']);
+        $this->assertSame($driveId, $preset['drive']);
+        $this->assertContains($preset['component'], $row['components']);
+        $name = trim((string) DB::table('faculty_master')->where('employee_master_pk', $this->faculty[3]->user_id)->value('full_name'));
+        $this->assertSame($name !== '' && in_array($name, $row['given_by'], true) ? $name : null, $preset['faculty']);
     }
 
     public function test_sheet_lists_one_row_per_ot_and_component_split_into_pending_and_completed(): void

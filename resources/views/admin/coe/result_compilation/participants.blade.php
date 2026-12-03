@@ -10,8 +10,9 @@
     $num = fn ($v) => $v === 'AB' ? 'AB' : \App\Services\COE\ResultMarksService::number($v);
     $grouped = $subjectPk === null;
     // Column index of Action, for the grid script: S.No, Name, Code, components…, [subject total], Action.
-    // A Director component (Training Section) also shows the Director's remarks, for COE.
-    $width = fn ($s) => count($s['columns']) + count(array_filter($s['columns'], fn ($c) => $c['director']));
+    // A Director paper (entered or reviewed by the Training Section) also shows the Director's remarks, for COE.
+    $remarksCol = fn ($c) => \App\Services\COE\ResultMarksService::showsDirectorRemarks($c);
+    $width = fn ($s) => count($s['columns']) + count(array_filter($s['columns'], $remarksCol));
     $componentCount = array_sum(array_map($width, $columns));
     $actionCol = 3 + $componentCount + ($grouped ? 0 : 1);
     $canNotify = $isPending && $scope === 'active';
@@ -111,8 +112,8 @@
                                 @foreach ($columns as $s)
                                     @foreach ($s['columns'] as $col)
                                         {{-- The subject prefix is for exports, which only read this row. --}}
-                                        <th scope="col">@if ($grouped)<span class="visually-hidden">{{ $s['name'] }} - </span>@endif{{ $col['label'] }} ({{ $num($col['max']) }})<div class="coe-muted small fw-normal">by {{ $col['director'] ? 'Training Section' : 'Faculty' }}</div></th>
-                                        @if ($col['director'])
+                                        <th scope="col">@if ($grouped)<span class="visually-hidden">{{ $s['name'] }} - </span>@endif{{ $col['label'] }} ({{ $num($col['max']) }})<div class="coe-muted small fw-normal">by {{ $col['director'] ? 'Training Section' : (! empty($col['reviewed']) ? 'Faculty, reviewed by Training Section' : 'Faculty') }}</div></th>
+                                        @if ($remarksCol($col))
                                             <th scope="col">@if ($grouped)<span class="visually-hidden">{{ $s['name'] }} - </span>@endif Director Remarks</th>
                                         @endif
                                     @endforeach
@@ -133,7 +134,7 @@
                                     @foreach ($columns as $s)
                                         @foreach ($s['columns'] as $key => $col)
                                             <td>{{ $num($row['marks'][$key]) }}</td>
-                                            @if ($col['director'])
+                                            @if ($remarksCol($col))
                                                 <td class="coe-col-wrap" style="min-width:200px">{{ ($row['remarks'][$key] ?? '') !== '' ? $row['remarks'][$key] : '—' }}</td>
                                             @endif
                                         @endforeach

@@ -254,7 +254,7 @@
                                     <select id="olsCourse" name="course" class="form-select coe-control" required>
                                         <option value="">Select Course</option>
                                         @foreach ($singleCourses as $course)
-                                            <option value="{{ $course->pk }}">{{ $course->course_name }}</option>
+                                            <option value="{{ $course->pk }}">{{ $course->course_name }}{{ $course->numbered ? '' : ' (roll numbers not generated)' }}</option>
                                         @endforeach
                                     </select>
                                 </div>

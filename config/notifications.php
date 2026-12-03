@@ -280,6 +280,12 @@ return [
     'coe_marks_given' => [
         'ResultCompilation' => [
             'route' => 'admin.coe.result-compilation.index',
+            'params' => ['drive' => 'reference_pk'],
+        ],
+        // Since 2026-12-03: reference_pk is the component map; getRedirectUrl() opens Result
+        // Compilation filtered on its course, drive, subject, component and the faculty who sent it.
+        'ResultCompilationPaper' => [
+            'route' => 'admin.coe.result-compilation.index',
             'params' => [],
         ],
     ],

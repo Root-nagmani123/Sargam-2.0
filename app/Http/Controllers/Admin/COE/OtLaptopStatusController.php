@@ -7,6 +7,8 @@ use App\Http\Controllers\Controller;
 use App\Imports\COE\LaptopStatusImport;
 use App\Models\COE\LaptopResponse;
 use App\Models\COE\ScriberMaster;
+use App\Models\CourseMaster;
+use App\Services\COE\CourseParticipants;
 use App\Services\COE\LaptopDeclarationService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
@@ -459,24 +461,36 @@ class OtLaptopStatusController extends Controller
     }
 
     /**
-     * Courses the Add Single Record dialog offers: every course in the current scope
-     * (Active / Archived tab) with roll numbers generated.
+     * Courses the Add Single Record dialog offers: every course of the current tab, as
+     * Roll Numbers / UPC / Examination Drive list them (CourseMaster::activeRunning() on
+     * Active, archived() on Archived). Tester, 2026-12-03: it listed only courses whose roll
+     * numbers were generated, so an active course without them was missing. Such a course is
+     * marked `numbered` false ("roll numbers not generated"); picking it says so, since an
+     * answer is recorded only for an OT with a roll number.
      *
-     * Not restricted to courses already in the grid — the dialog exists to record an
-     * answer that is missing, so that would make the first entry for a course impossible.
+     * Not restricted to courses already in the grid: the dialog exists to record an answer
+     * that is missing, so that would make the first entry for a course impossible.
      */
     private function singleCourseOptions(string $scope): Collection
     {
-        $today = now()->toDateString();
+        $numbered = DB::table('coe_roll_number_allocations')
+            ->whereExists(fn ($q) => $q->from('coe_roll_numbers')
+                ->whereColumn('coe_roll_numbers.roll_number_allocation_pk', 'coe_roll_number_allocations.pk'))
+            ->distinct()->pluck('course_master_pk')->map(fn ($pk) => (int) $pk)->flip();
 
-        return DB::table('coe_roll_number_allocations')
-            ->join('coe_roll_numbers', 'coe_roll_numbers.roll_number_allocation_pk', '=', 'coe_roll_number_allocations.pk')
-            ->join('course_master', 'course_master.pk', '=', 'coe_roll_number_allocations.course_master_pk')
-            ->where(fn ($q) => $this->applyScope($q, $scope, $today))
-            ->select('course_master.pk', 'course_master.course_name', 'course_master.couse_short_name')
-            ->distinct()
-            ->orderBy('course_master.course_name')
-            ->get();
+        return CourseMaster::query()
+            ->when($scope === 'archived', fn ($q) => $q->archived(), fn ($q) => $q->activeRunning())
+            ->orderBy('course_name')
+            ->get(['pk', 'course_name', 'couse_short_name'])
+            ->map(fn (CourseMaster $c) => (object) [
+                'pk' => (int) $c->pk,
+                'course_name' => CourseParticipants::plainName($c->course_name),
+                'couse_short_name' => $c->couse_short_name,
+                'numbered' => $numbered->has((int) $c->pk),
+            ])
+            // Courses with roll numbers first: they are the ones that can be recorded now.
+            ->sortBy(fn ($c) => [! $c->numbered, mb_strtolower($c->course_name)])
+            ->values();
     }
 
     /**

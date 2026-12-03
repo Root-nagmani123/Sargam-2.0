@@ -327,6 +327,31 @@ class CoeLaptopDeclarationFlowTest extends TestCase
         $this->assertNull($this->answer());
     }
 
+    /**
+     * Tester, 2026-12-03: Add Single Record listed only courses with roll numbers, so an
+     * active course without them was missing. It lists every course of the tab now (Active:
+     * running; Archived: finished / disabled), each in one tab only.
+     */
+    public function test_add_single_record_lists_every_course_of_its_tab(): void
+    {
+        $running = DB::table('course_master')->insertGetId(['course_name' => 'ZZ Laptop Running '.uniqid(), 'course_year' => now()->year,
+            'active_inactive' => 1, 'start_year' => now()->subMonth()->toDateString(), 'end_date' => now()->addMonth()->toDateString()]);
+        $ended = DB::table('course_master')->insertGetId(['course_name' => 'ZZ Laptop Ended '.uniqid(), 'course_year' => now()->year - 1,
+            'active_inactive' => 1, 'start_year' => now()->subYear()->toDateString(), 'end_date' => now()->subMonth()->toDateString()]);
+        $pks = fn (string $scope) => $this->actingAs($this->admin)
+            ->get(route('admin.coe.ot-laptop-status.index', ['scope' => $scope]))->assertOk()
+            ->viewData('singleCourses')->pluck('pk')->all();
+
+        $active = $pks('active');
+        $archived = $pks('archived');
+        $this->assertContains($running, $active, 'a running course without roll numbers is offered');
+        $this->assertNotContains($ended, $active);
+        $this->assertContains($ended, $archived);
+        $this->assertNotContains($running, $archived);
+        $this->assertSame(\App\Models\CourseMaster::activeRunning()->count(), count($active));
+        $this->actingAs($this->admin)->get(route('admin.coe.ot-laptop-status.index'))->assertSee('(roll numbers not generated)');
+    }
+
     public function test_admin_screens_render(): void
     {
         $this->actingAs($this->admin)->get(route('admin.coe.ot-laptop-status.index'))->assertOk();

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Services\COE\ResultMarksService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 /**
  * COE → Result Management → Result Compilation.
@@ -32,7 +33,41 @@ class ResultCompilationController extends Controller
             'scope' => $scope,
             'rows' => $rows,
             'courses' => collect($rows)->pluck('course')->unique()->values()->all(),
+            'preset' => $this->preset($request, $rows),
         ]);
+    }
+
+    /**
+     * Filters to open with, from the COE bell (?course=&drive=&subject=&component=&faculty=,
+     * NotificationService::getRedirectUrl()): the names the page's filters match on. A value
+     * no row carries is left out, so the page never opens on an empty filter by mistake.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return array{course: ?string, drive: ?int, subject: ?string, component: ?string, faculty: ?string}
+     */
+    private function preset(Request $request, array $rows): array
+    {
+        $rows = collect($rows);
+        $coursePk = (int) $request->query('course');
+        $subjectPk = (int) $request->query('subject');
+        $drive = (int) $request->query('drive');
+        $course = $coursePk ? $rows->firstWhere('course_pk', $coursePk) : null;
+        $subject = $subjectPk ? $rows->firstWhere('subject_pk', $subjectPk) : null;
+        $component = null;
+        if ($componentPk = (int) $request->query('component')) {
+            $name = trim((string) DB::table('component_master')->where('pk', $componentPk)->value('component_name'));
+            $component = $rows->contains(fn ($r) => in_array($name, $r['components'] ?? [], true)) ? $name : null;
+        }
+        $faculty = trim((string) $request->query('faculty'));
+        $faculty = $faculty !== '' && $rows->contains(fn ($r) => in_array($faculty, $r['given_by'] ?? [], true)) ? $faculty : null;
+
+        return [
+            'course' => $course['course'] ?? null,
+            'drive' => $drive && $rows->contains(fn ($r) => (int) (($r['drive_id'] ?? null) ?: $r['reexam']) === $drive) ? $drive : null,
+            'subject' => $subject['subject'] ?? null,
+            'component' => $component,
+            'faculty' => $faculty,
+        ];
     }
 
     /**

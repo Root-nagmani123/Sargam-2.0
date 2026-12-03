@@ -479,6 +479,32 @@ class NotificationService
             }
         }
 
+        // COE "Marks Approved by Faculty" / "Director Assessment Sent to COE": reference_pk is the
+        // component map; open Result Compilation filtered on that paper and who sent it.
+        if ($type === 'coe_marks_given' && $moduleName === 'resultcompilationpaper') {
+            $map = \App\Models\ExaminationDriveComponentMap::with(['drive', 'component'])->find((int) $notification->reference_pk);
+            if ($map && $map->drive) {
+                $query = [
+                    'course' => $map->drive->course_master_pk,
+                    'drive' => $map->drive->id,
+                    'subject' => $map->subject_master_pk,
+                    'component' => $map->component_master_pk,
+                ];
+                // The Faculty filter matches the names in the row's "Marks Given By".
+                if (\App\Services\COE\ResultMarksService::isDirectorComponent($map->drive, $map)) {
+                    $query['faculty'] = \App\Services\COE\DirectorAssessmentService::EVALUATOR.' (Director Assessment)';
+                } elseif ($notification->sender_user_id) {
+                    $name = trim((string) DB::table('faculty_master')
+                        ->where('employee_master_pk', $notification->sender_user_id)->value('full_name'));
+                    if ($name !== '') {
+                        $query['faculty'] = $name;
+                    }
+                }
+
+                return route('admin.coe.result-compilation.index', $query);
+            }
+        }
+
         // Single-voucher mess payment: payment-only receipt (no itemized bill).
         if ($type === 'mess' && $moduleName === 'messpayment') {
             $parsed = self::parseMessCombinedReceiptPayload($notification->message);

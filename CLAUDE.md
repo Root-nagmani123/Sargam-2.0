@@ -8,6 +8,56 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-03: OT Laptop Status: Add Single Record lists every course of its tab.** Tester: not
+  every active course appeared. The dialog listed only courses with roll numbers generated. Now
+  `singleCourseOptions()` lists `CourseMaster::activeRunning()` on Active and `archived()` on
+  Archived (as Roll Numbers / UPC / Examination Drive), courses with roll numbers first; one without
+  reads "(roll numbers not generated)" and picking it says to generate them (an answer still needs a
+  roll number). Tester also saw FC-98 2023 under Active on the server: the split rule is unchanged
+  (active = `active_inactive` 1 and `end_date` ≥ today, since 2026-11-16), so that is the server's
+  course row; on dev it is archived. Tests:
+  `CoeLaptopDeclarationFlowTest::test_add_single_record_lists_every_course_of_its_tab`.
+
+- **2026-12-03: Notify for Pending tells the Training Section about a Director drive's faculty
+  papers.** Tester: the TI got no bell. On a Director component evaluated through Faculty (or any
+  paper of a Director Assessment drive) not yet approved by the faculty, only the faculty were
+  reminded (dev: re-exam 4509, `ti_notified` 0). Those OTs now also go into the Training Section's
+  "Director Assessment Pending" bell as "the faculty's marks are still pending for …" (codes per
+  paper), next to what the TI itself owes (`notifyPending()` `$tiWaiting`,
+  `notifyTrainingSection(..., $waiting)`). Faculty bells unchanged. Tests:
+  `CoeDirectorAssessmentFlowTest::test_notify_for_pending_tells_the_training_section_what_waits_for_faculty`.
+
+- **2026-12-03: Evaluation & Marks: Approve after Select all sends the ready OTs.** Tester: from
+  All Courses, ticking all and pressing Approve sent nothing. Select all ticks every OT the filters
+  leave, on every page, and one ticked OT still "Waiting for faculty marks" (or with no Director
+  marks) stopped the whole Approve. Now the ticked OTs that are ready are sent; the others are left
+  out and named in the confirm dialog (waiting for faculty, with the components; no marks, cells
+  highlighted); with none ready it says so. Invalid marks still stop it. View only (the server's
+  Send to COE stays all-or-nothing on what it receives).
+
+- **2026-12-03: Result Compilation shows the Director's remarks for every Director paper.** Tester:
+  COE had no way to see the remarks given to an OT. The Participants List's Director Remarks column
+  appeared only for a Training-Section-entered component; a Director component evaluated through
+  Faculty and reviewed by the TI (2026-12-01) showed none, and re-exam lists carried no remarks.
+  Now `ResultMarksService::showsDirectorRemarks($col)` (director or reviewed) decides the column, and
+  `EvaluationMark::resultRemarks()` gives the TI's `review_remarks`, else `remarks`; the header reads
+  "by Faculty, reviewed by Training Section". A Compilation row with a Director paper and evaluated
+  OTs has a **View Director remarks** link (row `director_remarks`) to the Evaluated list. Tests:
+  `CoeDirectorAssessmentFlowTest::test_a_faculty_evaluated_director_component_goes_faculty_then_reviewer_then_coe`.
+
+- **2026-12-03: COE's Result Compilation bell lands on its paper.** Tester: clicking "Marks Approved
+  by Faculty" / "Director Assessment Sent to COE" should open Result Compilation filtered on faculty,
+  subject and component. The bell is now module `ResultCompilationPaper`
+  (`ResultMarksService::COE_APPROVED_PAPER_MODULE`, reference = the first paper's component map id;
+  older `ResultCompilation` bells keep reference = drive and open `?drive=`).
+  `NotificationService::getRedirectUrl()` opens `?course=&drive=&subject=&component=&faculty=`
+  (faculty = the sender's `faculty_master.full_name`, or "Training Section (Director Assessment)");
+  `ResultCompilationController::preset()` turns it into the filters' names (a value no row has is
+  dropped). Result Compilation has a new **Faculty** filter (names in Marks Given By); the drive
+  from the bell narrows silently until Remove Filter. Tests:
+  `CoeResultManagementFlowTest::test_approving_marks_notifies_coe`,
+  `CoeDirectorAssessmentFlowTest::test_send_to_coe_tells_coe_and_the_ots`.
+
 - **2026-12-02: Tester fixes after merge (Director reviewer, Compilation, Merit, setup).**
   (1) Evaluation & Marks: faculty component columns and the Director max come from the rows the
   tab shows (another drive's component no longer appears; "/40" kept), Absent shows in that

@@ -453,39 +453,55 @@ $(function () {
     // Approve: send the ticked OTs to COE. Each needs marks and remarks (typed on the list
     // or in the OT profile), and every faculty mark of the OT approved. Ticked OTs without
     // remarks can be given one common remark in the confirm dialog.
+    // Select all (e.g. on All Courses) ticks every OT the filters leave, on every page: OTs still
+    // waiting for faculty marks, or without Director marks, are left out and named, and the
+    // rest are sent (tester, 2026-12-03: one such OT used to stop the whole Approve).
+    function otName($tr) { return $.trim($tr.find('.da-ot__name').text()) + ' (' + $.trim($tr.find('.da-ot__code').text()) + ')'; }
+    function nameList(title, $rows, why) {
+        var $ul = $('<ul class="small text-start mb-2 ps-3" style="max-height:160px;overflow:auto"></ul>');
+        $rows.each(function () { $ul.append($('<li></li>').text(otName($(this)) + (why ? ': ' + why($(this)) : ''))); });
+        return $('<div></div>').append($('<p class="mb-1 small fw-semibold text-start"></p>').text(title)).append($ul);
+    }
     $('#daApproveBtn').on('click', function () {
-        var $picked = rows().filter(function () { return $(this).find('.da-check').prop('checked'); });
-        if (!$picked.length) {
+        var $ticked = rows().filter(function () { return $(this).find('.da-check').prop('checked'); });
+        if (!$ticked.length) {
             Swal.fire({ icon: 'info', title: 'Select OTs', text: 'Tick the OTs whose Director assessment you want to send to COE.' });
             return;
         }
-        var waiting = $picked.filter(function () { return $(this).attr('data-faculty-ready') !== '1'; });
-        if (waiting.length) {
-            var $w = $('<ul class="small text-start mb-0 ps-3" style="max-height:220px;overflow:auto"></ul>');
-            waiting.each(function () {
-                $w.append($('<li></li>').text($.trim($(this).find('.da-ot__name').text()) + ': ' + $(this).attr('data-faculty-waiting')));
-            });
-            Swal.fire({ icon: 'info', title: 'Waiting for faculty marks',
-                        html: $('<div></div>').append($('<p class="mb-2"></p>').text(waiting.length + ' ticked OT(s) cannot be sent yet: the faculty have not approved these marks on Result Entry. Untick them, or save their Director marks as a draft and send later.')).append($w)[0] });
-            return;
-        }
-        var bad = $picked.find('.da-mark').filter(function () { return !validMark($(this).val(), parseFloat($(this).data('max'))); }).length;
+        var bad = $ticked.find('.da-mark').filter(function () { return !validMark($(this).val(), parseFloat($(this).data('max'))); }).length;
         if (bad) {
             Swal.fire({ icon: 'error', title: 'Check the marks', text: bad + ' mark(s) are not valid. Fix the highlighted cells.' });
             return;
         }
-        var noMarks = $picked.filter(function () { return $.trim($(this).find('.da-mark').val()) === '' && $(this).find('.da-mark').attr('data-absent') !== '1'; });
+        var waiting = $ticked.filter(function () { return $(this).attr('data-faculty-ready') !== '1'; });
+        var noMarks = $ticked.not(waiting).filter(function () { return $.trim($(this).find('.da-mark').val()) === '' && $(this).find('.da-mark').attr('data-absent') !== '1'; });
+        var $picked = $ticked.not(waiting).not(noMarks);
+        noMarks.find('.da-mark').addClass('is-invalid').attr('title', 'Enter the Director marks');
+        var $skipped = $('<div></div>');
+        if (waiting.length) {
+            $skipped.append(nameList(waiting.length + ' waiting for faculty marks (approve them on Result Entry first):', waiting,
+                function ($tr) { return $tr.attr('data-faculty-waiting'); }));
+        }
         if (noMarks.length) {
-            noMarks.find('.da-mark').addClass('is-invalid').attr('title', 'Enter the Director marks');
-            Swal.fire({ icon: 'error', title: 'Enter the marks', text: noMarks.length + ' ticked OT(s) have no Director marks yet. Enter them in the highlighted cells.' });
+            $skipped.append(nameList(noMarks.length + ' without Director marks (enter them in the highlighted cells):', noMarks));
+        }
+        if (!$picked.length) {
+            Swal.fire({ icon: 'info', title: 'Nothing can be sent yet',
+                        html: $('<div></div>').append($('<p class="mb-2"></p>').text('None of the ticked OTs is ready to send to COE.')).append($skipped)[0] });
             return;
         }
         var noNote = $picked.filter(function () { return $.trim($(this).find('.da-note').val()) === ''; }).length;
         var text = 'The Director assessment of ' + $picked.length + ' OT(s) will be locked and sent to COE. It cannot be changed afterwards.';
-        var dialog = { icon: 'question', title: 'Send to COE?', text: text,
-                       showCancelButton: true, confirmButtonText: 'Send to COE', cancelButtonText: 'Cancel' };
         if (noNote) {
-            dialog.text = text + ' ' + noNote + ' of them have no remarks: enter remarks for them below (each keeps its own if it has one).';
+            text += ' ' + noNote + ' of them have no remarks: enter remarks for them below (each keeps its own if it has one).';
+        }
+        var $html = $('<div></div>').append($('<p class="mb-2"></p>').text(text));
+        if (waiting.length || noMarks.length) {
+            $html.append($('<p class="mb-1 small text-start"></p>').text('Not sent this time (they stay on Pending):')).append($skipped);
+        }
+        var dialog = { icon: 'question', title: 'Send to COE?', html: $html[0],
+                       showCancelButton: true, confirmButtonText: 'Send ' + $picked.length + ' to COE', cancelButtonText: 'Cancel' };
+        if (noNote) {
             dialog.input = 'textarea';
             dialog.inputPlaceholder = "Director's remarks";
             dialog.inputAttributes = { maxlength: {{ $remarksMax }}, 'aria-label': "Director's remarks" };

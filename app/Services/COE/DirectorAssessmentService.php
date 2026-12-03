@@ -771,8 +771,8 @@ class DirectorAssessmentService
             $coe = $this->results->coeUsers();
             if ($coe) {
                 $by = trim((string) ($user->name ?? $user->user_name ?? '')) ?: self::EVALUATOR;
-                $service->createMultiple($coe, ResultMarksService::MARKS_GIVEN_TYPE, ResultMarksService::COE_APPROVED_MODULE,
-                    (int) $all[array_key_first($sent)]['col']['drive_id'], 'Director Assessment Sent to COE',
+                $service->createMultiple($coe, ResultMarksService::MARKS_GIVEN_TYPE, ResultMarksService::COE_APPROVED_PAPER_MODULE,
+                    (int) $all[array_key_first($sent)]['col']['map_id'], 'Director Assessment Sent to COE',
                     "{$by} (Training Section) sent the Director assessment for ".implode('; ', $parts).'.');
             }
         } catch (\Throwable $e) {
