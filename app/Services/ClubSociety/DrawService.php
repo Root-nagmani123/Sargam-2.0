@@ -33,6 +33,7 @@ class DrawService
 {
     public const STAGE1 = 'STAGE1';
     public const CHIEF  = 'CHIEF';
+    public const STAGE2 = 'STAGE2';
 
     public const HOLDING = ['HELD', 'FILLED'];
 
@@ -180,12 +181,19 @@ class DrawService
     /** The House's DN and ADN from Election Rules (not the clerk), for the "in presence of" pickers. */
     public static function houseNominees(int $coursePk, int $housePk): Collection
     {
+        $bodyPk = DB::table('election_body')->where('course_master_pk', $coursePk)->where('house_group_pk', $housePk)->value('pk');
+
+        return $bodyPk ? self::bodyNominees($coursePk, (int) $bodyPk) : collect();
+    }
+
+    /** A body's DN and ADN from Election Rules (not the clerk). */
+    public static function bodyNominees(int $coursePk, int $bodyPk): Collection
+    {
         return DB::table('office_bearer_assignment as a')
             ->join('election_responsibility as r', 'r.pk', '=', 'a.election_responsibility_pk')
-            ->join('election_body as b', 'b.pk', '=', 'r.election_body_pk')
             ->join('employee_master as e', 'e.pk', '=', 'a.employee_pk')
             ->where('a.course_master_pk', $coursePk)
-            ->where('b.house_group_pk', $housePk)
+            ->where('r.election_body_pk', $bodyPk)
             ->where('a.person_type', 'STAFF')
             ->where('r.title', 'like', '%Nominee%')
             ->whereIn('a.status', ['DRAFT', 'ACTIVE'])
@@ -581,8 +589,8 @@ class DrawService
                 self::fail('draw', implode(' ', $ready->blocking));
             }
 
-            $meta  = self::checkMeta($rule, $coursePk, $housePk, $meta);
-            $runPk = self::insertRun($coursePk, $house, self::STAGE1, $meta, $userPk);
+            $meta  = self::checkMeta($rule, self::houseNominees($coursePk, $housePk), 'this House', $meta);
+            $runPk = self::insertRun($coursePk, $house, null, self::STAGE1, $meta, $userPk);
             $label = self::ruleLabel($rule);
 
             $nominees = DB::table('election_nomination as n')
@@ -781,19 +789,234 @@ class DrawService
                 self::fail('draw', "{$house->group_name} has no {$post->title}s to draw from.");
             }
 
-            $meta  = self::checkMeta($rule, $coursePk, $housePk, $meta);
-            $runPk = self::insertRun($coursePk, $house, self::CHIEF, $meta, $userPk);
+            $meta  = self::checkMeta($rule, self::houseNominees($coursePk, $housePk), 'this House', $meta);
+            $runPk = self::insertRun($coursePk, $house, null, self::CHIEF, $meta, $userPk);
+
+            // The House's OT positions in rank order: Chief Steward ×1, then Steward ×9.
+            $positions = self::positions((int) DB::table('election_body')->where('course_master_pk', $coursePk)
+                ->where('house_group_pk', $housePk)->value('pk'));
 
             $rows = [];
             foreach (self::shuffle($stewards->keys()->all(), $post, self::CHIEF) as $i => $studentPk) {
                 $rows[] = [
-                    'election_draw_run_pk' => $runPk,
-                    'election_post_pk'     => (int) $post->pk,
-                    'student_pk'           => $studentPk,
-                    'rank_no'              => $i + 1,
-                    'gender'               => $stewards[$studentPk]->gender,
-                    'outcome'              => $i === 0 ? 'CHIEF' : 'STEWARD',
-                    'remark'               => $i === 0 ? $title : null,
+                    'election_draw_run_pk'       => $runPk,
+                    'election_post_pk'           => (int) $post->pk,
+                    'student_pk'                 => $studentPk,
+                    'rank_no'                    => $i + 1,
+                    'election_responsibility_pk' => $positions[$i]->pk ?? null,
+                    'gender'                     => $stewards[$studentPk]->gender,
+                    'outcome'                    => $i === 0 ? 'CHIEF' : 'STEWARD',
+                    'remark'                     => $i === 0 ? $title : null,
+                ];
+            }
+            DB::table('election_draw_rank')->insert($rows);
+
+            return DB::table('election_draw_run')->where('pk', $runPk)->first();
+        });
+    }
+
+    // ------------------------------------------------------------------ Stage 2 (Phase 3)
+
+    /** The course's societies (Officers' Mess, the three Societies) in display order. */
+    public static function societies(int $coursePk): Collection
+    {
+        return ElectionSetupService::bodies($coursePk)->where('kind', 'SOCIETY')->values();
+    }
+
+    public static function bodyRun(int $coursePk, int $bodyPk): ?object
+    {
+        return DB::table('election_draw_run')
+            ->where('course_master_pk', $coursePk)
+            ->where('election_body_pk', $bodyPk)
+            ->where('stage', self::STAGE2)
+            ->first();
+    }
+
+    /**
+     * A society's members: the OTs holding a seat, after two-post choices, in a post
+     * that feeds it, from every House's Stage 1 (Figma 10).
+     *
+     * @return Collection<int, object> in House order, then Stage 1 rank
+     */
+    public static function stage2Members(int $coursePk, int $bodyPk): Collection
+    {
+        $postPks = ElectionSetupService::posts($coursePk)->where('feeds_body_pk', $bodyPk)->pluck('pk')->map(fn ($p) => (int) $p);
+        if ($postPks->isEmpty()) {
+            return collect();
+        }
+
+        $rows = DB::table('election_draw_rank as k')
+            ->join('election_draw_run as r', 'r.pk', '=', 'k.election_draw_run_pk')
+            ->join('group_type_master_course_master_map as h', 'h.pk', '=', 'r.house_group_pk')
+            ->where('r.course_master_pk', $coursePk)
+            ->where('r.stage', self::STAGE1)
+            ->whereIn('k.election_post_pk', $postPks)
+            ->whereIn('k.seat', self::HOLDING)
+            ->orderBy('h.pk')
+            ->orderBy('k.rank_no')
+            ->get(['k.student_pk', 'k.gender', 'k.election_post_pk', 'k.rank_no', 'r.run_code', 'r.house_group_pk', 'h.group_name']);
+
+        $people = NominationService::students($rows->pluck('student_pk')->all());
+
+        return $rows->map(fn ($r) => (object) [
+            'pk'      => (int) $r->student_pk,
+            'person'  => $people->get((int) $r->student_pk),
+            'gender'  => $r->gender,
+            'postPk'  => (int) $r->election_post_pk,
+            'house'   => $r->group_name,
+            'runCode' => $r->run_code,
+        ])->values();
+    }
+
+    /**
+     * What stops a society's Stage 2: every House must have finished Stage 1 with
+     * all two-post choices and open seats settled ("Starts after all houses finish
+     * Stage 1"). The gender rule is shown, never enforced (decision D-2).
+     */
+    public static function stage2Readiness(int $coursePk, int $bodyPk): object
+    {
+        $rule     = ElectionSetupService::rule($coursePk);
+        $body     = ElectionSetupService::bodies($coursePk)->firstWhere('pk', $bodyPk);
+        $members  = self::stage2Members($coursePk, $bodyPk);
+        $slots    = self::positions($bodyPk);
+        $blocking = [];
+
+        foreach (ElectionSetupService::houseGroups($coursePk) as $house) {
+            $run = self::run($coursePk, (int) $house->pk, self::STAGE1);
+            if (! $run) {
+                $blocking[] = "{$house->group_name}: Stage 1 has not been run.";
+            } elseif (self::conflicts((int) $run->pk)->isNotEmpty()) {
+                $blocking[] = "{$house->group_name}: two-post choices are pending.";
+            } elseif (self::openSeats((int) $run->pk)->isNotEmpty()) {
+                $blocking[] = "{$house->group_name}: a released seat is still open.";
+            }
+        }
+        if ($members->count() > count($slots)) {
+            $blocking[] = "{$body->name} has {$members->count()} members but only " . count($slots) . ' positions. Fix its positions in Election Rules.';
+        }
+        if ($rule->dn_must_attend && self::bodyNominees($coursePk, $bodyPk)->isEmpty()) {
+            $blocking[] = "The DN/ADN must be present, and none is set for {$body->name}. Set them in Election Rules first.";
+        }
+
+        $feeding = ElectionSetupService::posts($coursePk)->where('feeds_body_pk', $bodyPk);
+        $applies = (bool) $rule->gender_rule_enabled && $feeding->contains(fn ($p) => $p->gender_rule !== 'NONE');
+        $n       = $members->count();
+        $min     = min((int) ceil($n / max(1, (int) $rule->gender_min_divisor)), intdiv($n, 2));
+        $women   = $members->where('gender', 'F')->count();
+        $men     = $members->where('gender', 'M')->count();
+
+        return (object) [
+            'members'  => $members,
+            'slots'    => $slots,
+            'blocking' => $blocking,
+            'women'    => $women,
+            'men'      => $men,
+            'applies'  => $applies,
+            'min'      => $min,
+            'ruleMet'  => ! $applies || $min === 0 || ($women >= $min && $men >= $min),
+            'label'    => self::ruleLabel($rule),
+        ];
+    }
+
+    /** Figma 02, lower table: one row per society. */
+    public static function stage2Overview(int $coursePk): Collection
+    {
+        return self::societies($coursePk)->map(function ($body) use ($coursePk) {
+            $run   = self::bodyRun($coursePk, (int) $body->pk);
+            $ready = $run ? null : self::stage2Readiness($coursePk, (int) $body->pk);
+            $slots = collect(self::positions((int) $body->pk))->groupBy('title')
+                ->map(fn ($g, $t) => $g->count() > 1 ? "{$t} ×{$g->count()}" : $t)->implode(', ');
+
+            return (object) [
+                'pk'        => (int) $body->pk,
+                'name'      => $body->name,
+                'members'   => $run
+                    ? DB::table('election_draw_rank')->where('election_draw_run_pk', $run->pk)->count()
+                    : $ready->members->count(),
+                'positions' => $slots,
+                'applies'   => $run ? null : $ready->applies,
+                'run'       => $run,
+                'status'    => $run ? 'Done' : ($ready->blocking ? 'Not ready' : 'Ready for Stage 2'),
+            ];
+        });
+    }
+
+    /** Figma 10: one society's Stage 2 screen. */
+    public static function bodyBoard(int $coursePk, int $bodyPk): object
+    {
+        $rule = ElectionSetupService::rule($coursePk);
+        $body = ElectionSetupService::bodies($coursePk)->firstWhere('pk', $bodyPk);
+        $run  = self::bodyRun($coursePk, $bodyPk);
+
+        $board = (object) [
+            'rule'      => $rule,
+            'body'      => $body,
+            'venue'     => $body->meeting_venue ?? null,
+            'stage1'    => null,
+            'run'       => $run,
+            'readiness' => self::stage2Readiness($coursePk, $bodyPk),
+            'rows'      => collect(),
+            'staff'     => self::bodyNominees($coursePk, $bodyPk),
+            'employees' => [],
+        ];
+
+        if ($run) {
+            $ranks = DB::table('election_draw_rank')->where('election_draw_run_pk', $run->pk)->orderBy('rank_no')->get();
+            $titles = DB::table('election_responsibility')->whereIn('pk', $ranks->pluck('election_responsibility_pk')->filter())->pluck('title', 'pk');
+            $members = $board->readiness->members->keyBy('pk');
+            $people = NominationService::students($ranks->pluck('student_pk')->all());
+
+            $board->rows = $ranks->map(fn ($r) => (object) [
+                'rank'     => (int) $r->rank_no,
+                'person'   => $people->get((int) $r->student_pk),
+                'gender'   => $r->gender,
+                'house'    => $members[(int) $r->student_pk]->house ?? '—',
+                'runCode'  => $members[(int) $r->student_pk]->runCode ?? '—',
+                'position' => $titles[$r->election_responsibility_pk] ?? 'Not allocated',
+            ]);
+            $board->employees = self::employeeNames([$run->run_by_employee_pk, $run->witness_employee_pk]);
+        }
+
+        return $board;
+    }
+
+    /** Figma 10: allocate a society's positions by draw order among its members. */
+    public static function runStage2(int $coursePk, int $bodyPk, array $meta, ?int $userPk): object
+    {
+        return DB::transaction(function () use ($coursePk, $bodyPk, $meta, $userPk) {
+            $rule = self::lockRule($coursePk);
+            $body = self::societies($coursePk)->firstWhere('pk', $bodyPk);
+            if (! $body) {
+                self::fail('body', 'Choose a society of this course.');
+            }
+            if ($done = self::bodyRun($coursePk, $bodyPk)) {
+                self::fail('draw', "Stage 2 has already been run for {$body->name} (Run ID {$done->run_code}). The positions are locked.");
+            }
+
+            $ready = self::stage2Readiness($coursePk, $bodyPk);
+            if ($ready->blocking) {
+                self::fail('draw', implode(' ', $ready->blocking));
+            }
+            if ($ready->members->isEmpty()) {
+                self::fail('draw', "{$body->name} has no members to allocate positions to.");
+            }
+
+            $meta    = self::checkMeta($rule, self::bodyNominees($coursePk, $bodyPk), $body->name, $meta);
+            $runPk   = self::insertRun($coursePk, null, $body, self::STAGE2, $meta, $userPk);
+            $members = $ready->members->keyBy('pk');
+
+            $rows = [];
+            foreach (self::shuffle($members->keys()->all(), (object) ['pk' => null, 'title' => $body->name], self::STAGE2) as $i => $studentPk) {
+                $slot = $ready->slots[$i];
+                $rows[] = [
+                    'election_draw_run_pk'       => $runPk,
+                    'election_post_pk'           => $members[$studentPk]->postPk,
+                    'student_pk'                 => $studentPk,
+                    'rank_no'                    => $i + 1,
+                    'election_responsibility_pk' => $slot->pk,
+                    'gender'                     => $members[$studentPk]->gender,
+                    'outcome'                    => 'POSITION',
+                    'remark'                     => $slot->title,
                 ];
             }
             DB::table('election_draw_rank')->insert($rows);
@@ -932,10 +1155,10 @@ class DrawService
         return $title ?: 'Chief Steward';
     }
 
-    /** Run ID: RND-<course>-<house>-<nn>, e.g. RND-FC101-KJ-01; numbered per House. */
-    public static function nextRunCode(int $coursePk, string $houseName): string
+    /** Run ID: RND-<course>-<house or society code>-<nn>, e.g. RND-FC101-KJ-01; numbered per code. */
+    public static function nextRunCode(int $coursePk, string $code): string
     {
-        $prefix = 'RND-' . self::courseCode($coursePk) . '-' . self::houseCode($houseName) . '-';
+        $prefix = 'RND-' . self::courseCode($coursePk) . '-' . $code . '-';
         $n = 1;
         while (DB::table('election_draw_run')->where('run_code', $prefix . sprintf('%02d', $n))->exists()) {
             $n++;
@@ -975,13 +1198,52 @@ class DrawService
         return strtoupper($code);
     }
 
-    private static function insertRun(int $coursePk, object $house, string $stage, array $meta, ?int $userPk): int
+    /** Society codes for Run IDs (Figma 10: RND-FC101-MS-01 for the Officers' Mess). */
+    private const BODY_CODES = [
+        "officers' mess" => 'MS', 'officers mess' => 'MS', 'society for social service' => 'SS',
+        'house journal society' => 'HJ', 'alumni association' => 'AA',
+    ];
+
+    public static function bodyCode(string $name): string
+    {
+        $n = preg_replace('/\s+/', ' ', mb_strtolower(trim(str_replace('’', "'", $name))));
+
+        return self::BODY_CODES[$n] ?? self::houseCode($n);
+    }
+
+    /**
+     * A body's OT positions in rank order, one entry per seat: Chief Steward, Steward ×9;
+     * President (PMC), Secretary, Treasurer, Member ×5. Draw position n gets entry n.
+     *
+     * @return array<int, object{pk:int, title:string}>
+     */
+    public static function positions(int $bodyPk): array
+    {
+        $out = [];
+        $rows = DB::table('election_responsibility')
+            ->where('election_body_pk', $bodyPk)
+            ->where('person_type', 'OT')
+            ->orderBy('rank_order')
+            ->orderBy('pk')
+            ->get(['pk', 'title', 'seats']);
+        foreach ($rows as $r) {
+            for ($i = 0; $i < (int) $r->seats; $i++) {
+                $out[] = (object) ['pk' => (int) $r->pk, 'title' => $r->title];
+            }
+        }
+
+        return $out;
+    }
+
+    private static function insertRun(int $coursePk, ?object $house, ?object $body, string $stage, array $meta, ?int $userPk): int
     {
         return (int) DB::table('election_draw_run')->insertGetId([
             'course_master_pk'    => $coursePk,
-            'house_group_pk'      => (int) $house->pk,
+            'house_group_pk'      => $house ? (int) $house->pk : null,
+            'election_body_pk'    => $body ? (int) $body->pk : null,
             'stage'               => $stage,
-            'run_code'            => self::nextRunCode($coursePk, $house->group_name),
+            'scope_key'           => ($house ? 'H' . $house->pk : 'B' . $body->pk) . ':' . $stage,
+            'run_code'            => self::nextRunCode($coursePk, $house ? self::houseCode($house->group_name) : self::bodyCode($body->name)),
             'venue'               => $meta['venue'],
             'run_at'              => $meta['run_at'],
             'run_by_employee_pk'  => $meta['run_by'],
@@ -993,11 +1255,11 @@ class DrawService
     }
 
     /** Venue, date and time, run by, and the DN/ADN present (Figma 05). */
-    private static function checkMeta(object $rule, int $coursePk, int $housePk, array $meta): array
+    private static function checkMeta(object $rule, Collection $nominees, string $whose, array $meta): array
     {
         $venue = self::text($meta['venue'] ?? null, 255, 'venue', 'Venue');
         if ($venue === null) {
-            self::fail('venue', 'Enter the venue of the house meeting.');
+            self::fail('venue', 'Enter the venue of the meeting.');
         }
 
         try {
@@ -1019,8 +1281,8 @@ class DrawService
         if ($witness === null && $rule->dn_must_attend) {
             self::fail('witness', 'Election Rules need the DN/ADN present. Choose who is present.');
         }
-        if ($witness !== null && ! self::houseNominees($coursePk, $housePk)->contains('pk', $witness)) {
-            self::fail('witness', 'Choose the DN or ADN of this House, as set in Election Rules.');
+        if ($witness !== null && ! $nominees->contains('pk', $witness)) {
+            self::fail('witness', "Choose the DN or ADN of {$whose}, as set in Election Rules.");
         }
 
         return [

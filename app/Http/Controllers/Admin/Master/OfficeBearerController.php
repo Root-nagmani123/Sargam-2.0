@@ -14,9 +14,10 @@ use Maatwebsite\Excel\Facades\Excel;
 /**
  * Communications -> Club/ Society -> Officer Bearers.
  *
- * A read-only listing of who holds each post: the winners of every election
- * whose result has been published. The "who won" rule lives in
- * OfficeBearerService so this screen and the election result screen agree.
+ * A read-only listing of who holds each post. For a course with a published
+ * appointment order it lists the ACTIVE office_bearer_assignment rows (Club/
+ * Society Election, Phase 3); other courses keep the legacy vote-based winners.
+ * Both rules live in OfficeBearerService::listingQuery.
  */
 class OfficeBearerController extends Controller
 {
@@ -36,15 +37,15 @@ class OfficeBearerController extends Controller
      */
     public static function baseQuery(string $status = 'active', $coursePk = null, $clubPk = null)
     {
-        return OfficeBearerService::electedQuery([
+        return OfficeBearerService::listingQuery([
             'status'                 => $status,
             'course_master_pk'       => $coursePk,
             'club_society_master_pk' => $clubPk,
         ])
             ->orderBy('ob.course_name')
-            ->orderBy('ob.club_society_name')
-            ->orderBy('ob.role_name')
-            ->orderBy('ob.rank_in_post');
+            ->orderBy('ob.sort_body')
+            ->orderBy('ob.sort_role')
+            ->orderBy('ob.sort_rank');
     }
 
     public static function rows(string $status = 'active', $coursePk = null, $clubPk = null)

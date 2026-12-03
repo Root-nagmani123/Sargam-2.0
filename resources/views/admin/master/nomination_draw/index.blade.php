@@ -112,6 +112,106 @@
             @endforeach
         </div>
 
+        {{-- Figma 02, lower table: Stage 2 per society --}}
+        <div class="nd-card p-3 p-md-4 mb-3">
+            <div class="d-flex flex-wrap justify-content-between gap-2 mb-2">
+                <div>
+                    <h2 class="h6 fw-bold mb-1">Stage 2 – positions in clubs and societies</h2>
+                    <div class="nd-sub">Members selected in all Houses are drawn again; the draw order sets the position.</div>
+                </div>
+                <a class="btn btn-outline-primary align-self-start" href="{{ route('master.election.draw.order.show', ['course' => $coursePk]) }}">
+                    Appointment Order @if ($order) <span class="nd-chip ms-1 {{ $order->status === 'PUBLISHED' ? 'nd-chip-ok' : '' }}">{{ $order->status === 'PUBLISHED' ? 'Published' : 'Draft' }}</span> @endif
+                </a>
+            </div>
+            <div class="table-responsive">
+                <table class="table align-middle mb-0">
+                    <thead class="table-light">
+                        <tr><th scope="col">Club / Society</th><th scope="col">Members</th><th scope="col">Positions (Stage 2)</th><th scope="col">Gender rule</th><th scope="col">Stage 2</th><th scope="col"><span class="visually-hidden">Action</span></th></tr>
+                    </thead>
+                    <tbody>
+                        @forelse ($societies as $s)
+                            <tr @if ($bodyPk === $s->pk) class="table-active" @endif>
+                                <td class="fw-semibold">{{ $s->name }}</td>
+                                <td>{{ $s->members }}</td>
+                                <td>{{ $s->positions }}</td>
+                                <td>{{ $s->applies === null ? '—' : ($s->applies ? 'Applies (warning only)' : 'Not specified') }}</td>
+                                <td>
+                                    <span class="nd-chip {{ $s->status === 'Done' ? 'nd-chip-ok' : ($s->status === 'Not ready' ? 'nd-chip-warn' : '') }}">{{ $s->status }}</span>
+                                    @if ($s->run)<div class="nd-sub">{{ $s->run->run_code }}</div>@endif
+                                </td>
+                                <td class="text-end"><a class="btn btn-sm btn-outline-primary" href="{{ route('master.election.draw.index', ['course' => $coursePk, 'body' => $s->pk]) }}">Open</a></td>
+                            </tr>
+                        @empty
+                            <tr><td colspan="6" class="nd-sub">This course has no societies in Election Rules.</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        @if ($bodyBoard)
+            {{-- Figma 10: Stage 2 role allocation --}}
+            @php $bb = $bodyBoard; $rd = $bb->readiness; @endphp
+            <h2 class="h5 fw-bold mt-4 mb-3">{{ $bb->body->name }} – Stage 2</h2>
+            <div class="nd-card p-3 p-md-4 mb-3">
+                <div class="d-flex flex-wrap justify-content-between gap-2 mb-2">
+                    <div class="d-flex flex-wrap gap-2">
+                        <span class="nd-chip">Members {{ $bb->run ? $bb->rows->count() : $rd->members->count() }}</span>
+                        <span class="nd-chip {{ $rd->ruleMet ? '' : 'nd-chip-warn' }}">Women {{ $rd->women }} · Men {{ $rd->men }}</span>
+                        <span class="nd-chip">{{ $rd->applies ? ($rd->ruleMet ? "{$rd->label} met" : "{$rd->label} not met: recorded as a warning") : 'Gender rule not specified' }}</span>
+                    </div>
+                    @if ($canEdit && ! $bb->run && ! $rd->blocking && $rd->members->isNotEmpty())
+                        <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#ndStage2Modal">Run Stage 2</button>
+                    @endif
+                </div>
+                <p class="nd-sub">Draw order sets the position: {{ collect($rd->slots)->map(fn ($s, $i) => ($i + 1) . ' ' . $s->title)->implode(' · ') }}</p>
+
+                @if ($bb->run)
+                    <div class="nd-sub mb-2">Run ID <span class="fw-semibold">{{ $bb->run->run_code }}</span> · {{ $dt($bb->run->run_at) }} · {{ $bb->run->venue }}
+                        · Run by {{ $bb->employees[(int) $bb->run->run_by_employee_pk] ?? '—' }}
+                        @if ($bb->run->witness_employee_pk) · In presence of {{ $bb->employees[(int) $bb->run->witness_employee_pk] ?? '—' }}@endif
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead class="table-light"><tr><th scope="col">Draw</th><th scope="col">Member</th><th scope="col">OT Code</th><th scope="col">House</th><th scope="col">Gender</th><th scope="col">Position allocated</th><th scope="col">Stage 1 Run ID</th></tr></thead>
+                            <tbody>
+                                @foreach ($bb->rows as $r)
+                                    <tr><td>{{ $r->rank }}</td><td>{!! $who($r->person) !!}</td><td>{{ $r->person->code ?? '—' }}</td><td>{{ $r->house }}</td><td>{{ $gen($r->gender) }}</td><td class="fw-semibold">{{ $r->position }}</td><td>{{ $r->runCode }}</td></tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                @else
+                    @if ($rd->blocking)
+                        <div class="alert alert-danger mb-3" role="alert">
+                            <p class="fw-semibold mb-1">Stage 2 cannot run yet:</p>
+                            <ul class="mb-0">@foreach ($rd->blocking as $b)<li>{{ $b }}</li>@endforeach</ul>
+                        </div>
+                    @endif
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead class="table-light"><tr><th scope="col">Member</th><th scope="col">OT Code</th><th scope="col">House</th><th scope="col">Gender</th><th scope="col">Stage 1 Run ID</th></tr></thead>
+                            <tbody>
+                                @forelse ($rd->members as $m)
+                                    <tr><td>{!! $who($m->person) !!}</td><td>{{ $m->person->code ?? '—' }}</td><td>{{ $m->house }}</td><td>{{ $gen($m->gender) }}</td><td>{{ $m->runCode }}</td></tr>
+                                @empty
+                                    <tr><td colspan="5" class="nd-sub">No members yet: they come from the Houses' Stage 1.</td></tr>
+                                @endforelse
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
+            </div>
+
+            @if ($canEdit && ! $bb->run && ! $rd->blocking && $rd->members->isNotEmpty())
+                @include('admin.master.nomination_draw._run_modal', [
+                    'id' => 'ndStage2Modal', 'title' => "Run Stage 2 – {$bb->body->name}", 'button' => 'Run and lock',
+                    'action' => route('master.election.draw.stage2', ['course' => $coursePk, 'body' => $bb->body->pk]),
+                    'board' => (object) ['stage1' => null, 'venue' => $bb->venue, 'employees' => [], 'rule' => $bb->rule, 'staff' => $bb->staff],
+                ])
+            @endif
+        @endif
+
         @if ($board)
             @php
                 $houseName = optional($houses->firstWhere('pk', $housePk))->group_name;

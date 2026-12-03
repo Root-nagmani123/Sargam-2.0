@@ -153,6 +153,7 @@ class ElectionNominationsTest extends TestCase
             '2026_12_03_000015_create_election_setup_tables.php',
             '2026_12_04_000017_create_election_nomination_tables.php',
             '2026_12_04_000020_create_election_draw_tables.php',
+            '2026_12_04_000022_create_appointment_order_tables.php',
         ] as $file) {
             (include database_path('migrations/society/'.$file))->up();
         }

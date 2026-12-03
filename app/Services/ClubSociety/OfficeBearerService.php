@@ -3,6 +3,7 @@
 namespace App\Services\ClubSociety;
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * The single definition of "who won an election".
@@ -225,6 +226,94 @@ class OfficeBearerService
             $row->tied      = $tiedVotes !== null && (int) $row->votes === $tiedVotes;
             $row->tie_drawn = $drawn;
         });
+    }
+
+    /** Columns every Office Bearers row carries, from either source (listing order last). */
+    public const LIST_COLUMNS = [
+        'course_master_pk', 'course_name', 'club_society_master_pk', 'club_society_name', 'role_name',
+        'officer_bearer_name', 'ot_code', 'photo_path', 'sort_body', 'sort_role', 'sort_rank',
+    ];
+
+    /**
+     * The Office Bearers listing (Club/ Society Election, Phase 3): a course whose
+     * appointment order is published lists its ACTIVE office_bearer_assignment rows
+     * (bodies in display order, staff first, then OTs by position); every other
+     * course keeps the vote-based winners of the earlier Election Drive module, which
+     * stays read-only until its data is retired.
+     *
+     * @param  array  $filters  status (active|archive), course_master_pk, club_society_master_pk
+     */
+    public static function listingQuery(array $filters = [])
+    {
+        $hasOrders = Schema::hasTable('appointment_order');
+        $published = fn () => DB::table('appointment_order')->where('status', 'PUBLISHED')->where('type', 'ORIGINAL')->select('course_master_pk');
+
+        $parts = [];
+
+        if (Schema::hasTable('election_drive')) {
+            $parts[] = self::electedQuery($filters)
+                ->when($hasOrders, fn ($q) => $q->whereNotIn('ob.course_master_pk', $published()))
+                ->select([
+                    'ob.course_master_pk', 'ob.course_name', 'ob.club_society_master_pk', 'ob.club_society_name', 'ob.role_name',
+                    'ob.officer_bearer_name', 'ob.ot_code', 'ob.photo_path',
+                    'ob.club_society_name as sort_body', 'ob.role_name as sort_role', 'ob.rank_in_post as sort_rank',
+                ]);
+        }
+
+        if ($hasOrders) {
+            $parts[] = self::assignmentQuery($filters);
+        }
+
+        if (! $parts) {
+            return DB::query()->fromSub(DB::query()->selectRaw(implode(', ', array_map(fn ($c) => "NULL as {$c}", self::LIST_COLUMNS))), 'ob')
+                ->whereRaw('1 = 0');
+        }
+
+        $union = array_shift($parts);
+        foreach ($parts as $part) {
+            $union->unionAll($part);
+        }
+
+        return DB::query()->fromSub($union, 'ob');
+    }
+
+    /** ACTIVE office bearers from published appointment orders, in the listing's columns. */
+    public static function assignmentQuery(array $filters = [])
+    {
+        $sqlite = DB::connection()->getDriverName() === 'sqlite';
+        $pad    = fn (string $col) => $sqlite ? "substr('0000' || {$col}, -4, 4)" : "LPAD({$col}, 4, '0')";
+        $name   = fn (string $t) => $sqlite
+            ? "TRIM(COALESCE({$t}.first_name, '') || ' ' || COALESCE({$t}.last_name, ''))"
+            : "TRIM(CONCAT_WS(' ', {$t}.first_name, NULLIF({$t}.middle_name, ''), {$t}.last_name))";
+        $courseName = "COALESCE(NULLIF(c.couse_short_name, ''), c.course_name)";
+
+        return DB::table('office_bearer_assignment as a')
+            ->join('election_responsibility as r', 'r.pk', '=', 'a.election_responsibility_pk')
+            ->join('election_body as b', 'b.pk', '=', 'r.election_body_pk')
+            ->join('course_master as c', 'c.pk', '=', 'a.course_master_pk')
+            ->leftJoin('student_master as s', function ($j) {
+                $j->on('s.pk', '=', 'a.student_pk')->where('a.person_type', '=', 'OT');
+            })
+            ->leftJoin('employee_master as e', function ($j) {
+                $j->on('e.pk', '=', 'a.employee_pk')->where('a.person_type', '=', 'STAFF');
+            })
+            ->where('a.status', 'ACTIVE')
+            ->when(($filters['status'] ?? null) !== null, fn ($q) => $q->where('c.active_inactive', $filters['status'] === 'archive' ? 0 : 1))
+            ->when(filled($filters['course_master_pk'] ?? null), fn ($q) => $q->where('a.course_master_pk', $filters['course_master_pk']))
+            ->when(filled($filters['club_society_master_pk'] ?? null), fn ($q) => $q->where('b.club_society_master_pk', $filters['club_society_master_pk']))
+            ->selectRaw(implode(', ', [
+                'a.course_master_pk',
+                "{$courseName} as course_name",
+                'b.club_society_master_pk',
+                'b.name as club_society_name',
+                'r.title as role_name',
+                "CASE WHEN a.person_type = 'OT' THEN {$name('s')} ELSE {$name('e')} END as officer_bearer_name",
+                's.generated_OT_code as ot_code',
+                "CASE WHEN a.person_type = 'OT' THEN s.photo_path ELSE e.profile_picture END as photo_path",
+                $pad('b.display_order') . ' as sort_body',
+                $pad('r.rank_order') . ' as sort_role',
+                'COALESCE(a.draw_rank, 0) as sort_rank',
+            ]));
     }
 
     /**

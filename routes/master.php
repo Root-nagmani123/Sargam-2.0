@@ -26,6 +26,7 @@ use App\Http\Controllers\Admin\Master\MDODutyTypeController;
 use App\Http\Controllers\Admin\Master\MedicalCaseMasterController;
 use App\Http\Controllers\Admin\Master\MemoConclusionMasterController;
 use App\Http\Controllers\Admin\Master\MemoTypeMasterController;
+use App\Http\Controllers\Admin\Master\AppointmentOrderController;
 use App\Http\Controllers\Admin\Master\NominationDrawController;
 use App\Http\Controllers\Admin\Master\NominationDriveController;
 use App\Http\Controllers\Admin\Master\OfficeBearerController;
@@ -382,6 +383,20 @@ Route::prefix('master')->name('master.')->middleware('auth')->group(function () 
                 Route::post('/runs/{run}/two-post', 'confirmChoice')->name('two_post');
                 Route::post('/choices/{choice}/fill', 'fillOpenSeat')->name('open_seat');
                 Route::post('/{course}/{house}/chief', 'runChief')->name('chief');
+                Route::post('/{course}/bodies/{body}/stage2', 'runStage2')->name('stage2');
+            });
+        });
+
+    // Appointment order (Phase 3): preview and PDF for holders of `nomination_randomisation`;
+    // saving the draft and publishing are Super Admin only.
+    Route::prefix('nomination-randomisation/{course}/order')->name('election.draw.order.')
+        ->middleware(EnsureMenuPermission::class.':nomination_randomisation')
+        ->controller(AppointmentOrderController::class)->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::get('/pdf', 'pdf')->name('pdf');
+            Route::middleware(EnsureClubSocietySuperAdmin::class)->group(function () {
+                Route::post('/', 'save')->name('save');
+                Route::post('/publish', 'publish')->name('publish');
             });
         });
 

@@ -11,7 +11,9 @@ use Illuminate\Support\Facades\Schema;
  *
  *  election_draw_run         one locked draw, with its Run ID (RND-FC101-KJ-01). Stage 1
  *                            draws every post of a House at once; CHIEF draws the Chief
- *                            Steward from the House's final Stewards. One of each per House.
+ *                            Steward from the House's final Stewards; STAGE2 allocates a
+ *                            society's positions among its members from all Houses (Phase 3).
+ *                            One of each per House or society.
  *  election_draw_rank        the shuffled order of one post in one run. `outcome` and
  *                            `remark` are the draw's result and never change once written;
  *                            `seat` follows the seat after the draw (HELD, RELEASED in a
@@ -32,8 +34,11 @@ return new class extends Migration
             Schema::create('election_draw_run', function (Blueprint $table) {
                 $table->bigIncrements('pk');
                 $table->unsignedBigInteger('course_master_pk');
-                $table->unsignedBigInteger('house_group_pk');
-                $table->string('stage', 8);                              // STAGE1 | CHIEF
+                $table->unsignedBigInteger('house_group_pk')->nullable();   // STAGE1, CHIEF
+                $table->unsignedBigInteger('election_body_pk')->nullable(); // STAGE2: the society
+                $table->string('stage', 8);                              // STAGE1 | CHIEF | STAGE2
+                // One run per stage per House or body: "H<house>:STAGE1", "B<body>:STAGE2".
+                $table->string('scope_key', 40);
                 $table->string('run_code', 40);
                 $table->string('venue', 255);
                 $table->dateTime('run_at');                              // IST, as entered
@@ -46,7 +51,7 @@ return new class extends Migration
                 $table->timestamp('updated_date')->useCurrent()->useCurrentOnUpdate();
 
                 $table->unique('run_code', 'election_draw_run_code_unique');
-                $table->unique(['course_master_pk', 'house_group_pk', 'stage'], 'election_draw_run_house_stage_unique');
+                $table->unique(['course_master_pk', 'scope_key'], 'election_draw_run_scope_unique');
             });
         }
 
@@ -57,8 +62,10 @@ return new class extends Migration
                 $table->unsignedBigInteger('election_post_pk');
                 $table->unsignedBigInteger('student_pk');
                 $table->unsignedSmallInteger('rank_no');
+                // CHIEF and STAGE2: the position this draw position gives (Chief Steward, President, ...).
+                $table->unsignedBigInteger('election_responsibility_pk')->nullable();
                 $table->string('gender', 1)->nullable();                // F | M, as recorded at the draw
-                // SELECTED | MOVED_UP | SKIPPED_GENDER | BELOW_LIMIT | ADDED | CHIEF | STEWARD
+                // SELECTED | MOVED_UP | SKIPPED_GENDER | BELOW_LIMIT | ADDED | CHIEF | STEWARD | POSITION
                 $table->string('outcome', 16);
                 $table->string('remark', 255)->nullable();
                 $table->string('seat', 10)->nullable();                 // HELD | RELEASED | FILLED

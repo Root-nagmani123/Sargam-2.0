@@ -28,11 +28,13 @@ class NominationDrawController extends Controller
     {
         $courses  = $this->coursesWithRules();
         $coursePk = $this->pick($courses->pluck('pk'), $request->query('course'));
-        $data     = ['courses' => $courses, 'coursePk' => $coursePk, 'overview' => null, 'board' => null, 'housePk' => null];
+        $data     = ['courses' => $courses, 'coursePk' => $coursePk, 'overview' => null, 'board' => null, 'housePk' => null,
+            'bodyBoard' => null, 'bodyPk' => null, 'societies' => collect(), 'order' => null];
 
         if ($coursePk) {
             $houses  = Setup::houseGroups($coursePk);
             $housePk = $this->pickOptional($houses->pluck('pk')->map(fn ($p) => (int) $p), $request->query('house'));
+            $bodyPk  = $housePk ? null : $this->pickOptional(Draw::societies($coursePk)->pluck('pk')->map(fn ($p) => (int) $p), $request->query('body'));
             $rule    = Setup::rule($coursePk);
 
             $data = array_merge($data, [
@@ -41,6 +43,10 @@ class NominationDrawController extends Controller
                 'housePk'  => $housePk,
                 'overview' => Draw::overview($coursePk),
                 'board'    => $housePk ? Draw::houseBoard($coursePk, $housePk) : null,
+                'bodyPk'   => $bodyPk,
+                'bodyBoard' => $bodyPk ? Draw::bodyBoard($coursePk, $bodyPk) : null,
+                'societies' => Draw::stage2Overview($coursePk),
+                'order'    => \App\Services\ClubSociety\AppointmentOrderService::original($coursePk),
                 'members'  => $housePk ? Nominations::houseMembers($housePk)->map(fn ($s) => Nominations::person($s))->values() : collect(),
                 'canEdit'  => (bool) isSidebarPrivilegedUser(),
                 'runBy'    => $rule->draw_run_by_employee_pk
@@ -140,6 +146,29 @@ class NominationDrawController extends Controller
         ]);
 
         return $this->back((int) $run->course_master_pk, (int) $run->house_group_pk, 'Seat filled by DN/ADN nomination. The Run ID is unchanged.');
+    }
+
+    /** Figma 10: allocate a society's positions (Stage 2). */
+    public function runStage2(Request $request, $course, $body)
+    {
+        if (! is_scalar($course) || ! ctype_digit((string) $course) || ! Setup::rule((int) $course)) {
+            throw ValidationException::withMessages(['course' => 'Choose a course with Election Rules.']);
+        }
+        if (! is_scalar($body) || ! ctype_digit((string) $body)) {
+            throw ValidationException::withMessages(['body' => 'Choose a society of this course.']);
+        }
+        $coursePk = (int) $course;
+
+        $run = Draw::runStage2($coursePk, (int) $body, $this->meta($request), Auth::id());
+
+        $this->auditClubSociety('draw.stage2_run', [
+            'run_pk' => (int) $run->pk, 'run_code' => $run->run_code,
+            'course_master_pk' => $coursePk, 'election_body_pk' => (int) $body,
+        ]);
+
+        return redirect()
+            ->route('master.election.draw.index', ['course' => $coursePk, 'body' => (int) $body])
+            ->with('success', "Positions allocated and locked. Run ID {$run->run_code}.");
     }
 
     /** Figma 09: draw the Chief Steward. */
