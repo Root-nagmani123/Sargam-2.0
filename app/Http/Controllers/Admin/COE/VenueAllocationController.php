@@ -12,7 +12,6 @@ use App\Models\ExaminationDriveComponentMap;
 use App\Models\ExaminationDrive;
 use App\Services\COE\CourseParticipants;
 use App\Services\COE\ExamRooms;
-use App\Services\COE\LaptopDeclarationService;
 use App\Services\COE\ReexamService;
 use App\Services\COE\SeatAllocator;
 use App\Services\NotificationService;
@@ -157,8 +156,8 @@ class VenueAllocationController extends Controller
                 ->selectRaw('COUNT(*) as total')
                 ->selectRaw('SUM(CASE WHEN lr.laptop_required = 1 THEN 1 ELSE 0 END) as declared_yes')
                 ->selectRaw('SUM(CASE WHEN lr.laptop_required = 0 THEN 1 ELSE 0 END) as declared_no')
-                // A scriber only for a PwBD OT, whatever an older answer recorded.
-                ->selectRaw('SUM(CASE WHEN lr.scriber_required = 1 AND ' . LaptopDeclarationService::pwbdSql('sm.ph') . ' THEN 1 ELSE 0 END) as scriber')
+                // Scriber Required as recorded (the admin may give one to an OT without a PwBD category).
+                ->selectRaw('SUM(CASE WHEN lr.scriber_required = 1 THEN 1 ELSE 0 END) as scriber')
                 ->first();
             $counts[$category] = [
                 'total' => (int) $row->total,
@@ -1801,7 +1800,7 @@ class VenueAllocationController extends Controller
                 'cadre_master_pk' => $row->cadre_master_pk,
                 'gender' => $row->gender,
                 'requires_laptop' => $this->requiresLaptop((int) $plan->laptop_requirement, $row->laptop_required),
-                'requires_scriber' => (int) $row->scriber_required === 1 && LaptopDeclarationService::isPwbd($row->ph),
+                'requires_scriber' => (int) $row->scriber_required === 1,
             ]);
     }
 

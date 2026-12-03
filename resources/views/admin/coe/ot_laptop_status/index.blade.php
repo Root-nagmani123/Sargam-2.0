@@ -613,22 +613,14 @@ $(function () {
        record for the rest. */
     function isEdited(o) { return selectedOts().indexOf(String(o.pk)) !== -1; }
 
-    // A scriber only for an OT with a disability (PwBD) category in their profile.
+    // The dialog's answers decide a scriber, not the profile's PwBD category.
     function needsScriber(o) {
-        return !!o.pwbd && (isEdited(o)
+        return (isEdited(o)
             ? $dis.val() === 'yes' && radio('ols_scriber') === 'yes'
             : o.scriber_required === 1);
     }
 
-    function nonPwbdError() {
-        if ($dis.val() !== 'yes' || radio('ols_scriber') !== 'yes') { return ''; }
-        var names = selectedOts().map(function (pk) { return otsByPk[pk]; })
-            .filter(function (o) { return o && !o.pwbd; })
-            .map(function (o) { return o.name; });
-        return names.length
-            ? 'A scriber can be requested only for an OT with a disability (PwBD) category in their profile. Not PwBD: ' + names.join(', ') + '.'
-            : '';
-    }
+    function nonPwbdError() { return ''; }
 
     function scriberEligibleOts() {
         return otList.filter(function (o) { return isEdited(o) ? $dis.val() === 'yes' : o.has_disability === 1; });

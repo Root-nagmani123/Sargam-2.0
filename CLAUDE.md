@@ -8,6 +8,18 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-03: A scriber on Yes, PwBD profile or not (OT Laptop Status and the OT's own form).** Tester
+  (staging): Primary / Secondary stayed greyed for Hirdaya Kumar Chaturvedi (FC "Vikshit Bharat"):
+  the scriber list was fine, but the dialog opened them only for an OT whose `student_master.ph`
+  names a PwBD category. Now in the admin dialog **OT with Disabilities = Yes + Scriber Required = Yes**
+  opens them for any OT (`needsScriber()` without `pwbd`; `store` no longer calls
+  `assertScriberAllowed`, `assignScribers` no PwBD check; list / participants show the stored answer).
+  Venue Allocation counts / seats a scriber on `scriber_required` alone. The OT's own Laptop
+  Declaration offers Scriber Yes to every OT too (`assertScriberAllowed` / `withoutPwbd` removed;
+  `isPwbd()` is no longer used for scribers). Tests:
+  `CoeLaptopDeclarationFlowTest::test_admin_gives_a_scriber_to_an_ot_without_a_pwbd_category_when_the_form_says_yes`,
+  `test_an_ot_without_a_pwbd_category_can_request_a_scriber`.
+
 - **2026-12-03: Roll Numbers: Service Batch is optional.** Tester (staging): course "In Service
   Training Programme on Building Infrastructure for Vikshit Bharat" has 35 OTs (Course Group Mapping)
   but Generate's Number of OTs showed one batch's share (its OTs sit in 15 service batches). Generate /
@@ -803,7 +815,8 @@ Table `question_papers` (one per drive + subject, soft deletes), `question_paper
   has disability, scriber required + remarks.
 - **OT Laptop Status** (admin): add one answer for many OTs of a course, or Excel import
   (laptop + reason only). OTs must hold a roll number.
-- **Scriber only for PwBD OTs:** `LaptopDeclarationService::isPwbd(student_master.ph)`.
+- **Scriber:** "OT with Disabilities: Yes" + "Scriber Required: Yes" (OT's form or OT Laptop Status) is
+  enough; the profile's PwBD category (`student_master.ph`) is no longer required (2026-12-03).
   Note the PH seating category comes from `has_disability` on the laptop response, a
   different signal.
 - Saving scriber details for a course **unassigns** scribers from disabled OTs not in

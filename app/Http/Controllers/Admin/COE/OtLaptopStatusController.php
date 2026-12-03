@@ -55,9 +55,6 @@ class OtLaptopStatusController extends Controller
         $scope = $this->resolveScope($request);
 
         $rows = $this->listQuery($scope)->get()->map(function (LaptopResponse $row) {
-            // A scriber only for a PwBD OT: an older answer on anyone else is not shown as one.
-            $pwbd = LaptopDeclarationService::isPwbd($row->ph);
-
             return [
                 'id' => (int) $row->pk,
                 'roll' => (string) ($row->roll_number ?: '—'),
@@ -71,10 +68,10 @@ class OtLaptopStatusController extends Controller
                 'disability' => (bool) $row->has_disability,
                 'disability_type' => LaptopResponse::disabilityTypeLabel($row->disability_type),
                 // NULL = the scriber question was never put (no disability), shown as "—".
-                'scriber' => $pwbd || $row->scriber_required === null ? $row->scriber_required : 0,
+                'scriber' => $row->scriber_required,
                 'scriber_remarks' => $row->scriber_remarks,
-                'primary_scriber' => $pwbd ? $row->primary_scriber_name : null,
-                'secondary_scriber' => $pwbd ? $row->secondary_scriber_name : null,
+                'primary_scriber' => $row->primary_scriber_name,
+                'secondary_scriber' => $row->secondary_scriber_name,
                 'additional_remarks' => $row->additional_remarks,
                 'updated_by' => LaptopResponse::sourceLabel((int) $row->source),
             ];
@@ -145,20 +142,17 @@ class OtLaptopStatusController extends Controller
                 'name' => $this->studentName($row),
                 'code' => (string) ($row->generated_OT_code ?? ''),
                 'roll_number' => $row->roll_number,
-                // A scriber only for an OT with a disability (PwBD) category in their profile.
-                'pwbd' => LaptopDeclarationService::isPwbd($row->ph),
                 'answered' => $row->response_pk !== null,
                 'laptop_required' => $row->response_pk === null ? null : (int) $row->laptop_required,
                 'reason' => (string) ($row->reason ?? ''),
                 'has_disability' => $row->response_pk === null ? null : (int) $row->has_disability,
                 'disability_type' => $row->disability_type === null ? null : (int) $row->disability_type,
-                // Stays NULL where the scriber question was never asked; an older Yes or
-                // assignment on a non-PwBD OT comes back as No / none, so saving clears it.
-                'scriber_required' => $row->scriber_required === null ? null
-                    : (LaptopDeclarationService::isPwbd($row->ph) ? (int) $row->scriber_required : 0),
+                // Stays NULL where the scriber question was never asked. The dialog's answer
+                // decides a scriber, not the profile's PwBD category (2026-12-03).
+                'scriber_required' => $row->scriber_required === null ? null : (int) $row->scriber_required,
                 'scriber_remarks' => (string) ($row->scriber_remarks ?? ''),
-                'primary_scriber_pk' => $row->primary_scriber_pk === null || ! LaptopDeclarationService::isPwbd($row->ph) ? null : (int) $row->primary_scriber_pk,
-                'secondary_scriber_pk' => $row->secondary_scriber_pk === null || ! LaptopDeclarationService::isPwbd($row->ph) ? null : (int) $row->secondary_scriber_pk,
+                'primary_scriber_pk' => $row->primary_scriber_pk === null ? null : (int) $row->primary_scriber_pk,
+                'secondary_scriber_pk' => $row->secondary_scriber_pk === null ? null : (int) $row->secondary_scriber_pk,
                 'additional_remarks' => (string) ($row->additional_remarks ?? ''),
             ])->all(),
         ]);
@@ -196,7 +190,8 @@ class OtLaptopStatusController extends Controller
             return response()->json(['message' => $message, 'errors' => ['student_master_pks' => [$message]]], 422);
         }
 
-        $declarations->assertScriberAllowed($studentPks, $validated);
+        // Admin: "OT with Disabilities: Yes" + "Scriber Required: Yes" is enough for a scriber,
+        // whatever the profile's PwBD category (tester, 2026-12-03). The OT's own form still asks for it.
 
         $hasDisability = (int) $validated['has_disability'] === LaptopResponse::HAS_DISABILITY_YES;
 

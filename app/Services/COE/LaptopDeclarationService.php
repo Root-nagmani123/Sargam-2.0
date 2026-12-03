@@ -199,28 +199,6 @@ class LaptopDeclarationService
         return $fields;
     }
 
-    /**
-     * A scriber is only for an OT whose profile records a disability (PwBD) category —
-     * student_master.ph (MD, HI, VI, LD, …). Refuses a "Scriber Required: Yes" for any
-     * other OT, whatever was answered for "OT with Disabilities".
-     *
-     * @param  array<int, int>  $studentPks
-     * @param  array<string, mixed>  $validated
-     */
-    public function assertScriberAllowed(array $studentPks, array $validated, bool $self = false): void
-    {
-        $asksScriber = (int) ($validated['has_disability'] ?? 0) === LaptopResponse::HAS_DISABILITY_YES
-            && (int) ($validated['scriber_required'] ?? 0) === 1;
-        if (! $asksScriber || ! ($names = $this->withoutPwbd($studentPks))) {
-            return;
-        }
-
-        throw ValidationException::withMessages(['scriber_required' => [$self
-            ? 'A scriber can be requested only if a disability (PwBD) category is recorded in your profile. Please contact the Examination Section.'
-            : 'A scriber can be requested only for an OT with a disability (PwBD) category in their profile. Not PwBD: ' . implode(', ', $names) . '.',
-        ]]);
-    }
-
     /** student_master.ph values that mean "no disability category". */
     private const NOT_PWBD = ['', 'NA', 'N/A', 'NO', 'NIL', 'NONE', '-', '0'];
 
@@ -236,26 +214,6 @@ class LaptopDeclarationService
         $notPwbd = implode(', ', array_map(fn ($value) => "'" . $value . "'", self::NOT_PWBD));
 
         return "UPPER(TRIM(COALESCE({$column}, ''))) NOT IN ({$notPwbd})";
-    }
-
-    /**
-     * Of $studentPks, the OTs with no disability category, as pk => name.
-     *
-     * @param  array<int, int>  $studentPks
-     * @return array<int, string>
-     */
-    private function withoutPwbd(array $studentPks): array
-    {
-        if ($studentPks === []) {
-            return [];
-        }
-
-        return DB::table('student_master')
-            ->whereIn('pk', $studentPks)
-            ->get(['pk', 'display_name', 'ph'])
-            ->reject(fn ($s) => self::isPwbd($s->ph))
-            ->mapWithKeys(fn ($s) => [(int) $s->pk => trim((string) $s->display_name) ?: ('OT #' . $s->pk)])
-            ->all();
     }
 
     /**
@@ -314,13 +272,8 @@ class LaptopDeclarationService
      */
     public function assignScribers(int $courseId, array $rows): void
     {
-        $withScriber = array_map(fn ($row) => (int) $row['student_master_pk'], array_filter($rows,
-            fn ($row) => ! empty($row['primary_scriber_pk']) || ! empty($row['secondary_scriber_pk'])));
-        if ($names = $this->withoutPwbd($withScriber)) {
-            throw ValidationException::withMessages(['scribers' => [
-                'A scriber can be assigned only to an OT with a disability (PwBD) category in their profile: ' . implode(', ', $names) . '.',
-            ]]);
-        }
+        // No PwBD-profile check here (2026-12-03): the admin's "OT with Disabilities" /
+        // "Scriber Required" answers decide who may get a scriber.
 
         // student_master_pk => scriber_required, for the course's OTs with disabilities.
         // On the course = holding a roll number generated for it, as in the dialog's OT list;

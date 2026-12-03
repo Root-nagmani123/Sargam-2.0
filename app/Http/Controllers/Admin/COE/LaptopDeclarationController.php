@@ -44,8 +44,6 @@ class LaptopDeclarationController extends Controller
             'student' => $student,
             'declaration' => $declaration,
             'blocked' => $this->blockedReason($declaration),
-            // Scriber Required: Yes is offered only with a PwBD category in the profile.
-            'pwbd' => LaptopDeclarationService::isPwbd($student->ph),
         ]);
     }
 
@@ -70,7 +68,8 @@ class LaptopDeclarationController extends Controller
         unset($rules['additional_remarks']);
 
         $validated = $request->validate($rules, $declarations->messages());
-        $declarations->assertScriberAllowed([(int) $student->pk], $validated, true);
+        // Scriber Required: Yes needs only "OT with Disabilities: Yes", not a PwBD
+        // category in the profile (tester, 2026-12-03).
 
         // Disability Type is not asked here — the COE Admin sets it in Scribers Details.
         $declarations->record((int) $student->pk, $validated, LaptopResponse::SOURCE_TRAINEE);
