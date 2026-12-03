@@ -66,4 +66,16 @@ class QuestionPaper extends Model
     {
         return $this->belongsTo(User::class, 'translated_by', 'pk');
     }
+
+    /**
+     * The COE's Unfreeze remarks while the reopened paper waits on the faculty (Pending
+     * Verification after a reopen), else null. Freeze, Send to Rajbhasha and Edit Original
+     * Paper clear `unfrozen_at`, so the remarks stop showing once the faculty has acted.
+     */
+    public function reopenRemarks(): ?string
+    {
+        $remarks = trim((string) $this->unfreeze_remarks);
+
+        return $this->unfrozen_at && $this->status === self::STATUS_SENT_FOR_APPROVAL && $remarks !== '' ? $remarks : null;
+    }
 }

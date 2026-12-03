@@ -532,6 +532,34 @@ class FacultyQuestionPaperUploadTest extends TestCase
         $this->assertSame(2, $bells()->count());
     }
 
+    public function test_the_unfreeze_remarks_show_on_both_lists_until_the_faculty_acts(): void
+    {
+        $admin = User::role('Super Admin')->first() ?? $this->markTestSkipped('Needs a Super Admin.');
+        $this->write()->assertOk();
+        $this->sentBackTranslated();
+        $this->paper()->update(['status' => QuestionPaper::STATUS_PUBLISHED, 'frozen_at' => now()]);
+
+        // COE reopens it: the reason shows on the faculty's Comments and on COE's list.
+        app(AdminPaperService::class)->unfreeze($this->paper()->id, 'Correct the marks of question 2.');
+        $this->actingAs($this->faculty)->get(route('admin.coe.faculty-question-paper.index'))->assertOk()
+            ->assertSee('Reopened by COE: Correct the marks of question 2.');
+        $this->actingAs($admin)->get(route('admin.coe.question-paper.index'))->assertOk()
+            ->assertSee('Reopen remarks: Correct the marks of question 2.');
+
+        // Editing the translation keeps it reopened, so the reason stays.
+        $this->actingAs($this->faculty)->postJson(route('admin.coe.faculty-question-paper.translation.store', $this->map->id),
+            ['paper_html' => '<p>प्रश्न 2 सुधारा</p>'])->assertOk();
+        $this->actingAs($this->faculty)->get(route('admin.coe.faculty-question-paper.index'))->assertOk()
+            ->assertSee('Reopened by COE: Correct the marks of question 2.');
+
+        // Frozen again: the reason is gone from both lists.
+        $this->action('freeze', ['otp' => $this->sendOtp()])->assertOk();
+        $this->actingAs($this->faculty)->get(route('admin.coe.faculty-question-paper.index'))->assertOk()
+            ->assertDontSee('Reopened by COE');
+        $this->actingAs($admin)->get(route('admin.coe.question-paper.index'))->assertOk()
+            ->assertDontSee('Reopen remarks: Correct the marks of question 2.');
+    }
+
     public function test_after_coe_unfreezes_it_the_faculty_edits_the_translation(): void
     {
         $this->write()->assertOk();

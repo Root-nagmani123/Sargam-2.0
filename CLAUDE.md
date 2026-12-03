@@ -8,6 +8,15 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-03: Unfreeze remarks show on the lists.** Tester marked "mandatory remarks on
+  Unfreeze" partially fixed: the box was already required (popup + server, 2026-11-19) but the
+  reason was only in the bell and the logs. `QuestionPaper::reopenRemarks()` (the
+  `unfreeze_remarks` while `unfrozen_at` is set and the paper is Pending Verification) now shows as
+  **"Reopened by COE: …"** in the faculty's Comments column and **"Reopen remarks: …"** under the
+  status on COE's Question Paper list. Freeze, Send to Rajbhasha and Edit Original Paper clear
+  `unfrozen_at`, so it goes once the faculty acts; Edit Translated Paper / Edit & Self-Translate
+  keep it. Tests: `FacultyQuestionPaperUploadTest::test_the_unfreeze_remarks_show_on_both_lists_until_the_faculty_acts`.
+
 - **2026-12-03: Faculty question paper: Send to Rajbhasha, any number of times.** Tester: the
   faculty should be able to send a paper to Rajbhasha for translation again, also after a COE
   reopen (it stayed "Sent for Approval" on Rajbhasha's list: it was with the faculty and the only

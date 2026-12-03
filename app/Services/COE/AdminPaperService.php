@@ -177,6 +177,8 @@ class AdminPaperService
                 ? trim($paper->translator->first_name.' '.$paper->translator->last_name)
                 : null,
             'status' => $status ? self::VIEW[$status] : 'pending-faculty',
+            // Unfreeze remarks while the reopened paper is back with the faculty.
+            'reopen_remarks' => $paper?->reopenRemarks(),
         ];
     }
 

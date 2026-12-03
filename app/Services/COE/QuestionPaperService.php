@@ -590,7 +590,8 @@ class QuestionPaperService
             'translated_by' => $showsTranslation && $paper->translator
                 ? trim($paper->translator->first_name.' '.$paper->translator->last_name)
                 : null,
-            'comments' => $paper?->comments,
+            // A reopened paper shows the COE's reason until the faculty acts on it.
+            'comments' => ($reopen = $paper?->reopenRemarks()) !== null ? 'Reopened by COE: '.$reopen : $paper?->comments,
             'version' => $paper->version ?? 1,
             'status' => match (true) {
                 $paper !== null => self::FACULTY_VIEW[$paper->status] ?? $paper->status,

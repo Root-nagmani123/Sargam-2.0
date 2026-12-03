@@ -165,6 +165,9 @@
                                     <td>{!! $paper['translated_by'] ? e($paper['translated_by']) : '<span class="coe-muted">-</span>' !!}</td>
                                     <td class="coe-col-center">
                                         <span class="coe-state coe-state--{{ $paper['status'] }}">{{ $statusLabels[$paper['status']] ?? ucfirst($paper['status']) }}</span>
+                                        @if ($paper['reopen_remarks'] ?? null)
+                                            <div class="coe-muted small mt-1" title="{{ $paper['reopen_remarks'] }}">Reopen remarks: {{ \Illuminate\Support\Str::limit($paper['reopen_remarks'], 80) }}</div>
+                                        @endif
                                     </td>
                                     <td>
                                         <div class="coe-act-group" role="group" aria-label="Row actions">
