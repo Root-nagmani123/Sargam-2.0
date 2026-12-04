@@ -84,6 +84,15 @@
                     </div>
                     <small class="text-muted d-block mt-1">Select a course, then use the Search box above the table to find a student.</small>
                 </div>
+                <div class="col-6 col-md-3 col-lg-2">
+                    <label for="filter_status" class="form-label small mb-1">Registration</label>
+                    {{-- Whole registration, counted exactly as the course's form report counts it. --}}
+                    <select id="filter_status" class="form-select form-select-sm">
+                        <option value="">All</option>
+                        <option value="COMPLETE">Complete</option>
+                        <option value="INCOMPLETE">Incomplete</option>
+                    </select>
+                </div>
             </div>
         </div>
     </div>
@@ -109,6 +118,7 @@ $(function () {
     var preselectId  = "{{ (int) request('form_id') ?: '' }}";
 
     function currentFormId() { return $('#filter_form_id').val() || ''; }
+    function currentStatus() { return $('#filter_status').val() || ''; }
 
     var table = $('#descriptiveRollTable').DataTable({
         processing: true,
@@ -140,6 +150,7 @@ $(function () {
             type: 'GET',
             data: function (d) {
                 d.form_id = currentFormId();
+                d.status  = currentStatus();
             }
         },
         columns: [
@@ -178,7 +189,8 @@ $(function () {
         var $btn = $('#btnCombinedPdf');
         if (!id) { $btn.addClass('d-none'); return; }
         $btn.removeClass('d-none')
-            .attr('href', combinedBase + '?form_id=' + encodeURIComponent(id) + '&search=' + encodeURIComponent(table.search() || ''));
+            .attr('href', combinedBase + '?form_id=' + encodeURIComponent(id) + '&search=' + encodeURIComponent(table.search() || '')
+                + '&status=' + encodeURIComponent(currentStatus()));
     }
 
     // ── Step-wise ZIP: start → step (one small batch per request) → download ──
@@ -265,7 +277,7 @@ $(function () {
             zipStart({ uids: Array.from(selected) });
         } else {
             zipMode = 'all students';
-            zipStart({ search: table.search() || '' });
+            zipStart({ search: table.search() || '', status: currentStatus() });
         }
     });
 
@@ -336,7 +348,13 @@ $(function () {
         table.ajax.reload();
     });
 
+    $('#filter_status').on('change', function () {
+        syncCombinedButton();
+        table.ajax.reload();
+    });
+
     $('#btnResetFilters').on('click', function () {
+        $('#filter_status').val('');
         populateCourses('');
         table.search('');
         clearSelection();

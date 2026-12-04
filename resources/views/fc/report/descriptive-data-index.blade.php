@@ -234,6 +234,15 @@ $(function () {
         var $row = $('#ddFilterRow');
         $row.find('.dd-filter-col').remove();
 
+        // Registration Complete / Incomplete — the whole registration, counted exactly as the
+        // course's form report counts it. A .dd-filter like the rest, so the table, Reset and
+        // every export (Excel, CSV, PDF, Photos) pick it up through filterParams().
+        $row.append('<div class="col-6 col-md-3 col-lg-2 dd-filter-col">' +
+            '<label class="form-label small mb-1">Registration</label>' +
+            '<select class="form-select form-select-sm dd-filter" data-param="f_completion">' +
+            '<option value="">All</option><option value="complete">Complete</option>' +
+            '<option value="incomplete">Incomplete</option></select></div>');
+
         META.fields.forEach(function (f) {
             if (!f.filter) { return; }
             var html;
