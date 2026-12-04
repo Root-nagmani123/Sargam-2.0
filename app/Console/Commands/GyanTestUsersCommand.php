@@ -20,10 +20,11 @@ use Illuminate\Support\Str;
 class GyanTestUsersCommand extends Command
 {
     protected $signature = 'gyan:test-users
-                            {--remove : Delete the test rows (and their AD accounts, with safeguards)}
+                            {--from=1 : First number to create, e.g. 6 creates erppoc.fc06-fc10}
+                            {--remove : Delete ALL erppoc.fc test rows (and their AD accounts, with safeguards)}
                             {--force : Allow running when APP_ENV=production}';
 
-    protected $description = 'Create or remove 5 test users (erppoc.fc01-05) for Gyan activation testing';
+    protected $description = 'Create or remove 5 test users (erppoc.fc01-05, or from --from) for Gyan activation testing';
 
     private const PREFIX = 'erppoc.fc';
     private const CATEGORY = 'T';
@@ -37,15 +38,26 @@ class GyanTestUsersCommand extends Command
             return self::FAILURE;
         }
 
-        return $this->option('remove') ? $this->remove($service) : $this->create();
+        if ($this->option('remove')) {
+            return $this->remove($service);
+        }
+
+        $from = filter_var($this->option('from'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 95]]);
+        if ($from === false) {
+            $this->error('--from must be a whole number from 1 to 95.');
+
+            return self::FAILURE;
+        }
+
+        return $this->create($from);
     }
 
-    private function create(): int
+    private function create(int $from): int
     {
         $now = now();
         $rows = [];
 
-        for ($i = 1; $i <= self::COUNT; $i++) {
+        for ($i = $from; $i < $from + self::COUNT; $i++) {
             $username = self::PREFIX.str_pad((string) $i, 2, '0', STR_PAD_LEFT);
             // Meets the FC rule (8+, upper, lower, digit, special) and AD complexity.
             $password = 'Gy@'.Str::random(5).random_int(10, 99).'x';
