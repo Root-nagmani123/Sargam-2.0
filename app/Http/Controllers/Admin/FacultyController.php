@@ -15,6 +15,7 @@ use App\DataTables\FacultyDataTable;
 use Maatwebsite\Excel\Facades\Excel;
 use Illuminate\Support\Facades\Log;
 use App\Models\AppellationMaster;
+use App\Models\FacultyMasterHistory;
 
 class FacultyController extends Controller
 {
@@ -188,6 +189,13 @@ class FacultyController extends Controller
                     ], 404);
                 }
                 $originalFacultyType = $faculty->faculty_type;
+
+                // The Faculty edit form saves through here (custom.js posts to faculty/store
+                // with faculty_id). The faculty_master_history triggers record only while this
+                // flag is set; it stays on through the experience rewrite below and is cleared
+                // before commit and in `finally`. Not set for a new faculty, as for Employee.
+                $this->setFacultyFormHistory(true);
+
                 $faculty->fill($facultyDetails);
                 $faculty->save();
                 // Regenerate faculty code if faculty type changed or code is missing
@@ -276,6 +284,9 @@ class FacultyController extends Controller
                 }
             }
 
+            // Clear before commit: the history rows the triggers wrote commit with the edit.
+            $this->setFacultyFormHistory(false);
+
             DB::commit();
 
             FacultyDataTable::bumpListingCacheEpoch();
@@ -297,6 +308,8 @@ class FacultyController extends Controller
                 'status' => false,
                 'message' => 'Something went wrong: ' . $e->getMessage()
             ], 500);
+        } finally {
+            $this->setFacultyFormHistory(false);
         }
     }
 
@@ -630,6 +643,10 @@ class FacultyController extends Controller
             // Capture the original faculty type to detect changes
             $originalFacultyType = $faculty->faculty_type;
 
+            // The faculty_master_history triggers record a change only while this flag is set,
+            // so history comes from the Faculty edit form alone. Cleared in `finally` below.
+            $this->setFacultyFormHistory(true);
+
             # Step : 1
             // Store Faculty Details
 
@@ -830,6 +847,10 @@ class FacultyController extends Controller
                     FacultyExpertiseMap::insert($expertiseDetails);
                 }
             }
+
+            // Clear before commit: the history rows the triggers wrote commit with the edit.
+            $this->setFacultyFormHistory(false);
+
             DB::commit();
 
             FacultyDataTable::bumpListingCacheEpoch();
@@ -848,11 +869,27 @@ class FacultyController extends Controller
                 'file' => $e->getFile(),
             ]);
             return redirect()->back()->with('error', 'Something went wrong while updating the faculty.');
+        } finally {
+            // Every exit, including the early returns and exceptions above.
+            $this->setFacultyFormHistory(false);
+        }
+    }
+
+    /**
+     * Set or clear the connection flag @sargam_history_source = 'faculty_form', which the
+     * faculty_master_history triggers require before they record anything, together with the
+     * experience-tracking variables those triggers keep for the duration of one save.
+     */
+    private function setFacultyFormHistory(bool $on): void
+    {
+        if (DB::getDriverName() !== 'mysql') {
+            return;
         }
 
-
-
+        DB::statement('SET @sargam_history_source = '.($on ? "'faculty_form'" : 'NULL')
+            .', @sargam_fexp_faculty = NULL, @sargam_fexp_old = NULL, @sargam_fexp_hist_pk = NULL');
     }
+
     function generateFacultyCode($faculty, $facultyType)
     {
         $prefix = FacultyTypeMaster::where('pk', $facultyType)->value('shot_faculty_type_name');
@@ -908,7 +945,16 @@ class FacultyController extends Controller
             ? DB::table('service_master')->where('pk', $faculty->service_master_pk)->value('service_name')
             : null;
 
-        return view('admin.faculty.show', compact('faculty', 'sectorName', 'serviceName'));
+        // Latest 50 Change History rows; empty when faculty_master_history is not migrated here.
+        $history = FacultyMasterHistory::tableExists()
+            ? FacultyMasterHistory::with('changedBy:pk,user_name,first_name,last_name')
+                ->where('faculty_master_pk', $faculty->pk)
+                ->orderByDesc('pk')
+                ->limit(50)
+                ->get()
+            : collect();
+
+        return view('admin.faculty.show', compact('faculty', 'sectorName', 'serviceName', 'history'));
     }
 
     /**

@@ -285,6 +285,55 @@
             </div>
         </div>
     </section>
+
+    {{-- Change History: rows from faculty_master_history, written when the Faculty edit form
+         changes a tracked field. Highlighted cells are the fields that changed in that version.
+         Experience cells list one value per experience row, numbered as in Experience Details. --}}
+    <section class="mst-card">
+        <h3 class="mst-card__title">Change History</h3>
+        @if(($history ?? collect())->isEmpty())
+            <div class="ds-empty-state">No changes recorded.</div>
+        @else
+            <div class="programme-dt-panel">
+                <div class="table-responsive">
+                    <table class="table table-bordered align-middle mb-0 w-100 programme-dt-table">
+                        <thead>
+                            <tr>
+                                <th scope="col" class="text-nowrap">Changed On</th>
+                                <th scope="col">Changed By</th>
+                                @foreach(\App\Models\FacultyMasterHistory::FIELD_LABELS as $label)
+                                    <th scope="col">{{ $label }}</th>
+                                @endforeach
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach($history as $row)
+                                @php $changed = $row->changedFieldList(); @endphp
+                                <tr>
+                                    <td class="text-nowrap">{{ optional($row->changed_at)->format('d-m-Y H:i') }}</td>
+                                    <td>{{ $row->changedByName() ?? '-' }}</td>
+                                    @foreach(array_keys(\App\Models\FacultyMasterHistory::FIELD_LABELS) as $key)
+                                        @php $value = $row->displayValue($key); @endphp
+                                        <td class="{{ in_array($key, $changed, true) ? 'table-warning fw-semibold' : '' }}">
+                                            @if(is_array($value))
+                                                @forelse($value as $i => $item)
+                                                    <div class="text-nowrap">{{ count($value) > 1 ? ($i + 1).'. ' : '' }}{{ filled($item) ? $item : '-' }}</div>
+                                                @empty
+                                                    -
+                                                @endforelse
+                                            @else
+                                                {{ filled($value) ? $value : '-' }}
+                                            @endif
+                                        </td>
+                                    @endforeach
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        @endif
+    </section>
 </div>
 
 @endsection
