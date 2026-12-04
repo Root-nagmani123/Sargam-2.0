@@ -757,21 +757,28 @@ class DirectorAssessmentService
     /**
      * Tell the Training Section (holders of coe_evaluation_marks) a subject is ready for the
      * Director's assessment: its Director column is open (drive Active + CC-approved, exam
-     * over) with mapped OTs still to send. No faculty marks are waited for. Once per subject
-     * (Director component map) per user, so running it again is harmless. Called by the daily
-     * coe:notify-marks-entry-ready and when the CC approves a drive whose exam is already over.
+     * over) and mapped OTs, not yet sent, have **every faculty mark approved** (tester: the TI
+     * "should receive notification once faculty provide marks and ready for evaluation").
      *
+     * Without `$students` (the daily coe:notify-marks-entry-ready, CC approval): once per
+     * subject (Director component map) per user, so running it again is harmless. With
+     * `$students` (a faculty Approve just locked their marks, ResultMarksService::saveEntries()):
+     * those of them now ready, every time, so each faculty's Approve that completes OTs is told.
+     *
+     * @param  list<int>|null  $students
      * @return array{subjects:int, notified:int}
      */
-    public function notifyReady(?int $driveId = null, bool $dryRun = false): array
+    public function notifyReady(?int $driveId = null, bool $dryRun = false, ?array $students = null): array
     {
+        $only = $students === null ? null : array_flip($students);
         $ready = [];
         foreach ($this->columns() as $key => $c) {
             if ($driveId !== null && $c['col']['drive_id'] !== $driveId) {
                 continue;
             }
             $rows = $this->rows([$key => $c]);
-            $open = count(array_filter($rows, fn ($r) => ! $r['sent']));
+            $open = count(array_filter($rows, fn ($r) => ! $r['sent'] && $r['faculty_ready']
+                && ($only === null || isset($only[$r['student']]))));
             if ($open > 0) {
                 $ready[(int) $c['map']->id] = ['col' => $c['col'], 'ots' => $open];
             }
@@ -781,7 +788,7 @@ class DirectorAssessmentService
         }
 
         $users = $this->trainingSection();
-        $already = DB::table('notifications')->where('type', self::READY_TYPE)->where('module_name', self::READY_MODULE)
+        $already = $only !== null ? [] : DB::table('notifications')->where('type', self::READY_TYPE)->where('module_name', self::READY_MODULE)
             ->whereIn('reference_pk', array_keys($ready))->get(['reference_pk', 'receiver_user_id'])
             ->mapWithKeys(fn ($n) => [$n->reference_pk.'|'.$n->receiver_user_id => true])->all();
 
@@ -799,7 +806,7 @@ class DirectorAssessmentService
             try {
                 app(NotificationService::class)->createMultiple(
                     $to, self::READY_TYPE, self::READY_MODULE, $mapId, 'Director Assessment Ready',
-                    "Director assessment is ready for {$col['subject']} ({$col['drive']}, {$col['course']}): "
+                    "The faculty marks are in: Director assessment is ready for {$col['subject']} ({$col['drive']}, {$col['course']}): "
                     .ResultMarksService::otCount($r['ots'])." to assess. Enter the Director's marks and remarks on Evaluation & Marks and send them to COE."
                 );
             } catch (\Throwable $e) {

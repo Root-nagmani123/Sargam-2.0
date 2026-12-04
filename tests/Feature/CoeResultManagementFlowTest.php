@@ -496,6 +496,58 @@ class CoeResultManagementFlowTest extends TestCase
         ]))->assertOk()->assertSee('Completed: 3')->assertSee('Evaluation &amp; Marks Entry', false);
     }
 
+    public function test_the_sheet_shows_what_generate_unique_code_chose_for_the_faculty(): void
+    {
+        if (! \Illuminate\Support\Facades\Schema::hasTable('coe_participant_code_display')) {
+            $this->markTestSkipped('Needs migration 2026_12_03_000001_create_coe_participant_code_display_table.');
+        }
+        $course = (int) $this->drive->course_master_pk;
+        $page = fn () => $this->actingAs($this->admin)
+            ->get(route('admin.coe.faculty-result-entry.index', ['course' => $course, 'subject' => $this->subjectA]))->assertOk();
+
+        // Every OT of the fixture gets a subject-A code (the cohort's codes may be another subject's).
+        $batch = (int) $this->drive->academic_session;
+        foreach (array_values(array_unique(array_column($this->ots, 'pk'))) as $i => $pk) {
+            DB::table('coe_participant_codes')->updateOrInsert(
+                ['course_master_pk' => $course, 'batch' => $batch, 'subject_master_pk' => $this->subjectA, 'student_master_pk' => $pk],
+                ['unique_code' => 'ZZD'.str_pad((string) ($i + 1), 4, '0', STR_PAD_LEFT), 'status' => 1]
+            );
+        }
+
+        // Nothing chosen: no extra columns.
+        DB::table('coe_participant_code_display')->where('course_master_pk', $course)->delete();
+        $this->assertSame([], $page()->viewData('displayColumns'));
+
+        // OT Code + User Name ticked for subject A on the drive's batch.
+        DB::table('coe_participant_code_display')->insert([
+            'course_master_pk' => $course, 'batch' => (int) $this->drive->academic_session,
+            'subject_master_pk' => $this->subjectA,
+            'show_ot_code' => 1, 'show_roll_number' => 0, 'show_ot_name' => 0, 'show_user_name' => 1,
+        ]);
+        $response = $page();
+        $this->assertSame(['ot_code' => 'OT Code', 'user_name' => 'User Name'], $response->viewData('displayColumns'));
+        $response->assertSee('<th scope="col">OT Code</th>', false)->assertDontSee('<th scope="col">Roll Number</th>', false);
+
+        $checked = 0;
+        foreach ($response->viewData('entries') as $e) {
+            $hasCode = DB::table('coe_participant_codes')->where([
+                'course_master_pk' => $course, 'subject_master_pk' => $this->subjectA,
+                'student_master_pk' => $e['student'], 'batch' => (int) $this->drive->academic_session,
+            ])->exists();
+            if (! $hasCode) {
+                $this->assertSame([], $e['display']);
+                continue;
+            }
+            $this->assertSame(['ot_code', 'user_name'], array_keys($e['display']));
+            $this->assertSame(
+                trim((string) DB::table('student_master')->where('pk', $e['student'])->value('generated_OT_code')),
+                $e['display']['ot_code']
+            );
+            $checked++;
+        }
+        $this->assertGreaterThan(0, $checked);
+    }
+
     public function test_remarks_are_saved_only_once_the_column_exists(): void
     {
         $y = $this->key($this->subjectA, 'Y');

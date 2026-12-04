@@ -37,6 +37,18 @@ class ResultMarksService
     /** Longest faculty remark a mark may carry. */
     public const REMARKS_MAX = 500;
 
+    /**
+     * "What information would show to the Faculty?" (Generate Unique Code, saved per course +
+     * batch + subject in coe_participant_code_display): field => [column, Result Entry header].
+     * The Unique Code is always shown, so it is not listed.
+     */
+    public const FACULTY_DISPLAY = [
+        'ot_code' => ['show_ot_code', 'OT Code'],
+        'roll_number' => ['show_roll_number', 'Roll Number'],
+        'ot_name' => ['show_ot_name', 'OT Name'],
+        'user_name' => ['show_user_name', 'User Name'],
+    ];
+
     /** @var array<string, array<int, array>> */
     private array $participantCache = [];
 
@@ -420,6 +432,7 @@ class ResultMarksService
 
         $marks = $this->marks(array_values(array_unique(array_column($columns, 'drive_id'))));
         $entries = $this->entries($columns, $subjects, $rows, $marks, (new OmrMarks)->scores($columns, $rows));
+        $displayColumns = $this->withFacultyDisplay($entries);
 
         return [
             'courses' => $courses,
@@ -433,6 +446,7 @@ class ResultMarksService
             'rows' => $rows,
             'marks' => $marks,
             'entries' => $entries,
+            'displayColumns' => $displayColumns,
             'pendingCount' => count(array_filter($entries, fn ($e) => ! $e['mark']?->isLocked())),
             'completedCount' => count(array_filter($entries, fn ($e) => (bool) $e['mark']?->isLocked())),
         ];
@@ -463,6 +477,8 @@ class ResultMarksService
                     'student' => $pk,
                     'code' => self::codeFor($rows[$pk], $col['subject_pk']),
                     'course' => $col['course_short'],
+                    'course_pk' => $col['course_pk'],
+                    'subject_pk' => $col['subject_pk'],
                     'subject' => $col['subject'],
                     'component' => $subjects[$col['subject_pk']]['columns'][$col['key']]['label'] ?? $col['component'],
                     'max' => $col['max'],
@@ -475,6 +491,100 @@ class ResultMarksService
         }
 
         return $entries;
+    }
+
+    /**
+     * Adds `display` [field => value] to each entry: what Generate Unique Code chose to show the
+     * faculty for that course + subject, on the batch the OT's code for the subject was generated
+     * in (coe_participant_codes.batch). An OT without a code for the subject, or a course + batch +
+     * subject never set, shows nothing extra. Returns the fields any entry shows, in
+     * FACULTY_DISPLAY order: the sheet's extra columns.
+     *
+     * @param  list<array<string, mixed>>  $entries
+     * @return array<string, string>  field => header
+     */
+    private function withFacultyDisplay(array &$entries): array
+    {
+        foreach ($entries as &$e) {
+            $e['display'] = [];
+        }
+        unset($e);
+
+        if ($entries === [] || ! Schema::hasTable('coe_participant_code_display')) {
+            return [];
+        }
+
+        $courses = array_values(array_unique(array_column($entries, 'course_pk')));
+        $subjects = array_values(array_unique(array_column($entries, 'subject_pk')));
+        $students = array_values(array_unique(array_column($entries, 'student')));
+
+        // Which fields each course + batch + subject shows.
+        $settings = [];
+        foreach (DB::table('coe_participant_code_display')->whereIn('course_master_pk', $courses)
+            ->whereIn('subject_master_pk', $subjects)->get() as $row) {
+            $on = array_keys(array_filter(self::FACULTY_DISPLAY, fn ($f) => (bool) $row->{$f[0]}));
+            if ($on !== []) {
+                $settings[$row->course_master_pk.'|'.$row->batch.'|'.$row->subject_master_pk] = $on;
+            }
+        }
+        if ($settings === []) {
+            return [];
+        }
+
+        // The batch of the OT's code for each course + subject.
+        $batchOf = [];
+        DB::table('coe_participant_codes')->whereIn('course_master_pk', $courses)
+            ->whereIn('subject_master_pk', $subjects)->whereIn('student_master_pk', $students)
+            ->get(['course_master_pk', 'subject_master_pk', 'student_master_pk', 'batch'])
+            ->each(function ($r) use (&$batchOf) {
+                $batchOf[$r->course_master_pk.'|'.$r->subject_master_pk.'|'.$r->student_master_pk] = (int) $r->batch;
+            });
+
+        $people = DB::table('student_master as s')
+            ->leftJoin('user_credentials as uc', function ($j) {
+                $j->on('uc.user_id', '=', 's.pk')->where('uc.user_category', '=', 'S');
+            })
+            ->whereIn('s.pk', $students)
+            ->get([
+                's.pk', 's.generated_OT_code', 'uc.user_name',
+                DB::raw("COALESCE(NULLIF(TRIM(s.display_name), ''), TRIM(CONCAT_WS(' ', s.first_name, s.middle_name, s.last_name))) as name"),
+            ])->keyBy('pk');
+
+        // One roll number per OT per course (coe_roll_numbers by the issuing allocation's course).
+        $rolls = [];
+        foreach ($courses as $course) {
+            CourseParticipants::rollNumbersOn((int) $course)->whereIn('rn.student_master_pk', $students)
+                ->get(['rn.student_master_pk', 'rn.roll_number'])
+                ->each(function ($r) use (&$rolls, $course) {
+                    $rolls[$course.'|'.$r->student_master_pk] = trim((string) $r->roll_number);
+                });
+        }
+
+        $used = [];
+        foreach ($entries as &$e) {
+            $batch = $batchOf[$e['course_pk'].'|'.$e['subject_pk'].'|'.$e['student']] ?? null;
+            $on = $batch === null ? [] : ($settings[$e['course_pk'].'|'.$batch.'|'.$e['subject_pk']] ?? []);
+            $p = $people[$e['student']] ?? null;
+            foreach ($on as $field) {
+                $used[$field] = true;
+                $e['display'][$field] = match ($field) {
+                    'ot_code' => trim((string) ($p->generated_OT_code ?? '')),
+                    'roll_number' => $rolls[$e['course_pk'].'|'.$e['student']] ?? '',
+                    'ot_name' => CourseParticipants::plainName($p->name ?? ''),
+                    'user_name' => trim((string) ($p->user_name ?? '')),
+                };
+            }
+        }
+        unset($e);
+
+        $out = [];
+        foreach (self::FACULTY_DISPLAY as $field => [, $header]) {
+            if (isset($used[$field])) {
+                $out[$field] = $header;
+            }
+        }
+
+        return $out;
     }
 
     /**
@@ -638,7 +748,8 @@ class ResultMarksService
         try {
             $newlyApproved = [];
             $approvedNow = [];
-            $result = DB::transaction(function () use ($columns, $changes, $notes, $withRemarks, $approve, $facultyPk, $userId, &$newlyApproved, &$approvedNow) {
+            $lockedNow = [];
+            $result = DB::transaction(function () use ($columns, $changes, $notes, $withRemarks, $approve, $facultyPk, $userId, &$newlyApproved, &$approvedNow, &$lockedNow) {
                 $saved = 0;
                 $approved = 0;
                 $empty = 0;
@@ -702,6 +813,12 @@ class ResultMarksService
                             : "{$empty} marks are still empty. Enter them (or AB for absent) before approving.");
                     }
                     foreach ($columns as $col) {
+                        // Every OT whose mark this approval locks (absent too): a Director drive's
+                        // Training Section is told once an OT's faculty marks are all in.
+                        $lockedNow[$col['key']] = $this->columnQuery($col)
+                            ->whereIn('student_master_pk', $col['students'])
+                            ->where('status', EvaluationMark::STATUS_DRAFT)
+                            ->pluck('student_master_pk')->map(fn ($pk) => (int) $pk)->all();
                         // The OTs (present, not absent) whose marks this approval locks: told after commit.
                         $newlyApproved[$col['key']] = $this->columnQuery($col)
                             ->whereIn('student_master_pk', $col['students'])
@@ -729,6 +846,7 @@ class ResultMarksService
             $final = array_flip(array_column(array_filter($columns, fn ($c) => empty($c['reviewed'])), 'key'));
             $this->notifyMarksGiven($columns, array_intersect_key($newlyApproved, $final));
             $this->notifyCoeMarksApproved($user, $columns, array_intersect_key($approvedNow, $final));
+            $this->notifyDirectorReady($columns, $lockedNow);
 
             return $result;
         } catch (ResultMarksException $e) {
@@ -739,6 +857,31 @@ class ResultMarksService
                 return ['saved' => 0, 'approved' => 0, 'errors' => ['_' => 'Someone else saved these marks just now. Reload the page and try again.']];
             }
             throw $e;
+        }
+    }
+
+    /**
+     * A faculty Approve on a Director Assessment drive's paper: tell the Training Section which
+     * of those OTs now have every faculty mark in (DirectorAssessmentService::notifyReady()).
+     * A failure is logged, never thrown.
+     *
+     * @param  list<array<string, mixed>>  $columns
+     * @param  array<string, list<int>>  $locked  column key => students whose mark was just approved
+     */
+    private function notifyDirectorReady(array $columns, array $locked): void
+    {
+        $byDrive = [];
+        foreach ($columns as $col) {
+            if (! empty($col['mapped_only']) && ! empty($locked[$col['key']])) {
+                $byDrive[$col['drive_id']] = array_merge($byDrive[$col['drive_id']] ?? [], $locked[$col['key']]);
+            }
+        }
+        foreach ($byDrive as $driveId => $students) {
+            try {
+                app(DirectorAssessmentService::class)->notifyReady((int) $driveId, false, array_values(array_unique($students)));
+            } catch (\Throwable $e) {
+                Log::error('COE Director assessment ready notification failed', ['drive_id' => $driveId, 'error' => $e->getMessage()]);
+            }
         }
     }
 
@@ -1172,6 +1315,23 @@ class ResultMarksService
             $noPassMarks = array_merge($noPassMarks, $sheet['noPassMarks']);
         }
 
+        // Component columns (tester: "component marks is not appearing at merit and ranking"):
+        // with one drive listed (a course opens on its first drive), each subject's components
+        // before its total and each Director Assessment component before that total. Several
+        // drives listed (Course All): totals only, as every drive has components of its own.
+        $components = ['a' => [], 'b' => []];
+        if (count($sheets) === 1) {
+            $only = reset($sheets);
+            $label = fn (array $col) => ['name' => $col['component'], 'max' => (float) $col['max']];
+            foreach ($only['subjects'] as $key => $s) {
+                $components['a'][$key] = array_map($label, $s['columns']);
+            }
+            // The faculty's components in setup order, the Training Section's Director row last.
+            $partB = $only['partB'];
+            $director = array_filter($partB, fn ($col) => ! empty($col['director']));
+            $components['b'] = array_map($label, array_diff_key($partB, $director) + $director);
+        }
+
         // The header carries a max only where every course listed agrees on it.
         $same = function (array $values) {
             $values = array_values(array_unique(array_map(fn ($v) => (string) $v, $values)));
@@ -1213,6 +1373,8 @@ class ResultMarksService
             'hasDirector' => $hasDirector,
             'max' => $maxA !== null && $maxB !== null ? $maxA + $maxB : $pick('max', null),
             'qualifying' => $qualifyingMax,
+            // column key => [name, max]: 'a' per subject key, 'b' the Director Assessment's.
+            'components' => $components,
             'rows' => $rows,
             'pending' => $pending,
             // Why each unranked OT is not ranked yet (the columns missing a final mark).
@@ -1297,11 +1459,8 @@ class ResultMarksService
                         'subject' => $col['subject'],
                         'component' => $col['component'],
                         'drive' => $col['drive'],
-                        'reason' => match (true) {
-                            $m === null => 'no mark',
-                            ! $m->isApproved() => 'not approved',
-                            default => 'not moderated',
-                        },
+                        // Approved is final: moderation is never waited for (2026-11-30).
+                        'reason' => $m === null ? 'no mark' : 'not approved',
                     ];
 
                     continue;

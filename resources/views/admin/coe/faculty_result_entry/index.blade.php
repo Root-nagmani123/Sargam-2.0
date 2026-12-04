@@ -7,8 +7,13 @@
     $shown = array_values(array_filter($entries, fn ($e) => (bool) $e['mark']?->isLocked() === $isCompleted));
     $filters = array_filter(['course' => $coursePk, 'subject' => $subjectPk, 'component' => $componentKey]);
     $editable = ! $isCompleted && $shown !== [];
-    // OT Unique Code, Course, Subject / Component, then Attendance, Marks (and Remarks) are fields.
-    $fieldCols = $withRemarks ? [3, 4, 5] : [3, 4];
+    // What Generate Unique Code chose to show the faculty (OT Code, Roll Number, OT Name, User
+    // Name), one column each after OT Unique Code; '—' on a row whose subject doesn't show it.
+    $displayColumns = $displayColumns ?? [];
+    $extra = count($displayColumns);
+    // OT Unique Code, the display columns, Course, Subject / Component, then Attendance, Marks
+    // (and Remarks) are fields.
+    $fieldCols = array_map(fn ($i) => $i + $extra, $withRemarks ? [3, 4, 5] : [3, 4]);
     $emptyState = $isCompleted
         ? ['title' => 'No Approved Marks', 'zeroTitle' => 'No Records Found', 'text' => 'Marks you approve show here.']
         : ['title' => 'No Marks to Enter', 'zeroTitle' => 'No Records Found', 'text' => 'Marks entry opens once you are mapped on an examination drive, its Course Coordinator approves it and the exam is over.'];
@@ -123,6 +128,9 @@
                         <thead>
                             <tr>
                                 <th scope="col">OT Unique Code</th>
+                                @foreach ($displayColumns as $header)
+                                    <th scope="col">{{ $header }}</th>
+                                @endforeach
                                 <th scope="col">Course</th>
                                 <th scope="col">Subject / Component</th>
                                 <th scope="col">Attendance</th>
@@ -145,6 +153,9 @@
                                 @endphp
                                 <tr>
                                     <td>{{ $e['code'] }}</td>
+                                    @foreach (array_keys($displayColumns) as $field)
+                                        <td>{{ ($e['display'][$field] ?? '') !== '' ? $e['display'][$field] : '—' }}</td>
+                                    @endforeach
                                     <td>{{ $e['course'] }}</td>
                                     <td>{{ $label }}</td>
                                     @if ($isCompleted)
@@ -262,7 +273,8 @@ $(function () {
         pdf: '#rreDownloadPdf',
         print: '#rrePrintBtn',
         colvisGrid: '#rreColumnToggleGrid',
-        colvisKey: 'coeFacultyResultEntry:hiddenColumns:v2',
+        // The column set depends on the display options, so each set keeps its own choice.
+        colvisKey: @json('coeFacultyResultEntry:hiddenColumns:v3:' . implode('+', array_keys($displayColumns))),
         empty: @json($emptyState)
     });
 

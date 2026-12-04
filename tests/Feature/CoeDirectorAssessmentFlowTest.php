@@ -268,6 +268,28 @@ class CoeDirectorAssessmentFlowTest extends TestCase
         $this->assertTrue($this->mark(0)->isApproved());
         $this->assertSame(85.0, (float) $this->mark(0)->marks);
         $this->assertFalse($this->compilationRow()['director']);
+
+        // Result Compilation (tester, staging): one Director Remarks column per subject, beside the
+        // Director row; the faculty's "Director…" papers have none and are "by Faculty".
+        $list = $this->actingAs($this->admin)->get(route('admin.coe.result-compilation.participants', [
+            'course' => $this->drive->course_master_pk, 'drive' => $this->drive->id, 'subject' => $this->subject, 'status' => 'evaluated',
+        ]))->assertOk()->assertSee('Excellent.')->assertDontSee('reviewed by Training Section');
+        $this->assertSame(1, substr_count($list->getContent(), 'Director Remarks</th>'));
+
+        // Merit & Ranking (tester: "component marks is not appearing"): each component's mark
+        // before the Director Assessment total.
+        $merit = $this->actingAs($this->admin)->get(route('admin.coe.merit-ranking.index', [
+            'course' => $this->drive->course_master_pk, 'drive' => $this->drive->id,
+        ]))->assertOk();
+        $this->assertSame(
+            [$this->key('D'), $this->key('A'), $this->key('B'), $this->key('O')],
+            array_keys($merit->viewData('components')['b'])
+        );
+        $row = collect($merit->viewData('rows'))->firstWhere('student', $this->ots[0]['pk']);
+        $this->assertSame([40.0, 60.0, 12.0, 85.0], array_values(array_map(fn ($k) => $row['marks'][$k],
+            [$this->key('D'), $this->key('A'), $this->key('B'), $this->key('O')])));
+        $this->assertSame(197.0, $row['director']);
+        $merit->assertSee('Director&#039;s Assessment (Training Section)', false)->assertSee('60.00');
     }
 
     public function test_a_director_drive_gets_a_reexam_once_merit_shows_pass_or_fail(): void
@@ -571,27 +593,66 @@ class CoeDirectorAssessmentFlowTest extends TestCase
         $this->assertStringContainsString($this->ots[0]['code'], $bell->message);
     }
 
-    public function test_the_training_section_is_told_once_a_subject_is_ready(): void
+    public function test_the_training_section_is_told_once_the_faculty_marks_are_in(): void
     {
         $bells = fn () => DB::table('notifications')->where('type', 'coe_result_entry')
-            ->where('module_name', 'DirectorAssessmentReady')->where('reference_pk', $this->mapId('O'));
+            ->where('module_name', 'DirectorAssessmentReady')->where('reference_pk', $this->mapId('O'))
+            ->where('receiver_user_id', $this->ti->user_id);
+        $director = app(\App\Services\COE\DirectorAssessmentService::class);
 
-        // No faculty marks needed: ready as soon as the Director column is open.
-        app(\App\Services\COE\DirectorAssessmentService::class)->notifyReady($this->drive->id);
+        // Column open but no faculty marks yet (CC approval / the daily run): no bell.
+        $director->notifyReady($this->drive->id);
+        $this->assertSame(0, $bells()->count());
 
-        $bell = $bells()->where('receiver_user_id', $this->ti->user_id)->first();
+        // A draft is not enough either: the faculty's Approve is what tells the TI.
+        $this->actingAs($this->faculty)->postJson(route('admin.coe.faculty-result-entry.save'), [
+            'course' => $this->drive->course_master_pk,
+            'marks' => [$this->key('D') => collect($this->ots)->mapWithKeys(fn ($o) => [$o['pk'] => '40'])->all()],
+        ])->assertOk();
+        $this->assertSame(0, $bells()->count());
+
+        $this->facultyApproves();
+        $bell = $bells()->first();
         $this->assertNotNull($bell);
-        $this->assertStringContainsString('Director assessment is ready', $bell->message);
+        $this->assertStringContainsString('The faculty marks are in', $bell->message);
         $this->assertStringContainsString(count($this->ots).' OTs to assess', $bell->message);
         $this->assertSame(
             route('admin.coe.evaluation-marks.index', ['course' => $this->drive->course_master_pk, 'drive' => $this->drive->id, 'subject' => $this->subject]),
             app(\App\Services\NotificationService::class)->getRedirectUrl((int) $bell->pk)
         );
 
-        // Once per subject: running it again (the daily command) sends nothing new.
-        $before = $bells()->count();
-        app(\App\Services\COE\DirectorAssessmentService::class)->notifyReady($this->drive->id);
-        $this->assertSame($before, $bells()->count());
+        // The daily run afterwards sends nothing new (once per subject).
+        $director->notifyReady($this->drive->id);
+        $this->assertSame(1, $bells()->count());
+    }
+
+    public function test_each_faculty_approve_that_completes_ots_tells_the_training_section(): void
+    {
+        $bells = fn () => DB::table('notifications')->where('type', 'coe_result_entry')
+            ->where('module_name', 'DirectorAssessmentReady')->where('reference_pk', $this->mapId('O'))
+            ->where('receiver_user_id', $this->ti->user_id)->orderBy('pk');
+        $facultyPk = DB::table('examination_drive_component_maps')->where('id', $this->mapId('D'))->value('faculty_master_pk');
+        $this->components['E'] = DB::table('component_master')->insertGetId(['component_name' => 'ZZ DA Essay '.uniqid(), 'active_inactive' => 1], 'pk');
+        DB::table('examination_drive_component_maps')->insert([
+            'examination_drive_id' => $this->drive->id, 'subject_master_pk' => $this->subject,
+            'component_master_pk' => $this->components['E'], 'faculty_master_pk' => $facultyPk,
+            'max_marks' => 20, 'passing_marks' => 0, 'source' => 'Faculty', 'weightage' => 10,
+        ]);
+        $all = fn () => collect($this->ots)->mapWithKeys(fn ($o) => [$o['pk'] => '10'])->all();
+
+        $approve = fn (string $c) => $this->actingAs($this->faculty)->postJson(route('admin.coe.faculty-result-entry.save'), [
+            'course' => $this->drive->course_master_pk, 'subject' => $this->subject, 'component' => $this->key($c),
+            'marks' => [$this->key($c) => $all()], 'approve' => true,
+        ])->assertOk();
+
+        // One of two faculty papers approved (its own Component filter): nobody is ready yet.
+        $approve('D');
+        $this->assertSame(0, $bells()->count());
+
+        // The second paper approved: every OT is ready, one bell names them.
+        $approve('E');
+        $this->assertSame(1, $bells()->count());
+        $this->assertStringContainsString(count($this->ots).' OTs to assess', $bells()->first()->message);
     }
 
     /** Result Compilation's row for this drive × subject. */

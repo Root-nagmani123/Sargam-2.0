@@ -38,6 +38,12 @@
     $rx = fn ($value, $main) => '<strong>'.e($value === null ? 'Pending' : $num($value)).'</strong>'
         .'<span class="mr-rx">Re-exam</span><span class="mr-out">Main '.e($num($main)).'</span>';
     $isRx = (bool) $reexam;
+    // Component marks before each subject total / the Director Assessment (one drive listed).
+    // Not on the Re-exam filter, whose cells compare re-exam with main totals.
+    $components = $isRx ? ['a' => [], 'b' => []] : ($components ?? ['a' => [], 'b' => []]);
+    $componentCount = array_sum(array_map('count', $components['a'])) + count($components['b']);
+    // A component cell: the OT's mark on it (absent counts 0), '-' when it has none.
+    $cmark = fn ($row, $key) => $num(isset($row['marks'][$key]) ? (float) $row['marks'][$key] : null);
 @endphp
 <div class="container-fluid coe-page">
     <x-breadcrum title="Merit & Ranking" :showBack="false"
@@ -149,7 +155,7 @@
                 {{-- Why: each unranked OT and the components still without a final mark. --}}
                 @if (! empty($blocked))
                     @php
-                        $why = ['no mark' => 'No mark entered (Result Entry)', 'not approved' => 'Saved as draft, not approved (Result Entry)', 'not moderated' => 'Approved, not moderated (Marks Moderation)'];
+                        $why = ['no mark' => 'No mark entered (Result Entry)', 'not approved' => 'Saved as draft, not approved (Result Entry)'];
                         $byComponent = collect($blocked)->flatMap(fn ($b) => collect($b['missing'])->map(fn ($m) => $m + ['ot' => $b['code']]))
                             ->groupBy(fn ($m) => $m['drive'].' · '.$m['subject'].' — '.$m['component'].'|'.$m['reason']);
                     @endphp
@@ -192,7 +198,10 @@
                                 <th scope="col">Officer Trainee</th>
                                 <th scope="col">Examination Drive</th>
                                 <th scope="col">Service</th>
-                                @foreach ($subjects as $s)
+                                @foreach ($subjects as $skey => $s)
+                                    @foreach ($components['a'][$skey] ?? [] as $c)
+                                        <th scope="col">{{ $c['name'] }}<span class="mr-out">{{ $s['name'] }} / {{ $outMax($c['max']) }}</span></th>
+                                    @endforeach
                                     <th scope="col">{{ $s['name'] }}{!! $head($s['max']) !!}</th>
                                 @endforeach
                                 {{-- No Part A subject (a Director Assessment drive): no Total (A) column (tester, 2026-12-02: it read 0 / 0). --}}
@@ -201,6 +210,9 @@
                                     <th scope="col">Total (A){!! $head($maxA) !!}</th>
                                 @endif
                                 @if ($hasDirector ?? true)
+                                    @foreach ($components['b'] as $c)
+                                        <th scope="col">{{ $c['name'] }}<span class="mr-out">/ {{ $outMax($c['max']) }}</span></th>
+                                    @endforeach
                                     <th scope="col">Director Assessment{!! $head($maxB) !!}</th>
                                 @endif
                                 <th scope="col">{{ $hasPartA ? 'Grand Total (A+B)' : 'Grand Total' }}{!! $head($max) !!}</th>
@@ -221,6 +233,9 @@
                                     <td>{{ ($row['drive'] ?? '') ?: '-' }}</td>
                                     <td>{{ $row['service'] ?: '-' }}</td>
                                     @foreach ($subjects as $spk => $s)
+                                        @foreach (array_keys($components['a'][$spk] ?? []) as $ckey)
+                                            <td>{{ $cmark($row, $ckey) }}</td>
+                                        @endforeach
                                         @if ($rowRx && array_key_exists($spk, $row['reexam']['subjects']))
                                             <td>{!! $rx($row['subjects'][$spk], $row['reexam']['subjects'][$spk]) !!}</td>
                                         @else
@@ -234,6 +249,9 @@
                                         <td>{{ $num($row['total_a']) }}{!! $own($row['total_a'], $maxA, $row['max']['a']) !!}</td>
                                     @endif
                                     @if ($hasDirector ?? true)
+                                        @foreach (array_keys($components['b']) as $ckey)
+                                            <td>{{ $cmark($row, $ckey) }}</td>
+                                        @endforeach
                                         <td>{{ $num($row['director']) }}{!! $own($row['director'], $maxB, $row['max']['b']) !!}</td>
                                     @endif
                                     <td data-order="{{ $row['grand'] ?? 0 }}">
@@ -295,8 +313,9 @@ $(function () {
         colvisGrid: '#mrColumnToggleGrid',
         // v5: the Examination Drive column and per-drive subject columns changed the indexes.
         // The column set changes with the drive (no Total (A) on a Director drive): keyed by it.
-        colvisKey: @json('coeMeritRanking:hiddenColumns:v6:'.(empty($subjects) ? 'b' : 'ab')),
-        empty: { title: 'No Ranked Officers', zeroTitle: 'No Officers Found', text: 'Nobody on this course has all their marks approved and moderated yet. Courses show here once an exam on an Active drive is over.' }
+        // The column set changes with the drive's components: each set keeps its own choice.
+        colvisKey: @json('coeMeritRanking:hiddenColumns:v7:'.(empty($subjects) ? 'b' : 'ab').':'.$componentCount),
+        empty: { title: 'No Ranked Officers', zeroTitle: 'No Officers Found', text: 'Nobody on this course has all their marks approved yet. Courses show here once an exam on an Active drive is over.' }
     });
 
     // A filter clears the ones that depend on it (Course → Drive → Re-exam), then reloads:

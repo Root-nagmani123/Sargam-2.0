@@ -53,7 +53,7 @@
                         <input type="text" class="form-control coe-control" id="coeDeclCourse" value="{{ $course }}" disabled>
                     </div>
                     <div class="col-12 col-md-6">
-                        <label for="coeDeclBatch" class="coe-form-label">Batch<span class="coe-req">*</span></label>
+                        <label for="coeDeclBatch" class="coe-form-label">Batch</label>
                         <input type="text" class="form-control coe-control" id="coeDeclBatch" value="{{ $student->batch ?: '—' }}" disabled>
                     </div>
                     <div class="col-12 col-md-6">
