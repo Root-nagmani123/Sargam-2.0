@@ -266,7 +266,9 @@ class ClubSocietyRoleProgrammeMappingController extends Controller
                 'cs.club_society_name',
                 DB::raw("GROUP_CONCAT(r.club_society_role_name ORDER BY r.club_society_role_name SEPARATOR ', ') as role_names"),
             ])
-            ->groupBy('m.course_master_pk', 'm.club_society_master_pk', DB::raw("COALESCE(NULLIF(c.couse_short_name, ''), c.course_name)"), 'cs.club_society_name')
+            // The raw columns, not the COALESCE: under ONLY_FULL_GROUP_BY (strict mode)
+            // MariaDB does not match an expression in GROUP BY to the same one in SELECT.
+            ->groupBy('m.course_master_pk', 'm.club_society_master_pk', 'c.couse_short_name', 'c.course_name', 'cs.club_society_name')
             ->orderBy(DB::raw("COALESCE(NULLIF(c.couse_short_name, ''), c.course_name)"))
             ->orderBy('cs.pk');
 
