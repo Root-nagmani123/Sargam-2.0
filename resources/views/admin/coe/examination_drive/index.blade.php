@@ -827,6 +827,18 @@ $(function () {
     var RX_BASE_URL  = @json(url('admin/coe/examination-drive'));
     var $rx = $('#edcReexamModal'), $rxBody = $('#edcReexamBody');
     var rxRows = [], rxTicked = {}, rxFilter = 'all', rxDriveId = null;
+    // Allowed re-exam days (ReexamService::dateWindow): inside the course, after the main drive ends.
+    var rxWin = { min: null, max: null, mainEnd: null, courseStart: null, courseEnd: null };
+    function rxDmy(d) { return d ? d.split('-').reverse().join('-') : '…'; }
+    function rxDateError(start, end) {
+        if ((rxWin.courseStart && start < rxWin.courseStart) || (rxWin.courseEnd && end > rxWin.courseEnd)) {
+            return 'The re-exam dates must be within the course dates (' + rxDmy(rxWin.courseStart) + ' to ' + rxDmy(rxWin.courseEnd) + ').';
+        }
+        if (rxWin.mainEnd && start <= rxWin.mainEnd) {
+            return 'The re-exam must start after the main examination drive ends (' + rxDmy(rxWin.mainEnd) + ').';
+        }
+        return '';
+    }
 
     dt.on('draw', function () {
         var ids = [];
@@ -890,8 +902,12 @@ $(function () {
             $('#edcReexamIntro').text(res.drive + ' - Re-exam. OTs who failed or were absent in a subject, from the latest results. '
                 + 'Roll numbers stay the same; question papers, seating and marks are new.');
             $('#edcReexamName').val('').attr('placeholder', res.default_name || '');
-            // Pre-filled with the course's dates (ReexamController::courseDates); editable.
-            $('#edcReexamStart').val(res.course_start || '');
+            // Only days inside the course and after the main drive ends can be picked
+            // (ReexamController::dates); pre-filled with the first such day and the course end, editable.
+            rxWin = { min: res.reexam_min || null, max: res.reexam_max || null, mainEnd: res.main_end || null,
+                      courseStart: res.course_start || null, courseEnd: res.course_end || null };
+            $('#edcReexamStart, #edcReexamEnd').attr({ min: rxWin.min || '', max: rxWin.max || '' });
+            $('#edcReexamStart').val(rxWin.min || res.course_start || '');
             $('#edcReexamEnd').val(res.course_end || '');
             $rx.find('.coe-field-error').remove();
             $rx.find('.is-invalid').removeClass('is-invalid');
@@ -924,6 +940,9 @@ $(function () {
         var ok = fieldError($('#edcReexamStart'), start ? '' : 'Select the re-exam start date.');
         ok = fieldError($('#edcReexamEnd'), !end ? 'Select the re-exam end date.'
             : (start && end < start ? 'The re-exam cannot end before it starts.' : '')) && ok;
+        if (ok) {
+            ok = fieldError($('#edcReexamStart'), rxDateError(start, end));
+        }
         var keys = Object.keys(rxTicked).filter(function (k) { return rxTicked[k]; });
         if (!keys.length) {
             Swal.fire({ icon: 'warning', title: 'Re-exam', text: 'Tick at least one OT for the re-exam.' });

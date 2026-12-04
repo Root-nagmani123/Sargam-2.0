@@ -79,7 +79,8 @@ class CoeReexamResultFlowTest extends TestCase
             'phase' => (string) $cohort->batch,
             'academic_session' => $cohort->batch,
             'start_date' => now()->subDays(5)->toDateString(),
-            'end_date' => now()->subDay()->toDateString(),
+            // Ends before the re-exam starts (a re-exam starts after its main drive, 2026-12-04).
+            'end_date' => now()->subDays(3)->toDateString(),
             'status' => ExaminationDrive::STATUS_ACTIVE,
             'cc_status' => ExaminationDrive::CC_APPROVED,
         ]);
@@ -102,6 +103,10 @@ class CoeReexamResultFlowTest extends TestCase
         }
         ExaminationDrive::where('course_master_pk', $this->drive->course_master_pk)
             ->where('id', '!=', $this->drive->id)->update(['status' => ExaminationDrive::STATUS_DRAFT]);
+        // A re-exam must sit inside the course's dates (2026-12-04): the fixture course's dates
+        // are opened wide (rolled back with the test) so the real course's dates don't decide.
+        DB::table('course_master')->where('pk', $this->drive->course_master_pk)
+            ->update(['start_year' => now()->subYear()->toDateString(), 'end_date' => now()->addYears(2)->toDateString()]);
 
         // Re-exam 1 for OT 1 (A) and OT 2 (B); CC-approved and its exam over, so marks can be entered.
         $this->actingAs($this->admin)->postJson(route('admin.coe.examination-drive.reexam.store', $this->drive->id), [

@@ -126,6 +126,10 @@ class CoeReexamFlowTest extends TestCase
         // are put aside (rolled back with the test) so only the fixture decides.
         ExaminationDrive::where('course_master_pk', $this->drive->course_master_pk)
             ->where('id', '!=', $this->drive->id)->update(['status' => ExaminationDrive::STATUS_DRAFT]);
+        // A re-exam must sit inside the course's dates (2026-12-04): the fixture course's dates
+        // are opened wide (rolled back with the test) so the real course's dates don't decide.
+        DB::table('course_master')->where('pk', $this->drive->course_master_pk)
+            ->update(['start_year' => now()->subYear()->toDateString(), 'end_date' => now()->addYears(2)->toDateString()]);
     }
 
     /** An approved (and, unless $moderate is false, moderated) mark; null = absent. */
@@ -188,6 +192,41 @@ class CoeReexamFlowTest extends TestCase
 
         $this->assertSame($day($course->start_year), $sheet['course_start']);
         $this->assertSame($day($course->end_date), $sheet['course_end']);
+    }
+
+    /** Tester 2026-12-04: re-exam dates inside the course's dates, starting after the main drive ends. */
+    public function test_reexam_dates_sit_inside_the_course_after_the_main_drive(): void
+    {
+        $courseEnd = now()->addDays(60)->toDateString();
+        DB::table('course_master')->where('pk', $this->drive->course_master_pk)
+            ->update(['start_year' => now()->subDays(30)->toDateString(), 'end_date' => $courseEnd]);
+        $mainEnd = $this->drive->end_date->toDateString();
+        $key = $this->subjectA.':'.$this->ots[0];
+        $post = fn (string $start, string $end) => $this->actingAs($this->admin)
+            ->postJson(route('admin.coe.examination-drive.reexam.store', $this->drive->id), ['keys' => [$key], 'start_date' => $start, 'end_date' => $end]);
+
+        // The popup's pickers and pre-fill: from the day after the main drive ends to the course end.
+        $sheet = $this->sheet();
+        $this->assertSame($mainEnd, $sheet['main_end']);
+        $this->assertSame(\Carbon\Carbon::parse($mainEnd)->addDay()->toDateString(), $sheet['reexam_min']);
+        $this->assertSame($courseEnd, $sheet['reexam_max']);
+
+        // Starting on (or before) the day the main drive ends: refused.
+        $post($mainEnd, now()->addDays(5)->toDateString())->assertStatus(422)
+            ->assertJsonPath('message', fn ($m) => str_contains($m, 'must start after the main examination drive ends'));
+        // Ending after the course: refused.
+        $post(now()->addDays(5)->toDateString(), now()->addDays(61)->toDateString())->assertStatus(422)
+            ->assertJsonPath('message', fn ($m) => str_contains($m, 'within the course dates'));
+        $this->assertFalse(Reexam::where('main_drive_id', $this->drive->id)->exists());
+
+        // Inside: created. Edit Re-exam follows the same rule.
+        $post($sheet['reexam_min'], $courseEnd)->assertOk();
+        $reexam = ExaminationDrive::findOrFail(Reexam::where('main_drive_id', $this->drive->id)->value('reexam_drive_id'));
+        $this->editReexam($reexam, 5, 61)->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'within the course dates'));
+        $this->actingAs($this->admin)->putJson(route('admin.coe.examination-drive.reexam.update', $reexam->id), [
+            'name' => 'ZZ Renamed Re-exam', 'start_date' => $mainEnd, 'end_date' => $courseEnd,
+        ])->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'must start after the main examination drive ends'));
+        $this->editReexam($reexam, 5, 60)->assertOk();
     }
 
     public function test_no_list_until_every_mark_is_final(): void

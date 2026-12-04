@@ -8,6 +8,18 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-04: Re-exam dates sit inside the course and start after the main drive ends.**
+  Tester. Create Re-exam and Edit Re-exam refuse (422) a start before the course start, an end
+  after the course end ("must be within the course dates (…)") and a start on or before the main
+  drive's `end_date` ("must start after the main examination drive ends (…)"); a missing course
+  date is not checked, as on a main drive. `ReexamService::dateWindow()` / `dateError()` (also
+  `courseDates()`, moved from the controller), checked in `create()` and `update()`. The popup
+  (`ReexamController::show` → `main_end`, `reexam_min`, `reexam_max`) bounds both pickers (min /
+  max) and **pre-fills Re-exam start with the day after the main drive ends** (was the course
+  start; end still the course end), and checks the same before posting. Edit Re-exam gets the
+  server's message only. Test fixtures open their course dates wide (rolled back). Tests:
+  `CoeReexamFlowTest::test_reexam_dates_sit_inside_the_course_after_the_main_drive`.
+
 - **2026-12-04: Merit & Ranking Re-exam filter has "Both · Re-exam N".** Tester: the Fail /
   Re-exam view should show the passed OTs and the re-exam OTs' updated results together. Each
   re-exam now has a second option (`reexam=both-<re-exam drive id>`): every OT of the main drive;

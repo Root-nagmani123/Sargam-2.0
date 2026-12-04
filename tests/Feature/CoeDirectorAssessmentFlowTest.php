@@ -315,6 +315,10 @@ class CoeDirectorAssessmentFlowTest extends TestCase
         $this->assertNotNull($row);
         $this->assertSame(\App\Models\COE\ReexamCandidate::REASON_ABSENT, $row['reason']);
 
+        // A re-exam sits inside the course and starts after its main drive ends (2026-12-04).
+        DB::table('examination_drives')->where('id', $this->drive->id)->update(['end_date' => now()->subDays(4)->toDateString()]);
+        DB::table('course_master')->where('pk', $this->drive->course_master_pk)
+            ->update(['start_year' => now()->subYear()->toDateString(), 'end_date' => now()->addYears(2)->toDateString()]);
         $created = $reexams->create($this->drive->fresh(), $this->admin, [$candidate],
             now()->subDays(3)->toDateString(), now()->subDay()->toDateString(), null);
         $re = $created['drive'];
