@@ -202,7 +202,6 @@
                             <select id="rnGenBatch" class="form-select coe-control">
                                 <option value="">All Service Batches</option>
                             </select>
-                            <div class="form-text">Optional. Leave it on All to number every OT of the course in one run; pick a batch to number only its OTs.</div>
                         </div>
                     </div>
                     {{-- The OTs this run will number (course + batch), read-only, as on UPC Generate. --}}
@@ -347,7 +346,6 @@
                                 <select id="rnSingleBatch" class="form-select coe-control">
                                     <option value="">All Service Batches</option>
                                 </select>
-                            <div class="form-text">Optional: narrows the OT list to one service batch.</div>
                             </div>
                         </div>
                         <div class="mb-3">
