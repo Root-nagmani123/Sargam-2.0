@@ -41,7 +41,7 @@
           <label class="type-check-card" for="type_vehicle">
             <input type="checkbox" name="types[]" value="vehicle" id="type_vehicle" class="type-check-input" onchange="toggleSection('vehicle')">
             <div class="icon-circle pr-tint-vehicle"><i class="bi bi-truck-front"></i></div>
-            <div class="fw-bold text-dark">Vehicle Pass</div>
+            <div class="fw-bold text-dark">Vehicle Demand</div>
             <div class="text-muted small mt-1">Request an official vehicle for local/outstation travel</div>
           </label>
         </div>
@@ -60,7 +60,7 @@
 
       <!-- ================= SHARED TOP FIELDS ================= -->
       <div class="row g-3 mb-4">
-        <div class="col-md-4">
+        <div class="col-md-4" style="display:none;">
           <label class="form-label">Course Team To Notify</label>
           <select name="course_team_to_notify" class="form-select">
             <option value="">-- select --</option>
@@ -76,12 +76,9 @@
           <label class="form-label">Purpose <span class="required-star">*</span></label>
           <select name="purpose" class="form-select" onchange="toggleOther(this.value)" required>
             <option value="">-- select --</option>
-            <option value="Official Visit">Official Visit</option>
-            <option value="Training Programme">Training Programme</option>
-            <option value="Field Visit">Field Visit</option>
-            <option value="Guest Lecture">Guest Lecture</option>
-            <option value="Family Visit">Family Visit</option>
-            <option value="Other">Other</option>
+            @foreach ($purposes as $k => $purpose)
+                <option value="{{ $k }}">{{ $purpose }}</option>
+            @endforeach
           </select>
           <div class="invalid-feedback" id="err_purpose"></div>
         </div>
@@ -114,6 +111,7 @@
           <table class="table table-bordered table-sm mb-0" id="guestsTable">
             <thead class="table-primary">
               <tr>
+                <th>Salutation</th>
                 <th>Guest Name <span class="required-star">*</span></th>
                 <th style="width:80px;">Age</th>
                 <th style="width:110px;">Sex <span class="required-star">*</span></th>
@@ -155,14 +153,24 @@
             <input type="number" name="guest_house[no_of_rooms]" class="form-control section-field" data-section="guesthouse" value="1" min="1">
             <div class="invalid-feedback" id="err_guest_house-no_of_rooms"></div>
           </div>
-          <div class="col-md-2">
-            <label class="form-label">Payment Done By</label>
-            <select name="guest_house[payment_done_by]" class="form-select">
-              <option>Myself</option>
-              <option>Institute</option>
-              <option>Guest</option>
-            </select>
-            <div class="invalid-feedback" id="err_guest_house-payment_done_by"></div>
+          <div class="col-md-4">
+            <div class="row g-2">
+              <div class="col-6">
+                <label class="form-label">Payment Done By</label>
+                <select name="guest_house[payment_done_by]" class="form-select" data-payment-other-select data-section="guesthouse" data-other-payment-input="guestHousePaymentOther">
+                  <option value="Myself">Myself</option>
+                  <option value="Academy">Academy</option>
+                  <option value="Guest">Guest</option>
+                  <option value="Other">Other</option>
+                </select>
+                <div class="invalid-feedback" id="err_guest_house-payment_done_by"></div>
+              </div>
+              <div class="col-6" data-other-payment-container style="display:none;">
+                <label class="form-label" for="guestHousePaymentOther">Specify Other <span class="required-star">*</span></label>
+                <input type="text" name="guest_house[payment_done_by_other]" id="guestHousePaymentOther" class="form-control" maxlength="93" placeholder="Enter payer">
+                <div class="invalid-feedback" id="err_guest_house-payment_done_by_other"></div>
+              </div>
+            </div>
           </div>
           <div class="col-12">
             <label class="form-label">Remarks</label>
@@ -215,17 +223,27 @@
             <tbody id="vehicleLegsTableBody"></tbody>
           </table>
         </div>
-        <button type="button" class="btn btn-sm btn-outline-primary mt-2" onclick="addVehicleLeg()"><i class="bi bi-plus-lg"></i> Add Leg</button>
+        <button type="button" class="btn btn-sm btn-outline-primary mt-2" onclick="addVehicleLeg()">Add</button>
 
         <div class="row g-3 mt-3">
-          <div class="col-md-4">
-            <label class="form-label">Payment Will Be Done By</label>
-            <select name="vehicle[payment_will_be_done_by]" class="form-select">
-              <option>Myself</option>
-              <option>Institute</option>
-              <option>Guest</option>
-            </select>
-            <div class="invalid-feedback" id="err_vehicle-payment_will_be_done_by"></div>
+          <div class="col-md-6">
+            <div class="row g-2">
+              <div class="col-6">
+                <label class="form-label">Payment Will Be Done By</label>
+                <select name="vehicle[payment_will_be_done_by]" class="form-select" data-payment-other-select data-section="vehicle" data-other-payment-input="vehiclePaymentOther">
+                  <option value="Myself">Myself</option>
+                  <option value="Academy">Academy</option>
+                  <option value="Guest">Guest</option>
+                  <option value="Other">Other</option>
+                </select>
+                <div class="invalid-feedback" id="err_vehicle-payment_will_be_done_by"></div>
+              </div>
+              <div class="col-6" data-other-payment-container style="display:none;">
+                <label class="form-label" for="vehiclePaymentOther">Specify Other <span class="required-star">*</span></label>
+                <input type="text" name="vehicle[payment_will_be_done_by_other]" id="vehiclePaymentOther" class="form-control" maxlength="93" placeholder="Enter payer">
+                <div class="invalid-feedback" id="err_vehicle-payment_will_be_done_by_other"></div>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -275,12 +293,48 @@ let guestRowIndex = 0;
 let vehicleLegIndex = 0;
 let ticketJourneyIndex = 0;
 
+function updateOtherPaymentField(select) {
+  const input = document.getElementById(select.dataset.otherPaymentInput);
+  const container = input.closest('[data-other-payment-container]');
+  const section = select.closest('.form-section');
+  const visible = select.value === 'Other' && section.style.display !== 'none';
+
+  container.style.display = visible ? 'block' : 'none';
+  input.required = visible;
+}
+
+function updateOtherPaymentFields(section) {
+  section.querySelectorAll('[data-payment-other-select]').forEach(updateOtherPaymentField);
+}
+
+function updateOtherPointField(select) {
+  const input = select.parentElement.querySelector('[data-other-point-input]');
+  const container = input.closest('[data-other-point-container]');
+  const section = select.closest('.form-section');
+  const visible = select.value === 'Other' && section.style.display !== 'none';
+
+  select.required = section.style.display !== 'none';
+  container.style.display = visible ? 'block' : 'none';
+  input.required = visible;
+}
+
+function updateOtherPointFields(section) {
+  section.querySelectorAll('[data-point-select]').forEach(updateOtherPointField);
+}
+
+document.querySelectorAll('[data-payment-other-select]').forEach(select => {
+  select.addEventListener('change', () => updateOtherPaymentField(select));
+  updateOtherPaymentField(select);
+});
+
 function toggleSection(type) {
   const checkbox = document.getElementById('type_' + type);
   const section = document.getElementById('section_' + type);
   section.style.display = checkbox.checked ? 'block' : 'none';
 
   section.querySelectorAll('.section-field').forEach(f => f.required = checkbox.checked);
+  updateOtherPaymentFields(section);
+  updateOtherPointFields(section);
 
   // Ensure at least one row exists when a section is opened for the first time
   if (checkbox.checked) {
@@ -305,6 +359,17 @@ function addGuestRow() {
   const row = document.createElement('tr');
   row.dataset.rowIndex = i;
   row.innerHTML = `
+    
+    <td>
+      <select name="guests[${i}][salutation]" class="form-select" required>
+        <option value="">Select</option>
+        @foreach($salutationTypes as $k => $salutation)
+          <option value="{{ $k }}">{{ $salutation }}</option>
+        @endforeach
+      </select>
+      <div class="invalid-feedback" data-err="guests.${i}.salutation"></div>
+    </td>
+    
     <td>
       <input type="text" name="guests[${i}][guest_name]" class="form-control" required>
       <div class="invalid-feedback" data-err="guests.${i}.guest_name"></div>
@@ -333,9 +398,18 @@ function addGuestRow() {
     <td class="text-center"><input type="radio" name="main_guest_selector" value="${i}" onchange="setMainGuest(${i})" ${isFirst ? 'checked' : ''}>
       <input type="hidden" name="guests[${i}][is_main_guest]" id="is_main_guest_${i}" value="${isFirst ? '1' : '0'}">
     </td>
-    <td class="text-center"><button type="button" class="remove-row-btn" onclick="this.closest('tr').remove()"><i class="bi bi-dash-circle"></i></button></td>
+    <td class="text-center"><button type="button" class="remove-row-btn" onclick="this.closest('tr').remove(); syncGuestCount();"><i class="bi bi-dash-circle"></i></button></td>
   `;
   tbody.appendChild(row);
+  syncGuestCount();
+}
+
+/* Keep Guest House "No. of Guests" equal to the number of guest rows */
+function syncGuestCount() {
+  const input = document.querySelector('input[name="guest_house[no_of_guests]"]');
+  if (!input) return;
+  const count = document.querySelectorAll('#guestsTableBody tr').length;
+  input.value = Math.max(count, 1);
 }
 
 function setMainGuest(selectedIndex) {
@@ -361,20 +435,34 @@ function addVehicleLeg() {
       <div class="invalid-feedback" data-err="vehicle.legs.${i}.date_time_to"></div>
     </td>
     <td>
-      <select name="vehicle[legs][${i}][pickup_type]" class="form-select mb-1">
-        <option value="location">Location</option>
-        <option value="reference">Train/Flight/Guest House</option>
+      <select name="vehicle[legs][${i}][pickup_type]" class="form-select mb-1 section-field" data-section="vehicle" data-point-select>
+        <option value="">Select pickup point</option>
+        <option value="ISBT Dehradun">ISBT Dehradun</option>
+        <option value="Dehradun Airport">Dehradun Airport</option>
+        <option value="Dehradun Railway Station">Dehradun Railway Station</option>
+        <option value="LBSNAA">LBSNAA</option>
+        <option value="Other">Other</option>
       </select>
-      <input type="text" name="vehicle[legs][${i}][pickup_value]" class="form-control section-field" data-section="vehicle" placeholder="e.g. Campus / 12345">
+      <div class="invalid-feedback" data-err="vehicle.legs.${i}.pickup_type"></div>
+      <div data-other-point-container style="display:none;">
+        <input type="text" name="vehicle[legs][${i}][pickup_value]" class="form-control" data-other-point-input maxlength="150" placeholder="Enter pickup location">
+      </div>
       <div class="invalid-feedback" data-err="vehicle.legs.${i}.pickup_value"></div>
     </td>
     <td><input type="time" name="vehicle[legs][${i}][pickup_time]" class="form-control"></td>
     <td>
-      <select name="vehicle[legs][${i}][drop_type]" class="form-select mb-1">
-        <option value="location">Location</option>
-        <option value="reference">Train/Flight/Guest House</option>
+      <select name="vehicle[legs][${i}][drop_type]" class="form-select mb-1 section-field" data-section="vehicle" data-point-select>
+        <option value="">Select drop point</option>
+        <option value="ISBT Dehradun">ISBT Dehradun</option>
+        <option value="Dehradun Airport">Dehradun Airport</option>
+        <option value="Dehradun Railway Station">Dehradun Railway Station</option>
+        <option value="LBSNAA">LBSNAA</option>
+        <option value="Other">Other</option>
       </select>
-      <input type="text" name="vehicle[legs][${i}][drop_value]" class="form-control section-field" data-section="vehicle" placeholder="e.g. Railway Station">
+      <div class="invalid-feedback" data-err="vehicle.legs.${i}.drop_type"></div>
+      <div data-other-point-container style="display:none;">
+        <input type="text" name="vehicle[legs][${i}][drop_value]" class="form-control" data-other-point-input maxlength="150" placeholder="Enter drop location">
+      </div>
       <div class="invalid-feedback" data-err="vehicle.legs.${i}.drop_value"></div>
     </td>
     <td><input type="time" name="vehicle[legs][${i}][drop_time]" class="form-control"></td>
@@ -385,6 +473,10 @@ function addVehicleLeg() {
     <td class="text-center"><button type="button" class="remove-row-btn" onclick="this.closest('tr').remove()"><i class="bi bi-dash-circle"></i></button></td>
   `;
   tbody.appendChild(row);
+  row.querySelectorAll('[data-point-select]').forEach(select => {
+    select.addEventListener('change', () => updateOtherPointField(select));
+    updateOtherPointField(select);
+  });
 }
 
 /* ---------- Ticket journeys ---------- */
@@ -448,13 +540,31 @@ function addTicketJourney() {
           <label class="form-check-label" for="waiting_${i}">Book if in waiting</label>
         </div>
       </div>
+
+      <div class="col-md-3">
+        <label class="form-label">Meal</label>
+        <select name="ticket[journeys][${i}][meal_type]" class="form-select">
+          <option value="">Select</option>
+          @foreach($mealTypes as $k => $meal)
+            <option value="{{ $k }}">{{ $meal }}</option>
+          @endforeach
+        </select>
+      </div>
+
       <div class="col-md-3">
         <label class="form-label">Payment Will Be Done By</label>
-        <select name="ticket[journeys][${i}][payment_will_be_done_by]" class="form-select">
-          <option>Myself</option>
-          <option>Institute</option>
-          <option>Guest</option>
+        <select name="ticket[journeys][${i}][payment_will_be_done_by]" class="form-select" data-payment-other-select data-other-payment-input="ticketPaymentOther_${i}">
+          <option value="Myself">Myself</option>
+          <option value="Academy">Academy</option>
+          <option value="Guest">Guest</option>
+          <option value="Other">Other</option>
         </select>
+        <div class="invalid-feedback" data-err="ticket.journeys.${i}.payment_will_be_done_by"></div>
+      </div>
+      <div class="col-md-3" data-other-payment-container style="display:none;">
+        <label class="form-label" for="ticketPaymentOther_${i}">Specify Other <span class="required-star">*</span></label>
+        <input type="text" name="ticket[journeys][${i}][payment_will_be_done_by_other]" id="ticketPaymentOther_${i}" class="form-control" maxlength="93" placeholder="Enter payer">
+        <div class="invalid-feedback" data-err="ticket.journeys.${i}.payment_will_be_done_by_other"></div>
       </div>
       <div class="col-md-6">
         <label class="form-label">Remarks</label>
@@ -463,6 +573,9 @@ function addTicketJourney() {
     </div>
   `;
   wrap.appendChild(block);
+  const paymentSelect = block.querySelector('[data-payment-other-select]');
+  paymentSelect.addEventListener('change', () => updateOtherPaymentField(paymentSelect));
+  updateOtherPaymentField(paymentSelect);
 }
 
 // Seed one guest row by default so the table isn't empty on load
