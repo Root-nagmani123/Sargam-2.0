@@ -13,6 +13,10 @@ namespace App\Services\ClubSociety;
  * Encoding needs GD. Without it, or past the per-request budget, the original is served,
  * so a listing never waits on more than BUDGET encodes; `php artisan
  * club-society:photo-thumbnails` encodes the rest ahead of time.
+ *
+ * BUDGET is held to 12 for NF-04 (a screen within 2 s): one encode of a 400 KB photo took
+ * about 84 ms, so 12 add about 1 s to a cold House screen (0.73 s for 600 OTs on the
+ * local copy); 25 added about 2.1 s and took that screen to 2.81 s.
  */
 class PhotoThumbnail
 {
@@ -20,7 +24,7 @@ class PhotoThumbnail
     public const MAX_BYTES = 200 * 1024;
     public const WIDTH     = 240;
     public const HEIGHT    = 300;
-    public const BUDGET    = 25;
+    public const BUDGET    = 12;
 
     private static int $encoded = 0;
 
