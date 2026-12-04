@@ -29,6 +29,9 @@ class DescriptiveDataReportController extends Controller
     /** Hard ceiling on a single PDF export. Beyond this the file is unusable anyway. */
     private const PDF_MAX_ROWS = 2000;
 
+    /** Rows per mPDF table block in the PDF export (even, so row striping stays aligned). */
+    private const PDF_BLOCK_ROWS = 50;
+
     /**
      * Ceiling on the .xlsx export.
      *
@@ -849,15 +852,19 @@ class DescriptiveDataReportController extends Controller
             return back()->with('error', 'No students match the current filters. Nothing to export.');
         }
 
-        $html = view('fc.report.descriptive-data-pdf', [
+        $view = [
             'form' => $form,
             'fields' => $fields,
-            'rows' => $rows,
             'showUsername' => $this->showsUsername($request, $allFields),
             'truncated' => $truncated,
             'maxRows' => self::PDF_MAX_ROWS,
+            'total' => count($rows),
             'printedAt' => now()->format('d/m/Y H:i'),
-        ])->render();
+        ];
+        $part = static fn (string $name, array $extra = []): string => view(
+            'fc.report.descriptive-data-pdf',
+            ['part' => $name] + $extra + $view
+        )->render();
 
         $tempDir = storage_path('app/mpdf-temp');
         if (! is_dir($tempDir)) {
@@ -878,16 +885,26 @@ class DescriptiveDataReportController extends Controller
         ]);
         $mpdf->SetTitle('Descriptive Data - '.$form->form_name);
 
-        // mPDF refuses any HTML longer than pcre.backtrack_limit (1 MB by default), and a
-        // course of a few hundred trainees across ~25 columns is well past that. Raise it for
-        // this request only, sized to the document, as ExportsBrandedGrid does; splitting
-        // WriteHTML() instead would break the single table across calls.
-        $needed = max(50000000, strlen($html) * 2);
+        // The rows go in as consecutive tables of PDF_BLOCK_ROWS, one WriteHTML() each, with
+        // the header row repeated. As one table, a full course (~700 trainees x ~100 columns)
+        // exhausted the 1 GB memory_limit: mPDF holds every cell of a table until the table
+        // closes. Each block is also far below pcre.backtrack_limit; the raise below stays as
+        // a guard for a block of unusually long cell text.
+        $needed = 50000000;
         if ((int) ini_get('pcre.backtrack_limit') < $needed) {
             ini_set('pcre.backtrack_limit', (string) $needed);
         }
 
-        $mpdf->WriteHTML($html);
+        $mpdf->WriteHTML($part('css'), \Mpdf\HTMLParserMode::HEADER_CSS);
+        $mpdf->WriteHTML($part('head'), \Mpdf\HTMLParserMode::HTML_BODY);
+        foreach (array_chunk($rows, self::PDF_BLOCK_ROWS) as $n => $block) {
+            $mpdf->WriteHTML($part('rows', [
+                'rows' => $block,
+                'offset' => $n * self::PDF_BLOCK_ROWS,
+            ]), \Mpdf\HTMLParserMode::HTML_BODY);
+        }
+        $mpdf->WriteHTML($part('foot'), \Mpdf\HTMLParserMode::HTML_BODY);
+        unset($rows);
 
         $filename = 'Descriptive_Data_'.$this->slug($form->form_name).'_'.now()->format('Ymd_His').'.pdf';
 
