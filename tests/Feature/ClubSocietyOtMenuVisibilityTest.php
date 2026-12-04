@@ -8,7 +8,7 @@ use Tests\TestCase;
 
 /**
  * Migration 000026: the OT panel menus are hidden from administrators and granted to
- * the Student-OT role; a rollback restores the flag and keeps the grants.
+ * both OT roles (Officer Trainee, Student-OT); a rollback restores the flag and keeps the grants.
  */
 class ClubSocietyOtMenuVisibilityTest extends TestCase
 {
@@ -44,6 +44,7 @@ class ClubSocietyOtMenuVisibilityTest extends TestCase
         ]);
         DB::table('roles')->insert([
             ['id' => 1, 'name' => 'Super Admin', 'guard_name' => 'web'],
+            ['id' => 6, 'name' => 'Officer Trainee', 'guard_name' => 'web'],
             ['id' => 31, 'name' => 'Student-OT', 'guard_name' => 'web'],
         ]);
         DB::table('permissions')->insert([
@@ -60,18 +61,20 @@ class ClubSocietyOtMenuVisibilityTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_the_ot_menus_are_hidden_from_admins_and_granted_to_student_ot_once(): void
+    public function test_the_ot_menus_are_hidden_from_admins_and_granted_to_both_ot_roles_once(): void
     {
         (include database_path(self::MIGRATION))->up();
         (include database_path(self::MIGRATION))->up(); // idempotent
 
         $this->assertSame([1 => 1, 2 => 1, 3 => 0], DB::table('menus')->pluck('exclude_from_admin', 'id')->map(fn ($v) => (int) $v)->all());
-        $this->assertSame(
-            [10, 11],
-            DB::table('role_has_permissions')->where('role_id', 31)->orderBy('permission_id')->pluck('permission_id')->map(fn ($v) => (int) $v)->all(),
-            'each OT permission granted to Student-OT exactly once, and nothing else'
-        );
-        $this->assertSame(0, DB::table('role_has_permissions')->where('role_id', '!=', 31)->count());
+        foreach ([6 => 'Officer Trainee', 31 => 'Student-OT'] as $roleId => $name) {
+            $this->assertSame(
+                [10, 11],
+                DB::table('role_has_permissions')->where('role_id', $roleId)->orderBy('permission_id')->pluck('permission_id')->map(fn ($v) => (int) $v)->all(),
+                "each OT permission granted to {$name} exactly once, and nothing else"
+            );
+        }
+        $this->assertSame(0, DB::table('role_has_permissions')->whereNotIn('role_id', [6, 31])->count());
     }
 
     public function test_rollback_restores_the_menus_and_keeps_the_grants(): void
@@ -80,12 +83,12 @@ class ClubSocietyOtMenuVisibilityTest extends TestCase
         (include database_path(self::MIGRATION))->down();
 
         $this->assertSame(0, (int) DB::table('menus')->where('exclude_from_admin', 1)->count());
-        $this->assertSame(2, DB::table('role_has_permissions')->where('role_id', 31)->count());
+        $this->assertSame(4, DB::table('role_has_permissions')->whereIn('role_id', [6, 31])->count());
     }
 
-    public function test_without_a_student_ot_role_it_only_hides_the_menus(): void
+    public function test_without_either_ot_role_it_only_hides_the_menus(): void
     {
-        DB::table('roles')->where('name', 'Student-OT')->delete();
+        DB::table('roles')->whereIn('name', ['Student-OT', 'Officer Trainee'])->delete();
 
         (include database_path(self::MIGRATION))->up();
 
