@@ -222,8 +222,9 @@ class MarksheetController extends Controller
     }
 
     /**
-     * `can_verify` on each row: not published, not signed yet by the logged-in
-     * user's designation (a UDC who verified it does not see Verify again), and
+     * `can_verify` on each row: the logged-in user has their own Active signature in
+     * Signature Master (else never: only the person assigned there verifies, 2026-12-04),
+     * not published, not signed yet by their designation (a UDC who verified it does not see Verify again), and
      * signed by the one before it (the AAO sees Verify only after the UDC, the COE
      * only after the AAO).
      */
@@ -233,8 +234,8 @@ class MarksheetController extends Controller
         $before = $as === null ? null : MarksheetService::signsBefore($as);
 
         return array_map(fn ($m) => $m + [
-            'can_verify' => ! $m['published'] && ($as === null || (! isset($m['signatures'][$as])
-                && ($before === null || isset($m['signatures'][$before])))),
+            'can_verify' => ! $m['published'] && $as !== null && ! isset($m['signatures'][$as])
+                && ($before === null || isset($m['signatures'][$before])),
         ], $rows);
     }
 }

@@ -13,8 +13,7 @@ use App\Services\COE\ResultMarksService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Spatie\Permission\Models\Permission;
-use Spatie\Permission\Models\Role;
+use Tests\Feature\Concerns\SignsCoeMarksheets;
 use Tests\TestCase;
 
 /**
@@ -30,6 +29,7 @@ use Tests\TestCase;
 class CoeReexamResultFlowTest extends TestCase
 {
     use DatabaseTransactions;
+    use SignsCoeMarksheets;
 
     private ExaminationDrive $drive;
 
@@ -457,35 +457,14 @@ class CoeReexamResultFlowTest extends TestCase
         $this->actingAs($this->admin)->get(route('admin.coe.verified-marksheet.index'))->assertOk()->assertDontSee($row['number']);
     }
 
-    /** The $nth user outside Super Admin and the three signatory roles, given $role (as CoeMarksheetSigningFlowTest). */
-    private function signer(string $role, int $nth): User
-    {
-        foreach (['UDC', 'AAO', 'COE'] as $name) {
-            Role::firstOrCreate(['name' => $name, 'guard_name' => 'web']);
-        }
-        $user = User::whereDoesntHave('roles', fn ($q) => $q->whereIn('name', ['Super Admin', 'UDC', 'AAO', 'COE']))
-            ->orderBy('pk')->skip($nth)->first()
-            ?? $this->markTestSkipped('Needs users outside Super Admin, UDC, AAO and COE.');
-        Permission::firstOrCreate(['name' => 'coe_marksheet_generation', 'guard_name' => 'web']);
-        $roleModel = Role::findByName($role, 'web');
-        if (! $roleModel->hasPermissionTo('coe_marksheet_generation')) {
-            $roleModel->givePermissionTo('coe_marksheet_generation');
-        }
-        $user->assignRole($role);
-
-        return $user->fresh();
-    }
-
     public function test_udc_then_aao_then_coe_sign_and_the_coe_publishes(): void
     {
         $this->needsMarksheetTable();
-        if (app(MarksheetService::class)->signatureProblem() !== null) {
-            $this->markTestSkipped('Needs one Active UDC, AAO and COE signature with its image.');
-        }
+        $this->signatureImage();   // skips when no signature image is on the disk
         $this->reexamMarksIn();
         $row = collect($this->marksheets())->firstWhere('code', (string) $this->ots[0]);
         $verify = fn (User $u) => $this->actingAs($u)->postJson(route('admin.coe.reexam-marksheet.publish'), ['reexam' => $row['reexam_key'], 'ots' => [$row['code']]]);
-        [$udc, $aao, $coe] = [$this->signer('UDC', 0), $this->signer('AAO', 1), $this->signer('COE', 2)];
+        [$udc, $aao, $coe] = [$this->signer('UDC'), $this->signer('AAO'), $this->signer('COE')];
 
         $verify($aao)->assertStatus(422)->assertJsonFragment(['message' => '1 marksheet is not verified by the UDC yet. The UDC verifies first, then the AAO.']);
         $verify($udc)->assertOk();
