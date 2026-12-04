@@ -2428,6 +2428,9 @@ Route::middleware(['auth'])->prefix('admin/coe')->name('admin.coe.')->group(func
             ->name('marksheet-generation.verify');
         Route::post('marksheet-generation/publish', [\App\Http\Controllers\Admin\COE\MarksheetController::class, 'publish'])
             ->middleware('throttle:20,1')->name('marksheet-generation.publish');
+        // Verify Document's Download (CSV / Excel / PDF) and Print: the marksheets on the page (POST sheet + ots[]).
+        Route::post('marksheet-generation/verify/export/{format}', [\App\Http\Controllers\Admin\COE\MarksheetController::class, 'exportVerify'])
+            ->whereIn('format', ['csv', 'excel', 'pdf', 'print'])->name('marksheet-generation.verify-export');
     });
     Route::get('verified-marksheet', [\App\Http\Controllers\Admin\COE\MarksheetController::class, 'verified'])
         ->middleware('menu.permission:coe_verified_marksheet')->name('verified-marksheet.index');

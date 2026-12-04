@@ -42,18 +42,55 @@ class MarksheetController extends Controller
     public function verify(Request $request)
     {
         $sheetKey = (string) $request->query('sheet');
-        $rows = $this->withCanVerify($request, $this->marksheets->sheetRows($sheetKey));
-
-        if ($request->filled('first')) {
-            $first = (string) $request->query('first');
-            $rows = array_values(array_filter($rows, fn ($m) => $m['can_verify'] && $m['code'] === $first));
-        } else {
-            $codes = array_filter((array) $request->query('ots', []), 'is_string');
-            $rows = array_values(array_filter($rows, fn ($m) => $m['can_verify'] && in_array($m['code'], $codes, true)));
-        }
+        $rows = $this->verifyRows($request, $sheetKey, $request->filled('first') ? null : (array) $request->query('ots', []), (string) $request->query('first'));
         abort_if($rows === [], 404);
 
         return view('admin.coe.marksheet.verify', ['rows' => $rows, 'sheetKey' => $sheetKey]);
+    }
+
+    /**
+     * Verify Document's Download (CSV / Excel / PDF) and Print, in the Sargam master format (POST
+     * `sheet` + `ots[]`, the marksheets the page shows). Same rows as verify(): only those the user
+     * may still sign (tester 2026-12-04: Download was the browser's print dialog, like Print).
+     */
+    public function exportVerify(Request $request, string $format)
+    {
+        $data = $request->validate([
+            'sheet' => ['required', 'string', 'regex:/^c?\d+$/'],
+            'ots' => ['required', 'array', 'min:1', 'max:5000'],
+            'ots.*' => ['required', 'string', 'regex:/^\d+$/'],
+        ]);
+        $rows = collect($this->verifyRows($request, $data['sheet'], $data['ots']));
+        $drives = $rows->pluck('examination')->filter(fn ($d) => $d && $d !== '-')->unique()->implode(', ');
+
+        $columns = [
+            'sno' => ['heading' => 'S. No.', 'width' => '5%', 'align' => 'center', 'value' => fn ($m, int $i) => $i + 1],
+            'number' => ['heading' => 'Marksheet Number', 'width' => '17%', 'value' => fn ($m) => $m['number']],
+            'name' => ['heading' => 'Participant Name', 'width' => '16%', 'value' => fn ($m) => $m['name']],
+            'roll' => ['heading' => 'Roll Number', 'width' => '9%', 'value' => fn ($m) => $m['roll']],
+            'course' => ['heading' => 'Course', 'width' => '25%', 'value' => fn ($m) => $m['course']],
+            'drive' => ['heading' => 'Examination Drive', 'width' => '12%', 'value' => fn ($m) => $m['examination'] ?? '-'],
+            'result' => ['heading' => 'Result', 'width' => '6%', 'align' => 'center', 'value' => fn ($m) => $m['result']],
+            'generated' => ['heading' => 'Issue Date', 'width' => '10%', 'align' => 'center', 'value' => fn ($m) => $m['generated_on']],
+        ];
+
+        return $this->renderMasterExport(
+            $format, $rows, $columns, 'Verify Document', 'VerifyDocument',
+            $drives === '' ? '' : 'Examination Drive: '.$drives,
+            'No marksheets to export', 'landscape'
+        );
+    }
+
+    /**
+     * Verify Document's marksheets of one sheet, only those the user may still sign:
+     * `$ots` = the ticked ones; null = only `$first` (View & Verify).
+     */
+    private function verifyRows(Request $request, string $sheetKey, ?array $ots, string $first = ''): array
+    {
+        $rows = $this->withCanVerify($request, $this->marksheets->sheetRows($sheetKey));
+        $codes = $ots === null ? [$first] : array_filter($ots, 'is_string');
+
+        return array_values(array_filter($rows, fn ($m) => $m['can_verify'] && in_array($m['code'], $codes, true)));
     }
 
     /**

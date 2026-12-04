@@ -8,6 +8,17 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-04: Verify Document: Download gives the records (CSV / Excel / PDF), Print is branded.**
+  Tester: Download and Print both opened the browser's print dialog. Download is now the shared
+  `partials/download_menu` (prefix `mv`) and Print a server print (new tab, prints itself), both in
+  the Sargam master format (`ExportsMasterGrid::renderMasterExport`: LBSNAA header, drive filter
+  line, total, audit log): `POST marksheet-generation/verify/export/{csv|excel|pdf|print}`
+  (`marksheet-generation.verify-export`, `MarksheetController::exportVerify`, `sheet` + `ots[]` =
+  the marksheets on the page). Rows as the page (`verifyRows()`: only those the user may still
+  sign); columns S. No., Marksheet Number, Participant Name, Roll Number, Course, Examination
+  Drive, Result, Issue Date. Tests:
+  `CoeMarksheetFlowTest::test_verify_document_downloads_and_prints_its_marksheets`.
+
 - **2026-12-04: Re-exam dates sit inside the course and start after the main drive ends.**
   Tester. Create Re-exam and Edit Re-exam refuse (422) a start before the course start, an end
   after the course end ("must be within the course dates (…)") and a start on or before the main

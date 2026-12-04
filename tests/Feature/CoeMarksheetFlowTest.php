@@ -112,6 +112,34 @@ class CoeMarksheetFlowTest extends TestCase
         $this->assertSame([$row['code']], array_column($rows, 'code'));
     }
 
+    public function test_verify_document_downloads_and_prints_its_marksheets(): void
+    {
+        $row = $this->generated(true);
+        $this->verifiedByUdcAndAao($row);
+        $coe = $this->actingAs($this->coe());
+        $sent = ['sheet' => $row['sheet_key'], 'ots' => [$row['code']]];
+
+        // The page's Download menu and Print point at the server export, not the browser's print dialog (tester 2026-12-04).
+        $coe->get(route('admin.coe.marksheet-generation.verify', ['sheet' => $row['sheet_key'], 'first' => $row['code']]))
+            ->assertOk()->assertSee('marksheet-generation\/verify\/export\/__FORMAT__', false)
+            ->assertSee('mvDownloadExcel', false)->assertDontSee('onclick="window.print()"', false);
+
+        $csv = $coe->post(route('admin.coe.marksheet-generation.verify-export', ['format' => 'csv']), $sent)->assertOk()->streamedContent();
+        $this->assertStringContainsString('VERIFY DOCUMENT', $csv);
+        $this->assertStringContainsString('Total Records: 1', $csv);
+        $this->assertStringContainsString($row['number'], $csv);
+
+        $coe->post(route('admin.coe.marksheet-generation.verify-export', ['format' => 'excel']), $sent)->assertOk()->assertHeader('content-disposition');
+        $coe->post(route('admin.coe.marksheet-generation.verify-export', ['format' => 'pdf']), $sent)->assertOk()->assertHeader('content-type', 'application/pdf');
+        $coe->post(route('admin.coe.marksheet-generation.verify-export', ['format' => 'print']), $sent)->assertOk()->assertSee($row['number']);
+
+        // Only marksheets the user may still sign come out, as on the page.
+        $none = $coe->post(route('admin.coe.marksheet-generation.verify-export', ['format' => 'csv']), ['sheet' => $row['sheet_key'], 'ots' => ['999999999']])
+            ->assertOk()->streamedContent();
+        $this->assertStringNotContainsString('MS/', $none);
+        $coe->post(route('admin.coe.marksheet-generation.verify-export', ['format' => 'csv']), ['sheet' => 'x', 'ots' => []])->assertSessionHasErrors(['sheet', 'ots']);
+    }
+
     public function test_view_and_verify_selected_shows_only_the_ticked_marksheets_the_user_can_sign(): void
     {
         $row = $this->generated(true);
