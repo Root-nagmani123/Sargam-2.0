@@ -304,6 +304,7 @@
                                 @foreach(\App\Models\FacultyMasterHistory::FIELD_LABELS as $label)
                                     <th scope="col">{{ $label }}</th>
                                 @endforeach
+                                <th scope="col">Other Changes</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -326,6 +327,21 @@
                                             @endif
                                         </td>
                                     @endforeach
+                                    @php $extra = $row->extraChanges(); @endphp
+                                    <td class="{{ $extra ? 'table-warning' : '' }}">
+                                        @forelse($extra as $change)
+                                            <div class="text-nowrap">
+                                                <span class="fw-semibold">{{ $change['label'] }}:</span>
+                                                @if($change['file'])
+                                                    {{ $change['new'] !== null ? 'updated' : 'removed' }}
+                                                @else
+                                                    {{ $change['old'] ?? '-' }} &rarr; {{ $change['new'] ?? '-' }}
+                                                @endif
+                                            </div>
+                                        @empty
+                                            -
+                                        @endforelse
+                                    </td>
                                 </tr>
                             @endforeach
                         </tbody>

@@ -23,7 +23,43 @@ class FacultyMasterHistory extends Model
     protected $casts = [
         'changed_at' => 'datetime',
         'experience' => 'array',
+        'field_changes' => 'array',
     ];
+
+    /**
+     * Fields recorded in `field_changes` (old => new) by migration 2026_12_04_000002, in display
+     * order. Keys match that migration's EXTRA_FIELDS.
+     */
+    public const EXTRA_FIELD_LABELS = [
+        'faculty_type' => 'Faculty Type',
+        'salutation' => 'Salutation',
+        'first_name' => 'First Name',
+        'middle_name' => 'Middle Name',
+        'last_name' => 'Last Name',
+        'abbreviation' => 'Abbreviation',
+        'gender' => 'Gender',
+        'landline' => 'Landline Number',
+        'mobile' => 'Mobile Number',
+        'email' => 'Email',
+        'alternate_email' => 'Alternate Email',
+        'residence_address' => 'Residence Address',
+        'faculty_pa' => 'Faculty (PA)',
+        'service' => 'Service',
+        'joining_date' => 'Joining Date',
+        'bank_name' => 'Bank Name',
+        'account_number' => 'Account Number',
+        'ifsc_code' => 'IFSC Code',
+        'pan_number' => 'PAN Number',
+        'photo' => 'Photo',
+        'document' => 'Document',
+        'research_publications' => 'Research Publications',
+        'professional_memberships' => 'Professional Memberships',
+        'reference_recommendation' => 'Reference / Recommendation',
+        'status' => 'Status',
+    ];
+
+    /** Uploaded-file fields: the stored path means nothing to a reader, so only "updated" is shown. */
+    private const FILE_FIELDS = ['photo', 'document', 'research_publications', 'professional_memberships', 'reference_recommendation'];
 
     /** changed_fields value => column heading on the Change History card, in display order. */
     public const FIELD_LABELS = [
@@ -107,6 +143,53 @@ class FacultyMasterHistory extends Model
             'current_sector' => $this->current_sector,
             default => null,
         });
+    }
+
+    /**
+     * The changes kept in `field_changes`, in EXTRA_FIELD_LABELS order, as
+     * [['label' => ..., 'old' => ?string, 'new' => ?string, 'file' => bool], ...].
+     *
+     * @return list<array{label: string, old: ?string, new: ?string, file: bool}>
+     */
+    public function extraChanges(): array
+    {
+        $changes = is_array($this->field_changes) ? $this->field_changes : [];
+        $out = [];
+
+        foreach (self::EXTRA_FIELD_LABELS as $key => $label) {
+            if (! array_key_exists($key, $changes) || ! is_array($changes[$key])) {
+                continue;
+            }
+
+            $out[] = [
+                'label' => $label,
+                'old' => self::formatExtra($key, $changes[$key]['old'] ?? null),
+                'new' => self::formatExtra($key, $changes[$key]['new'] ?? null),
+                'file' => in_array($key, self::FILE_FIELDS, true),
+            ];
+        }
+
+        return $out;
+    }
+
+    private static function formatExtra(string $key, $value): ?string
+    {
+        $value = self::clean(is_scalar($value) ? (string) $value : null);
+        if ($value === null) {
+            return null;
+        }
+
+        if ($key === 'status') {
+            return $value === '1' ? 'Active' : 'Inactive';
+        }
+
+        if ($key === 'joining_date') {
+            $time = strtotime($value);
+
+            return $time ? date('d-m-Y', $time) : $value;
+        }
+
+        return $value;
     }
 
     /**
