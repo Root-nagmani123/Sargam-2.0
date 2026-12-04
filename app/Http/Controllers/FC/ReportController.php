@@ -2301,10 +2301,188 @@ class ReportController extends Controller
     {
         @set_time_limit(0);
 
+        $plan = $this->fcDescriptiveRollZipPlan($request);
+        if (isset($plan['error'])) {
+            return back()->with('error', $plan['error']);
+        }
+
+        @ini_set('memory_limit', '1024M');
+
+        $tmpPath = tempnam(sys_get_temp_dir(), 'fc_dr_zip_');
+        $zip     = new \ZipArchive();
+        if ($zip->open($tmpPath, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) !== true) {
+            return back()->with('error', 'Could not create ZIP archive.');
+        }
+
+        // Rendered in chunks with the ZIP closed (flushed to disk) after each, so a
+        // 1000+ file export does not accumulate every PDF in memory at once.
+        $added = 0;
+        foreach (array_chunk($plan['students'], 100) as $chunk) {
+            $added += $this->fcDescriptiveRollAddToZip($zip, $chunk, $plan['form']);
+            $zip->close();
+            $zip->open($tmpPath);
+        }
+        $zip->close();
+
+        if ($added === 0) {
+            @unlink($tmpPath);
+            return back()->with('error', 'Could not generate any PDFs. Nothing to export.');
+        }
+
+        return response()->download($tmpPath, $plan['filename'], [
+            'Content-Type' => 'application/zip',
+        ])->deleteFileAfterSend(true);
+    }
+
+    /**
+     * Step-wise ZIP export, so a large course never runs as one long request.
+     *
+     * Rendering is ~1s per PDF (mPDF), so 500 trainees in one request ran ~9 minutes and
+     * was cut off by the server / proxy timeouts before anything was sent. The page now
+     * calls start, then step repeatedly (each request renders one small batch into the
+     * same ZIP on disk and reports progress), then download.
+     */
+    private const DR_ZIP_BATCH = 20;
+
+    private const DR_ZIP_TTL_SECONDS = 3 * 3600;
+
+    public function firstTwoStepsZipStart(Request $request)
+    {
+        $plan = $this->fcDescriptiveRollZipPlan($request);
+        if (isset($plan['error'])) {
+            return response()->json(['message' => $plan['error']], 422);
+        }
+
+        $dir = $this->fcDescriptiveRollZipDir();
+        // Remove archives abandoned by earlier runs (closed tab, never downloaded).
+        foreach (glob($dir . '/*.zip') ?: [] as $old) {
+            if (@filemtime($old) < time() - self::DR_ZIP_TTL_SECONDS) {
+                @unlink($old);
+            }
+        }
+
+        $token = \Illuminate\Support\Str::random(40);
+        Cache::put($this->fcDescriptiveRollZipKey($token), [
+            'user'     => Auth::id(),
+            'form_id'  => $plan['form']->id,
+            'filename' => $plan['filename'],
+            'students' => $plan['students'],
+            'pos'      => 0,
+            'added'    => 0,
+        ], self::DR_ZIP_TTL_SECONDS);
+
+        return response()->json(['export_id' => $token, 'total' => count($plan['students'])]);
+    }
+
+    public function firstTwoStepsZipStep(Request $request)
+    {
+        @set_time_limit(0);
+
+        $token = (string) $request->input('export_id', '');
+        $key   = $this->fcDescriptiveRollZipKey($token);
+
+        // One batch at a time per export: a double-fired request must not write the same
+        // ZIP concurrently.
+        $lock = Cache::lock($key . ':lock', 300);
+        if (! $lock->get()) {
+            return response()->json(['message' => 'Busy, retrying.'], 409);
+        }
+
+        try {
+            $state = $this->fcDescriptiveRollZipState($token);
+            if ($state === null) {
+                return response()->json(['message' => 'This export has expired. Please start the download again.'], 410);
+            }
+
+            $form  = FcForm::find($state['form_id']);
+            $total = count($state['students']);
+            $batch = array_slice($state['students'], $state['pos'], self::DR_ZIP_BATCH);
+
+            if ($form && $batch !== []) {
+                $path = $this->fcDescriptiveRollZipDir() . '/' . $token . '.zip';
+                $zip  = new \ZipArchive();
+                if ($zip->open($path, \ZipArchive::CREATE) !== true) {
+                    return response()->json(['message' => 'Could not create ZIP archive.'], 500);
+                }
+                $state['added'] += $this->fcDescriptiveRollAddToZip($zip, $batch, $form);
+                $zip->close();
+            }
+
+            $state['pos'] = min($total, $state['pos'] + count($batch));
+            Cache::put($key, $state, self::DR_ZIP_TTL_SECONDS);
+
+            return response()->json([
+                'processed' => $state['pos'],
+                'total'     => $total,
+                'added'     => $state['added'],
+                'done'      => $state['pos'] >= $total,
+            ]);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    public function firstTwoStepsZipDownload(Request $request)
+    {
+        $token = (string) $request->query('export_id', '');
+        $state = $this->fcDescriptiveRollZipState($token);
+        $path  = $this->fcDescriptiveRollZipDir() . '/' . $token . '.zip';
+
+        if ($state === null || $state['pos'] < count($state['students'])) {
+            return back()->with('error', 'This export is not ready or has expired. Please start the download again.');
+        }
+
+        Cache::forget($this->fcDescriptiveRollZipKey($token));
+
+        if ($state['added'] === 0 || ! is_file($path)) {
+            @unlink($path);
+            return back()->with('error', 'Could not generate any PDFs. Nothing to export.');
+        }
+
+        return response()->download($path, $state['filename'], [
+            'Content-Type' => 'application/zip',
+        ])->deleteFileAfterSend(true);
+    }
+
+    /** The export's state, or null when unknown, expired, or started by another user. */
+    private function fcDescriptiveRollZipState(string $token): ?array
+    {
+        if (! preg_match('/^[A-Za-z0-9]{40}$/', $token)) {
+            return null;
+        }
+
+        $state = Cache::get($this->fcDescriptiveRollZipKey($token));
+
+        return is_array($state) && ($state['user'] ?? null) === Auth::id() ? $state : null;
+    }
+
+    private function fcDescriptiveRollZipKey(string $token): string
+    {
+        return 'fc_dr_zip:' . $token;
+    }
+
+    private function fcDescriptiveRollZipDir(): string
+    {
+        $dir = storage_path('app/temp/fc-dr-zip');
+        if (! is_dir($dir)) {
+            @mkdir($dir, 0755, true);
+        }
+
+        return $dir;
+    }
+
+    /**
+     * The students to export (de-duplicated, each with its ZIP entry name) for the
+     * selected course and filters, or ['error' => message].
+     *
+     * @return array{form: FcForm, filename: string, students: list<array{uid: string, entry: string}>}|array{error: string}
+     */
+    private function fcDescriptiveRollZipPlan(Request $request): array
+    {
         $selectedFormId = (int) $request->input('form_id', 0);
         $form = $selectedFormId > 0 ? FcForm::find($selectedFormId) : null;
         if (! $form) {
-            return back()->with('error', 'Please select a course first.');
+            return ['error' => 'Please select a course first.'];
         }
 
         $dataTable = new FcFormOverviewDataTable($form);
@@ -2325,10 +2503,8 @@ class ReportController extends Controller
         $rows = $query->orderBy('s1.full_name')->get();
 
         if ($rows->isEmpty()) {
-            return back()->with('error', 'No students match the current filters. Nothing to export.');
+            return ['error' => 'No students match the current filters. Nothing to export.'];
         }
-
-        @ini_set('memory_limit', '1024M');
 
         $folder = $this->safeZipName($form->form_name) ?: ('course_' . $form->id);
 
@@ -2355,118 +2531,89 @@ class ReportController extends Controller
             $students[] = ['uid' => (string) $uid, 'entry' => $folder . '/' . $name];
         }
 
+        // "Download Selected": keep only the ticked students (ids as the table sends them).
+        $selected = $request->input('uids');
+        if (is_array($selected) && $selected !== []) {
+            $wanted   = array_flip(array_map('strval', $selected));
+            $students = array_values(array_filter($students, fn ($s) => isset($wanted[$s['uid']])));
+        }
+
         if ($students === []) {
-            return back()->with('error', 'No students to export.');
+            return ['error' => 'No students to export.'];
         }
 
-        $tmpPath = tempnam(sys_get_temp_dir(), 'fc_dr_zip_');
-        $zip     = new \ZipArchive();
-        if ($zip->open($tmpPath, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) !== true) {
-            return back()->with('error', 'Could not create ZIP archive.');
-        }
+        return [
+            'form'     => $form,
+            'filename' => $folder . '_descriptive_roll_' . now()->format('Ymd_His') . '.zip',
+            'students' => $students,
+        ];
+    }
 
-        // Reference the font by file:// (once) rather than embedding ~200KB of base64 in
-        // every page — 16× smaller HTML and far less per-Chrome memory, so many renders
-        // can run concurrently. The Dompdf fallback builds its own embedded font.
-        $fontFaceCss   = $this->fcRegistrationChromeFontFaceCss();
-        $fontFamilyCss = $fontFaceCss !== ''
-            ? "'FcRegPdf', 'DejaVu Sans', sans-serif"
-            : "'DejaVu Sans', sans-serif";
+    /**
+     * Render each student's Descriptive Roll PDF into the open ZIP. Returns how many were added.
+     *
+     * Only the 'chrome' engine uses the parallel pool. Under the mPDF default every trainee
+     * goes through fcStudentRegistrationPdfBytes(), so the ZIP holds the same document the
+     * trainee downloads.
+     *
+     * @param  list<array{uid: string, entry: string}>  $students
+     */
+    private function fcDescriptiveRollAddToZip(\ZipArchive $zip, array $students, FcForm $form): int
+    {
+        $added  = 0;
+        $failed = $students;
 
-        // Only the 'chrome' engine uses the parallel pool. Under the mPDF default every
-        // trainee goes through fcStudentRegistrationPdfBytes() below, so the ZIP holds the
-        // same document the trainee downloads — a pool that rendered a visibly different
-        // PDF from the single download is exactly the drift this change removes.
-        $useChrome = $this->fcRegistrationWillUseChrome();
+        if ($this->fcRegistrationWillUseChrome()) {
+            // Reference the font by file:// (once) rather than embedding ~200KB of base64 in
+            // every page, so many renders can run concurrently.
+            $fontFaceCss   = $this->fcRegistrationChromeFontFaceCss();
+            $fontFamilyCss = $fontFaceCss !== ''
+                ? "'FcRegPdf', 'DejaVu Sans', sans-serif"
+                : "'DejaVu Sans', sans-serif";
 
-        $added = 0;
-        // Flush the in-memory ZIP buffer to disk periodically so a 1000+ file export
-        // does not accumulate every PDF in memory at once.
-        $flush = function () use (&$zip, $tmpPath) {
-            $zip->close();
-            $zip->open($tmpPath);
-        };
-
-        if ($useChrome) {
-            // Render PDFs with a pool of parallel headless-Chrome processes instead of
-            // spawning (and waiting for) one at a time — the dominant cost for large runs.
-            // How many Chrome renders run at once. Each Chrome uses ~200-300MB, so raise
-            // this on beefy servers (faster) and lower it on memory-constrained ones via
-            // FC_PDF_ZIP_CONCURRENCY. Failures are retried sequentially, so an over-high
-            // value degrades gracefully rather than dropping PDFs.
+            // Each Chrome uses ~200-300MB; tune with FC_PDF_ZIP_CONCURRENCY. Failures are
+            // retried sequentially below, so an over-high value degrades gracefully.
             $concurrency = max(1, min(16, (int) env('FC_PDF_ZIP_CONCURRENCY', 4)));
             $work = storage_path('app/temp/fc-pdf');
             if (! is_dir($work)) {
                 @mkdir($work, 0755, true);
             }
 
-            $failed = [];
-            foreach (array_chunk($students, 200) as $chunk) {
-                $pdfPaths = $this->fcRenderPdfFilesBatchChrome(
-                    array_keys($chunk),
-                    function ($i) use ($chunk, $form, $fontFaceCss, $fontFamilyCss) {
-                        return $this->fcBuildFirstTwoHtml($chunk[$i]['uid'], $form, $fontFaceCss, $fontFamilyCss);
-                    },
-                    $concurrency,
-                    $work
-                );
+            $failed   = [];
+            $pdfPaths = $this->fcRenderPdfFilesBatchChrome(
+                array_keys($students),
+                function ($i) use ($students, $form, $fontFaceCss, $fontFamilyCss) {
+                    return $this->fcBuildFirstTwoHtml($students[$i]['uid'], $form, $fontFaceCss, $fontFamilyCss);
+                },
+                $concurrency,
+                $work
+            );
 
-                foreach ($pdfPaths as $i => $pdfPath) {
-                    if ($pdfPath !== null && is_file($pdfPath) && @filesize($pdfPath) > 0) {
-                        $zip->addFromString($chunk[$i]['entry'], (string) file_get_contents($pdfPath));
-                        $added++;
-                        if ($added % 100 === 0) {
-                            $flush();
-                        }
-                    } else {
-                        // Parallel render failed (e.g. Chrome killed under load) → retry later.
-                        $failed[] = $chunk[$i];
-                    }
-                    if ($pdfPath !== null) {
-                        @unlink($pdfPath);
-                    }
+            foreach ($pdfPaths as $i => $pdfPath) {
+                if ($pdfPath !== null && is_file($pdfPath) && @filesize($pdfPath) > 0) {
+                    $zip->addFromString($students[$i]['entry'], (string) file_get_contents($pdfPath));
+                    $added++;
+                } else {
+                    // Parallel render failed (e.g. Chrome killed under load) → retry below.
+                    $failed[] = $students[$i];
                 }
-            }
-
-            // Sequential retry for any parallel failures so the ZIP is always complete.
-            foreach ($failed as $stu) {
-                $bytes = $this->fcStudentRegistrationPdfBytes($stu['uid'], self::FIRST_TWO_STEP_LIMIT);
-                if ($bytes === null) {
-                    continue;
-                }
-                $zip->addFromString($stu['entry'], $bytes);
-                $added++;
-                if ($added % 100 === 0) {
-                    $flush();
-                }
-            }
-        } else {
-            // Fallback (no Chrome): sequential Dompdf render.
-            foreach ($students as $stu) {
-                $bytes = $this->fcStudentRegistrationPdfBytes($stu['uid'], self::FIRST_TWO_STEP_LIMIT);
-                if ($bytes === null) {
-                    continue;
-                }
-                $zip->addFromString($stu['entry'], $bytes);
-                $added++;
-                if ($added % 100 === 0) {
-                    $flush();
+                if ($pdfPath !== null) {
+                    @unlink($pdfPath);
                 }
             }
         }
 
-        $zip->close();
-
-        if ($added === 0) {
-            @unlink($tmpPath);
-            return back()->with('error', 'Could not generate any PDFs. Nothing to export.');
+        // mPDF default, and the sequential retry for any parallel failures.
+        foreach ($failed as $stu) {
+            $bytes = $this->fcStudentRegistrationPdfBytes($stu['uid'], self::FIRST_TWO_STEP_LIMIT);
+            if ($bytes === null) {
+                continue;
+            }
+            $zip->addFromString($stu['entry'], $bytes);
+            $added++;
         }
 
-        $filename = $folder . '_descriptive_roll_' . now()->format('Ymd_His') . '.zip';
-
-        return response()->download($tmpPath, $filename, [
-            'Content-Type' => 'application/zip',
-        ])->deleteFileAfterSend(true);
+        return $added;
     }
 
     private function fcBuildFirstTwoHtml(string $username, ?FcForm $form, string $fontFaceCss, string $fontFamilyCss): ?string

@@ -53,6 +53,17 @@ class DescriptiveDataReportController extends Controller
     private const PHOTO_CHUNK_ROWS = 500;
 
     /**
+     * Photos per downloadable part of the photo archive.
+     *
+     * At 100-500 KB a photo, a part is ~20-100 MB — a download short enough not to meet a
+     * web-server / PHP-FPM / gateway timeout. A course at or under this is still one ZIP.
+     */
+    private const PHOTO_PART_SIZE = 200;
+
+    /** Trainees read per batch when replaying the name ledger over earlier parts. */
+    private const PHOTO_REPLAY_CHUNK_ROWS = 2000;
+
+    /**
      * Ceiling on the photo archive, in bytes of source images.
      *
      * A passport photo is 100-500 KB, so a 600-trainee course lands around 150 MB. The cap is
@@ -352,20 +363,81 @@ class DescriptiveDataReportController extends Controller
     }
 
     /**
-     * Every trainee's photograph, as one ZIP named after the course.
+     * How the photo archive for the current filters splits into parts, as JSON.
+     *
+     * The page calls this before downloading. A course with up to PHOTO_PART_SIZE photos is one
+     * download; a larger one is offered as several smaller ZIPs, so no single request runs long
+     * enough to be cut off by a web-server, PHP-FPM or gateway timeout (the "stuck at 8 MB"
+     * failure on production).
+     *
+     * Parts are RANGES of the unique trainee key (s1 user id), not page numbers: part 1 is
+     * "key <= upto", the last part is "key > after", every other part is "after < key <= upto".
+     * Together they cover every key exactly once, and they stay correct if a trainee is added
+     * between two part downloads — the new trainee falls inside some range instead of shifting
+     * an OFFSET and pushing someone else out of every part.
+     */
+    public function exportPhotoParts(Request $request)
+    {
+        $form = $this->resolveForm($request);
+        if (! $form) {
+            return response()->json(['message' => 'Please select a course first.'], 422);
+        }
+
+        $s1Col = fc_user_col('student_master_firsts');
+        $keys = $this->photoQuery($form, $request)
+            ->select(DB::raw("`s1`.`{$s1Col}` as `link_id`"))
+            ->orderBy('s1.'.$s1Col)
+            ->pluck('link_id')
+            ->unique()
+            ->values();
+
+        $chunks = $keys->chunk(self::PHOTO_PART_SIZE)->values();
+        $total = $chunks->count();
+
+        $parts = $chunks->map(function ($chunk, int $i) use ($chunks, $total) {
+            return [
+                'part' => $i + 1,
+                'count' => $chunk->count(),
+                // Open-ended at both outer edges, so nothing below the first key or above the
+                // last one can ever fall outside every part.
+                'after' => $i === 0 ? null : (string) $chunks[$i - 1]->last(),
+                'upto' => $i === $total - 1 ? null : (string) $chunk->last(),
+            ];
+        })->all();
+
+        return response()->json([
+            'total' => $keys->count(),
+            'part_size' => self::PHOTO_PART_SIZE,
+            'parts' => $parts,
+        ]);
+    }
+
+    /**
+     * Every trainee's photograph, as a ZIP named after the course — the whole course, or one
+     * part of it when `after` / `upto` are given (see exportPhotoParts()).
      *
      * Each image is named <name>_<rank>_<exam year>, the same convention the joining-documents
      * archive uses for its folders. Signatures are deliberately not included — this is the
      * photo export.
      *
-     * Optimised for the shape of the job rather than reusing the report query:
-     *  - SELECT is five columns (name parts, photo, rank, exam year), not the report's ~97.
-     *    Nothing else is written into the archive, so nothing else is read.
-     *  - the roster is walked in chunks, so a 600-trainee course never holds every row.
-     *  - ZipArchive::addFile() records a PATH; the images are read once, at close(), and are
-     *    never held in PHP memory.
-     *  - photos are STORED, not deflated. A JPEG/PNG is already compressed — deflating it
-     *    burns CPU across every file to save almost nothing.
+     * Streamed, not built then sent. The previous version wrote the whole archive to a temp
+     * file first and only then started sending it, so the browser waited with nothing while
+     * every photo was read, and the PHP worker stayed tied up for the full download at the
+     * client's speed — long enough on a large course for production to cut it off part-way.
+     * Now:
+     *  - the entry list (names, paths, sizes) is worked out first from file metadata only —
+     *    no image is opened — so every refusal (no course, nothing to export) still happens
+     *    before any byte is sent, and the missing / truncated notices are flashed normally;
+     *  - the exact archive size is computed up front (ZipStream SIMULATE_STRICT; possible
+     *    because entries are STORED and their sizes are known), so the response carries a
+     *    Content-Length. A transfer that is cut short is reported by the browser as FAILED,
+     *    instead of leaving a short file that looks like a finished download;
+     *  - each photo is then read once and written straight to the client. No temp file.
+     *
+     * Unchanged from before: the same filtered query, the same trainees, the same entry names
+     * (the collision ledger is replayed over the earlier parts so a part never reuses a name
+     * an earlier part already took), the same missing-file skip and size ceiling, the same
+     * error messages and X-Photo-* headers. The database is only read, in chunks.
      */
     public function exportPhotos(Request $request)
     {
@@ -373,9 +445,180 @@ class DescriptiveDataReportController extends Controller
 
         $form = $this->resolveForm($request);
         if (! $form) {
-            return back()->with('error', 'Please select a course first.');
+            return $this->photoRefusal($request, 'Please select a course first.');
         }
 
+        $after = $request->filled('after') ? (string) $request->query('after') : null;
+        $upto = $request->filled('upto') ? (string) $request->query('upto') : null;
+        $s1Col = fc_user_col('student_master_firsts');
+        $keyCol = 's1.'.$s1Col;
+
+        // Two trainees can share a name; without this the second would silently replace the
+        // first in the archive. For a part, the ledger is first replayed over every trainee
+        // BEFORE the part, in the same key order, so the names come out exactly as they would
+        // in a single whole-course archive and two parts unpacked into one folder never
+        // overwrite each other. The replay only stats files; it reads no image.
+        $usedNames = [];
+        if ($after !== null) {
+            $this->photoQuery($form, $request, true)
+                ->where($keyCol, '<=', $after)
+                // Larger batches than the archive pass: the replay keeps no row, so a 2,000-row
+                // batch of five short columns costs little memory and saves round trips.
+                ->chunkById(self::PHOTO_REPLAY_CHUNK_ROWS, function ($rows) use (&$usedNames) {
+                    foreach ($rows as $row) {
+                        // Same "usable photo" test as the archive pass below, so exactly the
+                        // same trainees take a name here as would in a whole-course archive.
+                        if ($this->usablePhoto($row) !== null) {
+                            $this->photoEntryName($row, $this->photoExtension($row), $usedNames);
+                        }
+                    }
+
+                    return true;
+                }, $keyCol, 'link_id');
+        }
+
+        $query = $this->photoQuery($form, $request, true);
+        if ($after !== null) {
+            $query->where($keyCol, '>', $after);
+        }
+        if ($upto !== null) {
+            $query->where($keyCol, '<=', $upto);
+        }
+
+        /** @var list<array{name:string,path:string,size:int,mtime:int}> $entries */
+        $entries = [];
+        $bytes = 0;
+        $missing = 0;
+        $truncated = false;
+
+        // chunkById, ordered by the UNIQUE s1.user_id — NOT chunk() ordered by first_name.
+        // chunk() paginates with LIMIT/OFFSET, so a non-unique sort key (first_name is neither
+        // unique nor indexed here — four trainees share a blank one) lets rows shift across a
+        // chunk boundary and be skipped or duplicated. chunkById seeks on the unique key
+        // instead, so it cannot skip, and it needs no filesort or growing OFFSET.
+        $query->chunkById(self::PHOTO_CHUNK_ROWS, function ($rows) use (
+            &$entries, &$bytes, &$missing, &$truncated, &$usedNames
+        ) {
+            foreach ($rows as $row) {
+                if ($bytes >= self::PHOTO_MAX_BYTES) {
+                    $truncated = true;
+
+                    return false;   // stop chunking
+                }
+
+                $photo = $this->usablePhoto($row);
+                if ($photo === null) {
+                    $missing++;
+                    continue;
+                }
+
+                $entries[] = [
+                    'name' => $this->photoEntryName($row, $this->photoExtension($row), $usedNames),
+                    'path' => $photo['path'],
+                    'size' => $photo['size'],
+                    'mtime' => $photo['mtime'],
+                ];
+                $bytes += $photo['size'];
+            }
+
+            return true;
+        }, $keyCol, 'link_id');
+
+        if ($entries === []) {
+            return $this->photoRefusal(
+                $request,
+                $missing > 0
+                    ? 'No photo files could be found on disk for the selected trainees.'
+                    : 'No trainees with a photo match the current filters. Nothing to export.'
+            );
+        }
+
+        $partNo = max(0, (int) $request->query('part', 0));
+        $partOf = max(0, (int) $request->query('parts', 0));
+        $partLabel = ($partNo > 0 && $partOf > 1) ? '_Part'.$partNo.'of'.$partOf : '';
+        $filename = $this->slug($form->form_name).'_Photos'.$partLabel.'_'.now()->format('Ymd_His').'.zip';
+
+        // Pass 1 — size only. STORED entries of known size let ZipStream compute the exact
+        // archive length without opening a single file.
+        $zip = $this->newPhotoZip(\ZipStream\OperationMode::SIMULATE_STRICT);
+        foreach ($entries as $entry) {
+            $this->addPhotoEntry($zip, $entry);
+        }
+        $length = $zip->finish();
+
+        // Flashed as well as sent as headers: a browser download shows no headers at all, so an
+        // admin would otherwise receive a short archive with nothing to indicate it. The flash
+        // surfaces on their next page view. Set here, before streaming starts, so the session
+        // middleware still saves it.
+        $notices = [];
+        if ($truncated) {
+            $notices[] = sprintf(
+                'the %s size limit was reached, so the archive is incomplete',
+                round(self::PHOTO_MAX_BYTES / 1073741824, 1).' GB'
+            );
+        }
+        if ($missing > 0) {
+            $notices[] = $missing.' photo file(s) could not be found on disk and were skipped';
+        }
+        // The page's progress panel reads X-Photo-Missing / X-Photo-Truncated and shows the
+        // notice itself, so a fetch() download is not flashed as well — the same message would
+        // otherwise surface a second time on the admin's next page view.
+        if ($notices !== [] && ! $request->ajax()) {
+            // 'error', not 'warning': the shared <x-session_message /> component renders only
+            // error / errors / success, and it is used across the whole application — adding a
+            // key there to serve one export is a shared-component change for a local need.
+            // An incomplete archive is worth the error styling anyway.
+            session()->flash('error', sprintf(
+                'Photo archive: %s photo(s) included — %s.',
+                number_format(count($entries)),
+                implode('; ', $notices)
+            ));
+        }
+
+        $headers = [
+            'Content-Type' => 'application/zip',
+            'Content-Length' => (string) $length,
+            'X-Accel-Buffering' => 'no',   // stop nginx buffering the whole archive first
+            'X-Photo-Count' => (string) count($entries),
+        ];
+        if ($missing > 0) {
+            $headers['X-Photo-Missing'] = (string) $missing;
+        }
+        if ($truncated) {
+            $headers['X-Photo-Truncated'] = '1';
+        }
+
+        // Pass 2 — the real archive, written straight to the client one photo at a time.
+        // flushOutput pushes each write through PHP's output buffer and the SAPI buffer, so the
+        // client receives bytes as they are produced.
+        return response()->streamDownload(function () use ($entries) {
+            $zip = $this->newPhotoZip(\ZipStream\OperationMode::NORMAL);
+            foreach ($entries as $entry) {
+                $this->addPhotoEntry($zip, $entry);
+            }
+            $zip->finish();
+        }, $filename, $headers);
+    }
+
+    /**
+     * The photo export's base query: the report's own scope and filters, trainees with a photo
+     * only. With $forArchive it also selects what an archive entry needs — five columns, not
+     * the report's ~97; otherwise the caller picks its own columns.
+     */
+    /**
+     * A refused photo export. The page downloads parts with fetch() (X-Requested-With set),
+     * which needs the reason as JSON to show in its progress panel; a plain link or a direct
+     * visit keeps the original redirect-back-with-flash.
+     */
+    private function photoRefusal(Request $request, string $message)
+    {
+        return $request->ajax()
+            ? response()->json(['message' => $message], 422)
+            : back()->with('error', $message);
+    }
+
+    private function photoQuery(FcForm $form, Request $request, bool $forArchive = false)
+    {
         $service = app(FcDescriptiveDataQuery::class);
         $all = app(FcDescriptiveDataFieldResolver::class)->forForm($form);
 
@@ -383,6 +626,12 @@ class DescriptiveDataReportController extends Controller
         // the admin is looking at — the same contract as the Excel/CSV/PDF exports.
         $query = $service->scopedBase($form);
         $service->applyFilters($query, $all, $request);
+
+        $query->whereNotNull('s1.photo_path')->where('s1.photo_path', '!=', '');
+
+        if (! $forArchive) {
+            return $query;
+        }
 
         $s1Col = fc_user_col('student_master_firsts');
         $select = [
@@ -403,117 +652,64 @@ class DescriptiveDataReportController extends Controller
             ? DB::raw("NULLIF(TRIM(`frm`.`exam_year`), '') as `exam_year`")
             : DB::raw('NULL as `exam_year`');
 
-        $query->select($select)->whereNotNull('s1.photo_path')->where('s1.photo_path', '!=', '');
+        return $query->select($select);
+    }
 
-        $tmpPath = tempnam(sys_get_temp_dir(), 'fc_photos_');
-        $zip = new \ZipArchive();
-        if ($zip->open($tmpPath, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) !== true) {
-            @unlink($tmpPath);
-
-            return back()->with('error', 'Could not create the ZIP archive.');
+    /**
+     * The photo file behind a row, if it can go into the archive: resolvable, under an upload
+     * root, and readable. Unreadable counts as missing — it must be refused before streaming
+     * starts, not discovered half-way through the download.
+     *
+     * @return array{path:string,size:int,mtime:int}|null
+     */
+    private function usablePhoto(object $row): ?array
+    {
+        $full = $this->resolvePhotoPath((string) $row->photo_path);
+        if ($full === null || ! is_readable($full)) {
+            return null;
         }
 
-        $added = 0;
-        $bytes = 0;
-        $missing = 0;
-        $truncated = false;
-        // Two trainees can share a name; without this the second would silently replace the
-        // first in the archive.
-        $usedNames = [];
-
-        // chunkById, ordered by the UNIQUE s1.user_id — NOT chunk() ordered by first_name.
-        // chunk() paginates with LIMIT/OFFSET, so a non-unique sort key (first_name is neither
-        // unique nor indexed here — four trainees share a blank one) lets rows shift across a
-        // chunk boundary and be skipped or duplicated. That would silently drop photos from
-        // any course past the first chunk. chunkById seeks on the unique key instead, so it
-        // cannot skip, and it needs no filesort or growing OFFSET.
-        $query->chunkById(self::PHOTO_CHUNK_ROWS, function ($rows) use (
-            $zip, &$added, &$bytes, &$missing, &$truncated, &$usedNames
-        ) {
-            foreach ($rows as $row) {
-                if ($bytes >= self::PHOTO_MAX_BYTES) {
-                    $truncated = true;
-
-                    return false;   // stop chunking
-                }
-
-                $full = $this->resolvePhotoPath((string) $row->photo_path);
-                if ($full === null) {
-                    $missing++;
-                    continue;
-                }
-
-                $extension = strtolower((string) pathinfo((string) $row->photo_path, PATHINFO_EXTENSION));
-                $name = $this->photoEntryName($row, $extension, $usedNames);
-
-                $zip->addFile($full, $name);
-
-                // Stored, not deflated — see the method docblock.
-                if (method_exists($zip, 'setCompressionName')) {
-                    $zip->setCompressionName($name, \ZipArchive::CM_STORE);
-                }
-
-                $added++;
-                $bytes += (int) @filesize($full);
-            }
-
-            return true;
-        }, 's1.'.$s1Col, 'link_id');
-
-        $zip->close();
-
-        if ($added === 0) {
-            @unlink($tmpPath);
-
-            return back()->with(
-                'error',
-                $missing > 0
-                    ? 'No photo files could be found on disk for the selected trainees.'
-                    : 'No trainees with a photo match the current filters. Nothing to export.'
-            );
+        $size = @filesize($full);
+        if ($size === false) {
+            return null;
         }
 
-        $filename = $this->slug($form->form_name).'_Photos_'.now()->format('Ymd_His').'.zip';
+        return ['path' => $full, 'size' => (int) $size, 'mtime' => (int) (@filemtime($full) ?: time())];
+    }
 
-        $response = response()->download($tmpPath, $filename, [
-            'Content-Type' => 'application/zip',
-        ])->deleteFileAfterSend(true);
+    private function photoExtension(object $row): string
+    {
+        return strtolower((string) pathinfo((string) $row->photo_path, PATHINFO_EXTENSION));
+    }
 
-        // Flashed as well as sent as headers: a browser download shows no headers at all, so an
-        // admin would otherwise receive a short archive with nothing to indicate it. The flash
-        // surfaces on their next page view.
-        $notices = [];
-        if ($truncated) {
-            $notices[] = sprintf(
-                'the %s size limit was reached, so the archive is incomplete',
-                round(self::PHOTO_MAX_BYTES / 1073741824, 1).' GB'
-            );
-        }
-        if ($missing > 0) {
-            $notices[] = $missing.' photo file(s) could not be found on disk and were skipped';
-        }
-        if ($notices !== []) {
-            // 'error', not 'warning': the shared <x-session_message /> component renders only
-            // error / errors / success, and it is used across the whole application — adding a
-            // key there to serve one export is a shared-component change for a local need.
-            // An incomplete archive is worth the error styling anyway.
-            session()->flash('error', sprintf(
-                'Photo archive: %s photo(s) included — %s.',
-                number_format($added),
-                implode('; ', $notices)
-            ));
-        }
+    /**
+     * Photos are STORED, not deflated: a JPEG/PNG is already compressed, deflating it burns
+     * CPU to save almost nothing — and STORED with a known size is what lets the archive
+     * length be computed before streaming. No Zip64: a part is far below 4 GB (the 2 GB
+     * PHOTO_MAX_BYTES ceiling still applies), and plain zip opens in every unzip tool.
+     */
+    private function newPhotoZip(\ZipStream\OperationMode $mode): \ZipStream\ZipStream
+    {
+        return new \ZipStream\ZipStream(
+            operationMode: $mode,
+            defaultCompressionMethod: \ZipStream\CompressionMethod::STORE,
+            enableZip64: false,
+            defaultEnableZeroHeader: false,
+            sendHttpHeaders: false,
+            flushOutput: true,
+        );
+    }
 
-        // Kept as headers too, for anything calling this programmatically.
-        $response->headers->set('X-Photo-Count', (string) $added);
-        if ($missing > 0) {
-            $response->headers->set('X-Photo-Missing', (string) $missing);
-        }
-        if ($truncated) {
-            $response->headers->set('X-Photo-Truncated', '1');
-        }
-
-        return $response;
+    /** @param array{name:string,path:string,size:int,mtime:int} $entry */
+    private function addPhotoEntry(\ZipStream\ZipStream $zip, array $entry): void
+    {
+        $zip->addFileFromPath(
+            fileName: $entry['name'],
+            path: $entry['path'],
+            compressionMethod: \ZipStream\CompressionMethod::STORE,
+            lastModificationDateTime: (new \DateTimeImmutable())->setTimestamp($entry['mtime']),
+            exactSize: $entry['size'],
+        );
     }
 
     /** full_name when the course stores one, else the three name parts. */
@@ -681,6 +877,16 @@ class DescriptiveDataReportController extends Controller
             'margin_right' => 8,
         ]);
         $mpdf->SetTitle('Descriptive Data - '.$form->form_name);
+
+        // mPDF refuses any HTML longer than pcre.backtrack_limit (1 MB by default), and a
+        // course of a few hundred trainees across ~25 columns is well past that. Raise it for
+        // this request only, sized to the document, as ExportsBrandedGrid does; splitting
+        // WriteHTML() instead would break the single table across calls.
+        $needed = max(50000000, strlen($html) * 2);
+        if ((int) ini_get('pcre.backtrack_limit') < $needed) {
+            ini_set('pcre.backtrack_limit', (string) $needed);
+        }
+
         $mpdf->WriteHTML($html);
 
         $filename = 'Descriptive_Data_'.$this->slug($form->form_name).'_'.now()->format('Ymd_His').'.pdf';

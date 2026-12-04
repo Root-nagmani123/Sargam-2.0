@@ -62,6 +62,24 @@
     </div>
 
     <x-session_message />
+
+    {{-- Photo archive progress. The archive is fetched part by part (≤ PHOTO_PART_SIZE photos
+         each) so no single download is long enough to be cut off; a part that arrives short is
+         retried automatically. --}}
+    <div id="ddPhotoProgress" class="alert alert-info d-none mb-3" role="status" aria-live="polite">
+        <div class="d-flex justify-content-between align-items-center mb-2 gap-2">
+            <span id="ddPhotoProgressText" class="fw-semibold">Preparing photos…</span>
+            <button type="button" id="ddPhotoCancel" class="btn btn-sm btn-outline-secondary">Cancel</button>
+        </div>
+        <div class="progress" style="height: 10px;">
+            <div id="ddPhotoProgressBar" class="progress-bar progress-bar-striped progress-bar-animated" style="width: 0%"></div>
+        </div>
+        <small id="ddPhotoProgressNote" class="text-muted d-block mt-2">
+            Please keep this page open until every part has downloaded. If the browser asks to allow multiple downloads, choose Allow.
+        </small>
+    </div>
+        </div>
+    </div>
     {{-- Filled by the DataTables error handler below; hidden until something actually fails. --}}
     <div id="ddTableError" class="alert alert-warning d-none py-2 px-3 mb-3" role="alert"></div>
 
@@ -125,6 +143,7 @@ $(function () {
     var csvBase     = "{{ route('admin.reports.descriptive-data.export.csv') }}";
     var pdfBase     = "{{ route('admin.reports.descriptive-data.export.pdf') }}";
     var photosBase  = "{{ route('admin.reports.descriptive-data.export.photos') }}";
+    var photoPartsUrl = "{{ route('admin.reports.descriptive-data.export.photos.parts') }}";
     var ALL_COURSES = @json(collect($forms)->map(fn ($f) => ['id' => (string) $f->id, 'label' => ($f->course_name ?: $f->form_name)])->values());
     var preselectId = "{{ (int) request('form_id') ?: '' }}";
 
@@ -464,6 +483,205 @@ $(function () {
                 search_term: table ? (table.search() || '') : ''
             })));
     }
+
+    // ── Photo archive ─────────────────────────────────────────────────────────
+    // The server splits the filtered photos into parts (ranges of trainee id, so nobody is
+    // skipped or repeated). Each part is fetched here with a progress bar and saved as its own
+    // ZIP. The server sends each part's exact size, so a part cut off mid-transfer is detected
+    // (fewer bytes than announced) and fetched again instead of being saved short.
+    function photoParams() {
+        return $.extend(filterParams(), { search_term: table ? (table.search() || '') : '' });
+    }
+
+    function photoPartUrl(part, total) {
+        var p = photoParams();
+        if (part.after !== null) { p.after = part.after; }
+        if (part.upto !== null) { p.upto = part.upto; }
+        if (total > 1) { p.part = part.part; p.parts = total; }
+        return photosBase + '?' + $.param(p);
+    }
+
+    var photoRun = null;   // { ctrl: AbortController, cancelled: bool } while running
+
+    function photoUi(text, pct, state) {
+        var $box = $('#ddPhotoProgress').removeClass('d-none alert-info alert-danger alert-success alert-warning')
+            .addClass('alert-' + (state || 'info'));
+        $('#ddPhotoProgressText').text(text);
+        $('#ddPhotoProgressBar').css('width', Math.max(0, Math.min(100, pct || 0)) + '%')
+            .toggleClass('progress-bar-animated', !state || state === 'info');
+        $('#ddPhotoCancel').toggleClass('d-none', !!state && state !== 'info');
+        return $box;
+    }
+
+    function photoBusy(busy) {
+        $('#btnExportPhotos').toggleClass('disabled', busy).attr('aria-disabled', busy ? 'true' : null);
+    }
+
+    function mb(bytes) { return (bytes / 1048576).toFixed(1) + ' MB'; }
+
+    function fileNameFrom(disposition, fallback) {
+        var m = /filename\*=UTF-8''([^;]+)/i.exec(disposition || '');
+        if (m) { try { return decodeURIComponent(m[1]); } catch (e) {} }
+        m = /filename="?([^";]+)"?/i.exec(disposition || '');
+        return m ? m[1] : fallback;
+    }
+
+    function saveBlob(blob, name) {
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = url; a.download = name; a.style.display = 'none';
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+    }
+
+    // One attempt at one part. Rejects with {fatal:true} for a refusal the server meant
+    // (nothing to export, no access) and {fatal:false} for a transfer problem worth retrying.
+    async function fetchPhotoPart(url, signal, onBytes) {
+        var res;
+        try {
+            res = await fetch(url, {
+                credentials: 'same-origin',
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                signal: signal
+            });
+        } catch (e) {
+            if (e && e.name === 'AbortError') { throw e; }
+            throw { fatal: false, message: 'Connection lost.' };
+        }
+        if (!res.ok) {
+            var msg = '';
+            try { msg = (await res.json()).message || ''; } catch (e) {}
+            if (res.status >= 500 || res.status === 408 || res.status === 429) {
+                throw { fatal: false, message: msg || ('Server error ' + res.status + '.') };
+            }
+            throw { fatal: true, message: msg || ('The server refused the download (' + res.status + ').') };
+        }
+        if ((res.headers.get('Content-Type') || '').indexOf('zip') === -1) {
+            // e.g. the session expired and the login page came back instead of a ZIP.
+            throw { fatal: true, message: 'The server did not return a ZIP. Your session may have expired — reload the page and try again.' };
+        }
+        var expected = parseInt(res.headers.get('Content-Length') || '0', 10) || 0;
+        var reader = res.body.getReader(), chunks = [], received = 0;
+        try {
+            for (;;) {
+                var step = await reader.read();
+                if (step.done) { break; }
+                chunks.push(step.value);
+                received += step.value.length;
+                onBytes(received, expected);
+            }
+        } catch (e) {
+            if (e && e.name === 'AbortError') { throw e; }
+            throw { fatal: false, message: 'Connection lost after ' + mb(received) + '.' };
+        }
+        if (expected && received !== expected) {
+            throw { fatal: false, message: 'Incomplete: ' + mb(received) + ' of ' + mb(expected) + ' received.' };
+        }
+        return {
+            blob: new Blob(chunks, { type: 'application/zip' }),
+            name: fileNameFrom(res.headers.get('Content-Disposition'), 'photos.zip'),
+            count: parseInt(res.headers.get('X-Photo-Count') || '0', 10) || 0,
+            missing: parseInt(res.headers.get('X-Photo-Missing') || '0', 10) || 0,
+            truncated: res.headers.get('X-Photo-Truncated') === '1'
+        };
+    }
+
+    function wait(ms, signal) {
+        return new Promise(function (resolve, reject) {
+            var t = setTimeout(resolve, ms);
+            signal.addEventListener('abort', function () { clearTimeout(t); reject({ name: 'AbortError' }); }, { once: true });
+        });
+    }
+
+    async function runPhotoExport() {
+        if (photoRun || !currentFormId()) { return; }
+        var run = photoRun = { ctrl: new AbortController() };
+        var signal = run.ctrl.signal;
+        photoBusy(true);
+        photoUi('Collecting trainees…', 0);
+
+        try {
+            var plan = await $.getJSON(photoPartsUrl, photoParams());
+            var parts = plan.parts || [];
+            if (!parts.length) {
+                photoUi('No trainees with a photo match the current filters. Nothing to export.', 0, 'warning');
+                return;
+            }
+
+            var total = plan.total, partsTotal = parts.length;
+            var donePhotos = 0, saved = 0, missing = 0, truncated = false;
+
+            for (var i = 0; i < parts.length; i++) {
+                var part = parts[i], label = partsTotal > 1 ? ('Part ' + part.part + ' of ' + partsTotal + ' — ') : '';
+                var url = photoPartUrl(part, partsTotal), result = null, lastErr = null;
+
+                for (var attempt = 1; attempt <= 3 && !result; attempt++) {
+                    try {
+                        photoUi(label + (attempt > 1 ? 'retrying (' + attempt + '/3)… ' : 'preparing… ')
+                            + donePhotos + ' / ' + total + ' photos', donePhotos * 100 / total);
+                        result = await fetchPhotoPart(url, signal, function (got, expected) {
+                            var frac = expected ? got / expected : 0;
+                            photoUi(label + 'downloading ' + mb(got) + (expected ? ' of ' + mb(expected) : '')
+                                + ' — ' + Math.round(donePhotos + frac * part.count) + ' / ' + total + ' photos',
+                                (donePhotos + frac * part.count) * 100 / total);
+                        });
+                    } catch (e) {
+                        if (e && e.name === 'AbortError') { throw e; }
+                        lastErr = e;
+                        if (e.fatal) { break; }
+                        if (attempt < 3) { await wait(3000, signal); }
+                    }
+                }
+
+                if (!result) {
+                    var msg = (lastErr && lastErr.message) || 'Download failed.';
+                    if (lastErr && lastErr.fatal && partsTotal === 1) {
+                        photoUi(msg, 0, lastErr.message.indexOf('Nothing to export') !== -1 ? 'warning' : 'danger');
+                    } else {
+                        photoUi(label + 'failed: ' + msg + ' ' + (saved ? saved + ' earlier part(s) were saved. ' : '')
+                            + 'Click Photos (ZIP) to try again.', donePhotos * 100 / total, 'danger');
+                    }
+                    return;
+                }
+
+                saveBlob(result.blob, result.name);
+                saved++;
+                donePhotos += part.count;
+                missing += result.missing;
+                truncated = truncated || result.truncated;
+            }
+
+            var done = 'Done — ' + saved + (saved === 1 ? ' ZIP' : ' ZIP files') + ' saved (' + total + ' trainees).';
+            var notes = [];
+            if (missing) { notes.push(missing + ' photo file(s) could not be found on the server and were skipped'); }
+            if (truncated) { notes.push('a part reached the size limit and is incomplete'); }
+            photoUi(done + (notes.length ? ' Note: ' + notes.join('; ') + '.' : ''), 100, notes.length ? 'warning' : 'success');
+            if (!notes.length) {
+                setTimeout(function () { if (!photoRun) { $('#ddPhotoProgress').addClass('d-none'); } }, 10000);
+            }
+        } catch (e) {
+            if (e && e.name === 'AbortError') {
+                $('#ddPhotoProgress').addClass('d-none');
+            } else {
+                var m = (e && e.responseJSON && e.responseJSON.message) || (e && e.message) || 'Could not prepare the photo download.';
+                photoUi(m, 0, 'danger');
+            }
+        } finally {
+            photoRun = null;
+            photoBusy(false);
+        }
+    }
+
+    $('#btnExportPhotos').on('click', function (e) {
+        e.preventDefault();
+        if ($(this).hasClass('disabled')) { return; }
+        runPhotoExport();
+    });
+
+    $('#ddPhotoCancel').on('click', function () {
+        if (photoRun) { photoRun.ctrl.abort(); }
+        $('#ddPhotoProgress').addClass('d-none');
+    });
 
     // Showing a column that was hidden needs a redraw: the server did not send its data on the
     // previous draw, so the cells would otherwise come up blank. Debounced, so ticking a
