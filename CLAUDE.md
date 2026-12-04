@@ -8,6 +8,14 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-04: Result Entry (Faculty): every Component filter option names its drive.** Tester:
+  "Writen · Bug verification 0312" showed the drive but "Office Procedure" didn't; the drive was
+  added only to a component held twice on the subject (`groupBySubject()` `label`). The filter
+  (`ResultMarksService::entrySheet()` `components`) now always reads "Component · Drive" (with
+  "Subject — " in front when no subject is picked). The table's component cell and other screens
+  keep the old label. Tests:
+  `CoeResultManagementFlowTest::test_sheet_lists_one_row_per_ot_and_component_split_into_pending_and_completed`.
+
 - **2026-12-04: COE grid filter lists show each option on one line.** Tester: Marksheet
   Generation's Course filter wrapped a course name over six lines (the open list was as narrow as
   the box). `CoeGrid` filters (`filters` and `rowFilters`, every COE grid) now go through

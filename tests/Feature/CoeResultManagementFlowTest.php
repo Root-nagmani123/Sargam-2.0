@@ -471,6 +471,13 @@ class CoeResultManagementFlowTest extends TestCase
 
         $entries = $page()->viewData('entries');
         $this->assertSame(array_column($three, 'code'), array_column($entries, 'code'));
+        // Every Component filter option names its drive, also a component held once (tester 2026-12-04).
+        $components = $page()->viewData('components');
+        $this->assertNotEmpty($components);
+        foreach ($components as $label) {
+            $this->assertStringContainsString(' · ', $label);
+        }
+        $this->assertStringEndsWith(' · '.$this->drive->drive_name, $components[$y]);
         $this->assertSame([$y], array_values(array_unique(array_column($entries, 'key'))));
         $this->assertSame([3, 0], [$page()->viewData('pendingCount'), $page()->viewData('completedCount')]);
 
