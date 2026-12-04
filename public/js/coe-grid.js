@@ -55,6 +55,27 @@
         return $(column.header()).text().replace(/\s+/g, ' ').trim();
     }
 
+    /* A filter's Select2. Its list is as wide as its longest option, on one line (tester
+       2026-12-04: long course names wrapped to six lines in the box-wide list), at least
+       the box's width, and slides left to stay in the window (.coe-filter-dd). */
+    function filterSelect($sel) {
+        if (!window.DropdownSearch) { return; }
+        window.DropdownSearch.init($sel[0], { placeholder: $sel.data('placeholder'), allowClear: false, dropdownAutoWidth: true });
+        var $box = function () { return $($sel.data('select2').$dropdown); };   // .select2-container--open
+        $sel.on('select2:open', function () {
+            $box().css('margin-left', 0).find('.select2-dropdown').addClass('coe-filter-dd');
+            setTimeout(function () {
+                var dd = $box().find('.select2-dropdown')[0];
+                if (!dd) { return; }
+                var over = dd.getBoundingClientRect().right - (document.documentElement.clientWidth - 16);
+                if (over > 0) { $box().css('margin-left', -over); }
+            }, 0);
+        });
+        $sel.on('select2:closing', function () {
+            $box().css('margin-left', '').find('.select2-dropdown').removeClass('coe-filter-dd');
+        });
+    }
+
     function init(o) {
         var $table = $(o.table);
         var exclude = o.exclude || [];
@@ -274,9 +295,7 @@
         Object.keys(filters).forEach(function (sel) {
             var $sel = $(sel);
             if (!$sel.length) { return; }
-            if (window.DropdownSearch) {
-                window.DropdownSearch.init($sel[0], { placeholder: $sel.data('placeholder'), allowClear: false });
-            }
+            filterSelect($sel);
             $sel.on('change', function () {
                 dt.column(filters[sel]).search(exact(this.value), true, false).draw();
             });
@@ -289,9 +308,7 @@
         Object.keys(rowFilters).forEach(function (sel) {
             var $sel = $(sel);
             if (!$sel.length) { return; }
-            if (window.DropdownSearch) {
-                window.DropdownSearch.init($sel[0], { placeholder: $sel.data('placeholder'), allowClear: false });
-            }
+            filterSelect($sel);
             $sel.on('change', function () { dt.draw(); });
         });
         if (Object.keys(rowFilters).length) {

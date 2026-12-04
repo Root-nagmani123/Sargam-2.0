@@ -8,6 +8,14 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-04: COE grid filter lists show each option on one line.** Tester: Marksheet
+  Generation's Course filter wrapped a course name over six lines (the open list was as narrow as
+  the box). `CoeGrid` filters (`filters` and `rowFilters`, every COE grid) now go through
+  `filterSelect()`: Select2 `dropdownAutoWidth` (list as wide as its longest option, at least the
+  box), class `.coe-filter-dd` (`coe-admin.css`: no wrapping, at most the window's width, a longer
+  name ends in "…") and the list slides left when it would pass the window's right edge. Client
+  only.
+
 - **2026-12-04: Verify Document: Download gives the records (CSV / Excel / PDF), Print is branded.**
   Tester: Download and Print both opened the browser's print dialog. Download is now the shared
   `partials/download_menu` (prefix `mv`) and Print a server print (new tab, prints itself), both in
