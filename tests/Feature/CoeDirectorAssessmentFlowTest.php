@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\COE\EvaluationMark;
+use App\Services\COE\CourseParticipants;
+use App\Services\COE\DirectorAssessmentService;
 use App\Models\ExaminationDrive;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -83,7 +85,6 @@ class CoeDirectorAssessmentFlowTest extends TestCase
 
         $type = DB::table('examination_type_master')->insertGetId(['exam_type_name' => 'ZZ Director Assessment '.uniqid(), 'active_inactive' => 1], 'pk');
         $this->components['D'] = DB::table('component_master')->insertGetId(['component_name' => 'ZZ DA Discipline '.uniqid(), 'active_inactive' => 1], 'pk');
-        $this->components['O'] = DB::table('component_master')->insertGetId(['component_name' => "ZZ Director's Overall ".uniqid(), 'active_inactive' => 1], 'pk');
 
         $this->drive = ExaminationDrive::create([
             'drive_name' => 'ZZ Director Assessment Test',
@@ -114,7 +115,10 @@ class CoeDirectorAssessmentFlowTest extends TestCase
             'component_master_pk' => $this->components[$c], 'faculty_master_pk' => $facultyPk,
             'max_marks' => 50, 'passing_marks' => 0, 'source' => $source, 'weightage' => 50,
         ];
-        DB::table('examination_drive_component_maps')->insert([$map('D', 'Faculty', $faculty->pk), $map('O', 'Sargam 2.0', null)]);
+        DB::table('examination_drive_component_maps')->insert([$map('D', 'Faculty', $faculty->pk)]);
+        // The system adds the subject's Director row (Training Section, /100) once approved.
+        DirectorAssessmentService::ensureRows([$this->drive]);
+        $this->components['O'] = (int) DB::table('component_master')->where('component_name', DirectorAssessmentService::DIRECTOR_COMPONENT)->value('pk');
     }
 
     private function key(string $c): string
@@ -201,90 +205,71 @@ class CoeDirectorAssessmentFlowTest extends TestCase
     }
 
     /**
-     * Flow (2026-12-01): a Director component with Evaluation Through = Faculty → the faculty
-     * enter and approve it on Result Entry → the Training Section reviews it on Evaluation &
-     * Marks (keeps or corrects the mark, adds remarks) and sends it to COE → moderation.
+     * Tester (2026-12-03): a Director drive's component is never told by its name. Two components
+     * called "Director…" (as on staging drive 76) are the faculty's like any other: entered on
+     * Result Entry, final on Approve. The Training Section gives the Director's own mark on the
+     * system's Director row (Evaluation Through = Training Section, /100): one row per OT, one
+     * Director column, the faculty components read-only beside it; results count both.
      */
-    public function test_a_faculty_evaluated_director_component_goes_faculty_then_reviewer_then_coe(): void
+    public function test_director_named_components_are_the_facultys_and_the_ti_gives_one_mark_out_of_100(): void
     {
-        DB::table('examination_drive_component_maps')
-            ->where('examination_drive_id', $this->drive->id)->where('component_master_pk', $this->components['O'])
-            ->update(['source' => 'Faculty', 'faculty_master_pk' => DB::table('examination_drive_component_maps')
-                ->where('examination_drive_id', $this->drive->id)->where('component_master_pk', $this->components['D'])->value('faculty_master_pk')]);
-        $cell = fn (int $i) => $this->key('O').'|'.$this->ots[$i]['pk'];
-
-        $entry = $this->actingAs($this->faculty)
-            ->get(route('admin.coe.faculty-result-entry.index', ['course' => $this->drive->course_master_pk]))->assertOk();
-        $this->assertSame([$this->key('D'), $this->key('O')], array_column($entry->viewData('columns'), 'key'));
-
-        // Mapped OTs only (roll number + the subject's code): an unmapped participant is not
-        // offered for it, though Discipline still lists them.
-        $columns = collect($entry->viewData('columns'))->keyBy('key');
-        $mapped = array_column($this->ots, 'pk');
-        $this->assertEqualsCanonicalizing($mapped, $columns[$this->key('O')]['students']);
-        $unmapped = array_diff(array_keys($this->participants), $mapped);
-        if ($unmapped !== []) {
-            $this->assertSame([], array_values(array_intersect($unmapped, $columns[$this->key('O')]['students'])));
-            $this->assertNotEmpty(array_intersect($unmapped, $columns[$this->key('D')]['students']));
+        $facultyPk = DB::table('examination_drive_component_maps')->where('id', $this->mapId('D'))->value('faculty_master_pk');
+        foreach (['A' => ['ZZ Director Assisment ', 75], 'B' => ['ZZ Director Assessment - discussion ', 15]] as $c => [$name, $max]) {
+            $this->components[$c] = DB::table('component_master')->insertGetId(['component_name' => $name.uniqid(), 'active_inactive' => 1], 'pk');
+            DB::table('examination_drive_component_maps')->insert([
+                'examination_drive_id' => $this->drive->id, 'subject_master_pk' => $this->subject,
+                'component_master_pk' => $this->components[$c], 'faculty_master_pk' => $facultyPk,
+                'max_marks' => $max, 'passing_marks' => 0, 'source' => 'Faculty', 'weightage' => 10,
+            ]);
         }
 
-        // Before the faculty approve, the reviewer sees the OT but cannot touch the mark.
-        $rows = collect($this->sheet()->viewData('rows'))->where('drive_id', $this->drive->id)->values();
-        $this->assertCount(count($this->ots), $rows);
-        $this->assertTrue($rows[0]['reviewed']);
-        $this->assertFalse($rows[0]['faculty_ready']);
-        $this->saveAs($this->ti, ['marks' => $this->cell(0, '30')])->assertStatus(422)
-            ->assertJsonPath('errors.'.$cell(0), fn ($m) => str_contains($m, 'not approved this mark yet'));
-        $this->assertNull($this->mark(0));
+        // Setup never shows the Director row; results do.
+        $this->assertSame(3, \App\Models\ExaminationDriveComponentMap::where('examination_drive_id', $this->drive->id)->count());
+        $director = \App\Models\ExaminationDriveComponentMap::withoutGlobalScope(\App\Models\ExaminationDriveComponentMap::HIDE_DIRECTOR)
+            ->where('examination_drive_id', $this->drive->id)->where('source', 'Training Section')->sole();
+        $this->assertSame([100.0, $this->components['O']], [(float) $director->max_marks, (int) $director->component_master_pk]);
 
-        // 1. The faculty approve: locked for them, not final (waits for the reviewer).
+        // Faculty Result Entry offers the faculty's three components, not the Director row.
+        $entry = $this->actingAs($this->faculty)
+            ->get(route('admin.coe.faculty-result-entry.index', ['course' => $this->drive->course_master_pk]))->assertOk();
+        $keys = array_column($entry->viewData('columns'), 'key');
+        $this->assertEqualsCanonicalizing([$this->key('D'), $this->key('A'), $this->key('B')], array_values(array_filter($keys, fn ($k) => str_starts_with($k, $this->drive->id.':'))));
+
+        // The faculty approve them: final at once (no reviewer step any more).
         $this->actingAs($this->faculty)->postJson(route('admin.coe.faculty-result-entry.save'), [
             'course' => $this->drive->course_master_pk,
             'marks' => [
                 $this->key('D') => collect($this->ots)->mapWithKeys(fn ($o) => [$o['pk'] => '40'])->all(),
-                $this->key('O') => collect($this->ots)->mapWithKeys(fn ($o) => [$o['pk'] => '35'])->all(),
+                $this->key('A') => collect($this->ots)->mapWithKeys(fn ($o) => [$o['pk'] => '60'])->all(),
+                $this->key('B') => collect($this->ots)->mapWithKeys(fn ($o) => [$o['pk'] => '12'])->all(),
             ],
             'approve' => true,
         ])->assertOk();
-        $m = $this->mark(0);
-        $this->assertSame([35.0, EvaluationMark::STATUS_FACULTY_APPROVED], [(float) $m->marks, $m->status]);
-        $this->assertFalse($m->isApproved());
-        $this->assertTrue($m->isLocked());
-        $this->assertNotNull($m->evaluated_by_faculty_pk);
-        $this->actingAs($this->faculty)->get(route('admin.coe.faculty-result-entry.index', [
-            'course' => $this->drive->course_master_pk, 'tab' => 'completed']))->assertOk();
-        // COE does not count it yet.
-        $this->assertSame(0, $this->compilationRowFor('O')['approved'] ?? 0);
+        $a = EvaluationMark::where('examination_drive_id', $this->drive->id)->where('component_master_pk', $this->components['A'])->first();
+        $this->assertSame(EvaluationMark::STATUS_APPROVED, $a->status);
+        $this->assertTrue($a->isApproved());
 
-        // 2. The reviewer gives their own marks and remarks: the faculty's are kept apart.
-        $row = collect($this->sheet()->viewData('rows'))->firstWhere('student', $this->ots[0]['pk']);
-        $this->assertTrue($row['faculty_ready']);
-        $this->assertNull($row['marks'], 'the reviewer starts from their own (empty) marks');
-        $this->assertSame(35.0, (float) collect($row['faculty'])->firstWhere('component', $row['component'])['value']);
-        // Their remarks are required to send.
-        $this->saveAs($this->ti, ['marks' => $this->cell(0, '45'), 'send' => [$cell(0)]])->assertStatus(422)
-            ->assertJsonPath('errors.'.$cell(0), fn ($m) => str_contains($m, 'remarks'));
-        $this->assertNull($this->mark(0)->review_marks, 'all or nothing');
-        $this->saveAs($this->ti, [
-            'marks' => [$this->key('O') => [$this->ots[0]['pk'] => '45', $this->ots[1]['pk'] => '33.5']],
-            'remarks' => [$this->key('O') => [$this->ots[0]['pk'] => 'Outstanding.', $this->ots[1]['pk'] => 'Average.']],
-            'send' => [$cell(0), $cell(1)],
-        ])->assertOk()->assertJson(['sent' => 2]);
-        $m = $this->mark(0);
-        $this->assertSame([35.0, 45.0, 'Outstanding.', EvaluationMark::STATUS_APPROVED],
-            [(float) $m->marks, (float) $m->review_marks, $m->review_remarks, $m->status], "the faculty's 35 is kept");
-        $this->assertSame(45.0, $m->resultSource(), 'results count the reviewer\'s marks');
-        $this->assertNotNull($m->evaluated_by_faculty_pk, 'still the faculty\'s evaluation');
+        // Evaluation & Marks: one row per OT on the Director row, every faculty component beside it.
+        $sheet = $this->sheet();
+        $rows = collect($sheet->viewData('rows'))->where('drive_id', $this->drive->id)->values();
+        $this->assertCount(count($this->ots), $rows);
+        $this->assertSame([$this->key('O')], $rows->pluck('key')->unique()->values()->all());
+        $this->assertSame(100.0, (float) $rows[0]['max']);
+        $this->assertCount(3, $rows[0]['faculty']);
+        $this->assertTrue($rows[0]['faculty_ready']);
+        $html = $sheet->getContent();
+        $this->assertSame(1, substr_count($html, 'class="da-dir-head"'));
+        $this->assertSame(count($this->ots), substr_count($html, 'da-mark"'));
+        $sheet->assertSee('Director<br>/100', false);
 
-        // 3. Final now: COE counts it (moderation / merit follow).
-        $this->assertSame(2, $this->compilationRowFor('O')['approved']);
+        // The TI sends the Director's mark; Compilation counts the faculty marks and it.
+        $this->saveAs($this->ti, ['marks' => $this->cell(0, '85'), 'remarks' => $this->cell(0, 'Excellent.'),
+            'send' => [$this->key('O').'|'.$this->ots[0]['pk']]])->assertOk();
+        $this->assertTrue($this->mark(0)->isApproved());
+        $this->assertSame(85.0, (float) $this->mark(0)->marks);
+        $this->assertFalse($this->compilationRow()['director']);
     }
 
-    /**
-     * 2026-12-01: a Director Assessment drive gets a re-exam once Merit & Ranking shows every
-     * OT who sits it with Pass / Fail; its OTs are absent / failed ones, and the re-exam drive's
-     * Director paper is reviewed on Evaluation & Marks for its candidates only.
-     */
     public function test_a_director_drive_gets_a_reexam_once_merit_shows_pass_or_fail(): void
     {
         if (! \App\Services\COE\ReexamService::enabled()) {
@@ -319,7 +304,8 @@ class CoeDirectorAssessmentFlowTest extends TestCase
             now()->subDays(3)->toDateString(), now()->subDay()->toDateString(), null);
         $re = $created['drive'];
         $this->assertTrue(\App\Services\COE\ResultMarksService::isDirectorAssessment($re->fresh('examinationType')));
-        $this->assertSame(2, DB::table('examination_drive_component_maps')->where('examination_drive_id', $re->id)->count());
+        // The re-exam copies the faculty component; its Director row is added once CC-approved.
+        $this->assertSame(1, \App\Models\ExaminationDriveComponentMap::where('examination_drive_id', $re->id)->count());
 
         // Dated, CC-approved and over: the reviewer sees the re-exam's candidate only.
         DB::table('examination_drive_component_maps')->where('examination_drive_id', $re->id)
@@ -340,7 +326,7 @@ class CoeDirectorAssessmentFlowTest extends TestCase
         $this->assertNull($this->mark(0)->evaluated_by_faculty_pk);
 
         // Out of range / not a number: nothing saved.
-        $this->saveAs($this->ti, ['marks' => $this->cell(0, '51')])->assertStatus(422)->assertJsonPath('errors.'.$cell, fn ($m) => str_contains($m, '0 to 50'));
+        $this->saveAs($this->ti, ['marks' => $this->cell(0, '101')])->assertStatus(422)->assertJsonPath('errors.'.$cell, fn ($m) => str_contains($m, '0 to 100'));
         $this->saveAs($this->ti, ['marks' => $this->cell(0, '4.555')])->assertStatus(422);
         $this->assertSame(42.5, $this->mark(0)->fresh()->marks);
 
@@ -516,14 +502,21 @@ class CoeDirectorAssessmentFlowTest extends TestCase
         $this->saveAs($this->ti, ['marks' => $this->cell(0, '40'), 'remarks' => $this->cell(0, 'Fine.'),
             'send' => [$this->key('O').'|'.$this->ots[0]['pk']]])->assertOk();
 
-        $toCoe = DB::table('notifications')->where('type', 'coe_marks_given')->where('module_name', 'ResultCompilation')
+        $toCoe = DB::table('notifications')->where('type', 'coe_marks_given')->where('module_name', 'ResultCompilationPaper')
             ->where('receiver_user_id', $coe->user_id)->where('created_at', '>=', $since)
             ->where('message', 'like', '%sent the Director assessment%')->first();
         $this->assertNotNull($toCoe);
         $this->assertStringContainsString('sent the Director assessment', $toCoe->message);
+        // The bell opens Result Compilation on that paper, "by" the Training Section.
+        $url = app(\App\Services\NotificationService::class)->getRedirectUrl((int) $toCoe->pk);
+        parse_str((string) parse_url($url, PHP_URL_QUERY), $q);
+        $this->assertSame('Training Section (Director Assessment)', $q['faculty'] ?? null);
+        $this->assertSame((int) $toCoe->reference_pk, (int) DB::table('examination_drive_component_maps')
+            ->where('examination_drive_id', $q['drive'])->where('subject_master_pk', $q['subject'])
+            ->where('component_master_pk', $q['component'])->value('id'));
 
         // Also anyone who may open Result Compilation (a COE role made in the UI under another name).
-        $this->assertTrue(DB::table('notifications')->where('module_name', 'ResultCompilation')
+        $this->assertTrue(DB::table('notifications')->where('module_name', 'ResultCompilationPaper')
             ->where('receiver_user_id', $this->faculty->user_id)->where('created_at', '>=', $since)->exists());
 
         $hasLogin = DB::table('user_credentials')->where('user_category', 'S')->where('user_id', $this->ots[0]['pk'])->exists();
@@ -552,6 +545,30 @@ class CoeDirectorAssessmentFlowTest extends TestCase
             route('admin.coe.evaluation-marks.index', ['course' => $this->drive->course_master_pk, 'drive' => $this->drive->id, 'subject' => $this->subject]),
             app(\App\Services\NotificationService::class)->getRedirectUrl((int) $bell->pk)
         );
+    }
+
+    /**
+     * Tester, 2026-12-03: a Director component evaluated through Faculty, not yet approved by the
+     * faculty: Notify for Pending reminded the faculty only. The Training Section reviews after
+     * them, so it is told too ("the faculty's marks are still pending").
+     */
+    public function test_notify_for_pending_tells_the_training_section_what_waits_for_faculty(): void
+    {
+        DB::table('examination_drive_component_maps')
+            ->where('examination_drive_id', $this->drive->id)->where('component_master_pk', $this->components['O'])
+            ->update(['source' => 'Faculty', 'faculty_master_pk' => DB::table('examination_drive_component_maps')
+                ->where('examination_drive_id', $this->drive->id)->where('component_master_pk', $this->components['D'])->value('faculty_master_pk')]);
+        $since = now()->subSecond();
+
+        $this->actingAs($this->admin)->postJson(route('admin.coe.result-compilation.notify'), [
+            'course' => $this->drive->course_master_pk, 'subject' => $this->subject, 'drive' => $this->drive->id,
+        ])->assertOk()->assertJsonPath('message', fn ($m) => str_contains($m, 'Training Section'));
+
+        $bell = DB::table('notifications')->where('type', 'coe_result_entry')->where('title', 'Director Assessment Pending')
+            ->where('receiver_user_id', $this->ti->user_id)->where('created_at', '>=', $since)->latest('pk')->first();
+        $this->assertNotNull($bell, 'the Training Section is reminded');
+        $this->assertStringContainsString("the faculty's marks are still pending", $bell->message);
+        $this->assertStringContainsString($this->ots[0]['code'], $bell->message);
     }
 
     public function test_the_training_section_is_told_once_a_subject_is_ready(): void
@@ -595,11 +612,16 @@ class CoeDirectorAssessmentFlowTest extends TestCase
 
     public function test_compilation_counts_a_director_paper_for_mapped_ots_only(): void
     {
-        // Director-only subject; one OT of the course has no code for it (cannot be assessed).
-        DB::table('examination_drive_component_maps')->where('id', $this->mapId('D'))->delete();
+        // One OT of the course has no code for the subject (cannot be assessed). The faculty
+        // approve Discipline for the others, so only the Director's mark is pending.
         DB::table('coe_participant_codes')->where('course_master_pk', $this->drive->course_master_pk)
             ->where('subject_master_pk', $this->subject)->where('student_master_pk', $this->ots[0]['pk'])->delete();
         $mapped = array_slice($this->ots, 1);
+        $this->actingAs($this->faculty)->postJson(route('admin.coe.faculty-result-entry.save'), [
+            'course' => $this->drive->course_master_pk,
+            'marks' => [$this->key('D') => collect($mapped)->mapWithKeys(fn ($o) => [$o['pk'] => '40'])->all()],
+            'approve' => true,
+        ])->assertOk();
 
         $row = $this->compilationRow();
         $this->assertSame([count($mapped), count($mapped), 0], [$row['total'], $row['pending'], $row['approved']]);
@@ -612,8 +634,10 @@ class CoeDirectorAssessmentFlowTest extends TestCase
         $row = $this->compilationRow();
         $this->assertSame(0, $row['pending'], 'the OT without a code is not owed a Director mark');
         $this->assertSame(count($mapped), $row['approved']);
-        $this->assertTrue($row['director']);
-        $this->assertSame(['Training Section (Director Assessment)'], $row['given_by']);
+        // Faculty marks + the Director's: the row is not Director-only; both givers are named.
+        $this->assertFalse($row['director']);
+        $this->assertContains('Training Section (Director Assessment)', $row['given_by']);
+        $this->assertGreaterThan(1, count($row['given_by']));
 
         $pending = $this->actingAs($this->admin)->get(route('admin.coe.result-compilation.participants', [
             'course' => $this->drive->course_master_pk, 'drive' => $this->drive->id, 'subject' => $this->subject, 'status' => 'pending',

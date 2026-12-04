@@ -115,13 +115,38 @@ class CoeParticipantCodeFlowTest extends TestCase
             ->where('course_master_pk', $this->course)->where('batch', $this->batch)->count());
     }
 
+    /**
+     * 2026-12-03: "What information would show to the Faculty?" is saved per course + batch +
+     * subject; a later Generate replaces it, also when every OT already has a code.
+     */
+    public function test_generate_saves_what_the_faculty_is_shown(): void
+    {
+        $saved = fn () => (array) DB::table('coe_participant_code_display')->where([
+            'course_master_pk' => $this->course, 'batch' => $this->batch, 'subject_master_pk' => $this->subject,
+        ])->first(['show_ot_code', 'show_roll_number', 'show_ot_name', 'show_user_name']);
+
+        $this->generate(['show' => ['ot_code', 'ot_name']])->assertOk();
+        $this->assertEquals(['show_ot_code' => 1, 'show_roll_number' => 0, 'show_ot_name' => 1, 'show_user_name' => 0], $saved());
+
+        // Every OT coded already: no new codes, the options are still replaced.
+        $this->generate(['show' => ['roll_number', 'user_name']])->assertOk()->assertJsonPath('written', 0);
+        $this->assertEquals(['show_ot_code' => 0, 'show_roll_number' => 1, 'show_ot_name' => 0, 'show_user_name' => 1], $saved());
+
+        // Nothing ticked: all off. An unknown option is refused.
+        $this->generate()->assertOk();
+        $this->assertEquals(['show_ot_code' => 0, 'show_roll_number' => 0, 'show_ot_name' => 0, 'show_user_name' => 0], $saved());
+        $this->generate(['show' => ['password']])->assertStatus(422);
+    }
+
     public function test_generating_again_keeps_every_code_and_codes_only_new_ots(): void
     {
         $this->generate()->assertOk();
         $before = $this->codes()->pluck('unique_code', 'student_master_pk')->all();
 
-        // Everyone has a code for the subject: nothing to do, nothing changes.
-        $this->generate(['prefix' => 'ZZN-', 'count_start' => '1'])->assertStatus(422)
+        // Everyone has a code for the subject: no codes change (2026-12-03: answered OK, as the
+        // faculty display options are still saved).
+        $this->generate(['prefix' => 'ZZN-', 'count_start' => '1'])->assertOk()
+            ->assertJsonPath('written', 0)
             ->assertJsonPath('message', fn ($m) => str_contains($m, 'already have a code for this subject'));
         $this->assertSame($before, $this->codes()->pluck('unique_code', 'student_master_pk')->all());
 

@@ -233,4 +233,40 @@ class CoeRollNumberFlowTest extends TestCase
         $this->generate()->assertOk();
         $this->assertSame($this->rows()->count(), $shown);
     }
+
+    public function test_without_a_service_batch_generate_numbers_every_ot_of_the_course(): void
+    {
+        // A course whose OTs sit in several service batches and that has no roll numbers yet.
+        $cohorts = \App\Services\COE\CourseParticipants::cohorts()->groupBy('course_master_pk')
+            ->filter(fn ($list, $course) => $list->count() > 1 && $list->sum('n') <= 2000
+                && ! DB::table('coe_roll_number_allocations')->where('course_master_pk', $course)->exists());
+        if ($cohorts->isEmpty()) {
+            $this->markTestSkipped('No course with OTs in several service batches and no roll numbers.');
+        }
+        $course = (int) $cohorts->keys()->first();
+        $total = (int) $cohorts->first()->sum('n');
+        DB::table('course_master')->where('pk', $course)
+            ->update(['active_inactive' => 1, 'end_date' => now()->addYear()->toDateString()]);
+
+        // The page's per-batch counts add up to the course's OTs (what "All" shows).
+        $counts = $this->actingAs($this->admin)->get(route('admin.coe.roll-number.index'))
+            ->assertOk()->viewData('courseBatchCounts')[$course];
+        $this->assertSame($total, array_sum($counts));
+
+        $this->generate(['course' => $course, 'batch' => ''])->assertOk()->assertJsonPath('written', $total);
+
+        // One number per OT, one sequence over the course, filed under each OT's own batch.
+        $numbers = DB::table('coe_roll_numbers as rn')
+            ->join('coe_roll_number_allocations as a', 'a.pk', '=', 'rn.roll_number_allocation_pk')
+            ->where('a.course_master_pk', $course)
+            ->get(['rn.student_master_pk', 'rn.serial_number', 'a.batch']);
+        $this->assertCount($total, $numbers);
+        $this->assertSame($total, $numbers->pluck('student_master_pk')->unique()->count());
+        $this->assertSame(range(1, $total), $numbers->pluck('serial_number')->map(fn ($n) => (int) $n)->sort()->values()->all());
+        $this->assertSame(count($counts), $numbers->pluck('batch')->unique()->count());
+
+        // Add Single Record lists the whole course without a batch too.
+        $this->actingAs($this->admin)->getJson(route('admin.coe.roll-number.participants', ['course' => $course]))
+            ->assertOk()->assertJsonCount($total, 'data');
+    }
 }

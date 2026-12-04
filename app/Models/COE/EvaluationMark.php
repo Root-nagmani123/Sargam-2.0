@@ -93,6 +93,18 @@ class EvaluationMark extends Model
         return $review !== null ? (float) $review : $this->marks;
     }
 
+    /**
+     * The Director's remarks COE sees (Result Compilation): the Training Section's review
+     * remarks on a faculty-evaluated Director paper, else the remarks entered (the TI's own on a
+     * Sargam 2.0 Director component).
+     */
+    public function resultRemarks(): string
+    {
+        $review = trim((string) $this->getAttribute('review_remarks'));
+
+        return $review !== '' ? $review : trim((string) $this->getAttribute('remarks'));
+    }
+
     /** Approved by the faculty, waiting for the Training Section to review and send it to COE. */
     public function awaitsReview(): bool
     {

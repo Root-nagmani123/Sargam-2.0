@@ -4,14 +4,32 @@
     $num = fn ($v) => \App\Services\COE\ResultMarksService::number($v);
     $two = fn ($v) => $v === null ? '' : number_format((float) $v, 2, '.', '');
     $isCompleted = $tab === 'completed';
-    $shown = array_values(array_filter($rows, fn ($r) => $r['sent'] === $isCompleted));
+    // One row per OT (tester, 2026-12-03, as the Figma): the service gives one row per OT × Director
+    // paper; a drive with two Director papers ("Director Assisment" /75, "… - discussion" /15) listed
+    // each OT twice. They are grouped here by drive + subject + OT, with a Director input per paper.
+    // Pending shows an OT while any paper of theirs is not sent; Completed while any paper is.
+    $groups = [];
+    foreach ($rows as $r) {
+        $groups[$r['drive_id'].':'.$r['subject_pk'].':'.$r['student']][] = $r;
+    }
+    $shownGroups = array_values(array_filter($groups, fn ($g) => collect($g)->contains(fn ($r) => $r['sent'] === $isCompleted)));
+    $shown = array_merge([], ...array_map(fn ($g) => array_values(array_filter($g, fn ($r) => $r['sent'] === $isCompleted)), $shownGroups));
     $filters = array_filter(['course' => $coursePk, 'drive' => $drivePk, 'subject' => $subjectPk]);
     $tabFilters = $filters + ($isCompleted ? ['tab' => 'completed'] : []);
     $reviewUrl = fn ($r) => route('admin.coe.evaluation-marks.review', $tabFilters + ['key' => $r['key'], 'student' => $r['student']]);
     $editable = ! $isCompleted && $shown !== [];
-    // The Director column's max: the rows this tab shows (other drives may use another max).
-    $shownMaxes = array_values(array_unique(array_map(fn ($r) => (float) $r['max'], $shown)));
-    $directorHead = 'Director'.(count($shownMaxes) === 1 ? ' /'.$num($shownMaxes[0]) : '');
+    // One Director column per paper (component) the shown OTs have: "Director /75" with one
+    // paper, "Director · <paper> /75" with several. A paper of the same name on two drives with
+    // different maxes keeps one column, each cell giving its own max.
+    $directorPapers = [];
+    foreach ($shownGroups as $g) {
+        foreach ($g as $r) {
+            $directorPapers[$r['component']][] = (float) $r['max'];
+        }
+    }
+    $directorPapers = array_map(fn ($maxes) => count(array_unique($maxes)) === 1 ? $maxes[0] : null, $directorPapers);
+    $nDir = count($directorPapers);
+    $directorHead = fn ($component, $max) => 'Director'.($nDir > 1 ? ' · '.$component : '').($max !== null ? ' /'.$num($max) : '');
     // Figma "Director assessment · Reviewer": Checkbox, Officer trainee, Course / subject, Examination,
     // Source / faculty, one column per faculty component (read-only, e.g. "Journaling /50"),
     // Director /max (the TI's), Director remarks, Faculty remarks, Notices, Review status.
@@ -19,17 +37,19 @@
     // Columns come from the rows this tab shows only (tester, 2026-12-02: another drive's
     // component appeared, and a name shared across drives lost its max).
     $facultyComponents = [];
-    foreach ($shown as $row) {
-        foreach ($row['faculty'] as $f) {
-            $facultyComponents[$f['component']][] = $f['max'];
+    foreach ($shownGroups as $g) {
+        foreach ($g as $row) {
+            foreach ($row['faculty'] as $f) {
+                $facultyComponents[$f['component']][] = $f['max'];
+            }
         }
     }
     $facultyComponents = array_map(fn ($maxes) => count(array_unique($maxes)) === 1 ? (float) $maxes[0] : null, $facultyComponents);
     $nFac = count($facultyComponents);
     $directorCol = 5 + $nFac;
-    $noteCol = $directorCol + 1;
-    $statusCol = $directorCol + 4;
-    $noSortCols = array_merge([0, 4], range(5, 4 + $nFac), [$directorCol, $noteCol, $noteCol + 1, $statusCol]);
+    $noteCol = $directorCol + $nDir;
+    $statusCol = $noteCol + 3;
+    $noSortCols = array_merge([0, 4], range(5, 4 + $nFac + $nDir), [$noteCol, $noteCol + 1, $statusCol]);
     // A component's cell; absent shows there, on that component (tester, 2026-12-02). With no
     // common max in the header, the cell carries its own ("10.00 / 40").
     $facultyCell = function (?array $f, ?float $headerMax = null) use ($two, $num) {
@@ -219,7 +239,9 @@
                                 @foreach ($facultyComponents as $component => $componentMax)
                                     <th scope="col" title="Faculty marks (read-only)">{{ $component }}@if ($componentMax !== null)<br>/{{ $num($componentMax) }}@endif</th>
                                 @endforeach
-                                <th scope="col">{!! str_replace(' /', '<br>/', e($directorHead)) !!}</th>
+                                @foreach ($directorPapers as $component => $paperMax)
+                                    <th scope="col" class="da-dir-head">{!! str_replace([' · ', ' /'], ['<br>', '<br>/'], e($directorHead($component, $paperMax))) !!}</th>
+                                @endforeach
                                 <th scope="col">Director remarks</th>
                                 <th scope="col">Faculty remarks</th>
                                 <th scope="col">Notices</th>
@@ -227,15 +249,28 @@
                             </tr>
                         </thead>
                         <tbody>
-                            @foreach ($shown as $r)
+                            @foreach ($shownGroups as $g)
                                 @php
+                                    $r = $g[0];
+                                    $byPaper = collect($g)->keyBy('component');
+                                    // This tab's papers of the OT (Pending: not sent; Completed: sent).
+                                    $here = array_values(array_filter($g, fn ($p) => $p['sent'] === $isCompleted));
+                                    $open = array_values(array_filter($g, fn ($p) => ! $p['sent']));
                                     $notes = $r['notices'] + $r['memos'];
-                                    // A faculty-evaluated paper opens for review only once its faculty approved it.
-                                    $locked = $r['reviewed'] && ! ($r['mark']?->awaitsReview());
+                                    // The OT's faculty marks over all their papers (each paper's row has
+                                    // the plain components and its own faculty-evaluated paper).
+                                    $faculty = collect($g)->pluck('faculty')->flatten(1)->unique('component')->values();
+                                    $sources = collect($g)->pluck('sources')->flatten()->unique()->values()->all();
+                                    $evaluators = collect($g)->pluck('evaluators')->flatten()->unique()->values()->all();
+                                    $facultyRemarks = collect($g)->pluck('faculty_remarks')->flatten()->unique()->values()->all();
+                                    // One Director remarks box for the OT, saved to each paper.
+                                    $groupNote = collect($here)->pluck('note')->filter(fn ($n) => $n !== '')->unique()->implode(' · ');
+                                    $waitingOn = collect($open)->reject(fn ($p) => $p['faculty_ready'])
+                                        ->map(fn ($p) => \App\Services\COE\DirectorAssessmentService::facultyWaiting($p))->filter()->unique()->implode(', ');
+                                    $sentCount = count($g) - count($open);
+                                    $reviewRow = $here[0] ?? $r;
                                 @endphp
-                                <tr data-key="{{ $r['key'] }}" data-student="{{ $r['student'] }}"
-                                    data-faculty-ready="{{ $r['faculty_ready'] ? 1 : 0 }}"
-                                    data-faculty-waiting="{{ \App\Services\COE\DirectorAssessmentService::facultyWaiting($r) }}">
+                                <tr data-student="{{ $r['student'] }}">
                                     <td class="coe-col-check">
                                         @if ($editable)
                                             <input type="checkbox" class="form-check-input da-check"
@@ -260,45 +295,62 @@
                                     <td><div class="da-course">{{ $r['drive'] }}</div></td>
                                     <td>
                                         <div class="da-src">
-                                            {{ $r['sources'] ? implode(', ', $r['sources']) : '—' }}
-                                            <span class="da-src__who">{{ $r['evaluators'] ? implode(', ', $r['evaluators']) : '-' }}</span>
+                                            {{ $sources ? implode(', ', $sources) : '—' }}
+                                            <span class="da-src__who">{{ $evaluators ? implode(', ', $evaluators) : '-' }}</span>
                                         </div>
                                     </td>
                                     @foreach ($facultyComponents as $component => $componentMax)
-                                        @php [$value, $state] = $facultyCell(collect($r['faculty'])->firstWhere('component', $component), $componentMax); @endphp
+                                        @php [$value, $state] = $facultyCell($faculty->firstWhere('component', $component), $componentMax); @endphp
                                         <td><div class="da-fac {{ $state }}">{{ $value }}</div></td>
+                                    @endforeach
+                                    @foreach ($directorPapers as $component => $paperMax)
+                                        @php
+                                            $p = $byPaper[$component] ?? null;
+                                            // A faculty-evaluated paper opens for review only once its faculty approved it.
+                                            $locked = $p && $p['reviewed'] && ! ($p['mark']?->awaitsReview());
+                                            $ownMax = $p && $paperMax === null ? ' / '.$num($p['max']) : '';
+                                        @endphp
+                                        <td>
+                                            @if ($p === null)
+                                                <span class="da-fac">—</span>
+                                            @elseif ($p['sent'])
+                                                <span class="fw-semibold">{{ $p['absent'] && $p['marks'] === null ? 'AB' : $two($p['marks']) }}{{ $ownMax }}</span>
+                                                <i class="bi bi-lock-fill text-muted small" title="Sent to COE" aria-hidden="true"></i>
+                                            @elseif ($isCompleted)
+                                                <span class="da-fac is-waiting" title="Still on Pending">Pending</span>
+                                            @else
+                                                <input type="text" inputmode="decimal" class="form-control form-control-sm da-mark"
+                                                       value="{{ $two($p['marks']) }}" data-initial="{{ $two($p['marks']) }}"
+                                                       data-key="{{ $p['key'] }}" data-paper="{{ $component }}"
+                                                       data-note-initial="{{ $p['note'] }}"
+                                                       data-ready="{{ $p['faculty_ready'] ? 1 : 0 }}"
+                                                       data-waiting="{{ \App\Services\COE\DirectorAssessmentService::facultyWaiting($p) }}"
+                                                       data-max="{{ $p['max'] }}" data-absent="{{ $p['reviewed'] && $p['absent'] ? 1 : 0 }}"
+                                                       placeholder="0–{{ $num($p['max']) }}" autocomplete="off"
+                                                       @disabled($locked) @if ($locked) title="Opens once the faculty approve this mark on Result Entry" @endif
+                                                       aria-label="Director marks ({{ $component }}) of {{ $r['name'] }} ({{ $r['code'] }}), out of {{ $num($p['max']) }}">
+                                                @if ($p['reviewed'] && $p['absent'])
+                                                    <span class="da-absent-note">Absent (faculty): marks optional</span>
+                                                @endif
+                                            @endif
+                                        </td>
                                     @endforeach
                                     <td>
                                         @if ($isCompleted)
-                                            <span class="fw-semibold">{{ $two($r['marks']) }}</span>
-                                            <i class="bi bi-lock-fill text-muted small" title="Sent to COE" aria-hidden="true"></i>
+                                            <div class="da-note-text">{{ $groupNote !== '' ? $groupNote : '—' }}</div>
                                         @else
-                                            <input type="text" inputmode="decimal" class="form-control form-control-sm da-mark"
-                                                   value="{{ $two($r['marks']) }}" data-initial="{{ $two($r['marks']) }}"
-                                                   data-max="{{ $r['max'] }}" data-absent="{{ $r['reviewed'] && $r['absent'] ? 1 : 0 }}"
-                                                   placeholder="0–{{ $num($r['max']) }}" autocomplete="off"
-                                                   @disabled($locked) @if ($locked) title="Opens once the faculty approve this mark on Result Entry" @endif
-                                                   aria-label="Director marks of {{ $r['name'] }} ({{ $r['code'] }}), out of {{ $num($r['max']) }}">
-                                            @if ($r['reviewed'] && $r['absent'])
-                                                <span class="da-absent-note">Absent (faculty): marks optional</span>
-                                            @endif
+                                            @php $noteLocked = collect($open)->every(fn ($p) => $p['reviewed'] && ! ($p['mark']?->awaitsReview())); @endphp
+                                            <textarea class="form-control form-control-sm da-note" rows="1" maxlength="{{ $remarksMax }}" @disabled($noteLocked)
+                                                      data-initial="{{ $groupNote }}" placeholder="Director's remarks"
+                                                      aria-label="Director remarks of {{ $r['name'] }} ({{ $r['code'] }})">{{ $groupNote }}</textarea>
                                         @endif
                                     </td>
-                                    <td>
-                                        @if ($isCompleted)
-                                            <div class="da-note-text">{{ $r['note'] !== '' ? $r['note'] : '—' }}</div>
-                                        @else
-                                            <textarea class="form-control form-control-sm da-note" rows="1" maxlength="{{ $remarksMax }}" @disabled($locked)
-                                                      data-initial="{{ $r['note'] }}" placeholder="Director's remarks"
-                                                      aria-label="Director remarks of {{ $r['name'] }} ({{ $r['code'] }})">{{ $r['note'] }}</textarea>
-                                        @endif
-                                    </td>
-                                    <td><div class="da-remark">{{ $r['faculty_remarks'] ? implode(' · ', $r['faculty_remarks']) : '—' }}</div></td>
+                                    <td><div class="da-remark">{{ $facultyRemarks ? implode(' · ', $facultyRemarks) : '—' }}</div></td>
                                     <td data-order="{{ $notes }}">
                                         <div class="da-notes" title="Notices and memos on record">
                                             @if ($notes)
-                                                <a class="da-notice" href="{{ $reviewUrl($r) }}#da-notices">{{ $plural($r['notices'], 'Notice') }}</a>
-                                                <a class="da-notice" href="{{ $reviewUrl($r) }}#da-notices">{{ $plural($r['memos'], 'Memo') }}</a>
+                                                <a class="da-notice" href="{{ $reviewUrl($reviewRow) }}#da-notices">{{ $plural($r['notices'], 'Notice') }}</a>
+                                                <a class="da-notice" href="{{ $reviewUrl($reviewRow) }}#da-notices">{{ $plural($r['memos'], 'Memo') }}</a>
                                             @else
                                                 <span>0 Notices</span><span>0 Memos</span>
                                             @endif
@@ -306,18 +358,21 @@
                                     </td>
                                     <td>
                                         <div class="da-status">
-                                            @if ($r['sent'])
+                                            @if ($open === [])
                                                 <span class="da-status__label da-status__label--sent">Sent to COE</span>
-                                            @elseif (! $r['faculty_ready'])
-                                                <span class="da-status__label da-status__label--wait">Waiting for faculty marks</span>
-                                            @elseif ($r['reviewed'])
+                                            @elseif ($waitingOn !== '')
+                                                <span class="da-status__label da-status__label--wait" title="{{ $waitingOn }}">Waiting for faculty marks</span>
+                                            @elseif (collect($open)->contains('reviewed', true))
                                                 <span class="da-status__label">Faculty approved · review</span>
-                                            @elseif ($r['mark'])
+                                            @elseif (collect($open)->contains(fn ($p) => $p['mark'] !== null))
                                                 <span class="da-status__label">Draft saved</span>
                                             @else
                                                 <span class="da-status__label">Pending Review</span>
                                             @endif
-                                            <a class="da-review-btn" href="{{ $reviewUrl($r) }}">Review profile</a>
+                                            @if ($sentCount > 0 && $open !== [])
+                                                <span class="da-status__label da-status__label--sent">{{ $sentCount }} of {{ count($g) }} sent to COE</span>
+                                            @endif
+                                            <a class="da-review-btn" href="{{ $reviewUrl($reviewRow) }}">Review profile</a>
                                         </div>
                                     </td>
                                 </tr>
@@ -331,7 +386,7 @@
 
             @if ($shown)
                 <div class="da-foot-note">
-                    <span>{{ count($shown) }} OTs · {{ $coursePk ? ($courses[$coursePk] ?? '') : 'All courses' }} &nbsp;|&nbsp; Faculty marks → Director assessment (TI) → COE</span>
+                    <span>{{ count($shownGroups) }} OTs · {{ $coursePk ? ($courses[$coursePk] ?? '') : 'All courses' }} &nbsp;|&nbsp; Faculty marks → Director assessment (TI) → COE</span>
                     <span>Only OTs with a roll number and a Unique Participant Code for the subject are listed</span>
                 </div>
             @endif
@@ -367,7 +422,7 @@ $(function () {
         print: '#daPrintBtn',
         colvisGrid: '#daColumnToggleGrid',
         // The faculty component columns vary with the filter: the key carries their names.
-        colvisKey: @json('coeDirectorAssessment:hiddenColumns:v5:'.md5(implode('|', array_keys($facultyComponents)))),
+        colvisKey: @json('coeDirectorAssessment:hiddenColumns:v6:'.md5(implode('|', array_keys($facultyComponents)).'#'.implode('|', array_keys($directorPapers)))),
         empty: @json($emptyState)
     });
 
@@ -384,7 +439,8 @@ $(function () {
     if (!$('#daApproveBtn').length) { return; }
 
     function rows() { return dt.rows().nodes().to$(); }
-    function cell($tr) { return $tr.attr('data-key') + '|' + $tr.attr('data-student'); }
+    // One row per OT, one .da-mark per Director paper (data-key); a cell is "key|student".
+    function cellOf($in) { return $in.attr('data-key') + '|' + $in.closest('tr').attr('data-student'); }
     function validMark(value, max) {
         value = $.trim(value);
         return value === '' || (/^\d+(\.\d{1,2})?$/.test(value) && parseFloat(value) <= max);
@@ -417,7 +473,7 @@ $(function () {
         var $in = $(this), $tr = $in.closest('tr'), value = $.trim($in.val());
         if (!validMark(value, parseFloat($in.data('max'))) || value === $in.attr('data-initial')) { return; }
         var marks = {};
-        (marks[$tr.attr('data-key')] = {})[$tr.attr('data-student')] = value;
+        (marks[$in.attr('data-key')] = {})[$tr.attr('data-student')] = value;
         $.ajax({ url: SAVE_URL, method: 'POST', contentType: 'application/json', headers: CSRF,
                  data: JSON.stringify({ marks: marks }) })
             .done(function () {
@@ -435,12 +491,18 @@ $(function () {
     $(document).on('change', '.da-note', function () {
         var $in = $(this), $tr = $in.closest('tr'), value = $.trim($in.val());
         if (value === $in.attr('data-initial')) { return; }
-        var remarks = {};
-        (remarks[$tr.attr('data-key')] = {})[$tr.attr('data-student')] = value;
+        // Saved to each open paper of the OT whose faculty mark is in (a reviewed paper
+        // still waiting for its faculty takes nothing yet).
+        var remarks = {}, student = $tr.attr('data-student');
+        $tr.find('.da-mark').not(':disabled').each(function () {
+            (remarks[$(this).attr('data-key')] = remarks[$(this).attr('data-key')] || {})[student] = value;
+        });
+        if ($.isEmptyObject(remarks)) { return; }
         $.ajax({ url: SAVE_URL, method: 'POST', contentType: 'application/json', headers: CSRF,
                  data: JSON.stringify({ remarks: remarks }) })
             .done(function () {
                 $in.attr('data-initial', value).removeClass('is-invalid').addClass('is-saved').attr('title', 'Saved as draft');
+                $tr.find('.da-mark').not(':disabled').attr('data-note-initial', value);
                 $tr.find('.da-status__label').not('.da-status__label--wait').text('Draft saved');
             })
             .fail(function (xhr) {
@@ -453,39 +515,72 @@ $(function () {
     // Approve: send the ticked OTs to COE. Each needs marks and remarks (typed on the list
     // or in the OT profile), and every faculty mark of the OT approved. Ticked OTs without
     // remarks can be given one common remark in the confirm dialog.
+    // Select all (e.g. on All Courses) ticks every OT the filters leave, on every page: OTs still
+    // waiting for faculty marks, or without Director marks, are left out and named, and the
+    // rest are sent (tester, 2026-12-03: one such OT used to stop the whole Approve).
+    function otName($tr) { return $.trim($tr.find('.da-ot__name').text()) + ' (' + $.trim($tr.find('.da-ot__code').text()) + ')'; }
+    function nameList(title, items) {
+        var $ul = $('<ul class="small text-start mb-2 ps-3" style="max-height:160px;overflow:auto"></ul>');
+        $.each(items, function (_, t) { $ul.append($('<li></li>').text(t)); });
+        return $('<div></div>').append($('<p class="mb-1 small fw-semibold text-start"></p>').text(title)).append($ul);
+    }
+    // With several Director papers, name the paper too.
+    var MANY_PAPERS = $('#daTable thead .da-dir-head').length > 1;
+    function paperLabel($in) { return MANY_PAPERS ? ' · ' + $in.attr('data-paper') : ''; }
     $('#daApproveBtn').on('click', function () {
-        var $picked = rows().filter(function () { return $(this).find('.da-check').prop('checked'); });
-        if (!$picked.length) {
+        var $ticked = rows().filter(function () { return $(this).find('.da-check').prop('checked'); });
+        if (!$ticked.length) {
             Swal.fire({ icon: 'info', title: 'Select OTs', text: 'Tick the OTs whose Director assessment you want to send to COE.' });
             return;
         }
-        var waiting = $picked.filter(function () { return $(this).attr('data-faculty-ready') !== '1'; });
-        if (waiting.length) {
-            var $w = $('<ul class="small text-start mb-0 ps-3" style="max-height:220px;overflow:auto"></ul>');
-            waiting.each(function () {
-                $w.append($('<li></li>').text($.trim($(this).find('.da-ot__name').text()) + ': ' + $(this).attr('data-faculty-waiting')));
-            });
-            Swal.fire({ icon: 'info', title: 'Waiting for faculty marks',
-                        html: $('<div></div>').append($('<p class="mb-2"></p>').text(waiting.length + ' ticked OT(s) cannot be sent yet: the faculty have not approved these marks on Result Entry. Untick them, or save their Director marks as a draft and send later.')).append($w)[0] });
-            return;
-        }
-        var bad = $picked.find('.da-mark').filter(function () { return !validMark($(this).val(), parseFloat($(this).data('max'))); }).length;
+        var bad = $ticked.find('.da-mark').filter(function () { return !validMark($(this).val(), parseFloat($(this).data('max'))); }).length;
         if (bad) {
             Swal.fire({ icon: 'error', title: 'Check the marks', text: bad + ' mark(s) are not valid. Fix the highlighted cells.' });
             return;
         }
-        var noMarks = $picked.filter(function () { return $.trim($(this).find('.da-mark').val()) === '' && $(this).find('.da-mark').attr('data-absent') !== '1'; });
+        // Each paper of a ticked OT on its own: sent when its faculty marks are approved and it
+        // has Director marks (or the faculty's Absent); the others stay on Pending, named.
+        var waiting = [], noMarks = [], $send = $(), otCount = 0;
+        $ticked.each(function () {
+            var $tr = $(this), took = false;
+            $tr.find('.da-mark').each(function () {
+                var $in = $(this), label = otName($tr) + paperLabel($in);
+                if ($in.attr('data-ready') !== '1') {
+                    waiting.push(label + ($in.attr('data-waiting') ? ': ' + $in.attr('data-waiting') : ''));
+                } else if ($.trim($in.val()) === '' && $in.attr('data-absent') !== '1') {
+                    noMarks.push(label);
+                    $in.addClass('is-invalid').attr('title', 'Enter the Director marks');
+                } else {
+                    $send = $send.add($in);
+                    took = true;
+                }
+            });
+            if (took) { otCount++; }
+        });
+        var $skipped = $('<div></div>');
+        if (waiting.length) {
+            $skipped.append(nameList(waiting.length + ' waiting for faculty marks (approve them on Result Entry first):', waiting));
+        }
         if (noMarks.length) {
-            noMarks.find('.da-mark').addClass('is-invalid').attr('title', 'Enter the Director marks');
-            Swal.fire({ icon: 'error', title: 'Enter the marks', text: noMarks.length + ' ticked OT(s) have no Director marks yet. Enter them in the highlighted cells.' });
+            $skipped.append(nameList(noMarks.length + ' without Director marks (enter them in the highlighted cells):', noMarks));
+        }
+        if (!$send.length) {
+            Swal.fire({ icon: 'info', title: 'Nothing can be sent yet',
+                        html: $('<div></div>').append($('<p class="mb-2"></p>').text('None of the ticked OTs is ready to send to COE.')).append($skipped)[0] });
             return;
         }
-        var noNote = $picked.filter(function () { return $.trim($(this).find('.da-note').val()) === ''; }).length;
-        var text = 'The Director assessment of ' + $picked.length + ' OT(s) will be locked and sent to COE. It cannot be changed afterwards.';
-        var dialog = { icon: 'question', title: 'Send to COE?', text: text,
-                       showCancelButton: true, confirmButtonText: 'Send to COE', cancelButtonText: 'Cancel' };
+        var noNote = $send.closest('tr').filter(function () { return $.trim($(this).find('.da-note').val()) === ''; }).length;
+        var text = 'The Director assessment of ' + otCount + ' OT(s) will be locked and sent to COE. It cannot be changed afterwards.';
         if (noNote) {
-            dialog.text = text + ' ' + noNote + ' of them have no remarks: enter remarks for them below (each keeps its own if it has one).';
+            text += ' ' + noNote + ' of them have no remarks: enter remarks for them below (each keeps its own if it has one).';
+        }
+        var $html = $('<div></div>').append($('<p class="mb-2"></p>').text(text));
+        if (waiting.length || noMarks.length) {
+            $html.append($('<p class="mb-1 small text-start"></p>').text('Not sent this time (they stay on Pending):')).append($skipped);
+        }
+        var dialog = { icon: 'question', title: 'Send to COE?', html: $html[0],
+                       showCancelButton: true, confirmButtonText: 'Send ' + otCount + ' to COE', cancelButtonText: 'Cancel' };
+        if (noNote) {
             dialog.input = 'textarea';
             dialog.inputPlaceholder = "Director's remarks";
             dialog.inputAttributes = { maxlength: {{ $remarksMax }}, 'aria-label': "Director's remarks" };
@@ -495,15 +590,15 @@ $(function () {
             if (!r.isConfirmed) { return; }
             var common = noNote ? $.trim(r.value || '') : '';
             var marks = {}, remarks = {}, send = [];
-            $picked.each(function () {
-                var $tr = $(this), key = $tr.attr('data-key'), student = $tr.attr('data-student');
-                var $in = $tr.find('.da-mark'), $note = $tr.find('.da-note'), note = $.trim($note.val());
-                send.push(cell($tr));
+            $send.each(function () {
+                var $in = $(this), $tr = $in.closest('tr'), key = $in.attr('data-key'), student = $tr.attr('data-student');
+                var note = $.trim($tr.find('.da-note').val());
+                send.push(cellOf($in));
                 if ($.trim($in.val()) !== $in.attr('data-initial')) {
                     (marks[key] = marks[key] || {})[student] = $.trim($in.val());
                 }
                 if (note === '' && common !== '') { note = common; }
-                if (note !== $note.attr('data-initial')) {
+                if (note !== ($in.attr('data-note-initial') || '')) {
                     (remarks[key] = remarks[key] || {})[student] = note;
                 }
             });
@@ -517,7 +612,8 @@ $(function () {
                     var res = xhr.responseJSON || {}, $list = $('<ul class="small text-start mb-0 ps-3" style="max-height:220px;overflow:auto"></ul>');
                     $.each(res.errors || {}, function (c, message) {
                         $list.append($('<li></li>').text(message));
-                        rows().filter(function () { return cell($(this)) === c; }).find('.da-mark, .da-note').addClass('is-invalid').attr('title', message);
+                        var $hit = rows().find('.da-mark').filter(function () { return cellOf($(this)) === c; });
+                        $hit.add($hit.closest('tr').find('.da-note')).addClass('is-invalid').attr('title', message);
                     });
                     var $html = $('<div></div>').append($('<p class="mb-2"></p>').text('Nothing was sent. ' + (res.message || '')));
                     if ($list.children().length > 1) { $html.append($list); }

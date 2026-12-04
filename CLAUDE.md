@@ -8,101 +8,112 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
-- **2026-12-03: Unfreeze remarks show on the lists.** Tester marked "mandatory remarks on
-  Unfreeze" partially fixed: the box was already required (popup + server, 2026-11-19) but the
-  reason was only in the bell and the logs. `QuestionPaper::reopenRemarks()` (the
-  `unfreeze_remarks` while `unfrozen_at` is set and the paper is Pending Verification) now shows as
-  **"Reopened by COE: …"** in the faculty's Comments column and **"Reopen remarks: …"** under the
-  status on COE's Question Paper list. Freeze, Send to Rajbhasha and Edit Original Paper clear
-  `unfrozen_at`, so it goes once the faculty acts; Edit Translated Paper / Edit & Self-Translate
-  keep it. Tests: `FacultyQuestionPaperUploadTest::test_the_unfreeze_remarks_show_on_both_lists_until_the_faculty_acts`.
+- **2026-12-03: A scriber on Yes, PwBD profile or not (OT Laptop Status and the OT's own form).** Tester
+  (staging): Primary / Secondary stayed greyed for Hirdaya Kumar Chaturvedi (FC "Vikshit Bharat"):
+  the scriber list was fine, but the dialog opened them only for an OT whose `student_master.ph`
+  names a PwBD category. Now in the admin dialog **OT with Disabilities = Yes + Scriber Required = Yes**
+  opens them for any OT (`needsScriber()` without `pwbd`; `store` no longer calls
+  `assertScriberAllowed`, `assignScribers` no PwBD check; list / participants show the stored answer).
+  Venue Allocation counts / seats a scriber on `scriber_required` alone. The OT's own Laptop
+  Declaration offers Scriber Yes to every OT too (`assertScriberAllowed` / `withoutPwbd` removed;
+  `isPwbd()` is no longer used for scribers). Tests:
+  `CoeLaptopDeclarationFlowTest::test_admin_gives_a_scriber_to_an_ot_without_a_pwbd_category_when_the_form_says_yes`,
+  `test_an_ot_without_a_pwbd_category_can_request_a_scriber`.
 
-- **2026-12-03: Faculty question paper: Send to Rajbhasha, any number of times.** Tester: the
-  faculty should be able to send a paper to Rajbhasha for translation again, also after a COE
-  reopen (it stayed "Sent for Approval" on Rajbhasha's list: it was with the faculty and the only
-  way back was Edit Original Paper), with a bell. Pending Verification rows now have **Send to
-  Rajbhasha** (`POST faculty-question-paper/{paper}/send-back`, `sendBack`, throttle 20/min): popup
-  with optional remarks (≤ 500) → `QuestionPaperService::sendBackToRajbhasha()`: same version,
-  `pending-rajbhasha`, translation kept, `sent_for_approval_*` / `unfrozen_at` cleared, remarks →
-  `comments` (Comments column; Rajbhasha's list shows "Faculty remarks" under the paper name while
-  Pending / Translated); bell "Question Paper Sent for Re-translation" to Rajbhasha
-  (`QuestionPaperNotifier::sentBackForTranslation()`); log action "Sent back to Rajbhasha"
-  (`QuestionPaperLogger::SENT_BACK`). Rajbhasha's Send for Approval rings the faculty as before.
-  Tests: `FacultyQuestionPaperUploadTest::test_faculty_sends_the_paper_to_rajbhasha_again_any_number_of_times_with_a_bell`.
+- **2026-12-03: Roll Numbers: Service Batch is optional.** Tester (staging): course "In Service
+  Training Programme on Building Infrastructure for Vikshit Bharat" has 35 OTs (Course Group Mapping)
+  but Generate's Number of OTs showed one batch's share (its OTs sit in 15 service batches). Generate /
+  Add Single Record now offer **All Service Batches** (blank, the default): Number of OTs = the whole
+  course, Generate numbers every OT of the course in one sequence and files each number under the
+  OT's own batch allocation (allocations stay per course + batch; every touched batch must be
+  regenerable); Add Single Record lists the whole course and takes the OT's own batch. Picking a batch
+  works as before. Tests:
+  `CoeRollNumberFlowTest::test_without_a_service_batch_generate_numbers_every_ot_of_the_course`.
 
-- **2026-12-03: Faculty question paper: Edit & Self-Translate.** Tester: after Rajbhasha's
-  translation the faculty should be able to edit / translate it themselves, without it going (or a
-  bell going) to Rajbhasha. Decided: keep both. On Pending Verification the row now has **Edit &
-  Self-Translate** (`GET/POST faculty-question-paper/{paper}/self-edit`, `selfEdit` /
-  `storeSelfEdit`): the original's next version, still with the faculty, translation kept, no
-  Rajbhasha bell; Upload Paper goes on to Edit Translated Paper (the editor follows a `redirect` in
-  the save's JSON), then Freeze. **Edit Original Paper** is unchanged (back to Rajbhasha + "Question
-  Paper Updated" bell). Details: Question papers → Flow. Tests:
-  `FacultyQuestionPaperUploadTest::test_faculty_self_edits_and_self_translates_without_rajbhasha_then_freezes`,
-  `test_edit_original_after_the_translation_still_goes_back_to_rajbhasha_with_a_bell`.
+- **2026-12-03: OT Laptop Status: a new scriber shows in the dialog without a reload.** Tester
+  (staging): a scriber made in Scriber's Master was not offered as Primary / Secondary. The list was
+  read once with the page (`$scribers`), and the dialog's "Scriber's Master" link opens another tab.
+  The dialog now re-reads it (`GET ot-laptop-status/scribers`, `scribers()`) each time it opens and
+  when the tab is returned to while it is open; picks are kept. Still offered: **Active** scribers
+  of that **role** only (Primary list = role Primary). Tests:
+  `CoeLaptopDeclarationFlowTest::test_the_dialog_refreshes_its_scriber_list`.
 
-- **2026-12-03: OTs are told when their marksheet is published, and see it on My Marksheet.**
-  Tester. The COE's signature (main or re-exam `verify()`, which publishes) →
-  `MarksheetService::notifyPublished()`: each OT with a login gets "Marksheet Published"
-  (`coe_marksheet` / `MyMarksheet`, no marks), opening **My Marksheet** (`GET admin/coe/my-marksheet`,
-  `MyMarksheetController`, auth only, OT from the session as on My Exam Seat): a card per
-  **published** marksheet (drive, course, number, result, issue date, Re-exam tag) with View /
-  Download (`my-marksheet/view/{sheet}`, `my-marksheet/reexam/{reexam}`: the same `show` /
-  `reexam_show` views, no Verify; 404 when not theirs or not published). Generated / UDC- /
-  AAO-signed ones stay hidden. Sidebar + permission `coe_my_marksheet` (Officer Trainee,
-  Student-OT) by migration `2026_12_03_000001_add_coe_my_marksheet_menu` (run on dev: after My
-  Exam Seat); the permission also opens `signature-master.file`, so the signatures show. The
-  controller resolves its services per request (a route reuses its controller object; the services
-  cache rows). Tests: `CoeMarksheetSigningFlowTest::test_the_ot_is_told_once_published_*`,
-  `test_my_marksheet_is_for_ots_only_*`.
+- **2026-12-03: Director drive: components are never told by name; the TI's Director mark is
+  its own row (/100).** Tester: "component me director naming se kyu utha rhe ho". On a Director
+  Assessment drive (still found by exam type) every component, whatever its name, is the faculty's
+  (Result Entry, final on Approve; the 2026-12-01 reviewer step and `reviewed` are retired). The
+  system adds one **Director row** per subject once CC-approved (`DirectorAssessmentService::ensureRows`):
+  `source` = `Training Section` (`ExaminationDriveComponentMap::DIRECTOR_SOURCE`), max 100, inactive
+  Component Master row "Director's Assessment (Training Section)". `isDirectorComponent()` = Director
+  drive + that source; `isDirectorPaper()` = any component of a Director drive (mapped OTs only).
+  A global scope (`HIDE_DIRECTOR`) hides the row from setup / CC / coordinates / re-exam copy;
+  results load it via `ExaminationDrive::resultRelations()`; Venue Allocation skips it. Results =
+  faculty marks + Director. Old status-3 / `review_marks` data is not converted. Details:
+  `docs/coe-director-assessment.md` → "The Director row". Tests:
+  `CoeDirectorAssessmentFlowTest::test_director_named_components_are_the_facultys_and_the_ti_gives_one_mark_out_of_100`.
 
-- **2026-12-03: Printed marksheet carries no browser header / footer.** Tester: the downloaded
-  marksheet showed the date, page title and server address (`74.225…/marksheet-generation/view/…`).
-  Those are the browser's "Headers and footers", drawn in the page margin. `show` and
-  `reexam_show` print with `@page { margin: 0 }` (no room for them) and pad the sheet 12mm instead.
-  Print CSS only.
+- **2026-12-03: Evaluation & Marks: one row per OT, a Director column per paper.** Tester: a drive
+  with "Director Assisment" /75 and "Director Assessment - discussion" /15 (both Evaluation Through =
+  Faculty) listed each OT twice, and a first fix (paper name in the Examination cell) broke the
+  Figma layout. The service still gives one row per OT × paper (save, Send to COE, OT profile
+  unchanged); the **view groups them** by drive + subject + OT: faculty columns for all the OT's
+  papers, one **Director** input per paper ("Director · <paper> /max" when several), one Director
+  remarks box saved to each open paper, status "N of M sent to COE" when partly sent. Pending
+  lists an OT while any paper is unsent, Completed while any is sent. Approve sends each ready
+  paper and names the rest per paper. Each paper waits only for the plain faculty components and
+  its own faculty (`DirectorAssessmentService::facultyMaps($drive, $subject, $own)`; it waited for
+  the other paper's faculty too). Column-visibility key `v6`. Tests:
+  `CoeDirectorAssessmentFlowTest::test_two_director_papers_each_show_only_their_own_faculty_marks`.
 
-- **2026-12-03: Marksheets: the next signer gets a bell.** Tester: AAO should be told when the UDC
-  has verified, COE when the AAO has. `MarksheetService::notifyNextSigner()` (called by the main and
-  the re-exam `verify()`, after the commit): UDC signed → every user whose `signerRole()` is AAO;
-  AAO signed → every COE (never the signer; the COE's signature publishes, no bell). Type
-  `coe_marksheet`, module `MarksheetVerify` (reference = drive id, opens Marksheet Generation) or
-  `MarksheetVerifyReexam` (re-exam id, opens the Re-exam tab). Title "Marksheets Ready for AAO /
-  COE Verification"; message: who, how many, drive (course), up to 5 OT names (roll number when
-  the name is blank) "+N more". Tests:
-  `CoeMarksheetSigningFlowTest::test_the_next_signer_is_told_when_marksheets_are_ready_for_them`.
+- **2026-12-03: OT Laptop Status: Add Single Record lists every course of its tab.** Tester: not
+  every active course appeared. The dialog listed only courses with roll numbers generated. Now
+  `singleCourseOptions()` lists `CourseMaster::activeRunning()` on Active and `archived()` on
+  Archived (as Roll Numbers / UPC / Examination Drive), courses with roll numbers first; one without
+  reads "(roll numbers not generated)" and picking it says to generate them (an answer still needs a
+  roll number). Tester also saw FC-98 2023 under Active on the server: the split rule is unchanged
+  (active = `active_inactive` 1 and `end_date` ≥ today, since 2026-11-16), so that is the server's
+  course row; on dev it is archived. Tests:
+  `CoeLaptopDeclarationFlowTest::test_add_single_record_lists_every_course_of_its_tab`.
 
-- **2026-12-03: Marksheet lists print in the standard branded format.** Tester: Marksheet
-  Generation's Print was plain (no LBSNAA header, 17 pages, "PRANAY MITTALResult locked").
-  Marksheet Generation, Verified Marksheet and Re-exam now include `partials/print_brand` (header,
-  title, generated time, filters, total, footer, as on UPC / QP Logs). In `coe-grid.js`, export
-  and print text leave out `.coe-no-export` (here "Result locked") and set a cell's sub-line off
-  with " · " (`plainText()`; every COE grid). Same day, tester: their Download is the shared
-  `partials/download_menu` (**CSV / Excel / PDF**, prefixes `mg`, `vm`, `rm`), and the files are the
-  **Sargam master export** (`ExportsMasterGrid::renderMasterExport`: LBSNAA band, filters, total,
-  PDF page numbers, audit log), not DataTables' plain ones. CoeGrid option `serverExport: {url,
-  cols, always}` posts the rows on screen in order (`<tr data-key>` =
-  `MarksheetController::rowKey()`: `<sheet>-<ot>`, re-exam `r<reexam>-<ot>`; ticked only when any
-  are), `?cols=` (visible columns) and the filter line; the server picks those keys from the user's
-  own list (`exportRows()`) and builds every value. Routes (POST, `csv|excel|pdf`):
-  `marksheet-generation.export`, `verified-marksheet.export`, `reexam-marksheet.export`,
-  `reexam-marksheet.verified-export`. Print stays the client branded print. Tests:
-  `CoeMarksheetFlowTest::test_export_gives_the_rows_the_page_sent_in_every_format`.
+- **2026-12-03: Notify for Pending tells the Training Section about a Director drive's faculty
+  papers.** Tester: the TI got no bell. On a Director component evaluated through Faculty (or any
+  paper of a Director Assessment drive) not yet approved by the faculty, only the faculty were
+  reminded (dev: re-exam 4509, `ti_notified` 0). Those OTs now also go into the Training Section's
+  "Director Assessment Pending" bell as "the faculty's marks are still pending for …" (codes per
+  paper), next to what the TI itself owes (`notifyPending()` `$tiWaiting`,
+  `notifyTrainingSection(..., $waiting)`). Faculty bells unchanged. Tests:
+  `CoeDirectorAssessmentFlowTest::test_notify_for_pending_tells_the_training_section_what_waits_for_faculty`.
 
-- **2026-12-03: Marksheet Generation: View & Verify Selected works for several OTs.** Tester
-  (UDC): ticking two main marksheets said "Select one kind" (re-exam vs main). The page used
-  `$.unique` on strings, which stops at the empty re-exam key, so it never de-duplicated; now a
-  plain `distinct()`. The button reads **View & Verify Selected**, skips ticked rows the user
-  can't sign (`data-can-verify`; "Nothing to verify" if none), and `MarksheetController::verify`
-  with `ots[]` keeps only marksheets the user may still sign. Mixing re-exam and main (or two
-  re-exams) is still refused. Tests:
-  `CoeMarksheetFlowTest::test_view_and_verify_selected_shows_only_the_ticked_marksheets_the_user_can_sign`.
+- **2026-12-03: Evaluation & Marks: Approve after Select all sends the ready OTs.** Tester: from
+  All Courses, ticking all and pressing Approve sent nothing. Select all ticks every OT the filters
+  leave, on every page, and one ticked OT still "Waiting for faculty marks" (or with no Director
+  marks) stopped the whole Approve. Now the ticked OTs that are ready are sent; the others are left
+  out and named in the confirm dialog (waiting for faculty, with the components; no marks, cells
+  highlighted); with none ready it says so. Invalid marks still stop it. View only (the server's
+  Send to COE stays all-or-nothing on what it receives).
 
-- **2026-12-03: View & Verify opens only the clicked OT's marksheet.** Tester (UDC): verifying
-  one OT showed every OT of the drive. `MarksheetController::verify` with `first` now keeps only
-  that OT (and only if the user may still sign it, else 404), so the page's Verify & Publish All
-  signs that one. Bulk signing stays on View & Verify Selected (`ots[]`). Tests:
-  `CoeMarksheetFlowTest::test_view_and_verify_shows_only_the_clicked_marksheet`.
+- **2026-12-03: Result Compilation shows the Director's remarks for every Director paper.** Tester:
+  COE had no way to see the remarks given to an OT. The Participants List's Director Remarks column
+  appeared only for a Training-Section-entered component; a Director component evaluated through
+  Faculty and reviewed by the TI (2026-12-01) showed none, and re-exam lists carried no remarks.
+  Now `ResultMarksService::showsDirectorRemarks($col)` (director or reviewed) decides the column, and
+  `EvaluationMark::resultRemarks()` gives the TI's `review_remarks`, else `remarks`; the header reads
+  "by Faculty, reviewed by Training Section". A Compilation row with a Director paper and evaluated
+  OTs has a **View Director remarks** link (row `director_remarks`) to the Evaluated list. Tests:
+  `CoeDirectorAssessmentFlowTest::test_a_faculty_evaluated_director_component_goes_faculty_then_reviewer_then_coe`.
+
+- **2026-12-03: COE's Result Compilation bell lands on its paper.** Tester: clicking "Marks Approved
+  by Faculty" / "Director Assessment Sent to COE" should open Result Compilation filtered on faculty,
+  subject and component. The bell is now module `ResultCompilationPaper`
+  (`ResultMarksService::COE_APPROVED_PAPER_MODULE`, reference = the first paper's component map id;
+  older `ResultCompilation` bells keep reference = drive and open `?drive=`).
+  `NotificationService::getRedirectUrl()` opens `?course=&drive=&subject=&component=&faculty=`
+  (faculty = the sender's `faculty_master.full_name`, or "Training Section (Director Assessment)");
+  `ResultCompilationController::preset()` turns it into the filters' names (a value no row has is
+  dropped). Result Compilation has a new **Faculty** filter (names in Marks Given By); the drive
+  from the bell narrows silently until Remove Filter. Tests:
+  `CoeResultManagementFlowTest::test_approving_marks_notifies_coe`,
+  `CoeDirectorAssessmentFlowTest::test_send_to_coe_tells_coe_and_the_ots`.
 
 - **2026-12-02: Tester fixes after merge (Director reviewer, Compilation, Merit, setup).**
   (1) Evaluation & Marks: faculty component columns and the Director max come from the rows the
@@ -133,6 +144,21 @@ Each COE change gets a line here; the details live in its section below.
   as taken, and `saveComponents` / `addComponent` check each component on its own
   (`sharedCodesCheck()`). Within one component still one faculty per OT. Normal drives unchanged.
   Tests: `CoeDirectorDriveSetupFlowTest::test_a_director_drive_gives_the_same_ots_to_another_faculty_on_another_component`.
+
+- **2026-12-03: every drive: the same OTs may go to another faculty on another component.**
+  The 2026-12-02 Director rule now applies to all drives (e.g. an Aptitude Test drive whose
+  second component has a different faculty could not be given the subject's OTs). The picker
+  marks as taken only the same component's other faculty; `saveComponents` and `assignFaculty`
+  check each component on its own (`sharedCodesCheck()`). Within one component still one faculty
+  per OT. Replaces the 2026-11-11 "one OT code per faculty per subject" rule.
+
+- **2026-12-03: Unique Participant Code: what the faculty is shown.** Generate Unique Code has
+  "What information would show to the Faculty?" (Unique Code always; OT Code, Roll Number, OT
+  Name, User name optional). Saved per course + batch + subject on `coe_participant_code_display`
+  (migration `2026_12_03_000001_create_coe_participant_code_display_table`) by every Generate,
+  also when every OT already has a code (that run now answers OK with `written: 0` instead of
+  422), and pre-ticked in the modal for a saved course + batch + subject. Only stored so far: no
+  faculty screen reads it yet. Tests: `CoeParticipantCodeFlowTest::test_generate_saves_what_the_faculty_is_shown`.
 
 - **2026-12-02: Faculty setup keeps an unsaved Tentative Exam Range across subject tabs.** Tester:
   switching subject removed the range picked on the other tab. The tabs are links (a page load) and
@@ -653,9 +679,10 @@ Masters (type, term, component, building/floor/room, subject max marks,
   - Sum of a subject's component `max_marks` ≤ its active **Subject Max Marks**;
     total weightage ≤ 100. Missing master value = save fails.
   - Exam range must fall inside the drive dates.
-  - **OT codes:** within one subject, a roll number / UPC belongs to only one faculty
-    (`sharedCodesError`); the same faculty may hold it on several components. A Director
-    Assessment drive checks it per component instead (`sharedCodesCheck()`, 2026-12-02).
+  - **OT codes:** within one **component**, a roll number / UPC belongs to only one faculty
+    (`sharedCodesCheck()` / `sharedCodesError`); another component of the subject may give the
+    same OTs to a different faculty. Every drive since 2026-12-03 (was per subject; Director
+    Assessment drives per component since 2026-12-02).
   - Course codes come from the batch equal to `academic_session`, else the latest batch.
   - When every mapped subject has components, the drive goes to the CC
     (`sendToCoordinator`, `cc_status=pending`). An admin save never sends it.
@@ -810,7 +837,8 @@ Table `question_papers` (one per drive + subject, soft deletes), `question_paper
   has disability, scriber required + remarks.
 - **OT Laptop Status** (admin): add one answer for many OTs of a course, or Excel import
   (laptop + reason only). OTs must hold a roll number.
-- **Scriber only for PwBD OTs:** `LaptopDeclarationService::isPwbd(student_master.ph)`.
+- **Scriber:** "OT with Disabilities: Yes" + "Scriber Required: Yes" (OT's form or OT Laptop Status) is
+  enough; the profile's PwBD category (`student_master.ph`) is no longer required (2026-12-03).
   Note the PH seating category comes from `has_disability` on the laptop response, a
   different signal.
 - Saving scriber details for a course **unassigns** scribers from disabled OTs not in

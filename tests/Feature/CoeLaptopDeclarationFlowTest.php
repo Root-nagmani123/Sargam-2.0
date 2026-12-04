@@ -257,28 +257,33 @@ class CoeLaptopDeclarationFlowTest extends TestCase
             ->assertOk()->assertSee('LT-PHPUNIT-001');
     }
 
-    public function test_an_ot_without_a_pwbd_category_cannot_request_a_scriber(): void
+    /** Tester, 2026-12-03: the OT's own Yes is enough, PwBD category in the profile or not. */
+    public function test_an_ot_without_a_pwbd_category_can_request_a_scriber(): void
     {
         $this->setPwbd(null);
+
+        $this->actingAs($this->ot)->get(route('admin.coe.laptop-declaration.index'))
+            ->assertOk()->assertDontSee('PwBD) category is recorded');
 
         $this->declare([
             'laptop_required' => '0',
             'has_disability' => '1',
             'scriber_required' => '1',
             'scriber_remarks' => 'Need a fast writer',
-        ])->assertSessionHasErrors('scriber_required');
-        $this->assertNull($this->answer());
-
-        // Without a scriber the same OT can still answer.
-        $this->declare(['laptop_required' => '0', 'has_disability' => '1', 'scriber_required' => '0'])
-            ->assertSessionHas('success');
+        ])->assertSessionHas('success');
+        $this->assertSame(1, (int) $this->answer()->scriber_required);
     }
 
-    public function test_admin_cannot_give_a_scriber_to_an_ot_without_a_pwbd_category(): void
+    /** Tester, 2026-12-03: the dialog's "Yes" decides a scriber, not the profile's PwBD category. */
+    public function test_admin_gives_a_scriber_to_an_ot_without_a_pwbd_category_when_the_form_says_yes(): void
     {
         $this->giveRollNumber();
         $this->setPwbd('');
-        $scriber = DB::table('coe_scriber_master')->where('scriber_role', ScriberMaster::ROLE_PRIMARY)->value('pk');
+        $scriber = DB::table('coe_scriber_master')->where('scriber_role', ScriberMaster::ROLE_PRIMARY)
+            ->where('active_inactive', 1)->value('pk');
+        if ($scriber === null) {
+            $this->markTestSkipped('No active Primary scriber.');
+        }
         $base = [
             'course' => $this->coursePk,
             'student_master_pks' => [$this->studentPk],
@@ -289,28 +294,26 @@ class CoeLaptopDeclarationFlowTest extends TestCase
         $row = ['student_master_pk' => $this->studentPk, 'secondary_scriber_pk' => '',
             'disability_type' => (string) array_key_first(LaptopResponse::disabilityTypes())];
 
-        $this->actingAs($this->admin)->postJson(route('admin.coe.ot-laptop-status.store'), $base + [
-            'scriber_required' => '1', 'scriber_remarks' => 'Partially blind',
-            'scribers' => [$row + ['primary_scriber_pk' => '']],
-        ])->assertStatus(422)->assertJsonValidationErrors('scriber_required');
-        $this->assertNull($this->answer());
-
-        if ($scriber !== null) {
-            // Scriber Required: No, but a scriber picked in the table anyway.
-            $this->actingAs($this->admin)->postJson(route('admin.coe.ot-laptop-status.store'), $base + [
-                'scriber_required' => '0',
-                'scribers' => [$row + ['primary_scriber_pk' => (string) $scriber]],
-            ])->assertStatus(422)->assertJsonValidationErrors('scribers');
-            $this->assertNull($this->answer());
-        }
-
-        // No scriber: saved, with the disability answer kept.
+        // Scriber Required: No, but a scriber picked in the table anyway: saved without one.
         $this->actingAs($this->admin)->postJson(route('admin.coe.ot-laptop-status.store'), $base + [
             'scriber_required' => '0',
-            'scribers' => [$row + ['primary_scriber_pk' => '']],
+            'scribers' => [$row + ['primary_scriber_pk' => (string) $scriber]],
         ])->assertOk();
-        $this->assertTrue((bool) $this->answer()->has_disability);
         $this->assertNull($this->answer()->primary_scriber_pk);
+
+        // Yes: saved with the scriber, though the profile names no PwBD category.
+        $this->actingAs($this->admin)->postJson(route('admin.coe.ot-laptop-status.store'), $base + [
+            'scriber_required' => '1', 'scriber_remarks' => 'Partially blind',
+            'scribers' => [$row + ['primary_scriber_pk' => (string) $scriber]],
+        ])->assertOk();
+        $this->assertSame(1, (int) $this->answer()->scriber_required);
+        $this->assertSame((int) $scriber, (int) $this->answer()->primary_scriber_pk);
+
+        // The dialog's OT list gives the scriber back, so the pickers open with it.
+        $ot = collect($this->actingAs($this->admin)
+            ->getJson(route('admin.coe.ot-laptop-status.participants', ['course' => $this->coursePk]))
+            ->assertOk()->json('data'))->firstWhere('pk', $this->studentPk);
+        $this->assertSame((int) $scriber, $ot['primary_scriber_pk'] ?? null);
     }
 
     public function test_admin_refuses_an_ot_from_another_course(): void
@@ -325,6 +328,43 @@ class CoeLaptopDeclarationFlowTest extends TestCase
         ])->assertStatus(422);
 
         $this->assertNull($this->answer());
+    }
+
+    /**
+     * Tester, 2026-12-03: Add Single Record listed only courses with roll numbers, so an
+     * active course without them was missing. It lists every course of the tab now (Active:
+     * running; Archived: finished / disabled), each in one tab only.
+     */
+    /** Tester (2026-12-03): a scriber made in Scriber's Master shows in the dialog without a reload. */
+    public function test_the_dialog_refreshes_its_scriber_list(): void
+    {
+        $pk = DB::table('coe_scriber_master')->insertGetId([
+            'scriber_name' => 'ZZ Fresh Scriber', 'phone_number' => '9999999999', 'email' => 'zz.fresh.'.uniqid().'@example.test',
+            'scriber_role' => ScriberMaster::ROLE_SECONDARY, 'active_inactive' => 1,
+        ], 'pk');
+
+        $this->actingAs($this->admin)->getJson(route('admin.coe.ot-laptop-status.scribers'))->assertOk()
+            ->assertJsonFragment(['pk' => $pk, 'name' => 'ZZ Fresh Scriber', 'role' => ScriberMaster::ROLE_SECONDARY, 'active' => true]);
+    }
+
+    public function test_add_single_record_lists_every_course_of_its_tab(): void
+    {
+        $running = DB::table('course_master')->insertGetId(['course_name' => 'ZZ Laptop Running '.uniqid(), 'course_year' => now()->year,
+            'active_inactive' => 1, 'start_year' => now()->subMonth()->toDateString(), 'end_date' => now()->addMonth()->toDateString()]);
+        $ended = DB::table('course_master')->insertGetId(['course_name' => 'ZZ Laptop Ended '.uniqid(), 'course_year' => now()->year - 1,
+            'active_inactive' => 1, 'start_year' => now()->subYear()->toDateString(), 'end_date' => now()->subMonth()->toDateString()]);
+        $pks = fn (string $scope) => $this->actingAs($this->admin)
+            ->get(route('admin.coe.ot-laptop-status.index', ['scope' => $scope]))->assertOk()
+            ->viewData('singleCourses')->pluck('pk')->all();
+
+        $active = $pks('active');
+        $archived = $pks('archived');
+        $this->assertContains($running, $active, 'a running course without roll numbers is offered');
+        $this->assertNotContains($ended, $active);
+        $this->assertContains($ended, $archived);
+        $this->assertNotContains($running, $archived);
+        $this->assertSame(\App\Models\CourseMaster::activeRunning()->count(), count($active));
+        $this->actingAs($this->admin)->get(route('admin.coe.ot-laptop-status.index'))->assertSee('(roll numbers not generated)');
     }
 
     public function test_admin_screens_render(): void

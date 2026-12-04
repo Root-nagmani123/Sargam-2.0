@@ -65,6 +65,15 @@
                             @endforeach
                         </select>
                     </div>
+                    {{-- Faculty: the names in "Marks Given By" (tester, 2026-12-03). --}}
+                    <div class="programme-dt-filter-select">
+                        <select id="rcpFilterFaculty" class="form-select" data-placeholder="Faculty" aria-label="Faculty">
+                            <option value="">Faculty</option>
+                            @foreach (collect($rows)->pluck('given_by')->flatten()->filter()->unique()->sort(SORT_NATURAL | SORT_FLAG_CASE) as $name)
+                                <option value="{{ $name }}">{{ $name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
                     <button type="button" id="rcpResetFilters" class="btn programme-dt-btn-reset">Remove Filter</button>
                 </div>
                 <div class="d-flex flex-wrap align-items-center gap-2 ms-lg-auto">
@@ -104,7 +113,9 @@
                                         + (($row['drive_id'] ?? null) ? ['drive' => $row['drive_id']] : []);
                                 @endphp
                                 <tr data-course="{{ $row['course'] }}" data-subject="{{ $row['subject'] }}"
-                                    data-components="{{ json_encode(array_values($row['components'] ?? [])) }}">
+                                    data-components="{{ json_encode(array_values($row['components'] ?? [])) }}"
+                                    data-given-by="{{ json_encode(array_values($row['given_by'] ?? [])) }}"
+                                    data-drive="{{ ($row['drive_id'] ?? null) ?: $row['reexam'] }}">
                                     {{-- The Course filter matches the course name exactly, not the drive under it. --}}
                                     <td data-search="{{ $row['course'] }}">
                                         {{ $row['course'] }}
@@ -119,6 +130,12 @@
                                     <td class="coe-col-wrap">
                                         {{ implode(', ', $row['given_by'] ?? []) ?: '—' }}
                                         @if (! empty($row['director']))<div class="coe-muted small">Director assessment · not faculty marks</div>@endif
+                                        {{-- The Director's remarks per OT are on the Evaluated list (Director Remarks column). --}}
+                                        @if (! empty($row['director_remarks']) && $row['approved'] > 0)
+                                            <a class="small" href="{{ route('admin.coe.result-compilation.participants', $q + ['status' => 'evaluated']) }}">
+                                                <i class="bi bi-chat-left-text" aria-hidden="true"></i> View Director remarks
+                                            </a>
+                                        @endif
                                     </td>
                                     {{-- OTs with every component of the subject approved; opens the Evaluated list. --}}
                                     <td data-order="{{ $row['approved'] }}" title="{{ $row['approved'] }} of {{ $row['total'] }} participants evaluated">
@@ -181,19 +198,39 @@ $(function () {
         empty: { title: 'No Results', zeroTitle: 'No Results Found', text: 'Results appear here once faculty approve marks in Result Entry, or the Training Section sends the Director assessment.' }
     });
 
-    // Component: a row (drive × subject) matches when any of its components is the one picked.
+    // Component / Faculty: a row (drive × subject) matches when any of its components, or any
+    // name in its "Marks Given By", is the one picked.
     var $component = $('#rcpFilterComponent');
-    if (window.DropdownSearch) { window.DropdownSearch.init($component[0], { placeholder: 'Component', allowClear: false }); }
+    var $faculty = $('#rcpFilterFaculty');
+    var preset = @json($preset);
+    var onlyDrive = preset.drive ? String(preset.drive) : '';   // from the bell; Remove Filter drops it
+    [[$component, 'Component'], [$faculty, 'Faculty']].forEach(function (f) {
+        if (window.DropdownSearch) { window.DropdownSearch.init(f[0][0], { placeholder: f[1], allowClear: false }); }
+    });
+    function listOf(node, attr) {
+        try { return JSON.parse((node && node.getAttribute(attr)) || '[]'); } catch (e) { return []; }
+    }
     $.fn.dataTable.ext.search.push(function (settings, data, index) {
         if (settings.nTable.id !== 'rcpTable') { return true; }
-        var want = $component.val();
-        if (!want) { return true; }
-        var node = dt.row(index).node(), list = [];
-        try { list = JSON.parse((node && node.getAttribute('data-components')) || '[]'); } catch (e) { list = []; }
-        return list.indexOf(want) !== -1;
+        var node = dt.row(index).node();
+        if (onlyDrive && (!node || node.getAttribute('data-drive') !== onlyDrive)) { return false; }
+        if ($component.val() && listOf(node, 'data-components').indexOf($component.val()) === -1) { return false; }
+        if ($faculty.val() && listOf(node, 'data-given-by').indexOf($faculty.val()) === -1) { return false; }
+        return true;
     });
-    $component.on('change', function () { dt.draw(); });
-    $('#rcpResetFilters').on('click', function () { $component.val('').trigger('change.select2'); dt.draw(); });
+    $component.add($faculty).on('change', function () { dt.draw(); });
+    $('#rcpResetFilters').on('click', function () {
+        onlyDrive = '';
+        $component.add($faculty).val('').trigger('change.select2');
+        dt.draw();
+    });
+
+    // Opened from a COE bell (faculty approved marks / Director assessment sent): land on that
+    // course, subject, component and faculty (and its drive).
+    if (preset.course) { $('#rcpFilterCourse').val(preset.course).trigger('change'); }
+    [['#rcpFilterSubject', preset.subject], ['#rcpFilterComponent', preset.component], ['#rcpFilterFaculty', preset.faculty]]
+        .forEach(function (p) { if (p[1]) { $(p[0]).val(p[1]).trigger('change.select2'); } });
+    if (onlyDrive || preset.subject || preset.component || preset.faculty) { dt.draw(); }
 
     // Bell notification to whoever still owes marks for this course + subject: the faculty, or
     // the Training Section for a Director assessment.

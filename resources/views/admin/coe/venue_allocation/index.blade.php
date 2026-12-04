@@ -55,11 +55,15 @@
 .va-inv-table thead .select2-container--default .select2-selection--single .select2-selection__rendered { color:#344054;font-weight:500;padding-left:0;white-space:normal;line-height:1.25; }
 /* Map Seating Plan / Add Invigilators: the <form> sits between .modal-content and the body, so
    Bootstrap's scrollable dialog never scrolled the body and the footer (Cancel / Map) fell below
-   the window at 100% zoom. The form takes the dialog's height; only the body scrolls. */
+   the window at 100% zoom. display:contents takes the form out of the layout, so header / body /
+   footer are .modal-content's own flex children, as Bootstrap's scrollable dialog expects; only the
+   body scrolls (the form still submits). */
 #vaMapModal .modal-content > form,
-#vaInvModal .modal-content > form { display:flex;flex-direction:column;min-height:0;max-height:100%;overflow:hidden; }
+#vaInvModal .modal-content > form { display:contents; }
 #vaMapModal .modal-body,
-#vaInvModal .modal-body          { flex:1 1 auto;min-height:0;overflow-y:auto; }
+#vaInvModal .modal-body          { flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain; }
+#vaMapModal .modal-header,
+#vaInvModal .modal-header        { flex:none; }
 #vaMapModal .modal-body          { overflow-x:hidden; }
 #vaMapModal .modal-footer,
 #vaInvModal .modal-footer        { flex:none; }

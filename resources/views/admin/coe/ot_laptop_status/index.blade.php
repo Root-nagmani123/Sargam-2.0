@@ -254,7 +254,7 @@
                                     <select id="olsCourse" name="course" class="form-select coe-control" required>
                                         <option value="">Select Course</option>
                                         @foreach ($singleCourses as $course)
-                                            <option value="{{ $course->pk }}">{{ $course->course_name }}</option>
+                                            <option value="{{ $course->pk }}">{{ $course->course_name }}{{ $course->numbered ? '' : ' (roll numbers not generated)' }}</option>
                                         @endforeach
                                     </select>
                                 </div>
@@ -613,22 +613,14 @@ $(function () {
        record for the rest. */
     function isEdited(o) { return selectedOts().indexOf(String(o.pk)) !== -1; }
 
-    // A scriber only for an OT with a disability (PwBD) category in their profile.
+    // The dialog's answers decide a scriber, not the profile's PwBD category.
     function needsScriber(o) {
-        return !!o.pwbd && (isEdited(o)
+        return (isEdited(o)
             ? $dis.val() === 'yes' && radio('ols_scriber') === 'yes'
             : o.scriber_required === 1);
     }
 
-    function nonPwbdError() {
-        if ($dis.val() !== 'yes' || radio('ols_scriber') !== 'yes') { return ''; }
-        var names = selectedOts().map(function (pk) { return otsByPk[pk]; })
-            .filter(function (o) { return o && !o.pwbd; })
-            .map(function (o) { return o.name; });
-        return names.length
-            ? 'A scriber can be requested only for an OT with a disability (PwBD) category in their profile. Not PwBD: ' + names.join(', ') + '.'
-            : '';
-    }
+    function nonPwbdError() { return ''; }
 
     function scriberEligibleOts() {
         return otList.filter(function (o) { return isEdited(o) ? $dis.val() === 'yes' : o.has_disability === 1; });
@@ -932,6 +924,25 @@ $(function () {
         dz.reset();
         resetSingle();
         bootstrap.Tab.getOrCreateInstance(document.getElementById('olsModeBulkTab')).show();
+    });
+
+    // The scriber list is fresh each time the dialog opens and when this tab is returned to
+    // while it is open: one just made in Scriber's Master (another tab) shows without a reload.
+    // Each row keeps its pick and its enabled / disabled state.
+    function refreshScribers() {
+        $.getJSON(@json(route('admin.coe.ot-laptop-status.scribers'))).done(function (res) {
+            if (!res || !$.isArray(res.scribers)) { return; }
+            SCRIBERS = res.scribers;
+            $scrRows.children().each(function () {
+                var $r = $(this);
+                fillScriberSelect($r.find('.ols-scr-primary'), SCRIBER_ROLE.primary, $r.find('.ols-scr-primary').val());
+                fillScriberSelect($r.find('.ols-scr-secondary'), SCRIBER_ROLE.secondary, $r.find('.ols-scr-secondary').val());
+            });
+        });
+    }
+    $('#olsImportModal').on('show.bs.modal', refreshScribers);
+    $(window).on('focus', function () {
+        if ($('#olsImportModal').hasClass('show')) { refreshScribers(); }
     });
 
     resetSingle();

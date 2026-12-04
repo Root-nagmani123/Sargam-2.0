@@ -7,6 +7,8 @@ use App\Http\Controllers\Controller;
 use App\Imports\COE\LaptopStatusImport;
 use App\Models\COE\LaptopResponse;
 use App\Models\COE\ScriberMaster;
+use App\Models\CourseMaster;
+use App\Services\COE\CourseParticipants;
 use App\Services\COE\LaptopDeclarationService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
@@ -53,9 +55,6 @@ class OtLaptopStatusController extends Controller
         $scope = $this->resolveScope($request);
 
         $rows = $this->listQuery($scope)->get()->map(function (LaptopResponse $row) {
-            // A scriber only for a PwBD OT: an older answer on anyone else is not shown as one.
-            $pwbd = LaptopDeclarationService::isPwbd($row->ph);
-
             return [
                 'id' => (int) $row->pk,
                 'roll' => (string) ($row->roll_number ?: '—'),
@@ -69,10 +68,10 @@ class OtLaptopStatusController extends Controller
                 'disability' => (bool) $row->has_disability,
                 'disability_type' => LaptopResponse::disabilityTypeLabel($row->disability_type),
                 // NULL = the scriber question was never put (no disability), shown as "—".
-                'scriber' => $pwbd || $row->scriber_required === null ? $row->scriber_required : 0,
+                'scriber' => $row->scriber_required,
                 'scriber_remarks' => $row->scriber_remarks,
-                'primary_scriber' => $pwbd ? $row->primary_scriber_name : null,
-                'secondary_scriber' => $pwbd ? $row->secondary_scriber_name : null,
+                'primary_scriber' => $row->primary_scriber_name,
+                'secondary_scriber' => $row->secondary_scriber_name,
                 'additional_remarks' => $row->additional_remarks,
                 'updated_by' => LaptopResponse::sourceLabel((int) $row->source),
             ];
@@ -143,20 +142,17 @@ class OtLaptopStatusController extends Controller
                 'name' => $this->studentName($row),
                 'code' => (string) ($row->generated_OT_code ?? ''),
                 'roll_number' => $row->roll_number,
-                // A scriber only for an OT with a disability (PwBD) category in their profile.
-                'pwbd' => LaptopDeclarationService::isPwbd($row->ph),
                 'answered' => $row->response_pk !== null,
                 'laptop_required' => $row->response_pk === null ? null : (int) $row->laptop_required,
                 'reason' => (string) ($row->reason ?? ''),
                 'has_disability' => $row->response_pk === null ? null : (int) $row->has_disability,
                 'disability_type' => $row->disability_type === null ? null : (int) $row->disability_type,
-                // Stays NULL where the scriber question was never asked; an older Yes or
-                // assignment on a non-PwBD OT comes back as No / none, so saving clears it.
-                'scriber_required' => $row->scriber_required === null ? null
-                    : (LaptopDeclarationService::isPwbd($row->ph) ? (int) $row->scriber_required : 0),
+                // Stays NULL where the scriber question was never asked. The dialog's answer
+                // decides a scriber, not the profile's PwBD category (2026-12-03).
+                'scriber_required' => $row->scriber_required === null ? null : (int) $row->scriber_required,
                 'scriber_remarks' => (string) ($row->scriber_remarks ?? ''),
-                'primary_scriber_pk' => $row->primary_scriber_pk === null || ! LaptopDeclarationService::isPwbd($row->ph) ? null : (int) $row->primary_scriber_pk,
-                'secondary_scriber_pk' => $row->secondary_scriber_pk === null || ! LaptopDeclarationService::isPwbd($row->ph) ? null : (int) $row->secondary_scriber_pk,
+                'primary_scriber_pk' => $row->primary_scriber_pk === null ? null : (int) $row->primary_scriber_pk,
+                'secondary_scriber_pk' => $row->secondary_scriber_pk === null ? null : (int) $row->secondary_scriber_pk,
                 'additional_remarks' => (string) ($row->additional_remarks ?? ''),
             ])->all(),
         ]);
@@ -194,7 +190,8 @@ class OtLaptopStatusController extends Controller
             return response()->json(['message' => $message, 'errors' => ['student_master_pks' => [$message]]], 422);
         }
 
-        $declarations->assertScriberAllowed($studentPks, $validated);
+        // Admin: "OT with Disabilities: Yes" + "Scriber Required: Yes" is enough for a scriber,
+        // whatever the profile's PwBD category (tester, 2026-12-03). The OT's own form still asks for it.
 
         $hasDisability = (int) $validated['has_disability'] === LaptopResponse::HAS_DISABILITY_YES;
 
@@ -459,24 +456,46 @@ class OtLaptopStatusController extends Controller
     }
 
     /**
-     * Courses the Add Single Record dialog offers: every course in the current scope
-     * (Active / Archived tab) with roll numbers generated.
+     * Courses the Add Single Record dialog offers: every course of the current tab, as
+     * Roll Numbers / UPC / Examination Drive list them (CourseMaster::activeRunning() on
+     * Active, archived() on Archived). Tester, 2026-12-03: it listed only courses whose roll
+     * numbers were generated, so an active course without them was missing. Such a course is
+     * marked `numbered` false ("roll numbers not generated"); picking it says so, since an
+     * answer is recorded only for an OT with a roll number.
      *
-     * Not restricted to courses already in the grid — the dialog exists to record an
-     * answer that is missing, so that would make the first entry for a course impossible.
+     * Not restricted to courses already in the grid: the dialog exists to record an answer
+     * that is missing, so that would make the first entry for a course impossible.
      */
     private function singleCourseOptions(string $scope): Collection
     {
-        $today = now()->toDateString();
+        $numbered = DB::table('coe_roll_number_allocations')
+            ->whereExists(fn ($q) => $q->from('coe_roll_numbers')
+                ->whereColumn('coe_roll_numbers.roll_number_allocation_pk', 'coe_roll_number_allocations.pk'))
+            ->distinct()->pluck('course_master_pk')->map(fn ($pk) => (int) $pk)->flip();
 
-        return DB::table('coe_roll_number_allocations')
-            ->join('coe_roll_numbers', 'coe_roll_numbers.roll_number_allocation_pk', '=', 'coe_roll_number_allocations.pk')
-            ->join('course_master', 'course_master.pk', '=', 'coe_roll_number_allocations.course_master_pk')
-            ->where(fn ($q) => $this->applyScope($q, $scope, $today))
-            ->select('course_master.pk', 'course_master.course_name', 'course_master.couse_short_name')
-            ->distinct()
-            ->orderBy('course_master.course_name')
-            ->get();
+        return CourseMaster::query()
+            ->when($scope === 'archived', fn ($q) => $q->archived(), fn ($q) => $q->activeRunning())
+            ->orderBy('course_name')
+            ->get(['pk', 'course_name', 'couse_short_name'])
+            ->map(fn (CourseMaster $c) => (object) [
+                'pk' => (int) $c->pk,
+                'course_name' => CourseParticipants::plainName($c->course_name),
+                'couse_short_name' => $c->couse_short_name,
+                'numbered' => $numbered->has((int) $c->pk),
+            ])
+            // Courses with roll numbers first: they are the ones that can be recorded now.
+            ->sortBy(fn ($c) => [! $c->numbered, mb_strtolower($c->course_name)])
+            ->values();
+    }
+
+    /**
+     * The scriber list again, for the dialog to refresh its dropdowns when it opens or the
+     * tab is returned to: a scriber made in Scriber's Master (opened in another tab) was
+     * missing until this page was reloaded (tester, 2026-12-03).
+     */
+    public function scribers(): JsonResponse
+    {
+        return response()->json(['scribers' => $this->scriberOptions()]);
     }
 
     /**
