@@ -306,6 +306,26 @@ class ClubSocietyElectionRulesTest extends TestCase
         );
     }
 
+    public function test_an_audit_line_records_the_actor_role_and_ip(): void
+    {
+        $contexts = [];
+        \Illuminate\Support\Facades\Log::listen(function ($event) use (&$contexts) {
+            if ($event->message === 'club_society.election_drive.publish') {
+                $contexts[] = $event->context;
+            }
+        });
+
+        $this->withSession(['user_roles' => ['Super Admin']])
+            ->postJson(route('master.election.drive.publish', ['id' => encrypt(1)]), [
+                'field' => 'result_status', 'value' => 0,
+            ])->assertOk();
+
+        $this->assertCount(1, $contexts);
+        $this->assertSame('Super Admin', $contexts[0]['role']);
+        $this->assertSame('127.0.0.1', $contexts[0]['ip']);
+        $this->assertArrayHasKey('actor', $contexts[0]);
+    }
+
     // ---- F-004 / F-010 ----------------------------------------------------
 
     public function test_every_module_export_binds_formula_shaped_text_as_a_string(): void
