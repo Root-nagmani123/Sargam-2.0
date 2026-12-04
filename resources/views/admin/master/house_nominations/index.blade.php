@@ -4,6 +4,8 @@
 
 @push('styles')
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
+<link rel="stylesheet" href="{{ asset('admin_assets/libs/select2/dist/css/select2.min.css') }}">
+<link rel="stylesheet" href="{{ asset('css/select2-theme.css') }}">
 <style>
     .hn-page .hn-card { border: 1px solid var(--bs-border-color); border-radius: .75rem; background: #fff; }
     .hn-page .hn-sub { color: var(--bs-secondary-color); font-size: .875rem; }
@@ -53,7 +55,7 @@
             <div class="col-12 col-md-6 col-lg-5">
                 <label for="hnCourse" class="form-label fw-semibold">Course</label>
                 <span id="hnCourseHint" class="visually-hidden">Choosing a course opens its page.</span>
-                <select id="hnCourse" aria-describedby="hnCourseHint" name="course" class="form-select" onchange="this.form.submit()">
+                <select id="hnCourse" aria-describedby="hnCourseHint" name="course" class="form-select" data-searchable="true" data-placeholder="Search a course" onchange="this.form.submit()">
                     @forelse ($courses as $course)
                         <option value="{{ $course->pk }}" @selected($coursePk === $course->pk)>{{ $course->label }}</option>
                     @empty

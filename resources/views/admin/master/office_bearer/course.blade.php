@@ -6,6 +6,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
 <link rel="stylesheet" href="{{ asset('admin_assets/libs/select2/dist/css/select2.min.css') }}">
 <link rel="stylesheet" href="{{ asset('css/select2-theme.css') }}">
+<style>.obc-course-pick { width: 18rem; max-width: 100%; }</style>
 <style>
     .obc-page .obc-card { border: 1px solid var(--bs-border-color); border-radius: .75rem; background: #fff; }
     .obc-page .obc-sub { color: var(--bs-secondary-color); font-size: .875rem; }
@@ -117,11 +118,14 @@
             <div class="d-flex flex-wrap align-items-center gap-2">
                 <label for="obcCourse" class="obc-sub mb-0">Filter</label>
                 <span id="obcCourseHint" class="visually-hidden">Choosing a course opens its page.</span>
-                <select id="obcCourse" aria-describedby="obcCourseHint" class="form-select w-auto" onchange="window.location = this.value">
-                    @foreach ($courses as $c)
-                        <option value="{{ route('master.office.bearer.course', ['course' => $c->pk, 'tab' => $tab === 'history' ? 'history' : null]) }}" @selected($c->pk === $coursePk)>{{ $c->label }}</option>
-                    @endforeach
-                </select>
+                {{-- Searchable (dropdown-search.js): Select2 fills its parent, so the wrapper sets the width. --}}
+                <div class="obc-course-pick">
+                    <select id="obcCourse" aria-describedby="obcCourseHint" class="form-select" data-searchable="true" data-placeholder="Search a course" onchange="window.location = this.value">
+                        @foreach ($courses as $c)
+                            <option value="{{ route('master.office.bearer.course', ['course' => $c->pk, 'tab' => $tab === 'history' ? 'history' : null]) }}" @selected($c->pk === $coursePk)>{{ $c->label }}</option>
+                        @endforeach
+                    </select>
+                </div>
                 <a class="btn btn-outline-danger" href="{{ route('master.office.bearer.index') }}">Remove Filter</a>
             </div>
             <div class="d-flex flex-wrap align-items-center gap-2">

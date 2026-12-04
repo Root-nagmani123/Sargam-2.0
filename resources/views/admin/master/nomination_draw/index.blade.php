@@ -58,7 +58,7 @@
             <div class="col-12 col-md-6 col-lg-5">
                 <label for="ndCourse" class="form-label fw-semibold">Course</label>
                 <span id="ndCourseHint" class="visually-hidden">Choosing a course opens its page.</span>
-                <select id="ndCourse" aria-describedby="ndCourseHint" name="course" class="form-select" onchange="this.form.submit()">
+                <select id="ndCourse" aria-describedby="ndCourseHint" name="course" class="form-select" data-searchable="true" data-placeholder="Search a course" onchange="this.form.submit()">
                     @forelse ($courses as $course)
                         <option value="{{ $course->pk }}" @selected($coursePk === $course->pk)>{{ $course->label }}</option>
                     @empty

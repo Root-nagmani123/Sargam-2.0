@@ -49,7 +49,7 @@
             <div class="col-12 col-md-6 col-lg-5">
                 <label for="erCourse" class="form-label fw-semibold">Course</label>
                 <span id="erCourseHint" class="visually-hidden">Choosing a course opens its page.</span>
-                <select id="erCourse" aria-describedby="erCourseHint" name="course" class="form-select" onchange="this.form.submit()">
+                <select id="erCourse" aria-describedby="erCourseHint" name="course" class="form-select" data-searchable="true" data-placeholder="Search a course" onchange="this.form.submit()">
                     <option value="">Select a course</option>
                     @foreach ($courses as $course)
                         <option value="{{ $course->pk }}" @selected($coursePk === $course->pk)>{{ $course->label }}</option>
