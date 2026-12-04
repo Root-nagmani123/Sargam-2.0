@@ -688,7 +688,7 @@ class ElectionDriveController extends Controller
 
         return view('admin.master.election_drive.export_print', [
             'rows'       => self::driveRows($status, $coursePk),
-            'exportDate' => now()->format('d M Y, h:i A'),
+            'exportDate' => now()->format('d/m/Y, h:i A'),
             'filterLine' => implode(' &nbsp;|&nbsp; ', $filterBits),
         ]);
     }
@@ -726,7 +726,7 @@ class ElectionDriveController extends Controller
         return view('admin.master.election_drive.nomination_export_print', [
             'drive'      => $drive,
             'groups'     => self::nominationGroups($drive->nomination_drive_pk, $filters),
-            'exportDate' => now()->format('d M Y, h:i A'),
+            'exportDate' => now()->format('d/m/Y, h:i A'),
         ]);
     }
 

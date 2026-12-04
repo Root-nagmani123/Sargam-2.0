@@ -143,7 +143,7 @@ class ClubSocietyRoleMasterController extends Controller
     {
         return view('admin.master.club_society_role.export_print', [
             'rows'       => ClubSocietyRoleMaster::orderBy('pk')->get(),
-            'exportDate' => now()->format('d M Y, h:i A'),
+            'exportDate' => now()->format('d/m/Y, h:i A'),
         ]);
     }
 

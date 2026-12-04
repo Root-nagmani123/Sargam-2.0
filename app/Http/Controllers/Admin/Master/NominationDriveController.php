@@ -525,7 +525,7 @@ class NominationDriveController extends Controller
 
         return view('admin.master.nomination_drive.export_print', [
             'rows'       => self::driveRows($status, $coursePk),
-            'exportDate' => now()->format('d M Y, h:i A'),
+            'exportDate' => now()->format('d/m/Y, h:i A'),
             'filterLine' => implode(' &nbsp;|&nbsp; ', $filterBits),
         ]);
     }
@@ -559,7 +559,7 @@ class NominationDriveController extends Controller
         return view('admin.master.nomination_drive.nominee_export_print', [
             'drive'      => $drive,
             'rows'       => self::nomineeRows($drive->pk),
-            'exportDate' => now()->format('d M Y, h:i A'),
+            'exportDate' => now()->format('d/m/Y, h:i A'),
         ]);
     }
 

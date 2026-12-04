@@ -55,7 +55,7 @@ class OfficeBearerChangeExport extends DefaultValueBinder implements FromCollect
 
         return [
             ++$this->serial,
-            Carbon::parse($h->changedAt)->format('d/m/Y H:i'),
+            Carbon::parse($h->changedAt)->format('d/m/Y, h:i A'),
             $h->typeLabel,
             $h->type === 'PUBLISH' ? 'All bodies' : $h->body,
             $h->type === 'PUBLISH' ? '' : $resp,

@@ -145,7 +145,7 @@ class ClubSocietyMasterController extends Controller
     {
         return view('admin.master.club_society.export_print', [
             'rows'       => ClubSocietyMaster::orderBy('pk')->get(),
-            'exportDate' => now()->format('d M Y, h:i A'),
+            'exportDate' => now()->format('d/m/Y, h:i A'),
         ]);
     }
 

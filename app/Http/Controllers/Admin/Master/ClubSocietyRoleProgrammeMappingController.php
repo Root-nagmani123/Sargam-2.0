@@ -233,7 +233,7 @@ class ClubSocietyRoleProgrammeMappingController extends Controller
 
         return view('admin.master.club_society_role_programme_mapping.export_print', [
             'rows'       => self::mappingRows($status, $coursePk),
-            'exportDate' => now()->format('d M Y, h:i A'),
+            'exportDate' => now()->format('d/m/Y, h:i A'),
             'filterLine' => implode(' &nbsp;|&nbsp; ', $filterBits),
         ]);
     }
