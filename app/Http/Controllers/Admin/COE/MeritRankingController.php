@@ -26,7 +26,9 @@ class MeritRankingController extends Controller
      * ranked on them; a course picked without one opens on its first drive) and narrows the
      * Re-exam list. Picking a re-exam
      * shows its OTs with the re-exam marks in the subjects they re-sat, main marks beside
-     * them, rank unchanged (ResultMarksService::reexamMerit). Status filters the rows.
+     * them, rank unchanged (ResultMarksService::reexamMerit). reexam=both-<id> ("Both · Re-exam N",
+     * 2026-12-04) lists every OT of the drive combined: the re-exam OTs so, the others with their
+     * main result. Status filters the rows.
      */
     public function index(Request $request)
     {
@@ -35,7 +37,8 @@ class MeritRankingController extends Controller
         $filters = $this->results->meritReexamFilters($scope);
 
         $drive = $request->integer('drive') ?: null;
-        $reexam = $request->integer('reexam') ?: null;
+        $both = (bool) preg_match('/^both-(\d+)$/', (string) $request->query('reexam', ''), $picked);
+        $reexam = $both ? (int) $picked[1] : ($request->integer('reexam') ?: null);
         if ($reexam && (! isset($filters['reexams'][$reexam]) || ($drive && $filters['reexams'][$reexam]['main'] !== $drive))) {
             $reexam = null;
         }
@@ -48,7 +51,7 @@ class MeritRankingController extends Controller
             $drive = null;
         }
 
-        $data = ($reexam ? $this->results->reexamMerit($scope, $reexam) : null)
+        $data = ($reexam ? $this->results->reexamMerit($scope, $reexam, $both) : null)
             // No course in the address (menu link, Remove Filter): the first course. "All" in the
             // dropdown sends course= (empty) and lists every course.
             ?? $this->results->merit($scope, $coursePk, $drive, ! $request->has('course')) + ['reexam' => null];
@@ -79,6 +82,7 @@ class MeritRankingController extends Controller
             'scope' => $scope,
             'drivePk' => $drive,
             'reexamPk' => $data['reexam'] ? $reexam : null,
+            'reexamBoth' => $data['reexam'] ? $both : false,
             'status' => $status,
             'statuses' => $statuses,
             'driveOptions' => $driveOptions,

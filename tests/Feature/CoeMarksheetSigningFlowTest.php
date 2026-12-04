@@ -5,45 +5,22 @@ namespace Tests\Feature;
 use App\Models\COE\Marksheet;
 use App\Models\User;
 use App\Services\COE\MarksheetService;
+use App\Models\COE\SignatureMaster;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
-use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
+use Tests\Feature\Concerns\SignsCoeMarksheets;
 use Tests\TestCase;
 
 /**
  * COE marksheets are signed one by one with Verify, in order: the UDC, then the
- * AAO, then the COE, which publishes the marksheet. Each puts only their own
- * signature. Development database, in a transaction.
+ * AAO, then the COE, which publishes the marksheet. Only a person assigned in
+ * Signature Master signs, with their own signature (2026-12-04; roles don't count).
+ * Development database, in a transaction.
  */
 class CoeMarksheetSigningFlowTest extends TestCase
 {
     use DatabaseTransactions;
-
-    /** The $nth user outside Super Admin and the three signatory roles, given $role and the screen's permission. */
-    private function signer(?string $role, int $nth = 0): User
-    {
-        foreach (['UDC', 'AAO', 'COE'] as $name) {
-            Role::firstOrCreate(['name' => $name, 'guard_name' => 'web']);
-        }
-        $user = User::whereDoesntHave('roles', fn ($q) => $q->whereIn('name', ['Super Admin', 'UDC', 'AAO', 'COE']))
-            ->orderBy('pk')->skip($nth)->first()
-            ?? $this->markTestSkipped('Needs users outside Super Admin, UDC, AAO and COE.');
-
-        // Through the role: the dev database keys model_has_permissions on permission_id
-        // alone, so a permission can be given directly to one user only.
-        Permission::firstOrCreate(['name' => 'coe_marksheet_generation', 'guard_name' => 'web']);
-        if ($role) {
-            $roleModel = Role::findByName($role, 'web');
-            if (! $roleModel->hasPermissionTo('coe_marksheet_generation')) {
-                $roleModel->givePermissionTo('coe_marksheet_generation');
-            }
-            $user->assignRole($role);
-        } elseif (! $user->permissions()->where('name', 'coe_marksheet_generation')->exists()) {
-            $user->givePermissionTo('coe_marksheet_generation');
-        }
-
-        return $user->fresh();
-    }
+    use SignsCoeMarksheets;
 
     /** A Generated marksheet nobody has signed yet. */
     private function unsigned(): array
@@ -51,9 +28,7 @@ class CoeMarksheetSigningFlowTest extends TestCase
         if (! MarksheetService::signingEnabled()) {
             $this->markTestSkipped('Needs the coe_marksheets table with its signed column.');
         }
-        if (app(MarksheetService::class)->signatureProblem() !== null) {
-            $this->markTestSkipped('Needs one Active UDC, AAO and COE signature with its image.');
-        }
+        $this->signatureImage();   // skips when no signature image is on the disk
         foreach (['active', 'archived'] as $scope) {
             foreach (app(MarksheetService::class)->rows($scope) as $row) {
                 if (! $row['published'] && empty($row['signatures'])) {
@@ -242,18 +217,80 @@ class CoeMarksheetSigningFlowTest extends TestCase
         $this->assertFalse($this->record($row)->isPublished());
     }
 
-    public function test_a_signer_needs_their_signature_in_signature_master(): void
+    public function test_a_signer_needs_their_signature_image(): void
     {
         $row = $this->unsigned();
-        \App\Models\COE\SignatureMaster::whereIn('designation_name', MarksheetService::designationNamesOf('UDC'))->update(['active_inactive' => 0]);
+        $udc = $this->signer(null);
+        $this->giveSignature($udc, 'UDC', 'coe/signatures/missing-'.uniqid().'.png');
 
-        $this->verify($this->signer('UDC'), $row)->assertUnprocessable()->assertJsonPath('message', fn ($m) => str_contains($m, 'UDC'));
+        $this->verify($udc, $row)->assertUnprocessable()->assertJsonPath('message', fn ($m) => str_contains($m, 'signature image is missing'));
         $this->assertNull($this->record($row)->signed);
     }
 
-    public function test_someone_outside_the_three_roles_cannot_verify(): void
+    public function test_someone_not_assigned_in_signature_master_cannot_verify(): void
     {
         $this->verify($this->signer(null), ['sheet_key' => '1', 'code' => '1'])
-            ->assertForbidden()->assertJsonPath('message', 'Only the UDC, AAO or COE can verify marksheets.');
+            ->assertForbidden()->assertJsonPath('message', MarksheetService::NOT_ASSIGNED);
+    }
+
+    /** Tester 2026-12-04: a UDC could verify with another UDC's signature. */
+    public function test_only_the_person_assigned_in_signature_master_verifies_and_with_their_own_signature(): void
+    {
+        $row = $this->unsigned();
+
+        // Holding the UDC role is not enough: no Verify, and the server refuses.
+        Role::firstOrCreate(['name' => 'UDC', 'guard_name' => 'web']);
+        $roleOnly = $this->signer(null);
+        $roleOnly->assignRole('UDC');
+        $roleOnly = $roleOnly->fresh();
+        $this->assertNull(MarksheetService::signerRole($roleOnly));
+        $this->verify($roleOnly, $row)->assertForbidden();
+        $listed = collect([[], ['scope' => 'archived']])
+            ->flatMap(fn ($q) => $this->actingAs($roleOnly)->get(route('admin.coe.marksheet-generation.index', $q))->viewData('rows'))
+            ->firstWhere('code', $row['code']);
+        if ($listed) {
+            $this->assertFalse($listed['can_verify']);
+        }
+
+        // Two UDCs, both Active: the one who verifies puts their own signature, not the other's.
+        $first = $this->signer('UDC');
+        $second = $this->signer('UDC');
+        $own = SignatureMaster::where('employee_master_pk', $second->user_id)->value('pk');
+        $this->verify($second, $row)->assertOk()->assertJsonPath('signed', 1);
+        $this->assertSame((int) $own, (int) $this->record($row)->signed['UDC']['signature']);
+        $this->assertSame((int) $second->user_id, (int) $this->record($row)->signed['UDC']['by']);
+        // The other UDC has nothing left to sign on it.
+        $this->verify($first, $row)->assertOk()->assertJsonPath('signed', 0);
+
+        // Deactivated: they sign nothing any more.
+        SignatureMaster::where('employee_master_pk', $first->user_id)->update(['active_inactive' => 0]);
+        $this->assertNull(MarksheetService::signerRole($first->fresh()));
+    }
+
+    public function test_the_ready_bell_goes_only_to_the_assigned_next_signer(): void
+    {
+        $row = $this->unsigned();
+        $bells = fn (User $to) => \App\Models\Notification::where('receiver_user_id', $to->user_id)
+            ->where('type', MarksheetService::NOTIFY_TYPE)->where('module_name', MarksheetService::NOTIFY_MODULE);
+
+        Role::firstOrCreate(['name' => 'AAO', 'guard_name' => 'web']);
+        $aaoRoleOnly = $this->signer(null);
+        $aaoRoleOnly->assignRole('AAO');
+        $aao = $this->signer('AAO');
+
+        $this->verify($this->signer('UDC'), $row)->assertOk()->assertJsonPath('signed', 1);
+        $this->assertSame(1, $bells($aao)->count());
+        $this->assertSame(0, $bells($aaoRoleOnly)->count());
+    }
+
+    public function test_super_admin_signs_only_when_assigned(): void
+    {
+        $admin = User::role('Super Admin')->first() ?? $this->markTestSkipped('Needs a Super Admin.');
+        if (SignatureMaster::where('active_inactive', 1)->where('employee_master_pk', MarksheetService::employeePkOf($admin) ?? 0)->exists()) {
+            $this->markTestSkipped('This Super Admin has a signature of their own.');
+        }
+
+        $this->assertNull(MarksheetService::signerRole($admin));
+        $this->actingAs($admin)->postJson(route('admin.coe.marksheet-generation.publish'), ['sheet' => '1', 'ots' => ['1']])->assertForbidden();
     }
 }

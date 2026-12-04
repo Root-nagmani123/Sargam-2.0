@@ -13,8 +13,7 @@ use App\Services\COE\ResultMarksService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Spatie\Permission\Models\Permission;
-use Spatie\Permission\Models\Role;
+use Tests\Feature\Concerns\SignsCoeMarksheets;
 use Tests\TestCase;
 
 /**
@@ -30,6 +29,7 @@ use Tests\TestCase;
 class CoeReexamResultFlowTest extends TestCase
 {
     use DatabaseTransactions;
+    use SignsCoeMarksheets;
 
     private ExaminationDrive $drive;
 
@@ -298,6 +298,38 @@ class CoeReexamResultFlowTest extends TestCase
         $this->assertSame([$this->ots[0]], array_column($pass, 'student'));
     }
 
+    /** "Both · Re-exam N" (2026-12-04): every OT of the drive, the re-exam results combined with the main ones. */
+    public function test_merit_reexam_both_lists_every_ot_combined(): void
+    {
+        $this->reexamMarksIn();
+        $main = collect($this->meritPage(['course' => (int) $this->drive->course_master_pk])->viewData('rows'))->keyBy('student');
+        $only = collect($this->meritPage(['reexam' => $this->reexam->id])->viewData('rows'))->keyBy('student');
+
+        $page = $this->meritPage(['reexam' => 'both-'.$this->reexam->id]);
+        $this->assertTrue($page->viewData('reexamBoth'));
+        $this->assertSame($this->reexam->id, $page->viewData('reexamPk'));
+        $page->assertSee('value="both-'.$this->reexam->id.'" selected', false)->assertSee('every OT of the drive');
+        $rows = collect($page->viewData('rows'))->keyBy('student');
+
+        // Every OT of the drive; the re-exam OTs as on "Re-exam N", the others as on the main merit.
+        $this->assertEqualsCanonicalizing($main->keys()->all(), $rows->keys()->all());
+        foreach ($rows as $pk => $row) {
+            if ($only->has($pk)) {
+                $this->assertSame($only[$pk]['result'], $row['result']);
+                $this->assertEquals($only[$pk]['grand'], $row['grand']);
+                $this->assertNotNull($row['reexam']);
+            } else {
+                $this->assertNull($row['reexam']);
+                $this->assertSame($main[$pk]['result'], $row['result']);
+                $this->assertEquals($main[$pk]['grand'], $row['grand']);
+                $this->assertSame($main[$pk]['rank'], $row['rank']);
+            }
+        }
+
+        // "Re-exam N" alone is unchanged: only its OTs.
+        $this->assertEqualsCanonicalizing([$this->ots[0], $this->ots[1]], $only->keys()->all());
+    }
+
     public function test_merit_reexam_filter_is_pending_until_the_reexam_marks_are_approved(): void
     {
         $rows = collect($this->meritPage(['reexam' => $this->reexam->id])->viewData('rows'))->keyBy('student');
@@ -457,35 +489,14 @@ class CoeReexamResultFlowTest extends TestCase
         $this->actingAs($this->admin)->get(route('admin.coe.verified-marksheet.index'))->assertOk()->assertDontSee($row['number']);
     }
 
-    /** The $nth user outside Super Admin and the three signatory roles, given $role (as CoeMarksheetSigningFlowTest). */
-    private function signer(string $role, int $nth): User
-    {
-        foreach (['UDC', 'AAO', 'COE'] as $name) {
-            Role::firstOrCreate(['name' => $name, 'guard_name' => 'web']);
-        }
-        $user = User::whereDoesntHave('roles', fn ($q) => $q->whereIn('name', ['Super Admin', 'UDC', 'AAO', 'COE']))
-            ->orderBy('pk')->skip($nth)->first()
-            ?? $this->markTestSkipped('Needs users outside Super Admin, UDC, AAO and COE.');
-        Permission::firstOrCreate(['name' => 'coe_marksheet_generation', 'guard_name' => 'web']);
-        $roleModel = Role::findByName($role, 'web');
-        if (! $roleModel->hasPermissionTo('coe_marksheet_generation')) {
-            $roleModel->givePermissionTo('coe_marksheet_generation');
-        }
-        $user->assignRole($role);
-
-        return $user->fresh();
-    }
-
     public function test_udc_then_aao_then_coe_sign_and_the_coe_publishes(): void
     {
         $this->needsMarksheetTable();
-        if (app(MarksheetService::class)->signatureProblem() !== null) {
-            $this->markTestSkipped('Needs one Active UDC, AAO and COE signature with its image.');
-        }
+        $this->signatureImage();   // skips when no signature image is on the disk
         $this->reexamMarksIn();
         $row = collect($this->marksheets())->firstWhere('code', (string) $this->ots[0]);
         $verify = fn (User $u) => $this->actingAs($u)->postJson(route('admin.coe.reexam-marksheet.publish'), ['reexam' => $row['reexam_key'], 'ots' => [$row['code']]]);
-        [$udc, $aao, $coe] = [$this->signer('UDC', 0), $this->signer('AAO', 1), $this->signer('COE', 2)];
+        [$udc, $aao, $coe] = [$this->signer('UDC'), $this->signer('AAO'), $this->signer('COE')];
 
         $verify($aao)->assertStatus(422)->assertJsonFragment(['message' => '1 marksheet is not verified by the UDC yet. The UDC verifies first, then the AAO.']);
         $verify($udc)->assertOk();

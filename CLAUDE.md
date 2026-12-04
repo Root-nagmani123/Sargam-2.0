@@ -8,6 +8,32 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-04: Merit & Ranking Re-exam filter has "Both · Re-exam N".** Tester: the Fail /
+  Re-exam view should show the passed OTs and the re-exam OTs' updated results together. Each
+  re-exam now has a second option (`reexam=both-<re-exam drive id>`): every OT of the main drive;
+  an OT not on the re-exam keeps their main merit row (`reexam` null, shown plain), a re-exam OT
+  shows as on "Re-exam N" (re-exam mark, "Main …" under it). Rank stays the main rank; Status
+  filters the combined list. "Re-exam N" alone is unchanged (only its OTs).
+  `ResultMarksService::reexamMerit($scope, $id, $both)`, `MeritRankingController` (`reexamBoth`).
+  Tests: `CoeReexamResultFlowTest::test_merit_reexam_both_lists_every_ot_combined`.
+
+- **2026-12-04: Marksheets are signed only by the person assigned in Signature Master, with their
+  own signature.** Tester: a UDC could verify with another UDC's signature; "jo yha assign hai ushi
+  ke pass jae approve ke liye". `coe_signature_master.employee_master_pk` (**migration
+  `2026_12_04_000001_add_employee_master_pk_to_coe_signature_master_table`**, run on dev; existing
+  rows filled from name + designation where exactly one employee matches) is set on save
+  (`SignatureMasterController::store`, refused when two employees of the designation share the
+  name). `MarksheetService::signatureOfUser()`: the login's own Active row (user_id =
+  employee_master_pk, not an OT); `signerRole()` = its designation. **Roles UDC / AAO / COE no
+  longer decide signing, and Super Admin signs only when assigned** (decided). Several Active UDCs
+  are allowed, each signs with their own row (`signed[UDC].signature` = that row). Verify shows only
+  for an assigned person (`can_verify` false otherwise; the server answers 403 `NOT_ASSIGNED`);
+  the ready bell goes only to the assigned next signers. Main and re-exam. Assigned people need
+  `coe_marksheet_generation` (via a role) to open the page. Tests:
+  `CoeMarksheetSigningFlowTest::test_only_the_person_assigned_in_signature_master_*`,
+  `test_the_ready_bell_goes_only_to_the_assigned_next_signer`, `test_super_admin_signs_only_when_assigned`
+  (signers from `tests/Feature/Concerns/SignsCoeMarksheets`).
+
 - **2026-12-04: My Question Paper (Faculty): branded Print; Download offers CSV / Excel / PDF.**
   Tester: Print opened a bare "My Question Paper" table (about:blank), and Download gave Excel only.
   The faculty page now includes `partials/print_brand` like the other COE grids (LBSNAA header,
@@ -658,8 +684,8 @@ Masters (type, term, component, building/floor/room, subject max marks,
 - **Rajbhasha** = whoever holds `coe_my_question_paper_rajbhasha`.
 - **Login ↔ faculty:** `faculty_master.employee_master_pk = user_credentials.user_id`.
   Faculty without this link can't be notified or recognised as mapped.
-- Spatie roles used by name: `Faculty`, `COE`, `UDC`, `AAO` (marksheet signing,
-  notifications), `Rajbhasha` (holds `coe_my_question_paper_rajbhasha`). Only `COE` is
+- Spatie roles used by name: `Faculty`, `COE`, `UDC`, `AAO` (screen grants only; marksheet
+  signing follows Signature Master since 2026-12-04), `Rajbhasha` (holds `coe_my_question_paper_rajbhasha`). Only `COE` is
   created by a migration; the others were created through the Roles UI (they exist on
   the dev DB). Grants made through the UI (e.g. COE → `coe_question_paper`,
   `coe_marksheet_generation`; UDC/AAO → `coe_marksheet_generation`) live only in the DB.
@@ -957,19 +983,20 @@ All rules in `ResultMarksService` (RMS) and `MarksModeration`.
   View & Verify Selected takes one drive at a time. Re-exam: opens once the main **drive's** merit
   shows Pass / Fail; `reexamMerit()` uses the main drive's ranking and columns.
 - Signing in strict order **UDC (Prepared By) → AAO (Compared By) → COE (Controller of
-  Examination)**; signer = user's highest of the Spatie roles COE > AAO > UDC (Super Admin
-  signs as COE). JSON `signed` column holds each signature.
-- Agreed rule: UDC, AAO and COE must each have **exactly one Active** Signature Master row
-  (designation name literally `UDC` / `AAO` / `COE`, image file present) or the marksheet
-  can't be verified and published. Today the server enforces it on verify
-  (`signatureProblem`); the Verify button still shows.
+  Examination)**. **Signer = the person assigned in Signature Master** (2026-12-04): the login
+  whose `user_id` is an Active row's `employee_master_pk` signs as that row's designation
+  (`signatoryOf()`: `UDC` / `AAO` / `COE` or the aliases `UPPER DIVISION CLERK`,
+  `ASSISTANT ADMINISTRATIVE OFFICER`, `COE-Incharge`), highest of COE > AAO > UDC, with that row's
+  image. Spatie roles play no part; Super Admin signs only when assigned. Several Active rows per
+  designation are fine. JSON `signed` column holds each signature (row pk, by, at).
+- The signer's own image must be on the disk (`signatureProblem($signature)`); earlier
+  signatures already on the marksheet are not re-checked.
 - COE's signature publishes the marksheet (status 2) and stores a `snapshot`; published
   sheets are read from the snapshot only.
-- **Designation mismatch:** `MarksheetService::activeSignatures()` matches
-  `coe_signature_master.designation_name` exactly against `UDC` / `AAO` / `COE`, but
-  Signature Master now picks the designation from `designation_master` full names
-  (e.g. `UPPER DIVISION CLERK`). Rows saved that way are never found, so verify fails
-  with "Upload the UDC signature…". The two must be reconciled (mapping or codes).
+- **Designation names:** Signature Master picks the designation from `designation_master`
+  full names; `MarksheetService::SIGNATORY_ALIASES` maps them (`UPPER DIVISION CLERK` → UDC,
+  `ASSISTANT ADMINISTRATIVE OFFICER` → AAO, `COE-Incharge` → COE). Another name signs nothing
+  until it is added there.
 - No server PDF: `marksheet/show.blade.php` prints A4 via `window.print()` with `@page { margin: 0 }`, so the browser adds no date / title / URL (the sheet pads 12mm itself). The sheet
   itself doesn't print the marksheet number; under the table it has a blank
   "Remarks: ____" line (handwritten) next to Result. The LBSNAA logo
@@ -982,7 +1009,7 @@ In-app bell only (`NotificationService::createMultiple`, routes in
 `config/notifications.php`), no mail. Types: `exam_drive`, `coe_question_paper`,
 `coe_roll_number`, `coe_seat_allocation`, `coe_result_entry`, `coe_invigilation` (opens My
 Invigilation Duty), `coe_marks_given` (OT, on Approve or Director Send to COE; no config entry, opens the dashboard),
-`coe_marksheet` (UDC verified → AAO, AAO verified → COE; opens Marksheet Generation / its Re-exam tab; COE published → the OT, module `MyMarksheet`, opens My Marksheet). Failures are logged and
+`coe_marksheet` (UDC verified → the assigned AAOs, AAO verified → the assigned COEs, i.e. the logins of their Active Signature Master rows; opens Marksheet Generation / its Re-exam tab; COE published → the OT, module `MyMarksheet`, opens My Marksheet). Failures are logged and
 never block the action. `coe_roll_number` has no entry in `config/notifications.php`, so clicking it falls back to the
 dashboard; `coe_seat_allocation` opens My Exam Seat.
 
@@ -1017,7 +1044,7 @@ dashboard; `coe_seat_allocation` opens My Exam Seat.
   `LaptopDeclarationController::resolveTrainee()`, `OtLaptopStatusController::listQuery()`,
   `LaptopStatusImport`.
 - Route-level permission missing on many COE screens (see Access control).
-- Signature Master designation names vs `UDC`/`AAO`/`COE` (see Marksheets).
+- Signature Master designations other than the aliases in `SIGNATORY_ALIASES` sign nothing (see Marksheets).
 - Service Passing Marks shown as % but used as raw marks; Grade Master unused.
 - `weightage` stored but unused in results.
 - Compilation totals (raw) differ from merit/marksheet totals (moderated, where moderated).

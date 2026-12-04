@@ -25,8 +25,8 @@ use Illuminate\Support\Facades\Storage;
  *      per course across its drives, the first time it is listed.
  *   3. It is signed one by one with Verify (verify()), in order: the UDC first,
  *      then the AAO once the UDC has, then the COE once the AAO has, which
- *      publishes it. Each puts only their own signature, the designation's Active
- *      image in Signature Master. Publishing freezes the marksheet in `snapshot`;
+ *      publishes it. Only a person assigned in Signature Master signs, with their
+ *      own Active row's image (several UDCs: each their own; roles don't count). Publishing freezes the marksheet in `snapshot`;
  *      a published marksheet is never recomputed.
  *   4. Verified Marksheet lists the published ones.
  *
@@ -429,38 +429,52 @@ class MarksheetService
         return array_merge([$signatory], array_keys(array_filter(self::SIGNATORY_ALIASES, fn ($as) => $as === $signatory)));
     }
 
-    /**
-     * Why these designations cannot sign yet, or null: Signature Master must hold
-     * exactly one Active signature of each, with its image. Default: all three.
-     *
-     * @param  string[]|null  $designations
-     */
-    public function signatureProblem(?array $designations = null): ?string
+    /** The employee_master pk a staff login stands for (user_credentials.user_id), or null for an OT login. */
+    public static function employeePkOf(User $user): ?int
     {
-        $active = $this->activeSignatures()->groupBy(fn (SignatureMaster $s) => self::signatoryOf($s->designation_name));
-        $disk = Storage::disk(SignatureMaster::DISK);
-
-        $missing = [];
-        $twice = [];
-        foreach ($designations ?? array_keys(self::SIGNATORIES) as $designation) {
-            $rows = $active->get($designation, collect());
-            if ($rows->count() > 1) {
-                $twice[] = $designation;
-            } elseif ($rows->isEmpty() || ! $disk->exists((string) $rows->first()->signature_path)) {
-                $missing[] = $designation;
-            }
+        if (strtoupper(trim((string) $user->user_category)) === 'S' || ! $user->user_id) {
+            return null;
         }
 
-        if ($missing) {
-            return 'Upload the '.implode(', ', $missing).' signature'.(count($missing) > 1 ? 's' : '')
-                .' in Signature Master and keep '.(count($missing) > 1 ? 'them' : 'it').' Active before verifying.';
-        }
-        if ($twice) {
-            return 'More than one Active '.implode(', ', $twice).' signature in Signature Master. Keep only one Active per designation before verifying.';
-        }
-
-        return null;
+        return (int) $user->user_id;
     }
+
+    /**
+     * The Signature Master row $user signs marksheets with (2026-12-04): an Active row of a
+     * signatory designation (UDC / AAO / COE or an alias) assigned to them, i.e. whose
+     * employee_master_pk is their employee. Several: the highest signatory (COE > AAO > UDC),
+     * then the newest row. Null: not assigned, so they sign nothing. Roles do not count, and
+     * Super Admin signs only when assigned like anyone else.
+     */
+    public static function signatureOfUser(User $user): ?SignatureMaster
+    {
+        $employee = self::employeePkOf($user);
+        if ($employee === null || ! SignatureMaster::hasPersonColumn()) {
+            return null;
+        }
+        $rank = array_flip(array_keys(self::SIGNATORIES));
+
+        return SignatureMaster::query()
+            ->where('active_inactive', 1)
+            ->where('employee_master_pk', $employee)
+            ->whereIn('designation_name', array_merge(array_keys(self::SIGNATORIES), array_keys(self::SIGNATORY_ALIASES)))
+            ->orderByDesc('pk')
+            ->get()
+            ->filter(fn (SignatureMaster $s) => self::signatoryOf($s->designation_name) !== null)
+            ->sortByDesc(fn (SignatureMaster $s) => $rank[self::signatoryOf($s->designation_name)])
+            ->first();
+    }
+
+    /** Why $signature cannot be put on a marksheet, or null: its image must be on the disk. */
+    public function signatureProblem(SignatureMaster $signature): ?string
+    {
+        return Storage::disk(SignatureMaster::DISK)->exists((string) $signature->signature_path)
+            ? null
+            : 'Your signature image is missing in Signature Master. Upload it again before verifying.';
+    }
+
+    /** Refusal for a login with no signature of its own in Signature Master. */
+    public const NOT_ASSIGNED = 'Only the person assigned in Signature Master (UDC, AAO or COE) can verify marksheets, with their own signature.';
 
     /**
      * The signatures a marksheet prints, keyed by designation: the ones put on it
@@ -485,21 +499,12 @@ class MarksheetService
     }
 
     /**
-     * The designation $user signs as: their highest of COE > AAO > UDC; Super Admin
-     * signs as the COE. Null when they are none of these.
+     * The designation (UDC / AAO / COE) $user signs as: that of their own Active row in
+     * Signature Master (signatureOfUser()). Null when none is assigned to them.
      */
     public static function signerRole(User $user): ?string
     {
-        if ($user->hasRole('Super Admin')) {
-            return 'COE';
-        }
-        foreach (array_reverse(array_keys(self::SIGNATORIES)) as $designation) {
-            if ($user->hasRole($designation)) {
-                return $designation;
-            }
-        }
-
-        return null;
+        return self::signatoryOf(self::signatureOfUser($user)?->designation_name);
     }
 
     /** Bell type / modules of "ready for your verification" (config/notifications.php). */
@@ -509,9 +514,10 @@ class MarksheetService
     public const NOTIFY_MODULE_OT = 'MyMarksheet';
 
     /**
-     * After the UDC (or the AAO) signs marksheets, tell the next signer (every AAO, or every COE)
-     * that they are ready for their verification. Recipients: users whose signerRole() is that
-     * designation (so a user who is AAO and COE, signing as COE, gets the COE bell only), never the
+     * After the UDC (or the AAO) signs marksheets, tell the next signer that they are ready for
+     * their verification. Recipients: the logins of the people assigned that designation in
+     * Signature Master (Active rows, 2026-12-04; was everyone with the role) whose signerRole() is
+     * it (so someone assigned AAO and COE, signing as COE, gets the COE bell only), never the
      * signer. Sent after the commit; a failure is logged and never blocks the verify.
      *
      * @param  array<int, array>  $rows  the marksheet rows just signed (name, course, examination)
@@ -526,14 +532,19 @@ class MarksheetService
         }
         $order = array_keys(self::SIGNATORIES);
         $next = $order[array_search($as, $order, true) + 1] ?? null;
-        if ($next === null || $rows === []) {
+        if ($next === null || $rows === [] || ! SignatureMaster::hasPersonColumn()) {
             return;
         }
         try {
-            if (! \Spatie\Permission\Models\Role::where('name', $next)->where('guard_name', 'web')->exists()) {
+            $employees = SignatureMaster::query()->where('active_inactive', 1)
+                ->whereIn('designation_name', self::designationNamesOf($next))
+                ->whereNotNull('employee_master_pk')->pluck('employee_master_pk')->map(fn ($pk) => (int) $pk)->unique()->all();
+            if ($employees === []) {
                 return;
             }
-            $to = User::role($next)->get()
+            $to = User::query()->whereIn('user_id', $employees)
+                ->where(fn ($q) => $q->whereNull('user_category')->orWhere('user_category', '<>', 'S'))
+                ->get()
                 ->filter(fn (User $u) => self::signerRole($u) === $next && (int) $u->user_id !== (int) $user->user_id)
                 ->map(fn (User $u) => (int) $u->user_id)->filter()->unique()->values()->all();
             if ($to === []) {
@@ -619,9 +630,10 @@ class MarksheetService
     {
         $fail = fn (string $error, ?string $as = null) => ['as' => $as, 'signed' => 0, 'published' => 0, 'error' => $error];
 
-        $as = self::signerRole($user);
+        $signature = self::signatureOfUser($user);
+        $as = self::signatoryOf($signature?->designation_name);
         if ($as === null) {
-            return $fail('Only the UDC, AAO or COE can verify marksheets.');
+            return $fail(self::NOT_ASSIGNED);
         }
         if (! self::signingEnabled()) {
             return $fail('Marksheets cannot be signed yet: run the coe_marksheets migrations.', $as);
@@ -656,13 +668,13 @@ class MarksheetService
         if ($waiting) {
             return $fail(($waiting === 1 ? '1 marksheet is' : "{$waiting} marksheets are")." not verified by the {$before} yet. The {$before} verifies first, then the {$as}.", $as);
         }
-        if ($toSign && ($problem = $this->signatureProblem($as === 'COE' ? null : [$as]))) {
+        if ($toSign && ($problem = $this->signatureProblem($signature))) {
             return $fail($problem, $as);
         }
-        $signatureOf = $this->activeSignatures()->mapWithKeys(fn (SignatureMaster $s) => [self::signatoryOf($s->designation_name) => (int) $s->pk])->all();
+        $signaturePk = (int) $signature->pk;
         $now = now();
 
-        [$signed, $published, $signedCodes] = DB::transaction(function () use ($rows, $codes, $driveId, $before, $as, $signatureOf, $user, $now) {
+        [$signed, $published, $signedCodes] = DB::transaction(function () use ($rows, $codes, $driveId, $before, $as, $signaturePk, $user, $now) {
             $signed = 0;
             $published = 0;
             $signedCodes = [];
@@ -677,7 +689,7 @@ class MarksheetService
                 if (isset($put[$as]) || ($before !== null && ! isset($put[$before]))) {
                     continue;
                 }
-                $put[$as] = ['signature' => $signatureOf[$as], 'by' => $user->user_id, 'at' => $now->format('Y-m-d H:i:s')];
+                $put[$as] = ['signature' => $signaturePk, 'by' => $user->user_id, 'at' => $now->format('Y-m-d H:i:s')];
 
                 $record->signed = $put;
                 $record->modified_by = $user->user_id;

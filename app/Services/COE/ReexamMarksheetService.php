@@ -249,8 +249,8 @@ class ReexamMarksheetService
 
     /**
      * Verify these OTs' marksheets of one re-exam as $user (MarksheetService::verify's
-     * rules): the UDC first, then the AAO, then the COE, whose signature publishes it and
-     * needs all three Active in Signature Master. All or nothing; a published marksheet,
+     * rules): the UDC first, then the AAO, then the COE, whose signature publishes it; each
+     * signs with their own Active row in Signature Master. All or nothing; a published marksheet,
      * or one this designation already signed, is skipped.
      *
      * @param  string[]  $codes
@@ -260,9 +260,10 @@ class ReexamMarksheetService
     {
         $fail = fn (string $error, ?string $as = null) => ['as' => $as, 'signed' => 0, 'published' => 0, 'error' => $error];
 
-        $as = MarksheetService::signerRole($user);
+        $signature = MarksheetService::signatureOfUser($user);
+        $as = MarksheetService::signatoryOf($signature?->designation_name);
         if ($as === null) {
-            return $fail('Only the UDC, AAO or COE can verify marksheets.');
+            return $fail(MarksheetService::NOT_ASSIGNED);
         }
         if (! self::enabled()) {
             return $fail('Re-exam marksheets cannot be signed yet: run the coe_reexam_marksheets migration.', $as);
@@ -294,14 +295,13 @@ class ReexamMarksheetService
         if ($waiting) {
             return $fail(($waiting === 1 ? '1 marksheet is' : "{$waiting} marksheets are")." not verified by the {$before} yet. The {$before} verifies first, then the {$as}.", $as);
         }
-        if ($toSign && ($problem = $this->marksheets->signatureProblem($as === 'COE' ? null : [$as]))) {
+        if ($toSign && ($problem = $this->marksheets->signatureProblem($signature))) {
             return $fail($problem, $as);
         }
-        $signatureOf = $this->marksheets->activeSignatures()
-            ->mapWithKeys(fn (SignatureMaster $s) => [MarksheetService::signatoryOf($s->designation_name) => (int) $s->pk])->all();
+        $signaturePk = (int) $signature->pk;
         $now = now();
 
-        [$signed, $published, $signedCodes] = DB::transaction(function () use ($rows, $codes, $reexamKey, $before, $as, $signatureOf, $user, $now) {
+        [$signed, $published, $signedCodes] = DB::transaction(function () use ($rows, $codes, $reexamKey, $before, $as, $signaturePk, $user, $now) {
             $signed = 0;
             $published = 0;
             $signedCodes = [];
@@ -315,7 +315,7 @@ class ReexamMarksheetService
                 if (isset($put[$as]) || ($before !== null && ! isset($put[$before]))) {
                     continue;
                 }
-                $put[$as] = ['signature' => $signatureOf[$as], 'by' => $user->user_id, 'at' => $now->format('Y-m-d H:i:s')];
+                $put[$as] = ['signature' => $signaturePk, 'by' => $user->user_id, 'at' => $now->format('Y-m-d H:i:s')];
 
                 $record->signed = $put;
                 $record->modified_by = $user->user_id;

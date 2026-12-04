@@ -134,15 +134,15 @@ class ReexamMarksheetController extends Controller
         ]);
     }
 
-    /** As MarksheetController::withCanVerify: not published, not signed by this designation, signed by the one before. */
+    /** As MarksheetController::withCanVerify: own signature in Signature Master, not published, not signed by this designation, signed by the one before. */
     private function withCanVerify(Request $request, array $rows): array
     {
         $as = MarksheetService::signerRole($request->user());
         $before = $as === null ? null : MarksheetService::signsBefore($as);
 
         return array_map(fn ($m) => $m + [
-            'can_verify' => ! $m['published'] && ($as === null || (! isset($m['signatures'][$as])
-                && ($before === null || isset($m['signatures'][$before])))),
+            'can_verify' => ! $m['published'] && $as !== null && ! isset($m['signatures'][$as])
+                && ($before === null || isset($m['signatures'][$before])),
         ], $rows);
     }
 }

@@ -107,7 +107,9 @@
                         <select name="reexam" id="mrFilterReexam" class="form-select">
                             <option value="" @selected($reexamPk === null)>All</option>
                             @foreach ($reexamOptions as $pk => $r)
-                                <option value="{{ $pk }}" @selected($pk === $reexamPk)>{{ $r['label'] }}</option>
+                                <option value="{{ $pk }}" @selected($pk === $reexamPk && ! $reexamBoth)>{{ $r['label'] }}</option>
+                                {{-- Both: every OT of the drive, re-exam results combined with the main ones. --}}
+                                <option value="both-{{ $pk }}" @selected($pk === $reexamPk && $reexamBoth)>Both · {{ $r['label'] }}</option>
                             @endforeach
                         </select>
                     </div>
@@ -129,7 +131,12 @@
 
             @if ($isRx)
                 <p class="coe-muted small mb-3">
-                    Re-exam {{ $reexam['no'] }} of {{ $reexam['main'] }}: only its OTs. In each subject they re-sat, the re-exam mark
+                    @if ($reexam['both'] ?? false)
+                        Both · Re-exam {{ $reexam['no'] }} of {{ $reexam['main'] }}: every OT of the drive. OTs not on the re-exam keep their main result.
+                        For the re-exam OTs, in each subject they re-sat, the re-exam mark
+                    @else
+                        Re-exam {{ $reexam['no'] }} of {{ $reexam['main'] }}: only its OTs. In each subject they re-sat, the re-exam mark
+                    @endif
                     (counted once approved, no moderation) replaces the main mark in the totals and Pass / Fail; the main mark is shown under it.
                     Rank is the main merit rank and does not change.
                 </p>
@@ -205,6 +212,7 @@
                         </thead>
                         <tbody>
                             @foreach ($rows as $row)
+                                @php $rowRx = $isRx && ! empty($row['reexam']); @endphp
                                 <tr>
                                     <td data-order="{{ $row['rank'] }}">{{ $row['rank'] }}</td>
                                     <td class="coe-nowrap">{{ $row['roll'] ?: '-' }}</td>
@@ -213,14 +221,14 @@
                                     <td>{{ ($row['drive'] ?? '') ?: '-' }}</td>
                                     <td>{{ $row['service'] ?: '-' }}</td>
                                     @foreach ($subjects as $spk => $s)
-                                        @if ($isRx && array_key_exists($spk, $row['reexam']['subjects']))
+                                        @if ($rowRx && array_key_exists($spk, $row['reexam']['subjects']))
                                             <td>{!! $rx($row['subjects'][$spk], $row['reexam']['subjects'][$spk]) !!}</td>
                                         @else
                                             <td>{{ $num($row['subjects'][$spk]) }}{!! $own($row['subjects'][$spk], $s['max'], $row['max']['subjects'][$spk] ?? null) !!}</td>
                                         @endif
                                     @endforeach
                                     @if (! $hasPartA)
-                                    @elseif ($isRx)
+                                    @elseif ($rowRx)
                                         <td>{!! $rx($row['total_a'], $row['reexam']['total_a']) !!}</td>
                                     @else
                                         <td>{{ $num($row['total_a']) }}{!! $own($row['total_a'], $maxA, $row['max']['a']) !!}</td>
@@ -230,14 +238,14 @@
                                     @endif
                                     <td data-order="{{ $row['grand'] ?? 0 }}">
                                         {{-- Always the row's own course max: under All courses differ. --}}
-                                        @if ($isRx)
+                                        @if ($rowRx)
                                             {!! $rx($row['grand'], $row['reexam']['grand']) !!}<span class="mr-out">/ {{ $num($row['max']['max']) }}</span>
                                         @else
                                             <strong>{{ $num($row['grand']) }}</strong><span class="mr-out">/ {{ $num($row['max']['max']) }}</span>
                                         @endif
                                     </td>
                                     @foreach ($qualifying as $paper => $paperMax)
-                                        @if ($isRx && array_key_exists($paper, $row['reexam']['qualifying']))
+                                        @if ($rowRx && array_key_exists($paper, $row['reexam']['qualifying']))
                                             <td>{!! $rx($row['qualifying'][$paper], $row['reexam']['qualifying'][$paper]) !!}</td>
                                         @else
                                             <td>{{ $num($row['qualifying'][$paper]) }}{!! $own($row['qualifying'][$paper], $paperMax, $row['max']['qualifying'][$paper]) !!}</td>
@@ -248,7 +256,7 @@
                                             <span title="No passing marks set for this service">-</span>
                                         @else
                                             <span class="coe-state coe-state--{{ $row['result'] === 'Pass' ? 'active' : ($row['result'] === 'Pending' ? 'pending' : 'inactive') }}">{{ strtoupper($row['result']) }}</span>
-                                            @if ($isRx)
+                                            @if ($rowRx)
                                                 <span class="mr-rx">Re-exam</span><span class="mr-out">Main {{ strtoupper($row['reexam']['result'] ?? '-') }}</span>
                                             @endif
                                         @endif
@@ -276,7 +284,7 @@ $(function () {
 
     CoeGrid.init({
         table: '#mrTable',
-        title: @json('Merit & Ranking' . ($coursePk ? ' - ' . $courses[$coursePk] : '') . ($reexam ? ' - Re-exam ' . $reexam['no'] : '')),
+        title: @json('Merit & Ranking' . ($coursePk ? ' - ' . $courses[$coursePk] : '') . ($reexam ? (($reexam['both'] ?? false) ? ' - Both, Re-exam ' : ' - Re-exam ') . $reexam['no'] : '')),
         snoCol: false,
         // All: course by course, each in rank order, as the server sends them.
         order: @json($coursePk ? [[0, 'asc']] : []),

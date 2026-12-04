@@ -84,15 +84,33 @@ class SignatureMasterController extends Controller
             'signature.max' => 'The signature must not be larger than 2 MB.',
         ]);
 
+        // The person the signature belongs to: only their login signs marksheets with it.
+        $designation = trim($validated['designation_name']);
+        $person = trim($validated['person_name']);
+        $employees = $this->employeesNamed($designation, $person);
+        if (count($employees) > 1) {
+            return response()->json([
+                'message' => 'More than one employee of this designation is named '.$person.'. Ask the HR section to tell them apart before adding the signature.',
+                'errors' => ['person_name' => ['More than one employee of this designation has this name.']],
+            ], 422);
+        }
+        $employeePk = $employees[0] ?? null;
+        if ($employeePk === null && $existing && $existing->designation_name === $designation && $existing->person_name === $person) {
+            $employeePk = $existing->employee_master_pk;
+        }
+
         $record = $existing ?? new SignatureMaster;
         $oldPath = $record->signature_path;
         $now = now();
 
         $record->fill([
-            'designation_name' => trim($validated['designation_name']),
-            'person_name' => trim($validated['person_name']),
+            'designation_name' => $designation,
+            'person_name' => $person,
             'active_inactive' => (int) $validated['active_inactive'],
         ]);
+        if (SignatureMaster::hasPersonColumn()) {
+            $record->employee_master_pk = $employeePk;
+        }
         if ($request->hasFile('signature')) {
             $record->signature_path = $request->file('signature')->store(SignatureMaster::DIR, SignatureMaster::DISK);
         }
@@ -165,6 +183,19 @@ class SignatureMasterController extends Controller
             ->filter()
             ->unique()
             ->values()
+            ->all();
+    }
+
+    /** employee_master pks of the employees of $designation whose full name (first middle last) is $person. */
+    private function employeesNamed(string $designation, string $person): array
+    {
+        return DB::table('employee_master as e')
+            ->join('designation_master as d', 'd.pk', '=', 'e.designation_master_pk')
+            ->whereRaw('TRIM(d.designation_name) = ?', [$designation])
+            ->whereRaw("TRIM(CONCAT_WS(' ', NULLIF(TRIM(e.first_name), ''), NULLIF(TRIM(e.middle_name), ''), NULLIF(TRIM(e.last_name), ''))) = ?", [$person])
+            ->distinct()
+            ->pluck('e.pk')
+            ->map(fn ($pk) => (int) $pk)
             ->all();
     }
 

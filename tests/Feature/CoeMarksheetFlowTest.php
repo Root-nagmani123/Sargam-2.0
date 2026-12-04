@@ -7,6 +7,7 @@ use App\Models\COE\SignatureMaster;
 use App\Models\User;
 use App\Services\COE\MarksheetService;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Tests\Feature\Concerns\SignsCoeMarksheets;
 use Tests\TestCase;
 
 /**
@@ -17,10 +18,19 @@ use Tests\TestCase;
 class CoeMarksheetFlowTest extends TestCase
 {
     use DatabaseTransactions;
+    use SignsCoeMarksheets;
+
+    private ?User $coe = null;
 
     private function admin(): User
     {
         return User::role('Super Admin')->first() ?? $this->markTestSkipped('Needs a Super Admin.');
+    }
+
+    /** A login with its own Active COE signature in Signature Master (Super Admin signs only when assigned, 2026-12-04). */
+    private function coe(): User
+    {
+        return $this->coe ??= $this->signer('COE');
     }
 
     /** A Generated marksheet, as the listing has it; with $unsigned, one nobody has signed and that can be signed. */
@@ -42,7 +52,7 @@ class CoeMarksheetFlowTest extends TestCase
         $this->markTestSkipped('Needs an OT ranked in Merit & Ranking with a Pass / Fail'.($unsigned ? ', not signed yet.' : '.'));
     }
 
-    /** Puts the UDC and AAO signatures on $row's marksheet, as if both had verified it, so the COE (Super Admin) can publish. */
+    /** Puts the UDC and AAO signatures on $row's marksheet, as if both had verified it, so the COE can publish. */
     private function verifiedByUdcAndAao(array $row): void
     {
         $pks = app(MarksheetService::class)->activeSignatures()
@@ -94,7 +104,7 @@ class CoeMarksheetFlowTest extends TestCase
         $row = $this->generated(true);
         $this->verifiedByUdcAndAao($row);
 
-        $rows = $this->actingAs($this->admin())
+        $rows = $this->actingAs($this->coe())
             ->get(route('admin.coe.marksheet-generation.verify', ['sheet' => $row['sheet_key'], 'first' => $row['code']]))
             ->assertOk()->viewData('rows');
 
@@ -106,14 +116,14 @@ class CoeMarksheetFlowTest extends TestCase
     {
         $row = $this->generated(true);
         $this->verifiedByUdcAndAao($row);
-        // The Super Admin signs as the COE: another marksheet of the drive without the AAO's signature (or published) is not theirs to sign yet.
+        // Another marksheet of the drive without the AAO's signature (or published) is not theirs to sign yet.
         $other = collect(app(MarksheetService::class)->sheetRows($row['sheet_key']))
             ->first(fn ($m) => $m['code'] !== $row['code'] && ($m['published'] || ! isset($m['signatures']['AAO'])));
         if ($other === null) {
             $this->markTestSkipped('Needs a second marksheet on the drive that the COE cannot sign yet.');
         }
 
-        $rows = $this->actingAs($this->admin())
+        $rows = $this->actingAs($this->coe())
             ->get(route('admin.coe.marksheet-generation.verify', ['sheet' => $row['sheet_key'], 'ots' => [$row['code'], $other['code']]]))
             ->assertOk()->viewData('rows');
 
@@ -168,14 +178,15 @@ class CoeMarksheetFlowTest extends TestCase
             ->assertUnprocessable()->assertJsonValidationErrors(['sheet', 'ots']);
     }
 
-    public function test_publish_is_refused_until_all_three_signatures_are_active(): void
+    public function test_publish_is_refused_once_the_coes_own_signature_is_inactive(): void
     {
         $row = $this->generated(true);
         $this->verifiedByUdcAndAao($row);
-        SignatureMaster::whereIn('designation_name', MarksheetService::designationNamesOf('AAO'))->update(['active_inactive' => 0]);
+        $coe = $this->coe();
+        SignatureMaster::where('employee_master_pk', $coe->user_id)->update(['active_inactive' => 0]);
 
-        $this->actingAs($this->admin())->postJson(route('admin.coe.marksheet-generation.publish'), ['sheet' => $row['sheet_key'], 'ots' => [$row['code']]])
-            ->assertUnprocessable()->assertJsonPath('message', fn ($m) => str_contains($m, 'AAO'));
+        $this->actingAs($coe)->postJson(route('admin.coe.marksheet-generation.publish'), ['sheet' => $row['sheet_key'], 'ots' => [$row['code']]])
+            ->assertForbidden()->assertJsonPath('message', MarksheetService::NOT_ASSIGNED);
 
         $this->assertFalse(Marksheet::where('examination_drive_id', (int) $row['sheet_key'])
             ->where('student_master_pk', (int) $row['code'])->where('status', Marksheet::STATUS_PUBLISHED)->exists());
@@ -184,12 +195,9 @@ class CoeMarksheetFlowTest extends TestCase
     public function test_publish_saves_the_marksheet_and_lists_it_as_verified(): void
     {
         $row = $this->generated(true);
-        if (app(MarksheetService::class)->signatureProblem() !== null) {
-            $this->markTestSkipped('Needs one Active UDC, AAO and COE signature with its image.');
-        }
         $this->verifiedByUdcAndAao($row);
 
-        $this->actingAs($this->admin())->postJson(route('admin.coe.marksheet-generation.publish'), ['sheet' => $row['sheet_key'], 'ots' => [$row['code']]])
+        $this->actingAs($this->coe())->postJson(route('admin.coe.marksheet-generation.publish'), ['sheet' => $row['sheet_key'], 'ots' => [$row['code']]])
             ->assertOk()->assertJsonPath('published', 1);
 
         $record = Marksheet::where('examination_drive_id', (int) $row['sheet_key'])->where('student_master_pk', (int) $row['code'])->first();
@@ -202,7 +210,7 @@ class CoeMarksheetFlowTest extends TestCase
             ->assertOk()->assertSee('signature-master/', false);
 
         // Publishing again changes nothing.
-        $this->actingAs($this->admin())->postJson(route('admin.coe.marksheet-generation.publish'), ['sheet' => $row['sheet_key'], 'ots' => [$row['code']]])
+        $this->actingAs($this->coe())->postJson(route('admin.coe.marksheet-generation.publish'), ['sheet' => $row['sheet_key'], 'ots' => [$row['code']]])
             ->assertOk()->assertJsonPath('published', 0);
 
         $scope = collect(app(MarksheetService::class)->rows('active'))->contains('number', $row['number']) ? [] : ['scope' => 'archived'];
