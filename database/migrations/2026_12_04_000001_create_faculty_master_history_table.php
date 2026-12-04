@@ -128,18 +128,26 @@ return new class extends Migration
     private function createTriggers(): void
     {
         // The faculty's experience rows as a JSON list, in row order ('[]' when there are none).
+        // GROUP_CONCAT ... ORDER BY, not JSON_ARRAYAGG(... ORDER BY): MySQL rejects ORDER BY inside
+        // JSON_ARRAYAGG (MariaDB alone accepts it). GROUP_CONCAT truncates at group_concat_max_len
+        // (1024 by default on MySQL), so every trigger using this raises it first — see $gclRaise.
         $experienceJson = fn (string $facultyPk, string $extraWhere = '') => "
-            COALESCE((
-                SELECT JSON_ARRAYAGG(JSON_OBJECT(
+            CONCAT('[', COALESCE((
+                SELECT GROUP_CONCAT(JSON_OBJECT(
                            'years', x.Years_Of_Experience,
                            'specialization', x.Specialization,
                            'institution', x.pre_Institutions,
                            'position', x.Position_hold,
                            'duration', x.duration,
-                           'nature_of_work', x.Nature_of_Work) ORDER BY x.pk)
+                           'nature_of_work', x.Nature_of_Work) ORDER BY x.pk SEPARATOR ',')
                 FROM faculty_experience_map x
                 WHERE x.faculty_master_pk = {$facultyPk} {$extraWhere}
-            ), '[]')";
+            ), ''), ']')";
+
+        // Raise group_concat_max_len for the trigger body and put the session value back after.
+        $gclRaise = 'SET v_gcl = @@SESSION.group_concat_max_len;
+                    SET SESSION group_concat_max_len = GREATEST(v_gcl, 16777216);';
+        $gclRestore = 'SET SESSION group_concat_max_len = v_gcl;';
 
         $columns = '(faculty_master_pk, current_designation, organisation,
                      country_master_pk, country_name, state_master_pk, state_name,
@@ -153,6 +161,7 @@ return new class extends Migration
             AFTER UPDATE ON faculty_master FOR EACH ROW
             BEGIN
                 DECLARE v_changed VARCHAR(255);
+                DECLARE v_gcl BIGINT UNSIGNED;
                 SET v_changed = CONCAT_WS(',',
                     IF(NOT (OLD.current_designation <=> NEW.current_designation), 'current_designation', NULL),
                     IF(NOT (OLD.current_department <=> NEW.current_department), 'organisation', NULL),
@@ -163,6 +172,7 @@ return new class extends Migration
                     IF(NOT (OLD.Permanent_Address <=> NEW.Permanent_Address), 'permanent_address', NULL),
                     IF(NOT (OLD.faculty_sector <=> NEW.faculty_sector), 'current_sector', NULL));
                 IF @sargam_history_source = 'faculty_form' AND v_changed <> '' THEN
+                    {$gclRaise}
                     INSERT INTO faculty_master_history {$columns}
                     SELECT NEW.pk, NEW.current_designation, NEW.current_department,
                            NEW.country_master_pk, (SELECT country_name FROM country_master WHERE pk = NEW.country_master_pk),
@@ -173,6 +183,7 @@ return new class extends Migration
                            NEW.faculty_sector, (SELECT name FROM faculty_sector_master WHERE pk = NEW.faculty_sector),
                            ".$experienceJson('NEW.pk').",
                            'faculty_master', 'UPDATE', v_changed, @sargam_user_id, NOW();
+                    {$gclRestore}
                 END IF;
             END
         ");
@@ -182,11 +193,15 @@ return new class extends Migration
             CREATE TRIGGER trg_faculty_experience_map_history_bd
             BEFORE DELETE ON faculty_experience_map FOR EACH ROW
             BEGIN
+                DECLARE v_gcl BIGINT UNSIGNED;
+
                 IF @sargam_history_source = 'faculty_form'
                    AND NOT (@sargam_fexp_faculty <=> OLD.faculty_master_pk) THEN
+                    {$gclRaise}
                     SET @sargam_fexp_faculty = OLD.faculty_master_pk;
                     SET @sargam_fexp_old = ".$experienceJson('OLD.faculty_master_pk').";
                     SET @sargam_fexp_hist_pk = NULL;
+                    {$gclRestore}
                 END IF;
             END
         ");
@@ -198,8 +213,10 @@ return new class extends Migration
             BEGIN
                 DECLARE v_new LONGTEXT;
                 DECLARE v_changed VARCHAR(255);
+                DECLARE v_gcl BIGINT UNSIGNED;
 
                 IF @sargam_history_source = 'faculty_form' THEN
+                    {$gclRaise}
                     -- No delete came first (the faculty had no rows): the list before this save
                     -- is every row except the ones this save inserts, i.e. except this one.
                     IF NOT (@sargam_fexp_faculty <=> NEW.faculty_master_pk) THEN
@@ -210,11 +227,11 @@ return new class extends Migration
 
                     SET v_new = ".$experienceJson('NEW.faculty_master_pk').";
                     SET v_changed = CONCAT_WS(',',
-                        IF(NOT (JSON_EXTRACT(@sargam_fexp_old, '$[*].years') <=> JSON_EXTRACT(v_new, '$[*].years')), 'years_of_experience', NULL),
-                        IF(NOT (JSON_EXTRACT(@sargam_fexp_old, '$[*].specialization') <=> JSON_EXTRACT(v_new, '$[*].specialization')), 'specialization', NULL),
-                        IF(NOT (JSON_EXTRACT(@sargam_fexp_old, '$[*].position') <=> JSON_EXTRACT(v_new, '$[*].position')), 'position_held', NULL),
-                        IF(NOT (JSON_EXTRACT(@sargam_fexp_old, '$[*].duration') <=> JSON_EXTRACT(v_new, '$[*].duration')), 'duration', NULL),
-                        IF(NOT (JSON_EXTRACT(@sargam_fexp_old, '$[*].nature_of_work') <=> JSON_EXTRACT(v_new, '$[*].nature_of_work')), 'nature_of_work', NULL));
+                        IF(NOT (CAST(JSON_EXTRACT(@sargam_fexp_old, '$[*].years') AS BINARY) <=> CAST(JSON_EXTRACT(v_new, '$[*].years') AS BINARY)), 'years_of_experience', NULL),
+                        IF(NOT (CAST(JSON_EXTRACT(@sargam_fexp_old, '$[*].specialization') AS BINARY) <=> CAST(JSON_EXTRACT(v_new, '$[*].specialization') AS BINARY)), 'specialization', NULL),
+                        IF(NOT (CAST(JSON_EXTRACT(@sargam_fexp_old, '$[*].position') AS BINARY) <=> CAST(JSON_EXTRACT(v_new, '$[*].position') AS BINARY)), 'position_held', NULL),
+                        IF(NOT (CAST(JSON_EXTRACT(@sargam_fexp_old, '$[*].duration') AS BINARY) <=> CAST(JSON_EXTRACT(v_new, '$[*].duration') AS BINARY)), 'duration', NULL),
+                        IF(NOT (CAST(JSON_EXTRACT(@sargam_fexp_old, '$[*].nature_of_work') AS BINARY) <=> CAST(JSON_EXTRACT(v_new, '$[*].nature_of_work') AS BINARY)), 'nature_of_work', NULL));
 
                     IF v_changed <> '' AND @sargam_fexp_hist_pk IS NULL THEN
                         INSERT INTO faculty_master_history {$columns}
@@ -242,6 +259,7 @@ return new class extends Migration
                         DELETE FROM faculty_master_history WHERE pk = @sargam_fexp_hist_pk;
                         SET @sargam_fexp_hist_pk = NULL;
                     END IF;
+                    {$gclRestore}
                 END IF;
             END
         ");

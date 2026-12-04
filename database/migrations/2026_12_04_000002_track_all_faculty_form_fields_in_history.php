@@ -161,18 +161,21 @@ return new class extends Migration
         $changed = implode(",\n                    ", $changedParts);
         $json = implode("\n                ", $jsonSteps);
 
+        // GROUP_CONCAT ... ORDER BY, not JSON_ARRAYAGG(... ORDER BY), which MySQL rejects (MariaDB
+        // alone accepts it). group_concat_max_len is raised around it in the trigger body below.
+        // Must produce the same text as 2026_12_04_000001's experience list.
         $experienceJson = "
-            COALESCE((
-                SELECT JSON_ARRAYAGG(JSON_OBJECT(
+            CONCAT('[', COALESCE((
+                SELECT GROUP_CONCAT(JSON_OBJECT(
                            'years', x.Years_Of_Experience,
                            'specialization', x.Specialization,
                            'institution', x.pre_Institutions,
                            'position', x.Position_hold,
                            'duration', x.duration,
-                           'nature_of_work', x.Nature_of_Work) ORDER BY x.pk)
+                           'nature_of_work', x.Nature_of_Work) ORDER BY x.pk SEPARATOR ',')
                 FROM faculty_experience_map x
                 WHERE x.faculty_master_pk = NEW.pk
-            ), '[]')";
+            ), ''), ']')";
 
         return "
             CREATE TRIGGER ".self::TRIGGER."
@@ -180,6 +183,7 @@ return new class extends Migration
             BEGIN
                 DECLARE v_changed TEXT;
                 DECLARE v_json LONGTEXT DEFAULT '{}';
+                DECLARE v_gcl BIGINT UNSIGNED;
 
                 IF @sargam_history_source = 'faculty_form' THEN
                     SET v_changed = CONCAT_WS(',',
@@ -188,6 +192,8 @@ return new class extends Migration
                     IF v_changed <> '' THEN
                 {$json}
 
+                        SET v_gcl = @@SESSION.group_concat_max_len;
+                        SET SESSION group_concat_max_len = GREATEST(v_gcl, 16777216);
                         INSERT INTO faculty_master_history
                             (faculty_master_pk, current_designation, organisation,
                              country_master_pk, country_name, state_master_pk, state_name,
@@ -204,6 +210,7 @@ return new class extends Migration
                                {$experienceJson},
                                IF(JSON_LENGTH(v_json) = 0, NULL, v_json),
                                'faculty_master', 'UPDATE', v_changed, @sargam_user_id, NOW();
+                        SET SESSION group_concat_max_len = v_gcl;
                     END IF;
                 END IF;
             END

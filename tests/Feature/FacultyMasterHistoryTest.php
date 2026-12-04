@@ -120,6 +120,44 @@ class FacultyMasterHistoryTest extends TestCase
         $this->assertCount(0, $this->rowsAfter($before));
     }
 
+    /**
+     * MySQL's default group_concat_max_len is 1024. The triggers build the experience list with
+     * GROUP_CONCAT (MySQL has no JSON_ARRAYAGG ... ORDER BY), so a long list must not be cut off
+     * into invalid JSON, and the session value must be put back afterwards.
+     */
+    public function test_long_experience_list_is_not_truncated_at_mysql_default_limit(): void
+    {
+        $installed = (array) DB::selectOne('SHOW CREATE TRIGGER trg_faculty_experience_map_history_ai');
+        $this->assertStringNotContainsString('JSON_ARRAYAGG', $installed['SQL Original Statement']);
+
+        DB::statement('SET SESSION group_concat_max_len = 1024');
+        try {
+            $before = (int) FacultyMasterHistory::max('pk');
+            $rows = [];
+            for ($i = 1; $i <= 12; $i++) {
+                // ~230 characters of JSON per row: 12 rows are well past 1024.
+                $rows[] = ['Years_Of_Experience' => $i, 'Specialization' => str_pad("HIST-TEST SPEC {$i}", 45, 'S'),
+                    'Position_hold' => "HIST-TEST POS {$i}", 'Nature_of_Work' => str_repeat('W', 60)];
+            }
+
+            $this->asFacultyForm(function () use ($rows) {
+                $this->rewriteExperience($rows);
+                DB::table('faculty_master')->where('pk', $this->facultyPk)->update(['first_name' => 'HIST-TEST LONG']);
+            });
+
+            $history = $this->rowsAfter($before);
+            $this->assertCount(2, $history);
+            foreach ($history as $row) {
+                $this->assertIsArray($row->experience, 'experience must be valid JSON');
+                $this->assertCount(12, $row->experience);
+                $this->assertSame('HIST-TEST POS 12', $row->experience[11]['position']);
+            }
+            $this->assertSame(1024, (int) DB::selectOne('SELECT @@SESSION.group_concat_max_len AS v')->v);
+        } finally {
+            DB::statement('SET SESSION group_concat_max_len = DEFAULT');
+        }
+    }
+
     public function test_name_and_contact_change_is_recorded_with_old_and_new_values(): void
     {
         $before = (int) FacultyMasterHistory::max('pk');
