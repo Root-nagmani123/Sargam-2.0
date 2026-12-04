@@ -298,6 +298,38 @@ class CoeReexamResultFlowTest extends TestCase
         $this->assertSame([$this->ots[0]], array_column($pass, 'student'));
     }
 
+    /** "Both · Re-exam N" (2026-12-04): every OT of the drive, the re-exam results combined with the main ones. */
+    public function test_merit_reexam_both_lists_every_ot_combined(): void
+    {
+        $this->reexamMarksIn();
+        $main = collect($this->meritPage(['course' => (int) $this->drive->course_master_pk])->viewData('rows'))->keyBy('student');
+        $only = collect($this->meritPage(['reexam' => $this->reexam->id])->viewData('rows'))->keyBy('student');
+
+        $page = $this->meritPage(['reexam' => 'both-'.$this->reexam->id]);
+        $this->assertTrue($page->viewData('reexamBoth'));
+        $this->assertSame($this->reexam->id, $page->viewData('reexamPk'));
+        $page->assertSee('value="both-'.$this->reexam->id.'" selected', false)->assertSee('every OT of the drive');
+        $rows = collect($page->viewData('rows'))->keyBy('student');
+
+        // Every OT of the drive; the re-exam OTs as on "Re-exam N", the others as on the main merit.
+        $this->assertEqualsCanonicalizing($main->keys()->all(), $rows->keys()->all());
+        foreach ($rows as $pk => $row) {
+            if ($only->has($pk)) {
+                $this->assertSame($only[$pk]['result'], $row['result']);
+                $this->assertEquals($only[$pk]['grand'], $row['grand']);
+                $this->assertNotNull($row['reexam']);
+            } else {
+                $this->assertNull($row['reexam']);
+                $this->assertSame($main[$pk]['result'], $row['result']);
+                $this->assertEquals($main[$pk]['grand'], $row['grand']);
+                $this->assertSame($main[$pk]['rank'], $row['rank']);
+            }
+        }
+
+        // "Re-exam N" alone is unchanged: only its OTs.
+        $this->assertEqualsCanonicalizing([$this->ots[0], $this->ots[1]], $only->keys()->all());
+    }
+
     public function test_merit_reexam_filter_is_pending_until_the_reexam_marks_are_approved(): void
     {
         $rows = collect($this->meritPage(['reexam' => $this->reexam->id])->viewData('rows'))->keyBy('student');

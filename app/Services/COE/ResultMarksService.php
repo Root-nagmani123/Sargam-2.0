@@ -1421,9 +1421,12 @@ class ResultMarksService
      * (a re-exam never changes rank). A re-exam mark not approved yet: that subject and the
      * totals are null and the result is 'Pending'. Null when the re-exam is not on this tab.
      *
-     * @return array<string, mixed>|null merit() + reexam: {id, no, name, main}
+     * $both (filter "Both · Re-exam N", 2026-12-04): every OT of the main drive, combined; an OT
+     * not on the re-exam keeps their main merit row as it is, with `reexam` null.
+     *
+     * @return array<string, mixed>|null merit() + reexam: {id, no, name, main, both}
      */
-    public function reexamMerit(string $scope, int $reexamDriveId): ?array
+    public function reexamMerit(string $scope, int $reexamDriveId, bool $both = false): ?array
     {
         $link = ReexamService::enabled()
             ? \App\Models\COE\Reexam::with(['candidates', 'mainDrive.componentMaps.subject', 'mainDrive.examinationType', 'reexamDrive.componentMaps'])
@@ -1465,6 +1468,11 @@ class ResultMarksService
         foreach ($merit['rows'] as $row) {
             $pk = (int) $row['student'];
             if (! isset($sits[$pk])) {
+                // Both: not on the re-exam, so their main result as it is.
+                if ($both) {
+                    $rows[] = array_replace($row, ['reexam' => null]);
+                }
+
                 continue;
             }
             $marks = $row['marks'];
@@ -1539,6 +1547,7 @@ class ResultMarksService
             'no' => (int) $link->reexam_no,
             'name' => ReexamService::driveName($link->reexamDrive),
             'main' => ReexamService::driveName($main),
+            'both' => $both,
         ]] + $merit;
     }
 

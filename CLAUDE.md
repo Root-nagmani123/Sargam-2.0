@@ -8,6 +8,15 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-04: Merit & Ranking Re-exam filter has "Both · Re-exam N".** Tester: the Fail /
+  Re-exam view should show the passed OTs and the re-exam OTs' updated results together. Each
+  re-exam now has a second option (`reexam=both-<re-exam drive id>`): every OT of the main drive;
+  an OT not on the re-exam keeps their main merit row (`reexam` null, shown plain), a re-exam OT
+  shows as on "Re-exam N" (re-exam mark, "Main …" under it). Rank stays the main rank; Status
+  filters the combined list. "Re-exam N" alone is unchanged (only its OTs).
+  `ResultMarksService::reexamMerit($scope, $id, $both)`, `MeritRankingController` (`reexamBoth`).
+  Tests: `CoeReexamResultFlowTest::test_merit_reexam_both_lists_every_ot_combined`.
+
 - **2026-12-04: Marksheets are signed only by the person assigned in Signature Master, with their
   own signature.** Tester: a UDC could verify with another UDC's signature; "jo yha assign hai ushi
   ke pass jae approve ke liye". `coe_signature_master.employee_master_pk` (**migration
