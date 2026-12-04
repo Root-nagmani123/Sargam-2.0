@@ -8,6 +8,18 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-04: My Question Paper (Faculty): branded Print; Download offers CSV / Excel / PDF.**
+  Tester: Print opened a bare "My Question Paper" table (about:blank), and Download gave Excel only.
+  The faculty page now includes `partials/print_brand` like the other COE grids (LBSNAA header,
+  title, generated date, filters, Total Records, footer) and the shared `partials/download_menu`.
+  CSV / Excel / PDF come from the server in the Sargam master format, as Marksheet Generation
+  (`POST faculty-question-paper/export/{format}`, `FacultyQuestionPaperController::export`,
+  `ExportsMasterGrid::renderMasterExport`: LBSNAA header, filters, total, page numbers, audit log;
+  CoeGrid `serverExport`, rows by `data-key` = list id, only the faculty's own papers, visible
+  columns only). Paper cells read "Available" / "-". All take the ticked rows when any are ticked,
+  else what the filters show; Action / checkbox columns left out. The Rajbhasha My Question Paper page has had it since `122ef25e2` (on `main_question`,
+  not yet on `main`).
+
 - **2026-12-03: Unfreeze remarks show on the lists.** Tester marked "mandatory remarks on
   Unfreeze" partially fixed: the box was already required (popup + server, 2026-11-19) but the
   reason was only in the bell and the logs. `QuestionPaper::reopenRemarks()` (the

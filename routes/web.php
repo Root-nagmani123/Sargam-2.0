@@ -2058,6 +2058,9 @@ Route::middleware(['auth'])->prefix('admin/coe')->name('admin.coe.')->group(func
     Route::middleware('menu.permission:coe_my_question_paper_faculty')->group(function () {
         Route::get('faculty-question-paper', [\App\Http\Controllers\Admin\COE\FacultyQuestionPaperController::class, 'index'])
             ->name('faculty-question-paper.index');
+        // CSV / Excel / PDF in the Sargam master format (POST: the page sends the rows it shows, `keys`).
+        Route::post('faculty-question-paper/export/{format}', [\App\Http\Controllers\Admin\COE\FacultyQuestionPaperController::class, 'export'])
+            ->whereIn('format', ['csv', 'excel', 'pdf'])->name('faculty-question-paper.export');
         Route::get('faculty-question-paper/{paper}/create', [\App\Http\Controllers\Admin\COE\FacultyQuestionPaperController::class, 'create'])
             ->whereNumber('paper')->name('faculty-question-paper.create');
         // Create multiple paper sets (A-D…): design-first, sample questions, nothing saved yet.

@@ -20,9 +20,8 @@
 
     {{-- Secondary actions (Download / Print) — above the card, per §1 --}}
     <div class="d-flex flex-wrap justify-content-end gap-2 mb-3 coe-secondary-actions">
-        <button type="button" id="qpfDownloadBtn" class="btn programme-dt-btn-columns" title="Download as Excel">
-            <i class="bi bi-download" aria-hidden="true"></i><span>Download</span>
-        </button>
+        @include('admin.coe.partials.download_menu', ['prefix' => 'qpf', 'csv' => true])
+        @include('admin.coe.partials.print_brand')
         <button type="button" id="qpfPrintBtn" class="btn programme-dt-btn-columns" title="Print">
             <i class="bi bi-printer" aria-hidden="true"></i><span>Print</span>
         </button>
@@ -118,7 +117,8 @@
                                     $isOverdue = in_array($paper['status'], ['pending-cc', 'pending-faculty'], true)
                                         && $paper['exam_date']->isPast();
                                 @endphp
-                                <tr data-coe-id="{{ $paper['id'] }}"
+                                <tr data-key="{{ $paper['id'] }}"
+                                    data-coe-id="{{ $paper['id'] }}"
                                     data-coe-code="{{ $paper['code'] }}"
                                     data-coe-name="{{ $paper['name'] }}"
                                     data-coe-state="{{ $paper['status'] }}"
@@ -311,7 +311,12 @@ $(function () {
         rowCheck: '.qpf-row-check',
         filters: { '#qpfFilterDrive': COL.drive, '#qpfFilterBatch': COL.batch, '#qpfFilterStatus': COL.status },
         reset: '#qpfResetFilters',
-        download: '#qpfDownloadBtn',
+        download: '#qpfDownloadExcel', pdf: '#qpfDownloadPdf', csv: '#qpfDownloadCsv',
+        // CSV / Excel / PDF from the server in the Sargam master format (as Marksheet Generation).
+        serverExport: {
+            url: @json(route('admin.coe.faculty-question-paper.export', ['format' => '__FORMAT__'])),
+            cols: [null, 'sno', 'code', 'name', 'drive', 'batch', 'max', 'exam_date', 'original', 'translated', 'translated_by', 'comments', 'version', 'status', null]
+        },
         print: '#qpfPrintBtn',
         searchToggle: '#qpfSearchToggle',
         searchSlot: '#qpfDtSearch',
