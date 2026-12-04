@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin\COE;
 
+use App\Http\Controllers\Concerns\ExportsMasterGrid;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\COE\FreezeQuestionPaperRequest;
 use App\Http\Requests\Admin\COE\UploadQuestionPaperRequest;
@@ -28,6 +29,7 @@ use Illuminate\Validation\ValidationException;
  */
 class FacultyQuestionPaperController extends Controller
 {
+    use ExportsMasterGrid;
     use ShowsPaperInViewer;
 
     /**
@@ -79,6 +81,49 @@ class FacultyQuestionPaperController extends Controller
             'statusLabels' => QuestionPaperService::FACULTY_STATUS_LABELS,
             'otpPhoneMasked' => $facultyPk ? $this->papers->otpPhoneMasked($facultyPk) : '',
         ]);
+    }
+
+    /**
+     * CSV / Excel / PDF of My Question Paper in the Sargam master format (LBSNAA header,
+     * filters, total, page numbers, audit log), as Marksheet Generation. POST `keys` = the
+     * list ids of the rows the page shows, in its order (only the ticked ones when any are;
+     * "-" = none); only the faculty's own papers can come out. `?cols=` = visible columns.
+     */
+    public function export(Request $request, string $format)
+    {
+        $facultyPk = $this->papers->currentFacultyPk();
+        $papers = ($facultyPk ? $this->papers->papersForFaculty($facultyPk) : collect())
+            ->keyBy(fn ($p) => (string) $p['id']);
+
+        $request->validate(['keys' => ['nullable', 'string', 'max:100000'], 'filters' => ['nullable', 'string', 'max:1000']]);
+        $wanted = array_values(array_filter(explode(',', (string) $request->input('keys', ''))));
+        $rows = $wanted === []
+            ? $papers->values()
+            : collect($wanted)->unique()->map(fn ($k) => $papers->get($k))->filter()->values();
+        $labels = QuestionPaperService::FACULTY_STATUS_LABELS;
+
+        $columns = [
+            'sno' => ['heading' => 'S. No.', 'width' => '4%', 'align' => 'center', 'value' => fn ($p, int $i) => $i + 1],
+            'code' => ['heading' => 'Question Paper Code', 'width' => '8%', 'value' => fn ($p) => $p['code']],
+            'name' => ['heading' => 'Question Paper Name', 'width' => '11%', 'value' => fn ($p) => $p['name']],
+            'drive' => ['heading' => 'Drive', 'width' => '10%', 'value' => fn ($p) => $p['drive']],
+            'batch' => ['heading' => 'Batch', 'width' => '5%', 'align' => 'center', 'value' => fn ($p) => $p['batch']],
+            'max' => ['heading' => 'Max Marks', 'width' => '5%', 'align' => 'center', 'value' => fn ($p) => $p['max_marks']],
+            'exam_date' => ['heading' => 'Exam Date', 'width' => '7%', 'align' => 'center', 'value' => fn ($p) => $p['exam_date']->format('d/m/Y')],
+            'original' => ['heading' => 'Original Exam Paper', 'width' => '7%', 'align' => 'center', 'value' => fn ($p) => $p['original_file'] ? 'Available' : '-'],
+            'translated' => ['heading' => 'Translated Exam Paper', 'width' => '7%', 'align' => 'center', 'value' => fn ($p) => $p['translated_file'] ? 'Available' : '-'],
+            'translated_by' => ['heading' => 'Translated By (Rajbhasha)', 'width' => '9%', 'value' => fn ($p) => $p['translated_by'] ?: '-'],
+            'comments' => ['heading' => 'Comments', 'width' => '13%', 'value' => fn ($p) => $p['comments'] ?: '-'],
+            'version' => ['heading' => 'Version', 'width' => '5%', 'align' => 'center', 'value' => fn ($p) => 'V'.$p['version']],
+            'status' => ['heading' => 'Status', 'width' => '9%', 'align' => 'center', 'value' => fn ($p) => $labels[$p['status']] ?? ucfirst($p['status'])],
+        ];
+
+        return $this->renderMasterExport(
+            $format, $rows, $this->resolveExportColumns($request, $columns),
+            'My Question Paper', 'MyQuestionPaper',
+            trim(preg_replace('/\s+/', ' ', (string) $request->input('filters', ''))) ?: null,
+            'No question papers to export', 'landscape'
+        );
     }
 
     /**

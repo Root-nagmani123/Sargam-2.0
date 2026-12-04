@@ -8,17 +8,26 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
-- **2026-12-03: A scriber on Yes, PwBD profile or not (OT Laptop Status and the OT's own form).** Tester
-  (staging): Primary / Secondary stayed greyed for Hirdaya Kumar Chaturvedi (FC "Vikshit Bharat"):
-  the scriber list was fine, but the dialog opened them only for an OT whose `student_master.ph`
-  names a PwBD category. Now in the admin dialog **OT with Disabilities = Yes + Scriber Required = Yes**
-  opens them for any OT (`needsScriber()` without `pwbd`; `store` no longer calls
-  `assertScriberAllowed`, `assignScribers` no PwBD check; list / participants show the stored answer).
-  Venue Allocation counts / seats a scriber on `scriber_required` alone. The OT's own Laptop
-  Declaration offers Scriber Yes to every OT too (`assertScriberAllowed` / `withoutPwbd` removed;
-  `isPwbd()` is no longer used for scribers). Tests:
-  `CoeLaptopDeclarationFlowTest::test_admin_gives_a_scriber_to_an_ot_without_a_pwbd_category_when_the_form_says_yes`,
-  `test_an_ot_without_a_pwbd_category_can_request_a_scriber`.
+- **2026-12-04: My Question Paper (Faculty): branded Print; Download offers CSV / Excel / PDF.**
+  Tester: Print opened a bare "My Question Paper" table (about:blank), and Download gave Excel only.
+  The faculty page now includes `partials/print_brand` like the other COE grids (LBSNAA header,
+  title, generated date, filters, Total Records, footer) and the shared `partials/download_menu`.
+  CSV / Excel / PDF come from the server in the Sargam master format, as Marksheet Generation
+  (`POST faculty-question-paper/export/{format}`, `FacultyQuestionPaperController::export`,
+  `ExportsMasterGrid::renderMasterExport`: LBSNAA header, filters, total, page numbers, audit log;
+  CoeGrid `serverExport`, rows by `data-key` = list id, only the faculty's own papers, visible
+  columns only). Paper cells read "Available" / "-". All take the ticked rows when any are ticked,
+  else what the filters show; Action / checkbox columns left out. The Rajbhasha My Question Paper page has had it since `122ef25e2` (on `main_question`,
+  not yet on `main`).
+
+- **2026-12-03: Unfreeze remarks show on the lists.** Tester marked "mandatory remarks on
+  Unfreeze" partially fixed: the box was already required (popup + server, 2026-11-19) but the
+  reason was only in the bell and the logs. `QuestionPaper::reopenRemarks()` (the
+  `unfreeze_remarks` while `unfrozen_at` is set and the paper is Pending Verification) now shows as
+  **"Reopened by COE: …"** in the faculty's Comments column and **"Reopen remarks: …"** under the
+  status on COE's Question Paper list. Freeze, Send to Rajbhasha and Edit Original Paper clear
+  `unfrozen_at`, so it goes once the faculty acts; Edit Translated Paper / Edit & Self-Translate
+  keep it. Tests: `FacultyQuestionPaperUploadTest::test_the_unfreeze_remarks_show_on_both_lists_until_the_faculty_acts`.
 
 - **2026-12-03: Roll Numbers: Service Batch is optional.** Tester (staging): course "In Service
   Training Programme on Building Infrastructure for Vikshit Bharat" has 35 OTs (Course Group Mapping)
