@@ -10,6 +10,7 @@ use Illuminate\Database\Seeder;
  *
  * Run explicitly — it is deliberately NOT in DatabaseSeeder:
  *     php artisan db:seed --class=GyanTestUsersSeeder
+ * On production add --force (db:seed asks for it, and it is passed on).
  *
  * Delegates to `php artisan gyan:test-users`, so both create the same rows.
  * Passwords are random and printed once; re-running resets the passwords of
@@ -19,6 +20,7 @@ class GyanTestUsersSeeder extends Seeder
 {
     public function run(): void
     {
-        $this->command->call('gyan:test-users');
+        // db:seed already demands --force in production, so pass it on.
+        $this->command->call('gyan:test-users', ['--force' => true]);
     }
 }
