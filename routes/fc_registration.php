@@ -442,6 +442,7 @@ Route::middleware(['auth'])->prefix('admin/reports')->name('admin.reports.')->gr
     Route::get('/by-state',     [ReportController::class, 'byState'])->name('state');
     Route::get('/documents',            [ReportController::class, 'documents'])->name('documents');
     Route::get('/documents/export-zip', [ReportController::class, 'documentsExportZip'])->name('documents.export');
+    Route::get('/documents/export-zip/parts', [ReportController::class, 'documentsExportParts'])->name('documents.export.parts');
     // Course-wise Document Verification report (student list → per-student verify page)
     Route::get('/document-verification', [ReportController::class, 'documentVerificationIndex'])->name('document-verification');
     Route::get('/bank-details', [ReportController::class, 'bankDetails'])->name('bank');

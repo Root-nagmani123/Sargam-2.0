@@ -92,6 +92,22 @@ class FcDescriptiveRollReportDataTable extends DataTable
                 return;
             }
             $req  = request();
+
+            // Registration Complete / Incomplete: the base query IS the form report's, so its
+            // own rule applies directly — the same `status` param the ZIP export already reads
+            // through fcApplyFormOverviewFilters().
+            $status = strtoupper(trim((string) $req->input('status', '')));
+            if ($status === 'COMPLETE' || $status === 'INCOMPLETE') {
+                $overview      = new FcFormOverviewDataTable($form);
+                $applicability = app(\App\Services\FC\FcStepApplicabilityService::class);
+                $tracker       = $form->trackerStorageTable();
+                if ($status === 'COMPLETE') {
+                    $applicability->whereComplete($q, $overview->steps, $tracker);
+                } else {
+                    $applicability->whereIncomplete($q, $overview->steps, $tracker);
+                }
+            }
+
             // Accept both the native DataTables search box (search[value]) and the
             // legacy custom "search_term" param.
             $term = trim((string) ($req->input('search_term') ?: $req->input('search.value') ?: ''));
