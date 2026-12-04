@@ -2432,16 +2432,18 @@ class ReportController extends Controller
             return back()->with('error', 'This export is not ready or has expired. Please start the download again.');
         }
 
-        Cache::forget($this->fcDescriptiveRollZipKey($token));
-
         if ($state['added'] === 0 || ! is_file($path)) {
-            @unlink($path);
             return back()->with('error', 'Could not generate any PDFs. Nothing to export.');
         }
 
+        // Repeatable until the export expires: the state and the file are NOT dropped here.
+        // When they were, any second request for this URL — Chrome resuming or retrying an
+        // interrupted download, or a double trigger — was redirected back to the report and
+        // Chrome saved that page as "descriptive-roll.htm" instead of the ZIP. Archives older
+        // than DR_ZIP_TTL_SECONDS are removed by the next start().
         return response()->download($path, $state['filename'], [
             'Content-Type' => 'application/zip',
-        ])->deleteFileAfterSend(true);
+        ]);
     }
 
     /** The export's state, or null when unknown, expired, or started by another user. */
