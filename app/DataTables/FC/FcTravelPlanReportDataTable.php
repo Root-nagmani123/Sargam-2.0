@@ -44,7 +44,7 @@ class FcTravelPlanReportDataTable extends DataTable
             ->editColumn('arrival_time_dehradun', fn ($row) => $row->arrival_time_dehradun ? $row->arrival_time_dehradun : '—')
             ->editColumn('service_code', fn ($row) => $row->service_code ? $row->service_code : '—')
             ->editColumn('slot_display', function ($row) {
-                $label = $row->slot_label ?? '—';
+                $label = e($row->slot_label ?? '—');
                 if (! empty($row->time_start) && ! empty($row->time_end)) {
                     $label .= ' <small class="text-muted">(' . substr((string) $row->time_start, 0, 5) . '–' . substr((string) $row->time_end, 0, 5) . ')</small>';
                 }
