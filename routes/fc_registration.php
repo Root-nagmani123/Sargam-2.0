@@ -79,10 +79,12 @@ Route::middleware(['auth'])->prefix('fc-reg')->name('fc-reg.')->group(function (
 // FC REG ADMIN ROUTES
 // ─────────────────────────────────────────────────────────────────────────────
 
+// 'auth' admits FC trainees too, so every screen below carries its own menu-permission gate
+// (fc.activity.staff also admits staff placed in FC activities). PR #389 review L-105.
 Route::middleware(['auth'])->prefix('fc-reg/admin')->name('fc-reg.admin.')->group(function () {
 
     // Step field editor (opened from Form Management → Edit form → Fields)
-    Route::prefix('form-builder')->name('form-builder.')->group(function () {
+    Route::prefix('form-builder')->middleware('menu.permission:form_management')->name('form-builder.')->group(function () {
         // The field editor is reached ONLY from the Actions column on Form Management, so the
         // page AND every endpoint it posts to carry the same flag as the button.
         //
@@ -117,7 +119,7 @@ Route::middleware(['auth'])->prefix('fc-reg/admin')->name('fc-reg.admin.')->grou
     });
 
     // ── Sample Document Master (downloadable blank forms per joining document) ──
-    Route::prefix('sample-documents')->name('sample-documents.')->group(function () {
+    Route::prefix('sample-documents')->middleware('menu.permission:sample_document_master')->name('sample-documents.')->group(function () {
         Route::get('/',             [FcJoiningSampleDocumentController::class, 'index'])->name('index');
         Route::post('/',            [FcJoiningSampleDocumentController::class, 'store'])->name('store');
         Route::put('/{sample}',     [FcJoiningSampleDocumentController::class, 'update'])->name('update');
@@ -138,14 +140,14 @@ Route::middleware(['auth'])->prefix('fc-reg/admin')->name('fc-reg.admin.')->grou
 
     // ── Form Management (Create / Edit / Delete forms) ───────────────
     // ── Post-arrival setup (coordinators: departments + activity master CRUD)
-    Route::prefix('activity-setup')->middleware(['fc.activity.coordinator'])->name('activity-setup.')->group(function () {
+    Route::prefix('activity-setup')->middleware(['fc.activity.coordinator', 'fc.activity.staff:department_setup,activity_master'])->name('activity-setup.')->group(function () {
         Route::get('departments/data', [FcActivityDepartmentController::class, 'dataTable'])->name('departments.data');
         Route::get('masters/data', [FcActivityMasterManageController::class, 'dataTable'])->name('masters.data');
         Route::resource('departments', FcActivityDepartmentController::class)->except(['show', 'create', 'edit']);
         Route::resource('masters', FcActivityMasterManageController::class)->except(['show', 'create', 'edit']);
     });
 
-    Route::prefix('forms')->name('forms.')->group(function () {
+    Route::prefix('forms')->middleware('menu.permission:form_management')->name('forms.')->group(function () {
         Route::get('/',                        [FormManagementController::class, 'index'])->name('index');
         Route::get('/list',                    [FormManagementController::class, 'ajaxList'])->name('list');
         Route::get('/filter/courses',          [FormManagementController::class, 'filterCourses'])->name('filter.courses');
@@ -176,12 +178,12 @@ Route::middleware(['auth'])->prefix('fc-reg/admin')->name('fc-reg.admin.')->grou
 
     // ── FC Post-Arrival Activities ───────────────────────────────────────
     Route::prefix('activities')->name('activities.')->group(function () {
-        Route::get('/', [FcActivityHomeController::class, 'index'])->name('index');
-        Route::get('/data', [FcActivityHomeController::class, 'dataTable'])->name('data');
+        Route::get('/', [FcActivityHomeController::class, 'index'])->middleware('fc.activity.staff:activities')->name('index');
+        Route::get('/data', [FcActivityHomeController::class, 'dataTable'])->middleware('fc.activity.staff:activities')->name('data');
 
-        Route::post('/', [FcActivityController::class, 'store'])->name('store');
+        Route::post('/', [FcActivityController::class, 'store'])->middleware('fc.activity.staff:activities')->name('store');
 
-        Route::prefix('ajax')->name('ajax.')->group(function () {
+        Route::prefix('ajax')->middleware('fc.activity.staff:activities')->name('ajax.')->group(function () {
             Route::get('/courses', [FcActivityHomeController::class, 'ajaxCourses'])->name('courses');
             Route::get('/ots', [FcActivityHomeController::class, 'ajaxOts'])->name('ots');
             Route::get('/ot-name', [FcActivityHomeController::class, 'ajaxOtName'])->name('ot-name');
@@ -190,7 +192,7 @@ Route::middleware(['auth'])->prefix('fc-reg/admin')->name('fc-reg.admin.')->grou
             Route::get('/activities', [FcActivityHomeController::class, 'ajaxActivities'])->name('activities');
         });
 
-        Route::prefix('status')->name('status.')->group(function () {
+        Route::prefix('status')->middleware('fc.activity.staff:activity_status')->name('status.')->group(function () {
             Route::get('/', [FcActivityStatusController::class, 'picker'])->name('index');
             Route::get('/grid/{deptCode}', [FcActivityStatusController::class, 'departmentGrid'])->name('grid');
             Route::get('/matrix', [FcActivityStatusController::class, 'matrix'])
@@ -198,14 +200,14 @@ Route::middleware(['auth'])->prefix('fc-reg/admin')->name('fc-reg.admin.')->grou
                 ->name('matrix');
         });
 
-        Route::prefix('reports')->name('reports.')->group(function () {
+        Route::prefix('reports')->middleware('fc.activity.staff:activity_report')->name('reports.')->group(function () {
             Route::get('/summary', [FcActivityReportController::class, 'summary'])->name('summary');
             Route::get('/by-activity/{menuid}', [FcActivityReportController::class, 'byActivity'])->name('by-activity');
             Route::get('/not-joined', [FcActivityReportController::class, 'notJoined'])->name('not-joined');
             Route::get('/service-wise', [FcActivityReportController::class, 'serviceWise'])->name('service-wise');
         });
 
-        Route::prefix('medical')->name('medical.')->group(function () {
+        Route::prefix('medical')->middleware('fc.activity.staff:medical_activity')->name('medical.')->group(function () {
             Route::get('/', [FcActivityMedicalController::class, 'index'])->name('index');
             Route::get('/data', [FcActivityMedicalController::class, 'dataTable'])->name('data');
             Route::get('/export/print', [FcActivityMedicalController::class, 'exportPrint'])->name('export.print');
@@ -217,8 +219,8 @@ Route::middleware(['auth'])->prefix('fc-reg/admin')->name('fc-reg.admin.')->grou
             Route::post('/upload', [FcActivityMedicalController::class, 'upload'])->name('upload');
         });
 
-        Route::put('/{activityId}', [FcActivityController::class, 'update'])->name('update');
-        Route::delete('/{activityId}', [FcActivityController::class, 'destroy'])->name('destroy');
+        Route::put('/{activityId}', [FcActivityController::class, 'update'])->middleware('fc.activity.staff:activities')->name('update');
+        Route::delete('/{activityId}', [FcActivityController::class, 'destroy'])->middleware('fc.activity.staff:activities')->name('destroy');
     });
 });
 
@@ -283,53 +285,65 @@ Route::get('/admin/reports/descriptive-data/file', [DescriptiveDataReportControl
 
 Route::middleware(['auth'])->prefix('admin/reports')->name('admin.reports.')->group(function () {
 
-    // Main overview table of all registered students
-    Route::get('/',              [ReportController::class, 'overview'])->name('overview');
+    // Overview, student profile + document verification, form reports: FC admin only (L-105).
+    Route::middleware('menu.permission:joining_documents_admin')->group(function () {
+        // Main overview table of all registered students
+        Route::get('/',              [ReportController::class, 'overview'])->name('overview');
 
-    // Individual student full profile
-    Route::get('/student/{username}', [ReportController::class, 'studentDetail'])->name('student');
-    Route::get('/student/{username}/pdf', [ReportController::class, 'studentDetailPdf'])->name('student.pdf');
-    // Print view — the PDF template served as HTML so browser print matches the PDF exactly
-    Route::get('/student/{username}/print', [ReportController::class, 'studentDetailPrint'])->name('student.print');
-    // Standalone per-student document verification page
-    Route::get('/student/{username}/documents', [ReportController::class, 'studentDocuments'])->name('student.documents');
-    Route::post('/student/{username}/documents/{documentMasterId}/verify', [ReportController::class, 'updateStudentDocumentVerification'])
-        ->name('student.documents.verify');
-    Route::post('/student/{userId}/form-documents/{formFieldId}/verify', [ReportController::class, 'updateDynamicFormDocumentVerification'])
-        ->name('student.form-documents.verify');
+        // Individual student full profile
+        Route::get('/student/{username}', [ReportController::class, 'studentDetail'])->name('student');
+        Route::get('/student/{username}/pdf', [ReportController::class, 'studentDetailPdf'])->name('student.pdf');
+        // Print view — the PDF template served as HTML so browser print matches the PDF exactly
+        Route::get('/student/{username}/print', [ReportController::class, 'studentDetailPrint'])->name('student.print');
+        // Standalone per-student document verification page
+        Route::get('/student/{username}/documents', [ReportController::class, 'studentDocuments'])->name('student.documents');
+        Route::post('/student/{username}/documents/{documentMasterId}/verify', [ReportController::class, 'updateStudentDocumentVerification'])
+            ->name('student.documents.verify');
+        Route::post('/student/{userId}/form-documents/{formFieldId}/verify', [ReportController::class, 'updateDynamicFormDocumentVerification'])
+            ->name('student.form-documents.verify');
 
-    // Form-specific dynamic report (works for any form, any number of steps)
-    Route::get('/form/{form}',            [ReportController::class, 'formOverview'])->name('form');
-    Route::get('/form/{form}/export',     [ReportController::class, 'formExportCsv'])->name('form.export');
-    Route::get('/form/{form}/export-pdf-zip', [ReportController::class, 'formExportPdfZip'])->name('form.export.pdf-zip');
+        // Form-specific dynamic report (works for any form, any number of steps)
+        Route::get('/form/{form}',            [ReportController::class, 'formOverview'])->name('form');
+        Route::get('/form/{form}/export',     [ReportController::class, 'formExportCsv'])->name('form.export');
+        Route::get('/form/{form}/export-pdf-zip', [ReportController::class, 'formExportPdfZip'])->name('form.export.pdf-zip');
+    });
 
-    // Health Risk Factors — course-wise report + exports
-    Route::get('/health-risk', [ReportController::class, 'healthRiskReport'])->name('health-risk');
-    Route::get('/health-risk/print', [ReportController::class, 'healthRiskPrint'])->name('health-risk.print');
-    Route::get('/health-risk/export-pdf', [ReportController::class, 'healthRiskExportPdf'])->name('health-risk.export.pdf');
-    Route::get('/health-risk/export-excel', [ReportController::class, 'healthRiskExportExcel'])->name('health-risk.export.excel');
+    // Health risk: its own menu permission (L-105).
+    Route::middleware('menu.permission:fc_health_report')->group(function () {
+        // Health Risk Factors — course-wise report + exports
+        Route::get('/health-risk', [ReportController::class, 'healthRiskReport'])->name('health-risk');
+        Route::get('/health-risk/print', [ReportController::class, 'healthRiskPrint'])->name('health-risk.print');
+        Route::get('/health-risk/export-pdf', [ReportController::class, 'healthRiskExportPdf'])->name('health-risk.export.pdf');
+        Route::get('/health-risk/export-excel', [ReportController::class, 'healthRiskExportExcel'])->name('health-risk.export.excel');
+    });
 
-    // Descriptive Roll (first 2 steps) — course-wise, per-student PDF + bulk ZIP
-    Route::get('/descriptive-roll',                        [ReportController::class, 'firstTwoStepsIndex'])->name('descriptive-roll');
-    Route::get('/descriptive-roll/zip',                    [ReportController::class, 'firstTwoStepsZip'])->name('descriptive-roll.zip');
-    // Step-wise ZIP: start → step (one small batch per request, with progress) → download.
-    Route::post('/descriptive-roll/zip/start',             [ReportController::class, 'firstTwoStepsZipStart'])->name('descriptive-roll.zip.start');
-    Route::post('/descriptive-roll/zip/step',              [ReportController::class, 'firstTwoStepsZipStep'])->name('descriptive-roll.zip.step');
-    Route::get('/descriptive-roll/zip/download',           [ReportController::class, 'firstTwoStepsZipDownload'])->name('descriptive-roll.zip.download');
-    Route::get('/descriptive-roll/student/{username}/pdf', [ReportController::class, 'firstTwoStepsStudentPdf'])->name('descriptive-roll.student.pdf');
+    // Descriptive roll: its own menu permission (L-105).
+    Route::middleware('menu.permission:descriptive_report')->group(function () {
+        // Descriptive Roll (first 2 steps) — course-wise, per-student PDF + bulk ZIP
+        Route::get('/descriptive-roll',                        [ReportController::class, 'firstTwoStepsIndex'])->name('descriptive-roll');
+        Route::get('/descriptive-roll/zip',                    [ReportController::class, 'firstTwoStepsZip'])->name('descriptive-roll.zip');
+        // Step-wise ZIP: start → step (one small batch per request, with progress) → download.
+        Route::post('/descriptive-roll/zip/start',             [ReportController::class, 'firstTwoStepsZipStart'])->name('descriptive-roll.zip.start');
+        Route::post('/descriptive-roll/zip/step',              [ReportController::class, 'firstTwoStepsZipStep'])->name('descriptive-roll.zip.step');
+        Route::get('/descriptive-roll/zip/download',           [ReportController::class, 'firstTwoStepsZipDownload'])->name('descriptive-roll.zip.download');
+        Route::get('/descriptive-roll/student/{username}/pdf', [ReportController::class, 'firstTwoStepsStudentPdf'])->name('descriptive-roll.student.pdf');
+    });
 
     // Descriptive Data — the Descriptive Roll fields as a filterable table + Excel/PDF export.
     // Columns are resolved per course from the form definition (FcDescriptiveDataFieldResolver).
     // match(get|post): GET renders the page; the DataTable POSTs its draw request. DataTables
     // sends 6 parameters per column, and this report has ~99 columns — as a GET that is a ~25 KB
     // query string, which the web server rejects with 414 URI Too Long. POST puts it in the body.
-    Route::match(['get', 'post'], '/descriptive-data', [DescriptiveDataReportController::class, 'index'])->name('descriptive-data');
-    // Column + filter metadata, so switching course rebuilds the table without a page load.
-    Route::get('/descriptive-data/columns',      [DescriptiveDataReportController::class, 'columns'])->name('descriptive-data.columns');
-    Route::get('/descriptive-data/export-excel', [DescriptiveDataReportController::class, 'exportExcel'])->name('descriptive-data.export.excel');
-    Route::get('/descriptive-data/export-pdf',   [DescriptiveDataReportController::class, 'exportPdf'])->name('descriptive-data.export.pdf');
-    // CSV streams from a cursor — the no-row-limit path for large courses.
-    Route::get('/descriptive-data/export-csv',   [DescriptiveDataReportController::class, 'exportCsv'])->name('descriptive-data.export.csv');
+    // Descriptive data: its own menu permission (L-105).
+    Route::middleware('menu.permission:descriptive_report_excel')->group(function () {
+        Route::match(['get', 'post'], '/descriptive-data', [DescriptiveDataReportController::class, 'index'])->name('descriptive-data');
+        // Column + filter metadata, so switching course rebuilds the table without a page load.
+        Route::get('/descriptive-data/columns',      [DescriptiveDataReportController::class, 'columns'])->name('descriptive-data.columns');
+        Route::get('/descriptive-data/export-excel', [DescriptiveDataReportController::class, 'exportExcel'])->name('descriptive-data.export.excel');
+        Route::get('/descriptive-data/export-pdf',   [DescriptiveDataReportController::class, 'exportPdf'])->name('descriptive-data.export.pdf');
+        // CSV streams from a cursor — the no-row-limit path for large courses.
+        Route::get('/descriptive-data/export-csv',   [DescriptiveDataReportController::class, 'exportCsv'])->name('descriptive-data.export.csv');
+    });
     // fc.reg.admin, unlike its siblings: this one endpoint returns EVERY trainee photograph on a
     // course in a single file. The rest of the report is a screen an admin reads; this is a bulk
     // PII extract, so it does not inherit the group's auth-only gate. Super Admin passes, as does
@@ -439,17 +453,20 @@ Route::middleware(['auth'])->prefix('admin/reports')->name('admin.reports.')->gr
 
 
 
-    // Aggregated reports
-    Route::get('/by-service',   [ReportController::class, 'byService'])->name('service');
-    Route::get('/by-state',     [ReportController::class, 'byState'])->name('state');
-    Route::get('/documents',            [ReportController::class, 'documents'])->name('documents');
-    Route::get('/documents/export-zip', [ReportController::class, 'documentsExportZip'])->name('documents.export');
-    Route::get('/documents/export-zip/parts', [ReportController::class, 'documentsExportParts'])->name('documents.export.parts');
-    // Course-wise Document Verification report (student list → per-student verify page)
-    Route::get('/document-verification', [ReportController::class, 'documentVerificationIndex'])->name('document-verification');
-    Route::get('/bank-details', [ReportController::class, 'bankDetails'])->name('bank');
+    // Aggregated reports, documents, verification, bank details: FC admin only (L-105).
+    Route::middleware('menu.permission:joining_documents_admin')->group(function () {
+        // Aggregated reports
+        Route::get('/by-service',   [ReportController::class, 'byService'])->name('service');
+        Route::get('/by-state',     [ReportController::class, 'byState'])->name('state');
+        Route::get('/documents',            [ReportController::class, 'documents'])->name('documents');
+        Route::get('/documents/export-zip', [ReportController::class, 'documentsExportZip'])->name('documents.export');
+        Route::get('/documents/export-zip/parts', [ReportController::class, 'documentsExportParts'])->name('documents.export.parts');
+        // Course-wise Document Verification report (student list → per-student verify page)
+        Route::get('/document-verification', [ReportController::class, 'documentVerificationIndex'])->name('document-verification');
+        Route::get('/bank-details', [ReportController::class, 'bankDetails'])->name('bank');
 
-    // CSV exports
-    Route::get('/export/{type}', [ReportController::class, 'exportCsv'])->name('export')
-         ->where('type','overview|service|state|bank');
+        // CSV exports
+        Route::get('/export/{type}', [ReportController::class, 'exportCsv'])->name('export')
+             ->where('type','overview|service|state|bank');
+    });
 });

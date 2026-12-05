@@ -114,6 +114,7 @@ class Kernel extends HttpKernel
         'verified' => EnsureEmailIsVerified::class,
         'fc.activity.coordinator' => EnsureFcActivityCoordinator::class,
         'fc.activity.matrix' => EnsureFcActivityMatrixAccess::class,
+        'fc.activity.staff' => \App\Http\Middleware\EnsureFcActivityStaff::class,
         'fc.reg.admin' => EnsureFcRegAdmin::class,
         'fc.builder.delete' => BlockFcFormBuilderDelete::class,
         'issue.reports.admin' => EnsureIssueReportsAdmin::class,

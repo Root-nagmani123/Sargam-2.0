@@ -214,6 +214,10 @@ class FcUploadSecurityAcrossStepsTest extends TestCase
 
     public function test_admin_sample_documents(): void
     {
+        // The screen is gated on its menu permission (L-105); grant it inside this test's transaction.
+        $this->user()->givePermissionTo(\Spatie\Permission\Models\Permission::findOrCreate('sample_document_master', 'web'));
+        app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+
         $result = $this->probe(
             route('fc-reg.admin.sample-documents.store', [], false),
             [
