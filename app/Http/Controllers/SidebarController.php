@@ -58,12 +58,11 @@ class SidebarController extends Controller
         foreach ($groups as $group) {
             $groupSelected = $activeGroupId && (string) $activeGroupId === (string) $group->id;
             $selectedClass = $groupSelected ? ' selected' : '';
-            $ariaSelected = $groupSelected ? 'true' : 'false';
 
             $html .= '<li class="sidebar-group-item mini-nav-item py-2'.$selectedClass.'" id="'.$group->id.'" data-id="'.$group->id.'">';
-            $html .= '<a href="javascript:void(0)" class="sidebar-google-item d-flex flex-column align-items-center justify-content-center rounded-3 sidebar-group-link'.$selectedClass.'" data-id="'.$group->id.'" data-name="'.e($group->name).'" aria-selected="'.$ariaSelected.'">';
+            $html .= '<a href="javascript:void(0)" class="sidebar-google-item d-flex flex-column align-items-center justify-content-center rounded-3 sidebar-group-link'.$selectedClass.'" data-id="'.$group->id.'" data-name="'.e($group->name).'"'.($groupSelected ? ' aria-current="true"' : '').'>';
             $html .= '<span class="sidebar-google-icon-wrap d-flex align-items-center justify-content-center">';
-            $html .= '<i class="material-icons menu-icon material-symbols-rounded">'.e($group->icon).'</i>';
+            $html .= '<i class="material-icons menu-icon material-symbols-rounded" aria-hidden="true">'.e($group->icon).'</i>';
             $html .= '</span>';
             $html .= '<span class="sidebar-google-label">'.e($group->name).'</span>';
             $html .= '</a>';

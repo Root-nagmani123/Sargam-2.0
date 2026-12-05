@@ -802,8 +802,12 @@ textarea.ds-control { min-height: 5rem; resize: vertical; }
    warning buttons keep their fill and take dark text; success darkens.
    The !important only answers the theme's own !important utilities.
    ===================================================================== */
-.text-body-secondary { color: var(--ds-ink-muted) !important; }
-.form-text { color: var(--ds-ink-muted); }
+/* #475467, not --ds-ink-muted: muted text also sits on tinted panels (#eff4fa),
+   where #667085 measured 4.49:1. */
+.text-body-secondary { color: #475467 !important; }
+.form-text { color: #475467; }
+/* Choices.js fades its placeholder to opacity .5: 3.08:1. */
+.choices__placeholder { opacity: 1; color: #667085; }
 .text-success { color: #146c43 !important; }
 .text-info { color: #0b6178 !important; }
 .text-warning { color: #8a5300 !important; }

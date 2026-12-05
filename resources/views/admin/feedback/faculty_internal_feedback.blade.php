@@ -1,7 +1,6 @@
 @extends('admin.layouts.timetable')
 @section('title', 'Faculty Internal Feedback')
 @section('content')
-<link rel="stylesheet" href="{{asset('admin_assets/css/styles.css')}}">
 
 {{-- Flatpickr (dual-month date range picker) --}}
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.css">

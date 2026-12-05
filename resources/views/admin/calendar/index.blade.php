@@ -11,7 +11,6 @@
     }
 @endphp
 
-<link rel="stylesheet" href="{{ asset('admin_assets/css/styles.css') }}">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/choices.js/public/assets/styles/choices.min.css" />
 <link rel="stylesheet" href="{{ asset('css/calendar-admin.css') }}?v={{ @filemtime(public_path('css/calendar-admin.css')) ?: time() }}">
 <link rel="stylesheet" href="{{ asset('css/cal-event-pill.css') }}">

@@ -1077,9 +1077,9 @@
                 <div class="gigw-toolbar-right">
                     <div class="font-size-controls" role="group" aria-label="Text Size Controls">
                         <span>Text Size:</span>
-                        <button type="button" class="font-size-btn" data-size="small" aria-label="Decrease text size" title="Decrease Text Size">A-</button>
+                        <button type="button" class="font-size-btn" data-size="small" aria-label="A- decrease text size" title="Decrease Text Size">A-</button>
                         <button type="button" class="font-size-btn active" data-size="normal" aria-label="Normal text size" title="Normal Text Size">A</button>
-                        <button type="button" class="font-size-btn" data-size="large" aria-label="Increase text size" title="Increase Text Size">A+</button>
+                        <button type="button" class="font-size-btn" data-size="large" aria-label="A+ increase text size" title="Increase Text Size">A+</button>
                     </div>
                     <button type="button" class="contrast-btn" id="contrastToggle" aria-label="Toggle high contrast" title="High Contrast Mode">
                         <i class="bi bi-circle-half" aria-hidden="true"></i> Contrast
@@ -1319,7 +1319,7 @@
             </div>
             <div class="footer-negd">
                 <div class="container text-center">
-                    <a href="https://negd.gov.in/" target="_blank" rel="noopener noreferrer" aria-label="Powered by National e-Governance Division">
+                    <a href="https://negd.gov.in/" target="_blank" rel="noopener noreferrer">
                         <img src="https://cdn.digitalindiacorporation.in/wp-content/themes/di-child/assets/images/dilogonew.svg.gzip" alt="NeGD Logo" loading="lazy" onerror="this.style.display='none'">
                         <span>Powered by <strong>National e-Governance Division</strong>, MeitY</span>
                     </a>
