@@ -1826,7 +1826,37 @@ function get_profile_pic()
                 ->where('pk', $user->user_id)
                 ->value('photo_path');
 
-            return build_student_photo_url($data);
+            if (filled($data)) {
+                return build_student_photo_url($data);
+            }
+
+            // Migration does not copy the FC photograph into student_master, so a migrated
+            // trainee's photo lives only in their FC step-1 row, re-keyed to their login pk.
+            // A login pk can equal ANOTHER trainee's not-yet-migrated roster pk (older student
+            // logins collide that way), so the row is used only when its email or mobile is
+            // this login's own.
+            $s1 = DB::table('student_master_firsts')
+                ->where(fc_user_col('student_master_firsts'), $user->pk)
+                ->whereNotNull('photo_path')
+                ->where('photo_path', '<>', '')
+                ->orderByDesc('id')
+                ->first(['photo_path', 'email', 'mobile_no']);
+
+            if ($s1) {
+                $norm = fn ($v) => strtolower(trim((string) $v));
+                $sameEmail = $norm($s1->email) !== '' && $norm($s1->email) === $norm($user->email_id ?? '');
+                $sameMobile = $norm($s1->mobile_no) !== '' && $norm($s1->mobile_no) === $norm($user->mobile_no ?? '');
+                if ($sameEmail || $sameMobile) {
+                    // Cached without the host: an absolute URL would pin whichever host first
+                    // filled the cache (CLI/queue fall back to APP_URL), and the browser then
+                    // loads the photo from an address it cannot reach.
+                    $url = \App\Support\FC\FcUploadUrl::for($s1->photo_path, \App\Support\FC\FcUploadUrl::DEFAULT_PATH);
+
+                    return parse_url($url, PHP_URL_PATH).'?'.parse_url($url, PHP_URL_QUERY);
+                }
+            }
+
+            return build_student_photo_url(null);
         });
 
         return $profile_pic;
