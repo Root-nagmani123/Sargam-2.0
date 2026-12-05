@@ -310,6 +310,10 @@ Route::middleware(['auth'])->prefix('admin/reports')->name('admin.reports.')->gr
     // Descriptive Roll (first 2 steps) — course-wise, per-student PDF + bulk ZIP
     Route::get('/descriptive-roll',                        [ReportController::class, 'firstTwoStepsIndex'])->name('descriptive-roll');
     Route::get('/descriptive-roll/zip',                    [ReportController::class, 'firstTwoStepsZip'])->name('descriptive-roll.zip');
+    // Step-wise ZIP: start → step (one small batch per request, with progress) → download.
+    Route::post('/descriptive-roll/zip/start',             [ReportController::class, 'firstTwoStepsZipStart'])->name('descriptive-roll.zip.start');
+    Route::post('/descriptive-roll/zip/step',              [ReportController::class, 'firstTwoStepsZipStep'])->name('descriptive-roll.zip.step');
+    Route::get('/descriptive-roll/zip/download',           [ReportController::class, 'firstTwoStepsZipDownload'])->name('descriptive-roll.zip.download');
     Route::get('/descriptive-roll/student/{username}/pdf', [ReportController::class, 'firstTwoStepsStudentPdf'])->name('descriptive-roll.student.pdf');
 
     // Descriptive Data — the Descriptive Roll fields as a filterable table + Excel/PDF export.
@@ -332,6 +336,10 @@ Route::middleware(['auth'])->prefix('admin/reports')->name('admin.reports.')->gr
     Route::get('/descriptive-data/export-photos', [DescriptiveDataReportController::class, 'exportPhotos'])
         ->middleware('fc.reg.admin')
         ->name('descriptive-data.export.photos');
+    // How that archive splits into parts for the current filters. Same gate as the archive.
+    Route::get('/descriptive-data/export-photos/parts', [DescriptiveDataReportController::class, 'exportPhotoParts'])
+        ->middleware('fc.reg.admin')
+        ->name('descriptive-data.export.photos.parts');
 
     // Step reports — one FC registration step, one row per trainee, with Excel/PDF export.
     // All served by StepReportController; the report is pinned per URL with ->defaults() rather
@@ -434,6 +442,7 @@ Route::middleware(['auth'])->prefix('admin/reports')->name('admin.reports.')->gr
     Route::get('/by-state',     [ReportController::class, 'byState'])->name('state');
     Route::get('/documents',            [ReportController::class, 'documents'])->name('documents');
     Route::get('/documents/export-zip', [ReportController::class, 'documentsExportZip'])->name('documents.export');
+    Route::get('/documents/export-zip/parts', [ReportController::class, 'documentsExportParts'])->name('documents.export.parts');
     // Course-wise Document Verification report (student list → per-student verify page)
     Route::get('/document-verification', [ReportController::class, 'documentVerificationIndex'])->name('document-verification');
     Route::get('/bank-details', [ReportController::class, 'bankDetails'])->name('bank');

@@ -93,6 +93,15 @@
                         @endforeach
                     </select>
                 </div>
+                <div class="col-6 col-md-3 col-lg-2">
+                    <label class="form-label small mb-1">Registration</label>
+                    {{-- Whole registration, counted exactly as the course's form report counts it. --}}
+                    <select id="vs_completion" class="form-select form-select-sm">
+                        <option value="">All</option>
+                        <option value="complete">Complete</option>
+                        <option value="incomplete">Incomplete</option>
+                    </select>
+                </div>
             </div>
 
             <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-3 pt-2 border-top">
@@ -131,7 +140,9 @@ $(function () {
     var table = null;
 
     function currentFormId() { return $('#vs_form_id').val() || ''; }
-    function filterParams() { return { form_id: currentFormId(), f_status: $('#vs_status').val() || '' }; }
+    function filterParams() {
+        return { form_id: currentFormId(), f_status: $('#vs_status').val() || '', f_completion: $('#vs_completion').val() || '' };
+    }
 
     // ── Remembered column selection ───────────────────────────────────────────
     // Stored per course and per report, as HIDDEN keys: a column added later then shows up by
@@ -378,7 +389,7 @@ $(function () {
 
     document.getElementById('vs_form_id').addEventListener('change', function () { rebuild(); });
 
-    $('#vs_status').on('change', function () {
+    $('#vs_status, #vs_completion').on('change', function () {
         if (table) { table.ajax.reload(); }
         syncExportButtons();
     });
@@ -388,6 +399,7 @@ $(function () {
     // value after its underlying state has been cleared.
     $('#vsResetFilters').on('click', function () {
         $('#vs_status').val('');
+        $('#vs_completion').val('');
         populateCourses(preselectId);
         rebuild();
     });

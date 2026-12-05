@@ -67,6 +67,26 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | /fc/login for trainees who have already been migrated (default OFF)
+    |--------------------------------------------------------------------------
+    |
+    | Once a trainee's username exists in user_credentials, /fc/login refuses them.
+    | Turning this on lets them back into the FC portal (e.g. to finish the Travel
+    | Plan). Their saves still land under their migrated login pk — fc_user_val()
+    | resolves the staged roster id to it — so nothing is split or duplicated.
+    |
+    | FC_ALLOW_MIGRATED_LOGIN_USERS: optional comma-separated usernames. When set,
+    | ONLY those migrated trainees are let back in; everyone else stays blocked.
+    |
+    */
+    'allow_migrated_login' => (bool) env('FC_ALLOW_MIGRATED_LOGIN', false),
+    'allow_migrated_login_users' => array_values(array_filter(array_map(
+        'trim',
+        explode(',', (string) env('FC_ALLOW_MIGRATED_LOGIN_USERS', ''))
+    ))),
+
+    /*
+    |--------------------------------------------------------------------------
     | FC form structure cache (feature-flagged, default OFF)
     |--------------------------------------------------------------------------
     |
