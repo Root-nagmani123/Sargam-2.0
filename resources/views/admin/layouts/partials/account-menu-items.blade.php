@@ -44,6 +44,24 @@
     </a>
 </li>
 <li>
+    <a class="dropdown-item profile-dd-item d-flex align-items-center gap-3" href="{{ route('account-deletion.index') }}">
+        <i class="bi bi-person-dash" aria-hidden="true"></i>
+        <span>Account Deletion</span>
+    </a>
+</li>
+<li>
+    <a class="dropdown-item profile-dd-item d-flex align-items-center gap-3" href="{{ route('privacy-policy') }}">
+        <i class="bi bi-file-earmark-lock" aria-hidden="true"></i>
+        <span>Privacy Policy</span>
+    </a>
+</li>
+<li>
+    <a class="dropdown-item profile-dd-item d-flex align-items-center gap-3" href="{{ route('support') }}">
+        <i class="bi bi-headset" aria-hidden="true"></i>
+        <span>Support</span>
+    </a>
+</li>
+<li>
     <form action="{{ route('logout') }}" method="POST" class="m-0">
         @csrf
         <button type="submit" class="dropdown-item profile-dd-item profile-dd-logout header-profile-logout-item d-flex align-items-center gap-3">
