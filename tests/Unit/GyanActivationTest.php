@@ -154,11 +154,38 @@ class GyanActivationTest extends TestCase
         $this->assertSame([], GyanActivationService::profileProblems($this->user()));
     }
 
-    public function test_missing_names_and_email_are_reported(): void
+    public function test_missing_first_name_and_email_are_reported(): void
     {
         $problems = GyanActivationService::profileProblems($this->user(['first_name' => '', 'last_name' => ' ', 'email_id' => 'not-an-email']));
 
-        $this->assertCount(3, $problems);
+        $this->assertCount(2, $problems);
+    }
+
+    public function test_single_name_user_without_last_name_can_activate(): void
+    {
+        $this->assertSame([], GyanActivationService::profileProblems($this->user(['last_name' => null])));
+        $this->assertSame([], GyanActivationService::profileProblems($this->user(['last_name' => '  '])));
+    }
+
+    public function test_missing_last_name_is_left_out_of_the_directory_account(): void
+    {
+        $attrs = GyanActivationService::directoryAttributes(
+            $this->user(['first_name' => 'ANSHIKA', 'last_name' => null]), 'anshika_irs@example.test', 'test'
+        );
+
+        $this->assertArrayNotHasKey('sn', $attrs);
+        $this->assertSame('ANSHIKA', $attrs['givenName']);
+        $this->assertSame('ANSHIKA', $attrs['displayName']);
+        $this->assertNotContains('', $attrs, 'no attribute may be sent with an empty value');
+    }
+
+    public function test_full_name_is_sent_when_both_parts_exist(): void
+    {
+        $attrs = GyanActivationService::directoryAttributes($this->user(), 'erppoc.fc01@example.test', 'test');
+
+        $this->assertSame('Gyan', $attrs['givenName']);
+        $this->assertSame('Test01', $attrs['sn']);
+        $this->assertSame('Gyan Test01', $attrs['displayName']);
     }
 
     public function test_username_longer_than_20_is_reported(): void
