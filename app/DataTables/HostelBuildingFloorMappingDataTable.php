@@ -26,9 +26,9 @@ class HostelBuildingFloorMappingDataTable extends DataTable
             ->addIndexColumn()
             ->addColumn('hostel_building_name', 
             function($row) {
-                return '<label class="text-dark">' . $row->building->hostel_building_name . '</label>';
+                return '<label class="text-dark">' . e($row->building->hostel_building_name) . '</label>';
             })
-            ->addColumn('hostel_floor_name', fn($row) => '<label class="text-dark">' . $row->floor->hostel_floor_name . '</label>')
+            ->addColumn('hostel_floor_name', fn($row) => '<label class="text-dark">' . e($row->floor->hostel_floor_name) . '</label>')
             // Actions: Edit · status switch (docs/new-design-index-page.md §3b).
             ->addColumn('actions', function ($row) {
                 return view('admin.master.partials.grid-actions', [

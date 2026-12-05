@@ -24,7 +24,7 @@ class HostelRoomMasterDataTable extends DataTable
     {
         return (new EloquentDataTable($query))
             ->addIndexColumn()
-            ->addColumn('hostel_room_name', fn($row) => $row->hostel_room_name ?? '-')
+            ->addColumn('hostel_room_name', fn($row) => e($row->hostel_room_name ?? '-'))
             ->addColumn('capacity', fn($row) => $row->capacity ?? '-')
             // Action: Edit · status switch (docs/new-design-index-page.md §3b).
             ->addColumn('action', function ($row) {
