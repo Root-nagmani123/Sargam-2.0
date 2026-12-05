@@ -561,7 +561,8 @@ class FrontPageController extends Controller
         $intentFormId = is_numeric($intentFormId) ? (int) $intentFormId : null;
         $intentSetAt = is_numeric($intentSetAt) ? (int) $intentSetAt : null;
 
-        if ($rosterAuth->usernameExistsInUserCredentials($regName)) {
+        if ($rosterAuth->usernameExistsInUserCredentials($regName)
+            && ! $rosterAuth->migratedLoginAllowed($regName)) {
             return back()->withErrors([
                 'reg_name' => 'User already exists. Your account has been migrated — please use the main login page.',
             ])->withInput();

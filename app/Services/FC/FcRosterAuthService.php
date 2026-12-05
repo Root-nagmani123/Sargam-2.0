@@ -50,6 +50,27 @@ class FcRosterAuthService
     }
 
     /**
+     * May an already-migrated trainee still use /fc/login? Off unless config('fc.allow_migrated_login');
+     * when config('fc.allow_migrated_login_users') lists usernames, only those (case-insensitive).
+     * The password is still checked against fc_registration_master as for any FC login.
+     */
+    public function migratedLoginAllowed(string $login): bool
+    {
+        if (! config('fc.allow_migrated_login', false)) {
+            return false;
+        }
+
+        $only = (array) config('fc.allow_migrated_login_users', []);
+        if ($only === []) {
+            return true;
+        }
+
+        $login = strtolower($this->normalizeLoginUsername($login));
+
+        return in_array($login, array_map(fn ($u) => strtolower(trim((string) $u)), $only), true);
+    }
+
+    /**
      * Find roster row with staged credentials (user_id + bcrypt password).
      */
     public function findStagedRosterByLogin(string $login): ?object
