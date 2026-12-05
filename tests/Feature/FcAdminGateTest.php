@@ -126,14 +126,15 @@ class FcAdminGateTest extends TestCase
         }
     }
 
-    public function test_each_report_needs_its_own_permission(): void
+    public function test_the_report_permission_does_not_open_other_fc_screens(): void
     {
         $staff = $this->openLogin('Employee', false);
         $staff->givePermissionTo('joining_documents_admin');
         app(PermissionRegistrar::class)->forgetCachedPermissions();
 
         $this->asUser($staff)->get(route('admin.reports.bank'))->assertOk();
-        $this->asUser($staff)->get(route('admin.reports.health-risk'))->assertForbidden();
+        $this->asUser($staff)->get(route('admin.reports.health-risk'))->assertOk();
+        $this->asUser($staff)->get(route('fc-reg.admin.sample-documents.index'))->assertForbidden();
         $this->asUser($staff)->get(route('fc-reg.admin.forms.index'))->assertForbidden();
     }
 

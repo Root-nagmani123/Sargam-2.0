@@ -308,8 +308,8 @@ Route::middleware(['auth'])->prefix('admin/reports')->name('admin.reports.')->gr
         Route::get('/form/{form}/export-pdf-zip', [ReportController::class, 'formExportPdfZip'])->name('form.export.pdf-zip');
     });
 
-    // Health risk: its own menu permission (L-105).
-    Route::middleware('menu.permission:fc_health_report')->group(function () {
+    // Health risk: FC admin only (L-105): no menu row or permission for this report exists on production.
+    Route::middleware('menu.permission:joining_documents_admin')->group(function () {
         // Health Risk Factors — course-wise report + exports
         Route::get('/health-risk', [ReportController::class, 'healthRiskReport'])->name('health-risk');
         Route::get('/health-risk/print', [ReportController::class, 'healthRiskPrint'])->name('health-risk.print');
@@ -317,8 +317,8 @@ Route::middleware(['auth'])->prefix('admin/reports')->name('admin.reports.')->gr
         Route::get('/health-risk/export-excel', [ReportController::class, 'healthRiskExportExcel'])->name('health-risk.export.excel');
     });
 
-    // Descriptive roll: its own menu permission (L-105).
-    Route::middleware('menu.permission:descriptive_report')->group(function () {
+    // Descriptive roll: FC admin only (L-105): no menu row or permission for this report exists on production.
+    Route::middleware('menu.permission:joining_documents_admin')->group(function () {
         // Descriptive Roll (first 2 steps) — course-wise, per-student PDF + bulk ZIP
         Route::get('/descriptive-roll',                        [ReportController::class, 'firstTwoStepsIndex'])->name('descriptive-roll');
         Route::get('/descriptive-roll/zip',                    [ReportController::class, 'firstTwoStepsZip'])->name('descriptive-roll.zip');
@@ -334,8 +334,8 @@ Route::middleware(['auth'])->prefix('admin/reports')->name('admin.reports.')->gr
     // match(get|post): GET renders the page; the DataTable POSTs its draw request. DataTables
     // sends 6 parameters per column, and this report has ~99 columns — as a GET that is a ~25 KB
     // query string, which the web server rejects with 414 URI Too Long. POST puts it in the body.
-    // Descriptive data: its own menu permission (L-105).
-    Route::middleware('menu.permission:descriptive_report_excel')->group(function () {
+    // Descriptive data: FC admin only (L-105): no menu row or permission for this report exists on production.
+    Route::middleware('menu.permission:joining_documents_admin')->group(function () {
         Route::match(['get', 'post'], '/descriptive-data', [DescriptiveDataReportController::class, 'index'])->name('descriptive-data');
         // Column + filter metadata, so switching course rebuilds the table without a page load.
         Route::get('/descriptive-data/columns',      [DescriptiveDataReportController::class, 'columns'])->name('descriptive-data.columns');
