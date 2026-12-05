@@ -278,9 +278,8 @@ class GyanActivationService
         if (trim((string) ($user->first_name ?? '')) === '') {
             $problems[] = 'first name is missing';
         }
-        if (trim((string) ($user->last_name ?? '')) === '') {
-            $problems[] = 'last name is missing';
-        }
+        // Last name is optional: many trainees have a single name, and AD does
+        // not require sn (it is simply left out — see directoryAttributes()).
         if (! filter_var(trim((string) ($user->email_id ?? '')), FILTER_VALIDATE_EMAIL)) {
             $problems[] = 'e-mail is missing or invalid';
         }
@@ -394,11 +393,26 @@ class GyanActivationService
 
     private function attributes(object $user, string $upn): array
     {
-        $first = trim((string) $user->first_name);
-        $last = trim((string) $user->last_name);
-        $username = strtolower(trim($user->user_name));
+        return self::directoryAttributes(
+            $user,
+            $upn,
+            $this->config['marker'].' - created by Sargam ERP Gyan activation on '.now()->toIso8601String()
+                .' for ERP user pk '.$user->pk.'.'
+        );
+    }
 
-        return [
+    /**
+     * AD attributes for a new (disabled) account. Empty optional values (e.g. a
+     * missing last name) are left OUT — LDAP rejects an attribute with an
+     * empty value, and AD does not require sn.
+     */
+    public static function directoryAttributes(object $user, string $upn, string $description): array
+    {
+        $first = trim((string) ($user->first_name ?? ''));
+        $last = trim((string) ($user->last_name ?? ''));
+        $username = strtolower(trim((string) $user->user_name));
+
+        $attributes = [
             'objectClass' => ['top', 'person', 'organizationalPerson', 'user'],
             'cn' => $username,
             'sAMAccountName' => $username,
@@ -406,11 +420,12 @@ class GyanActivationService
             'givenName' => $first,
             'sn' => $last,
             'displayName' => trim($first.' '.$last),
-            'mail' => trim((string) $user->email_id),
-            'description' => $this->config['marker'].' - created by Sargam ERP Gyan activation on '.now()->toIso8601String()
-                .' for ERP user pk '.$user->pk.'.',
+            'mail' => trim((string) ($user->email_id ?? '')),
+            'description' => $description,
             'userAccountControl' => self::UAC_DISABLED,
         ];
+
+        return array_filter($attributes, fn ($value) => $value !== '');
     }
 
     private function verifyLogin(string $upn, #[\SensitiveParameter] string $password): bool
