@@ -31,114 +31,35 @@
             --profile-muted: #64748b;
         }
 
-        .profile-cover {
-            position: relative;
-            overflow: hidden;
-            border-radius: 1.5rem;
-            background: linear-gradient(135deg, #19386d 0%, #2f5ba6 48%, #5f92db 100%);
-            box-shadow: 0 1.5rem 3rem rgba(39, 73, 137, 0.18);
-        }
-
-        .profile-cover::before,
-        .profile-cover::after {
-            content: "";
-            position: absolute;
+        /* Profile header: who this record is, before the step editor. */
+        .profile-head { border-radius: var(--ds-radius-2); box-shadow: var(--ds-shadow); }
+        .profile-head .card-body { padding: var(--ds-space-4); }
+        .profile-head__photo {
+            width: 88px;
+            height: 88px;
+            flex-shrink: 0;
             border-radius: 50%;
-            background: rgba(255, 255, 255, 0.1);
+            object-fit: cover;
+            border: 1px solid var(--ds-line);
+            background: var(--ds-surface-2);
         }
-
-        .profile-cover::before {
-            width: 18rem;
-            height: 18rem;
-            right: -5rem;
-            bottom: -7rem;
+        .profile-head__name { margin: 0; font-size: 1.25rem; font-weight: 700; color: var(--ds-ink); }
+        .profile-head__role { margin: var(--ds-space-1) 0 0; color: var(--ds-ink-muted); }
+        .profile-head__facts {
+            display: flex;
+            flex-wrap: wrap;
+            gap: var(--ds-space-2) var(--ds-space-5);
+            margin: var(--ds-space-3) 0 0;
         }
-
-        .profile-cover::after {
-            width: 10rem;
-            height: 10rem;
-            right: 18%;
-            top: -3rem;
-            background: rgba(255, 255, 255, 0.08);
-        }
-
-        .profile-cover-content {
-            position: relative;
-            z-index: 1;
-            padding: 2rem;
-        }
-
-        .profile-cover-badge,
-        .profile-cover-chip {
-            display: inline-flex;
-            align-items: center;
-            border-radius: 999px;
-            border: 1px solid rgba(255, 255, 255, 0.18);
-            color: #fff;
-            background: rgba(255, 255, 255, 0.12);
-        }
-
-        .profile-cover-badge {
-            padding: 0.45rem 0.9rem;
-            font-size: 0.85rem;
-            font-weight: 600;
-        }
-
-        .profile-cover-chip {
-            padding: 0.45rem 0.8rem;
-            font-size: 0.82rem;
-        }
-
-        .profile-cover-stat {
-            min-width: 220px;
-            border-radius: 1.25rem;
-            padding: 1rem 1.2rem;
-            color: #fff;
-            background: rgba(255, 255, 255, 0.12);
-            border: 1px solid rgba(255, 255, 255, 0.18);
-            backdrop-filter: blur(8px);
-        }
+        .profile-head__facts dt { font-size: 0.75rem; font-weight: 600; color: var(--ds-ink-muted); }
+        .profile-head__facts dd { margin: 0; font-weight: 600; color: var(--ds-ink); }
 
         .profile-card,
         .profile-form-card {
-            border-radius: 1.4rem;
+            border-radius: var(--ds-radius-2);
             border: 1px solid var(--profile-border);
             box-shadow: 0 1rem 2.5rem rgba(15, 23, 42, 0.07);
             background: #fff;
-        }
-
-        .profile-sidebar {
-            position: sticky;
-            top: 1.5rem;
-        }
-
-        .profile-avatar-wrap {
-            width: 126px;
-            height: 126px;
-            margin: 0 auto 1rem;
-            border-radius: 50%;
-            overflow: hidden;
-            border: 4px solid #fff;
-            background: linear-gradient(145deg, #f8fbff, #eef3fb);
-            box-shadow: 0 1rem 2rem rgba(39, 73, 137, 0.16);
-        }
-
-        .profile-avatar-wrap img {
-            width: 100%;
-            height: 100%;
-            object-fit: cover;
-        }
-
-        .profile-meta-list .list-group-item {
-            padding: 0.95rem 0;
-            background: transparent;
-            border-color: var(--profile-border);
-        }
-
-        .profile-helper-note {
-            border-radius: 1rem;
-            border: 1px solid var(--profile-border);
-            background: linear-gradient(180deg, #fbfcff 0%, #f5f8fc 100%);
         }
 
         .profile-form-header {
@@ -386,22 +307,12 @@
         }
 
         @media (max-width: 991.98px) {
-            .profile-cover-content,
             .profile-form-header,
             .profile-tabs-wrapper,
             .profile-section-wrapper,
             .profile-action-row {
                 padding-left: 1.25rem;
                 padding-right: 1.25rem;
-            }
-
-            .profile-cover-content {
-                padding-top: 1.5rem;
-                padding-bottom: 1.5rem;
-            }
-
-            .profile-sidebar {
-                position: static;
             }
 
             .profile-step-pane {
@@ -411,7 +322,6 @@
         }
 
         @media (max-width: 575.98px) {
-            .profile-cover-stat,
             .profile-progress-badge {
                 min-width: 100%;
             }
@@ -441,70 +351,36 @@
         />
         <x-session_message />
 
-        <div class="profile-cover mb-4">
-            <div class="profile-cover-content">
-                <div class="row g-4 align-items-center">
-                    <div class="col-xl-8">
-                        <span class="profile-cover-badge">Member Profile Workspace</span>
-                        <h2 class="h3 text-white fw-semibold mt-3 mb-2">Edit and refine member information in one place</h2>
-                        <p class="text-white-50 mb-3 mb-lg-4">Review personal details, employment data, contact records, roles, and supporting files from a cleaner step-based workspace.</p>
-                        <div class="d-flex flex-wrap gap-2">
-                            <span class="profile-cover-chip">5 guided sections</span>
-                            <span class="profile-cover-chip">In-place validation</span>
-                            <span class="profile-cover-chip">Protected document uploads</span>
-                        </div>
-                    </div>
-                    <div class="col-xl-4">
-                        <div class="profile-cover-stat">
-                            <div class="small text-white-50 text-uppercase mb-1">Member Snapshot</div>
-                            <div class="fs-5 fw-semibold">{{ $member->first_name }} {{ $member->last_name }}</div>
-                            <div class="small text-white-50 mt-1">Employee ID: {{ $member->emp_id ?? 'Not assigned yet' }}</div>
-                            <div class="small text-white-50">The updated layout keeps the same validation and save behavior behind the scenes.</div>
-                        </div>
-                    </div>
+        @php
+            // The record being edited, not the signed-in user: an administrator
+            // editing someone else must see that person's photo and contacts.
+            $memberPhoto = $member->profile_picture ? asset('storage/' . $member->profile_picture) : asset('images/dummypic.jpeg');
+            $memberName = trim(implode(' ', array_filter([$member->first_name, $member->middle_name, $member->last_name])));
+            $memberPost = collect([$member->designation?->designation_name, $member->department?->department_name])->filter()->implode(' · ');
+            $memberEmail = $member->officalemail ?: $member->email;
+        @endphp
+        <section class="card profile-head border-0 mb-4" aria-label="Profile summary">
+            <div class="card-body d-flex flex-column flex-sm-row align-items-sm-center gap-3 gap-sm-4">
+                {{-- onerror inline: a handler bound later in the page script runs after a
+                     missing photo has already failed, so it never swapped the fallback in. --}}
+                <img src="{{ $memberPhoto }}" alt="" width="88" height="88" class="profile-head__photo"
+                     onerror="this.onerror=null;this.src='{{ asset('images/dummypic.jpeg') }}';">
+                <div class="flex-grow-1 min-w-0">
+                    <h2 class="profile-head__name">{{ $memberName }}</h2>
+                    @if ($memberPost !== '')
+                        <p class="profile-head__role">{{ $memberPost }}</p>
+                    @endif
+                    <dl class="profile-head__facts">
+                        <div><dt>Employee ID</dt><dd>{{ $member->emp_id ?: 'Not assigned' }}</dd></div>
+                        <div class="min-w-0"><dt>Official email</dt><dd class="text-break">{{ $memberEmail ?: '—' }}</dd></div>
+                        <div><dt>Mobile</dt><dd>{{ $member->mobile ?: '—' }}</dd></div>
+                    </dl>
                 </div>
             </div>
-        </div>
+        </section>
 
         <div class="row g-4">
-            <div class="col-xl-3 col-lg-4">
-                <div class="profile-sidebar">
-                    <div class="card profile-card h-100 border-0">
-                        <div class="card-body p-4">
-                            <div class="text-center">
-                                <div class="profile-avatar-wrap">
-                                    <img src="{{ get_profile_pic() }}" data-fallback-src="{{ asset('images/dummypic.jpeg') }}" alt="Profile Picture" class="profile-avatar-image">
-                                </div>
-                                <span class="badge rounded-1 bg-light text-primary border mb-3">Profile Overview</span>
-                                <h5 class="mb-1 fw-semibold text-dark">{{ $member->first_name }} {{ $member->last_name }}</h5>
-                                <p class="text-muted small mb-0">Use the guided sections to refresh profile data without leaving this page.</p>
-                            </div>
-
-                            <div class="list-group list-group-flush profile-meta-list mt-4">
-                                <div class="list-group-item d-flex justify-content-between align-items-start gap-3">
-                                    <span class="text-muted small">Official Email</span>
-                                    <span class="fw-semibold text-end text-break">{{ Auth::user()->email_id ?? 'No email' }}</span>
-                                </div>
-                                <div class="list-group-item d-flex justify-content-between align-items-start gap-3">
-                                    <span class="text-muted small">Mobile</span>
-                                    <span class="fw-semibold text-end">{{ Auth::user()->mobile_no ?? 'No mobile' }}</span>
-                                </div>
-                                <div class="list-group-item d-flex justify-content-between align-items-start gap-3">
-                                    <span class="text-muted small">Sections</span>
-                                    <span class="fw-semibold text-end">{{ count($profileSteps) }} tabs</span>
-                                </div>
-                            </div>
-
-                            <div class="profile-helper-note p-3 mt-4">
-                                <div class="fw-semibold small text-dark mb-1">Editing tip</div>
-                                <p class="small text-muted mb-0">All sections are checked before the final update, so any missing data is highlighted right where it belongs.</p>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="col-xl-9 col-lg-8">
+            <div class="col-12">
                 <form id="member-form" enctype="multipart/form-data">
                     @csrf
                     <input type="hidden" name="emp_id" id="emp_id" value="{{ $member->pk }}">
@@ -513,9 +389,8 @@
                         <div class="profile-form-header">
                             <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3">
                                 <div>
-                                    <div class="text-uppercase small fw-semibold text-primary mb-2">Profile Editor</div>
-                                    <h4 class="mb-1">Review every section before saving</h4>
-                                    <p class="text-muted mb-0">The layout is refreshed for easier scanning, but the same validation and update flow still powers the form.</p>
+                                    <h3 class="h5 mb-1">Profile details</h3>
+                                    <p class="text-muted mb-0">Work through each section, then save. Anything missing is highlighted in its section.</p>
                                 </div>
                                 <div class="profile-progress-badge">
                                     <div class="small text-uppercase text-muted mb-1">Current Section</div>
@@ -530,7 +405,8 @@
                                 @foreach ($profileSteps as $stepNumber => $step)
                                     <li class="nav-item" role="presentation">
                                         <button class="nav-link {{ $loop->first ? 'active' : '' }}" id="profile-step-{{ $stepNumber }}-tab" data-bs-toggle="tab" data-bs-target="#profile-step-{{ $stepNumber }}" type="button" role="tab" aria-controls="profile-step-{{ $stepNumber }}" aria-selected="{{ $loop->first ? 'true' : 'false' }}" data-step-label="{{ $step['title'] }}" data-step-number="{{ $stepNumber }}">
-                                            <span class="profile-tab-step">{{ str_pad((string) $stepNumber, 2, '0', STR_PAD_LEFT) }}</span>
+                                            {{-- Shown in order; $stepNumber keeps its key so a hidden step (Role Assignment) leaves no gap. --}}
+                                            <span class="profile-tab-step">{{ str_pad((string) $loop->iteration, 2, '0', STR_PAD_LEFT) }}</span>
                                             <span class="profile-tab-content">
                                                 <span class="profile-tab-title">{{ $step['title'] }}</span>
                                                 <span class="profile-tab-subtitle">{{ $step['description'] }}</span>
@@ -544,7 +420,6 @@
                         <div class="profile-section-wrapper">
                             <div class="profile-section-header d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
                                 <div>
-                                    <div class="small text-uppercase fw-semibold text-primary mb-2">Active Workspace</div>
                                     <h5 class="mb-1" id="profile-section-title">Personal Details</h5>
                                     <p class="text-muted mb-0">Update the fields in this section and continue when you are ready. Missing data will be highlighted automatically.</p>
                                 </div>
@@ -614,10 +489,12 @@
 
             function updateStepMeta(stepNumber) {
                 const stepLabel = getStepLabel(stepNumber);
+                // Position, not key: step keys skip 3 when Role Assignment is hidden.
+                const position = stepNumbers.indexOf(Number(stepNumber)) + 1 || stepNumber;
                 $('#profile-current-step').text(stepLabel);
-                $('#profile-current-step-counter').text(`Step ${stepNumber} of ${totalSteps}`);
+                $('#profile-current-step-counter').text(`Step ${position} of ${totalSteps}`);
                 $('#profile-section-title').text(stepLabel);
-                $('#profile-section-badge').text(`Step ${stepNumber} of ${totalSteps}`);
+                $('#profile-section-badge').text(`Step ${position} of ${totalSteps}`);
             }
 
             function getLoadingMarkup(stepNumber) {

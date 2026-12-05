@@ -2,55 +2,49 @@
 
 @section('title', 'Course Group Type')
 
-@section('setup_content')
+@push('styles')
+<link rel="stylesheet" href="{{ asset('css/master-admin.css') }}?v={{ @filemtime(public_path('css/master-admin.css')) ?: time() }}">
+@endpush
 
-<div class="container-fluid">
-    <x-breadcrum title="Course Group Type" />
+@section('setup_content')
+<div class="container-fluid mst-page">
+    <x-breadcrum title="{{ !empty($courseGroupTypeMaster) ? 'Edit Course Group Type' : 'Add Course Group Type' }}" />
     <x-session_message />
-    <!-- start Vertical Steps Example -->
-    <div class="card" >
-        <div class="card-body">
-            <h4 class="card-title mb-3">
-                {{ !empty($courseGroupTypeMaster) ? 'Edit Course Group Type' : 'Add Course Group Type' }}
-            </h4>
-            <hr>
-            <form action="{{ route('master.course.group.type.store') }}" method="POST" id="classSessionForm">
-                @csrf
-                @if(!empty($courseGroupTypeMaster)) 
-                    <input type="hidden" name="id" value="{{ encrypt($courseGroupTypeMaster->pk) }}">
-                @endif
-                <div class="row">
-                    
-                    <div class="col-md-12">
-                        <div class="mb-3">
-                            <x-input 
-                                name="type_name" 
-                                label="Type Name :" 
-                                placeholder="Type Name" 
-                                formLabelClass="form-label"
-                                required="true"
-                                value="{{ old('shift_name', $courseGroupTypeMaster->type_name ?? '') }}"
-                                />
-                        </div>
+
+    <form action="{{ route('master.course.group.type.store') }}" method="POST" id="classSessionForm">
+        @csrf
+        @if(!empty($courseGroupTypeMaster))
+            <input type="hidden" name="id" value="{{ encrypt($courseGroupTypeMaster->pk) }}">
+        @endif
+
+        <div class="card mst-form-card">
+            <div class="card-body">
+                <h2 class="mst-form-section-title h6">Course Group Type Details</h2>
+
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label for="type_name" class="mst-form-label d-block">
+                            Type Name <span class="mst-req" aria-hidden="true">*</span>
+                        </label>
+                        <input type="text" name="type_name" id="type_name"
+                               class="form-control mst-control @error('type_name') is-invalid @enderror"
+                               value="{{ old('type_name', $courseGroupTypeMaster->type_name ?? '') }}"
+                               placeholder="Type Name" required aria-required="true"
+                               @error('type_name') aria-describedby="type_name_error" @enderror>
+                        @error('type_name')
+                            <div id="type_name_error" class="mst-field-error" role="alert">{{ $message }}</div>
+                        @enderror
                     </div>
-                    
                 </div>
-                <hr>
-                <div class="mb-3">
-                    <button class="btn btn-primary hstack gap-6 float-end" type="submit" id="saveClassSessionForm">
-                        <i class="material-icons menu-icon">save</i>
+
+                <div class="mst-form-footer">
+                    <a href="{{ route('master.course.group.type.index') }}" class="btn mst-btn-cancel px-4">Cancel</a>
+                    <button type="submit" class="btn mst-btn-submit px-4" id="saveClassSessionForm">
                         {{ !empty($courseGroupTypeMaster) ? 'Update' : 'Save' }}
                     </button>
-                    <a href="{{ route('master.course.group.type.index') }}" class="btn btn-secondary hstack gap-6 float-end me-2">
-                        <i class="material-icons menu-icon">arrow_back</i>
-                        Back
-                    </a>
                 </div>
-            </form>
+            </div>
         </div>
-    </div>
-    <!-- end Vertical Steps Example -->
+    </form>
 </div>
-
-
 @endsection

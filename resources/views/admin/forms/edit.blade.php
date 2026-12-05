@@ -2,7 +2,7 @@
 @section('title', 'Edit: ' . $form->form_name)
 
 @section('setup_content')
-<div class="container-fluid py-4 px-4">
+<div class="container-fluid">
     {{-- Flash messages --}}
     @if(session('success'))
         <div class="alert alert-success alert-dismissible fade show" role="alert">
@@ -23,30 +23,24 @@
     @endif
 
     {{-- Header --}}
-    <div class="d-flex align-items-center mb-4">
-        <a href="{{ route('fc-reg.admin.forms.index') }}" class="btn btn-sm btn-outline-secondary me-3">
-            <i class="bi bi-arrow-left"></i>
+    <x-breadcrum :title="$form->form_name">
+        <a href="{{ route('fc-reg.forms.dashboard', $form) }}" class="btn btn-sm btn-outline-primary" target="_blank" rel="noopener">
+            <i class="bi bi-eye me-1" aria-hidden="true"></i>User View
         </a>
-        <h4 class="mb-0"><i class="bi {{ $form->icon ?? 'bi-file-text' }} me-2"></i>{{ $form->form_name }}</h4>
-        <a href="{{ route('fc-reg.forms.dashboard', $form) }}" class="btn btn-sm btn-outline-primary ms-auto" target="_blank">
-            <i class="bi bi-eye me-1"></i>User View
-        </a>
-    </div>
+    </x-breadcrum>
 
     {{-- Form Settings Card --}}
-    <div class="card border-0 shadow-sm mb-4" style="border-radius:10px;">
-        <div class="card-header bg-white border-bottom-0 py-3">
-            <h6 class="mb-0 text-uppercase small fw-bold text-muted">Form Settings</h6>
-        </div>
-        <div class="card-body">
+    <div class="ds-form-section">
+        <h2 class="ds-form-section-title">Form Settings</h2>
+        <div>
             <form method="POST" action="{{ route('fc-reg.admin.forms.update', $form) }}" class="fc-form-settings">
                 @csrf @method('PUT')
 
                 {{-- Single row: Name | Icon | Consolidation | Active + Save --}}
                 <div class="row g-3 g-lg-4 align-items-start fc-form-settings__main-row">
                     <div class="col-xl-3 col-lg-6">
-                        <label class="form-label small fw-semibold mb-1" for="fcEditFormName">Form Name</label>
-                        <input type="text" name="form_name" id="fcEditFormName" class="form-control fc-form-settings__field rounded-2" value="{{ $form->form_name }}" required>
+                        <label class="ds-form-label" for="fcEditFormName">Form Name <span class="ds-req" aria-hidden="true">*</span></label>
+                        <input type="text" name="form_name" id="fcEditFormName" class="form-control ds-control fc-form-settings__field" value="{{ $form->form_name }}" required aria-required="true">
                         <small class="text-muted d-block mt-2 pt-2 border-top border-light-subtle">Slug: <code class="user-select-all">{{ $form->form_slug }}</code></small>
                     </div>
                     <div class="col-xl-3 col-lg-6">
@@ -55,16 +49,16 @@
                             'selectId' => 'fcEditFormIcon',
                             'formSelect' => '',
                             'label' => 'Form icon',
-                            'labelClass' => 'form-label small fw-semibold mb-1',
+                            'labelClass' => 'ds-form-label',
                             'showHelp' => false,
                             'wrapperClass' => 'mb-0',
-                            'toggleClass' => 'fc-form-settings__field rounded-2',
+                            'toggleClass' => 'fc-form-settings__field',
                         ])
                         <small class="text-muted d-block mt-2 pt-2 border-top border-light-subtle">User ID Column: <code class="user-select-all">{{ $form->user_identifier }}</code></small>
                     </div>
                     <div class="col-xl-3 col-lg-6">
-                        <label class="form-label small fw-semibold mb-1" for="fcEditCourseMasterPk">Linked Programme (Course Master)</label>
-                        <select name="course_master_pk" id="fcEditCourseMasterPk" class="form-select fc-form-settings__field rounded-2 @error('course_master_pk') is-invalid @enderror">
+                        <label class="ds-form-label" for="fcEditCourseMasterPk">Linked Programme (Course Master)</label>
+                        <select name="course_master_pk" id="fcEditCourseMasterPk" class="form-select ds-control fc-form-settings__field @error('course_master_pk') is-invalid @enderror">
                             <option value="">-- Not linked --</option>
                             @foreach($courses ?? [] as $pk => $name)
                                 <option value="{{ $pk }}" {{ (int) old('course_master_pk', $form->course_master_pk) === (int) $pk ? 'selected' : '' }}>{{ $name }}</option>
@@ -80,8 +74,8 @@
                         </small>
                     </div>
                     <div class="col-xl-3 col-lg-6">
-                        <label class="form-label small fw-semibold mb-1" for="fcEditConsolidationTable">Consolidation / Tracking Table</label>
-                        <select name="consolidation_table" id="fcEditConsolidationTable" class="form-select fc-form-settings__field rounded-2" {{ config('fc.form_tracking_table_enabled') ? '' : 'disabled' }}>
+                        <label class="ds-form-label" for="fcEditConsolidationTable">Consolidation / Tracking Table</label>
+                        <select name="consolidation_table" id="fcEditConsolidationTable" class="form-select ds-control fc-form-settings__field" {{ config('fc.form_tracking_table_enabled') ? '' : 'disabled' }}>
                             <option value="">-- None (no step tracking) --</option>
                             @foreach($tables as $table)
                                 <option value="{{ $table }}" {{ $form->consolidation_table === $table ? 'selected' : '' }}>{{ $table }}</option>
@@ -96,8 +90,8 @@
                         </small>
                     </div>
                     <div class="col-xl-3 col-lg-6">
-                        <label class="form-label small fw-semibold mb-1" for="formRequiresAllSteps">Registration Complete When</label>
-                        <div class="d-flex align-items-center gap-2 flex-wrap fc-form-settings__field rounded-2">
+                        <label class="ds-form-label" for="formRequiresAllSteps">Registration Complete When</label>
+                        <div class="d-flex align-items-center gap-2 flex-wrap fc-form-settings__field">
                             <div class="form-check form-switch mb-0 flex-shrink-0">
                                 <input class="form-check-input" type="checkbox" name="registration_requires_all_steps" value="1"
                                        id="formRequiresAllSteps" {{ $form->registration_requires_all_steps ? 'checked' : '' }}
@@ -115,15 +109,15 @@
                         </small>
                     </div>
                     <div class="col-xl-3 col-lg-6">
-                        <label class="form-label small fw-semibold mb-1" for="formActive">Status</label>
-                        <div class="d-flex align-items-center gap-2 flex-wrap fc-form-settings__field fc-form-settings__actions-cell rounded-2">
+                        <label class="ds-form-label" for="formActive">Status</label>
+                        <div class="d-flex align-items-center gap-2 flex-wrap fc-form-settings__field fc-form-settings__actions-cell">
                             <div class="form-check form-switch mb-0 flex-shrink-0">
                                 <input class="form-check-input" type="checkbox" name="is_active" value="1" id="formActive" {{ $form->is_active ? 'checked' : '' }}
                                        {{ config('fc.form_activate_enabled') ? '' : 'disabled' }}>
                                 <label class="form-check-label small fw-semibold" for="formActive">Active</label>
                             </div>
-                            <button type="submit" class="btn btn-primary btn-sm text-nowrap">
-                                <i class="bi bi-check-lg me-1"></i>Save changes
+                            <button type="submit" class="btn ds-btn-submit text-nowrap">
+                                Save changes
                             </button>
                         </div>
                         @unless(config('fc.form_activate_enabled'))
@@ -137,8 +131,8 @@
                 {{-- Description full width --}}
                 <div class="row mt-3">
                     <div class="col-12">
-                        <label class="form-label small fw-semibold mb-1" for="fcEditFormDescription">Description</label>
-                        <textarea name="description" id="fcEditFormDescription" class="form-control rounded-2" rows="3" placeholder="Brief description of this form">{{ $form->description }}</textarea>
+                        <label class="ds-form-label" for="fcEditFormDescription">Description</label>
+                        <textarea name="description" id="fcEditFormDescription" class="form-control ds-control" rows="3" placeholder="Brief description of this form">{{ $form->description }}</textarea>
                     </div>
                 </div>
             </form>
@@ -146,7 +140,7 @@
     </div>
 
     {{-- Steps Section --}}
-    <div class="card border-0 shadow-sm mb-4" style="border-radius:10px;">
+    <div class="card border-0 shadow-sm mb-4">
         <div class="card-header bg-white d-flex justify-content-between align-items-center py-3">
             <h6 class="mb-0 text-uppercase small fw-bold text-muted">Steps ({{ $form->steps->count() }})</h6>
             @if(config('fc.form_step_add_enabled'))
@@ -268,26 +262,26 @@
     </div>
 
     {{-- Quick Access: URLs for users (same layout for both) --}}
-    <div class="card border-0 shadow-sm" style="border-radius:10px;">
+    <div class="card border-0 shadow-sm">
         <div class="card-body">
-            <h6 class="text-uppercase small fw-bold text-muted mb-2">Form URL for Users</h6>
+            <label for="formUrl" class="ds-form-label">Form URL for Users</label>
             <div class="input-group mb-3">
                 <span class="input-group-text"><i class="bi bi-link-45deg"></i></span>
-                <input type="text" class="form-control" readonly value="{{ route('fc-reg.forms.dashboard', $form) }}" id="formUrl">
+                <input type="text" class="form-control ds-control" readonly value="{{ route('fc-reg.forms.dashboard', $form) }}" id="formUrl">
                 <button type="button" class="btn btn-outline-secondary" onclick="copyInputToClipboard('formUrl', this)">
                     <i class="bi bi-clipboard"></i> Copy
                 </button>
             </div>
 
-            <h6 class="text-uppercase small fw-bold text-muted mb-2">Landing Page URL for Users</h6>
-            <p class="small text-muted mb-2">
+            <label for="landingUrl" class="ds-form-label">Landing Page URL for Users</label>
+            <p class="ds-form-help mt-0 mb-2">
                 Share <strong>this</strong> link for <strong>{{ $form->form_name }}</strong>. The public page shows
                 “Programme link recognised … {{ $form->form_name }}” only when candidates open a URL that includes
                 this form token — not the generic “User Landing Page” menu link.
             </p>
             <div class="input-group">
                 <span class="input-group-text"><i class="bi bi-link-45deg"></i></span>
-                <input type="text" class="form-control" readonly value="{{ route('frontpage.index', ['form' => $form->getRouteKey()]) }}" id="landingUrl">
+                <input type="text" class="form-control ds-control" readonly value="{{ route('frontpage.index', ['form' => $form->getRouteKey()]) }}" id="landingUrl">
                 <button type="button" class="btn btn-outline-secondary" onclick="copyInputToClipboard('landingUrl', this)">
                     <i class="bi bi-clipboard"></i> Copy
                 </button>
@@ -297,34 +291,34 @@
 </div>
 
 {{-- ADD STEP MODAL --}}
-<div class="modal fade" id="addStepModal" tabindex="-1">
+<div class="modal fade" id="addStepModal" tabindex="-1" aria-labelledby="addStepModalTitle" aria-hidden="true">
     <div class="modal-dialog modal-lg">
-        <form method="POST" action="{{ route('fc-reg.admin.forms.step.store', $form) }}" class="modal-content">
+        <form method="POST" action="{{ route('fc-reg.admin.forms.step.store', $form) }}" class="modal-content ds-modal">
             @csrf
             <div class="modal-header">
-                <h5 class="modal-title">Add Step to {{ $form->form_name }}</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                <h5 class="modal-title" id="addStepModalTitle">Add Step to {{ $form->form_name }}</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
                 <div class="row g-3">
                     <div class="col-md-6">
-                        <label class="form-label small fw-semibold">Step Name <span class="text-danger">*</span></label>
-                        <input type="text" name="step_name" class="form-control" required placeholder="e.g. Personal Details">
+                        <label for="addStepName" class="ds-form-label">Step Name <span class="ds-req" aria-hidden="true">*</span></label>
+                        <input type="text" name="step_name" id="addStepName" class="form-control ds-control" required aria-required="true" placeholder="e.g. Personal Details">
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label small fw-semibold">Step Slug <span class="text-danger">*</span></label>
-                        <input type="text" name="step_slug" class="form-control" required placeholder="e.g. personal-details">
-                        <small class="text-muted">Unique slug (lowercase, hyphens, underscores only)</small>
+                        <label for="addStepSlug" class="ds-form-label">Step Slug <span class="ds-req" aria-hidden="true">*</span></label>
+                        <input type="text" name="step_slug" id="addStepSlug" class="form-control ds-control" required aria-required="true" placeholder="e.g. personal-details">
+                        <div class="ds-form-help">Unique slug (lowercase, hyphens, underscores only)</div>
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label small fw-semibold">Target Table <span class="text-danger">*</span></label>
-                        <select name="target_table" class="form-select" required id="addStepTargetTable">
+                        <label for="addStepTargetTable" class="ds-form-label">Target Table <span class="ds-req" aria-hidden="true">*</span></label>
+                        <select name="target_table" id="addStepTargetTable" class="form-select ds-control" required aria-required="true">
                             <option value="">-- Select existing table --</option>
                             @foreach($tables as $table)
                                 <option value="{{ $table }}" {{ (isset($referenceSteps[$nextStepNumber]) && $referenceSteps[$nextStepNumber] === $table) ? 'selected' : '' }}>{{ $table }}</option>
                             @endforeach
                         </select>
-                        <small class="text-muted">Auto-selected based on step {{ $nextStepNumber }} reference table. You can change it.</small>
+                        <div class="ds-form-help">Auto-selected based on step {{ $nextStepNumber }} reference table. You can change it.</div>
                     </div>
                     <div class="col-md-6">
                         @include('admin.forms.partials.fc-form-icon-picker', [
@@ -332,30 +326,30 @@
                             'selectId' => 'fcAddStepIcon',
                             'formSelect' => 'form-select-sm',
                             'label' => 'Step icon',
-                            'labelClass' => 'form-label small fw-semibold',
+                            'labelClass' => 'ds-form-label',
                         ])
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label small fw-semibold">Completion Column</label>
-                        <input type="text" name="completion_column" class="form-control" placeholder="e.g. step1_completed">
-                        <small class="text-muted">Existing column in target table marked as 1 when step is done</small>
+                        <label for="addStepCompletionCol" class="ds-form-label">Completion Column</label>
+                        <input type="text" name="completion_column" id="addStepCompletionCol" class="form-control ds-control" placeholder="e.g. step1_completed">
+                        <div class="ds-form-help">Existing column in target table marked as 1 when step is done</div>
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label small fw-semibold">Tracker Column</label>
-                        <input type="text" name="tracker_column" class="form-control" placeholder="e.g. step1_done">
-                        <small class="text-muted">Existing column in consolidation table to track completion</small>
+                        <label for="addStepTrackerCol" class="ds-form-label">Tracker Column</label>
+                        <input type="text" name="tracker_column" id="addStepTrackerCol" class="form-control ds-control" placeholder="e.g. step1_done">
+                        <div class="ds-form-help">Existing column in consolidation table to track completion</div>
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label small fw-semibold">Applies To</label>
-                        <select name="applicability_rule" class="form-select">
+                        <label for="addStepApplicability" class="ds-form-label">Applies To</label>
+                        <select name="applicability_rule" id="addStepApplicability" class="form-select ds-control">
                             <option value="">Every trainee</option>
                             <option value="ph_value_present">Only trainees with a PH value on the roster</option>
                         </select>
-                        <small class="text-muted">A step that does not apply is shown disabled, is skipped in the flow, and is left out of that trainee's progress count</small>
+                        <div class="ds-form-help">A step that does not apply is shown disabled, is skipped in the flow, and is left out of that trainee's progress count</div>
                     </div>
                     <div class="col-12">
-                        <label class="form-label small fw-semibold">Description</label>
-                        <textarea name="description" class="form-control" rows="2" placeholder="Brief description of what this step collects"></textarea>
+                        <label for="addStepDescription" class="ds-form-label">Description</label>
+                        <textarea name="description" id="addStepDescription" class="form-control ds-control" rows="2" placeholder="Brief description of what this step collects"></textarea>
                     </div>
                     <div class="col-md-6">
                         <div class="form-check form-switch mt-3">
@@ -368,51 +362,51 @@
                 </div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                <button type="submit" class="btn btn-primary"><i class="bi bi-plus-circle me-1"></i>Add Step</button>
+                <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn ds-btn-submit">Add Step</button>
             </div>
         </form>
     </div>
 </div>
 
 {{-- EDIT STEP MODAL --}}
-<div class="modal fade" id="editStepModal" tabindex="-1">
+<div class="modal fade" id="editStepModal" tabindex="-1" aria-labelledby="editStepModalTitle" aria-hidden="true">
     <div class="modal-dialog modal-lg">
-        <form method="POST" action="" class="modal-content" id="editStepForm">
+        <form method="POST" action="" class="modal-content ds-modal" id="editStepForm">
             @csrf
             @method('PUT')
             <div class="modal-header">
-                <h5 class="modal-title">Edit step</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                <h5 class="modal-title" id="editStepModalTitle">Edit step</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
                 <p class="small text-muted mb-3" id="editStepMeta">Step <span id="editStepNumberLabel"></span> — update slug or target table only if you know downstream URLs and data rely on them.</p>
                 <div class="row g-3">
                     <div class="col-md-6">
-                        <label class="form-label small fw-semibold">Step Name <span class="text-danger">*</span></label>
-                        <input type="text" name="step_name" id="editStepName" class="form-control" required>
+                        <label for="editStepName" class="ds-form-label">Step Name <span class="ds-req" aria-hidden="true">*</span></label>
+                        <input type="text" name="step_name" id="editStepName" class="form-control ds-control" required aria-required="true">
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label small fw-semibold">Step Slug <span class="text-danger">*</span></label>
-                        <input type="text" name="step_slug" id="editStepSlug" class="form-control" required pattern="[a-z0-9\-_]+" title="Lowercase letters, numbers, hyphens, underscores"
+                        <label for="editStepSlug" class="ds-form-label">Step Slug <span class="ds-req" aria-hidden="true">*</span></label>
+                        <input type="text" name="step_slug" id="editStepSlug" class="form-control ds-control" required aria-required="true" pattern="[a-z0-9\-_]+" title="Lowercase letters, numbers, hyphens, underscores"
                                {{ config('fc.form_step_structure_enabled') ? '' : 'disabled' }}>
-                        <small class="text-muted">
+                        <div class="ds-form-help">
                             @if(config('fc.form_step_structure_enabled'))
                                 Must stay unique across all forms.
                             @else
                                 <i class="bi bi-lock-fill me-1"></i>Locked — changing it breaks bookmarked step URLs.
                             @endif
-                        </small>
+                        </div>
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label small fw-semibold">Target Table <span class="text-danger">*</span></label>
-                        <select name="target_table" id="editStepTargetTable" class="form-select" required {{ config('fc.form_step_structure_enabled') ? '' : 'disabled' }}>
+                        <label for="editStepTargetTable" class="ds-form-label">Target Table <span class="ds-req" aria-hidden="true">*</span></label>
+                        <select name="target_table" id="editStepTargetTable" class="form-select ds-control" required aria-required="true" {{ config('fc.form_step_structure_enabled') ? '' : 'disabled' }}>
                             @foreach($tables as $table)
                                 <option value="{{ $table }}">{{ $table }}</option>
                             @endforeach
                         </select>
                         @unless(config('fc.form_step_structure_enabled'))
-                            <small class="text-muted"><i class="bi bi-lock-fill me-1"></i>Locked — repointing this orphans every answer already collected for the step.</small>
+                            <div class="ds-form-help"><i class="bi bi-lock-fill me-1"></i>Locked — repointing this orphans every answer already collected for the step.</div>
                         @endunless
                     </div>
                     <div class="col-md-6">
@@ -421,44 +415,44 @@
                             'selectId' => 'fcEditStepIcon',
                             'formSelect' => 'form-select-sm',
                             'label' => 'Step icon',
-                            'labelClass' => 'form-label small fw-semibold',
+                            'labelClass' => 'ds-form-label',
                             'showHelp' => false,
                         ])
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label small fw-semibold">Completion Column</label>
-                        <input type="text" name="completion_column" id="editStepCompletionCol" class="form-control" placeholder="e.g. step1_completed"
+                        <label for="editStepCompletionCol" class="ds-form-label">Completion Column</label>
+                        <input type="text" name="completion_column" id="editStepCompletionCol" class="form-control ds-control" placeholder="e.g. step1_completed"
                                {{ config('fc.form_step_tracker_enabled') ? '' : 'disabled' }}>
-                        <small class="text-muted">Column in target table set when step is done</small>
+                        <div class="ds-form-help">Column in target table set when step is done</div>
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label small fw-semibold">Tracker Column</label>
-                        <input type="text" name="tracker_column" id="editStepTrackerCol" class="form-control" placeholder="e.g. step1_done"
+                        <label for="editStepTrackerCol" class="ds-form-label">Tracker Column</label>
+                        <input type="text" name="tracker_column" id="editStepTrackerCol" class="form-control ds-control" placeholder="e.g. step1_done"
                                {{ config('fc.form_step_tracker_enabled') ? '' : 'disabled' }}>
-                        <small class="text-muted">
+                        <div class="ds-form-help">
                             @if(config('fc.form_step_tracker_enabled'))
                                 Column in consolidation table for completion
                             @else
                                 <i class="bi bi-lock-fill me-1"></i>Locked — a name that does not exist yet is created with ALTER TABLE on the tracking table.
                             @endif
-                        </small>
+                        </div>
                     </div>
                     <div class="col-md-6">
-                        <label class="form-label small fw-semibold">Applies To</label>
-                        <select name="applicability_rule" id="editStepApplicability" class="form-select" {{ config('fc.form_step_applicability_enabled') ? '' : 'disabled' }}>
+                        <label for="editStepApplicability" class="ds-form-label">Applies To</label>
+                        <select name="applicability_rule" id="editStepApplicability" class="form-select ds-control" {{ config('fc.form_step_applicability_enabled') ? '' : 'disabled' }}>
                             <option value="">Every trainee</option>
                             <option value="ph_value_present">Only trainees with a PH value on the roster</option>
                         </select>
-                        <small class="text-muted">
+                        <div class="ds-form-help">
                             A step that does not apply is shown disabled, is skipped in the flow, and is left out of that trainee's progress count
                             @unless(config('fc.form_step_applicability_enabled'))
                                 <span class="d-block mt-1"><i class="bi bi-lock-fill me-1"></i>Locked.</span>
                             @endunless
-                        </small>
+                        </div>
                     </div>
                     <div class="col-12">
-                        <label class="form-label small fw-semibold">Description</label>
-                        <textarea name="description" id="editStepDescription" class="form-control" rows="2"></textarea>
+                        <label for="editStepDescription" class="ds-form-label">Description</label>
+                        <textarea name="description" id="editStepDescription" class="form-control ds-control" rows="2"></textarea>
                     </div>
                     <div class="col-md-6">
                         <div class="form-check form-switch mt-1">
@@ -467,14 +461,14 @@
                             <label class="form-check-label small fw-semibold" for="editStepActive">Step active</label>
                         </div>
                         @unless(config('fc.form_step_activate_enabled'))
-                            <small class="text-muted"><i class="bi bi-lock-fill me-1"></i>Locked — hiding a step changes every trainee's progress.</small>
+                            <div class="ds-form-help"><i class="bi bi-lock-fill me-1"></i>Locked — hiding a step changes every trainee's progress.</div>
                         @endunless
                     </div>
                 </div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg me-1"></i>Save step</button>
+                <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn ds-btn-submit">Save step</button>
             </div>
         </form>
     </div>

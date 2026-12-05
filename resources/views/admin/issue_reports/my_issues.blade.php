@@ -227,20 +227,20 @@ $(document).ready(function () {
 '            margin: 0;\n' +
 '            padding: 12mm 10mm;\n' +
 '        }\n' +
-'        .print-header { display: flex; align-items: center; gap: 12px; border-bottom: 3px solid #004a93; padding-bottom: 10px; margin-bottom: 12px; }\n' +
+'        .print-header { display: flex; align-items: center; gap: 12px; border-bottom: 3px solid #004384; padding-bottom: 10px; margin-bottom: 12px; }\n' +
 '        .print-header img { height: 48px; width: auto; object-fit: contain; }\n' +
 '        .header-text { flex: 1; }\n' +
-'        .header-text .line1 { font-size: 9px; text-transform: uppercase; letter-spacing: 0.08em; color: #004a93; font-weight: 600; margin: 0; }\n' +
+'        .header-text .line1 { font-size: 9px; text-transform: uppercase; letter-spacing: 0.08em; color: #004384; font-weight: 600; margin: 0; }\n' +
 '        .header-text .line2 { font-size: 14px; font-weight: 700; text-transform: uppercase; color: #1a1a1a; margin: 2px 0 0; }\n' +
 '        .header-text .line3 { font-size: 9px; color: #555; margin: 1px 0 0; }\n' +
 '        .report-title-block { text-align: center; margin-bottom: 10px; }\n' +
 '        .report-title-block h2 { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; margin: 0 0 4px; color: #1a1a1a; }\n' +
-'        .date-pill { display: inline-block; background: #004a93; color: #fff; padding: 3px 14px; border-radius: 10px; font-size: 10px; font-weight: 500; -webkit-print-color-adjust: exact; print-color-adjust: exact; border: 1px solid #004a93; }\n' +
+'        .date-pill { display: inline-block; background: #004384; color: #fff; padding: 3px 14px; border-radius: 10px; font-size: 10px; font-weight: 500; -webkit-print-color-adjust: exact; print-color-adjust: exact; border: 1px solid #004384; }\n' +
 '        .report-meta { font-size: 10px; line-height: 1.7; margin: 8px 0 10px; color: #333; }\n' +
 '        .report-meta strong { color: #1a1a1a; }\n' +
 '        .data-table { width: 100%; border-collapse: collapse; font-size: 10px; }\n' +
 '        .data-table th, .data-table td { padding: 4px 6px; border: 1px solid #bbb; vertical-align: middle; word-break: break-word; white-space: normal; }\n' +
-'        .data-table thead th { background: #004a93; color: #fff; font-weight: 600; font-size: 10px; text-align: left; }\n' +
+'        .data-table thead th { background: #004384; color: #fff; font-weight: 600; font-size: 10px; text-align: left; }\n' +
 '        .data-table tbody tr:nth-child(even) td { background: #f9fafb; }\n' +
 '        .footer { border-top: 1px solid #dee2e6; font-size: 8px; color: #666; text-align: center; padding-top: 4px; margin-top: 8px; }\n' +
 '        @page { size: A4 landscape; margin: 8mm; }\n' +

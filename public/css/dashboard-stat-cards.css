@@ -327,7 +327,7 @@
     align-items: center;
     justify-content: center;
     border-radius: var(--ds-radius);
-    background: rgba(var(--bs-primary-rgb, 0, 74, 147), 0.10);
+    background: rgba(var(--bs-primary-rgb, 0, 67, 132), 0.10);
     color: var(--ds-primary);
     font-size: 0.75rem;
     font-weight: 700;
@@ -639,4 +639,23 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     font-weight: 400;
+}
+
+/* Side-by-side depends on the space the row really has, not the window: with
+   the sidebar open a 1280px window leaves ~880px, where the 480px panel column
+   wrapped under the main column and left the rest of the line empty. When the
+   row is too narrow for both, the panels take the full width and tile instead. */
+.dashboard-widget-row { container-type: inline-size; }
+
+@container (max-width: 999.98px) {
+    .dashboard-widget-row > .dashboard-side-col {
+        flex: 0 0 100%;
+        width: 100%;
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+        gap: var(--ds-space-4);
+        align-items: start;
+    }
+
+    .dashboard-widget-row > .dashboard-side-col > .card { margin-bottom: 0 !important; }
 }
