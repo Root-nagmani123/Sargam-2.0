@@ -242,7 +242,9 @@ Route::middleware(['auth'])->prefix('fc-reg/forms')->name('fc-reg.forms.')->grou
 });
 
 // ── FC Travel plans (admin) ────────────────────────────────────
-Route::middleware(['auth'])->prefix('admin/travel')->name('admin.travel.')->group(function () {
+// Gated on the Travel Plan Report menu permission: with 'auth' alone any login (trainees
+// included) could create arrival slots and edit any trainee's travel plan.
+Route::middleware(['auth', 'menu.permission:travel_plan_report'])->prefix('admin/travel')->name('admin.travel.')->group(function () {
     Route::get('/',                    [TravelPlanReportController::class, 'index'])->name('index');
     Route::get('/student/{username}',[TravelPlanReportController::class, 'show'])->name('show');
     Route::get('/student/{username}/edit', [TravelPlanReportController::class, 'edit'])->name('edit');
