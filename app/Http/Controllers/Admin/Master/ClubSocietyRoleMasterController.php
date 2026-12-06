@@ -3,14 +3,13 @@
 namespace App\Http\Controllers\Admin\Master;
 
 use App\DataTables\Master\ClubSocietyRoleMasterDataTable;
-use App\Exports\ClubSocietyRoleMasterExport;
 use App\Http\Controllers\Concerns\AuditsClubSocietyActions;
 use App\Http\Controllers\Controller;
 use App\Models\ClubSocietyRoleMaster;
+use App\Support\ClubSociety\GridExport;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
-use Maatwebsite\Excel\Facades\Excel;
 
 /**
  * Communications -> Club/ Society -> Define Club/ Society Role.
@@ -124,27 +123,54 @@ class ClubSocietyRoleMasterController extends Controller
         return redirect()->route('master.club.society.role.index')->with('success', $message);
     }
 
-    public function export()
+    /**
+     * Activate / Deactivate from the grid's switch (public/admin_assets/js/custom.js
+     * posts active_inactive = 1 or 2). An inactive role stays on record but is no
+     * longer offered in the mapping and drive pickers, which list active rows only.
+     */
+    public function status(Request $request, $id)
     {
         try {
-            return Excel::download(new ClubSocietyRoleMasterExport, 'club_society_role_master.xlsx');
+            $role = ClubSocietyRoleMaster::findOrFail(decrypt($id));
         } catch (\Throwable $e) {
-            return redirect()
-                ->route('master.club.society.role.index')
-                ->with('error', 'Error exporting data: ' . $e->getMessage());
+            return response()->json(['status' => 'error', 'message' => 'Club/ Society role not found.'], 404);
         }
+
+        $request->validate(['active_inactive' => ['required', Rule::in(['0', '1', '2'])]]);
+        $role->active_inactive = (int) $request->input('active_inactive') === 1 ? 1 : 0;
+        $role->save();
+
+        $this->auditClubSociety('club_society_role.status', [
+            'club_society_role_master_pk' => $role->pk,
+            'active_inactive'             => (int) $role->active_inactive,
+        ]);
+
+        return response()->json([
+            'status'  => 'success',
+            'message' => $role->active_inactive ? 'Role activated.' : 'Role deactivated.',
+        ]);
     }
 
-    /**
-     * Branded print sheet. Renders every row (not just the visible DataTables
-     * page) with the same columns as the Excel download so the two agree.
-     */
-    public function print()
+    /** Download as CSV, Excel or PDF, with the columns the grid is showing (?cols=). */
+    public function export(Request $request, string $format = 'excel')
     {
-        return view('admin.master.club_society_role.export_print', [
-            'rows'       => ClubSocietyRoleMaster::orderBy('pk')->get(),
-            'exportDate' => now()->format('d/m/Y, h:i A'),
-        ]);
+        return GridExport::respond($request, $format, 'Define Club/ Society Role', 'ClubSocietyRole', self::exportColumns(), ClubSocietyRoleMaster::orderBy('pk')->get());
+    }
+
+    /** Branded print sheet: every row, the same columns as the download. */
+    public function print(Request $request)
+    {
+        return $this->export($request, 'print');
+    }
+
+    /** Keys match data-export-key on the grid's columns (ClubSocietyRoleMasterDataTable). */
+    private static function exportColumns(): array
+    {
+        return [
+            'sno'    => ['heading' => 'S. No.', 'class' => 'col-sno', 'value' => fn ($row, $i) => $i + 1],
+            'name'   => ['heading' => 'Club/Society/Association Role', 'value' => fn ($row) => (string) $row->club_society_role_name],
+            'status' => ['heading' => 'Status', 'class' => 'col-status', 'value' => fn ($row) => (int) $row->active_inactive === 1 ? 'Active' : 'Inactive'],
+        ];
     }
 
     /** Shape an error the same way for AJAX callers and full page posts. */

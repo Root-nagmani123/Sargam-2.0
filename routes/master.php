@@ -265,8 +265,9 @@ Route::prefix('master')->name('master.')->middleware('auth')->group(function () 
     Route::prefix('club-society')->name('club.society.')->middleware(EnsureMenuPermission::class.':define_club_society')->controller(ClubSocietyMasterController::class)->group(function () {
         Route::get('/', 'index')->name('index');
         Route::post('/store', 'store')->name('store');
-        Route::get('/export', 'export')->name('export');
+        Route::get('/export/{format?}', 'export')->name('export')->where('format', 'csv|excel|pdf');
         Route::get('/print', 'print')->name('print');
+        Route::post('/status/{id}', 'status')->name('status');
         Route::delete('/destroy/{id}', 'destroy')->name('destroy');
     });
 
@@ -274,8 +275,9 @@ Route::prefix('master')->name('master.')->middleware('auth')->group(function () 
     Route::prefix('club-society-role')->name('club.society.role.')->middleware(EnsureMenuPermission::class.':define_club_society_role')->controller(ClubSocietyRoleMasterController::class)->group(function () {
         Route::get('/', 'index')->name('index');
         Route::post('/store', 'store')->name('store');
-        Route::get('/export', 'export')->name('export');
+        Route::get('/export/{format?}', 'export')->name('export')->where('format', 'csv|excel|pdf');
         Route::get('/print', 'print')->name('print');
+        Route::post('/status/{id}', 'status')->name('status');
         Route::delete('/destroy/{id}', 'destroy')->name('destroy');
     });
 
