@@ -2872,6 +2872,18 @@ body.custom-loaded {
     color: #b42318;
 }
 
+/* Activate / Deactivate: a switch over its caption, in line with Edit and Delete. */
+.cs-master-page .cs-status-btn {
+    cursor: pointer;
+    margin: 0;
+}
+
+.cs-master-page .cs-status-btn .form-check-input {
+    width: 1.9rem;
+    height: 1rem;
+    cursor: pointer;
+}
+
 /* ── Club/ Society Programme Mapping ──
    The club list is a long comma-separated string; without a width cap it forces
    the Action column off screen. Wrap it and give the row room to breathe. */

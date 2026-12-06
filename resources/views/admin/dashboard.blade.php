@@ -334,6 +334,8 @@ $greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good
             })();
         </script>
 
+        @include('admin.dashboard.partials.ot-election-banner', ['electionBanner' => $electionBanner ?? null])
+
         @if($cardsToRender->isEmpty() && empty($enabledWidgetKeys))
         <div class="ds-empty-state mb-4">
             <i class="bi bi-grid-3x3-gap fs-2 d-block mb-2 opacity-50" aria-hidden="true"></i>

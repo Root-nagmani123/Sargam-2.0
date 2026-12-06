@@ -216,6 +216,14 @@ return [
         ],
     ],
 
+    // Club/ Society Election: OT nomination requests open the OT's Nominations screen
+    'club_society' => [
+        'ElectionNomination' => [
+            'route'  => 'club.society.nominations.index',
+            'params' => [],
+        ],
+    ],
+
     // Default fallback route
     'default' => [
         'route' => 'admin.dashboard',

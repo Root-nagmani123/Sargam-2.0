@@ -77,11 +77,13 @@
                                     <td>{{ $row->nominee_name ?: '-' }}</td>
                                     <td class="text-center">{{ $row->ot_code ?: '-' }}</td>
                                     <td class="text-center">
+                                        {{-- An OT panel row carries its nominator; a legacy row is looked up. --}}
                                         <button type="button" class="btn btn-link p-0 nd-nominators-link"
                                                 data-society="{{ $row->club_society_master_pk }}"
                                                 data-role="{{ $row->club_society_role_master_pk }}"
                                                 data-nominee="{{ $row->nominee_student_pk }}"
-                                                data-name="{{ $row->nominee_name }}">
+                                                data-name="{{ $row->nominee_name }}"
+                                                @if (($row->source ?? '') === 'ot') data-names="{{ json_encode($row->nominated_by) }}" @endif>
                                             {{ $row->nominated_by_count }}
                                         </button>
                                     </td>
@@ -89,14 +91,15 @@
                                     <td class="text-center">
                                         @php
                                             $status = strtolower((string) $row->status);
-                                            $cls = $status === 'accepted'
+                                            $cls = in_array($status, ['accepted', 'submitted'], true)
                                                 ? 'programme-status-badge--active'
                                                 : ($status === 'withdrawn' ? 'programme-status-badge--inactive' : 'nd-status-pending');
                                         @endphp
                                         <span class="badge rounded-1 programme-status-badge {{ $cls }}">{{ ucfirst($status) }}</span>
                                     </td>
                                     <td class="text-center">
-                                        @if ($canWithdraw && $status !== 'withdrawn')
+                                        {{-- An OT panel nomination is withdrawn by the OT, not from here. --}}
+                                        @if ($canWithdraw && $status !== 'withdrawn' && ($row->source ?? '') !== 'ot')
                                             <button type="button" class="cs-action-btn nd-withdraw-btn"
                                                     data-id="{{ encrypt($row->nomination_pk) }}"
                                                     data-name="{{ $row->nominee_name }}"
@@ -272,6 +275,20 @@
             $('#ndvNominatorsLabel').text(nominee ? 'Nominated By - ' + nominee : 'Nominated By');
             nominatorsMessage('Loading...');
             bootstrap.Modal.getOrCreateInstance(document.getElementById('ndvNominatorsModal')).show();
+
+            // An OT panel row carries its nominator; no request needed.
+            var known = $btn.data('names');
+            if (Array.isArray(known)) {
+                $nominatorsBody.empty();
+                known.forEach(function (name, i) {
+                    $nominatorsBody.append(
+                        $('<tr></tr>')
+                            .append($('<td></td>').text(i + 1))
+                            .append($('<td class="text-end"></td>').text(name))
+                    );
+                });
+                return;
+            }
 
             $.ajax({
                 url: nominatorsUrl,

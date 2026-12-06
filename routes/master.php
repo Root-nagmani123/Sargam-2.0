@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Controllers\Admin\LocationController;
+use App\Http\Controllers\ClubSociety\OtNominationController;
+use App\Http\Controllers\ClubSociety\OtOfficeBearerController;
 use App\Http\Controllers\Admin\Master\CasteCategoryMasterController;
 use App\Http\Controllers\Admin\Master\ClubSocietyMasterController;
 use App\Http\Controllers\Admin\Master\ClubSocietyProgrammeMappingController;
@@ -13,18 +15,24 @@ use App\Http\Controllers\Admin\Master\DesignationMasterController;
 use App\Http\Controllers\Admin\Master\EmployeeGroupMasterController;
 use App\Http\Controllers\Admin\Master\EmployeeTypeMasterController;
 use App\Http\Controllers\Admin\Master\ElectionDriveController;
+use App\Http\Controllers\Admin\Master\ElectionRulesController;
 use App\Http\Controllers\Admin\Master\ExemptionCategoryController;
 use App\Http\Controllers\Admin\Master\FacultyExpertiseMasterController;
 use App\Http\Controllers\Admin\Master\FacultyTypeMasterController;
 use App\Http\Controllers\Admin\Master\HostelBuildingMasterController;
+use App\Http\Controllers\Admin\Master\HouseNominationController;
 use App\Http\Controllers\Admin\Master\HostelFloorMasterController;
 use App\Http\Controllers\Admin\Master\HostelRoomMasterController;
 use App\Http\Controllers\Admin\Master\MDODutyTypeController;
 use App\Http\Controllers\Admin\Master\MedicalCaseMasterController;
 use App\Http\Controllers\Admin\Master\MemoConclusionMasterController;
 use App\Http\Controllers\Admin\Master\MemoTypeMasterController;
+use App\Http\Controllers\Admin\Master\AppointmentOrderController;
+use App\Http\Controllers\Admin\Master\NominationDrawController;
 use App\Http\Controllers\Admin\Master\NominationDriveController;
+use App\Http\Controllers\Admin\Master\OfficeBearerChangeController;
 use App\Http\Controllers\Admin\Master\OfficeBearerController;
+use App\Http\Middleware\EnsureClubSocietySuperAdmin;
 use App\Http\Middleware\EnsureMenuPermission;
 use Illuminate\Support\Facades\Route;
 
@@ -257,8 +265,9 @@ Route::prefix('master')->name('master.')->middleware('auth')->group(function () 
     Route::prefix('club-society')->name('club.society.')->middleware(EnsureMenuPermission::class.':define_club_society')->controller(ClubSocietyMasterController::class)->group(function () {
         Route::get('/', 'index')->name('index');
         Route::post('/store', 'store')->name('store');
-        Route::get('/export', 'export')->name('export');
+        Route::get('/export/{format?}', 'export')->name('export')->where('format', 'csv|excel|pdf');
         Route::get('/print', 'print')->name('print');
+        Route::post('/status/{id}', 'status')->name('status');
         Route::delete('/destroy/{id}', 'destroy')->name('destroy');
     });
 
@@ -266,8 +275,9 @@ Route::prefix('master')->name('master.')->middleware('auth')->group(function () 
     Route::prefix('club-society-role')->name('club.society.role.')->middleware(EnsureMenuPermission::class.':define_club_society_role')->controller(ClubSocietyRoleMasterController::class)->group(function () {
         Route::get('/', 'index')->name('index');
         Route::post('/store', 'store')->name('store');
-        Route::get('/export', 'export')->name('export');
+        Route::get('/export/{format?}', 'export')->name('export')->where('format', 'csv|excel|pdf');
         Route::get('/print', 'print')->name('print');
+        Route::post('/status/{id}', 'status')->name('status');
         Route::delete('/destroy/{id}', 'destroy')->name('destroy');
     });
 
@@ -290,6 +300,7 @@ Route::prefix('master')->name('master.')->middleware('auth')->group(function () 
             Route::get('/', 'index')->name('index');
             Route::post('/store', 'store')->name('store');
             Route::get('/show/{id}', 'show')->name('show');
+            Route::get('/clubs/{course}', 'clubsForCourse')->name('clubs');
             Route::get('/export', 'export')->name('export');
             Route::get('/print', 'print')->name('print');
             Route::delete('/destroy/{id}', 'destroy')->name('destroy');
@@ -302,6 +313,7 @@ Route::prefix('master')->name('master.')->middleware('auth')->group(function () 
             Route::get('/', 'index')->name('index');
             Route::post('/store', 'store')->name('store');
             Route::get('/edit/{id}', 'edit')->name('edit');
+            Route::get('/course-setup/{course}', 'courseSetup')->name('course.setup');
             Route::post('/toggle/{id}', 'toggleStatus')->name('toggle');
             Route::get('/export', 'export')->name('export');
             Route::get('/print', 'print')->name('print');
@@ -336,6 +348,64 @@ Route::prefix('master')->name('master.')->middleware('auth')->group(function () 
             Route::post('/result/{id}/draw-tie', 'drawTie')->name('result.draw.tie');
         });
 
+    // Election Rules (Communications -> Club/ Society; Club/ Society Election, Phase 0).
+    // Holders of `election_rules` may open it read-only; every write is Super Admin
+    // only and a refusal is logged (BRD BR-01).
+    Route::prefix('election-rules')->name('election.rules.')
+        ->middleware(EnsureMenuPermission::class.':election_rules')
+        ->controller(ElectionRulesController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+
+            Route::middleware(EnsureClubSocietySuperAdmin::class)->group(function () {
+                Route::get('/employees', 'employees')->name('employees');
+                Route::post('/{course}/setup', 'setup')->name('setup');
+                Route::post('/{course}/copy', 'copy')->name('copy');
+                Route::post('/{course}/save', 'save')->name('save');
+                Route::post('/{course}/staff', 'saveStaff')->name('staff');
+            });
+        });
+
+    // House Nominations (Communications -> Club/ Society; Club/ Society Election, Phase 1).
+    // Holders of `house_nominations` may view; adding a DN/ADN nomination is Super Admin only.
+    Route::prefix('house-nominations')->name('house.nominations.')
+        ->middleware(EnsureMenuPermission::class.':house_nominations')
+        ->controller(HouseNominationController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/{course}/dn-adn', 'storeStaffNomination')
+                ->middleware(EnsureClubSocietySuperAdmin::class)
+                ->name('dn_adn.store');
+        });
+
+    // Nomination Randomisation (Club/ Society Election, Phase 2): Stage 1, two-post choices,
+    // open seats and the Chief Steward draw. Holders of `nomination_randomisation` may view;
+    // every write is Super Admin only.
+    Route::prefix('nomination-randomisation')->name('election.draw.')
+        ->middleware(EnsureMenuPermission::class.':nomination_randomisation')
+        ->controller(NominationDrawController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/employees', 'employees')->name('employees');
+            Route::middleware(EnsureClubSocietySuperAdmin::class)->group(function () {
+                Route::post('/{course}/{house}/stage1', 'runStage1')->name('stage1');
+                Route::post('/runs/{run}/two-post', 'confirmChoice')->name('two_post');
+                Route::post('/choices/{choice}/fill', 'fillOpenSeat')->name('open_seat');
+                Route::post('/{course}/{house}/chief', 'runChief')->name('chief');
+                Route::post('/{course}/bodies/{body}/stage2', 'runStage2')->name('stage2');
+            });
+        });
+
+    // Appointment order (Phase 3): preview and PDF for holders of `nomination_randomisation`;
+    // saving the draft and publishing are Super Admin only.
+    Route::prefix('nomination-randomisation/{course}/order')->name('election.draw.order.')
+        ->middleware(EnsureMenuPermission::class.':nomination_randomisation')
+        ->controller(AppointmentOrderController::class)->group(function () {
+            Route::get('/', 'show')->name('show');
+            Route::get('/pdf', 'pdf')->name('pdf');
+            Route::middleware(EnsureClubSocietySuperAdmin::class)->group(function () {
+                Route::post('/', 'save')->name('save');
+                Route::post('/publish', 'publish')->name('publish');
+            });
+        });
+
     // Officer Bearers (Communications -> Club/ Society) — read-only listing
     Route::prefix('officer-bearers')->name('office.bearer.')
         ->middleware(EnsureMenuPermission::class.':officer_bearers')
@@ -343,6 +413,26 @@ Route::prefix('master')->name('master.')->middleware('auth')->group(function () 
             Route::get('/', 'index')->name('index');
             Route::get('/export', 'export')->name('export');
             Route::get('/print', 'print')->name('print');
+        });
+
+    // Office Bearers of a course with a published order (Club/ Society Election, Phase 4;
+    // BRD Feature B): list and Change History for holders of `officer_bearers`; editing
+    // and the revised order are Super Admin only. History has no edit or delete route (B-23).
+    Route::prefix('officer-bearers')->name('office.bearer.')
+        ->middleware(EnsureMenuPermission::class.':officer_bearers')
+        ->controller(OfficeBearerChangeController::class)->group(function () {
+            Route::get('/course/{course}', 'course')->name('course');
+            Route::get('/course/{course}/history/{format}', 'historyExport')->name('history.export');
+            Route::get('/course/{course}/list/{format}', 'listExport')->name('list.export');
+            Route::get('/course/{course}/orders/{order}/pdf', 'orderPdf')->name('order.pdf');
+            Route::middleware(EnsureClubSocietySuperAdmin::class)->group(function () {
+                Route::get('/assignments/{assignment}/edit', 'edit')->name('edit');
+                Route::post('/assignments/{assignment}', 'update')->name('update');
+                Route::post('/course/{course}/revised-order', 'publishRevised')->name('revised');
+                // Phase 5 (Feature C): Copy to Next Course; nothing is written before the POST.
+                Route::get('/course/{course}/copy', 'copyReview')->name('copy.review');
+                Route::post('/course/{course}/copy', 'copy')->name('copy');
+            });
         });
 
     // Hostel Building Master
@@ -390,3 +480,31 @@ Route::prefix('master')->name('master.')->middleware('auth')->group(function () 
     });
 
 });
+
+// OT panel -> Club/ Society -> Nominations (Club/ Society Election, Phase 1; BRD Feature D).
+// Gated on the OT menu permission; the controller also refuses anyone who is not an
+// OT login, and takes the OT from the session, never from the request (BR-D3).
+Route::prefix('club-society/nominations')->name('club.society.nominations.')
+    ->middleware(['auth', EnsureMenuPermission::class.':ot_club_society_nominations'])
+    ->controller(OtNominationController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/candidates', 'candidates')->name('candidates');
+        Route::middleware('throttle:30,1')->group(function () {
+            Route::post('/self', 'nominateSelf')->name('self');
+            Route::post('/request', 'sendRequest')->name('request');
+            Route::post('/requests/{requestPk}/accept', 'accept')->name('accept')->whereNumber('requestPk');
+            Route::post('/requests/{requestPk}/decline', 'decline')->name('decline')->whereNumber('requestPk');
+            Route::post('/requests/{requestPk}/withdraw', 'withdrawRequest')->name('request.withdraw')->whereNumber('requestPk');
+            Route::post('/{nominationPk}/withdraw', 'withdrawNomination')->name('withdraw')->whereNumber('nominationPk');
+        });
+    });
+
+// OT panel -> Club/ Society -> Office Bearers (BRD §3: OTs see the list read-only). The
+// controller takes the OT from the session and shows only the courses the OT belongs to.
+Route::prefix('club-society/office-bearers')->name('club.society.office.bearers.')
+    ->middleware(['auth', EnsureMenuPermission::class.':ot_club_society_office_bearers'])
+    ->controller(OtOfficeBearerController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/{course}/print', 'print')->name('print');
+        Route::get('/{course}/orders/{order}/pdf', 'orderPdf')->name('order.pdf');
+    });

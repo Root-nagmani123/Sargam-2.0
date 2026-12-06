@@ -29,6 +29,9 @@ class ClubSocietyRouteGateTest extends TestCase
         'master.club.society.'                        => 'define_club_society',
         'master.nomination.drive.'                    => 'create_nomination_drive',
         'master.election.drive.'                      => 'create_election_drive',
+        'master.election.rules.'                      => 'election_rules',
+        'master.election.draw.'                       => 'nomination_randomisation',
+        'master.house.nominations.'                   => 'house_nominations',
         'master.office.bearer.'                       => 'officer_bearers',
     ];
 
@@ -54,7 +57,7 @@ class ClubSocietyRouteGateTest extends TestCase
     {
         $routes = $this->moduleRoutes();
 
-        $this->assertCount(50, $routes, 'Route count changed: update this test and the gate together.');
+        $this->assertCount(82, $routes, 'Route count changed: update this test and the gate together.');
 
         foreach ($routes as $name => [$route, $permission]) {
             $this->assertContains(
@@ -78,7 +81,8 @@ class ClubSocietyRouteGateTest extends TestCase
         $this->actingAs($user)->withSession(['user_roles' => ['Student-OT']]);
 
         foreach ($this->moduleRoutes() as $name => [$route]) {
-            $uri    = '/'.preg_replace('/\{[^}]+\}/', encrypt(1), $route->uri());
+            // An optional segment ({format?}) is left out: its own where() would 404 an encrypted value.
+            $uri    = '/'.preg_replace('/\{[^}]+\}/', encrypt(1), preg_replace('#/\{[^}]+\?\}#', '', $route->uri()));
             $method = strtolower(collect($route->methods())->reject(fn ($m) => $m === 'HEAD')->first());
 
             $response = $this->call(strtoupper($method), $uri, [], [], [], ['HTTP_ACCEPT' => 'application/json']);
