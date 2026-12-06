@@ -17,7 +17,7 @@ return [
             'route_segment' => 'guest-house',
         ],
         'vehicle' => [
-            'label' => 'Vehicle Pass',
+            'label' => 'Vehicle',
             'model' => \Modules\Protocol\Entities\VehiclePassRequest::class,
             'route_segment' => 'vehicle-pass',
         ],
@@ -55,7 +55,7 @@ return [
     */
     'roles' => [
         'employee' => 'employee',
-        'protocol_staff' => 'protocol-staff',
+        'protocol_staff' => 'Protocol Staff',
         'manager' => 'protocol-manager',
         'admin' => 'protocol-admin',
     ],
