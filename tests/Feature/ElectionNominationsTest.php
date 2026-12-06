@@ -25,6 +25,8 @@ use Tests\TestCase;
  */
 class ElectionNominationsTest extends TestCase
 {
+    use \Tests\Feature\Concerns\SeedsDefaultClubMapping;
+
     private const FC = 101;
 
     // Kangchendjunga House
@@ -184,6 +186,7 @@ class ElectionNominationsTest extends TestCase
         $this->nd = $houses['Nanda Devi'];
 
         DB::table('club_society_master')->insert(['pk' => 7, 'club_society_name' => "Officers' Mess", 'active_inactive' => 1]);
+        $this->seedDefaultClubMapping(self::FC);
         DB::table('employee_master')->insert([
             ['pk' => 501, 'first_name' => 'Radhika', 'last_name' => 'Menon'],
             ['pk' => 502, 'first_name' => 'Alok', 'last_name' => 'Sinha'],

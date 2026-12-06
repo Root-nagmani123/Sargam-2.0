@@ -24,6 +24,8 @@ use Illuminate\Validation\ValidationException;
  */
 trait PublishedElectionFixture
 {
+    use \Tests\Feature\Concerns\SeedsDefaultClubMapping;
+
     private const FC = 101;
     private const IT_TA = 590;
     private const SIGNER = 591;
@@ -171,6 +173,7 @@ trait PublishedElectionFixture
         DB::table('course_master')->insert(['pk' => self::FC, 'course_name' => '101st Foundation Course', 'couse_short_name' => '101st FC', 'start_year' => '2026-08-20']);
         DB::table('course_group_type_master')->insert([['pk' => 20, 'type_name' => 'House Group']]);
         DB::table('club_society_master')->insert(['pk' => 7, 'club_society_name' => "Officers' Mess", 'active_inactive' => 1]);
+        $this->seedDefaultClubMapping(self::FC);
         DB::table('employee_master')->insert([
             ['pk' => self::IT_TA, 'first_name' => 'Mohan', 'last_name' => 'Lal'],
             ['pk' => self::SIGNER, 'first_name' => 'Anita', 'last_name' => 'Rawat'],

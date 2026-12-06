@@ -26,6 +26,8 @@ use Tests\TestCase;
  */
 class ElectionRulesSetupTest extends TestCase
 {
+    use \Tests\Feature\Concerns\SeedsDefaultClubMapping;
+
     private const FC = 101;       // course with 4 House Groups
     private const PHASE_I = 102;  // second course with 4 House Groups
     private const NO_HOUSES = 103;
@@ -67,6 +69,11 @@ class ElectionRulesSetupTest extends TestCase
             $t->string('last_name')->nullable();
             $t->string('emp_id')->nullable();
             $t->integer('status')->default(1);
+            $t->integer('designation_master_pk')->nullable();
+        });
+        Schema::create('designation_master', function ($t) {
+            $t->increments('pk');
+            $t->string('designation_name')->nullable();
         });
         Schema::create('user_credentials', function ($t) {
             $t->increments('pk');
@@ -114,11 +121,14 @@ class ElectionRulesSetupTest extends TestCase
         }
 
         DB::table('club_society_master')->insert(['pk' => 7, 'club_society_name' => "Officers' Mess", 'active_inactive' => 1]);
+        $this->seedDefaultClubMapping(self::FC);
+        $this->seedDefaultClubMapping(self::PHASE_I);
         DB::table('employee_master')->insert([
-            ['pk' => 501, 'first_name' => 'Radhika', 'last_name' => 'Menon'],
-            ['pk' => 502, 'first_name' => 'Alok', 'last_name' => 'Sinha'],
-            ['pk' => 503, 'first_name' => 'Naveen', 'last_name' => 'Bisht'],
+            ['pk' => 501, 'first_name' => 'Radhika', 'last_name' => 'Menon', 'designation_master_pk' => null],
+            ['pk' => 502, 'first_name' => 'Alok', 'last_name' => 'Sinha', 'designation_master_pk' => 8],
+            ['pk' => 503, 'first_name' => 'Naveen', 'last_name' => 'Bisht', 'designation_master_pk' => 9],
         ]);
+        DB::table('designation_master')->insert([['pk' => 8, 'designation_name' => 'TECHNICAL ADVISOR'], ['pk' => 9, 'designation_name' => 'TECHNICAL ASSISTANT']]);
     }
 
     /** The whole Election Rules form for a course as the screen would post it. */
@@ -130,7 +140,10 @@ class ElectionRulesSetupTest extends TestCase
             'gender_rule' => $p->gender_rule, 'delete' => 0,
         ])->all();
 
-        $positions = Setup::responsibilities($coursePk)->flatten(1)->where('person_type', 'OT')->values()->map(fn ($r) => [
+        // The screen posts the Houses' positions only; a society's come from Role Programme Mapping.
+        $houses    = Setup::bodies($coursePk)->where('kind', 'HOUSE')->pluck('pk')->map(fn ($p) => (int) $p)->all();
+        $positions = Setup::responsibilities($coursePk)->flatten(1)->where('person_type', 'OT')
+            ->filter(fn ($r) => in_array((int) $r->election_body_pk, $houses, true))->values()->map(fn ($r) => [
             'pk' => $r->pk, 'body_pk' => $r->election_body_pk, 'title' => $r->title, 'seats' => $r->seats, 'delete' => 0,
         ])->all();
 
@@ -489,5 +502,135 @@ class ElectionRulesSetupTest extends TestCase
         $response = (new EnsureClubSocietySuperAdmin())->handle(Request::create('/x', 'POST'), fn () => response('passed'));
 
         $this->assertSame('passed', $response->getContent());
+    }
+
+    // ---- QA sheet 16-19: societies from the mappings, Applies to, Technical Assistant ---------
+
+    /** A course with two Houses, and only the Mess and the Alumni Association mapped to it. */
+    private function twoHouseCourse(): int
+    {
+        DB::table('course_master')->insert(['pk' => 104, 'course_name' => 'Phase III', 'couse_short_name' => 'Phase III', 'start_year' => '2026-06-01']);
+        foreach (['Nanda Devi', 'Stok Kangri'] as $name) {
+            DB::table('group_type_master_course_master_map')->insert(['type_name' => 20, 'group_name' => $name, 'course_name' => 104]);
+        }
+        $this->seedDefaultClubMapping(104, ["Officers' Mess", 'Alumni Association']);
+
+        return 104;
+    }
+
+    public function test_societies_and_their_positions_come_from_the_mappings(): void
+    {
+        $course = $this->twoHouseCourse();
+
+        Setup::createDefaults($course, 1);
+
+        $this->assertSame(
+            ['Stok Kangri', 'Nanda Devi', "Officers' Mess", 'Alumni Association'],
+            Setup::bodies($course)->pluck('name')->all()
+        );
+        $mess = Setup::bodies($course)->firstWhere('name', "Officers' Mess");
+        $this->assertSame(7, (int) $mess->club_society_master_pk);
+        $this->assertSame(
+            ['President (PMC)' => 1, 'Secretary' => 1, 'Treasurer' => 1, 'Member' => 5],
+            collect(Setup::responsibilities($course)->get($mess->pk))->where('person_type', 'OT')->pluck('seats', 'title')->map(fn ($s) => (int) $s)->all()
+        );
+
+        // Two Houses: the Mess's 8 posts need 4 Mess Representatives from each (the preprod 2-House course).
+        $this->assertSame(
+            ['Steward' => 10, 'Mess Representative' => 4, 'Alumni Association Representative' => 2],
+            Setup::posts($course)->pluck('seats_per_house', 'title')->map(fn ($s) => (int) $s)->all()
+        );
+        $this->assertSame([], Setup::seatProblems($course));
+    }
+
+    public function test_a_set_up_whose_seats_cannot_add_up_is_created_and_its_problem_shown(): void
+    {
+        $course = $this->twoHouseCourse();
+        // 7 Mess posts cannot be split evenly between two Houses.
+        DB::table('club_society_role_programme_mapping')->where('course_master_pk', $course)
+            ->where('club_society_role_master_pk', DB::table('club_society_role_master')->where('club_society_role_name', 'Member')->value('pk'))
+            ->where('club_society_master_pk', 7)->update(['number_of_post' => 4]);
+
+        Setup::createDefaults($course, 1);
+
+        $mess = Setup::bodies($course)->firstWhere('name', "Officers' Mess");
+        $this->assertStringContainsString('Role Programme Mapping add up to 7 posts, but 6 members', Setup::seatProblems($course)["body.{$mess->pk}"]);
+    }
+
+    public function test_a_mapping_change_reaches_the_rules_until_nominations_open(): void
+    {
+        $course = $this->twoHouseCourse();
+        Setup::createDefaults($course, 1);
+        $alumni = Setup::bodies($course)->firstWhere('name', 'Alumni Association');
+
+        // The Alumni Association is unmapped and the Society for Social Service mapped.
+        DB::table('club_society_programme_mapping')->where('course_master_pk', $course)
+            ->where('club_society_master_pk', $alumni->club_society_master_pk)->update(['active_inactive' => 0]);
+        $this->seedDefaultClubMapping($course, ['Society for Social Service']);
+        Setup::syncSocieties($course);
+
+        $this->assertSame(['Stok Kangri', 'Nanda Devi', "Officers' Mess", 'Society for Social Service'], Setup::bodies($course)->pluck('name')->all());
+        $this->assertNull(Setup::posts($course)->firstWhere('title', 'Alumni Association Representative'));
+        $this->assertSame(4, (int) Setup::posts($course)->firstWhere('title', 'Society for Social Service Representative')->seats_per_house);
+        $this->assertSame(0, DB::table('election_responsibility')->where('election_body_pk', $alumni->pk)->count());
+
+        // Once nominations open the set-up stays as the nominations were made against.
+        DB::table('election_rule')->where('course_master_pk', $course)->update(['nomination_open_at' => now()->subDay()]);
+        DB::table('club_society_programme_mapping')->where('course_master_pk', $course)->update(['active_inactive' => 0]);
+        Setup::syncSocieties($course);
+        $this->assertCount(4, Setup::bodies($course));
+    }
+
+    public function test_a_societys_positions_are_not_edited_on_the_rules_screen(): void
+    {
+        Setup::createDefaults(self::FC, 1);
+        $this->travelTo(now()->setDate(2026, 8, 1));
+        $mess = Setup::bodies(self::FC)->firstWhere('name', "Officers' Mess");
+
+        $payload = $this->payload(self::FC);
+        $payload['positions'][] = ['body_pk' => $mess->pk, 'title' => 'Vice President', 'seats' => 1, 'delete' => 0];
+
+        $this->post(route('master.election.rules.save', ['course' => self::FC]), $payload)
+            ->assertSessionHasErrors();
+        $this->assertSame(0, DB::table('election_responsibility')->where('title', 'Vice President')->count());
+    }
+
+    public function test_the_draw_is_run_by_a_technical_assistant(): void
+    {
+        Setup::createDefaults(self::FC, 1);
+        $this->travelTo(now()->setDate(2026, 8, 1));
+
+        $this->assertSame([503 => 'Naveen Bisht'], \App\Http\Controllers\Admin\Master\ElectionRulesController::technicalAssistants());
+
+        $this->post(route('master.election.rules.save', ['course' => self::FC]), $this->payload(self::FC, ['draw_run_by_employee_pk' => 502]))
+            ->assertSessionHasErrors(['draw_run_by_employee_pk' => 'Choose a Technical Assistant from the list.']);
+        $this->flushSession();
+
+        $this->post(route('master.election.rules.save', ['course' => self::FC]), $this->payload(self::FC, ['draw_run_by_employee_pk' => 503]))
+            ->assertSessionHasNoErrors();
+        $this->assertSame(503, (int) Setup::rule(self::FC)->draw_run_by_employee_pk);
+    }
+
+    public function test_the_screen_shows_applies_to_the_positions_summary_and_the_assistants(): void
+    {
+        $dir = storage_path('framework/testing/election-rules-views');
+        @mkdir("{$dir}/admin/layouts", 0777, true);
+        file_put_contents("{$dir}/admin/layouts/master.blade.php", "@yield('setup_content') @stack('scripts')");
+        view()->getFinder()->prependLocation($dir);
+        view()->getFinder()->flush();
+
+        Setup::createDefaults(self::FC, 1);
+
+        $this->get(route('master.election.rules.index', ['course' => self::FC]))
+            ->assertOk()
+            ->assertSee('Applies to');
+
+        $html = $this->get(route('master.election.rules.index', ['course' => self::FC]))->getContent();
+        $this->assertStringContainsString('Applies to', $html);
+        $this->assertStringContainsString('President (PMC) ×1, Secretary ×1, Treasurer ×1, Member ×5', $html);
+        $this->assertStringContainsString('8 (2 per house)', $html);
+        $this->assertStringContainsString('<option value="503"', $html);
+        $this->assertStringNotContainsString('<option value="502"', $html);
+        $this->assertStringNotContainsString('In Stage 2, across all Houses</option>', $html);
     }
 }

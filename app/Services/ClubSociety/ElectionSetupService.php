@@ -21,7 +21,8 @@ use Illuminate\Validation\ValidationException;
  *    must add up to that;
  *  - a society's members are seats_per_house x number of Houses for every post
  *    feeding it (Mess Representative 2 x 4 = 8 for the Officers' Mess); its OT
- *    positions (President 1 + Secretary 1 + Treasurer 1 + Member 5) must add up to that.
+ *    positions, which are its roles and Number of Post in Club/ Society Role
+ *    Programme Mapping (syncSocieties), must add up to that.
  */
 class ElectionSetupService
 {
@@ -39,27 +40,11 @@ class ElectionSetupService
     private const HOUSE_ORDER = ['stok kangri', 'nanda devi', 'namcha barwa', 'kangchenjunga'];
 
     /**
-     * The four societies of the 100th FC order, in display order, with their OT
-     * positions (title => seats).
+     * The societies of the 100th FC order, in display order. A course's societies and
+     * their positions come from the mappings (mappedSocieties); these names only set
+     * the order in which known societies are listed.
      */
-    private const DEFAULT_SOCIETIES = [
-        "Officers' Mess" => [
-            'clerk'     => false,
-            'positions' => ['President (PMC)' => 1, 'Secretary' => 1, 'Treasurer' => 1, 'Member' => 5],
-        ],
-        'Society for Social Service' => [
-            'clerk'     => true,
-            'positions' => ['Secretary' => 1, 'Member' => 7],
-        ],
-        'House Journal Society' => [
-            'clerk'     => true,
-            'positions' => ['Secretary' => 1, 'Member' => 3],
-        ],
-        'Alumni Association' => [
-            'clerk'     => true,
-            'positions' => ['Coordinator' => 1, 'Member' => 3],
-        ],
-    ];
+    private const DEFAULT_SOCIETIES = ["Officers' Mess", 'Society for Social Service', 'House Journal Society', 'Alumni Association'];
 
     /** House OT positions: the Chief Steward is drawn from the Stewards (Figma 09). */
     private const HOUSE_POSITIONS = ['Chief Steward' => 1, 'Steward' => 9];
@@ -197,6 +182,11 @@ class ElectionSetupService
             $positions = (int) collect($resps->get($body->pk, []))->where('person_type', 'OT')->sum('seats');
             $need      = $members[$body->pk] ?? 0;
 
+            if ($body->kind === 'SOCIETY' && $positions === 0) {
+                $problems["body.{$body->pk}"] = "{$body->name} has no roles for this course. Map its roles in Club/ Society Role Programme Mapping.";
+                continue;
+            }
+
             if ($need === 0) {
                 $problems["body.{$body->pk}"] = $body->kind === 'HOUSE'
                     ? 'No nomination post fills the Houses. Add a post that feeds "Own House".'
@@ -205,7 +195,10 @@ class ElectionSetupService
             }
 
             if ($positions !== $need) {
-                $problems["body.{$body->pk}"] = "{$body->name}: positions add up to {$positions}, but {$need} members are selected. Make them equal.";
+                $problems["body.{$body->pk}"] = $body->kind === 'HOUSE'
+                    ? "{$body->name}: positions add up to {$positions}, but {$need} members are selected. Make them equal."
+                    : "{$body->name}: its roles in Club/ Society Role Programme Mapping add up to {$positions} posts, but {$need} members are selected "
+                        . '(seats per house × Houses, card 1). Change the seats in card 1 or the Number of Post in the mapping.';
             }
         }
 
@@ -231,11 +224,143 @@ class ElectionSetupService
         ];
     }
 
+    /**
+     * The course's societies as Club/ Society Programme Mapping and Role Programme
+     * Mapping define them (QA sheet 17, 18): every active club mapped to the course,
+     * with its active roles mapped to that course and club and their Number of Post.
+     * Known societies come in the BRD order, then the rest by mapping.
+     *
+     * @return Collection<int, object{club: int, name: string, positions: array<string, int>}> keyed by club pk
+     */
+    public static function mappedSocieties(int $coursePk): Collection
+    {
+        if (! Schema::hasTable('club_society_programme_mapping') || ! Schema::hasTable('club_society_master')) {
+            return collect();
+        }
+
+        $clubs = DB::table('club_society_programme_mapping as pm')
+            ->join('club_society_master as cs', 'cs.pk', '=', 'pm.club_society_master_pk')
+            ->where('pm.course_master_pk', $coursePk)
+            ->where('pm.active_inactive', 1)
+            ->where('cs.active_inactive', 1)
+            ->orderBy('pm.pk')
+            ->get(['cs.pk', 'cs.club_society_name'])
+            ->unique('pk');
+
+        $roles = Schema::hasTable('club_society_role_programme_mapping') && Schema::hasTable('club_society_role_master')
+            ? DB::table('club_society_role_programme_mapping as m')
+                ->join('club_society_role_master as r', 'r.pk', '=', 'm.club_society_role_master_pk')
+                ->where('m.course_master_pk', $coursePk)
+                ->where('m.active_inactive', 1)
+                ->where('r.active_inactive', 1)
+                ->where('m.number_of_post', '>', 0)
+                ->orderBy('m.pk')
+                ->get(['m.club_society_master_pk', 'r.club_society_role_name', 'm.number_of_post'])
+                ->groupBy('club_society_master_pk')
+            : collect();
+
+        $known = array_map([self::class, 'norm'], self::DEFAULT_SOCIETIES);
+
+        return $clubs
+            ->sortBy(function ($c) use ($known) {
+                $at = array_search(self::norm($c->club_society_name), $known, true);
+
+                return sprintf('%02d-%012d', $at === false ? 99 : $at, $c->pk);
+            })
+            ->mapWithKeys(function ($c) use ($roles) {
+                $positions = [];
+                foreach ($roles->get($c->pk, []) as $r) {
+                    $title = trim((string) $r->club_society_role_name);
+                    $positions[$title] = ($positions[$title] ?? 0) + (int) $r->number_of_post;
+                }
+
+                return [(int) $c->pk => (object) [
+                    'club'      => (int) $c->pk,
+                    'name'      => trim((string) $c->club_society_name),
+                    'positions' => $positions,
+                ]];
+            });
+    }
+
     // ----------------------------------------------------------------- writes
 
     /**
-     * Create the course's set-up from the 100th FC defaults (BRD section 4).
-     * Refused when the course already has one, or has no House Groups.
+     * Make the course's societies match the mappings (QA sheet 17, 18): a society
+     * body for each mapped club, its OT positions the mapped roles, and a post
+     * feeding it ("<society> Representative", seats = positions / Houses) if none
+     * does. A society no longer mapped is removed with the posts feeding it.
+     *
+     * Runs only while the rules are unlocked: once nominations open, the set-up the
+     * nominations and draws were made against is kept as it is.
+     */
+    public static function syncSocieties(int $coursePk): void
+    {
+        $rule = self::rule($coursePk);
+        if (! $rule || self::isLocked($rule)) {
+            return;
+        }
+
+        $mapped = self::mappedSocieties($coursePk);
+
+        DB::transaction(function () use ($coursePk, $mapped) {
+            $bodies     = self::bodies($coursePk);
+            $houseCount = max(1, $bodies->where('kind', 'HOUSE')->count());
+            $byName     = $mapped->mapWithKeys(fn ($m) => [self::norm($m->name) => $m->club]);
+
+            // Match the existing society bodies to mapped clubs; drop the rest.
+            $linked = [];
+            foreach ($bodies->where('kind', 'SOCIETY') as $body) {
+                $club = (int) ($body->club_society_master_pk ?: ($byName[self::norm($body->name)] ?? 0));
+                if ($club && $mapped->has($club) && ! isset($linked[$club])) {
+                    $linked[$club] = (int) $body->pk;
+                    continue;
+                }
+                self::deleteSociety($coursePk, (int) $body->pk);
+            }
+
+            $order     = (int) DB::table('election_body')->where('course_master_pk', $coursePk)->max('display_order');
+            $postOrder = (int) DB::table('election_post')->where('course_master_pk', $coursePk)->max('display_order');
+            $known     = array_keys(self::DEFAULT_POSTS);
+
+            foreach ($mapped as $club => $m) {
+                if (isset($linked[$club])) {
+                    $bodyPk = $linked[$club];
+                    DB::table('election_body')->where('pk', $bodyPk)->update(['name' => $m->name, 'club_society_master_pk' => $club]);
+                } else {
+                    $bodyPk = self::insertBody($coursePk, 'SOCIETY', $m->name, ++$order, null, $club);
+                    $staff  = self::norm($m->name) === self::norm("Officers' Mess") ? self::STAFF_WITHOUT_CLERK : self::STAFF_WITH_CLERK;
+                    self::insertResponsibilities($bodyPk, $staff, []);
+                }
+
+                self::syncPositions($bodyPk, $m->positions);
+
+                if (DB::table('election_post')->where('feeds_body_pk', $bodyPk)->exists()) {
+                    continue;
+                }
+                // A known society keeps its post's name from the defaults ("Mess Representative").
+                $default = collect(self::DEFAULT_POSTS)->search(fn ($p) => $p[1] !== null && self::norm($p[1]) === self::norm($m->name));
+                $title   = $default !== false ? $default : mb_substr($m->name . ' Representative', 0, 100);
+                if (DB::table('election_post')->where('course_master_pk', $coursePk)->whereRaw('LOWER(title) = ?', [mb_strtolower($title)])->exists()) {
+                    continue; // a post of that name feeds something else: left for the Super Admin to point
+                }
+                $at = array_search($title, $known, true);
+                DB::table('election_post')->insert([
+                    'course_master_pk' => $coursePk,
+                    'title'            => $title,
+                    'seats_per_house'  => max(1, intdiv(array_sum($m->positions), $houseCount)),
+                    'feeds_body_pk'    => $bodyPk,
+                    'gender_rule'      => $at === false ? 'STAGE1' : self::DEFAULT_POSTS[$title][2],
+                    'display_order'    => $at === false ? 100 + ++$postOrder : $at + 1,
+                ]);
+            }
+        });
+    }
+
+    /**
+     * Create the course's set-up (BRD section 4): each House with the default House
+     * positions and a Steward post, and the societies from the mappings. Refused when
+     * the course already has one, or has no House Groups. Seat problems do not stop
+     * it: the screen lists them, and saving is refused until they are fixed.
      */
     public static function createDefaults(int $coursePk, ?int $userPk): void
     {
@@ -251,30 +376,17 @@ class ElectionSetupService
                 self::insertResponsibilities($bodyPk, self::STAFF_WITH_CLERK, self::HOUSE_POSITIONS);
             }
 
-            $societyPks = [];
-            foreach (self::DEFAULT_SOCIETIES as $name => $def) {
-                $bodyPk = self::insertBody($coursePk, 'SOCIETY', $name, ++$order, null, self::clubSocietyPk($name));
-                self::insertResponsibilities(
-                    $bodyPk,
-                    $def['clerk'] ? self::STAFF_WITH_CLERK : self::STAFF_WITHOUT_CLERK,
-                    $def['positions']
-                );
-                $societyPks[$name] = $bodyPk;
-            }
+            [$seats, , $gender] = self::DEFAULT_POSTS['Steward'];
+            DB::table('election_post')->insert([
+                'course_master_pk' => $coursePk,
+                'title'            => 'Steward',
+                'seats_per_house'  => $seats,
+                'feeds_body_pk'    => null,
+                'gender_rule'      => $gender,
+                'display_order'    => 1,
+            ]);
 
-            $order = 0;
-            foreach (self::DEFAULT_POSTS as $title => [$seats, $feeds, $gender]) {
-                DB::table('election_post')->insert([
-                    'course_master_pk' => $coursePk,
-                    'title'            => $title,
-                    'seats_per_house'  => $seats,
-                    'feeds_body_pk'    => $feeds === null ? null : $societyPks[$feeds],
-                    'gender_rule'      => $gender,
-                    'display_order'    => ++$order,
-                ]);
-            }
-
-            self::assertSeatsAddUp($coursePk);
+            self::syncSocieties($coursePk);
         });
     }
 
@@ -341,7 +453,8 @@ class ElectionSetupService
                 ]);
             }
 
-            self::assertSeatsAddUp($targetPk);
+            // The target's own mappings decide its societies and their positions.
+            self::syncSocieties($targetPk);
         });
     }
 
@@ -365,6 +478,8 @@ class ElectionSetupService
 
             return;
         }
+
+        self::syncSocieties($coursePk);
 
         DB::transaction(function () use ($coursePk, $data, $card7) {
             DB::table('election_rule')->where('course_master_pk', $coursePk)->update($card7 + [
@@ -504,13 +619,17 @@ class ElectionSetupService
             ->delete();
     }
 
-    /** OT positions only; staff positions are fixed (DN, ADN, clerk). */
+    /**
+     * OT positions of the Houses only. Staff positions are fixed (DN, ADN, clerk), and
+     * a society's positions come from Role Programme Mapping (syncSocieties).
+     */
     private static function savePositions(int $coursePk, array $rows): void
     {
-        $bodies   = self::bodies($coursePk)->pluck('pk')->map(fn ($p) => (int) $p)->all();
+        $bodies   = self::bodies($coursePk)->where('kind', 'HOUSE')->pluck('pk')->map(fn ($p) => (int) $p)->all();
         $existing = DB::table('election_responsibility as r')
             ->join('election_body as b', 'b.pk', '=', 'r.election_body_pk')
             ->where('b.course_master_pk', $coursePk)
+            ->where('b.kind', 'HOUSE')
             ->where('r.person_type', 'OT')
             ->get(['r.pk', 'r.election_body_pk'])
             ->keyBy('pk');
@@ -526,7 +645,7 @@ class ElectionSetupService
             $pk     = isset($row['pk']) ? (int) $row['pk'] : 0;
             $bodyPk = $pk && $existing->has($pk) ? (int) $existing[$pk]->election_body_pk : (int) ($row['body_pk'] ?? 0);
             if (! in_array($bodyPk, $bodies, true)) {
-                throw ValidationException::withMessages(["positions.{$i}.title" => 'Choose a body of this course.']);
+                throw ValidationException::withMessages(["positions.{$i}.title" => 'Only House positions are set here. A society\'s positions are set in Club/ Society Role Programme Mapping.']);
             }
 
             $title = trim((string) ($row['title'] ?? ''));
@@ -553,6 +672,58 @@ class ElectionSetupService
         if ($removed) {
             DB::table('election_responsibility')->whereIn('pk', $removed)->delete();
         }
+    }
+
+    /**
+     * A society's OT positions become the mapped roles: seats and order follow the
+     * mapping, a role not mapped any more is removed.
+     *
+     * @param  array<string, int>  $positions  title => seats
+     */
+    private static function syncPositions(int $bodyPk, array $positions): void
+    {
+        $existing = DB::table('election_responsibility')
+            ->where('election_body_pk', $bodyPk)
+            ->where('person_type', 'OT')
+            ->get(['pk', 'title'])
+            ->keyBy(fn ($r) => mb_strtolower(trim($r->title)));
+
+        $kept = [];
+        $rank = 10;
+        foreach ($positions as $title => $seats) {
+            $values = ['title' => $title, 'seats' => (int) $seats, 'rank_order' => $rank++];
+            $row    = $existing->get(mb_strtolower($title));
+            if ($row) {
+                DB::table('election_responsibility')->where('pk', $row->pk)->update($values);
+                $kept[] = (int) $row->pk;
+            } else {
+                $kept[] = (int) DB::table('election_responsibility')->insertGetId(
+                    $values + ['election_body_pk' => $bodyPk, 'person_type' => 'OT'],
+                    'pk'
+                );
+            }
+        }
+
+        DB::table('election_responsibility')
+            ->where('election_body_pk', $bodyPk)
+            ->where('person_type', 'OT')
+            ->whereNotIn('pk', $kept ?: [0])
+            ->delete();
+    }
+
+    /** A society no longer mapped to the course: the body, its positions, draft staff and the posts feeding it. */
+    private static function deleteSociety(int $coursePk, int $bodyPk): void
+    {
+        $resps = DB::table('election_responsibility')->where('election_body_pk', $bodyPk)->pluck('pk');
+
+        DB::table('office_bearer_assignment')
+            ->where('course_master_pk', $coursePk)
+            ->where('status', 'DRAFT')
+            ->whereIn('election_responsibility_pk', $resps->all() ?: [0])
+            ->delete();
+        DB::table('election_responsibility')->where('election_body_pk', $bodyPk)->delete();
+        DB::table('election_post')->where('course_master_pk', $coursePk)->where('feeds_body_pk', $bodyPk)->delete();
+        DB::table('election_body')->where('pk', $bodyPk)->delete();
     }
 
     private static function assertNotSetUp(int $coursePk): void
@@ -594,20 +765,6 @@ class ElectionSetupService
         $n = preg_replace('/\s+house$/', '', $n);
 
         return str_replace('kangchendjunga', 'kangchenjunga', $n);
-    }
-
-    private static function clubSocietyPk(string $name): ?int
-    {
-        if (! Schema::hasTable('club_society_master')) {
-            return null;
-        }
-
-        $pk = DB::table('club_society_master')
-            ->where('active_inactive', 1)
-            ->whereRaw('LOWER(TRIM(club_society_name)) = ?', [mb_strtolower($name)])
-            ->value('pk');
-
-        return $pk === null ? null : (int) $pk;
     }
 
     private static function insertRule(int $coursePk, ?int $userPk, array $values): void

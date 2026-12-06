@@ -22,6 +22,8 @@ use Tests\TestCase;
  */
 class ElectionDrawTest extends TestCase
 {
+    use \Tests\Feature\Concerns\SeedsDefaultClubMapping;
+
     private const FC = 101;
     private const DN = 501;
     private const ADN = 502;
@@ -519,6 +521,7 @@ class ElectionDrawTest extends TestCase
         $this->kj = $houses['Kangchendjunga'];
 
         DB::table('club_society_master')->insert(['pk' => 7, 'club_society_name' => "Officers' Mess", 'active_inactive' => 1]);
+        $this->seedDefaultClubMapping(self::FC);
         DB::table('employee_master')->insert([
             ['pk' => self::DN, 'first_name' => 'Radhika', 'last_name' => 'Menon'],
             ['pk' => self::ADN, 'first_name' => 'Alok', 'last_name' => 'Sinha'],

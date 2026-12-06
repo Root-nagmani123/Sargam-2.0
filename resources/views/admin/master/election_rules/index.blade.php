@@ -92,9 +92,9 @@
                                 @csrf
                                 <h3 class="h6 fw-bold">Start from the default set-up</h3>
                                 <p class="er-sub">
-                                    The 100th FC structure: each House with DN, ADN, Accountant-cum-clerk, Chief Steward and
-                                    9 Stewards; Officers' Mess, Society for Social Service, House Journal Society and Alumni
-                                    Association with their positions; five nomination posts.
+                                    Each House with a Chief Steward and 9 Stewards and a Steward post; the clubs/ societies
+                                    mapped to this course in Club/ Society Programme Mapping, each with its roles from
+                                    Club/ Society Role Programme Mapping and a representative post.
                                 </p>
                                 <button type="submit" class="btn btn-primary">Set up with defaults</button>
                             </form>
@@ -135,7 +135,10 @@
                 'feeds' => $p->feeds_body_pk === null ? 'HOUSE' : (string) $p->feeds_body_pk,
                 'gender_rule' => $p->gender_rule, 'delete' => 0,
             ])->values()->all();
-            $positionRows = old('positions') ?? $resps->flatten(1)->where('person_type', 'OT')->map(fn ($r) => [
+            // Only the Houses' positions are edited here; a society's come from Role Programme Mapping.
+            $houseBodyPks = $bodies->where('kind', 'HOUSE')->pluck('pk')->map(fn ($p) => (int) $p)->all();
+            $positionRows = old('positions') ?? $resps->flatten(1)->where('person_type', 'OT')
+                ->filter(fn ($r) => in_array((int) $r->election_body_pk, $houseBodyPks, true))->map(fn ($r) => [
                 'pk' => $r->pk, 'body_pk' => $r->election_body_pk, 'title' => $r->title, 'seats' => $r->seats, 'delete' => 0,
             ])->values()->all();
             $positionsByBody = collect($positionRows)->map(fn ($row, $i) => $row + ['i' => $i])->groupBy('body_pk');
@@ -327,33 +330,37 @@
                         </select>
                     </div>
                 </div>
-                <div class="table-responsive mt-3">
-                    <table class="table align-middle mb-2">
-                        <thead><tr><th scope="col">Post</th><th scope="col" style="width:20rem">Checked</th></tr></thead>
-                        <tbody>
-                            @foreach ($postRows as $i => $row)
-                                <tr>
-                                    <td><label for="erGender{{ $i }}">{{ $row['title'] ?? '' }}</label></td>
-                                    <td>
-                                        <select class="form-select" id="erGender{{ $i }}" name="posts[{{ $i }}][gender_rule]">
-                                            <option value="STAGE1" @selected(($row['gender_rule'] ?? '') === 'STAGE1')>In Stage 1, within each House</option>
-                                            <option value="STAGE2" @selected(($row['gender_rule'] ?? '') === 'STAGE2')>In Stage 2, across all Houses</option>
-                                            <option value="NONE" @selected(($row['gender_rule'] ?? '') === 'NONE')>Not applied</option>
-                                        </select>
-                                    </td>
-                                </tr>
-                            @endforeach
-                        </tbody>
-                    </table>
-                </div>
-                @if ($examplePost)
-                    <p class="er-sub mb-0">
+                {{-- Figma R1 card 3: "Applies to", one box per post (QA sheet 16). A ticked
+                     post keeps the stage it is checked in (Stage 1 for a post newly ticked);
+                     an unticked one is not checked. The hidden NONE is sent when unticked. --}}
+                <fieldset class="mt-3">
+                    <legend class="form-label fw-semibold fs-6 mb-2">Applies to</legend>
+                    <div class="d-flex flex-wrap gap-4">
+                        @foreach ($postRows as $i => $row)
+                            @php
+                                $rule_   = $row['gender_rule'] ?? 'NONE';
+                                $stage   = in_array($rule_, ['STAGE1', 'STAGE2'], true) ? $rule_ : 'STAGE1';
+                                $feedsTo = ($row['feeds'] ?? 'HOUSE') === 'HOUSE' ? null : $societies->firstWhere('pk', (int) $row['feeds']);
+                                $label   = $feedsTo ? $feedsTo->name : ($row['title'] ?? '');
+                            @endphp
+                            <div class="form-check mb-0">
+                                <input type="hidden" name="posts[{{ $i }}][gender_rule]" value="NONE">
+                                <input class="form-check-input" type="checkbox" id="erGender{{ $i }}" name="posts[{{ $i }}][gender_rule]"
+                                       value="{{ $stage }}" @checked($rule_ !== 'NONE')
+                                       title="{{ $stage === 'STAGE2' ? 'Checked in Stage 2, across all Houses' : 'Checked in Stage 1, within each House' }}">
+                                <label class="form-check-label" for="erGender{{ $i }}">{{ $label }}</label>
+                            </div>
+                        @endforeach
+                    </div>
+                </fieldset>
+                <p class="er-sub mt-3 mb-0">
+                    @if ($examplePost)
                         Example: with {{ $examplePost->seats_per_house }} {{ $examplePost->title }} seats, at least
                         {{ (int) ceil($examplePost->seats_per_house / max(1, $divisor)) }} women and
                         {{ (int) ceil($examplePost->seats_per_house / max(1, $divisor)) }} men are selected.
-                        A post added above is checked in Stage 1 until you change it here and save.
-                    </p>
-                @endif
+                    @endif
+                    A post added in card 1 is checked once it is saved.
+                </p>
             </section>
 
             {{-- 4 · Two posts --}}
@@ -385,13 +392,64 @@
                         <div class="er-sub">Positions given by a second draw among the selected members. They must add up to the members.</div>
                     </div>
                 </div>
+                {{-- Figma R1 card 5: one row per group. A society's positions are its roles in
+                     Club/ Society Role Programme Mapping (QA sheet 17, 18), so its Edit opens
+                     the mapping; a House's are edited here. --}}
+                <div class="table-responsive">
+                    <table class="table align-middle mb-2" id="erPositionsSummary">
+                        <thead>
+                            <tr>
+                                <th scope="col">Group</th>
+                                <th scope="col" style="width:12rem">Members</th>
+                                <th scope="col">Positions</th>
+                                <th scope="col" style="width:6rem">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach ($bodies as $body)
+                                @php
+                                    $isHouse  = $body->kind === 'HOUSE';
+                                    $ot       = collect($resps->get($body->pk, []))->where('person_type', 'OT');
+                                    $need     = $members[$body->pk] ?? 0;
+                                    $perHouse = $isHouse ? null : (int) $posts->where('feeds_body_pk', $body->pk)->sum('seats_per_house');
+                                @endphp
+                                <tr class="{{ isset($problems['body.' . $body->pk]) ? 'table-warning' : '' }}">
+                                    <td>{{ $body->name }}{{ $isHouse ? ' House' : '' }}</td>
+                                    <td class="er-members">{{ $need }}@if (! $isHouse && $perHouse) ({{ $perHouse }} per house)@endif</td>
+                                    <td>
+                                        @if ($ot->isEmpty())
+                                            <span class="er-sub">None</span>
+                                        @else
+                                            {{ $ot->map(fn ($r) => $r->title . ' ×' . $r->seats)->implode(', ') }}
+                                        @endif
+                                    </td>
+                                    <td>
+                                        @if ($isHouse)
+                                            <button type="button" class="btn btn-link p-0 er-edit-house" data-bs-toggle="collapse"
+                                                    data-bs-target="#erHouse{{ $body->pk }}" aria-expanded="false" aria-controls="erHouse{{ $body->pk }}">Edit</button>
+                                        @else
+                                            <a href="{{ $mappingUrl }}" title="Positions come from Club/ Society Role Programme Mapping">Edit</a>
+                                        @endif
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+                @if ($bodies->where('kind', 'SOCIETY')->isEmpty())
+                    <p class="er-sub mb-2">
+                        No club/ society is mapped to this course. Map them in
+                        <a href="{{ $programmeMappingUrl }}">Club/ Society Programme Mapping</a> and their roles in
+                        <a href="{{ $mappingUrl }}">Club/ Society Role Programme Mapping</a>.
+                    </p>
+                @endif
                 <div class="row g-3">
-                    @foreach ($bodies as $body)
+                    @foreach ($bodies->where('kind', 'HOUSE') as $body)
                         @php $rows = $positionsByBody->get($body->pk, collect()); @endphp
-                        <div class="col-12 col-xl-6">
+                        <div class="col-12 col-xl-6 collapse {{ old('positions') ? 'show' : '' }}" id="erHouse{{ $body->pk }}">
                             <div class="border rounded-3 p-3 h-100" data-er-body="{{ $body->pk }}">
                                 <div class="d-flex justify-content-between align-items-baseline mb-2">
-                                    <h4 class="h6 fw-bold mb-0">{{ $body->name }}{{ $body->kind === 'HOUSE' ? ' House' : '' }}</h4>
+                                    <h4 class="h6 fw-bold mb-0">{{ $body->name }} House</h4>
                                     <span class="er-sub er-members">{{ $members[$body->pk] ?? 0 }} members</span>
                                 </div>
                                 <table class="table table-sm align-middle mb-1">
@@ -446,7 +504,10 @@
                         </td>
                     </tr>
                 </template>
-                <p class="er-sub mt-2 mb-0">Members are recalculated from card 1 when you save. Staff positions (DN, ADN, clerk) are set below, under Staff.</p>
+                <p class="er-sub mt-2 mb-0">
+                    Members are recalculated from card 1 when you save. A society's positions are its roles and Number of Post in
+                    Club/ Society Role Programme Mapping for this course; they follow the mapping until nominations open.
+                </p>
             </section>
 
             {{-- 6 · Who runs the draw --}}
@@ -460,14 +521,22 @@
                 </div>
                 <div class="row g-3 align-items-end">
                     <div class="col-12 col-md-6">
-                        <label for="erRunBy" class="form-label fw-semibold">Draw is run by (IT Technical Assistant)</label>
-                        @php $runBy = old('draw_run_by_employee_pk', $rule->draw_run_by_employee_pk); @endphp
-                        <select class="form-select er-employee" id="erRunBy" name="draw_run_by_employee_pk" data-placeholder="Search an employee">
-                            <option value=""></option>
-                            @if ($runBy)
-                                <option value="{{ $runBy }}" selected>{{ $employees[(int) $runBy] ?? 'Employee #' . $runBy }}</option>
-                            @endif
+                        <label for="erRunBy" class="form-label fw-semibold">Draw is run by</label>
+                        @php $runBy = (int) old('draw_run_by_employee_pk', $rule->draw_run_by_employee_pk); @endphp
+                        {{-- Employees whose designation is Technical Assistant (QA sheet 19). --}}
+                        <select class="form-select" id="erRunBy" name="draw_run_by_employee_pk" aria-describedby="erRunByHelp">
+                            <option value="">Select an IT Technical Assistant</option>
+                            @foreach ($assistants as $pk => $label)
+                                <option value="{{ $pk }}" @selected($runBy === (int) $pk)>{{ $label }}</option>
+                            @endforeach
                         </select>
+                        <div class="form-text" id="erRunByHelp">
+                            @if (empty($assistants))
+                                No active employee has the designation Technical Assistant. Set it in the employee's record.
+                            @else
+                                Active employees with the designation Technical Assistant.
+                            @endif
+                        </div>
                     </div>
                     <div class="col-12 col-md-6">
                         <input type="hidden" name="dn_must_attend" value="0">

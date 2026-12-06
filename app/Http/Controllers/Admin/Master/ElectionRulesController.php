@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -47,6 +48,12 @@ class ElectionRulesController extends Controller
             $data['houseGroups'] = Setup::houseGroups($coursePk);
 
             if ($rule) {
+                // Societies and their positions follow the mappings until nominations open
+                // (QA sheet 17, 18). Only the Super Admin's visit writes; others see the last sync.
+                if ($data['canEdit'] && ! Setup::isLocked($rule)) {
+                    Setup::syncSocieties($coursePk);
+                }
+
                 $bodies = Setup::bodies($coursePk);
                 $staff  = Setup::staffDrafts($coursePk);
 
@@ -63,6 +70,9 @@ class ElectionRulesController extends Controller
                     'employees'   => $this->employeeLabels(
                         $staff->pluck('employee_pk')->push($rule->draw_run_by_employee_pk)->filter()->all()
                     ),
+                    'assistants'  => self::technicalAssistants($rule->draw_run_by_employee_pk ? (int) $rule->draw_run_by_employee_pk : null),
+                    'mappingUrl'  => route('master.club.society.role.programme.mapping.index'),
+                    'programmeMappingUrl' => route('master.club.society.programme.mapping.index'),
                     'updatedBy'   => $this->userName($rule->updated_by),
                     'copiedFrom'  => $rule->copied_from_course_pk
                         ? optional($courses->firstWhere('pk', (int) $rule->copied_from_course_pk))->label
@@ -125,7 +135,10 @@ class ElectionRulesController extends Controller
             'gender_rule_enabled'     => ['nullable', 'boolean'],
             'gender_min_divisor'      => ['required', 'integer', Rule::in(array_keys(Setup::GENDER_DIVISORS))],
             'two_post_mode'           => ['required', Rule::in(Setup::TWO_POST_MODES)],
-            'draw_run_by_employee_pk' => ['nullable', 'integer', Rule::exists('employee_master', 'pk')],
+            // An active Technical Assistant, or the one already saved (QA sheet 19).
+            'draw_run_by_employee_pk' => ['nullable', 'integer', Rule::in(array_keys(self::technicalAssistants(
+                $rule->draw_run_by_employee_pk ? (int) $rule->draw_run_by_employee_pk : null
+            )))],
             'dn_must_attend'          => ['nullable', 'boolean'],
             'members_must_attend'     => ['nullable', 'boolean'],
 
@@ -145,6 +158,7 @@ class ElectionRulesController extends Controller
             'positions.*.seats'       => ['exclude_if:positions.*.delete,1', 'required', 'integer', 'min:1', 'max:99'],
         ], [
             'nomination_close_at.after' => 'Nominations must close after they open.',
+            'draw_run_by_employee_pk.in' => 'Choose a Technical Assistant from the list.',
             'posts.*.title.required'    => 'Enter the post name.',
             'positions.*.title.required'=> 'Enter the position name.',
         ]);
@@ -216,6 +230,37 @@ class ElectionRulesController extends Controller
     }
 
     // ---------------------------------------------------------------- helpers
+
+    /**
+     * "Draw is run by" choices (QA sheet 19): active employees whose designation is
+     * Technical Assistant, by name, plus the employee already saved so an existing
+     * choice still shows and saves.
+     *
+     * @return array<int, string> employee pk => label
+     */
+    public static function technicalAssistants(?int $keepPk = null): array
+    {
+        $list = [];
+        if (Schema::hasTable('designation_master') && Schema::hasColumn('employee_master', 'designation_master_pk')) {
+            $list = DB::table('employee_master as e')
+                ->join('designation_master as d', 'd.pk', '=', 'e.designation_master_pk')
+                ->where('e.status', 1)
+                ->whereRaw('UPPER(TRIM(d.designation_name)) = ?', ['TECHNICAL ASSISTANT'])
+                ->orderBy('e.first_name')->orderBy('e.last_name')
+                ->get(['e.pk', 'e.first_name', 'e.middle_name', 'e.last_name', 'e.emp_id'])
+                ->mapWithKeys(fn ($e) => [(int) $e->pk => self::personName($e) . ($e->emp_id ? " · {$e->emp_id}" : '')])
+                ->all();
+        }
+
+        if ($keepPk && ! isset($list[$keepPk])) {
+            $e = DB::table('employee_master')->where('pk', $keepPk)->first(['pk', 'first_name', 'middle_name', 'last_name']);
+            if ($e) {
+                $list[$keepPk] = self::personName($e);
+            }
+        }
+
+        return $list;
+    }
 
     private function done(int $coursePk, string $message, string $anchor = '')
     {

@@ -219,6 +219,7 @@ class CarryForwardTest extends TestCase
         foreach (['Nanda Devi', 'Stok Kangri', 'Annapurna', 'Rohtang'] as $name) {
             DB::table('group_type_master_course_master_map')->insert(['type_name' => 20, 'group_name' => $name, 'course_name' => self::PHASE1]);
         }
+        $this->seedDefaultClubMapping(self::PHASE1);
         Setup::createDefaults(self::PHASE1, 1);
         $this->assertSame(4, Setup::bodies(self::PHASE1)->where('kind', 'HOUSE')->count());
 
