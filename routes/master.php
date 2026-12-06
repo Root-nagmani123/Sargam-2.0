@@ -300,6 +300,7 @@ Route::prefix('master')->name('master.')->middleware('auth')->group(function () 
             Route::get('/', 'index')->name('index');
             Route::post('/store', 'store')->name('store');
             Route::get('/show/{id}', 'show')->name('show');
+            Route::get('/clubs/{course}', 'clubsForCourse')->name('clubs');
             Route::get('/export', 'export')->name('export');
             Route::get('/print', 'print')->name('print');
             Route::delete('/destroy/{id}', 'destroy')->name('destroy');
