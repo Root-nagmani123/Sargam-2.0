@@ -94,10 +94,12 @@ class OtElectionBanner
             'note'        => null,
         ];
 
+        $whom = NominationService::peerNominationsOn() ? 'yourself or another OT of your house' : 'yourself';
+
         switch ($state) {
             case NominationService::STATE_UPCOMING:
                 $card->badge  = 'Election Drive · Upcoming';
-                $card->text   = 'Nominations open soon. You can then nominate yourself or another OT of your house.';
+                $card->text   = "Nominations open soon. You can then nominate {$whom}.";
                 $card->action = 'View Posts';
                 $card->note   = 'Opens in ' . self::span($now, $board->openAt);
                 break;
@@ -115,7 +117,7 @@ class OtElectionBanner
                     $card->action = 'My Nominations';
                     $card->url    = route('club.society.nominations.index', ['course' => $board->coursePk, 'tab' => 'mine']);
                 } else {
-                    $card->text   = 'Nominations are open. Nominate yourself or another OT of your house before the drive closes.';
+                    $card->text   = 'Nominations are open. Nominate ' . $whom . ' before the drive closes.';
                     $card->action = 'Nominate Yourself';
                 }
                 $card->note = $board->closesIn ? "Closes in {$board->closesIn}" : null;

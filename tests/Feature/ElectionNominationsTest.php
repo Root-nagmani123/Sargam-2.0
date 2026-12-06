@@ -52,6 +52,8 @@ class ElectionNominationsTest extends TestCase
         ]]);
         $this->previousConnection = DB::getDefaultConnection();
         DB::setDefaultConnection('election_probe');
+        // Most rules here are about OTs nominating each other; the off case has its own test.
+        config(['club_society.ot_peer_nominations' => true]);
 
         Schema::create('course_master', function ($t) {
             $t->increments('pk');
@@ -613,6 +615,33 @@ class ElectionNominationsTest extends TestCase
             ->assertSee('Rohan Mehta')
             ->assertSee('1 nominated · 10 seats · short by 9')
             ->assertSee('Peer nomination requests');
+    }
+
+    public function test_with_peer_nomination_off_an_ot_can_nominate_only_themselves(): void
+    {
+        config(['club_society.ot_peer_nominations' => false]);
+
+        $html = $this->asOt(self::ROHAN)->get(route('club.society.nominations.index', ['tab' => 'by-me']))->assertOk()->getContent();
+        $this->assertStringContainsString('Nominate Myself', $html);
+        $this->assertStringContainsString('You can nominate yourself for up to 2 posts in your house.', $html);
+        foreach (['Nominate an OT', 'Nominated by Me', 'Nominated by you', 'Requests for Me', 'peerModal', 'id="pane-by-me"'] as $gone) {
+            $this->assertStringNotContainsString($gone, $html, $gone);
+        }
+
+        $this->refused(fn () => $this->request(self::ROHAN, self::ADITI, 'Steward'), 'nominate only themselves');
+        $this->post(route('club.society.nominations.request'), [
+            'course' => self::FC, 'post' => $this->postPk('Steward'), 'nominee' => self::ADITI,
+        ])->assertSessionHasErrors('nominee');
+        $this->getJson(route('club.society.nominations.candidates', ['course' => self::FC, 'post' => $this->postPk('Steward')]))->assertNotFound();
+        $this->assertSame(0, DB::table('election_nomination_request')->count());
+
+        // A request sent while it was on can still be answered.
+        config(['club_society.ot_peer_nominations' => true]);
+        $requestPk = $this->request(self::ROHAN, self::ADITI, 'Steward');
+        config(['club_society.ot_peer_nominations' => false]);
+        $this->asOt(self::ADITI)->get(route('club.society.nominations.index'))->assertOk()->assertSee('Requests for Me (1)')->assertDontSee('Nominate an OT');
+        Nominations::accept(self::ADITI, $requestPk);
+        $this->assertSame(1, Nominations::liveCount(self::FC, self::ADITI));
     }
 
     public function test_the_ot_dashboard_card_follows_the_election_flow(): void

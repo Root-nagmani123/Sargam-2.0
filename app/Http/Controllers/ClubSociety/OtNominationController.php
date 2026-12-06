@@ -34,7 +34,8 @@ class OtNominationController extends Controller
         }
 
         $board = NominationBoard::forOt($studentPk, $membership);
-        $tab   = in_array($request->query('tab'), ['posts', 'mine', 'by-me', 'for-me'], true)
+        $tabs  = Nominations::peerNominationsOn() ? ['posts', 'mine', 'by-me', 'for-me'] : ['posts', 'mine', 'for-me'];
+        $tab   = in_array($request->query('tab'), $tabs, true)
             ? $request->query('tab')
             : ($board->pendingForMe > 0 ? 'for-me' : 'posts');
 
@@ -50,6 +51,8 @@ class OtNominationController extends Controller
     /** JSON list for the "Nominate an OT" dialog: the House's OTs, ineligible ones with a reason. */
     public function candidates(Request $request)
     {
+        abort_unless(Nominations::peerNominationsOn(), 404);
+
         $studentPk = $this->studentPk();
         $validated = $request->validate([
             'course' => ['required', 'integer'],

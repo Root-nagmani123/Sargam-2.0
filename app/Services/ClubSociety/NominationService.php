@@ -43,6 +43,12 @@ class NominationService
     // ------------------------------------------------------------------ window
 
     /** Server time in IST (NF-03). The app timezone is Asia/Kolkata; this does not rely on it. */
+    /** Whether an OT may nominate another OT (config club_society.ot_peer_nominations). */
+    public static function peerNominationsOn(): bool
+    {
+        return (bool) config('club_society.ot_peer_nominations', false);
+    }
+
     public static function now(): Carbon
     {
         return Carbon::now('Asia/Kolkata');
@@ -280,6 +286,10 @@ class NominationService
      */
     public static function sendRequest(int $nominatorPk, int $coursePk, int $postPk, int $nomineePk, ?string $message): int
     {
+        if (! self::peerNominationsOn()) {
+            self::fail('nominee', 'OTs can nominate only themselves. Use "Nominate Myself".');
+        }
+
         $house = self::requireHouse($nominatorPk, $coursePk);
 
         if ($nomineePk === $nominatorPk) {

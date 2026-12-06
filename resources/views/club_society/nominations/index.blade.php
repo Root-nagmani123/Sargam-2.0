@@ -62,6 +62,11 @@
         @php
             $b = $board;
             $courseQ = ['course' => $b->coursePk];
+            // Whether an OT may nominate another OT (config club_society.ot_peer_nominations).
+            $peer = \App\Services\ClubSociety\NominationService::peerNominationsOn();
+            // Requests already sent stay answerable when peer nomination is off.
+            $showRequests = $peer || $b->forMe->isNotEmpty();
+            $statCol = 'col-md-' . (12 / (1 + (int) $showRequests + (int) $peer));
         @endphp
 
         @if ($courses->count() > 1)
@@ -120,35 +125,43 @@
             </div>
 
             <div class="row g-3 mt-1">
-                <div class="col-12 col-md-4">
+                <div class="col-12 {{ $statCol }}">
                     <div class="on-stat">
                         <div class="on-sub">Your nominations</div>
                         <div class="on-num">{{ $b->used }} of {{ $b->limit }}</div>
                         <div class="on-sub">{{ $b->usedPosts->isEmpty() ? "You haven't been nominated yet" : $b->usedPosts->implode(', ') }}</div>
                     </div>
                 </div>
-                <div class="col-12 col-md-4">
+                @if ($showRequests)
+                <div class="col-12 {{ $statCol }}">
                     <div class="on-stat">
                         <div class="on-sub">Requests for you</div>
                         <div class="on-num">{{ $b->pendingForMe }}</div>
                         <div class="on-sub">{{ $b->pendingForMe ? 'Respond by ' . $dt($b->closeAt) : 'Nothing to respond to' }}</div>
                     </div>
                 </div>
-                <div class="col-12 col-md-4">
+                @endif
+                @if ($peer)
+                <div class="col-12 {{ $statCol }}">
                     <div class="on-stat">
                         <div class="on-sub">Nominated by you</div>
                         <div class="on-num">{{ $b->byMe->count() }}</div>
                         <div class="on-sub">{{ $b->byMeSummary }}</div>
                     </div>
                 </div>
+                @endif
             </div>
         </div>
 
         <div class="alert alert-primary d-flex gap-2" role="note">
             <i class="bi bi-info-circle-fill" aria-hidden="true"></i>
             <div>
+                @if ($peer)
                 You can be nominated for up to {{ $b->limit }} posts in your house – this includes nominations by other OTs that you
                 accept. You can also nominate other OTs of your house; their nomination is submitted only after they accept.
+                @else
+                You can nominate yourself for up to {{ $b->limit }} posts in your house.
+                @endif
             </div>
         </div>
 
@@ -168,6 +181,12 @@
                 'by-me'  => 'Nominated by Me (' . $b->byMe->count() . ')',
                 'for-me' => 'Requests for Me (' . $b->pendingForMe . ')',
             ];
+            if (! $peer) {
+                unset($tabs['by-me']);
+            }
+            if (! $showRequests) {
+                unset($tabs['for-me']);
+            }
         @endphp
         <div class="on-card p-3 p-md-4">
             <ul class="nav nav-pills gap-2 mb-3" role="tablist">
@@ -220,10 +239,12 @@
                                                         @if ($b->used >= $b->limit) title="You already have {{ $b->limit }} of {{ $b->limit }} nominations" @endif>
                                                     Nominate Myself
                                                 </button>
+                                                @if ($peer)
                                                 <button type="button" class="btn btn-sm btn-outline-primary"
                                                         data-bs-toggle="modal" data-bs-target="#peerModal" data-post="{{ $post->pk }}">
                                                     Nominate an OT
                                                 </button>
+                                                @endif
                                             @endif
                                         </td>
                                     </tr>
@@ -284,6 +305,7 @@
                 </div>
 
                 {{-- D-06: Nominated by Me --}}
+                @if ($peer)
                 <div class="tab-pane fade @if ($tab === 'by-me') show active @endif" id="pane-by-me" role="tabpanel" aria-labelledby="tab-by-me">
                     <div class="table-responsive">
                         <table class="table align-middle">
@@ -336,6 +358,7 @@
                     </div>
                     <p class="on-sub mb-0">If an OT declines, you see only that they declined and when. Their reason is not shown to you.</p>
                 </div>
+                @endif
 
                 {{-- D-07 / D-09: Requests for Me --}}
                 <div class="tab-pane fade @if ($tab === 'for-me') show active @endif" id="pane-for-me" role="tabpanel" aria-labelledby="tab-for-me">
@@ -431,6 +454,7 @@
             </div>
 
             {{-- D-05: Nominate an OT --}}
+            @if ($peer)
             <div class="modal fade" id="peerModal" tabindex="-1" aria-labelledby="peerModalTitle" aria-hidden="true">
                 <div class="modal-dialog modal-dialog-centered modal-lg">
                     <form method="POST" action="{{ route('club.society.nominations.request') }}" class="modal-content">
@@ -478,6 +502,7 @@
                     </form>
                 </div>
             </div>
+            @endif
 
             {{-- D-08: Accept --}}
             <div class="modal fade" id="acceptModal" tabindex="-1" aria-labelledby="acceptModalTitle" aria-hidden="true">
@@ -580,6 +605,7 @@
         });
     });
 
+    @if ($peer)
     // Nominate an OT: the House's OTs for the chosen post, ineligible ones disabled with the reason.
     var peerModal = document.getElementById('peerModal');
     var postSel = document.getElementById('peerPost');
@@ -639,6 +665,7 @@
     });
     postSel.addEventListener('change', load);
     search.addEventListener('input', render);
+    @endif
 })();
 </script>
 @endpush
