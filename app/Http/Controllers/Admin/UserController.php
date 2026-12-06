@@ -345,7 +345,13 @@ class UserController extends Controller
             ->values();
         $hiddenCardCount = count(array_intersect($layout['hidden'], $allCards->pluck('key')->all()));
 
+        // An OT's Club/ Society election card, on Home only.
+        $electionBanner = (! $dashboardModule || $dashboardModule->slug === 'home') && isTraineeLogin()
+            ? \App\Services\ClubSociety\OtElectionBanner::forStudent(auth_student_master_pk() ? (int) auth_student_master_pk() : null)
+            : null;
+
         return view('admin.dashboard', compact(
+            'electionBanner',
             'year',
             'month',
             'events',

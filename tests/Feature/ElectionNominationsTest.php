@@ -615,6 +615,77 @@ class ElectionNominationsTest extends TestCase
             ->assertSee('Peer nomination requests');
     }
 
+    public function test_the_ot_dashboard_card_follows_the_election_flow(): void
+    {
+        $banner = fn () => \App\Services\ClubSociety\OtElectionBanner::forStudent(self::ADITI);
+
+        // Without the OT menu permission there is no card.
+        $this->asOt(self::ADITI);
+        $this->assertNull($banner());
+
+        $permission = DB::table('permissions')->insertGetId(['name' => 'ot_club_society_nominations', 'guard_name' => 'web']);
+        DB::table('model_has_permissions')->insert(['permission_id' => $permission, 'model_type' => User::class, 'model_id' => 9000 + self::ADITI]);
+        app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+        $this->asOt(self::ADITI);
+
+        // Upcoming
+        $this->atIst('2026-08-24 07:00');
+        $card = $banner();
+        $this->assertSame('UPCOMING', $card->state);
+        $this->assertSame('Election Drive · Upcoming', $card->badge);
+        $this->assertSame('Opens in 1 day', $card->note);
+        $this->assertSame('101st Foundation Course', $card->courseName);
+        $this->assertSame('Kangchendjunga', $card->houseName);
+
+        // Open: nominate yourself, with the dates and the time left
+        $this->atIst('2026-08-26 12:00');
+        $card = $banner();
+        $this->assertSame('OPEN', $card->state);
+        $this->assertSame('Nominate Yourself', $card->action);
+        $this->assertSame('Closes in 1 day 10 hrs', $card->note);
+        $html = view('admin.dashboard.partials.ot-election-banner', ['electionBanner' => $card])->render();
+        foreach (['Election Drive · Open', 'Election for Houses, Clubs &amp; Societies', 'Nominations are open.', '25 Aug 2026', '09:00 AM', '27 Aug 2026', '10:30 PM', 'Your nominations: 0 of 2', 'Nominate Yourself', 'Closes in 1 day 10 hrs'] as $text) {
+            $this->assertStringContainsString($text, $html);
+        }
+
+        // Open with a request waiting for her answer
+        $requestPk = $this->request(self::ROHAN, self::ADITI, 'House Journal Society Representative');
+        $card = $banner();
+        $this->assertSame('Review Requests', $card->action);
+        $this->assertStringContainsString('tab=for-me', $card->url);
+
+        // Open with every nomination used
+        Nominations::accept(self::ADITI, $requestPk);
+        Nominations::nominateSelf(self::ADITI, self::FC, $this->postPk('Steward'));
+        $card = $banner();
+        $this->assertSame('My Nominations', $card->action);
+        $this->assertStringContainsString('tab=mine', $card->url);
+
+        // Closed: the draw is next
+        $this->atIst('2026-08-28 10:00');
+        $card = $banner();
+        $this->assertSame('Election Drive · Closed', $card->badge);
+        $this->assertNull($card->note);
+
+        // Announced once the appointment order is published
+        DB::table('appointment_order')->insert([
+            'course_master_pk' => self::FC, 'order_no' => 'X/1', 'order_date' => '2026-09-01', 'signed_by_employee_pk' => 501,
+            'signer_designation' => 'Director', 'intro' => '-', 'status' => 'PUBLISHED',
+        ]);
+        $this->assertSame('ANNOUNCED', $banner()->state);
+        $this->assertSame('View Office Bearers', $banner()->action);
+
+        // Gone a month after the close
+        $this->atIst('2026-09-27 10:00');
+        $this->assertNull($banner());
+
+        // An OT of no house, and a course with no window, get nothing
+        $this->atIst('2026-08-26 12:00');
+        $this->assertNull(\App\Services\ClubSociety\OtElectionBanner::forStudent(2000));
+        DB::table('election_rule')->where('course_master_pk', self::FC)->update(['nomination_open_at' => null, 'nomination_close_at' => null]);
+        $this->assertNull($banner());
+    }
+
     /** The real admin layout needs the sidebar tables; render only the screen. */
     private function stubLayout(): void
     {
