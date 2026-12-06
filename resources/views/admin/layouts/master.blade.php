@@ -291,7 +291,7 @@
     }
 
         .calendar-cell:focus {
-            outline: 3px solid #004a93;
+            outline: 3px solid #004384;
             outline-offset: 2px;
         }
 
@@ -316,11 +316,11 @@
 
         /* Themes */
         .calendar-component[data-theme="gov-blue"] .calendar-header .form-select {
-            border-color: #004a93;
+            border-color: #004384;
         }
 
         .calendar-component[data-theme="gov-blue"] .calendar-cell.is-selected {
-            border-color: #004a93;
+            border-color: #004384;
         }
 
 
@@ -370,14 +370,14 @@
 
         /* Hover */
         .dd-trigger:hover {
-            border-bottom-color: #004a93;
+            border-bottom-color: #004384;
         }
 
         /* Focus visible for accessibility */
         .dd-trigger:focus-visible {
             outline: none;
-            border-bottom-color: #004a93 !important;
-            box-shadow: 0 2px 0 0 #004a93;
+            border-bottom-color: #004384 !important;
+            box-shadow: 0 2px 0 0 #004384;
         }
 
         /* Dropdown arrow rotation */
@@ -404,7 +404,7 @@
         /* Hover */
         .dd-menu-item:hover {
             background: #e8f3ff;
-            color: #004a93;
+            color: #004384;
             border-radius: 6px;
         }
 
@@ -489,7 +489,7 @@
             position: absolute;
             width: 6px;
             height: 6px;
-            background: linear-gradient(135deg, #004a93, #0d6efd);
+            background: linear-gradient(135deg, #004384, #0d6efd);
             border-radius: 50%;
             opacity: 0.4;
             animation: sargamFloat 4s ease-in-out infinite;
@@ -586,9 +586,9 @@
         .sargam-loader-ring-outer {
             width: 100%;
             height: 100%;
-            border-top-color: #004a93;
+            border-top-color: #004384;
             border-right-color: #0d6efd;
-            border-bottom-color: #004a93;
+            border-bottom-color: #004384;
             border-left-color: transparent;
             animation: sargamSpin 1.2s linear infinite;
         }
@@ -599,7 +599,7 @@
             border-top-color: transparent;
             border-right-color: #0d6efd;
             border-bottom-color: transparent;
-            border-left-color: #004a93;
+            border-left-color: #004384;
             animation: sargamSpin 1s linear infinite reverse;
         }
 
@@ -608,7 +608,7 @@
             height: 60px;
             border-top-color: #0d6efd;
             border-right-color: transparent;
-            border-bottom-color: #004a93;
+            border-bottom-color: #004384;
             border-left-color: transparent;
             animation: sargamSpin 0.8s linear infinite;
         }
@@ -631,14 +631,14 @@
 
         .sargam-loader-brand span {
             display: inline-block;
-            color: #004a93;
-            background: linear-gradient(135deg, #004a93 0%, #0066cc 40%, #0d6efd 70%, #004a93 100%);
+            color: #004384;
+            background: linear-gradient(135deg, #004384 0%, #0066cc 40%, #0d6efd 70%, #004384 100%);
             background-size: 200% auto;
             -webkit-background-clip: text;
             -webkit-text-fill-color: transparent;
             background-clip: text;
             animation: sargamLetterPop 2s ease-in-out infinite;
-            text-shadow: 0 0 30px rgba(0, 74, 147, 0.2);
+            text-shadow: 0 0 30px rgba(0, 67, 132, 0.2);
         }
 
         .sargam-loader-brand span:nth-child(1) {
@@ -708,7 +708,7 @@
             width: 8px;
             height: 8px;
             border-radius: 50%;
-            background: rgba(0, 74, 147, 0.2);
+            background: rgba(0, 67, 132, 0.2);
             animation: sargamDotPulse 1.4s ease-in-out infinite;
         }
 
@@ -737,7 +737,7 @@
             0%,
             100% {
                 transform: scale(0.8);
-                background: rgba(0, 74, 147, 0.2);
+                background: rgba(0, 67, 132, 0.2);
             }
 
             50% {
@@ -1116,7 +1116,7 @@
 
         function selectSidebarGroupVisual(groupId) {
             $('#sidebar-setup .mini-nav-item').removeClass('selected');
-            $('.sidebar-group-link').removeClass('selected').attr('aria-selected', 'false');
+            $('.sidebar-group-link').removeClass('selected').removeAttr('aria-current');
             if (!groupId) {
                 return;
             }
@@ -1125,13 +1125,13 @@
                 return;
             }
             $link.closest('.mini-nav-item').addClass('selected');
-            $link.addClass('selected').attr('aria-selected', 'true');
+            $link.addClass('selected').attr('aria-current', 'true');
         }
         window.selectSidebarGroupVisual = selectSidebarGroupVisual;
 
         function clearSidebarGroupSelectedVisual() {
             $('#sidebar-setup .mini-nav-item').removeClass('selected');
-            $('.sidebar-group-link').removeClass('selected').attr('aria-selected', 'false');
+            $('.sidebar-group-link').removeClass('selected').removeAttr('aria-current');
         }
         window.clearSidebarGroupSelectedVisual = clearSidebarGroupSelectedVisual;
 
@@ -1252,10 +1252,10 @@
 
             if (!categoryId) return;
 
-            $('.sidebar-category-link').removeClass('active').attr('aria-selected', 'false');
+            $('.sidebar-category-link').removeClass('active').each(function () { window.sargamMarkCurrent(this, false); });
             $('.sidebar-category-link[data-id="' + categoryId + '"]')
                 .addClass('active')
-                .attr('aria-selected', 'true');
+                .each(function () { window.sargamMarkCurrent(this, true); });
 
             loadSidebarGroupsForCategory(categoryId, function () {
                 if (groupId) {

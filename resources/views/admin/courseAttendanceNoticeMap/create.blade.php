@@ -4,139 +4,128 @@
 
 @section('setup_content')
 <link rel="stylesheet" href="{{asset('admin_assets/css/dual-listbox.css')}}">
-<div class="container-fluid">
+<style>
+    /* Dual list "Move" buttons: library default is white on #ddd (unreadable). */
+    .memo-form-page .dual-listbox .dual-listbox__button {
+        background-color: var(--ds-primary);
+        border-radius: var(--ds-radius-1);
+    }
+</style>
+<div class="container-fluid memo-form-page">
     <x-breadcrum title="Create Memo/Notice Management" />
     <x-session_message />
-    <!-- start Vertical Steps Example -->
-    <div class="card">
-        <div class="card-body">
-            <h4 class="card-title mb-3">Create Memo/Notice Management</h4>
-            <hr>
-            <form action="{{ route('memo.notice.management.store_memo_notice') }}" method="POST">
-                @csrf
-                <div class="row">
-                    <div class="col-6">
-                        <div class="mb-3">
-                            <label for="course_master_pk" class="form-label">Course</label>
-                            <select name="course_master_pk" class="form-control" id="courseSelect" required>
-                                <option value="">Select Course</option>
-                                @foreach ($activeCourses as $course)
-                                    <option value="{{ $course->pk }}" >{{ $course->course_name }}</option>
-                                @endforeach
-                            </select>
-                            @error('course_master_pk')
-                                <span class="text-danger">{{ $message }}</span>
-                            @enderror
-
-                        </div>
-                    </div>
-                    <div class="col-6">
-                        <div class="mb-3">
-                            <label for="date_memo_notice" class="form-label">Date</label>
-                            <input type="date" class="form-control" id="date_memo_notice" name="date_memo_notice" required>
-                            @error('date_memo_notice')
-                                <span class="text-danger">{{ $message }}</span>
-                            @enderror
-                        </div>
-                    </div>
-
-
-                    <div class="col-6">
-                        <div class="mb-3">
-                            <label for="" class="form-label">Subject <span style="color:#af2910;">*</span></label>
-                            <select name="subject_master_id" class="form-control" id="subject_master_id">
-                                <option value="">Select Subject</option>
-                                <!-- Options will be populated dynamically -->
-                            </select>
-                            </div>
-                            @error('subject_master_id')
-                                <span class="text-danger">{{ $message }}</span>
-                            @enderror
-                    </div>
-                    <div class="col-6">
-                        <div class="mb-3">
-                            <label for="" class="form-label">Topic</label>
-                            <select name="topic_id" class="form-control" id="topic_id">
-                                <option value="">Select Topic</option>
-                                <!-- Options will be populated dynamically -->
-                            </select>
-                            @error('topic_id')
-                                <span class="text-danger">{{ $message }}</span>
-                            @enderror
-                        </div>
-                    </div>
-                    <div class="col-6">
-                        <div class="mb-3">
-                            <label for="type" class="form-label">Venue <span style="color:#af2910;">*</span></label>
-                            <input type="text" id="venue_name" class="form-control" readonly>
-                        <input type="hidden" id="venue_id" name="venue_id">
-                        @error('venue_id')
-                                <span class="text-danger">{{ $message }}</span>
-                            @enderror
-                        </div>
-                    </div>
-                    <div class="col-6">
-                        <div class="mb-3">
-                            <label for="" class="form-label">Session</label>
-                          <input type="text" id="session_name" class="form-control" readonly>
-                        <input type="hidden" id="class_session_master_pk" name="class_session_master_pk">
-                        @error('session_name')
-                                <span class="text-danger">{{ $message }}</span>
-                            @enderror
-                        </div>
-                    </div>
-                    
-                    <div class="col-6">
-                        <div class="mb-3">
-                            <label for="" class="form-label">Faculty Name</label>
-                           <input type="text" id="faculty_name" class="form-control" readonly>
-                        <input type="hidden" id="faculty_master_pk" name="faculty_master_pk">
-                        @error('faculty_name')
-                                <span class="text-danger">{{ $message }}</span>
-                            @enderror
-                        </div>
-                    </div>
-                    
-                    <div class="col-12">
-                        <label for="selected_student_list" class="form-label">Select Students</label>
-                        <select id="select_memo_student" class="select1 form-control" name="selected_student_list[]" multiple>
-
-                        </select>
-                        @error('selected_student_list')
-                        <span class="text-danger">{{ $message }}</span>
-                        @enderror
-                    </div>
-                    <div class="col-12">
-                        <label for="textarea" class="form-label">Message (If Any) </label>
-                        <textarea class="form-control" id="textarea" rows="3" placeholder="Enter remarks..."
-                            name="Remark"></textarea>
-                        @error('Remark')
-                        <span class="text-danger">{{ $message }}</span>
-                        @enderror
-                    </div>
-
-
+    <form action="{{ route('memo.notice.management.store_memo_notice') }}" method="POST">
+        @csrf
+        <section class="ds-form-section">
+            <h2 class="ds-form-section-title">Notice details</h2>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label for="courseSelect" class="ds-form-label">Course <span class="ds-req" aria-hidden="true">*</span></label>
+                    <select name="course_master_pk" class="form-select ds-control @error('course_master_pk') is-invalid @enderror" id="courseSelect"
+                        required aria-required="true" @error('course_master_pk') aria-describedby="course_master_pk_error" @enderror>
+                        <option value="">Select Course</option>
+                        @foreach ($activeCourses as $course)
+                            <option value="{{ $course->pk }}" >{{ $course->course_name }}</option>
+                        @endforeach
+                    </select>
+                    @error('course_master_pk')
+                        <div id="course_master_pk_error" class="ds-field-error" role="alert">{{ $message }}</div>
+                    @enderror
                 </div>
-
-                <hr>
-
-                <div class="row">
-                    <div class="col-10">
-                        <div class="text-center gap-3">
-                            <button type="submit" class="btn btn-danger" name="submission_type" value="1">Notice</button>
-                          
-                        </div>
-                    </div>
-                    <div class="col-2">
-                        <div class="text-end gap-3">
-                            <a href="{{ route('memo.notice.management.index') }}" class="btn btn-secondary">Back</a>
-                        </div>
-                    </div>
+                <div class="col-md-6">
+                    <label for="date_memo_notice" class="ds-form-label">Date <span class="ds-req" aria-hidden="true">*</span></label>
+                    <input type="date" class="form-control ds-control @error('date_memo_notice') is-invalid @enderror" id="date_memo_notice" name="date_memo_notice"
+                        required aria-required="true" @error('date_memo_notice') aria-describedby="date_memo_notice_error" @enderror>
+                    @error('date_memo_notice')
+                        <div id="date_memo_notice_error" class="ds-field-error" role="alert">{{ $message }}</div>
+                    @enderror
                 </div>
-            </form>
+                <div class="col-md-6">
+                    <label for="subject_master_id" class="ds-form-label">Subject <span class="ds-req" aria-hidden="true">*</span></label>
+                    <select name="subject_master_id" class="form-select ds-control @error('subject_master_id') is-invalid @enderror" id="subject_master_id"
+                        required aria-required="true" @error('subject_master_id') aria-describedby="subject_master_id_error" @enderror>
+                        <option value="">Select Subject</option>
+                        <!-- Options will be populated dynamically -->
+                    </select>
+                    @error('subject_master_id')
+                        <div id="subject_master_id_error" class="ds-field-error" role="alert">{{ $message }}</div>
+                    @enderror
+                </div>
+                <div class="col-md-6">
+                    <label for="topic_id" class="ds-form-label">Topic <span class="ds-req" aria-hidden="true">*</span></label>
+                    <select name="topic_id" class="form-select ds-control @error('topic_id') is-invalid @enderror" id="topic_id"
+                        required aria-required="true" @error('topic_id') aria-describedby="topic_id_error" @enderror>
+                        <option value="">Select Topic</option>
+                        <!-- Options will be populated dynamically -->
+                    </select>
+                    @error('topic_id')
+                        <div id="topic_id_error" class="ds-field-error" role="alert">{{ $message }}</div>
+                    @enderror
+                </div>
+            </div>
+        </section>
 
+        <section class="ds-form-section">
+            <h2 class="ds-form-section-title">Session details</h2>
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <label for="venue_name" class="ds-form-label">Venue</label>
+                    <input type="text" id="venue_name" class="form-control ds-control" readonly aria-describedby="session_details_help">
+                    <input type="hidden" id="venue_id" name="venue_id">
+                    @error('venue_id')
+                        <div class="ds-field-error" role="alert">{{ $message }}</div>
+                    @enderror
+                </div>
+                <div class="col-md-4">
+                    <label for="session_name" class="ds-form-label">Session</label>
+                    <input type="text" id="session_name" class="form-control ds-control" readonly aria-describedby="session_details_help">
+                    <input type="hidden" id="class_session_master_pk" name="class_session_master_pk">
+                    @error('session_name')
+                        <div class="ds-field-error" role="alert">{{ $message }}</div>
+                    @enderror
+                </div>
+                <div class="col-md-4">
+                    <label for="faculty_name" class="ds-form-label">Faculty Name</label>
+                    <input type="text" id="faculty_name" class="form-control ds-control" readonly aria-describedby="session_details_help">
+                    <input type="hidden" id="faculty_master_pk" name="faculty_master_pk">
+                    @error('faculty_name')
+                        <div class="ds-field-error" role="alert">{{ $message }}</div>
+                    @enderror
+                </div>
+                <div class="col-12">
+                    <div id="session_details_help" class="ds-form-help mt-0">Filled in from the selected topic.</div>
+                </div>
+            </div>
+        </section>
+
+        <section class="ds-form-section">
+            <h2 class="ds-form-section-title">Students</h2>
+            <div class="row g-3">
+                <div class="col-12">
+                    <label for="select_memo_student" class="ds-form-label">Select Students <span class="ds-req" aria-hidden="true">*</span></label>
+                    <select id="select_memo_student" class="select1 form-control" name="selected_student_list[]" multiple>
+
+                    </select>
+                    @error('selected_student_list')
+                        <div class="ds-field-error" role="alert">{{ $message }}</div>
+                    @enderror
+                </div>
+                <div class="col-12">
+                    <label for="textarea" class="ds-form-label">Message (If Any)</label>
+                    <textarea class="form-control ds-control @error('Remark') is-invalid @enderror" id="textarea" rows="3" placeholder="Enter remarks..."
+                        name="Remark" @error('Remark') aria-describedby="Remark_error" @enderror></textarea>
+                    @error('Remark')
+                        <div id="Remark_error" class="ds-field-error" role="alert">{{ $message }}</div>
+                    @enderror
+                </div>
+            </div>
+        </section>
+
+        <div class="ds-form-footer">
+            <a href="{{ route('memo.notice.management.index') }}" class="btn ds-btn-cancel">Cancel</a>
+            <button type="submit" class="btn ds-btn-submit" name="submission_type" value="1">Notice</button>
         </div>
-    </div>
+    </form>
     <div id="template-preview-wrapper" style="display:none;">
     <div class="bg-white p-4 rounded shadow-sm">
         <h5 class="text-center fw-bold mb-3" id="tpl_course_name"></h5>
@@ -153,7 +142,6 @@
     <div id="template-not-found" class="alert alert-warning mt-3" style="display:none;">
         No active template found for the selected course and type.
     </div>
-    <!-- end Vertical Steps Example -->
 </div>
 
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>

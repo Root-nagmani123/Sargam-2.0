@@ -2,21 +2,20 @@
 @section('title', 'Add Item Category')
 @section('setup_content')
 <div class="container-fluid">
-    <div class="card">
-        <div class="card-body">
-            <h4 class="mb-3">Add Item Category</h4>
+    <x-breadcrum title="Add Item Category" />
 
-            <form method="POST" action="{{ route('admin.mess.itemcategories.store') }}">
-                @csrf
+    <form method="POST" action="{{ route('admin.mess.itemcategories.store') }}">
+        @csrf
 
-                @include('mess.itemcategories._form', ['itemcategory' => null])
+        <section class="ds-form-section">
+            <h2 class="ds-form-section-title">Category details</h2>
+            @include('mess.itemcategories._form', ['itemcategory' => null])
+        </section>
 
-                <div class="d-flex gap-2">
-                    <button type="submit" class="btn btn-success">Save</button>
-                    <a href="{{ route('admin.mess.itemcategories.index') }}" class="btn btn-secondary">Cancel</a>
-                </div>
-            </form>
+        <div class="ds-form-footer">
+            <a href="{{ route('admin.mess.itemcategories.index') }}" class="btn ds-btn-cancel">Cancel</a>
+            <button type="submit" class="btn ds-btn-submit">Save</button>
         </div>
-    </div>
+    </form>
 </div>
 @endsection

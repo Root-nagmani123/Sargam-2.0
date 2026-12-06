@@ -17,7 +17,9 @@
             <a href="{{ route('admin.reports.state') }}"    class="btn btn-sm btn-outline-primary"><i class="bi bi-geo-alt me-1"></i>By State</a>
             <a href="{{ route('admin.reports.documents') }}" class="btn btn-sm btn-outline-primary"><i class="bi bi-file-earmark-check me-1"></i>Documents</a>
             <a href="{{ route('admin.reports.bank') }}"     class="btn btn-sm btn-outline-primary"><i class="bi bi-bank me-1"></i>Bank Details</a>
+            @if (hasMenuPermission('travel_plan_report'))
             <a href="{{ route('admin.travel.index') }}"     class="btn btn-sm btn-outline-primary"><i class="bi bi-train-front me-1"></i>Travel Plans</a>
+            @endif
             <a href="{{ route('admin.reports.export','overview') }}{{ request()->getQueryString() ? '?'.request()->getQueryString() : '' }}" class="btn btn-sm btn-success">
                 <i class="bi bi-file-earmark-spreadsheet me-1"></i>Export CSV
             </a>

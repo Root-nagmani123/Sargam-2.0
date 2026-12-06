@@ -29,9 +29,9 @@
                     </li>
                     <li class="header-utility-sep" aria-hidden="true"></li>
                     <li class="list-inline-item d-flex align-items-center gap-1" aria-label="Font size controls">
-                        <a href="javascript:void(0)" class="text-white px-1 header-font-btn" aria-label="Increase font size">A+</a>
-                        <a href="javascript:void(0)" class="text-white px-1 header-font-btn" aria-label="Normal font size">A</a>
-                        <a href="javascript:void(0)" class="text-white px-1 header-font-btn" aria-label="Decrease font size">A-</a>
+                        <a href="javascript:void(0)" role="button" class="text-white px-1 header-font-btn" aria-label="A+ increase font size">A+</a>
+                        <a href="javascript:void(0)" role="button" class="text-white px-1 header-font-btn" aria-label="A normal font size">A</a>
+                        <a href="javascript:void(0)" role="button" class="text-white px-1 header-font-btn" aria-label="A- decrease font size">A-</a>
                     </li>
                     <li class="header-utility-sep" aria-hidden="true"></li>
                     <li class="list-inline-item">
@@ -53,8 +53,8 @@
             <ul class="navbar-nav">
                 <li class="nav-item d-flex d-xl-none">
                     <a class="nav-link nav-icon-hover-bg rounded-circle sidebartoggler" id="headerCollapse"
-                        href="javascript:void(0)">
-                        <iconify-icon icon="solar:hamburger-menu-line-duotone" class="fs-6"></iconify-icon>
+                        href="javascript:void(0)" role="button" aria-label="Open menu">
+                        <iconify-icon icon="solar:hamburger-menu-line-duotone" class="fs-6" aria-hidden="true"></iconify-icon>
                     </a>
                 </li>
             </ul>
@@ -76,8 +76,8 @@
 
             <a class="navbar-toggler p-0 border-0 nav-icon-hover-bg rounded-circle" data-bs-toggle="collapse"
                 data-bs-target="#navbarNav" aria-controls="navbarNav" aria-expanded="false"
-                aria-label="Toggle navigation">
-                <iconify-icon icon="solar:menu-dots-bold-duotone" class="fs-6"></iconify-icon>
+                aria-label="Toggle navigation" role="button">
+                <iconify-icon icon="solar:menu-dots-bold-duotone" class="fs-6" aria-hidden="true"></iconify-icon>
             </a>
 
             <div class="collapse navbar-collapse" id="navbarNav">
@@ -85,7 +85,7 @@
                     <!-- Enhanced Navigation Container (Desktop) -->
                     <div class="nav-container position-relative d-none d-lg-block">
 
-                        <ul class="navbar-nav header-main-nav px-4 py-2 gap-1 align-items-center" role="menubar">
+                        <ul class="navbar-nav header-main-nav px-4 py-2 gap-1 align-items-center" role="tablist" aria-label="Modules">
                             @foreach($sidebarMenus as $category)
                                 @php
                                     $categoryTabHash = $category->slug === 'home'
@@ -130,13 +130,12 @@
             id="notificationDropdown"
             data-bs-toggle="dropdown"
             aria-expanded="false"
-            aria-label="Notifications">
-
             @php
                 $unreadCount = notification()->getUnreadCount(Auth::user()->user_id ?? 0);
             @endphp
+            aria-label="{{ $unreadCount > 0 ? ($unreadCount > 99 ? '99+' : $unreadCount) . ' unread notifications' : 'Notifications' }}">
 
-            <i class="material-icons material-symbols-rounded header-notification-bell {{ $unreadCount > 0 ? 'header-notification-bell--ring' : '' }}" style="font-size:20px;">
+            <i class="material-icons material-symbols-rounded header-notification-bell {{ $unreadCount > 0 ? 'header-notification-bell--ring' : '' }}" style="font-size:20px;" aria-hidden="true">
                 {{ $unreadCount > 0 ? 'notifications_active' : 'notifications_none' }}
             </i>
 
@@ -235,7 +234,7 @@
     <style>
         .profile-dd .profile-dd-item {
             padding: .68rem .8rem;
-            border-radius: .65rem;
+            border-radius: var(--ds-radius-1);
             font-size: .9rem;
             font-weight: 500;
             color: #1f2937;
@@ -243,6 +242,9 @@
             transition: background-color .15s ease, color .15s ease;
         }
         .profile-dd li:last-child .profile-dd-item { border-bottom: 0; }
+        /* The theme's text-body-secondary (rgb 152,164,174) is ~2.5:1 on these backgrounds. */
+        .header-profile-role { color: var(--ds-ink-muted); }
+        .header-mobile-account { margin-top: var(--ds-space-2); padding: var(--ds-space-2) 0 var(--ds-space-3); border-top: 1px solid var(--ds-line); }
         .profile-dd .profile-dd-item i {
             font-size: 1.05rem;
             color: #6b7280;
@@ -253,189 +255,74 @@
         .profile-dd .profile-dd-item:hover,
         .profile-dd .profile-dd-item:focus {
             background-color: #f3f6fb;
-            color: #0d6efd;
+            color: var(--ds-primary);
         }
         .profile-dd .profile-dd-item:hover i,
-        .profile-dd .profile-dd-item:focus i { color: #0d6efd; }
+        .profile-dd .profile-dd-item:focus i { color: var(--ds-primary); }
         .profile-dd .profile-dd-logout:hover,
         .profile-dd .profile-dd-logout:focus { background-color: #fdecec; color: #dc3545; }
         .profile-dd .profile-dd-logout:hover i,
         .profile-dd .profile-dd-logout:focus i { color: #dc3545; }
     </style>
     <div class="dropdown header-profile-dropdown">
-        <button type="button" class="btn p-0 border-0 bg-transparent d-none d-lg-flex align-items-center gap-2" data-bs-toggle="dropdown" aria-expanded="false">
+        <button type="button" class="btn p-0 border-0 bg-transparent d-none d-lg-flex align-items-center gap-2" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Account menu">
             <span class="rounded-circle bg-light d-flex align-items-center justify-content-center overflow-hidden flex-shrink-0" style="width:46px; height:46px; border: 1px solid #e5e7eb;">
                 <img src="{{ get_profile_pic() }}" alt="Profile photo" class="w-100 h-100 object-fit-cover"
                     onerror="this.onerror=null;this.src='{{ asset('images/dummypic.jpeg') }}';">
             </span>
-            <span class="lh-sm text-start d-none d-lg-block">
+            <span class="lh-sm text-start d-none d-xl-block">
                 <span class="d-block fw-semibold text-dark text-truncate" style="font-size: 1.05rem; max-width:220px;">{{ trim((Auth::user()->first_name ?? '') . ' ' . (Auth::user()->last_name ?? '')) ?: (Auth::user()->name ?? 'User') }}</span>
-                <span class="d-block text-body-secondary text-truncate" style="font-size:0.8125rem; max-width:220px;">{{ Auth::user()->getRoleNames()->implode(', ') ?: 'Employee' }}</span>
+                <span class="d-block header-profile-role text-truncate" style="font-size:0.8125rem; max-width:220px;">{{ Auth::user()->getRoleNames()->implode(', ') ?: 'Employee' }}</span>
             </span>
             <i class="bi bi-chevron-down header-profile-caret text-body-secondary ms-1" style="font-size:11px;"></i>
         </button>
-        <ul class="dropdown-menu dropdown-menu-end shadow-lg border-0 rounded-3 p-2 mt-2" style="min-width: 250px;">
-            <!-- User identity card -->
-            <li class="px-1 pt-1 pb-2">
-                <div class="d-flex align-items-center gap-2 p-2 rounded-3 bg-primary-subtle">
-                    <span class="rounded-circle bg-white border border-primary-subtle d-flex align-items-center justify-content-center flex-shrink-0 overflow-hidden" style="width:44px; height:44px;">
-                        <img src="{{ get_profile_pic() }}" alt="Profile photo" class="w-100 h-100 object-fit-cover"
-                            onerror="this.onerror=null;this.src='{{ asset('images/dummypic.jpeg') }}';">
-                    </span>
-                    <div class="lh-sm overflow-hidden">
-                        <div class="fw-semibold text-dark text-truncate" style="font-size:0.9rem;">{{ trim((Auth::user()->first_name ?? '') . ' ' . (Auth::user()->last_name ?? '')) ?: (Auth::user()->name ?? 'User') }}</div>
-                        <div class="text-body-secondary text-truncate" style="font-size:0.78rem;">{{ Auth::user()->getRoleNames()->implode(', ') ?: 'Employee' }}</div>
-                    </div>
-                </div>
-            </li>
-            <li><hr class="dropdown-divider mt-1 mb-2"></li>
-            {{-- Rendered only for an account the gate will actually admit.
-
-                 member.profile.edit is object-level (EnsureMemberRecordAccess):
-                 an entitled account reaches any record, everybody else reaches
-                 exactly the one they can be SHOWN to own - user_category 'E'
-                 plus a contact-detail match, since user_id alone named a
-                 different person for 327 of the 1,547 credentials that resolve
-                 to an employee row (PR #309 F-024).
-
-                 Without this guard those accounts keep an "Edit Profile" item
-                 that answers 403 - a dead button that reads as a fault rather
-                 than as a boundary, which is the same reason the member grid's
-                 Action column resolves its links up front. Same method as the
-                 gate, so the menu and the route cannot disagree. --}}
-            @if (\App\Http\Middleware\EnsureMemberRecordAccess::ownedMemberPk() !== null
-                || \App\Http\Middleware\EnsureMemberPiiAccess::grantsAccess())
-            <li>
-                <a class="dropdown-item profile-dd-item d-flex align-items-center gap-3" href="{{ route('member.profile.edit', Auth::user()->user_id ?? 0) }}">
-                    <i class="material-icons material-symbols-rounded">edit</i>
-                    <span>Edit Profile</span>
-                </a>
-            </li>
-            @endif
-            <li>
-                <a class="dropdown-item profile-dd-item d-flex align-items-center gap-3" href="{{ route('admin.password.change_password') }}">
-                    <i class="material-icons material-symbols-rounded">lock</i>
-                    <span>Change Password</span>
-                </a>
-            </li>
-            <li>
-                <a class="dropdown-item profile-dd-item d-flex align-items-center gap-3" href="{{ route('account-deletion.index') }}">
-                    <i class="material-icons material-symbols-rounded">person_remove</i>
-                    <span>Account Deletion</span>
-                </a>
-            </li>
-            <li>
-                <a class="dropdown-item profile-dd-item d-flex align-items-center gap-3" href="{{ route('privacy-policy') }}">
-                    <i class="material-icons material-symbols-rounded">policy</i>
-                    <span>Privacy Policy</span>
-                </a>
-            </li>
-            <li>
-                <a class="dropdown-item profile-dd-item d-flex align-items-center gap-3" href="{{ route('support') }}">
-                    <i class="material-icons material-symbols-rounded">support_agent</i>
-                    <span>Support</span>
-                </a>
-            </li>
-            <li>
-                <form action="{{ route('logout') }}" method="POST" class="m-0">
-                    @csrf
-                    <button type="submit" class="dropdown-item header-profile-logout-item d-flex align-items-center gap-3 rounded-2 py-2 px-3">
-                        <i class="material-icons material-symbols-rounded">logout</i>
-                        <span>Log out</span>
-                    </button>
-                </form>
-            </li>
+        <ul class="dropdown-menu dropdown-menu-end shadow-lg border-0 rounded-2 p-2 mt-2 profile-dd" style="min-width: 250px;">
+            @include('admin.layouts.partials.account-menu-items')
         </ul>
     </div>
 </div>
 
+                {{-- Phones: the account dropdown above is hidden below lg, so the ⋮ toggle opens it here. --}}
+                <div class="d-lg-none header-mobile-account">
+                    <ul class="list-unstyled mb-0 profile-dd" aria-label="Account">
+                        @include('admin.layouts.partials.account-menu-items')
+                    </ul>
+                </div>
             </div>
 
             <!-- Mobile Navigation Container (FB/Instagram-style) -->
-            <div class="nav-container d-lg-none">
-                <ul class="navbar-nav mobile-tabbar" role="menubar" aria-label="Main navigation mobile">
-                    <!-- Home -->
-                    <li class="nav-item" role="none">
-                        <a href="#home" class="nav-link mobile-tab-link sidebar-category-link {{ $activeNavTab === '#home' ? 'active' : '' }}"
-                            data-sargam-category-tab="1" role="tab" aria-selected="{{ $activeNavTab === '#home' ? 'true' : 'false' }}" aria-controls="home-panel"
-                            id="home-tab-mobile">
-                            <i class="material-icons material-symbols-rounded" aria-hidden="true">home</i>
-                            <span>Home</span>
-                        </a>
-                    </li>
-
-                    <!-- Setup -->
-                    <li class="nav-item" role="none">
-                        <a href="#tab-setup" class="nav-link mobile-tab-link sidebar-category-link {{ $activeNavTab === '#tab-setup' ? 'active' : '' }}"
-                            data-sargam-category-tab="1" role="tab" aria-selected="{{ $activeNavTab === '#tab-setup' ? 'true' : 'false' }}" aria-controls="setup-panel"
-                            id="setup-tab-mobile">
-                            <i class="material-icons material-symbols-rounded" aria-hidden="true">settings</i>
-                            @if(hasRole('Super Admin') || hasRole('Training Induction Admin') || hasRole('Staff'))
-                            <span>Setup</span>
-                            @elseif(hasRole('Internal Faculty') || hasRole('Guest Faculty') ||
-                            hasRole('Officer Trainee'))
-                            <span>Academics</span>
-                            @endif
-                        </a>
-                    </li>
-
-                    <!-- Communications -->
-                    <li class="nav-item" role="none">
-                        <a href="#tab-communications" class="nav-link mobile-tab-link sidebar-category-link {{ $activeNavTab === '#tab-communications' ? 'active' : '' }}"
-                            data-sargam-category-tab="1" role="tab" aria-selected="{{ $activeNavTab === '#tab-communications' ? 'true' : 'false' }}"
-                            aria-controls="communications-panel" id="communications-tab-mobile">
-                            <i class="material-icons material-symbols-rounded" aria-hidden="true">forum</i>
-                            <span>Comms</span>
-                        </a>
-                    </li>
-
-                    <!-- Material Management -->
-                    <li class="nav-item" role="none">
-                        <a href="#tab-material-management" class="nav-link mobile-tab-link sidebar-category-link {{ $activeNavTab === '#tab-material-management' ? 'active' : '' }}"
-                            data-sargam-category-tab="1" role="tab" aria-selected="{{ $activeNavTab === '#tab-material-management' ? 'true' : 'false' }}"
-                            aria-controls="material-management-panel" id="material-management-tab-mobile">
-                            <i class="material-icons material-symbols-rounded" aria-hidden="true">inventory_2</i>
-                            <span>Material</span>
-                        </a>
-                    </li>
-
-                    <!-- Financial Dropdown -->
-                    <li class="nav-item dropup" role="none">
-                        <a class="nav-link mobile-tab-link dropdown-toggle-custom" href="#" id="financialDropdownMobile"
-                            role="menuitem" aria-haspopup="true" aria-expanded="false" data-bs-toggle="dropdown">
-                            <i class="material-icons material-symbols-rounded"
-                                aria-hidden="true">account_balance_wallet</i>
-                            <span>Finance</span>
-                        </a>
-
-                        <ul class="dropdown-menu shadow-lg border-0 rounded-xl p-2 mt-1"
-                            style="min-width: 180px; border: 1px solid rgba(0, 0, 0, 0.08);"
-                            aria-labelledby="financialDropdownMobile" role="menu">
-                            <li role="none">
-                                <a class="dropdown-item d-flex align-items-center gap-2 px-3 py-2 rounded-lg hover-lift"
-                                    href="#" role="menuitem">
-                                    <span>Budget</span>
-                                </a>
-                            </li>
-                            <li role="none">
-                                <a class="dropdown-item d-flex align-items-center gap-2 px-3 py-2 rounded-lg hover-lift"
-                                    href="#" role="menuitem">
-                                    <span>Accounts</span>
-                                </a>
-                            </li>
-                        </ul>
-                    </li>
+            <nav class="nav-container d-lg-none" aria-label="Modules">
+                <ul class="navbar-nav mobile-tabbar">
+                    {{-- Same permission-filtered modules as the desktop tabs ($sidebarMenus), so a
+                         user never sees a module on mobile that desktop hides from them. --}}
+                    @foreach($sidebarMenus as $category)
+                        @php
+                            $categoryTabHash = $category->slug === 'home' ? '#home' : '#tab-' . $category->slug;
+                            $isActive = ($activeNavTab ?? '') === $categoryTabHash;
+                            $mobileIcon = ['home' => 'bi-house', 'setup' => 'bi-gear', 'communications' => 'bi-chat-square-text', 'academics' => 'bi-mortarboard'][$category->slug] ?? 'bi-grid';
+                        @endphp
+                        <li class="nav-item" role="none">
+                            <a href="{{ $categoryTabHash }}" class="nav-link mobile-tab-link sidebar-category-link {{ $isActive ? 'active' : '' }}"
+                                data-sargam-category-tab="1" @if($isActive) aria-current="page" @endif
+                                id="{{ $category->slug }}-tab-mobile" data-id="{{ $category->id }}" data-slug="{{ $category->slug }}"
+                                title="{{ $category->name }}">
+                                <i class="bi {{ $mobileIcon }}" aria-hidden="true"></i>
+                                <span>{{ $category->slug === 'communications' ? 'Comms' : $category->name }}</span>
+                            </a>
+                        </li>
+                    @endforeach
 
                     <!-- Notifications (Offcanvas on mobile for reliable display) -->
                     <li class="nav-item" role="none">
                         <button type="button"
                             class="nav-link mobile-tab-link border-0 bg-transparent p-0 position-relative"
                             id="notificationBtnMobile" data-bs-toggle="offcanvas" data-bs-target="#notificationOffcanvasMobile"
-                            aria-controls="notificationOffcanvasMobile" aria-label="Notifications" title="Notifications">
+                            aria-controls="notificationOffcanvasMobile" title="Notifications"
+                            aria-label="{{ $unreadCount > 0 ? ($unreadCount > 99 ? '99+' : $unreadCount) . ' unread notifications' : 'Notifications' }}">
                             @php
                             $unreadCountMobile = notification()->getUnreadCount(Auth::user()->user_id ?? 0);
                             @endphp
-                            <i class="material-icons material-symbols-rounded header-notification-bell {{ $unreadCountMobile > 0 ? 'header-notification-bell--ring' : '' }}" aria-hidden="true">notifications_active</i>
+                            <i class="bi bi-bell header-notification-bell {{ $unreadCountMobile > 0 ? 'header-notification-bell--ring' : '' }}" aria-hidden="true"></i>
                             @if($unreadCountMobile > 0)
                             <span class="position-absolute top-0 start-100 translate-middle badge rounded-1 bg-danger notification-badge-mobile" style="font-size: 9px;">
                                 {{ $unreadCountMobile > 99 ? '99+' : $unreadCountMobile }}
@@ -445,16 +332,16 @@
                         </button>
                     </li>
 
-                    <!-- Search -->
-                    <li class="nav-item" role="none">
+                    <!-- Search: only jumps to the page's table search, so it stays hidden until one exists -->
+                    <li class="nav-item" role="none" id="mobileSearchTab" hidden>
                         <button type="button" class="nav-link mobile-tab-link search-trigger"
-                            aria-label="Open search" aria-expanded="false" aria-controls="searchModal">
-                            <i class="material-icons material-symbols-rounded" aria-hidden="true">search</i>
+                            aria-label="Search this table">
+                            <i class="bi bi-search" aria-hidden="true"></i>
                             <span>Search</span>
                         </button>
                     </li>
                 </ul>
-            </div>
+            </nav>
 
             <!-- Mobile Notifications Offcanvas (slides up from bottom) -->
             <div class="offcanvas offcanvas-bottom d-lg-none" tabindex="-1" id="notificationOffcanvasMobile"
@@ -725,7 +612,7 @@
     position: absolute;
     top: -40px;
     left: 10px;
-    background: #004a93;
+    background: #004384;
     color: #fff;
     padding: 6px 14px;
     z-index: 9999;
@@ -877,7 +764,7 @@
     padding: 6px 10px !important;
     border-radius: 8px;
 }
-.header-search-btn:hover { color: #004a93 !important; }
+.header-search-btn:hover { color: #004384 !important; }
 
 /* =====================
    RIGHT SIDE - Actions
@@ -953,9 +840,9 @@
     transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
 }
 .header-logout-btn:hover {
-    color: #004a93 !important;
-    background-color: rgba(0, 74, 147, 0.06) !important;
-    border-color: rgba(0, 74, 147, 0.1);
+    color: #004384 !important;
+    background-color: rgba(0, 67, 132, 0.06) !important;
+    border-color: rgba(0, 67, 132, 0.1);
 }
 
 /* Notification dropdown alignment */
@@ -1617,12 +1504,18 @@
 
                 // Search trigger functionality - scroll to DataTables search or focus search input
                 const searchTriggers = document.querySelectorAll('.search-trigger');
+                const mobileSearchTab = document.getElementById('mobileSearchTab');
+                const revealMobileSearch = () => {
+                    if (mobileSearchTab && document.querySelector('.dataTables_filter input')) mobileSearchTab.hidden = false;
+                };
+                revealMobileSearch();
+                // DataTables announces init through jQuery only; a native listener never fires.
+                if (window.jQuery) jQuery(document).on('init.dt', revealMobileSearch);
                 if (searchTriggers.length) {
                     searchTriggers.forEach(trigger => {
                         trigger.addEventListener('click', function(e) {
                             e.preventDefault();
                             e.stopPropagation();
-                            this.setAttribute('aria-expanded', 'true');
                             // Find DataTables search input on current page
                             const dtSearchInput = document.querySelector('.dataTables_filter input');
                             if (dtSearchInput) {
@@ -1847,6 +1740,11 @@ document.addEventListener('DOMContentLoaded', function() {
     window.SARGAM_IS_DASHBOARD = @json($isDashboardPage ?? false);
     window.SARGAM_DASHBOARD_URL = @json(route('admin.dashboard'));
     window.SARGAM_CATEGORY_LANDING_URLS = @json($categoryLandingUrls ?? ['#home' => route('admin.dashboard')]);
+    // A role=tab link is "selected"; any other nav link is the "current" page (aria-selected is invalid there).
+    window.sargamMarkCurrent = function (el, on) {
+        if (el.getAttribute('role') === 'tab') { el.setAttribute('aria-selected', on ? 'true' : 'false'); return; }
+        if (on) el.setAttribute('aria-current', 'page'); else el.removeAttribute('aria-current');
+    };
 </script>
 <script>
 document.addEventListener('DOMContentLoaded', function() {
@@ -1921,14 +1819,9 @@ document.addEventListener('DOMContentLoaded', function() {
         }
 
         document.querySelectorAll('.sidebar-category-link').forEach(function (l) {
-            const href = l.getAttribute('href');
-            if (href === targetId) {
-                l.classList.add('active');
-                l.setAttribute('aria-selected', 'true');
-            } else {
-                l.classList.remove('active');
-                l.setAttribute('aria-selected', 'false');
-            }
+            const on = l.getAttribute('href') === targetId;
+            l.classList.toggle('active', on);
+            window.sargamMarkCurrent(l, on);
         });
 
         try {

@@ -5,73 +5,66 @@
 @section('setup_content')
 <div class="container-fluid">
     <x-breadcrum title="Create New Category" />
-    <div class="datatables"> 
-        <div class="card" >
-            <div class="card-body">
-                <div class="row justify-content-center">
-                    <div class="col-md-8"> 
-                        @if ($parentRepository)
-                            <div class="alert alert-info mb-4" style="background-color: #e7f3ff; border-color: #b3d9ff;">
-                                <i class="fas fa-info-circle"></i>
-                                <strong>Parent:</strong> {{ $parentRepository->course_repository_name }}
-                            </div>
-                        @endif
 
-                        <form action="{{ route('course-repository.store') }}" method="POST" enctype="multipart/form-data">
-                            @csrf
+    @if ($parentRepository)
+        <div class="alert alert-info d-flex align-items-center gap-2" role="status">
+            <i class="bi bi-info-circle" aria-hidden="true"></i>
+            <span><strong>Parent:</strong> {{ $parentRepository->course_repository_name }}</span>
+        </div>
+    @endif
 
-                            <div class="mb-3">
-                                <label for="course_repository_name" class="form-label"><strong>Category Name *</strong></label>
-                                <input type="text" class="form-control @error('course_repository_name') is-invalid @enderror" 
-                                       id="course_repository_name" name="course_repository_name" 
-                                       value="{{ old('course_repository_name') }}" required placeholder="Enter category name">
-                                @error('course_repository_name')
-                                    <small class="text-danger d-block mt-1">{{ $message }}</small>
-                                @enderror
-                            </div>
+    <form action="{{ route('course-repository.store') }}" method="POST" enctype="multipart/form-data">
+        @csrf
 
-                            <div class="mb-3">
-                                <label for="course_repository_details" class="form-label"><strong>Details</strong></label>
-                                <textarea class="form-control @error('course_repository_details') is-invalid @enderror" 
-                                          id="course_repository_details" name="course_repository_details" 
-                                          rows="3" placeholder="Enter description (optional)">{{ old('course_repository_details') }}</textarea>
-                                @error('course_repository_details')
-                                    <small class="text-danger d-block mt-1">{{ $message }}</small>
-                                @enderror
-                            </div>
+        <section class="ds-form-section">
+            <h2 class="ds-form-section-title">Category details</h2>
+            <div class="row g-3">
+                <div class="col-lg-8">
+                    <label for="course_repository_name" class="ds-form-label">Category Name <span class="ds-req" aria-hidden="true">*</span></label>
+                    <input type="text" class="form-control ds-control @error('course_repository_name') is-invalid @enderror"
+                           id="course_repository_name" name="course_repository_name"
+                           value="{{ old('course_repository_name') }}" required aria-required="true" placeholder="Enter category name"
+                           @error('course_repository_name') aria-describedby="course_repository_name_error" @enderror>
+                    @error('course_repository_name')
+                        <div id="course_repository_name_error" class="ds-field-error" role="alert">{{ $message }}</div>
+                    @enderror
+                </div>
 
-                            <div class="mb-3">
-                                <label for="category_image" class="form-label"><strong>Category Image</strong></label>
-                                <input type="file" class="form-control @error('category_image') is-invalid @enderror" 
-                                       id="category_image" name="category_image" 
-                                       accept="image/jpeg,image/png,image/jpg,image/gif">
-                                <small class="text-muted d-block mt-1">Supported formats: JPEG, PNG, JPG, GIF (Max 2MB)</small>
-                                @error('category_image')
-                                    <small class="text-danger d-block mt-1">{{ $message }}</small>
-                                @enderror
-                                <img id="preview_image" src="" alt="Preview" style="max-width: 150px; margin-top: 0.5rem; display: none; border-radius: 8px;" class="img-thumbnail">
-                            </div>
+                <div class="col-lg-8">
+                    <label for="course_repository_details" class="ds-form-label">Details</label>
+                    <textarea class="form-control ds-control @error('course_repository_details') is-invalid @enderror"
+                              id="course_repository_details" name="course_repository_details"
+                              rows="3" placeholder="Enter description (optional)"
+                              @error('course_repository_details') aria-describedby="course_repository_details_error" @enderror>{{ old('course_repository_details') }}</textarea>
+                    @error('course_repository_details')
+                        <div id="course_repository_details_error" class="ds-field-error" role="alert">{{ $message }}</div>
+                    @enderror
+                </div>
 
-                            <div class="d-flex gap-2 mt-4">
-                                <button type="submit" class="btn btn-success">
-                                    <i class="fas fa-save"></i> Save
-                                </button>
-                                @if ($parentRepository)
-                                    <a href="{{ route('course-repository.show', $parentRepository->pk) }}" class="btn btn-secondary">
-                                        <i class="fas fa-arrow-left"></i> Back
-                                    </a>
-                                @else
-                                    <a href="{{ route('course-repository.index') }}" class="btn btn-secondary">
-                                        <i class="fas fa-arrow-left"></i> Back
-                                    </a>
-                                @endif
-                            </div>
-                        </form>
-                    </div>
+                <div class="col-lg-8">
+                    <label for="category_image" class="ds-form-label">Category Image</label>
+                    <input type="file" class="form-control ds-control @error('category_image') is-invalid @enderror"
+                           id="category_image" name="category_image"
+                           accept="image/jpeg,image/png,image/jpg,image/gif"
+                           aria-describedby="category_image_help @error('category_image') category_image_error @enderror">
+                    <div id="category_image_help" class="ds-form-help">Supported formats: JPEG, PNG, JPG, GIF (Max 2MB)</div>
+                    @error('category_image')
+                        <div id="category_image_error" class="ds-field-error" role="alert">{{ $message }}</div>
+                    @enderror
+                    <img id="preview_image" src="" alt="Preview" style="max-width: 150px; margin-top: 0.5rem; display: none;" class="img-thumbnail">
                 </div>
             </div>
+        </section>
+
+        <div class="ds-form-footer">
+            @if ($parentRepository)
+                <a href="{{ route('course-repository.show', $parentRepository->pk) }}" class="btn ds-btn-cancel">Cancel</a>
+            @else
+                <a href="{{ route('course-repository.index') }}" class="btn ds-btn-cancel">Cancel</a>
+            @endif
+            <button type="submit" class="btn ds-btn-submit">Save</button>
         </div>
-    </div>
+    </form>
 </div>
 @endsection
 

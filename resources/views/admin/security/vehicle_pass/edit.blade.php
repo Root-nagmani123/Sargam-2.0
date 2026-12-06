@@ -2,242 +2,183 @@
 @section('title', 'Edit Vehicle Pass Application - Security Management')
 @section('setup_content')
 <div class="container-fluid">
-    <div class="card" style="border-left:4px solid #004a93;">
-        <div class="card-header bg-white">
-            <div class="d-flex justify-content-between align-items-center">
-                <h4 class="mb-0">Edit Vehicle Pass Application - {{ $vehiclePass->vehicle_req_id }}</h4>
-                <a href="{{ route('admin.security.vehicle_pass.index') }}" class="btn btn-secondary">
-                    <i class="material-icons material-symbols-rounded" style="font-size:20px;vertical-align:middle;">arrow_back</i>
-                    Back to List
-                </a>
+    <x-breadcrum title="Edit Vehicle Pass Application - {{ $vehiclePass->vehicle_req_id }}" />
+
+    <p class="ds-form-help mb-3">Only pending applications can be edited.</p>
+
+    <form action="{{ route('admin.security.vehicle_pass.update', encrypt($vehiclePass->vehicle_tw_pk)) }}" method="POST" enctype="multipart/form-data" id="vehiclePassForm">
+        @csrf
+        <input type="hidden" name="emp_master_pk" value="{{ old('emp_master_pk', $vehiclePass->emp_master_pk) }}">
+
+        @php
+            $storedApplicantTypeStr = \App\Models\VehiclePassTWApply::applicantTypeToFormValue($vehiclePass->applicant_type ?? null);
+            if (! in_array($storedApplicantTypeStr, ['employee', 'others', 'government_vehicle'], true)) {
+                $storedApplicantTypeStr = $vehiclePass->gov_veh == 1 ? 'government_vehicle' : ($vehiclePass->emp_master_pk ? 'employee' : 'others');
+            }
+            $editApplicantType = old('applicant_type', $storedApplicantTypeStr ?? 'others');
+            $editOthersMode = ($editApplicantType === 'others');
+            $editName = old('applicant_name', $editApplicantDisplay['name'] ?? '');
+            $editDesignation = old('designation', $editApplicantDisplay['designation'] ?? '');
+            $editDepartment = old('department', $editApplicantDisplay['department'] ?? '');
+        @endphp
+
+        <fieldset class="ds-form-section">
+            <legend class="ds-form-section-title">Applicant type</legend>
+            <div class="d-flex flex-wrap gap-4 align-items-center">
+                <div class="form-check form-check-inline">
+                    <input class="form-check-input" type="radio" name="applicant_type" id="applicant_type_employee" value="employee" {{ $editApplicantType === 'employee' ? 'checked' : '' }}>
+                    <label class="form-check-label" for="applicant_type_employee">Employee</label>
+                </div>
+                <div class="form-check form-check-inline">
+                    <input class="form-check-input" type="radio" name="applicant_type" id="applicant_type_others" value="others" {{ $editApplicantType === 'others' ? 'checked' : '' }}>
+                    <label class="form-check-label" for="applicant_type_others">Others</label>
+                </div>
+                <div class="form-check form-check-inline">
+                    <input class="form-check-input" type="radio" name="applicant_type" id="applicant_type_government" value="government_vehicle" {{ $editApplicantType === 'government_vehicle' ? 'checked' : '' }}>
+                    <label class="form-check-label" for="applicant_type_government">Government Vehicle</label>
+                </div>
+            </div>
+            @error('applicant_type')<div class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+            @error('emp_master_pk')<div class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+        </fieldset>
+
+        <div class="ds-form-section">
+            <h2 class="ds-form-section-title">Vehicle and applicant details</h2>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label for="employee_id_card" class="ds-form-label">ID Card Number</label>
+                    <input type="text" name="employee_id_card" id="employee_id_card" class="form-control ds-control {{ $editOthersMode ? '' : 'bg-light' }} @error('employee_id_card') is-invalid @enderror"
+                        value="{{ old('employee_id_card', $vehiclePass->employee_id_card) }}" placeholder="Enter ID Card Number" maxlength="100"
+                        @unless($editOthersMode) readonly @endunless @error('employee_id_card') aria-invalid="true" aria-describedby="employee_id_card_error" @enderror>
+                    <div id="editVehiclePassIdCardLookupHint" class="ds-form-help d-none" role="status"></div>
+                    @error('employee_id_card')<div id="employee_id_card_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                </div>
+                <div class="col-md-6">
+                    <label for="applicant_name" class="ds-form-label">Name</label>
+                    <input type="text" name="applicant_name" id="applicant_name" class="form-control ds-control {{ $editOthersMode ? '' : 'bg-light' }} @error('applicant_name') is-invalid @enderror"
+                        value="{{ $editName }}" placeholder="—"
+                        @unless($editOthersMode) readonly @endunless @error('applicant_name') aria-invalid="true" aria-describedby="applicant_name_error" @enderror>
+                    @error('applicant_name')<div id="applicant_name_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                </div>
+                <div class="col-md-6">
+                    <label for="designation" class="ds-form-label">Designation</label>
+                    <input type="text" name="designation" id="designation" class="form-control ds-control {{ $editOthersMode ? '' : 'bg-light' }} @error('designation') is-invalid @enderror"
+                        value="{{ $editDesignation }}" placeholder="—"
+                        @unless($editOthersMode) readonly @endunless @error('designation') aria-invalid="true" aria-describedby="designation_error" @enderror>
+                    @error('designation')<div id="designation_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                </div>
+                <div class="col-md-6">
+                    <label for="department" class="ds-form-label">Department</label>
+                    <input type="text" name="department" id="department" class="form-control ds-control {{ $editOthersMode ? '' : 'bg-light' }} @error('department') is-invalid @enderror"
+                        value="{{ $editDepartment }}" placeholder="—"
+                        @unless($editOthersMode) readonly @endunless @error('department') aria-invalid="true" aria-describedby="department_error" @enderror>
+                    @error('department')<div id="department_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                </div>
+                <div class="col-md-6">
+                    <label for="vehicle_type" class="ds-form-label">Vehicle Type <span class="ds-req" aria-hidden="true">*</span></label>
+                    <select name="vehicle_type" id="vehicle_type" class="form-select ds-control @error('vehicle_type') is-invalid @enderror" required aria-required="true" @error('vehicle_type') aria-invalid="true" aria-describedby="vehicle_type_error" @enderror>
+                        <option value="">Select</option>
+                        @foreach($vehicleTypes as $vt)
+                            <option value="{{ $vt->pk }}" {{ (old('vehicle_type', $vehiclePass->vehicle_type) == $vt->pk) ? 'selected' : '' }}>{{ $vt->vehicle_type }}</option>
+                        @endforeach
+                    </select>
+                    @error('vehicle_type')<div id="vehicle_type_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                </div>
+                <div class="col-md-6">
+                    <label for="vehicle_no" class="ds-form-label">Vehicle Number <span class="ds-req" aria-hidden="true">*</span></label>
+                    <input type="text" name="vehicle_no" id="vehicle_no" class="form-control ds-control @error('vehicle_no') is-invalid @enderror"
+                        value="{{ old('vehicle_no', $vehiclePass->vehicle_no) }}" placeholder="Enter Vehicle Number" required aria-required="true" maxlength="50" @error('vehicle_no') aria-invalid="true" aria-describedby="vehicle_no_error" @enderror>
+                    @error('vehicle_no')<div id="vehicle_no_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                </div>
             </div>
         </div>
-        <div class="card-body">
-            <p class="text-muted">Please update the vehicle pass application details below. Note: Only pending applications can be edited.</p>
-            
-            @if ($errors->any())
-                <div class="alert alert-danger">
-                    <strong>Whoops!</strong> There were some problems with your input.
-                    <ul class="mb-0 mt-2">
-                        @foreach ($errors->all() as $error)
-                            <li>{{ $error }}</li>
-                        @endforeach
-                    </ul>
+
+        <div class="ds-form-section">
+            <h2 class="ds-form-section-title">Validity period</h2>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label for="veh_card_valid_from" class="ds-form-label">Valid From <span class="ds-req" aria-hidden="true">*</span></label>
+                    <input type="date" name="veh_card_valid_from" id="veh_card_valid_from"
+                        class="form-control ds-control @error('veh_card_valid_from') is-invalid @enderror"
+                        value="{{ old('veh_card_valid_from', $vehiclePass->veh_card_valid_from ? \Carbon\Carbon::parse($vehiclePass->veh_card_valid_from)->format('Y-m-d') : '') }}"
+                        min="{{ now()->format('Y-m-d') }}"
+                        required aria-required="true" @error('veh_card_valid_from') aria-invalid="true" aria-describedby="veh_card_valid_from_error" @enderror>
+                    @error('veh_card_valid_from')<div id="veh_card_valid_from_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
                 </div>
-            @endif
-
-            @php
-                $storedApplicantTypeStr = \App\Models\VehiclePassTWApply::applicantTypeToFormValue($vehiclePass->applicant_type ?? null);
-                if (! in_array($storedApplicantTypeStr, ['employee', 'others', 'government_vehicle'], true)) {
-                    $storedApplicantTypeStr = $vehiclePass->gov_veh == 1 ? 'government_vehicle' : ($vehiclePass->emp_master_pk ? 'employee' : 'others');
-                }
-                $editApplicantType = old('applicant_type', $storedApplicantTypeStr ?? 'others');
-                $editOthersMode = ($editApplicantType === 'others');
-                $editName = old('applicant_name', $editApplicantDisplay['name'] ?? '');
-                $editDesignation = old('designation', $editApplicantDisplay['designation'] ?? '');
-                $editDepartment = old('department', $editApplicantDisplay['department'] ?? '');
-            @endphp
-
-            <form action="{{ route('admin.security.vehicle_pass.update', encrypt($vehiclePass->vehicle_tw_pk)) }}" method="POST" enctype="multipart/form-data" id="vehiclePassForm">
-                @csrf
-                <input type="hidden" name="emp_master_pk" value="{{ old('emp_master_pk', $vehiclePass->emp_master_pk) }}">
-
-                <div class="card border-0 shadow-sm mb-4">
-                    <div class="card-body p-4">
-                        <div class="d-flex flex-wrap gap-4 align-items-center">
-                            <span class="fw-semibold text-dark me-2">Applicant type:</span>
-                            <div class="form-check form-check-inline">
-                                <input class="form-check-input" type="radio" name="applicant_type" id="applicant_type_employee" value="employee" {{ $editApplicantType === 'employee' ? 'checked' : '' }}>
-                                <label class="form-check-label" for="applicant_type_employee">Employee</label>
-                            </div>
-                            <div class="form-check form-check-inline">
-                                <input class="form-check-input" type="radio" name="applicant_type" id="applicant_type_others" value="others" {{ $editApplicantType === 'others' ? 'checked' : '' }}>
-                                <label class="form-check-label" for="applicant_type_others">Others</label>
-                            </div>
-                            <div class="form-check form-check-inline">
-                                <input class="form-check-input" type="radio" name="applicant_type" id="applicant_type_government" value="government_vehicle" {{ $editApplicantType === 'government_vehicle' ? 'checked' : '' }}>
-                                <label class="form-check-label" for="applicant_type_government">Government Vehicle</label>
-                            </div>
-                        </div>
-                    </div>
+                <div class="col-md-6">
+                    <label for="vech_card_valid_to" class="ds-form-label">Valid To <span class="ds-req" aria-hidden="true">*</span></label>
+                    <input type="date" name="vech_card_valid_to" id="vech_card_valid_to"
+                        class="form-control ds-control @error('vech_card_valid_to') is-invalid @enderror"
+                        value="{{ old('vech_card_valid_to', $vehiclePass->vech_card_valid_to ? \Carbon\Carbon::parse($vehiclePass->vech_card_valid_to)->format('Y-m-d') : '') }}"
+                        min="{{ now()->format('Y-m-d') }}"
+                        required aria-required="true" @error('vech_card_valid_to') aria-invalid="true" aria-describedby="vech_card_valid_to_error" @enderror>
+                    @error('vech_card_valid_to')<div id="vech_card_valid_to_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
                 </div>
-
-                <div class="row">
-                    <div class="col-md-12 mb-3">
-                        <label class="form-label fw-bold text-primary">Vehicle & Applicant Details</label>
-                        <hr class="mt-1">
-                    </div>
-                </div>
-
-                <div class="row">
-                    <div class="col-md-6">
-                        <div class="mb-3">
-                            <label for="employee_id_card" class="form-label">ID Card Number</label>
-                            <input type="text" name="employee_id_card" id="employee_id_card" class="form-control {{ $editOthersMode ? '' : 'bg-light' }}"
-                                value="{{ old('employee_id_card', $vehiclePass->employee_id_card) }}" placeholder="Enter ID Card Number" maxlength="100"
-                                @unless($editOthersMode) readonly @endunless>
-                            <div id="editVehiclePassIdCardLookupHint" class="small mt-1 d-none" role="status"></div>
-                        </div>
-                    </div>
-                    <div class="col-md-6">
-                        <div class="mb-3">
-                            <label for="applicant_name" class="form-label">Name</label>
-                            <input type="text" name="applicant_name" id="applicant_name" class="form-control {{ $editOthersMode ? '' : 'bg-light' }}"
-                                value="{{ $editName }}" placeholder="—"
-                                @unless($editOthersMode) readonly @endunless>
-                        </div>
-                    </div>
-                    <div class="col-md-6">
-                        <div class="mb-3">
-                            <label for="designation" class="form-label">Designation</label>
-                            <input type="text" name="designation" id="designation" class="form-control {{ $editOthersMode ? '' : 'bg-light' }}"
-                                value="{{ $editDesignation }}" placeholder="—"
-                                @unless($editOthersMode) readonly @endunless>
-                        </div>
-                    </div>
-                    <div class="col-md-6">
-                        <div class="mb-3">
-                            <label for="department" class="form-label">Department</label>
-                            <input type="text" name="department" id="department" class="form-control {{ $editOthersMode ? '' : 'bg-light' }}"
-                                value="{{ $editDepartment }}" placeholder="—"
-                                @unless($editOthersMode) readonly @endunless>
-                        </div>
-                    </div>
-                    <div class="col-md-6">
-                        <div class="mb-3">
-                            <label for="vehicle_type" class="form-label">Vehicle Type <span class="text-danger">*</span></label>
-                            <select name="vehicle_type" id="vehicle_type" class="form-select @error('vehicle_type') is-invalid @enderror" required>
-                                <option value="">Select</option>
-                                @foreach($vehicleTypes as $vt)
-                                    <option value="{{ $vt->pk }}" {{ (old('vehicle_type', $vehiclePass->vehicle_type) == $vt->pk) ? 'selected' : '' }}>{{ $vt->vehicle_type }}</option>
-                                @endforeach
-                            </select>
-                            @error('vehicle_type')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                        </div>
-                    </div>
-                    <div class="col-md-6">
-                        <div class="mb-3">
-                            <label for="vehicle_no" class="form-label">Vehicle Number <span class="text-danger">*</span></label>
-                            <input type="text" name="vehicle_no" id="vehicle_no" class="form-control @error('vehicle_no') is-invalid @enderror"
-                                value="{{ old('vehicle_no', $vehiclePass->vehicle_no) }}" placeholder="Enter Vehicle Number" required maxlength="50">
-                            @error('vehicle_no')<div class="invalid-feedback">{{ $message }}</div>@enderror
-                        </div>
-                    </div>
-                </div>
-
-                <div class="row">
-                    <div class="col-md-12 mb-3 mt-2">
-                        <label class="form-label fw-bold text-primary">Validity Period</label>
-                        <hr class="mt-1">
-                    </div>
-                </div>
-
-                <div class="row">
-                    <div class="col-md-6">
-                        <div class="mb-3">
-                            <label for="veh_card_valid_from" class="form-label">
-                                Valid From <span class="text-danger">*</span>
-                            </label>
-                            <input type="date" name="veh_card_valid_from" id="veh_card_valid_from" 
-                                class="form-control @error('veh_card_valid_from') is-invalid @enderror" 
-                                value="{{ old('veh_card_valid_from', $vehiclePass->veh_card_valid_from ? \Carbon\Carbon::parse($vehiclePass->veh_card_valid_from)->format('Y-m-d') : '') }}" 
-                                min="{{ now()->format('Y-m-d') }}"
-                                required>
-                            @error('veh_card_valid_from')
-                                <div class="invalid-feedback">{{ $message }}</div>
-                            @enderror
-                        </div>
-                    </div>
-
-                    <div class="col-md-6">
-                        <div class="mb-3">
-                            <label for="vech_card_valid_to" class="form-label">
-                                Valid To <span class="text-danger">*</span>
-                            </label>
-                            <input type="date" name="vech_card_valid_to" id="vech_card_valid_to" 
-                                class="form-control @error('vech_card_valid_to') is-invalid @enderror" 
-                                value="{{ old('vech_card_valid_to', $vehiclePass->vech_card_valid_to ? \Carbon\Carbon::parse($vehiclePass->vech_card_valid_to)->format('Y-m-d') : '') }}" 
-                                min="{{ now()->format('Y-m-d') }}"
-                                required>
-                            @error('vech_card_valid_to')
-                                <div class="invalid-feedback">{{ $message }}</div>
-                            @enderror
-                        </div>
-                    </div>
-                </div>
-
-                <div class="row">
-                    <div class="col-md-12 mb-3 mt-2">
-                        <label class="form-label fw-bold text-primary">Additional Information</label>
-                        <hr class="mt-1">
-                    </div>
-                </div>
-
-                <div class="row">
-                    <div class="col-md-12">
-                        <div class="mb-3">
-                            <label for="doc_upload" class="form-label">Ownership Documents</label>
-                            @php
-                                $docPath = $vehiclePass->doc_upload;
-                                $docExists = $docPath && \Storage::disk('public')->exists($docPath);
-                            @endphp
-                            @if($docExists)
-                                @php $ext = strtolower(pathinfo($docPath, PATHINFO_EXTENSION)); @endphp
-                                <div class="vehicle-pass-edit-current mb-2 position-relative d-inline-block">
-                                    <div class="vehicle-pass-preview-inner position-relative p-2 rounded border bg-light">
-                                        @if(in_array($ext, ['jpg','jpeg','png','gif']))
-                                            <img src="{{ asset('storage/' . $docPath) }}" alt="Current document" style="max-height:120px; border-radius:4px; display:block;">
-                                        @else
-                                            <div class="d-flex flex-column align-items-center justify-content-center p-2">
-                                                <i class="material-icons material-symbols-rounded text-muted mb-1">description</i>
-                                                <span class="small text-break text-center">{{ basename($docPath) }}</span>
-                                            </div>
-                                        @endif
-                                        <a href="{{ asset('storage/' . $docPath) }}" target="_blank" class="btn btn-sm btn-outline-primary mt-2 w-100">View</a>
-                                    </div>
-                                </div>
-                            @elseif($docPath)
-                                <div class="text-warning small mb-2">No file available in storage</div>
-                            @endif
-                            <div class="vehicle-pass-upload-zone position-relative" id="editDocUploadZone" style="min-height:120px; border:2px dashed #dee2e6; border-radius:0.5rem; padding:1rem; cursor:pointer; background:#f8f9fa;">
-                                <input type="file" name="doc_upload" id="doc_upload" class="d-none" accept=".pdf,.jpg,.jpeg,.png">
-                                <div class="vehicle-pass-upload-placeholder text-center" id="editDocPlaceholder">
-                                    <i class="material-icons material-symbols-rounded text-muted">upload</i>
-                                    <p class="small mb-0 mt-1">Click to upload or drag and drop (optional - replace current)</p>
-                                    <span class="small text-muted">Allowed: PDF, JPG, PNG. Max size: 2 MB</span>
-                                </div>
-                                <div class="vehicle-pass-upload-preview d-none" id="editDocPreview">
-                                    <div class="vehicle-pass-preview-inner position-relative d-inline-block p-2 rounded border bg-white shadow-sm" style="min-width:200px; min-height:100px;">
-                                        <img src="" alt="Preview" class="d-none" id="editDocPreviewImg" style="max-height:120px; border-radius:4px;">
-                                        <div class="d-none flex-column align-items-center justify-content-center p-2" id="editDocFileNameWrap">
-                                            <i class="material-icons material-symbols-rounded text-muted mb-1">description</i>
-                                            <p class="small text-muted mb-0 text-break text-center" id="editDocFileName"></p>
-                                        </div>
-                                        <button type="button" class="btn btn-danger btn-sm position-absolute rounded-circle shadow border border-2 border-white" id="editDocRemove" style="top:-8px;right:-8px;width:32px;height:32px;padding:0;z-index:10;display:inline-flex;align-items:center;justify-content:center;" aria-label="Remove" title="Remove"><i class="material-icons material-symbols-rounded" style="font-size:20px;">close</i></button>
-                                    </div>
-                                </div>
-                            </div>
-                            @error('doc_upload')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                        </div>
-                    </div>
-                </div>
-
-                <div class="row mt-3">
-                    <div class="col-md-12">
-                        <button type="submit" class="btn btn-success me-2">
-                            <i class="material-icons material-symbols-rounded" style="font-size:20px;vertical-align:middle;">update</i>
-                            Update Application
-                        </button>
-                        <a href="{{ route('admin.security.vehicle_pass.index') }}" class="btn btn-secondary">
-                            <i class="material-icons material-symbols-rounded" style="font-size:20px;vertical-align:middle;">cancel</i>
-                            Cancel
-                        </a>
-                    </div>
-                </div>
-            </form>
+            </div>
         </div>
-    </div>
+
+        <div class="ds-form-section">
+            <h2 class="ds-form-section-title">Additional information</h2>
+            <label for="doc_upload" class="ds-form-label">Ownership Documents</label>
+            @php
+                $docPath = $vehiclePass->doc_upload;
+                $docExists = $docPath && \Storage::disk('public')->exists($docPath);
+            @endphp
+            @if($docExists)
+                @php $ext = strtolower(pathinfo($docPath, PATHINFO_EXTENSION)); @endphp
+                <div class="vehicle-pass-edit-current mb-2 position-relative d-inline-block">
+                    <div class="vehicle-pass-preview-inner position-relative p-2 rounded border bg-light">
+                        @if(in_array($ext, ['jpg','jpeg','png','gif']))
+                            <img src="{{ asset('storage/' . $docPath) }}" alt="Current document" style="max-height:120px; border-radius:4px; display:block;">
+                        @else
+                            <div class="d-flex flex-column align-items-center justify-content-center p-2">
+                                <i class="bi bi-file-earmark-text text-muted mb-1" aria-hidden="true"></i>
+                                <span class="small text-break text-center">{{ basename($docPath) }}</span>
+                            </div>
+                        @endif
+                        <a href="{{ asset('storage/' . $docPath) }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary mt-2 w-100">View</a>
+                    </div>
+                </div>
+            @elseif($docPath)
+                <div class="ds-form-help mb-2">No file available in storage</div>
+            @endif
+            <div class="vehicle-pass-upload-zone position-relative" id="editDocUploadZone">
+                <input type="file" name="doc_upload" id="doc_upload" class="visually-hidden @error('doc_upload') is-invalid @enderror" accept=".pdf,.jpg,.jpeg,.png" aria-describedby="doc_upload_help @error('doc_upload')doc_upload_error @enderror" @error('doc_upload') aria-invalid="true" @enderror>
+                <div class="vehicle-pass-upload-placeholder text-center" id="editDocPlaceholder">
+                    <i class="bi bi-upload text-muted" aria-hidden="true"></i>
+                    <p class="small mb-0 mt-1">Click to upload or drag and drop (optional - replace current)</p>
+                    <span id="doc_upload_help" class="ds-form-help d-block">Allowed: PDF, JPG, PNG. Max size: 2 MB</span>
+                </div>
+                <div class="vehicle-pass-upload-preview d-none" id="editDocPreview">
+                    <div class="vehicle-pass-preview-inner position-relative d-inline-block p-2 rounded border bg-white shadow-sm" style="min-width:200px; min-height:100px;">
+                        <img src="" alt="Preview" class="d-none" id="editDocPreviewImg" style="max-height:120px; border-radius:4px;">
+                        <div class="d-none flex-column align-items-center justify-content-center p-2" id="editDocFileNameWrap">
+                            <i class="bi bi-file-earmark-text text-muted mb-1" aria-hidden="true"></i>
+                            <p class="small text-muted mb-0 text-break text-center" id="editDocFileName"></p>
+                        </div>
+                        <button type="button" class="btn btn-danger btn-sm position-absolute rounded-circle shadow border border-2 border-white vehicle-pass-edit-remove" id="editDocRemove" aria-label="Remove" title="Remove"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+                    </div>
+                </div>
+            </div>
+            @error('doc_upload')<div id="doc_upload_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+        </div>
+
+        <div class="ds-form-footer">
+            <a href="{{ route('admin.security.vehicle_pass.index') }}" class="btn ds-btn-cancel">Cancel</a>
+            <button type="submit" class="btn ds-btn-submit">Update</button>
+        </div>
+    </form>
 </div>
+
+@push('styles')
+<style>
+/* Upload drop zone (was inline styles). The file input is visually hidden but
+   still tabbable, so the zone carries the focus ring. */
+#editDocUploadZone { min-height: 120px; border: 2px dashed var(--ds-line); border-radius: var(--ds-radius-2); padding: 1rem; cursor: pointer; background: var(--ds-surface-2); }
+#editDocUploadZone:focus-within { border-color: var(--ds-primary); box-shadow: var(--ds-focus-ring); }
+.vehicle-pass-edit-remove { top: -8px; right: -8px; width: 32px; height: 32px; padding: 0; z-index: 10; display: inline-flex; align-items: center; justify-content: center; }
+</style>
+@endpush
 @endsection
 
 @push('scripts')

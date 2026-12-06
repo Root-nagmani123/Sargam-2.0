@@ -1,7 +1,8 @@
 {{-- @include vars: applications (LengthAwarePaginator) --}}
-<div class="datatables">
+@php $statusTones = ['success' => 'ds-status--success', 'danger' => 'ds-status--danger', 'warning' => 'ds-status--warning', 'primary' => 'ds-status--info', 'info' => 'ds-status--info']; @endphp
+<div class="programme-dt-panel">
     <div class="table-responsive">
-        <table class="table text-nowrap align-middle mb-0 vehicle-pass-approval-table">
+        <table class="table table-hover align-middle mb-0 w-100 programme-dt-table vehicle-pass-approval-table">
             <thead>
                 <tr>
                     <th scope="col">Employee Name</th>
@@ -11,7 +12,7 @@
                     <th scope="col">Vehicle Pass No</th>
                     <th scope="col">Employee ID</th>
                     <th scope="col">Applied On</th>
-                    <th scope="col">Actions</th>
+                    <th scope="col">Action</th>
                 </tr>
             </thead>
             <tbody>
@@ -21,7 +22,7 @@
                         <td><strong>{{ $app->vehicle_number ?? '--' }}</strong></td>
                         <td>{{ $app->vehicle_type ?? '--' }}</td>
                         <td>
-                            <span class="badge bg-{{ $app->status_class ?? 'secondary' }}">
+                            <span class="ds-status {{ $statusTones[$app->status_class ?? ''] ?? '' }}">
                                 {{ $app->status ?? '--' }}
                             </span>
                         </td>
@@ -29,20 +30,22 @@
                         <td>{{ $app->employee_id ?? '--' }}</td>
                         <td>{{ $app->created_date ? \Carbon\Carbon::parse($app->created_date)->format('d-m-Y H:i') : '--' }}</td>
                         <td>
-                            <div class="d-flex gap-2 flex-wrap">
-                                @php $encryptId = encrypt($app->id); @endphp
-                                <a href="{{ route('admin.security.vehicle_pass_approval.show', $encryptId) }}"
-                                   class="btn  btn-info bg-transparent border-0 text-primary p-0" title="View Details">
-                                    <i class="material-icons material-symbols-rounded">visibility</i>
+                            @php $encryptId = encrypt($app->id); @endphp
+                            <div class="ds-act-group" role="group" aria-label="Row actions">
+                                <a href="{{ route('admin.security.vehicle_pass_approval.show', $encryptId) }}" class="ds-act ds-act--view" title="View Details">
+                                    <span class="ds-act__icon"><i class="bi bi-eye" aria-hidden="true"></i></span>
+                                    <span class="ds-act__label">View</span>
                                 </a>
                                 @if($app->can_approve ?? false)
-                                    <button type="button" class="btn  btn-success btn-veh-approve bg-transparent border-0 text-primary p-0"
+                                    <button type="button" class="ds-act text-success btn-veh-approve"
                                             data-encrypted-id="{{ $encryptId }}" title="Approve">
-                                        <i class="material-icons material-symbols-rounded">check_circle</i>
+                                        <span class="ds-act__icon"><i class="bi bi-check-circle" aria-hidden="true"></i></span>
+                                        <span class="ds-act__label">Approve</span>
                                     </button>
-                                    <button type="button" class="btn  btn-danger btn-veh-reject bg-transparent border-0 text-primary p-0"
+                                    <button type="button" class="ds-act ds-act--del btn-veh-reject"
                                             data-encrypted-id="{{ $encryptId }}" title="Reject">
-                                        <i class="material-icons material-symbols-rounded">cancel</i>
+                                        <span class="ds-act__icon"><i class="bi bi-x-circle" aria-hidden="true"></i></span>
+                                        <span class="ds-act__label">Reject</span>
                                     </button>
                                 @endif
                             </div>
@@ -50,7 +53,12 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="8" class="text-center py-4 text-muted">No requests in this category.</td>
+                        <td colspan="8">
+                            <div class="ds-empty-state">
+                                <i class="bi bi-inbox" aria-hidden="true"></i>
+                                <p class="mb-0">No requests in this category.</p>
+                            </div>
+                        </td>
                     </tr>
                 @endforelse
             </tbody>
