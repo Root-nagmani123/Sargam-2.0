@@ -523,7 +523,7 @@
                     <div class="col-12 col-md-6">
                         <label for="erRunBy" class="form-label fw-semibold">Draw is run by</label>
                         @php $runBy = (int) old('draw_run_by_employee_pk', $rule->draw_run_by_employee_pk); @endphp
-                        {{-- Employees whose designation is Technical Assistant (QA sheet 19). --}}
+                        {{-- Employees of the Computer section, and Technical Assistants (QA sheet 19). --}}
                         <select class="form-select" id="erRunBy" name="draw_run_by_employee_pk" aria-describedby="erRunByHelp">
                             <option value="">Select an IT Technical Assistant</option>
                             @foreach ($assistants as $pk => $label)
@@ -532,9 +532,9 @@
                         </select>
                         <div class="form-text" id="erRunByHelp">
                             @if (empty($assistants))
-                                No active employee has the designation Technical Assistant. Set it in the employee's record.
+                                No active employee is in the Computer section. Set the department in the employee's record.
                             @else
-                                Active employees with the designation Technical Assistant.
+                                Active employees of the Computer section.
                             @endif
                         </div>
                     </div>

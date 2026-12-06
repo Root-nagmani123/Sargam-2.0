@@ -158,7 +158,7 @@ class ElectionRulesController extends Controller
             'positions.*.seats'       => ['exclude_if:positions.*.delete,1', 'required', 'integer', 'min:1', 'max:99'],
         ], [
             'nomination_close_at.after' => 'Nominations must close after they open.',
-            'draw_run_by_employee_pk.in' => 'Choose a Technical Assistant from the list.',
+            'draw_run_by_employee_pk.in' => 'Choose an employee of the Computer section from the list.',
             'posts.*.title.required'    => 'Enter the post name.',
             'positions.*.title.required'=> 'Enter the position name.',
         ]);
@@ -232,20 +232,33 @@ class ElectionRulesController extends Controller
     // ---------------------------------------------------------------- helpers
 
     /**
-     * "Draw is run by" choices (QA sheet 19): active employees whose designation is
-     * Technical Assistant, by name, plus the employee already saved so an existing
-     * choice still shows and saves.
+     * "Draw is run by" choices (QA sheet 19): the active employees of the Computer
+     * section (a department whose name starts with "Computer", such as Computer
+     * Centre) and any active employee whose designation is Technical Assistant, by
+     * name, plus the employee already saved so an existing choice still shows and saves.
+     * Matched by name, not pk, so it holds on every database.
      *
      * @return array<int, string> employee pk => label
      */
     public static function technicalAssistants(?int $keepPk = null): array
     {
+        $byDepartment  = Schema::hasTable('department_master') && Schema::hasColumn('employee_master', 'department_master_pk');
+        $byDesignation = Schema::hasTable('designation_master') && Schema::hasColumn('employee_master', 'designation_master_pk');
+
         $list = [];
-        if (Schema::hasTable('designation_master') && Schema::hasColumn('employee_master', 'designation_master_pk')) {
+        if ($byDepartment || $byDesignation) {
             $list = DB::table('employee_master as e')
-                ->join('designation_master as d', 'd.pk', '=', 'e.designation_master_pk')
+                ->when($byDepartment, fn ($q) => $q->leftJoin('department_master as dm', 'dm.pk', '=', 'e.department_master_pk'))
+                ->when($byDesignation, fn ($q) => $q->leftJoin('designation_master as d', 'd.pk', '=', 'e.designation_master_pk'))
                 ->where('e.status', 1)
-                ->whereRaw('UPPER(TRIM(d.designation_name)) = ?', ['TECHNICAL ASSISTANT'])
+                ->where(function ($q) use ($byDepartment, $byDesignation) {
+                    if ($byDepartment) {
+                        $q->orWhereRaw('UPPER(TRIM(dm.department_name)) LIKE ?', ['COMPUTER%']);
+                    }
+                    if ($byDesignation) {
+                        $q->orWhereRaw('UPPER(TRIM(d.designation_name)) = ?', ['TECHNICAL ASSISTANT']);
+                    }
+                })
                 ->orderBy('e.first_name')->orderBy('e.last_name')
                 ->get(['e.pk', 'e.first_name', 'e.middle_name', 'e.last_name', 'e.emp_id'])
                 ->mapWithKeys(fn ($e) => [(int) $e->pk => self::personName($e) . ($e->emp_id ? " · {$e->emp_id}" : '')])

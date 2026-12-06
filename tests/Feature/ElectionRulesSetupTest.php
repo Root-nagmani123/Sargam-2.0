@@ -70,6 +70,11 @@ class ElectionRulesSetupTest extends TestCase
             $t->string('emp_id')->nullable();
             $t->integer('status')->default(1);
             $t->integer('designation_master_pk')->nullable();
+            $t->integer('department_master_pk')->nullable();
+        });
+        Schema::create('department_master', function ($t) {
+            $t->increments('pk');
+            $t->string('department_name')->nullable();
         });
         Schema::create('designation_master', function ($t) {
             $t->increments('pk');
@@ -124,11 +129,12 @@ class ElectionRulesSetupTest extends TestCase
         $this->seedDefaultClubMapping(self::FC);
         $this->seedDefaultClubMapping(self::PHASE_I);
         DB::table('employee_master')->insert([
-            ['pk' => 501, 'first_name' => 'Radhika', 'last_name' => 'Menon', 'designation_master_pk' => null],
-            ['pk' => 502, 'first_name' => 'Alok', 'last_name' => 'Sinha', 'designation_master_pk' => 8],
-            ['pk' => 503, 'first_name' => 'Naveen', 'last_name' => 'Bisht', 'designation_master_pk' => 9],
+            ['pk' => 501, 'first_name' => 'Radhika', 'last_name' => 'Menon', 'designation_master_pk' => null, 'department_master_pk' => 31],
+            ['pk' => 502, 'first_name' => 'Alok', 'last_name' => 'Sinha', 'designation_master_pk' => 8, 'department_master_pk' => 32],
+            ['pk' => 503, 'first_name' => 'Naveen', 'last_name' => 'Bisht', 'designation_master_pk' => 9, 'department_master_pk' => null],
         ]);
         DB::table('designation_master')->insert([['pk' => 8, 'designation_name' => 'TECHNICAL ADVISOR'], ['pk' => 9, 'designation_name' => 'TECHNICAL ASSISTANT']]);
+        DB::table('department_master')->insert([['pk' => 31, 'department_name' => 'Computer Centre'], ['pk' => 32, 'department_name' => 'Estate Section']]);
     }
 
     /** The whole Election Rules form for a course as the screen would post it. */
@@ -595,17 +601,21 @@ class ElectionRulesSetupTest extends TestCase
         $this->assertSame(0, DB::table('election_responsibility')->where('title', 'Vice President')->count());
     }
 
-    public function test_the_draw_is_run_by_a_technical_assistant(): void
+    public function test_the_draw_is_run_by_an_employee_of_the_computer_section(): void
     {
         Setup::createDefaults(self::FC, 1);
         $this->travelTo(now()->setDate(2026, 8, 1));
 
-        $this->assertSame([503 => 'Naveen Bisht'], \App\Http\Controllers\Admin\Master\ElectionRulesController::technicalAssistants());
+        // Radhika is in the Computer Centre, Naveen a Technical Assistant; Alok neither.
+        $this->assertSame([503 => 'Naveen Bisht', 501 => 'Radhika Menon'], \App\Http\Controllers\Admin\Master\ElectionRulesController::technicalAssistants());
 
         $this->post(route('master.election.rules.save', ['course' => self::FC]), $this->payload(self::FC, ['draw_run_by_employee_pk' => 502]))
-            ->assertSessionHasErrors(['draw_run_by_employee_pk' => 'Choose a Technical Assistant from the list.']);
+            ->assertSessionHasErrors(['draw_run_by_employee_pk' => 'Choose an employee of the Computer section from the list.']);
         $this->flushSession();
 
+        $this->post(route('master.election.rules.save', ['course' => self::FC]), $this->payload(self::FC, ['draw_run_by_employee_pk' => 501]))
+            ->assertSessionHasNoErrors();
+        $this->assertSame(501, (int) Setup::rule(self::FC)->draw_run_by_employee_pk);
         $this->post(route('master.election.rules.save', ['course' => self::FC]), $this->payload(self::FC, ['draw_run_by_employee_pk' => 503]))
             ->assertSessionHasNoErrors();
         $this->assertSame(503, (int) Setup::rule(self::FC)->draw_run_by_employee_pk);
