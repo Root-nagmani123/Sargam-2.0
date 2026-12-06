@@ -313,6 +313,7 @@ Route::prefix('master')->name('master.')->middleware('auth')->group(function () 
             Route::get('/', 'index')->name('index');
             Route::post('/store', 'store')->name('store');
             Route::get('/edit/{id}', 'edit')->name('edit');
+            Route::get('/course-setup/{course}', 'courseSetup')->name('course.setup');
             Route::post('/toggle/{id}', 'toggleStatus')->name('toggle');
             Route::get('/export', 'export')->name('export');
             Route::get('/print', 'print')->name('print');

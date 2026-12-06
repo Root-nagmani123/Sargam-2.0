@@ -331,7 +331,7 @@ class ClubSocietyElectionRulesTest extends TestCase
     public function test_every_module_export_binds_formula_shaped_text_as_a_string(): void
     {
         foreach ([
-            'ClubSocietyMaster', 'ClubSocietyProgrammeMapping', 'ClubSocietyRoleMaster', 'ClubSocietyRoleProgrammeMapping',
+            'ClubSocietyGrid', 'ClubSocietyProgrammeMapping', 'ClubSocietyRoleProgrammeMapping',
             'ElectionDrive', 'ElectionDriveNomination', 'NominationDrive', 'NominationDriveNominee', 'OfficeBearer',
         ] as $name) {
             $class  = 'App\\Exports\\'.$name.'Export';

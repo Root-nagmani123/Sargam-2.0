@@ -143,6 +143,10 @@
                             <input type="date" class="form-control" id="ndEndDate" name="end_date" required>
                             <div class="invalid-feedback" data-field="end_date"></div>
                         </div>
+                        {{-- Filled in when a course is picked: the nomination window from its Election Rules. --}}
+                        <div class="col-12 mt-1 d-none" id="ndWindowHint">
+                            <div class="form-text"></div>
+                        </div>
 
                         <div class="col-12 col-md-6">
                             <span class="form-label fw-semibold d-block">Self Nomination Allow</span>
@@ -233,6 +237,10 @@
                                         </td>
                                     </tr>
                                 @endforelse
+                                {{-- Shown while no course is picked, or when the course has no mapped club. --}}
+                                <tr id="ndNoMappingRow">
+                                    <td colspan="5" class="text-center text-body-secondary py-4">Select a course to see its clubs/ societies and posts.</td>
+                                </tr>
                             </tbody>
                         </table>
                     </div>
@@ -418,21 +426,104 @@
             $('.nd-date-col').toggleClass('d-none', sameDatesForAll());
         }
 
-        $(document).on('change', '.nd-society-checkbox', function () {
-            syncSocietyRow($(this).closest('tr'));
-            var total = $('.nd-society-checkbox').length;
-            var on = $('.nd-society-checkbox:checked').length;
+        /* Only the rows the selected course offers count: hidden rows are never ticked. */
+        function ndVisibleSocietyBoxes() {
+            return $('#ndDriveForm tbody tr[data-society-row]:not(.d-none) .nd-society-checkbox');
+        }
+
+        function ndSyncToggleAll() {
+            var $boxes = ndVisibleSocietyBoxes();
+            var total = $boxes.length;
+            var on = $boxes.filter(':checked').length;
             $('#ndToggleAll').prop('checked', total > 0 && on === total)
                              .prop('indeterminate', on > 0 && on < total);
+        }
+
+        $(document).on('change', '.nd-society-checkbox', function () {
+            syncSocietyRow($(this).closest('tr'));
+            ndSyncToggleAll();
         });
 
         $(document).on('change', 'input[name="same_date_for_all"]', syncAllSocietyRows);
 
         $('#ndToggleAll').on('change', function () {
-            var on = this.checked;
-            $('.nd-society-checkbox').prop('checked', on);
+            ndVisibleSocietyBoxes().prop('checked', this.checked);
             syncAllSocietyRows();
             $(this).prop('indeterminate', false);
+        });
+
+        /* ---- The course decides what the drive can offer (QA sheet 10, 12, 13) ----
+           Only the clubs mapped to the course, and in each only its mapped posts, are
+           shown; the dates come from the course's Election Rules nomination window. */
+        var setupUrlTemplate = "{{ route('master.nomination.drive.course.setup', ['course' => '__COURSE__']) }}";
+        var setupRequest = null;
+
+        function ndApplyMapping(mapping) {
+            var anyShown = false;
+            $('#ndDriveForm tbody tr[data-society-row]').each(function () {
+                var $tr = $(this);
+                var roles = mapping ? mapping[String($tr.data('society-row'))] : null;
+                var show = Array.isArray(roles) && roles.length > 0;
+                anyShown = anyShown || show;
+
+                $tr.toggleClass('d-none', !show);
+                if (!show) { $tr.find('.nd-society-checkbox').prop('checked', false); }
+
+                $tr.find('.nd-post-option').each(function () {
+                    var $opt = $(this);
+                    var $box = $opt.find('.nd-post-checkbox');
+                    var ok = show && roles.indexOf(Number($box.val())) !== -1;
+                    $opt.toggleClass('d-none', !ok);
+                    if (!ok) { $box.prop('checked', false); }
+                });
+            });
+
+            $('#ndNoMappingRow').toggleClass('d-none', anyShown).find('td').text(
+                mapping
+                    ? 'No club/ society has posts mapped to this course. Map them in Club/ Society Programme Mapping and Club/ Society Role Programme Mapping first.'
+                    : 'Select a course to see its clubs/ societies and posts.'
+            );
+            syncAllSocietyRows();
+            ndSyncToggleAll();
+        }
+
+        function ndShowWindowHint(text) {
+            $('#ndWindowHint').toggleClass('d-none', !text).find('.form-text').text(text || '');
+        }
+
+        // fillDates: a new drive takes the course's nomination window; an edit keeps its own dates.
+        function ndLoadCourse(coursePk, fillDates) {
+            if (setupRequest) { setupRequest.abort(); setupRequest = null; }
+            ndShowWindowHint('');
+            if (!coursePk) {
+                ndApplyMapping(null);
+                return $.Deferred().resolve().promise();
+            }
+
+            setupRequest = $.getJSON(setupUrlTemplate.replace('__COURSE__', encodeURIComponent(coursePk)))
+                .done(function (res) {
+                    ndApplyMapping((res && res.societies) || {});
+                    if (!fillDates) { return; }
+                    if (res && res.window) {
+                        $('#ndStartDate').val(res.window.start_date);
+                        $('#ndEndDate').val(res.window.end_date);
+                        ndShowWindowHint('Dates are taken from the nomination window in Election Rules for this course.');
+                    } else {
+                        ndShowWindowHint('This course has no nomination window in Election Rules yet. Enter the dates, or set the window there first.');
+                    }
+                })
+                .fail(function (xhr) {
+                    if (xhr.statusText === 'abort') { return; }
+                    ndApplyMapping({});
+                    $('#ndNoMappingRow td').text('Could not load the clubs/ societies for this course. Please pick it again.');
+                })
+                .always(function () { setupRequest = null; });
+
+            return setupRequest;
+        }
+
+        $('#ndCourse').on('change', function () {
+            ndLoadCourse($(this).val(), !$('#ndPk').val());
         });
 
         /* ---- Create / Edit modal ---- */
@@ -453,7 +544,9 @@
             $('.nd-society-start, .nd-society-end').val('');
             $('input[name="self_nomination_allow"][value="1"]').prop('checked', true);
             $('input[name="same_date_for_all"][value="1"]').prop('checked', true);
-            syncAllSocietyRows();
+            if (setupRequest) { setupRequest.abort(); setupRequest = null; }
+            ndShowWindowHint('');
+            ndApplyMapping(null);
             ndClearErrors();
             // Native reset/val() do not reach Select2 — redraw it.
             $form.find('select.cs-select2').trigger('change.select2');
@@ -490,29 +583,8 @@
                     $('input[name="self_nomination_allow"][value="' + (res.self_nomination_allow ? '1' : '0') + '"]').prop('checked', true);
                     $('input[name="same_date_for_all"][value="' + (res.same_date_for_all ? '1' : '0') + '"]').prop('checked', true);
 
-                    (res.societies || []).forEach(function (s) {
-                        var $tr = $('tr[data-society-row="' + s.club_society_master_pk + '"]');
-                        if (!$tr.length) { return; }
-                        $tr.find('.nd-society-checkbox').prop('checked', true);
-                        (s.post_pks || []).forEach(function (rp) {
-                            $tr.find('.nd-post-checkbox[value="' + rp + '"]').prop('checked', true);
-                        });
-                        if (s.start_date) { $tr.find('.nd-society-start').val(s.start_date); }
-                        if (s.end_date) { $tr.find('.nd-society-end').val(s.end_date); }
-                    });
-
-                    syncAllSocietyRows();
-                    // Re-apply dates: syncAllSocietyRows clears them when shared.
-                    (res.societies || []).forEach(function (s) {
-                        var $tr = $('tr[data-society-row="' + s.club_society_master_pk + '"]');
-                        if (s.start_date) { $tr.find('.nd-society-start').val(s.start_date); }
-                        if (s.end_date) { $tr.find('.nd-society-end').val(s.end_date); }
-                    });
-
-                    var total = $('.nd-society-checkbox').length;
-                    var on = $('.nd-society-checkbox:checked').length;
-                    $('#ndToggleAll').prop('checked', total > 0 && on === total)
-                                     .prop('indeterminate', on > 0 && on < total);
+                    // Show the course's mapped clubs and posts first, then tick the drive's own.
+                    ndLoadCourse(String(res.course_master_pk), false).always(function () { ndPrefillSocieties(res); });
                 },
                 error: function () {
                     $alert.removeClass('d-none alert-success').addClass('alert-danger')
@@ -520,6 +592,29 @@
                 }
             });
         });
+
+        // Ticks the drive's saved clubs and posts. One the course no longer maps stays hidden
+        // and unticked, so saving drops it rather than failing on something not shown.
+        function ndPrefillSocieties(res) {
+            (res.societies || []).forEach(function (s) {
+                var $tr = $('tr[data-society-row="' + s.club_society_master_pk + '"]:not(.d-none)');
+                if (!$tr.length) { return; }
+                $tr.find('.nd-society-checkbox').prop('checked', true);
+                (s.post_pks || []).forEach(function (rp) {
+                    $tr.find('.nd-post-option:not(.d-none) .nd-post-checkbox[value="' + rp + '"]').prop('checked', true);
+                });
+            });
+
+            syncAllSocietyRows();
+            // Apply dates after the sync: it clears them when dates are shared.
+            (res.societies || []).forEach(function (s) {
+                var $tr = $('tr[data-society-row="' + s.club_society_master_pk + '"]:not(.d-none)');
+                if (s.start_date) { $tr.find('.nd-society-start').val(s.start_date); }
+                if (s.end_date) { $tr.find('.nd-society-end').val(s.end_date); }
+            });
+
+            ndSyncToggleAll();
+        }
 
         $form.on('submit', function (e) {
             e.preventDefault();
