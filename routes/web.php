@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\AttendanceController;
+use App\Http\Controllers\FileLinkController;
 use App\Http\Controllers\Admin\BirthdayWishController;
 use App\Http\Controllers\Admin\CalendarController;
 use App\Http\Controllers\Admin\CourseAttendanceNoticeMapController;
@@ -310,6 +311,8 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/my-reported-issues/export-excel', [IssueReportController::class, 'myExportExcel'])->name('my.issue-reports.export-excel');
     // Shared: attachment download, gated in-body to the admin or the issue's own reporter
     Route::get('/issue-reports/{id}/attachment', [IssueReportController::class, 'attachment'])->whereNumber('id')->name('issue-reports.attachment');
+    // Android app: short-lived link that opens a file / print view in the phone's browser (App\Support\FileLink)
+    Route::post('/file-link', [FileLinkController::class, 'store'])->middleware('throttle:60,1')->name('file-link.store');
     Route::get('/directory/lbsnaa', [DirectoryController::class, 'lbsnaa'])->name('admin.directory.lbsnaa');
     Route::get('/directory/lbsnaa/data', [DirectoryController::class, 'lbsnaaData'])->name('admin.directory.lbsnaa.data');
     Route::get('/directory/ot', [DirectoryController::class, 'ot'])->name('admin.directory.ot');

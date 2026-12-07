@@ -2,6 +2,7 @@
 
 namespace App\Http;
 
+use App\Http\Middleware\ApplyFileLink;
 use App\Http\Middleware\Authenticate;
 use App\Http\Middleware\BindSessionToUserAgent;
 use App\Http\Middleware\LogoutClosedAccount;
@@ -74,6 +75,9 @@ class Kernel extends HttpKernel
             EncryptCookies::class,
             AddQueuedCookiesToResponse::class,
             StartSession::class,
+            // Serve an app file link (?_fl=) on a throwaway copy of the user's session.
+            // Must run before BindSessionToUserAgent: it never reads the incoming cookie.
+            ApplyFileLink::class,
             // \Illuminate\Session\Middleware\AuthenticateSession::class,
             // Reject a session cookie replayed from a different browser (copied-cookie
             // hijacking). Runs right after the session is available.

@@ -101,6 +101,7 @@
 
 
 <head>
+    @include('partials.app-file-links')
     <!-- Set initial theme from localStorage before paint (avoids flash) -->
     <script>
         (function () {

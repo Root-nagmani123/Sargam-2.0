@@ -446,9 +446,9 @@ $greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good
                                         <span class="dashboard-notice-type-pill">{{ $noticeCategory }}</span>
                                     </div>
                                     @if($notice->document)
-                                    <a href="{{ route('admin.notice.attachment', $notice->pk) }}" target="_blank"
+                                    <a href="{{ route('admin.notice.attachment', $notice->pk) }}" download
                                         class="dashboard-notice-attachment text-danger text-decoration-none">
-                                        <i class="bi bi-paperclip" aria-hidden="true"></i>View attachment
+                                        <i class="bi bi-paperclip" aria-hidden="true"></i>Download attachment
                                     </a>
                                     @endif
                                 </div>
@@ -901,9 +901,9 @@ $greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good
                     <hr class="mt-0 mb-3">
                     <div class="notice-description-content" id="dashboard-notice-modal-body"></div>
                     <div class="mt-3 d-none" id="dashboard-notice-modal-attachment">
-                        <a id="dashboard-notice-modal-doc" href="#" target="_blank" rel="noopener noreferrer"
+                        <a id="dashboard-notice-modal-doc" href="#" download
                             class="small text-danger text-decoration-none d-inline-flex align-items-center gap-1">
-                            <i class="bi bi-paperclip" aria-hidden="true"></i> View attachment
+                            <i class="bi bi-paperclip" aria-hidden="true"></i> Download attachment
                         </a>
                     </div>
                 </div>
@@ -1762,7 +1762,7 @@ $greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good
         }
 
         document.addEventListener('click', function (e) {
-            // The inline "View attachment" link opens the file directly.
+            // The inline "Download attachment" link downloads the file directly.
             if (e.target.closest('.dashboard-notice-attachment')) return;
             var card = e.target.closest('.dashboard-notice-item[data-notice-pk]');
             if (card) openNoticeModal(card);

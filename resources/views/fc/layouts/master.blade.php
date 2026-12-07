@@ -12,6 +12,7 @@
     <meta name="twitter:card" content="summary">
     <meta name="twitter:image" content="{{ asset('images/blank.png') }}">
     @include('fc.layouts.pre_header')
+    @include('partials.app-file-links')
     @stack('styles')
 </head>
 

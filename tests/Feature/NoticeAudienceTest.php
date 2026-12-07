@@ -202,6 +202,8 @@ class NoticeAudienceTest extends TestCase
         // work if the web server left that path open.
         $served = $this->as($recipient, [])->get(route('admin.notice.attachment', $notice->pk))->assertOk();
         $this->assertSame(Storage::disk('public')->get($notice->document), $served->streamedContent());
+        // A download named after the notice: the Android app cannot open it inline.
+        $served->assertDownload(Str::slug($title) . '.pdf');
 
         $this->as($this->officerTrainee(), ['Student-OT'])
             ->get(route('admin.notice.attachment', $notice->pk))

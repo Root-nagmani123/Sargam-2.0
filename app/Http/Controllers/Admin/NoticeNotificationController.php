@@ -199,7 +199,13 @@ class NoticeNotificationController extends Controller
             abort(404);
         }
 
-        return Storage::disk($disk)->response($notice->document);
+        // Sent as a download, named after the notice: the Android app cannot show a
+        // file inline, and the stored name is a random hash.
+        $extension = pathinfo($notice->document, PATHINFO_EXTENSION);
+        $name = (\Illuminate\Support\Str::slug((string) $notice->notice_title) ?: 'notice-' . $notice->pk)
+            . ($extension !== '' ? '.' . strtolower($extension) : '');
+
+        return Storage::disk($disk)->download($notice->document, $name);
     }
 
     /**
