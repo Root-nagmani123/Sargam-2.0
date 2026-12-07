@@ -116,6 +116,7 @@
                                 <th scope="col">S. No.</th>
                                 <th scope="col">Question paper Code</th>
                                 <th scope="col">Question Paper Name</th>
+                                <th scope="col">Component</th>
                                 <th scope="col">Drive</th>
                                 <th scope="col">Faculty</th>
                                 <th scope="col">Batch</th>
@@ -137,11 +138,12 @@
                                 <tr data-coe-id="{{ $paper['id'] }}"
                                     data-coe-paper="{{ $paper['paper_id'] }}"
                                     data-coe-code="{{ $paper['code'] }}"
-                                    data-coe-name="{{ $paper['name'] }}"
+                                    data-coe-name="{{ $paper['name'] }}{{ $paper['component'] !== '-' ? ' — '.$paper['component'] : '' }}"
                                     data-coe-version="{{ $paper['version'] }}">
                                     <td></td>
                                     <td>{{ $paper['code'] }}</td>
                                     <td>{{ $paper['name'] }}</td>
+                                    <td class="coe-col-wrap">{!! $paper['component'] !== '-' ? e($paper['component']) : '<span class="coe-muted">-</span>' !!}</td>
                                     <td class="coe-col-wrap">{{ $paper['drive'] }}</td>
                                     <td class="coe-col-wrap">{{ $paper['faculty'] }}</td>
                                     <td>{{ $paper['batch'] }}</td>
@@ -254,7 +256,7 @@ $(function () {
     'use strict';
 
     /* Column indexes — keep in step with the <thead>. */
-    var COL = { sno: 0, drive: 3, faculty: 4, batch: 5, deadline: 6, status: 10, action: 11 };
+    var COL = { sno: 0, drive: 4, faculty: 5, batch: 6, deadline: 7, status: 11, action: 12 };
 
     var dt = CoeGrid.init({
         table: '#qplTable',
@@ -274,7 +276,8 @@ $(function () {
         searchToggle: '#qplSearchToggle',
         searchSlot: '#qplDtSearch',
         colvisGrid: '#qplColumnToggleGrid',
-        colvisKey: 'coeQuestionPaperList:hiddenColumns:v1',
+        // v2: the Component column (2026-12-07) moved the indexes.
+        colvisKey: 'coeQuestionPaperList:hiddenColumns:v2',
         empty: @json($emptyState)
     });
 

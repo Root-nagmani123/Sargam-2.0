@@ -98,6 +98,7 @@
                                 <th scope="col">S. No.</th>
                                 <th scope="col">Question paper Code</th>
                                 <th scope="col">Question Paper Name</th>
+                                <th scope="col">Component</th>
                                 <th scope="col">Drive</th>
                                 <th scope="col">Batch</th>
                                 <th scope="col">Deadline</th>
@@ -120,13 +121,14 @@
                                 @endphp
                                 <tr data-coe-id="{{ $paper['id'] }}"
                                     data-coe-code="{{ $paper['code'] }}"
-                                    data-coe-name="{{ $paper['name'] }}"
+                                    data-coe-name="{{ $paper['name'] }}{{ $paper['component'] !== '-' ? ' — '.$paper['component'] : '' }}"
                                     data-coe-state="{{ $status }}"
                                     data-coe-translated="{{ $paper['translated_file'] ? '1' : '0' }}"
                                     data-coe-translate-url="{{ in_array($status, [$QP::STATUS_PENDING, $QP::STATUS_TRANSLATED], true) ? route('admin.coe.my-question-paper.translate', $paper['id']) : '' }}">
                                     <td></td>
                                     <td>{{ $paper['code'] }}</td>
                                     <td>{{ $paper['name'] }}@if (($paper['comments'] ?? null) && in_array($status, [$QP::STATUS_PENDING, $QP::STATUS_TRANSLATED], true))<div class="coe-muted small" title="{{ $paper['comments'] }}">Faculty remarks: {{ \Illuminate\Support\Str::limit($paper['comments'], 80) }}</div>@endif</td>
+                                    <td class="coe-col-wrap">{!! $paper['component'] !== '-' ? e($paper['component']) : '<span class="coe-muted">-</span>' !!}</td>
                                     <td class="coe-col-wrap">{{ $paper['drive'] }}</td>
                                     <td>{{ $paper['batch'] }}</td>
                                     <td data-order="{{ $paper['deadline']->timestamp }}">
@@ -209,7 +211,7 @@ $(function () {
     'use strict';
 
     /* Column indexes — keep in step with the <thead>. */
-    var COL = { sno: 0, drive: 3, batch: 4, status: 9, action: 10 };
+    var COL = { sno: 0, drive: 4, batch: 5, deadline: 6, status: 10, action: 11 };
 
     var $table = $('#qpTable');
 
@@ -259,7 +261,7 @@ $(function () {
     var dt = CoeGrid.init({
         table: '#qpTable',
         title: 'My Question Paper',
-        order: [[5, 'asc']],                                // nearest deadline first
+        order: [[COL.deadline, 'asc']],                     // nearest deadline first
         noSort: [COL.sno, COL.action],
         exclude: [COL.action],
         filters: { '#qpFilterDrive': COL.drive, '#qpFilterBatch': COL.batch, '#qpFilterStatus': COL.status },
@@ -269,7 +271,8 @@ $(function () {
         searchToggle: '#qpSearchToggle',
         searchSlot: '#qpDtSearch',
         colvisGrid: '#qpColumnToggleGrid',
-        colvisKey: 'coeMyQuestionPaper:hiddenColumns:v1',
+        // v2: the Component column (2026-12-07) moved the indexes.
+        colvisKey: 'coeMyQuestionPaper:hiddenColumns:v2',
         empty: { title: 'No Question Papers', zeroTitle: 'No Question Papers Found', text: 'No question paper has been assigned to you yet.' }
     });
 

@@ -8,6 +8,22 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-07: Question papers are component-wise.** Was one paper per drive + subject; now one per
+  drive + subject + **component** (`question_papers.examination_drive_component_map_id`, **migration
+  `2026_12_07_000001_make_question_papers_per_component`**: unique on it, `qp_drive_subject_unique`
+  dropped for a plain index). Every component gets a paper (decided), written by the **subject's
+  faculty** (mapping unchanged; decided). Existing papers were kept and attached to their subject's
+  first component (lowest id, not the Director system row); one whose subject had no component keeps
+  NULL and still shows on COE's list. Faculty list id = the component row's id (was the faculty map
+  id); a mapped subject with no component shows one row without actions (id `s<map id>`). New code
+  `QP-{drive}-{subject:03}-{component_master_pk:02}` (old papers keep theirs). Faculty / Rajbhasha /
+  COE lists have a **Component** column (column-visibility keys `v2`), Max Marks and Exam Date come
+  from the component (CC slot, else Tentative Exam Range), the editor shows "Subject — Component", and
+  bells / Logs name "Subject — Component" (`QuestionPaper::displayName()`). `paper_name` stays the
+  subject. Tests: `FacultyQuestionPaperUploadTest::test_each_component_of_a_subject_gets_its_own_paper`,
+  `test_a_subject_without_a_component_shows_one_row_with_no_actions`,
+  `AdminQuestionPaperTest::test_a_paper_without_a_component_is_still_listed`.
+
 - **2026-12-04: Result Entry (Faculty): every Component filter option names its drive.** Tester:
   "Writen · Bug verification 0312" showed the drive but "Office Procedure" didn't; the drive was
   added only to a component held twice on the subject (`groupBySubject()` `label`). The filter
@@ -773,8 +789,11 @@ Exports: `Concerns/ExportsCoeMaster` → `ExportsMasterGrid::renderMasterExport`
 
 Services: `QuestionPaperService` (faculty), `RajbhashaPaperService`, `AdminPaperService`,
 `QuestionPaperStorage`, `QuestionPaperLogger`, `QuestionPaperNotifier`, `FreezeOtpService`.
-Table `question_papers` (one per drive + subject, soft deletes), `question_paper_logs`
-(append-only, no FK).
+Table `question_papers` (**one per drive + subject + component** since 2026-12-07, keyed on
+`examination_drive_component_map_id`, unique; soft deletes; NULL = an older paper whose subject had
+no component), `question_paper_logs` (append-only, no FK). Owed papers = every component row of each
+subject in `examination_drive_faculty_maps` (`QuestionPaperService::paperComponents()`, Director
+system row excluded); the subject's faculty writes them all.
 
 - **Statuses** (strings, also used as CSS classes, so keep the hyphens):
   `pending-faculty` (virtual, no row yet) → `pending-rajbhasha` → `translated` →
@@ -800,8 +819,8 @@ Table `question_papers` (one per drive + subject, soft deletes), `question_paper
   `QuestionPaperListController::unfreeze` validates `remarks` required|max:500, the popup
   keeps itself open while the box is empty; stored in `unfreeze_remarks`, logged, and sent
   in the Reopened bell) or **delete** (route only, no button, any status).
-- Faculty routes use the **`examination_drive_faculty_maps.id`** as `{paper}`; Rajbhasha
-  and admin routes use `question_papers.id`.
+- Faculty routes use the **`examination_drive_component_maps.id`** as `{paper}` (the faculty map
+  id until 2026-12-07); Rajbhasha and admin routes use `question_papers.id`.
 - **OTP** (`FreezeOtpService`): hashed in cache 10 min, 5 sends / 5 wrong tries per 10 min,
   sent via `GupshupSmsService` using `COE_FREEZE_OTP_DLT_TEMPLATE_ID` /
   `COE_FREEZE_OTP_MESSAGE`. If unset, local/testing/staging **write the OTP to
@@ -1057,6 +1076,10 @@ dashboard; `coe_seat_allocation` opens My Exam Seat.
   an OT holds numbers on two courses: Venue Allocation `participantQuery()` and `mySeats()`,
   `LaptopDeclarationController::resolveTrainee()`, `OtLaptopStatusController::listQuery()`,
   `LaptopStatusImport`.
+- Question papers per component: removing a component that already has a paper (faculty setup's
+  save deletes left-out components; only an admin can still edit after CC approval) leaves that paper
+  without its row: COE's and Rajbhasha's lists still show it, the faculty's list does not (so it
+  can't be frozen there). Saving components does not stop it.
 - Route-level permission missing on many COE screens (see Access control).
 - Signature Master designations other than the aliases in `SIGNATORY_ALIASES` sign nothing (see Marksheets).
 - Service Passing Marks shown as % but used as raw marks; Grade Master unused.

@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Models\CourseMaster;
 use App\Models\ExaminationDrive;
+use App\Models\ComponentMaster;
+use App\Models\ExaminationDriveComponentMap;
 use App\Models\ExaminationDriveFacultyMap;
 use App\Models\ExaminationTypeMaster;
 use App\Models\FacultyMaster;
@@ -40,6 +42,11 @@ class FacultyQuestionPaperUploadTest extends TestCase
 
     private ExaminationDriveFacultyMap $map;
 
+    /** The subject's component on the drive: one paper per component, its row id is the paper's list id. */
+    private ExaminationDriveComponentMap $component;
+
+    private int $paperId;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -53,8 +60,9 @@ class FacultyQuestionPaperUploadTest extends TestCase
         $termPk = TermMaster::value('pk');
         $coursePk = CourseMaster::value('pk');
         $subjectPk = SubjectMaster::where('active_inactive', 1)->value('pk');
-        if (! $typePk || ! $termPk || ! $coursePk || ! $subjectPk) {
-            $this->markTestSkipped('Exam type / term / course / subject master rows are missing.');
+        $componentPk = ComponentMaster::value('pk');
+        if (! $typePk || ! $termPk || ! $coursePk || ! $subjectPk || ! $componentPk) {
+            $this->markTestSkipped('Exam type / term / course / subject / component master rows are missing.');
         }
 
         $drive = ExaminationDrive::create([
@@ -81,6 +89,92 @@ class FacultyQuestionPaperUploadTest extends TestCase
             'faculty_master_pk' => $facultyPk,
             'created_date' => now(),
         ]);
+
+        $this->component = ExaminationDriveComponentMap::create([
+            'examination_drive_id' => $drive->id,
+            'subject_master_pk' => $subjectPk,
+            'component_master_pk' => $componentPk,
+            'faculty_master_pk' => $facultyPk,
+            'max_marks' => 50,
+            'passing_marks' => 25,
+            'source' => 'Faculty',
+            'weightage' => 100,
+            'exam_date' => '2026-12-02',
+            'created_date' => now(),
+        ]);
+        $this->paperId = (int) $this->component->id;
+    }
+
+    public function test_each_component_of_a_subject_gets_its_own_paper(): void
+    {
+        $otherPk = ComponentMaster::where('pk', '<>', $this->component->component_master_pk)->value('pk')
+            ?? $this->markTestSkipped('Needs two component master rows.');
+        $second = ExaminationDriveComponentMap::create([
+            'examination_drive_id' => $this->map->examination_drive_id,
+            'subject_master_pk' => $this->map->subject_master_pk,
+            'component_master_pk' => $otherPk,
+            'max_marks' => 30,
+            'passing_marks' => 15,
+            'source' => 'Faculty',
+            'weightage' => 0,
+            'exam_date' => '2026-12-04',
+            'created_date' => now(),
+        ]);
+        $secondCode = sprintf('QP-%d-%03d-%02d', $this->map->examination_drive_id, $this->map->subject_master_pk, $otherPk);
+
+        // Two rows, one per component, each with its own code, max marks and exam date.
+        $rows = app(\App\Services\COE\QuestionPaperService::class)
+            ->papersForFaculty((int) $this->map->faculty_master_pk)
+            ->where('drive', 'Test Question Paper Drive')->values();
+        $this->assertSame([$this->paperId, (int) $second->id], $rows->pluck('id')->all());
+        $this->assertSame([$this->code(), $secondCode], $rows->pluck('code')->all());
+        $this->assertSame(['50', '30'], $rows->pluck('max_marks')->all());
+        $this->assertSame(['02/12/2026', '04/12/2026'], $rows->map(fn ($r) => $r['exam_date']->format('d/m/Y'))->all());
+        $this->assertSame(['pending-faculty', 'pending-faculty'], $rows->pluck('status')->all());
+
+        // Writing the first component's paper leaves the second one owed.
+        $this->write()->assertOk();
+        $this->assertSame(QuestionPaper::STATUS_PENDING_RAJBHASHA, $this->paper()->status);
+        $this->assertSame($this->code(), $this->paper()->paper_code);
+        $this->assertNull(QuestionPaper::where('examination_drive_component_map_id', $second->id)->first());
+
+        // The second component's paper is a paper of its own.
+        $this->actingAs($this->faculty)
+            ->postJson(route('admin.coe.faculty-question-paper.upload', $second->id), ['paper_html' => '<p>Q1 Office procedure.</p>'])
+            ->assertOk();
+        $other = QuestionPaper::where('examination_drive_component_map_id', $second->id)->firstOrFail();
+        $this->assertSame($secondCode, $other->paper_code);
+        $this->assertSame(1, (int) $other->version);
+        $this->assertSame(1, (int) $this->paper()->version);   // the first paper is untouched
+        $this->assertSame(2, QuestionPaper::where('examination_drive_id', $this->map->examination_drive_id)->count());
+
+        // The list shows both, with the component named.
+        $this->actingAs($this->faculty)
+            ->get(route('admin.coe.faculty-question-paper.index'))
+            ->assertOk()
+            ->assertSee($this->code())
+            ->assertSee($secondCode)
+            ->assertSee(ComponentMaster::where('pk', $otherPk)->value('component_name'));
+    }
+
+    public function test_a_subject_without_a_component_shows_one_row_with_no_actions(): void
+    {
+        $this->component->delete();
+        $subjectCode = sprintf('QP-%d-%03d', $this->map->examination_drive_id, $this->map->subject_master_pk);
+
+        $row = app(\App\Services\COE\QuestionPaperService::class)
+            ->papersForFaculty((int) $this->map->faculty_master_pk)
+            ->firstWhere('code', $subjectCode);
+        $this->assertNotNull($row);
+        $this->assertSame('s'.$this->map->id, $row['id']);
+        $this->assertFalse($row['editable']);
+        $this->assertSame('No component set up yet', $row['comments']);
+
+        $this->actingAs($this->faculty)
+            ->get(route('admin.coe.faculty-question-paper.index'))
+            ->assertOk()
+            ->assertSee($subjectCode)
+            ->assertSee('data-coe-create-url=""', false);
     }
 
     public function test_faculty_sees_their_mapped_paper_as_pending(): void
@@ -103,10 +197,10 @@ class FacultyQuestionPaperUploadTest extends TestCase
                 ->assertOk()
                 ->assertSee('data-coe-drive-approved="0"', false)
                 ->assertSee('coe-state--pending-cc">Pending CC Approval', false)
-                ->assertDontSee(route('admin.coe.faculty-question-paper.create', $this->map->id), false);
+                ->assertDontSee(route('admin.coe.faculty-question-paper.create', $this->paperId), false);
 
             $this->actingAs($this->faculty)
-                ->get(route('admin.coe.faculty-question-paper.create', $this->map->id))
+                ->get(route('admin.coe.faculty-question-paper.create', $this->paperId))
                 ->assertRedirect(route('admin.coe.faculty-question-paper.index'))
                 ->assertSessionHas('error', fn ($m) => str_contains($m, 'Course Coordinator has not approved'));
 
@@ -121,7 +215,7 @@ class FacultyQuestionPaperUploadTest extends TestCase
     public function test_add_page_offers_the_three_templates(): void
     {
         $this->actingAs($this->faculty)
-            ->get(route('admin.coe.faculty-question-paper.create', $this->map->id))
+            ->get(route('admin.coe.faculty-question-paper.create', $this->paperId))
             ->assertOk()
             ->assertSee('Standard Question Paper')
             ->assertSee('Multi-Section Paper')
@@ -133,10 +227,10 @@ class FacultyQuestionPaperUploadTest extends TestCase
 
     public function test_sets_page_opens_from_the_editor_in_either_mode_and_locks_with_it(): void
     {
-        $sets = route('admin.coe.faculty-question-paper.sets', $this->map->id);
+        $sets = route('admin.coe.faculty-question-paper.sets', $this->paperId);
 
         $this->actingAs($this->faculty)
-            ->get(route('admin.coe.faculty-question-paper.create', $this->map->id))
+            ->get(route('admin.coe.faculty-question-paper.create', $this->paperId))
             ->assertSee($sets, false);
 
         $this->actingAs($this->faculty)->get($sets)
@@ -149,7 +243,7 @@ class FacultyQuestionPaperUploadTest extends TestCase
             ->assertSee('data-mode="shuffled"', false);
 
         $this->actingAs($this->faculty)
-            ->get(route('admin.coe.faculty-question-paper.sets', $this->map->id + 100000))
+            ->get(route('admin.coe.faculty-question-paper.sets', $this->paperId + 100000))
             ->assertNotFound();
         $this->actingAs($this->nonFaculty())->get($sets)->assertForbidden();
 
@@ -163,7 +257,7 @@ class FacultyQuestionPaperUploadTest extends TestCase
     public function test_editor_page_is_guarded_and_stamped_with_the_writer(): void
     {
         $html = $this->actingAs($this->faculty)
-            ->get(route('admin.coe.faculty-question-paper.create', $this->map->id))
+            ->get(route('admin.coe.faculty-question-paper.create', $this->paperId))
             ->assertOk()
             ->assertSee('js/coe-paper-viewer.js', false)
             ->assertSee('CoePaperGuard.guard(', false)
@@ -174,12 +268,12 @@ class FacultyQuestionPaperUploadTest extends TestCase
             '/var WATERMARK = ".*? \\\\u00b7 ID '.$this->faculty->getAuthIdentifier().' \\\\u00b7 /u',
             $html
         );
-        $this->assertStringContainsString('var HIDDEN_URL = "'.str_replace('/', '\/', route('admin.coe.faculty-question-paper.hidden', $this->map->id)).'"', $html);
+        $this->assertStringContainsString('var HIDDEN_URL = "'.str_replace('/', '\/', route('admin.coe.faculty-question-paper.hidden', $this->paperId)).'"', $html);
     }
 
     public function test_covering_the_paper_is_logged_for_a_new_and_an_added_paper(): void
     {
-        $url = route('admin.coe.faculty-question-paper.hidden', $this->map->id);
+        $url = route('admin.coe.faculty-question-paper.hidden', $this->paperId);
 
         // A new paper has no row yet: its code goes in the detail.
         $this->actingAs($this->faculty)->post($url, ['reason' => 'left'])->assertNoContent();
@@ -205,8 +299,8 @@ class FacultyQuestionPaperUploadTest extends TestCase
         $this->upload(['paper_html' => '<p>Q1 Explain the Constitution (revised).</p>'])->assertOk();
 
         $this->assertSame([
-            ['RajbhashaQuestionPaper', 'Question Paper for Translation', 'A question paper for '.$this->paper()->paper_name.' ('.$this->code().') has been submitted for translation.'],
-            ['RajbhashaQuestionPaper', 'Question Paper Updated', 'The question paper for '.$this->paper()->paper_name.' ('.$this->code().') has been updated (V2) and is ready for translation.'],
+            ['RajbhashaQuestionPaper', 'Question Paper for Translation', 'A question paper for '.$this->paper()->displayName().' ('.$this->code().') has been submitted for translation.'],
+            ['RajbhashaQuestionPaper', 'Question Paper Updated', 'The question paper for '.$this->paper()->displayName().' ('.$this->code().') has been updated (V2) and is ready for translation.'],
         ], Notification::where('receiver_user_id', $rajbhasha->user_id)
             ->where('type', QuestionPaperNotifier::TYPE)->where('reference_pk', $this->paper()->id)
             ->orderBy('pk')->get()->map(fn ($n) => [$n->module_name, $n->title, $n->message])->all());
@@ -253,7 +347,7 @@ class FacultyQuestionPaperUploadTest extends TestCase
 
         // "Edit Original Paper" opens the same page.
         $this->actingAs($this->faculty)
-            ->get(route('admin.coe.faculty-question-paper.create', $this->map->id))
+            ->get(route('admin.coe.faculty-question-paper.create', $this->paperId))
             ->assertOk();
 
         $this->upload(['paper_html' => '<p>Q1 Revised.</p>'])
@@ -279,7 +373,7 @@ class FacultyQuestionPaperUploadTest extends TestCase
         $this->upload(['paper_html' => '<p>Q1 Explain the Constitution.</p>'])->assertOk();
 
         $this->actingAs($this->faculty)
-            ->get(route('admin.coe.faculty-question-paper.create', $this->map->id))
+            ->get(route('admin.coe.faculty-question-paper.create', $this->paperId))
             ->assertOk()
             ->assertSee('<p>Q1 Explain the Constitution.</p>', false);
     }
@@ -290,14 +384,14 @@ class FacultyQuestionPaperUploadTest extends TestCase
         $this->paper()->update(['status' => QuestionPaper::STATUS_TRANSLATED]);
 
         $this->actingAs($this->faculty)
-            ->get(route('admin.coe.faculty-question-paper.create', $this->map->id))
+            ->get(route('admin.coe.faculty-question-paper.create', $this->paperId))
             ->assertRedirect(route('admin.coe.faculty-question-paper.index'));
         $this->write()
             ->assertStatus(422)
             ->assertJsonValidationErrors('paper');
         $this->actingAs($this->faculty)
             ->get(route('admin.coe.faculty-question-paper.index'))
-            ->assertDontSee(route('admin.coe.faculty-question-paper.create', $this->map->id));
+            ->assertDontSee(route('admin.coe.faculty-question-paper.create', $this->paperId));
 
         $this->assertSame(1, (int) $this->paper()->version);
         $this->assertCount(1, Storage::disk(QuestionPaper::DISK)->allFiles());
@@ -305,7 +399,7 @@ class FacultyQuestionPaperUploadTest extends TestCase
 
     public function test_faculty_views_their_original_paper_but_never_downloads_it(): void
     {
-        $url = route('admin.coe.faculty-question-paper.original', $this->map->id);
+        $url = route('admin.coe.faculty-question-paper.original', $this->paperId);
 
         // Nothing added yet.
         $this->actingAs($this->faculty)->getJson($url)->assertNotFound();
@@ -335,7 +429,7 @@ class FacultyQuestionPaperUploadTest extends TestCase
         $this->upload(['paper_html' => '<p>Q1 Explain.</p>'])->assertOk();
 
         $this->actingAs($this->nonFaculty())
-            ->getJson(route('admin.coe.faculty-question-paper.original', $this->map->id))
+            ->getJson(route('admin.coe.faculty-question-paper.original', $this->paperId))
             ->assertForbidden();
     }
 
@@ -383,8 +477,8 @@ class FacultyQuestionPaperUploadTest extends TestCase
     public function test_faculty_edits_the_sent_back_translation_then_freezes_it(): void
     {
         $this->write()->assertOk();
-        $editUrl = route('admin.coe.faculty-question-paper.translation.edit', $this->map->id);
-        $saveUrl = route('admin.coe.faculty-question-paper.translation.store', $this->map->id);
+        $editUrl = route('admin.coe.faculty-question-paper.translation.edit', $this->paperId);
+        $saveUrl = route('admin.coe.faculty-question-paper.translation.store', $this->paperId);
 
         // Still with Rajbhasha: no Edit Translated Paper.
         $this->actingAs($this->faculty)->get(route('admin.coe.faculty-question-paper.index'))
@@ -428,8 +522,8 @@ class FacultyQuestionPaperUploadTest extends TestCase
     {
         $rajbhasha = $this->nonFaculty();
         $rajbhasha->givePermissionTo(RajbhashaPaperService::PERMISSION);   // rolled back with the test
-        $selfUrl = route('admin.coe.faculty-question-paper.self.edit', $this->map->id);
-        $saveUrl = route('admin.coe.faculty-question-paper.self.store', $this->map->id);
+        $selfUrl = route('admin.coe.faculty-question-paper.self.edit', $this->paperId);
+        $saveUrl = route('admin.coe.faculty-question-paper.self.store', $this->paperId);
         $rajbhashaBells = fn () => Notification::where('receiver_user_id', $rajbhasha->user_id)
             ->where('type', QuestionPaperNotifier::TYPE)->where('reference_pk', $this->paper()->id)->count();
 
@@ -450,7 +544,7 @@ class FacultyQuestionPaperUploadTest extends TestCase
             ->assertSee('Explain the Constitution');
         $this->actingAs($this->faculty)->postJson($saveUrl, ['paper_html' => '<p>Q1 Explain the Constitution (self-revised).</p>'])
             ->assertOk()
-            ->assertJsonPath('redirect', route('admin.coe.faculty-question-paper.translation.edit', $this->map->id))
+            ->assertJsonPath('redirect', route('admin.coe.faculty-question-paper.translation.edit', $this->paperId))
             ->assertJson(['message' => 'Question paper updated (V2). It stays with you: update the translation now, then freeze it.']);
 
         // Next version, still with the faculty (Pending Verification), translation kept, Rajbhasha not told.
@@ -464,7 +558,7 @@ class FacultyQuestionPaperUploadTest extends TestCase
         $this->assertTrue(QuestionPaperLog::where('question_paper_id', $paper->id)->where('detail', 'like', '%self-translate%')->exists());
 
         // Then the translation, and freeze.
-        $this->actingAs($this->faculty)->postJson(route('admin.coe.faculty-question-paper.translation.store', $this->map->id),
+        $this->actingAs($this->faculty)->postJson(route('admin.coe.faculty-question-paper.translation.store', $this->paperId),
             ['paper_html' => '<p>प्रश्न 1 (स्वयं संशोधित)</p>'])->assertOk();
         $this->assertSame($before, $rajbhashaBells());
         $this->action('freeze', ['otp' => $this->sendOtp()])->assertOk();
@@ -491,7 +585,7 @@ class FacultyQuestionPaperUploadTest extends TestCase
     {
         $rajbhasha = $this->nonFaculty();
         $rajbhasha->givePermissionTo(RajbhashaPaperService::PERMISSION);   // rolled back with the test
-        $sendUrl = route('admin.coe.faculty-question-paper.send-back', $this->map->id);
+        $sendUrl = route('admin.coe.faculty-question-paper.send-back', $this->paperId);
         $bells = fn () => Notification::where('receiver_user_id', $rajbhasha->user_id)->where('type', QuestionPaperNotifier::TYPE)
             ->where('reference_pk', $this->paper()->id)->where('title', 'Question Paper Sent for Re-translation');
 
@@ -547,7 +641,7 @@ class FacultyQuestionPaperUploadTest extends TestCase
             ->assertSee('Reopen remarks: Correct the marks of question 2.');
 
         // Editing the translation keeps it reopened, so the reason stays.
-        $this->actingAs($this->faculty)->postJson(route('admin.coe.faculty-question-paper.translation.store', $this->map->id),
+        $this->actingAs($this->faculty)->postJson(route('admin.coe.faculty-question-paper.translation.store', $this->paperId),
             ['paper_html' => '<p>प्रश्न 2 सुधारा</p>'])->assertOk();
         $this->actingAs($this->faculty)->get(route('admin.coe.faculty-question-paper.index'))->assertOk()
             ->assertSee('Reopened by COE: Correct the marks of question 2.');
@@ -565,8 +659,8 @@ class FacultyQuestionPaperUploadTest extends TestCase
         $this->write()->assertOk();
         $oldPath = $this->sentBackTranslated();
         $translator = $this->paper()->translated_by;
-        $editUrl = route('admin.coe.faculty-question-paper.translation.edit', $this->map->id);
-        $saveUrl = route('admin.coe.faculty-question-paper.translation.store', $this->map->id);
+        $editUrl = route('admin.coe.faculty-question-paper.translation.edit', $this->paperId);
+        $saveUrl = route('admin.coe.faculty-question-paper.translation.store', $this->paperId);
 
         $this->paper()->update(['status' => QuestionPaper::STATUS_PUBLISHED, 'frozen_at' => now()]);
         app(AdminPaperService::class)->unfreeze($this->paper()->id, 'Correct question 2.');
@@ -615,7 +709,7 @@ class FacultyQuestionPaperUploadTest extends TestCase
         $this->assertSame(QuestionPaper::STATUS_PENDING_RAJBHASHA, $this->paper()->status);
         $this->assertNull($this->paper()->unfrozen_at);
         $this->actingAs($this->faculty)
-            ->postJson(route('admin.coe.faculty-question-paper.translation.store', $this->map->id), ['paper_html' => '<p>बदला</p>'])
+            ->postJson(route('admin.coe.faculty-question-paper.translation.store', $this->paperId), ['paper_html' => '<p>बदला</p>'])
             ->assertStatus(422);
     }
 
@@ -635,8 +729,8 @@ class FacultyQuestionPaperUploadTest extends TestCase
         $this->paper()->update(['status' => QuestionPaper::STATUS_SENT_FOR_APPROVAL]);
         $other = $this->nonFaculty();
 
-        $this->actingAs($other)->postJson(route('admin.coe.faculty-question-paper.freeze-otp', $this->map->id))->assertForbidden();
-        $this->actingAs($other)->postJson(route('admin.coe.faculty-question-paper.freeze', $this->map->id), ['otp' => '12345'])->assertForbidden();
+        $this->actingAs($other)->postJson(route('admin.coe.faculty-question-paper.freeze-otp', $this->paperId))->assertForbidden();
+        $this->actingAs($other)->postJson(route('admin.coe.faculty-question-paper.freeze', $this->paperId), ['otp' => '12345'])->assertForbidden();
 
         $this->assertSame(QuestionPaper::STATUS_SENT_FOR_APPROVAL, $this->paper()->status);
     }
@@ -687,10 +781,10 @@ class FacultyQuestionPaperUploadTest extends TestCase
         $other = $this->nonFaculty();
 
         $this->actingAs($other)
-            ->get(route('admin.coe.faculty-question-paper.create', $this->map->id))
+            ->get(route('admin.coe.faculty-question-paper.create', $this->paperId))
             ->assertForbidden();
         $this->actingAs($other)
-            ->postJson(route('admin.coe.faculty-question-paper.upload', $this->map->id),
+            ->postJson(route('admin.coe.faculty-question-paper.upload', $this->paperId),
                 ['paper_html' => '<p>Q1 Explain.</p>'])
             ->assertForbidden();
 
@@ -707,8 +801,8 @@ class FacultyQuestionPaperUploadTest extends TestCase
             ->get(route('admin.coe.faculty-question-paper.index'))
             ->assertOk()
             ->assertDontSee($this->code());
-        $this->actingAs($admin)->getJson(route('admin.coe.faculty-question-paper.original', $this->map->id))->assertNotFound();
-        $this->actingAs($admin)->postJson(route('admin.coe.faculty-question-paper.freeze-otp', $this->map->id))->assertNotFound();
+        $this->actingAs($admin)->getJson(route('admin.coe.faculty-question-paper.original', $this->paperId))->assertNotFound();
+        $this->actingAs($admin)->postJson(route('admin.coe.faculty-question-paper.freeze-otp', $this->paperId))->assertNotFound();
         $this->assertNotNull($this->paper());
     }
 
@@ -724,7 +818,7 @@ class FacultyQuestionPaperUploadTest extends TestCase
     private function action(string $name, array $data = [])
     {
         return $this->actingAs($this->faculty)
-            ->postJson(route('admin.coe.faculty-question-paper.'.$name, $this->map->id), $data);
+            ->postJson(route('admin.coe.faculty-question-paper.'.$name, $this->paperId), $data);
     }
 
     /** Sends the freeze OTP and reads it back from the log (no SMS template in testing). */
@@ -752,14 +846,12 @@ class FacultyQuestionPaperUploadTest extends TestCase
     private function upload(array $data)
     {
         return $this->actingAs($this->faculty)
-            ->postJson(route('admin.coe.faculty-question-paper.upload', $this->map->id), $data);
+            ->postJson(route('admin.coe.faculty-question-paper.upload', $this->paperId), $data);
     }
 
     private function paper(): ?QuestionPaper
     {
-        return QuestionPaper::where('examination_drive_id', $this->map->examination_drive_id)
-            ->where('subject_master_pk', $this->map->subject_master_pk)
-            ->first();
+        return QuestionPaper::where('examination_drive_component_map_id', $this->paperId)->first();
     }
 
     /** Rajbhasha translated it in the editor and sent it back for verification; returns the translation's path. */
@@ -781,7 +873,7 @@ class FacultyQuestionPaperUploadTest extends TestCase
 
     private function code(): string
     {
-        return sprintf('QP-%d-%03d', $this->map->examination_drive_id, $this->map->subject_master_pk);
+        return sprintf('QP-%d-%03d-%02d', $this->map->examination_drive_id, $this->map->subject_master_pk, $this->component->component_master_pk);
     }
 
     private function docx(): UploadedFile

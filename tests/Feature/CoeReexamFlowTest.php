@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\COE\Reexam;
 use App\Models\COE\ReexamCandidate;
 use App\Models\ExaminationDrive;
+use App\Models\ExaminationDriveComponentMap;
 use App\Models\ExaminationDriveFacultyMap;
 use App\Models\FacultyMaster;
 use App\Models\QuestionPaper;
@@ -660,8 +661,10 @@ class CoeReexamFlowTest extends TestCase
         $reexam = $this->reexamDrive();
         $faculty = app(QuestionPaperService::class);
 
-        // Not before the CC approves the re-exam.
-        $mapId = (int) ExaminationDriveFacultyMap::where('examination_drive_id', $reexam->id)->value('id');
+        // Not before the CC approves the re-exam. One paper per component: the list id is the
+        // re-exam's own (copied) component row.
+        $mapId = (int) ExaminationDriveComponentMap::where('examination_drive_id', $reexam->id)->orderBy('id')->value('id');
+        $this->assertGreaterThan(0, $mapId);
         $this->assertFalse($faculty->papersForFaculty($this->facultyPk)->firstWhere('id', $mapId)['editable']);
 
         $reexam->update(['cc_status' => ExaminationDrive::CC_APPROVED]);

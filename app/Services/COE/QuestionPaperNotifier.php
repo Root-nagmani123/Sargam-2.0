@@ -113,10 +113,10 @@ class QuestionPaperNotifier
         }
     }
 
-    /** "Counselling (QP-3-015)" */
+    /** "Counselling — Written (QP-3-015-04)": the subject and, since papers are per component, the component. */
     private function subject(QuestionPaper $paper): string
     {
-        return trim($paper->paper_name.' ('.$paper->paper_code.')');
+        return trim($paper->displayName().' ('.$paper->paper_code.')');
     }
 
     private function facultyUserIds(QuestionPaper $paper): callable

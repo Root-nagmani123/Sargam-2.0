@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Models\CourseMaster;
 use App\Models\ExaminationDrive;
+use App\Models\ComponentMaster;
+use App\Models\ExaminationDriveComponentMap;
 use App\Models\ExaminationDriveFacultyMap;
 use App\Models\ExaminationTypeMaster;
 use App\Models\FacultyMaster;
@@ -41,6 +43,9 @@ class AdminQuestionPaperTest extends TestCase
 
     private int $facultyPk;
 
+    /** examination_drive_component_maps.id per subject index: one paper per component. */
+    private array $components = [];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -56,7 +61,8 @@ class AdminQuestionPaperTest extends TestCase
         $typePk = ExaminationTypeMaster::value('pk');
         $termPk = TermMaster::value('pk');
         $coursePk = CourseMaster::value('pk');
-        if ($users->count() < 2 || ! $this->facultyPk || count($this->subjects) < 4 || ! $typePk || ! $termPk || ! $coursePk) {
+        $componentPk = ComponentMaster::value('pk');
+        if ($users->count() < 2 || ! $this->facultyPk || count($this->subjects) < 4 || ! $typePk || ! $termPk || ! $coursePk || ! $componentPk) {
             $this->markTestSkipped('Users / faculty / subjects / exam masters are missing.');
         }
 
@@ -79,13 +85,23 @@ class AdminQuestionPaperTest extends TestCase
             'created_date' => now(),
         ]);
 
-        foreach ($this->subjects as $subjectPk) {
+        foreach ($this->subjects as $i => $subjectPk) {
             ExaminationDriveFacultyMap::create([
                 'examination_drive_id' => $this->drive->id,
                 'subject_master_pk' => $subjectPk,
                 'faculty_master_pk' => $this->facultyPk,
                 'created_date' => now(),
             ]);
+            $this->components[$i] = (int) ExaminationDriveComponentMap::create([
+                'examination_drive_id' => $this->drive->id,
+                'subject_master_pk' => $subjectPk,
+                'component_master_pk' => $componentPk,
+                'max_marks' => 50,
+                'passing_marks' => 25,
+                'source' => 'Faculty',
+                'weightage' => 100,
+                'created_date' => now(),
+            ])->id;
         }
 
         // Subject 0 owes a paper (no row); 1 is uploaded, with Rajbhasha; 2 is with
@@ -115,6 +131,20 @@ class AdminQuestionPaperTest extends TestCase
         $this->assertSame('pending-rajbhasha', $this->statusOf($html, 1));
         $this->assertSame('pending-rajbhasha', $this->statusOf($html, 2));
         $this->assertSame('published', $this->statusOf($html, 3));
+    }
+
+    public function test_a_paper_without_a_component_is_still_listed(): void
+    {
+        // A paper made before papers went per component, for a subject with no component left.
+        $paper = $this->paperFor(1);
+        $paper->update(['examination_drive_component_map_id' => null, 'paper_code' => 'QP-LEGACY-'.$paper->id]);
+
+        $html = $this->actingAs($this->admin)->get(route('admin.coe.question-paper.index'))->assertOk()->getContent();
+        $legacy = collect(explode('</tr>', $html))->first(fn ($row) => str_contains($row, '<td>QP-LEGACY-'.$paper->id.'</td>'));
+        $this->assertNotNull($legacy);
+        $this->assertStringContainsString('coe-state--pending-rajbhasha', $legacy);
+        // Its component's row is owed again, as a new paper.
+        $this->assertSame('pending-faculty', $this->statusOf($html, 1));
     }
 
     public function test_translated_tab_lists_only_papers_with_a_sent_translation(): void
@@ -221,7 +251,7 @@ class AdminQuestionPaperTest extends TestCase
         $this->actingAs($this->admin)->postJson(route('admin.coe.question-paper.unfreeze', $paper->id), ['remarks' => 'Wrong marks.'])->assertOk();
         $this->actingAs($this->admin)->deleteJson(route('admin.coe.question-paper.destroy', $paper->id))->assertOk();
 
-        $subject = $paper->paper_name.' ('.$paper->paper_code.')';
+        $subject = $paper->displayName().' ('.$paper->paper_code.')';   // "Subject — Component (code)"
         $expected = fn (string $module) => [
             [$module, 'Question Paper Reopened', 'The published question paper for '.$subject.' has been reopened and is pending verification. Remarks: Wrong marks.'],
             [$module, 'Question Paper Deleted', 'The question paper for '.$subject.' has been deleted. Please contact COE if this was unexpected.'],
@@ -270,6 +300,7 @@ class AdminQuestionPaperTest extends TestCase
         return QuestionPaper::create([
             'examination_drive_id' => $this->drive->id,
             'subject_master_pk' => $this->subjects[$i],
+            'examination_drive_component_map_id' => $this->components[$i],
             'faculty_master_pk' => $this->facultyPk,
             'paper_code' => $this->code($i),
             'paper_name' => "Subject $i",
@@ -311,13 +342,13 @@ class AdminQuestionPaperTest extends TestCase
 
     private function paperFor(int $i): ?QuestionPaper
     {
-        return QuestionPaper::where('examination_drive_id', $this->drive->id)
-            ->where('subject_master_pk', $this->subjects[$i])
-            ->first();
+        return QuestionPaper::where('examination_drive_component_map_id', $this->components[$i])->first();
     }
 
     private function code(int $i): string
     {
-        return sprintf('QP-%d-%03d', $this->drive->id, $this->subjects[$i]);
+        $component = ExaminationDriveComponentMap::find($this->components[$i]);
+
+        return sprintf('QP-%d-%03d-%02d', $this->drive->id, $this->subjects[$i], $component->component_master_pk);
     }
 }
