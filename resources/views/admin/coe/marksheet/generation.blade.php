@@ -104,7 +104,7 @@
                     <table id="mgTable" class="table table-hover align-middle mb-0 w-100 programme-dt-table">
                         <thead>
                             <tr>
-                                <th scope="col"><input type="checkbox" class="form-check-input" id="mgCheckAll" aria-label="Select all"></th>
+                                <th scope="col"><input type="checkbox" class="form-check-input" id="mgCheckAll" autocomplete="off" aria-label="Select all"></th>
                                 <th scope="col">S. No.</th>
                                 <th scope="col">Participant</th>
                                 <th scope="col">Roll Number</th>
@@ -129,7 +129,7 @@
                                     $showRoute = $rx ? 'admin.coe.reexam-marksheet.show' : 'admin.coe.marksheet.show';
                                 @endphp
                                 <tr data-key="{{ \App\Http\Controllers\Admin\COE\MarksheetController::rowKey($row) }}" data-course="{{ $row['course_key'] ?? '' }}" data-drive="{{ $row['examination'] ?? '' }}" data-sheet="{{ $row['sheet_key'] ?? '' }}" data-code="{{ $row['code'] }}" data-reexam="{{ $rx }}" data-can-verify="{{ $row['can_verify'] ? 1 : 0 }}">
-                                    <td><input type="checkbox" class="form-check-input mg-row-check" aria-label="Select {{ $row['name'] }}"></td>
+                                    <td><input type="checkbox" class="form-check-input mg-row-check" autocomplete="off" aria-label="Select {{ $row['name'] }}"></td>
                                     <td></td>
                                     <td class="coe-nowrap">{{ $row['name'] }}<div class="coe-muted small coe-no-export">Result locked</div>@if ($rx)<div class="coe-reexam-tag">(Re-exam)</div>@endif</td>
                                     <td class="coe-nowrap">{{ $row['roll'] }}</td>
@@ -221,6 +221,16 @@ $(function () {
         refresh();
     });
     $('#mgTable').on('change', '.mg-row-check', refresh);
+
+    // Coming back (Back button) after View / Verify, the browser restores the old ticks, and once the
+    // list has changed they land on other OTs. Start every visit with nothing ticked.
+    function clearTicks() {
+        dt.rows().nodes().to$().find('.mg-row-check').prop('checked', false);
+        $('#mgCheckAll').prop('checked', false);
+        refresh();
+    }
+    clearTicks();
+    window.addEventListener('pageshow', function (e) { if (e.persisted) { clearTicks(); } });
 
     /* ── Verify on a row: puts the logged-in UDC / AAO / COE signature on it here, after a confirm; the COE's publishes it ── */
     // Main: MarksheetController::publish ({course, ots}); re-exam: ReexamMarksheetController::publish ({reexam, ots}).

@@ -8,6 +8,13 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-07: Marksheet Generation: no OTs ticked on coming back.** Tester (UDC): after View /
+  View & Verify and Back, some OTs were already ticked. The browser restored the old checkbox
+  state (form restore / back-forward cache), and once the list changed the ticks landed on other
+  OTs. The row and Select-all checkboxes are `autocomplete="off"`, and every visit (load and a
+  `pageshow` from the back-forward cache) starts with nothing ticked (`clearTicks()`). Same on the
+  Re-exam marksheet list (`reexam_index`). View only.
+
 - **2026-12-07: Question papers are component-wise.** Was one paper per drive + subject; now one per
   drive + subject + **component** (`question_papers.examination_drive_component_map_id`, **migration
   `2026_12_07_000001_make_question_papers_per_component`**: unique on it, `qp_drive_subject_unique`

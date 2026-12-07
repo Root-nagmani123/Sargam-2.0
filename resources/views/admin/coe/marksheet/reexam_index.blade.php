@@ -98,7 +98,7 @@
                     <table id="rmTable" class="table table-hover align-middle mb-0 w-100 programme-dt-table">
                         <thead>
                             <tr>
-                                <th scope="col"><input type="checkbox" class="form-check-input" id="rmCheckAll" aria-label="Select all"></th>
+                                <th scope="col"><input type="checkbox" class="form-check-input" id="rmCheckAll" autocomplete="off" aria-label="Select all"></th>
                                 <th scope="col">S. No.</th>
                                 <th scope="col">Participant</th>
                                 <th scope="col">Roll Number</th>
@@ -116,7 +116,7 @@
                             @foreach ($rows as $row)
                                 @php $show = ['reexam' => $row['reexam_key'], 'ot' => $row['code']]; @endphp
                                 <tr data-key="{{ \App\Http\Controllers\Admin\COE\MarksheetController::rowKey($row) }}" data-reexam="{{ $row['reexam_key'] }}" data-code="{{ $row['code'] }}">
-                                    <td><input type="checkbox" class="form-check-input rm-row-check" aria-label="Select {{ $row['name'] }}"></td>
+                                    <td><input type="checkbox" class="form-check-input rm-row-check" autocomplete="off" aria-label="Select {{ $row['name'] }}"></td>
                                     <td></td>
                                     <td class="coe-nowrap">{{ $row['name'] }}<div class="coe-muted small">{{ $row['service'] }}</div></td>
                                     <td class="coe-nowrap">{{ $row['roll'] }}</td>
@@ -208,6 +208,16 @@ $(function () {
         refresh();
     });
     $('#rmTable').on('change', '.rm-row-check', refresh);
+
+    // Coming back (Back button) after View / Verify, the browser restores the old ticks, and once the
+    // list has changed they land on other OTs. Start every visit with nothing ticked.
+    function clearTicks() {
+        dt.rows().nodes().to$().find('.rm-row-check').prop('checked', false);
+        $('#rmCheckAll').prop('checked', false);
+        refresh();
+    }
+    clearTicks();
+    window.addEventListener('pageshow', function (e) { if (e.persisted) { clearTicks(); } });
 
     /* Verify puts the logged-in UDC / AAO / COE signature on the marksheet; the COE's publishes it (ReexamMarksheetService::verify()). */
     function verify(reexam, ots) {
