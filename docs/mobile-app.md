@@ -1,0 +1,173 @@
+# Sargam Android app
+
+The Android app is a Capacitor shell around a mobile interface that Laravel serves at `/app`. Login, session, CSRF, roles and permissions are the web's own. See `docs/mobile-audit.md` §11 for why this design was chosen, and `docs/mobile-security.md` and `docs/mobile-api.md` for the details.
+
+## 1. Architecture
+
+```text
+Android (mobile/)                         Laravel (this repo)
++------------------------------+          +-----------------------------------------------+
+| Capacitor 8 WebView          |  HTTPS   | /app/login     app login page  -> POST /login |
+|  appendUserAgent "SargamApp" | -------> | /app           shell: Home, Modules, Alerts,  |
+|  splash, system bars,        |          |                Profile (resources/views/app)  |
+|  Back button, deep links     |          | /app/api/*     JSON for the shell             |
+|  www/offline.html (bundled)  |          | every other    existing pages, shown under    |
++------------------------------+          |  page          the app's bars (app/partials/topbar, tabbar)|
+                                          +-----------------------------------------------+
+```
+
+- **The server tells app requests apart** by `SargamApp` in the User-Agent (`App\Support\SargamApp::isApp()`). The marker changes only presentation and sign-in length. It never grants access.
+- **The shell** (`resources/views/app/shell.blade.php`, `public/js/app-shell.js`, `public/css/app-shell.css`) is one page with four tabs. It reads JSON from the server and opens existing pages for everything else.
+- **One design.** The app's own screens are built from the web's markup and load the web's fonts, theme and dashboard styles (`app/partials/head.blade.php`), so they look like the pages the app opens. Home shows the web dashboard's hero card and its tile grid exactly as the server renders it (`admin.dashboard.cards` → `grid`).
+- **The same bars on every page.** A white top bar like the web header (`app/partials/topbar.blade.php`: emblem and Sargam 2.0 logo on the app's tabs; Back, page title and Home on other pages) and a bottom bar with Home, Modules, Alerts and Profile (`app/partials/tabbar.blade.php`), styled in `public/css/app-chrome.css`.
+- **Existing pages** (the `admin.layouts.master` and `admin.layouts.timetable` layouts) are shown in the app with the web header, sidebar and tab bar hidden (the same rules as `?embed=1`), between those two bars.
+- **Native behaviour** (`public/js/app-native.js`, loaded on every page in the app) uses the plugins Android injects into each page (`window.Capacitor.Plugins`). It covers the splash screen, the Back button, deep links and app resume.
+- **Files, PDFs and print views** open in the in-app viewer that already existed (`partials/app-file-links`).
+
+### Screens
+
+| Screen | Source | Notes |
+|---|---|---|
+| Splash | Android 12+ splash API, `mobile/assets/splash.png` | Hidden as soon as the first page renders (3-second cap) |
+| Login | `app/login.blade.php` | Posts to the web's `post_login`. Show/hide password, inline validation, offline check, loading state |
+| Home | `app.api.home` + `admin.dashboard.cards` | The user's dashboard cards for each module (chips), with figures and "Needs action" tags. On a module dashboard, the **first card that opens a page is previewed** at the top (its figure, View details, and the page itself embedded), as on the web dashboard |
+| Modules | `app.api.modules` | Header module, then group (accordion), then menu, then child menu. Only what the user may open. Search filters as you type |
+| Alerts | `app.api.notifications` | The web bell's notifications. Unread markers (dot plus screen-reader text), mark one or all as read, opens the related page |
+| Profile | server-rendered | Name, roles, photo. Edit profile (only when the user may), change password, account deletion, support, privacy policy, sign out, app version |
+| Any other page | existing route | Between the app's top and bottom bars |
+
+Every list handles loading (skeletons), empty, error with Retry, offline (banner plus state), and pull-to-refresh. The app refreshes when it returns to the foreground, and sends the user to the login page when the session has ended.
+
+### Android Back button
+
+1. Shell: an open sheet, then the search text, then the current tab back to Home, then a module dashboard back to the Home dashboard, then "Exit Sargam?" (Cancel / Exit).
+2. Existing pages: an open SweetAlert, Bootstrap modal or offcanvas, or `<dialog>`; the file viewer; then browser history; then the app home. Back never closes the app from a page.
+
+### Deep links
+
+`sargam://open/<path>` opens `<server>/<path>`, for example `sargam://open/app#alerts`. Any other `sargam://` link opens the app home. Only same-site paths are followed, and the page checks sign-in and permissions as usual. Android App Links (`https://`) are not set up; they need `/.well-known/assetlinks.json` on the server and an `autoVerify` intent filter.
+
+## 2. Layout of `mobile/`
+
+```text
+mobile/
+  capacitor.config.js    app id, name, server URL, plugins (reads environments.js)
+  environments.js        SARGAM_ENV -> server URL, with checks (https outside development)
+  scripts/write-env.js   writes www/env.js (the offline page's Retry target)
+  www/                   bundled: offline.html, index.html, sargam-mark.png
+  assets/                icon and splash sources (from the Sargam mark in public/admin_assets/images/logos/logo.svg)
+  android/               the Android Studio project (committed; generated files are gitignored)
+```
+
+## 3. Setup
+
+Requirements: Node 22+, JDK 21, Android Studio (or the Android SDK command-line tools) with `platforms/android-36` and `build-tools/35.0.0`. Point `ANDROID_HOME` at the SDK, or put `sdk.dir=...` in `android/local.properties` (gitignored).
+
+The Gradle wrapper is pinned to 8.14.3 (`android/gradle/wrapper/gradle-wrapper.properties`). Android Gradle plugin 8.13 does not run on Gradle 9.6+, which is what the Capacitor template set. Raise both together.
+
+```bash
+cd mobile
+npm ci
+cp .env.example .env.development        # then set SARGAM_SERVER_URL
+```
+
+| SARGAM_ENV | SARGAM_SERVER_URL | Notes |
+|---|---|---|
+| `development` (default) | e.g. `http://10.0.2.2:8000` (the emulator's view of the PC) or `http://<PC LAN IP>:8000` | Plain HTTP allowed in debug builds only. WebView debugging on |
+| `staging` | `https://...` | HTTPS is enforced at sync time |
+| `production` | `https://...` | HTTPS is enforced at sync time |
+
+Set the variable in `mobile/.env.<env>` (gitignored) or in the environment or CI. Nothing is hard-coded.
+
+Laravel side, for local development: `php artisan serve --host=0.0.0.0 --port=8000`.
+
+## 4. Build
+
+Every build syncs first. The sync writes the chosen server into the Android project.
+
+```bash
+# Debug APK -> android/app/build/outputs/apk/debug/app-debug.apk
+SARGAM_ENV=development npm run apk:debug
+
+# Release APK (signed when the signing variables are set, section 5)
+SARGAM_ENV=production npm run apk:release
+
+# Release AAB for Google Play -> android/app/build/outputs/bundle/release/app-release.aab
+SARGAM_ENV=production npm run aab:release
+
+# Open in Android Studio
+npm run open
+```
+
+On Windows PowerShell: `$env:SARGAM_ENV='production'; npm run aab:release`.
+
+Install the debug build: `adb install -r android/app/build/outputs/apk/debug/app-debug.apk`.
+
+### Versions
+
+`android/app/build.gradle`: raise `versionCode` (an integer) and `versionName` for every Play upload. The app id `in.gov.lbsnaa.sargam` cannot change after the first Play release.
+
+### Icons and splash
+
+The sources are in `mobile/assets/`. To regenerate: `npx capacitor-assets generate --android --iconBackgroundColor '#ffffff' --splashBackgroundColor '#ffffff' --splashBackgroundColorDark '#ffffff'`. The current sources come from a raster logo. Replace `assets/*.png` with renders of a vector Sargam mark when one is available.
+
+## 5. Release signing
+
+Signing is read from the environment only (`android/app/build.gradle`):
+
+| Variable | Value |
+|---|---|
+| `SARGAM_KEYSTORE_FILE` | path to the upload keystore (`.jks`) |
+| `SARGAM_KEYSTORE_PASSWORD` | keystore password |
+| `SARGAM_KEY_ALIAS` | key alias |
+| `SARGAM_KEY_PASSWORD` | key password |
+
+Create the upload key once and store it, with its passwords, in the team's secret store or CI secrets:
+
+```bash
+keytool -genkeypair -v -keystore sargam-upload.jks -alias sargam -keyalg RSA -keysize 4096 -validity 10000
+```
+
+Use Play App Signing: Google holds the app signing key, and this key only uploads. `.jks`, `.keystore` and `keystore.properties` are gitignored. Never commit them.
+
+## 6. Release checklist
+
+1. Server: the security findings S1 to S3 in `docs/mobile-audit.md` are resolved; `APP_DEBUG=false`; HTTPS with a valid certificate.
+2. `SARGAM_ENV=production`, with the production URL.
+3. `versionCode` and `versionName` raised.
+4. Build the AAB, signed (section 5).
+5. Test the internal track on a real device: the acceptance flow in section 8.
+6. Play Console: privacy policy URL (`/privacy-policy`), data safety form (`docs/mobile-security.md` §6), account deletion URL (`/deletion-account`).
+
+## 7. Server deployment
+
+- No migrations. The new routes are `/app`, `/app/login` and `/app/api/*`.
+- Clear caches after deploying: `php artisan route:clear && php artisan view:clear` (or `route:cache`).
+- The remember cookie follows the session cookie's `secure` and `same_site` settings (`SESSION_SECURE_COOKIE=true` in production).
+
+## 8. Testing
+
+- PHP: `php artisan test --filter=MobileAppTest`. It runs against the `.env` database inside a rolled-back transaction, like the rest of the suite.
+- Acceptance flow on a device: install, open, splash, login, dashboard, change module (first-card preview), View details, Back, Modules, open a page and submit a form, Alerts, open a notification, Home, Back, then "Exit Sargam?".
+- Widths: 360, 375, 390, 412, 430 and 768. Android 10 and later.
+
+## 9. Troubleshooting
+
+| Symptom | Cause / fix |
+|---|---|
+| "No internet connection" page at start | The server is unreachable from the phone. Check `SARGAM_SERVER_URL`; emulator → `10.0.2.2`; physical phone → the PC's LAN IP, with the firewall open |
+| Blank page or cleartext error in a release build | Release builds are HTTPS only. Use an `https://` server |
+| Signed out after a WebView or Chrome update | Expected. The session is bound to the User-Agent (`BindSessionToUserAgent`), which includes the WebView version |
+| Web header shows inside the app | The page uses a layout other than `admin.layouts.master` or `timetable` (module layouts: ECM, GuestTaClaim, Protocol; FC pages). Add `@includeWhen(...'partials.app-chrome')` to that layout |
+| Inspect the WebView | Debug build, then `chrome://inspect` on the PC |
+| Gradle `Connect timed out` while downloading, although the browser and curl work | Java prefers IPv6 on some networks. Set `JAVA_TOOL_OPTIONS=-Djava.net.preferIPv4Stack=true` for the build |
+| `The string "--" is not permitted within comments` | An XML comment in `android/` contains `--`. Reword it |
+| `The Capacitor CLI requires NodeJS >=...` | Use Node 22+ (Capacitor 8). Capacitor 9 needs Node 24 |
+
+## 10. Not done yet
+
+- **Push notifications (FCM).** Needs a Firebase project, `google-services.json`, `@capacitor/push-notifications`, a device-token table and server-side sending. The shell already opens same-site routes from links (`SargamNative.open(path)`), so a notification payload `{ "route": "/app#alerts" }` can reuse it.
+- **Mobile-specific forms.** Existing forms appear as the responsive web renders them. Rebuild the most-used ones as app screens over time.
+- **Downloads.** The viewer's Download button still hands the file to the phone's browser through a short-lived link. There is no in-app download manager.
+- **Dark mode.** Not implemented. The existing pages have no reliable dark theme, so a partial one is not shipped.
+- **Settings screen.** Not added: there are no app settings with a backend behind them yet.
