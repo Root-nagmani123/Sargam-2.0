@@ -3,6 +3,7 @@
 namespace App\Services\COE;
 
 use App\Models\ExaminationDrive;
+use App\Models\ExaminationDriveComponentMap;
 use App\Models\ExaminationDriveFacultyMap;
 use App\Models\FacultyMaster;
 use App\Models\QuestionPaper;
@@ -22,9 +23,12 @@ use Illuminate\Validation\ValidationException;
  * again, which sends it back to Rajbhasha to translate the change. The same holds
  * once COE unfreezes a published paper.
  *
- * A faculty owes one paper per subject mapped to them on an examination drive
- * (examination_drive_faculty_maps). The question_papers row only exists once
- * they add it; until then the subject is Pending at Faculty.
+ * A faculty owes one paper per COMPONENT of each subject mapped to them on an
+ * examination drive (examination_drive_faculty_maps → that subject's
+ * examination_drive_component_maps rows; since 2026-12-07, was one per subject). The
+ * list id is the component row's id. The question_papers row only exists once they add
+ * it; until then the component is Pending at Faculty. A mapped subject without any
+ * component yet shows one row with no actions (id "s<faculty map id>", never a route).
  */
 class QuestionPaperService
 {
@@ -81,6 +85,11 @@ class QuestionPaperService
 
     private const DRIVE_NOT_APPROVED_MESSAGE = 'The Course Coordinator has not approved this examination drive yet. You can upload the question paper once it is approved.';
 
+    private const NO_COMPONENT_MESSAGE = 'No component is set up for this subject yet. Question papers are written per component.';
+
+    /** Source of the Director Assessment's system row (ExaminationDriveComponentMap::DIRECTOR_SOURCE): it takes no paper. */
+    private const DIRECTOR_SOURCE = 'Training Section';
+
     public function __construct(
         private PaperHtmlSanitizer $sanitizer,
         private FreezeOtpService $otp,
@@ -101,12 +110,14 @@ class QuestionPaperService
     }
 
     /**
-     * The faculty's papers, shaped for the My Question Paper views.
+     * The faculty's papers, one per component of each subject mapped to them, shaped for
+     * the My Question Paper views.
      *
-     * Max marks and duration are not stored anywhere yet, so they show "-".
-     * `id` is the mapping row's id, which changes when the drive is re-saved.
+     * Max marks and exam date are the component's; duration is not stored, so it shows "-".
+     * `id` is the component row's id (kept when the components are saved again), or
+     * "s<faculty map id>" for a subject with no component yet (no actions).
      *
-     * @return Collection<int, array{id:int, code:string, name:string, drive:string, examination:string,
+     * @return Collection<int, array{id:int|string, code:string, name:string, component:string, drive:string, examination:string,
      *     course:string, course_short:string, term:string, batch:string, max_marks:string, duration:string, exam_date:Carbon,
      *     original_file:?string, translated_file:?string, translated_by:?string, comments:?string,
      *     version:int, status:string, drive_approved:bool, editable:bool, translation_editable:bool}>
@@ -117,25 +128,79 @@ class QuestionPaperService
         $maps = ExaminationDriveFacultyMap::with(['drive.course', 'drive.term', 'subject'])
             ->where('faculty_master_pk', $facultyPk)
             ->get();
+        $driveIds = $maps->pluck('examination_drive_id')->unique()->values();
+        $components = self::paperComponents($driveIds);
 
         $added = QuestionPaper::with('translator')
-            ->whereIn('examination_drive_id', $maps->pluck('examination_drive_id')->unique())
+            ->whereIn('examination_drive_id', $driveIds)
             ->where('faculty_master_pk', $facultyPk)
+            ->whereNotNull('examination_drive_component_map_id')
             ->get()
-            ->keyBy(fn (QuestionPaper $qp) => $this->key($qp->examination_drive_id, $qp->subject_master_pk));
+            ->keyBy(fn (QuestionPaper $qp) => (int) $qp->examination_drive_component_map_id);
 
         return $maps
-            ->map(fn (ExaminationDriveFacultyMap $map) => $this->toRow(
-                $map,
-                $added->get($this->key($map->examination_drive_id, $map->subject_master_pk))
-            ))
+            ->flatMap(function (ExaminationDriveFacultyMap $map) use ($components, $added) {
+                $own = $components->get(self::key($map->examination_drive_id, $map->subject_master_pk), collect());
+
+                return $own->isEmpty()
+                    ? [$this->toRow($map, null, null)]
+                    : $own->map(fn (ExaminationDriveComponentMap $c) => $this->toRow($map, $c, $added->get((int) $c->id)))->all();
+            })
             ->values();
     }
 
-    /** One of the faculty's papers by its list id, or null when it is not theirs. */
+    /**
+     * The components of these drives that take a question paper (every component, not the
+     * Director Assessment's system row), first saved first, grouped by drive + subject (key()).
+     *
+     * @return Collection<string, Collection<int, ExaminationDriveComponentMap>>
+     */
+    public static function paperComponents(Collection $driveIds): Collection
+    {
+        if ($driveIds->isEmpty()) {
+            return collect();
+        }
+
+        return ExaminationDriveComponentMap::with('component')
+            ->whereIn('examination_drive_id', $driveIds->all())
+            // Old rows without a subject (seen on drive 3 of the dev data) belong to no subject's paper.
+            ->whereNotNull('subject_master_pk')
+            ->where(fn ($q) => $q->whereNull('source')->orWhere('source', '<>', self::DIRECTOR_SOURCE))
+            ->orderBy('id')
+            ->get()
+            ->groupBy(fn (ExaminationDriveComponentMap $c) => self::key($c->examination_drive_id, $c->subject_master_pk));
+    }
+
+    /** "QP-55-023-04" for a component's paper (drive, subject, component master); "QP-55-023" for a subject without one. */
+    public static function paperCode(int $driveId, int $subjectPk, ?int $componentPk): string
+    {
+        return $componentPk === null
+            ? sprintf('QP-%d-%03d', $driveId, $subjectPk)
+            : sprintf('QP-%d-%03d-%02d', $driveId, $subjectPk, $componentPk);
+    }
+
+    /** "Written" — the component's name, or "-". */
+    public static function componentLabel(?ExaminationDriveComponentMap $component): string
+    {
+        $name = trim((string) ($component?->component?->component_name ?? ''));
+
+        return $name !== '' ? $name : '-';
+    }
+
+    /** "50" / "12.5" — a component's max marks, or "-". */
+    public static function marksLabel($marks): string
+    {
+        if ($marks === null || $marks === '') {
+            return '-';
+        }
+
+        return rtrim(rtrim(number_format((float) $marks, 2, '.', ''), '0'), '.');
+    }
+
+    /** One of the faculty's papers by its list id (a component row id), or null when it is not theirs. */
     public function findForFaculty(int $facultyPk, int $paperId): ?array
     {
-        return $this->papersForFaculty($facultyPk)->firstWhere('id', $paperId);
+        return $this->papersForFaculty($facultyPk)->first(fn (array $row) => $row['id'] === $paperId);
     }
 
     /**
@@ -188,7 +253,7 @@ class QuestionPaperService
     {
         $row = $this->findForFaculty($facultyPk, $paperId);
         if ($row === null) {
-            throw (new ModelNotFoundException())->setModel(ExaminationDriveFacultyMap::class, [$paperId]);
+            throw (new ModelNotFoundException())->setModel(ExaminationDriveComponentMap::class, [$paperId]);
         }
         if (! $row['editable']) {
             throw ValidationException::withMessages(['paper' => $this->lockedMessage($row)]);
@@ -201,7 +266,7 @@ class QuestionPaperService
         $contents = $this->sanitizer->toDocument($row['name'], $clean);
 
         return $row['status'] === QuestionPaper::STATUS_PENDING_FACULTY
-            ? $this->addFirstVersion($paperId, $row, $contents)
+            ? $this->addFirstVersion($facultyPk, $paperId, $row, $contents)
             : $this->addNextVersion($facultyPk, $paperId, $contents);
     }
 
@@ -210,6 +275,9 @@ class QuestionPaperService
     {
         if (! $row['drive_approved']) {
             return self::DRIVE_NOT_APPROVED_MESSAGE;
+        }
+        if (! $row['has_component']) {
+            return self::NO_COMPONENT_MESSAGE;
         }
 
         return $row['status'] === 'published' ? self::PUBLISHED_MESSAGE : self::LOCKED_MESSAGE;
@@ -290,7 +358,7 @@ class QuestionPaperService
     {
         $row = $this->findForFaculty($facultyPk, $paperId);
         if ($row === null) {
-            throw (new ModelNotFoundException())->setModel(ExaminationDriveFacultyMap::class, [$paperId]);
+            throw (new ModelNotFoundException())->setModel(ExaminationDriveComponentMap::class, [$paperId]);
         }
         if (! $this->translationEditable($this->ownPaper($facultyPk, $paperId))) {
             throw ValidationException::withMessages(['paper' => self::TRANSLATION_LOCKED_MESSAGE]);
@@ -342,25 +410,27 @@ class QuestionPaperService
         return $this->translationEditable($this->paperFor($facultyPk, $paperId));
     }
 
-    private function addFirstVersion(int $paperId, array $row, string $contents): QuestionPaper
+    private function addFirstVersion(int $facultyPk, int $paperId, array $row, string $contents): QuestionPaper
     {
-        $map = ExaminationDriveFacultyMap::findOrFail($paperId);
-        $path = $this->files->store($map->examination_drive_id, $row['code'].'_v1', 'html', null, $contents);
+        $component = ExaminationDriveComponentMap::findOrFail($paperId);
+        $path = $this->files->store($component->examination_drive_id, $row['code'].'_v1', 'html', null, $contents);
 
         try {
-            return DB::transaction(function () use ($map, $row, $path) {
-                // A row the admin soft-deleted is reused (drive + subject is unique),
+            return DB::transaction(function () use ($component, $facultyPk, $row, $path) {
+                // A row the admin soft-deleted is reused (one paper per component),
                 // starting over: nothing of the deleted paper's progress carries across.
                 $paper = QuestionPaper::withTrashed()->firstOrNew([
-                    'examination_drive_id' => $map->examination_drive_id,
-                    'subject_master_pk' => $map->subject_master_pk,
+                    'examination_drive_component_map_id' => $component->id,
                 ]);
                 if ($paper->exists && ! $paper->trashed()) {
                     throw ValidationException::withMessages(['paper' => 'This question paper has already been added.']);
                 }
 
                 $paper->fill([
-                    'faculty_master_pk' => $map->faculty_master_pk,
+                    'examination_drive_id' => $component->examination_drive_id,
+                    'subject_master_pk' => $component->subject_master_pk,
+                    // The subject's faculty on the drive: the one writing it (findForFaculty()).
+                    'faculty_master_pk' => $facultyPk,
                     'paper_code' => $row['code'],
                     'paper_name' => $row['name'],
                     'deadline' => $row['exam_date'],
@@ -516,13 +586,10 @@ class QuestionPaperService
     private function ownPaper(int $facultyPk, int $paperId): QuestionPaper
     {
         if ($this->findForFaculty($facultyPk, $paperId) === null) {
-            throw (new ModelNotFoundException())->setModel(ExaminationDriveFacultyMap::class, [$paperId]);
+            throw (new ModelNotFoundException())->setModel(ExaminationDriveComponentMap::class, [$paperId]);
         }
 
-        $map = ExaminationDriveFacultyMap::findOrFail($paperId);
-
-        return QuestionPaper::where('examination_drive_id', $map->examination_drive_id)
-            ->where('subject_master_pk', $map->subject_master_pk)
+        return QuestionPaper::where('examination_drive_component_map_id', $paperId)
             ->where('faculty_master_pk', $facultyPk)
             ->firstOrFail();
     }
@@ -565,16 +632,22 @@ class QuestionPaperService
             && str_ends_with(strtolower((string) $paper->translated_file_name), '.html');
     }
 
-    private function toRow(ExaminationDriveFacultyMap $map, ?QuestionPaper $paper): array
+    /** A row of papersForFaculty(): the subject's $component (null: the subject has none yet). */
+    private function toRow(ExaminationDriveFacultyMap $map, ?ExaminationDriveComponentMap $component, ?QuestionPaper $paper): array
     {
         $drive = $map->drive;
         $showsTranslation = $this->showsTranslation($paper);
         $driveApproved = $drive?->cc_status === ExaminationDrive::CC_APPROVED;
 
         return [
-            'id' => $map->id,
-            'code' => $paper->paper_code ?? sprintf('QP-%d-%03d', $map->examination_drive_id, $map->subject_master_pk),
+            'id' => $component ? (int) $component->id : 's'.$map->id,
+            'code' => $paper->paper_code ?? self::paperCode(
+                (int) $map->examination_drive_id, (int) $map->subject_master_pk,
+                $component ? (int) $component->component_master_pk : null
+            ),
             'name' => trim($map->subject->subject_name ?? '-'),
+            'component' => self::componentLabel($component),
+            'has_component' => $component !== null,
             'drive' => $drive->drive_name ?? '-',
             // "Mid Term Drive" is sat as the "Mid Term Examination".
             'examination' => preg_replace('/\s*Drive$/i', '', (string) $drive->drive_name).' Examination',
@@ -582,16 +655,18 @@ class QuestionPaperService
             'course_short' => trim((string) ($drive->course->couse_short_name ?? '')),
             'term' => $drive->term->term_name ?? '-',
             'batch' => (string) $drive->academic_session,
-            'max_marks' => '-',
+            'max_marks' => self::marksLabel($component?->max_marks),
             'duration' => '-',
-            'exam_date' => $drive->start_date ?? Carbon::parse($drive->created_date),
+            // The component's exam (the CC's confirmed slot, else its Tentative Exam Range), else the drive's start.
+            'exam_date' => $component?->slotStart() ?? $component?->exam_date ?? $drive->start_date ?? Carbon::parse($drive->created_date),
             'original_file' => $paper?->original_file_path ? $paper->original_file_name : null,
             'translated_file' => $showsTranslation ? $paper->translated_file_name : null,
             'translated_by' => $showsTranslation && $paper->translator
                 ? trim($paper->translator->first_name.' '.$paper->translator->last_name)
                 : null,
             // A reopened paper shows the COE's reason until the faculty acts on it.
-            'comments' => ($reopen = $paper?->reopenRemarks()) !== null ? 'Reopened by COE: '.$reopen : $paper?->comments,
+            'comments' => ($reopen = $paper?->reopenRemarks()) !== null ? 'Reopened by COE: '.$reopen
+                : ($component === null ? 'No component set up yet' : $paper?->comments),
             'version' => $paper->version ?? 1,
             'status' => match (true) {
                 $paper !== null => self::FACULTY_VIEW[$paper->status] ?? $paper->status,
@@ -600,8 +675,8 @@ class QuestionPaperService
             },
             // Nothing is uploaded on a drive the Course Coordinator has not approved.
             'drive_approved' => $driveApproved,
-            // Add; Edit while it waits on Rajbhasha or on the faculty's verification.
-            'editable' => $driveApproved && ($paper === null || in_array($paper->status, self::EDITABLE, true)),
+            // Add; Edit while it waits on Rajbhasha or on the faculty's verification. Never without a component.
+            'editable' => $driveApproved && $component !== null && ($paper === null || in_array($paper->status, self::EDITABLE, true)),
             // Edit Translated Paper: while it is Pending Verification.
             'translation_editable' => $this->translationEditable($paper),
             // Send to Rajbhasha (again): while it is Pending Verification with the faculty.
@@ -609,7 +684,7 @@ class QuestionPaperService
         ];
     }
 
-    private function key(int $driveId, int $subjectPk): string
+    private static function key(int $driveId, int $subjectPk): string
     {
         return $driveId.'-'.$subjectPk;
     }

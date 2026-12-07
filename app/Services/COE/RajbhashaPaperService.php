@@ -108,12 +108,12 @@ class RajbhashaPaperService
     /**
      * Every paper that has reached Rajbhasha, shaped for its view.
      *
-     * @return Collection<int, array{id:int, code:string, name:string, drive:string, batch:string,
+     * @return Collection<int, array{id:int, code:string, name:string, component:string, drive:string, batch:string,
      *     deadline:Carbon, faculty:string, original_file:string, translated_file:?string, status:string}>
      */
     public function papers(): Collection
     {
-        return QuestionPaper::with(['drive', 'faculty'])
+        return QuestionPaper::with(['drive', 'faculty', 'component.component'])
             ->whereIn('status', array_keys(self::VIEW))
             ->orderBy('deadline')
             ->get()
@@ -121,6 +121,8 @@ class RajbhashaPaperService
                 'id' => $p->id,
                 'code' => $p->paper_code,
                 'name' => $p->paper_name,
+                // One paper per component (since 2026-12-07); "-" on an older paper without one.
+                'component' => $p->componentName() ?? '-',
                 'drive' => $p->drive->drive_name ?? '-',
                 'batch' => (string) ($p->drive->academic_session ?? '-'),
                 'deadline' => $p->deadline ?? $p->drive->start_date ?? Carbon::parse($p->created_date),
@@ -150,26 +152,29 @@ class RajbhashaPaperService
      * The paper's facts for the editor page: the summary card, and the header
      * of a template (admin/coe/faculty_question_paper/templates/_head).
      *
-     * @return array{id:int, code:string, name:string, examination:string, course:string,
+     * @return array{id:int, code:string, name:string, component:string, examination:string, course:string,
      *     course_short:string, term:string, batch:string, max_marks:string, exam_date:Carbon}
      */
     public function editorRow(QuestionPaper $paper): array
     {
-        $paper->loadMissing(['drive.course', 'drive.term']);
+        $paper->loadMissing(['drive.course', 'drive.term', 'component.component']);
         $drive = $paper->drive;
+        $component = $paper->component;
 
         return [
             'id' => $paper->id,
             'code' => $paper->paper_code,
             'name' => $paper->paper_name,
+            'component' => $paper->componentName() ?? '-',
             // "Mid Term Drive" is sat as the "Mid Term Examination".
             'examination' => preg_replace('/\s*Drive$/i', '', (string) ($drive->drive_name ?? '')).' Examination',
             'course' => $drive->course->course_name ?? '-',
             'course_short' => trim((string) ($drive->course->couse_short_name ?? '')),
             'term' => $drive->term->term_name ?? '-',
             'batch' => (string) ($drive->academic_session ?? '-'),
-            'max_marks' => '-',
-            'exam_date' => $drive->start_date ?? Carbon::parse($paper->created_date),
+            // The component's, as on the faculty's editor (QuestionPaperService::toRow()).
+            'max_marks' => QuestionPaperService::marksLabel($component?->max_marks),
+            'exam_date' => $component?->slotStart() ?? $component?->exam_date ?? $drive->start_date ?? Carbon::parse($paper->created_date),
         ];
     }
 

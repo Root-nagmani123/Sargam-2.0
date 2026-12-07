@@ -93,6 +93,7 @@
                                 <th scope="col">S. No.</th>
                                 <th scope="col">Question paper Code</th>
                                 <th scope="col">Question Paper Name</th>
+                                <th scope="col">Component</th>
                                 <th scope="col">Drive</th>
                                 <th scope="col">Batch</th>
                                 <th scope="col">Max Marks</th>
@@ -120,7 +121,7 @@
                                 <tr data-key="{{ $paper['id'] }}"
                                     data-coe-id="{{ $paper['id'] }}"
                                     data-coe-code="{{ $paper['code'] }}"
-                                    data-coe-name="{{ $paper['name'] }}"
+                                    data-coe-name="{{ $paper['name'] }}{{ $paper['component'] !== '-' ? ' — '.$paper['component'] : '' }}"
                                     data-coe-state="{{ $paper['status'] }}"
                                     data-coe-version="{{ $paper['version'] }}"
                                     data-coe-original="{{ $paper['original_file'] ? '1' : '0' }}"
@@ -137,6 +138,7 @@
                                     <td></td>
                                     <td>{{ $paper['code'] }}</td>
                                     <td>{{ $paper['name'] }}</td>
+                                    <td class="coe-col-wrap">{!! $paper['component'] !== '-' ? e($paper['component']) : '<span class="coe-muted">-</span>' !!}</td>
                                     <td class="coe-col-wrap">{{ $paper['drive'] }}</td>
                                     <td>{{ $paper['batch'] }}</td>
                                     <td>{{ $paper['max_marks'] }}</td>
@@ -213,7 +215,7 @@ $(function () {
     'use strict';
 
     /* Column indexes — keep in step with the <thead>. */
-    var COL = { check: 0, sno: 1, drive: 4, batch: 5, examDate: 7, status: 13, action: 14 };
+    var COL = { check: 0, sno: 1, drive: 5, batch: 6, examDate: 8, status: 14, action: 15 };
     var $table = $('#qpfTable');
 
     /* ── Row actions per state — the ONE place they are defined ─────────── */
@@ -315,13 +317,14 @@ $(function () {
         // CSV / Excel / PDF from the server in the Sargam master format (as Marksheet Generation).
         serverExport: {
             url: @json(route('admin.coe.faculty-question-paper.export', ['format' => '__FORMAT__'])),
-            cols: [null, 'sno', 'code', 'name', 'drive', 'batch', 'max', 'exam_date', 'original', 'translated', 'translated_by', 'comments', 'version', 'status', null]
+            cols: [null, 'sno', 'code', 'name', 'component', 'drive', 'batch', 'max', 'exam_date', 'original', 'translated', 'translated_by', 'comments', 'version', 'status', null]
         },
         print: '#qpfPrintBtn',
         searchToggle: '#qpfSearchToggle',
         searchSlot: '#qpfDtSearch',
         colvisGrid: '#qpfColumnToggleGrid',
-        colvisKey: 'coeFacultyQuestionPaper:hiddenColumns:v1',
+        // v2: the Component column (2026-12-07) moved the indexes.
+        colvisKey: 'coeFacultyQuestionPaper:hiddenColumns:v2',
         empty: { title: 'No Question Papers', zeroTitle: 'No Question Papers Found', text: 'No question paper has been assigned to you yet.' }
     });
 

@@ -47,7 +47,8 @@
             </div>
             <div>
                 <dt>Examination Name</dt>
-                <dd>{{ $paper['name'] }}</dd>
+                {{-- One paper per component (2026-12-07): "Agriculture — Written". --}}
+                <dd>{{ $paper['name'] }}{{ ($paper['component'] ?? '-') !== '-' ? ' — '.$paper['component'] : '' }}</dd>
             </div>
             <div>
                 <dt>Term Name</dt>

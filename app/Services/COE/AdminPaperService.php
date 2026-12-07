@@ -2,6 +2,7 @@
 
 namespace App\Services\COE;
 
+use App\Models\ExaminationDriveComponentMap;
 use App\Models\ExaminationDriveFacultyMap;
 use App\Models\QuestionPaper;
 use Carbon\Carbon;
@@ -46,36 +47,60 @@ class AdminPaperService
     }
 
     /**
-     * One row per subject mapped on a drive, with its paper if added - plus any
-     * paper whose subject has since been taken off the drive.
+     * One row per component of each subject mapped on a drive (one paper per component,
+     * since 2026-12-07), with its paper if added; a mapped subject without any component
+     * yet is one row. Plus any paper whose component or subject has since left its drive,
+     * or that has no component (made before 2026-12-07 for a subject without one).
      *
-     * @return Collection<int, array{id:int, paper_id:?int, version:int, code:string, name:string, drive:string, faculty:string,
-     *     batch:string, deadline:Carbon, original_file:?string, translated_file:?string, translated_by:?string, status:string}>
+     * @return Collection<int, array{id:int, paper_id:?int, version:int, code:string, name:string, component:string, drive:string,
+     *     faculty:string, batch:string, deadline:Carbon, original_file:?string, translated_file:?string, translated_by:?string, status:string}>
      */
     public function papers(): Collection
     {
         $maps = ExaminationDriveFacultyMap::with(['drive', 'faculty', 'subject'])->get();
-        $papers = QuestionPaper::with(['drive', 'faculty', 'translator'])->get()
-            ->keyBy(fn (QuestionPaper $p) => $this->key($p->examination_drive_id, $p->subject_master_pk));
+        $components = QuestionPaperService::paperComponents($maps->pluck('examination_drive_id')->unique()->values());
+        $all = QuestionPaper::with(['drive', 'faculty', 'translator', 'component.component'])->get();
+        $papers = $all->whereNotNull('examination_drive_component_map_id')
+            ->keyBy(fn (QuestionPaper $p) => (int) $p->examination_drive_component_map_id);
 
-        $rows = $maps->map(function (ExaminationDriveFacultyMap $map) use ($papers) {
-            $paper = $papers->pull($this->key($map->examination_drive_id, $map->subject_master_pk));
+        $rows = $maps->flatMap(function (ExaminationDriveFacultyMap $map) use ($components, $papers) {
+            $subject = trim($map->subject->subject_name ?? '-');
+            $own = $components->get($this->key($map->examination_drive_id, $map->subject_master_pk), collect());
+            if ($own->isEmpty()) {
+                return [$this->toRow(
+                    null, $map->drive, $map->faculty->full_name ?? '-',
+                    QuestionPaperService::paperCode((int) $map->examination_drive_id, (int) $map->subject_master_pk, null),
+                    $subject, '-', $map->drive?->start_date
+                )];
+            }
 
-            return $this->toRow(
-                $paper,
-                $map->drive,
-                $paper->faculty->full_name ?? $map->faculty->full_name ?? '-',
-                $paper->paper_code ?? sprintf('QP-%d-%03d', $map->examination_drive_id, $map->subject_master_pk),
-                trim($map->subject->subject_name ?? '-')
-            );
+            return $own->map(function (ExaminationDriveComponentMap $c) use ($map, $papers, $subject) {
+                $paper = $papers->pull((int) $c->id);
+
+                return $this->toRow(
+                    $paper,
+                    $map->drive,
+                    $paper->faculty->full_name ?? $map->faculty->full_name ?? '-',
+                    $paper->paper_code ?? QuestionPaperService::paperCode(
+                        (int) $map->examination_drive_id, (int) $map->subject_master_pk, (int) $c->component_master_pk
+                    ),
+                    $subject,
+                    QuestionPaperService::componentLabel($c),
+                    $c->slotStart() ?? $c->exam_date ?? $map->drive?->start_date
+                );
+            })->all();
         });
 
-        // What is left was added for a subject no longer on its drive: still shown.
-        $orphans = $papers->map(fn (QuestionPaper $p) => $this->toRow(
-            $p, $p->drive, $p->faculty->full_name ?? '-', $p->paper_code, $p->paper_name
-        ));
+        // What is left: papers whose component / subject is no longer on the drive, and
+        // papers without a component. Still shown.
+        $orphans = $papers->values()
+            ->concat($all->whereNull('examination_drive_component_map_id')->values())
+            ->map(fn (QuestionPaper $p) => $this->toRow(
+                $p, $p->drive, $p->faculty->full_name ?? '-', $p->paper_code, $p->paper_name,
+                $p->componentName() ?? '-', null
+            ));
 
-        return $rows->concat($orphans->values())
+        return $rows->concat($orphans)
             ->sortBy(fn (array $r) => $r['deadline']->timestamp)
             ->values()
             ->map(fn (array $r, int $i) => ['id' => $i + 1] + $r);
@@ -156,7 +181,8 @@ class AdminPaperService
         }
     }
 
-    private function toRow(?QuestionPaper $paper, $drive, string $faculty, string $code, string $name): array
+    /** $examDate: the component's exam (else the drive's start), when the paper has no deadline of its own. */
+    private function toRow(?QuestionPaper $paper, $drive, string $faculty, string $code, string $name, string $component, $examDate): array
     {
         $status = $paper->status ?? null;
         $showsOriginal = $paper && $paper->original_file_path && in_array($status, self::SHOWS_ORIGINAL, true);
@@ -167,10 +193,11 @@ class AdminPaperService
             'version' => $paper->version ?? 1,
             'code' => $code,
             'name' => $name,
+            'component' => $component,
             'drive' => $drive->drive_name ?? '-',
             'faculty' => trim($faculty),
             'batch' => (string) ($drive->academic_session ?? '-'),
-            'deadline' => $paper?->deadline ?? $drive?->start_date ?? Carbon::parse($paper?->created_date ?? $drive?->created_date),
+            'deadline' => $paper?->deadline ?? $examDate ?? $drive?->start_date ?? Carbon::parse($paper?->created_date ?? $drive?->created_date),
             'original_file' => $showsOriginal ? $paper->original_file_name : null,
             'translated_file' => $showsTranslation ? $paper->translated_file_name : null,
             'translated_by' => $showsTranslation && $paper->translator

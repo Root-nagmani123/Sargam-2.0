@@ -118,7 +118,7 @@ class QuestionPaperLogger
      */
     public function entries(?string $module = null): Collection
     {
-        return QuestionPaperLog::with(['paper.drive', 'paper.faculty'])
+        return QuestionPaperLog::with(['paper.drive', 'paper.faculty', 'paper.component.component'])
             ->when($module, fn ($q) => $q->where('module', $module))
             ->orderByDesc('created_at')
             ->orderByDesc('id')
@@ -131,7 +131,8 @@ class QuestionPaperLogger
                 'action' => $log->action,
                 'detail' => $log->detail,
                 'paper_code' => $log->paper->paper_code ?? '-',
-                'paper_name' => $log->paper->paper_name ?? '-',
+                // "Subject — Component" (one paper per component since 2026-12-07).
+                'paper_name' => $log->paper ? $log->paper->displayName() : '-',
                 'drive' => $log->paper->drive->drive_name ?? '-',
                 'batch' => (string) ($log->paper->drive->academic_session ?? '-'),
                 'faculty' => trim($log->paper->faculty->full_name ?? '-'),

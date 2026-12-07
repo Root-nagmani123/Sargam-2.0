@@ -7,9 +7,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
- * One question paper per subject on an examination drive (COE). Created when the
- * faculty first adds the paper; until then the subject shows as Pending at Faculty
- * from the drive's faculty mapping alone.
+ * One question paper per component of a subject on an examination drive (COE), keyed on
+ * examination_drive_component_map_id (since 2026-12-07; was one per drive + subject).
+ * Created when the subject's faculty first adds the paper; until then the component shows
+ * as Pending at Faculty. paper_name stays the subject's name; the component is the
+ * relation. A paper made before 2026-12-07 belongs to its subject's first component, or to
+ * none (NULL) when the subject had no component left.
  */
 class QuestionPaper extends Model
 {
@@ -65,6 +68,28 @@ class QuestionPaper extends Model
     public function translator(): BelongsTo
     {
         return $this->belongsTo(User::class, 'translated_by', 'pk');
+    }
+
+    /** The drive's component row (subject + component) the paper is for; null on an older paper without one. */
+    public function component(): BelongsTo
+    {
+        return $this->belongsTo(ExaminationDriveComponentMap::class, 'examination_drive_component_map_id');
+    }
+
+    /** "Written", or null when the paper has no component (or it was removed from the drive). */
+    public function componentName(): ?string
+    {
+        $name = trim((string) ($this->component?->component?->component_name ?? ''));
+
+        return $name !== '' ? $name : null;
+    }
+
+    /** "Agriculture — Written": the subject, and the component when there is one (bells, logs). */
+    public function displayName(): string
+    {
+        $component = $this->componentName();
+
+        return trim((string) $this->paper_name).($component !== null ? ' — '.$component : '');
     }
 
     /**
