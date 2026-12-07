@@ -345,13 +345,35 @@ class UserController extends Controller
             ->values();
         $hiddenCardCount = count(array_intersect($layout['hidden'], $allCards->pluck('key')->all()));
 
-        // An OT's Club/ Society election card, on Home only.
-        $electionBanner = (! $dashboardModule || $dashboardModule->slug === 'home') && isTraineeLogin()
-            ? \App\Services\ClubSociety\OtElectionBanner::forStudent(auth_student_master_pk() ? (int) auth_student_master_pk() : null)
-            : null;
+        // An OT's drive cards (Club/ Society election, ECM), on Home only.
+        $otHome      = (! $dashboardModule || $dashboardModule->slug === 'home') && isTraineeLogin();
+        $otStudentPk = $otHome && auth_student_master_pk() ? (int) auth_student_master_pk() : null;
+        $electionBanner = $otHome ? \App\Services\ClubSociety\OtElectionBanner::forStudent($otStudentPk) : null;
+        $ecmBanner      = $otHome ? \App\Services\ClubSociety\OtEcmBanner::forStudent($otStudentPk) : null;
+
+        // The drive banner slider: one slide per drive that has something to show the OT.
+        $driveSlides = [];
+        if ($electionBanner) {
+            $driveSlides[] = [
+                'key'        => 'election',
+                'tab'        => 'Election Drive',
+                'view'       => 'admin.dashboard.partials.ot-election-banner',
+                'data'       => ['electionBanner' => $electionBanner],
+                'labelledby' => 'otElectionBannerTitle',
+            ];
+        }
+        if ($ecmBanner) {
+            $driveSlides[] = [
+                'key'        => 'ecm',
+                'tab'        => 'ECM Drive',
+                'view'       => 'admin.dashboard.partials.ot-ecm-banner',
+                'data'       => ['ecmBanner' => $ecmBanner],
+                'labelledby' => 'otEcmBannerTitle',
+            ];
+        }
 
         return view('admin.dashboard', compact(
-            'electionBanner',
+            'driveSlides',
             'year',
             'month',
             'events',
