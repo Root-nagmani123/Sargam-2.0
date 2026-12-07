@@ -8,6 +8,7 @@ use App\Exports\FcRosterListExport;
 use App\Http\Controllers\Concerns\LbsnaaReportExport;
 use App\Http\Controllers\Controller;
 use App\Services\FC\FcMigrateStudentsExportService;
+use App\Services\FC\StudentMasterSyncService;
 use App\Services\OfficerTraineeRoleService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
@@ -33,6 +34,7 @@ class StudentImportController extends Controller
     public function __construct(
         private FcMigrateStudentsExportService $exports,
         private OfficerTraineeRoleService $officerTraineeRole,
+        private StudentMasterSyncService $studentMasterSync,
     ) {}
 
     public function index(
@@ -294,6 +296,12 @@ class StudentImportController extends Controller
 
                             foreach ($fieldsToCheck as $field) {
                                 if (! property_exists($record, $field)) {
+                                    continue;
+                                }
+                                // An empty roster value is "not on the roster", not "clear it":
+                                // most of these are filled later from the FC forms (Sync Student
+                                // Master), and a re-migration must not wipe them back to NULL.
+                                if ($record->{$field} === null || trim((string) $record->{$field}) === '') {
                                     continue;
                                 }
                                 if ($record->{$field} != ($existingStudent->{$field} ?? null)) {
@@ -633,7 +641,18 @@ class StudentImportController extends Controller
             // set is stale — drop it so both tabs recount immediately.
             FcMigrateStudentsExportService::flushMatchedRosterPks();
 
-            return back()->with('success', "Migration completed successfully for {$migratedCount} record(s).");
+            // Fill the student_master columns the roster does not carry (photo, DOB, address …)
+            // from the trainees' FC forms. After commit, and it never throws: a sync problem
+            // must not turn a committed migration into an error. Anything it could not fill is
+            // visible on the Sync Student Master page.
+            $sync = $affectedCredentialPks !== []
+                ? $this->studentMasterSync->syncAfterMigration($affectedCredentialPks, auth()->id())
+                : null;
+            $syncNote = $sync && $sync['students_updated'] > 0
+                ? " Student master filled from FC forms for {$sync['students_updated']} trainee(s)."
+                : '';
+
+            return back()->with('success', "Migration completed successfully for {$migratedCount} record(s).".$syncNote);
         } catch (\Throwable $e) {
             // \Throwable (not just \Exception) so a \TypeError/\ValueError from unexpected
             // roster data still rolls the transaction back instead of escaping with locks held.
