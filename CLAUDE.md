@@ -82,6 +82,24 @@ Each COE change gets a line here; the details live in its section below.
   server's message only. Test fixtures open their course dates wide (rolled back). Tests:
   `CoeReexamFlowTest::test_reexam_dates_sit_inside_the_course_after_the_main_drive`.
 
+- **2026-12-07: Select Unique Codes shows what Generate Unique Code chose for the faculty.**
+  Tester: the faculty setup's Assign Faculty (Multi Faculty → Select codes) listed bare codes. Each
+  code now carries the fields ticked under "What information would show to the Faculty?" for its
+  course + batch + subject (OT Code / Roll Number / OT Name / User Name, under the code as "OT Code: E44   Roll
+  Number: FC-786"); a code whose subject ticked nothing shows alone.
+  `ExaminationDriveController::uniqueCodeDetails()` (same batch as `courseUniqueCodes()`, the page's
+  subject wins a shared code) via `ResultMarksService::withFacultyDisplay()` (now public); view
+  `UNIQUE_DETAILS`. Tests:
+  `CoeParticipantCodeFlowTest::test_select_unique_codes_shows_what_generate_chose_for_the_faculty`.
+
+- **2026-12-07: Examination Drive (CC): View on an approved drive.** Tester: the Action column
+  showed "-" once a drive was approved, so the CC could no longer see what they approved. Every
+  drive not pending at CC (approved, rejected, not yet sent) now has **View**: the Approve window's
+  details (`ccDetails`, unchanged, already any status) read-only, titled "Examination Drive
+  Details", slots shown as text ("Exam Date & Time"), no Approve button. Pending drives keep
+  Approve / Reject. `ExaminationDriveCcDataTable::actionsCell`, `cc_index` `setMode()`. Tests:
+  `CoeReexamFlowTest::test_the_cc_can_view_an_approved_drive`.
+
 - **2026-12-04: Merit & Ranking Re-exam filter has "Both · Re-exam N".** Tester: the Fail /
   Re-exam view should show the passed OTs and the re-exam OTs' updated results together. Each
   re-exam now has a second option (`reexam=both-<re-exam drive id>`): every OT of the main drive;

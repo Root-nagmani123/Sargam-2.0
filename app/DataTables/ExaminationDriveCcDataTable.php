@@ -12,7 +12,8 @@ use Yajra\DataTables\EloquentDataTable;
  *
  * Same columns as the faculty grid, limited to the drives of the courses the
  * logged-in faculty is Course Coordinator of (Super Admin: all). A drive
- * pending at CC gets Approve / Reject.
+ * pending at CC gets Approve / Reject; any other drive (approved, rejected, not yet
+ * sent) gets a read-only View of the same details (ccDetails).
  */
 class ExaminationDriveCcDataTable extends ExaminationDriveFacultyDataTable
 {
@@ -71,7 +72,11 @@ class ExaminationDriveCcDataTable extends ExaminationDriveFacultyDataTable
     protected function actionsCell(ExaminationDrive $row): string
     {
         if ($row->cc_status !== ExaminationDrive::CC_PENDING) {
-            return '<span class="coe-muted">-</span>';
+            return '<div class="coe-act-group" role="group" aria-label="Row actions">'
+                . '<button type="button" class="coe-act coe-act--view">'
+                . '<span class="coe-act__icon"><i class="bi bi-eye" aria-hidden="true"></i></span>'
+                . '<span class="coe-act__label">View</span></button>'
+                . '</div>';
         }
 
         return '<div class="coe-act-group" role="group" aria-label="Row actions">'

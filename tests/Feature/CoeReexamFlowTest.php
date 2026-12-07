@@ -650,6 +650,22 @@ class CoeReexamFlowTest extends TestCase
         $this->assertSame(ExaminationDrive::CC_APPROVED, $reexam->fresh()->cc_status);
     }
 
+    public function test_the_cc_can_view_an_approved_drive(): void
+    {
+        $reexam = $this->reexamDrive();
+        $reexam->update(['cc_status' => ExaminationDrive::CC_APPROVED]);
+
+        // The row offers View (not "-"), and the details open read-only after approval.
+        $grid = $this->actingAs($this->admin)->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])
+            ->getJson(route('admin.coe.cc-examination-drive.index', ['scope' => 'active', 'draw' => 1, 'start' => 0, 'length' => -1]))->assertOk();
+        $row = collect($grid->json('data'))->firstWhere('DT_RowAttr.data-coe-id', $reexam->id);
+        $this->assertNotNull($row, 'The approved drive is on the CC list.');
+        $this->assertStringContainsString('coe-act--view', $row['actions']);
+        $this->assertStringNotContainsString('coe-act--approve', $row['actions']);
+        $this->actingAs($this->admin)->getJson(route('admin.coe.cc-examination-drive.details', $reexam->id))
+            ->assertOk()->assertJsonStructure(['name', 'mapping', 'components' => [['subject', 'component', 'cc_start', 'cc_end']]]);
+    }
+
     public function test_a_reexams_cc_and_approval_bells_say_re_examination(): void
     {
         $this->needsFacultyLogin();

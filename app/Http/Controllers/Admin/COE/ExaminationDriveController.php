@@ -1671,6 +1671,8 @@ class ExaminationDriveController extends Controller
             // Exam Range picker limits: the drive's own dates.
             'driveRange'  => [optional($drive->start_date)->toDateString(), optional($drive->end_date)->toDateString()],
             'uniqueCodes' => $uniqueCodes,
+            // Select Unique Codes shows, next to each code, what Generate Unique Code chose for the faculty.
+            'uniqueDetails' => $this->uniqueCodeDetails($drive, $subjectPk ? (int) $subjectPk : null, $uniqueCodes),
             'limits'      => $this->marksLimits($drive, $subjectPk),
             // Approved: read-only; pending at CC: submitted rows cannot be removed (faculty only).
             'readOnly'    => $this->facultyLockMessage($drive) !== null,
@@ -1897,6 +1899,65 @@ class ExaminationDriveController extends Controller
             ->sort(fn ($a, $b) => $this->compareOtCodes($a, $b))
             ->values()
             ->all();
+    }
+
+    /**
+     * Select Unique Codes: what Generate Unique Code chose to show the faculty ("What information
+     * would show to the Faculty?", coe_participant_code_display) for each code of the picker, on
+     * the same course + batch as courseUniqueCodes(). A code's setting is its own subject's; a
+     * code also given on the page's subject is read as that subject's. Codes with nothing chosen
+     * are left out.
+     *
+     * @param  string[]  $codes
+     * @return array<string, list<array{0: string, 1: string}>>  code => [[header, value], ...]
+     */
+    private function uniqueCodeDetails(ExaminationDrive $drive, ?int $subjectPk, array $codes): array
+    {
+        if ($codes === []) {
+            return [];
+        }
+        $base = ParticipantCode::where('course_master_pk', $drive->course_master_pk);
+        $batch = (clone $base)->where('batch', (int) $drive->academic_session)->exists()
+            ? (int) $drive->academic_session
+            : (clone $base)->max('batch');
+        if ($batch === null) {
+            return [];
+        }
+
+        // One entry per code: the page's subject first when two subjects share a code.
+        $entries = [];
+        foreach ($base->where('batch', $batch)->get(['unique_code', 'subject_master_pk', 'student_master_pk']) as $row) {
+            $code = trim((string) $row->unique_code);
+            if (! in_array($code, $codes, true)) {
+                continue;
+            }
+            if (isset($entries[$code]) && (int) $entries[$code]['subject_pk'] === (int) $subjectPk) {
+                continue;
+            }
+            $entries[$code] = [
+                'code' => $code,
+                'course_pk' => (int) $drive->course_master_pk,
+                'subject_pk' => (int) $row->subject_master_pk,
+                'student' => (int) $row->student_master_pk,
+            ];
+        }
+        $entries = array_values($entries);
+        $headers = app(ResultMarksService::class)->withFacultyDisplay($entries);
+
+        $out = [];
+        foreach ($entries as $e) {
+            $shown = [];
+            foreach ($e['display'] as $field => $value) {
+                if ($value !== '') {
+                    $shown[] = [$headers[$field] ?? $field, $value];
+                }
+            }
+            if ($shown) {
+                $out[$e['code']] = $shown;
+            }
+        }
+
+        return $out;
     }
 
     /** Faculty Coordinates & Components — view with Assign Faculty modal. */
