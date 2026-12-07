@@ -126,7 +126,7 @@
                                 @foreach ($rows as $i => $row)
                                     @php
                                         $status = strtolower((string) $row->status);
-                                        $cls = $status === 'accepted'
+                                        $cls = in_array($status, ['accepted', 'submitted'], true)
                                             ? 'programme-status-badge--active'
                                             : ($status === 'withdrawn' ? 'programme-status-badge--inactive' : 'ed-status-pending');
                                         $initials = collect(explode(' ', trim((string) $row->nominee_name)))

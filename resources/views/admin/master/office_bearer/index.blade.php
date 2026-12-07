@@ -15,6 +15,17 @@
 
     <x-session_message />
 
+    @if ($orderCourses->isNotEmpty())
+        {{-- Phase 4: per-course list with Edit, Change History and revised orders. --}}
+        <div class="alert alert-info d-flex flex-wrap align-items-center gap-2" role="note">
+            <span>Courses with a published appointment order:</span>
+            @foreach ($orderCourses as $oc)
+                <a class="btn btn-sm btn-outline-primary" href="{{ route('master.office.bearer.course', ['course' => $oc->pk]) }}">{{ $oc->label }}</a>
+            @endforeach
+            <span class="small">Open a course for its current list by body, Change History and revised orders.</span>
+        </div>
+    @endif
+
     {{-- Active / Archived follows the COURSE's own status, the same split used
          across this module. --}}
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">

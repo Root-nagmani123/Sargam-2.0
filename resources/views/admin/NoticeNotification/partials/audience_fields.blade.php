@@ -24,7 +24,7 @@
 
         <div class="row g-3">
             <div class="col-12">
-                <label class="form-label d-flex flex-wrap align-items-center gap-2" for="courseSelect">
+                <label class="ds-form-label d-flex flex-wrap align-items-center gap-2" for="courseSelect">
                     <span>Select Course(s)</span>
                     <span class="badge rounded-1 bg-primary-subtle text-primary fw-semibold" id="courseCount">0 selected</span>
                     <button type="button" class="btn btn-link btn-sm p-0 ms-auto js-audience-select-all" data-target="courseSelect">Select all</button>
@@ -49,7 +49,7 @@
                 @elseif(!empty($courseTargeted))
                     {{-- PR #334 F-071: an empty list here may only mean "still loading",
                          so clearing the courses widens this notice only with the box. --}}
-                    <div class="form-text text-muted small">
+                    <div class="ds-form-help">
                         <i class="bi bi-info-circle me-1" aria-hidden="true"></i>This notice is sent only to the
                         courses selected here. Clearing them does not widen it on its own.
                     </div>
@@ -61,7 +61,7 @@
                         </label>
                     </div>
                 @else
-                <div class="form-text text-muted small">
+                <div class="ds-form-help">
                     <i class="bi bi-info-circle me-1" aria-hidden="true"></i>Leave empty to send this notice to
                     <strong>every Officer Trainee in every course</strong>. Pick one or more to narrow it.
                 </div>
@@ -69,10 +69,10 @@
             </div>
 
             <div class="col-md-6 d-none" id="otScopeBox">
-                <label class="form-label" for="otScopeSelect">
-                    Recipients <span class="text-danger" aria-hidden="true">*</span>
+                <label class="ds-form-label" for="otScopeSelect">
+                    Recipients <span class="ds-req" aria-hidden="true">*</span>
                 </label>
-                <select name="ot_scope" id="otScopeSelect" class="form-control">
+                <select name="ot_scope" id="otScopeSelect" class="form-select ds-control">
                     <option value="{{ \App\Models\NoticeNotification::MODE_ALL }}">All</option>
                     <option value="{{ \App\Models\NoticeNotification::MODE_GROUP }}">Group</option>
                     <option value="{{ \App\Models\NoticeNotification::MODE_INDIVIDUAL }}">Individual</option>
@@ -90,8 +90,8 @@
             </div>
 
             <div class="col-md-6 d-none" id="otGroupBox">
-                <label class="form-label d-flex flex-wrap align-items-center gap-2" for="otGroupSelect">
-                    <span>Group Type(s) <span class="text-danger" aria-hidden="true">*</span></span>
+                <label class="ds-form-label d-flex flex-wrap align-items-center gap-2" for="otGroupSelect">
+                    <span>Group Type(s) <span class="ds-req" aria-hidden="true">*</span></span>
                     <span class="badge rounded-1 bg-primary-subtle text-primary fw-semibold" id="otGroupCount">0 selected</span>
                     <button type="button" class="btn btn-link btn-sm p-0 ms-auto js-audience-select-all" data-target="otGroupSelect">Select all</button>
                     <button type="button" class="btn btn-link btn-sm p-0 text-secondary js-audience-clear" data-target="otGroupSelect">Clear</button>
@@ -100,25 +100,25 @@
             </div>
 
             <div class="col-12 d-none" id="studentBox">
-                <label class="form-label d-flex flex-wrap align-items-center gap-2" for="studentSelect">
-                    <span>Select Officer Trainees <span class="text-danger" aria-hidden="true">*</span></span>
+                <label class="ds-form-label d-flex flex-wrap align-items-center gap-2" for="studentSelect">
+                    <span>Select Officer Trainees <span class="ds-req" aria-hidden="true">*</span></span>
                     <span class="badge rounded-1 bg-primary-subtle text-primary fw-semibold" id="studentCount">0 selected</span>
                     <button type="button" class="btn btn-link btn-sm p-0 ms-auto js-audience-select-all" data-target="studentSelect">Select all</button>
                     <button type="button" class="btn btn-link btn-sm p-0 text-secondary js-audience-clear" data-target="studentSelect">Clear</button>
                 </label>
                 <select name="student_pks[]" id="studentSelect" class="form-control" multiple></select>
-                <div class="form-text text-muted small">
+                <div class="ds-form-help">
                     <i class="bi bi-info-circle me-1" aria-hidden="true"></i>Search by OT code or name.
                 </div>
             </div>
 
             <div class="col-12 d-none" id="otGroupPreviewBox">
-                <label class="form-label">
+                <span class="ds-form-label" id="otGroupPreviewLabel">
                     Officer Trainees in the selected group(s)
                     <span class="badge rounded-1 bg-secondary-subtle text-secondary fw-semibold" id="otGroupPreviewCount">0</span>
-                </label>
-                <div class="audience-preview" id="otGroupPreview"></div>
-                <div class="form-text text-muted small">
+                </span>
+                <div class="audience-preview" id="otGroupPreview" role="group" aria-labelledby="otGroupPreviewLabel"></div>
+                <div class="ds-form-help">
                     <i class="bi bi-info-circle me-1" aria-hidden="true"></i>Everyone listed here will receive the notice.
                 </div>
             </div>
@@ -134,7 +134,7 @@
 
         <div class="row g-3">
             <div class="col-12">
-                <label class="form-label d-flex flex-wrap align-items-center gap-2" for="departmentSelect">
+                <label class="ds-form-label d-flex flex-wrap align-items-center gap-2" for="departmentSelect">
                     <span>Select Department(s)</span>
                     <span class="badge rounded-1 bg-primary-subtle text-primary fw-semibold" id="departmentCount">0 selected</span>
                     <button type="button" class="btn btn-link btn-sm p-0 ms-auto js-audience-select-all" data-target="departmentSelect">Select all</button>
@@ -149,7 +149,7 @@
                     {{-- PR #334 F-073: the saved departments are applied by script, so an
                          empty list here may only mean "not applied yet"; clearing them
                          widens this notice only with the box. --}}
-                    <div class="form-text text-muted small">
+                    <div class="ds-form-help">
                         <i class="bi bi-info-circle me-1" aria-hidden="true"></i>This notice is sent only to the
                         departments selected here. Clearing them does not widen it on its own.
                     </div>
@@ -161,7 +161,7 @@
                         </label>
                     </div>
                 @else
-                <div class="form-text text-muted small">
+                <div class="ds-form-help">
                     <i class="bi bi-info-circle me-1" aria-hidden="true"></i>Leave empty to send this notice to
                     <strong>every staff / faculty member</strong>. Pick one or more to narrow it.
                 </div>
@@ -169,10 +169,10 @@
             </div>
 
             <div class="col-md-6 d-none" id="staffScopeBox">
-                <label class="form-label" for="staffScopeSelect">
-                    Recipients <span class="text-danger" aria-hidden="true">*</span>
+                <label class="ds-form-label" for="staffScopeSelect">
+                    Recipients <span class="ds-req" aria-hidden="true">*</span>
                 </label>
-                <select name="staff_scope" id="staffScopeSelect" class="form-control">
+                <select name="staff_scope" id="staffScopeSelect" class="form-select ds-control">
                     <option value="{{ \App\Models\NoticeNotification::MODE_ALL }}">All</option>
                     <option value="{{ \App\Models\NoticeNotification::MODE_INDIVIDUAL }}">Individual</option>
                 </select>
@@ -189,14 +189,14 @@
             </div>
 
             <div class="col-12 d-none" id="employeeBox">
-                <label class="form-label d-flex flex-wrap align-items-center gap-2" for="employeeSelect">
-                    <span>Select Staff / Faculty <span class="text-danger" aria-hidden="true">*</span></span>
+                <label class="ds-form-label d-flex flex-wrap align-items-center gap-2" for="employeeSelect">
+                    <span>Select Staff / Faculty <span class="ds-req" aria-hidden="true">*</span></span>
                     <span class="badge rounded-1 bg-primary-subtle text-primary fw-semibold" id="employeeCount">0 selected</span>
                     <button type="button" class="btn btn-link btn-sm p-0 ms-auto js-audience-select-all" data-target="employeeSelect">Select all</button>
                     <button type="button" class="btn btn-link btn-sm p-0 text-secondary js-audience-clear" data-target="employeeSelect">Clear</button>
                 </label>
                 <select name="employee_pks[]" id="employeeSelect" class="form-control" multiple></select>
-                <div class="form-text text-muted small">
+                <div class="ds-form-help">
                     <i class="bi bi-info-circle me-1" aria-hidden="true"></i>Search by name, employee ID or designation.
                 </div>
             </div>

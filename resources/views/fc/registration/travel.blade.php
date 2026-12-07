@@ -147,6 +147,22 @@
         </div>
 
         <div class="card-body p-4 travel-form-enhanced">
+        @php $fcWhatsappUrl = trim((string) config('fc.whatsapp_group_url', '')); @endphp
+        @if($fcWhatsappUrl !== '')
+            <div class="alert alert-success d-flex align-items-start gap-2 py-2 px-3 mb-3" role="note">
+                <i class="bi bi-whatsapp fs-4 text-success flex-shrink-0" aria-hidden="true"></i>
+                <div class="small">
+                    <div class="fw-semibold mb-1">
+                        Click on the provided link to join the official 101st Foundation Course WhatsApp group.
+                        Kindly refrain from sharing the link with others.
+                    </div>
+                    <a href="{{ $fcWhatsappUrl }}" target="_blank" rel="noopener noreferrer"
+                       class="btn btn-sm btn-success">
+                        <i class="bi bi-whatsapp me-1" aria-hidden="true"></i>Join WhatsApp Group
+                    </a>
+                </div>
+            </div>
+        @endif
         @if(session('success'))
             <div class="alert alert-success small py-2">{{ session('success') }}</div>
         @endif

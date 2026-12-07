@@ -37,7 +37,7 @@
 
 .sme-segment .sme-segment-btn:hover {
     color: var(--ds-ink);
-    background: rgba(var(--bs-primary-rgb, 0 74 147), 0.06);
+    background: rgba(var(--bs-primary-rgb, 0 67 132), 0.06);
 }
 
 .sme-segment .sme-segment-btn.active {
@@ -60,7 +60,7 @@
     padding: 0 1rem;
     font-weight: 600;
     font-size: 0.9rem;
-    color: #004a93;
+    color: #004384;
     background: #fff;
     border: 0;
     border-radius: var(--ds-radius-1);
@@ -198,9 +198,9 @@ select.sme-filter-control {
     align-items: center;
     justify-content: center;
 }
-.sme-cal-day:hover { background: rgba(var(--bs-primary-rgb, 0 74 147), 0.1); }
+.sme-cal-day:hover { background: rgba(var(--bs-primary-rgb, 0 67 132), 0.1); }
 .sme-cal-day.is-muted { color: var(--ds-ink-muted); opacity: 0.45; }
-.sme-cal-day.in-range { background: rgba(var(--bs-primary-rgb, 0 74 147), 0.12); border-radius: 0; }
+.sme-cal-day.in-range { background: rgba(var(--bs-primary-rgb, 0 67 132), 0.12); border-radius: 0; }
 .sme-cal-day.is-start,
 .sme-cal-day.is-end {
     background: var(--bs-primary);
@@ -465,8 +465,8 @@ select.sme-filter-control {
     transition: background-color .15s ease;
 }
 .sme-act i { font-size: 20px; line-height: 1; }
-.sme-act-edit { color: #004a93; }
-.sme-act-edit:hover { background: rgba(0, 74, 147, 0.12); }
+.sme-act-edit { color: #004384; }
+.sme-act-edit:hover { background: rgba(0, 67, 132, 0.12); }
 .sme-act-delete {
     color: #af2910;
 }
@@ -650,7 +650,7 @@ select.sme-filter-control {
 .datatables #medicalExemptionTable .sme-row-actions { display: inline-flex !important; flex-wrap: nowrap; }
 .datatables #medicalExemptionTable .sme-act { width: 34px; height: 34px; flex: 0 0 auto; }
 .datatables #medicalExemptionTable .sme-act-edit,
-.datatables #medicalExemptionTable .sme-act-edit i { color: #004a93 !important; }
+.datatables #medicalExemptionTable .sme-act-edit i { color: #004384 !important; }
 .datatables #medicalExemptionTable .sme-act-delete,
 .datatables #medicalExemptionTable .sme-act-delete i { color: #af2910 !important; }
 .datatables #medicalExemptionTable .sme-act i { font-size: 20px !important; line-height: 1; }
@@ -926,6 +926,15 @@ $(document).ready(function() {
         if (courseFilterSelect2) { $sel.trigger('change.select2'); }
     }
 
+    // A dashboard card opens this page pre-filtered (?from_date=&to_date=, Y-m-d).
+    (function () {
+        var params = new URLSearchParams(window.location.search);
+        ['from_date', 'to_date'].forEach(function (key) {
+            var value = params.get(key);
+            if (value && /^\d{4}-\d{2}-\d{2}$/.test(value)) { $('#' + key + '_filter').val(value); }
+        });
+    })();
+
     let table = $('#medicalExemptionTable').DataTable({
         processing: true,
         serverSide: true,
@@ -1103,13 +1112,18 @@ $(document).ready(function() {
     function updateTimePeriodLabel() {
         var from = $('#from_date_filter').val();
         var to   = $('#to_date_filter').val();
-        if (from || to) {
+        var d = new Date();
+        var today = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+        if (from && from === to && from === today) {
+            $('#timePeriodLabel').text('Today');
+        } else if (from || to) {
             $('#timePeriodLabel').text((from || '…') + ' → ' + (to || '…'));
         } else {
             $('#timePeriodLabel').text('Time Period');
         }
     }
     $('#from_date_filter, #to_date_filter').on('change', updateTimePeriodLabel);
+    updateTimePeriodLabel();
 
     $('#clearPeriod').on('click', function() {
         $('#from_date_filter').val('');
@@ -1124,6 +1138,11 @@ $(document).ready(function() {
         var DOW = ['Mo','Tu','We','Th','Fr','Sa','Su'];
         var view = new Date(); view.setDate(1);
         var startD = null, endD = null;
+        // Start from a period already set from the URL.
+        function parseYmd(s){ var p = String(s || '').split('-'); return p.length === 3 ? new Date(+p[0], +p[1] - 1, +p[2]) : null; }
+        startD = parseYmd($('#from_date_filter').val());
+        endD = parseYmd($('#to_date_filter').val());
+        if (startD) { view = new Date(startD.getFullYear(), startD.getMonth(), 1); }
 
         function pad(n){ return (n < 10 ? '0' : '') + n; }
         function ymd(d){ return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
@@ -1780,10 +1799,10 @@ function printTable() {
                     text-align: center;
                     font-size: 20px;
                     font-weight: bold;
-                    color: #004a93;
+                    color: #004384;
                     margin: 8px 0 6px;
                     padding-bottom: 8px;
-                    border-bottom: 2px solid #004a93;
+                    border-bottom: 2px solid #004384;
                 }
                 .print-info {
                     margin-bottom: 12px;
@@ -1805,7 +1824,7 @@ function printTable() {
                 }
                 table thead th {
                     font-weight: bold;
-                    background-color: #004a93 !important;
+                    background-color: #004384 !important;
                     color: #fff !important;
                     text-align: center;
                     -webkit-print-color-adjust: exact;

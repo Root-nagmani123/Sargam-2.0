@@ -14,7 +14,7 @@
 
 /* ── Brand tint ──────────────────────────────────────────────────────────────
  * The theme recoloured --bs-primary to the canonical brand navy (#004384) but
- * left --bs-primary-rgb at the legacy 0,74,147. Everything that tints from the
+ * left --bs-primary-rgb at the legacy 0,67,132. Everything that tints from the
  * TRIPLET rather than the hex — .text-primary on the Download / Print buttons,
  * Bootstrap's focus rings — therefore renders a slightly different blue from
  * the buttons next to it. Restate it for this subtree only; the app-wide
@@ -295,7 +295,7 @@
     color: #9ca3af;
 }
 
-/* The theme's --bs-primary-rgb is still the legacy 0,74,147, so the inherited
+/* The theme's --bs-primary-rgb is still the legacy 0,67,132, so the inherited
  * focus ring would tint off-brand. State the navy literally, as the reference
  * modals do. */
 .mst-modal .mst-control:focus,

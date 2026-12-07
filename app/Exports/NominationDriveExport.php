@@ -57,8 +57,8 @@ class NominationDriveExport extends DefaultValueBinder implements FromCollection
             ++$this->serial,
             $row->drive_name,
             $row->course_name,
-            $row->start_date ? date('d-m-Y', strtotime($row->start_date)) : '',
-            $row->end_date ? date('d-m-Y', strtotime($row->end_date)) : '',
+            $row->start_date ? date('d/m/Y', strtotime($row->start_date)) : '',
+            $row->end_date ? date('d/m/Y', strtotime($row->end_date)) : '',
             ((int) $row->nomination_accept_status === 1) ? 'Enable' : 'Disable',
             ((int) $row->nomination_withdraw_status === 1) ? 'Enable' : 'Disable',
         ];

@@ -132,13 +132,189 @@ $(function () {
         return '₹ ' + parseFloat(n).toFixed(2).replace(/\d(?=(\d{3})+\.)/g, '$&,');
     }
 
-    function text(v) {
-        return (v == null || v === '') ? '—' : esc(v);
+    function buildColumnToggle() {
+        if (!billReportDt) return;
+        var $grid = $('#estateBillReportColumnGrid');
+        if (!$grid.length) return;
+        $grid.empty();
+        billReportDt.columns().every(function(i) {
+            var col = this;
+            var header = ($(col.header()).text() || '').trim();
+            if (!header) return;
+
+            var inputId = 'billReportColVis_' + i;
+            var $cell = $('<div class="col-12 col-sm-6 col-md-4"></div>');
+            var $label = $('<label class="colvis-item d-flex align-items-center gap-2 border rounded-3 px-3 py-2 mb-0 w-100"></label>')
+                .attr('for', inputId);
+            var $cb = $('<input type="checkbox" class="form-check-input m-0 bill-report-column-toggle">')
+                .attr('id', inputId)
+                .attr('data-column', i)
+                .prop('checked', col.visible());
+
+            $cb.on('change', function() {
+                if (!billReportDt) return;
+                var colIdx = $(this).data('column');
+                billReportDt.column(colIdx).visible($(this).prop('checked'));
+                persistColumnVisibility();
+            });
+
+            $label.append($cb).append($('<span></span>').text(header));
+            $cell.append($label);
+            $grid.append($cell);
+        });
     }
 
-    // Dual-meter rows carry "\n"-separated values — one line per meter.
-    function lines(v) {
-        return (v == null || v === '' ? '—' : String(v)).split(/\n/).map(function (s) { return esc(s.trim() || '—'); }).join('<br>');
+    function persistColumnVisibility() {
+        if (!billReportDt) return;
+        var state = {};
+        billReportDt.columns().every(function(i) {
+            state[i] = this.visible();
+        });
+        try { localStorage.setItem(columnStorageKey, JSON.stringify(state)); } catch (e) {}
+    }
+
+    function restoreColumnVisibility() {
+        if (!billReportDt) return;
+        var raw = null;
+        try { raw = localStorage.getItem(columnStorageKey); } catch (e) { raw = null; }
+        if (!raw) return;
+        var state = null;
+        try { state = JSON.parse(raw); } catch (e) { state = null; }
+        if (!state || typeof state !== 'object') return;
+        Object.keys(state).forEach(function(k) {
+            var idx = parseInt(k, 10);
+            if (isNaN(idx)) return;
+            billReportDt.column(idx).visible(!!state[k], false);
+        });
+        billReportDt.columns.adjust().draw(false);
+    }
+
+    // Change handler is now attached inside buildColumnToggle per-checkbox
+
+    function buildPrintableTableHtml() {
+        if (!billReportDt) return '';
+        var visibleIndexes = [];
+        billReportDt.columns().every(function(i) {
+            if (this.visible()) visibleIndexes.push(i);
+        });
+
+        var html = '<table class="table table-bordered table-striped">';
+        html += '<thead><tr>';
+        visibleIndexes.forEach(function(colIdx) {
+            var h = ($(billReportDt.column(colIdx).header()).text() || '').trim();
+            html += '<th>' + h + '</th>';
+        });
+        html += '</tr></thead><tbody>';
+
+        billReportDt.rows({ search: 'applied' }).nodes().each(function(rowNode) {
+            var $row = $(rowNode);
+            if ($row.hasClass('child')) return;
+            html += '<tr>';
+            visibleIndexes.forEach(function(colIdx) {
+                var cellNode = billReportDt.cell(rowNode, colIdx).node();
+                var cellHtml = '';
+                if (cellNode) {
+                    var $cell = $(cellNode).clone();
+                    $cell.find('input, button, select, textarea').remove();
+                    $cell.find('a.btn, .btn, .form-check-input').remove();
+                    cellHtml = ($cell.html() || '').trim();
+                }
+                html += '<td>' + cellHtml + '</td>';
+            });
+            html += '</tr>';
+        });
+
+        html += '</tbody></table>';
+        return html;
+    }
+
+    // Branded LBSNAA header assets (same layout as the official report PDF).
+    var printLogoLeft   = @json(asset('admin_assets/images/logos/logo_new.png'));
+    var printLogoRight  = @json(file_exists(public_path('admin_assets/images/logos/constitution-75.png'))
+        ? asset('admin_assets/images/logos/constitution-75.png')
+        : asset('admin_assets/images/logos/Azadi-Ka-Amrit-Mahotsav-Logo.png'));
+    var printTitleHindi = @json(asset('admin_assets/images/logos/lbsnaa-title-hi.png'));
+
+    function openPrintWindow(tableHtml) {
+        var billMonth = ($('#bill_month').val() || '').trim();
+
+        var today = new Date();
+        var dateStr = today.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
+
+        var printHtml = (
+            '<!doctype html><html><head><meta charset="utf-8">' +
+            '<title>Estate Bill Report - Grid View</title>' +
+            '<style>' +
+            '@page{size:A4 landscape;margin:10mm;}' +
+            'body{font-family:Arial, sans-serif;font-size:11px;color:#1f2937;margin:16px;}' +
+            '.pdf-hdr{width:100%;border-collapse:collapse;margin-bottom:4px;}' +
+            '.pdf-hdr td{vertical-align:middle;}' +
+            '.pdf-hdr .logo{width:90px;text-align:center;}' +
+            '.pdf-hdr .logo img{max-height:64px;max-width:84px;}' +
+            '.pdf-hdr .center{text-align:center;padding:0 8px;}' +
+            '.pdf-hdr .inst-hi-img{height:18px;width:auto;margin-bottom:2px;}' +
+            '.pdf-hdr .inst-en{font-size:16px;font-weight:bold;color:#102a43;line-height:1.25;}' +
+            '.pdf-hdr .course-line{font-size:12px;font-weight:bold;color:#243b53;margin-top:4px;}' +
+            '.report-title{text-align:center;font-size:20px;font-weight:bold;color:#004384;margin:8px 0 6px;padding-bottom:8px;border-bottom:2px solid #004384;}' +
+            '.print-info{margin-bottom:12px;font-size:11px;color:#666;text-align:center;}' +
+            'table{width:100%;border-collapse:collapse;margin-top:10px;}' +
+            'th,td{border:1px solid #8fa3bd;padding:6px 8px;text-align:left;font-size:11px;vertical-align:top;word-break:break-word;white-space:normal;}' +
+            'thead{display:table-header-group;}' +
+            'thead th{font-weight:bold;background-color:#004384 !important;color:#fff !important;text-align:center;-webkit-print-color-adjust:exact;print-color-adjust:exact;}' +
+            'tbody tr:nth-child(even){background-color:#eef2f8;-webkit-print-color-adjust:exact;print-color-adjust:exact;}' +
+            'tr{page-break-inside:avoid;}' +
+            '.print-footer{margin-top:18px;text-align:center;font-size:10px;color:#666;border-top:1px solid #ccc;padding-top:10px;}' +
+            '@media print{body{margin:0;}}' +
+            '</style></head><body>' +
+            '<table class="pdf-hdr"><tr>' +
+                '<td class="logo"><img src="' + printLogoLeft + '" alt=""></td>' +
+                '<td class="center">' +
+                    '<img class="inst-hi-img" src="' + printTitleHindi + '" alt="">' +
+                    '<div class="inst-en">Lal Bahadur Shastri National Academy of Administration, Mussoorie</div>' +
+                    (billMonth ? '<div class="course-line">Bill Month: ' + billMonth + '</div>' : '') +
+                '</td>' +
+                '<td class="logo"><img src="' + printLogoRight + '" alt=""></td>' +
+            '</tr></table>' +
+            '<div class="report-title">Estate Bill Report</div>' +
+            '<div class="print-info"><div>Print Date: ' + dateStr + '</div></div>' +
+            tableHtml +
+            '<div class="print-footer"><p>Generated on ' + today.toLocaleString() + '</p></div>' +
+            '</body></html>'
+        );
+
+        // Popup windows live/gov domain par block ho jaate hain (tab window.print() poore page ko
+        // print kar deta tha). Isliye hidden iframe use karo — ye popup-blocker se affected nahi hota.
+        var existing = document.getElementById('billReportPrintFrame');
+        if (existing && existing.parentNode) { existing.parentNode.removeChild(existing); }
+        var frame = document.createElement('iframe');
+        frame.id = 'billReportPrintFrame';
+        frame.setAttribute('aria-hidden', 'true');
+        frame.style.position = 'fixed';
+        frame.style.right = '0';
+        frame.style.bottom = '0';
+        frame.style.width = '0';
+        frame.style.height = '0';
+        frame.style.border = '0';
+        document.body.appendChild(frame);
+
+        var fdoc = frame.contentWindow.document;
+        fdoc.open();
+        fdoc.write(printHtml);
+        fdoc.close();
+
+        // Images (logos) load hone ke baad print karo.
+        setTimeout(function() {
+            try {
+                frame.contentWindow.focus();
+                frame.contentWindow.print();
+            } catch (e) {
+                window.print(); // last-resort fallback
+            }
+            // Print dialog band hone ke baad iframe cleanup.
+            setTimeout(function() {
+                if (frame && frame.parentNode) { frame.parentNode.removeChild(frame); }
+            }, 1000);
+        }, 500);
     }
 
     function initOrReloadBillReportGrid() {

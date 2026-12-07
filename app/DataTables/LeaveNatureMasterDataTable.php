@@ -19,37 +19,30 @@ class LeaveNatureMasterDataTable extends DataTable
 
             ->editColumn('nature_name', fn ($row) => $row->nature_name ?? 'N/A')
 
-            ->addColumn('status', function ($row) {
-                return '<div class="form-check form-switch d-inline-block">
-                            <input class="form-check-input status-toggle status-toggle-own-route" type="checkbox" role="switch"
-                                data-url="'.route('master.leave-nature.status', encrypt($row->pk)).'" data-id="'.$row->pk.'" '.($row->active_inactive == 1 ? 'checked' : '').'>
-                        </div>';
-            })
+            // Status: display-only badge; the switch lives in the Actions column
+            // (docs/new-design-index-page.md §3b).
+            ->addColumn('status', fn ($row) => view('admin.master.partials.grid-status', [
+                'active' => $row->active_inactive == 1,
+            ])->render())
 
+            // Actions: Edit · status switch (own guarded route) · Delete.
             ->addColumn('actions', function ($row) {
-                $edit = route('master.leave-nature.edit', encrypt($row->pk));
-                $delete = route('master.leave-nature.delete', encrypt($row->pk));
+                $isActive = $row->active_inactive == 1;
 
-                if ($row->active_inactive == 1) {
-                    return '
-                        <a href="'.$edit.'" title="Edit">
-                            <i class="material-icons">edit</i>
-                        </a>
-                        <button style="border:none;background:none" disabled title="Cannot delete active record">
-                            <i class="material-icons text-danger">delete</i>
-                        </button>';
-                }
-
-                return '
-                    <a href="'.$edit.'" title="Edit">
-                        <i class="material-icons">edit</i>
-                    </a>
-                    <form action="'.$delete.'" method="POST" style="display:inline">
-                        '.csrf_field().method_field('DELETE').'
-                        <button onclick="return confirm(\'Are you sure you want to delete this record?\')" style="border:none;background:none">
-                            <i class="material-icons text-danger">delete</i>
-                        </button>
-                    </form>';
+                return view('admin.master.partials.grid-actions', [
+                    'name'   => $row->nature_name ?? '',
+                    'edit'   => ['href' => route('master.leave-nature.edit', encrypt($row->pk))],
+                    'toggle' => [
+                        'active' => $isActive,
+                        'id'     => $row->pk,
+                        'class'  => 'status-toggle-own-route',
+                        'attrs'  => ['data-url' => route('master.leave-nature.status', encrypt($row->pk))],
+                    ],
+                    // Active records were never deletable from this grid — keep that rule.
+                    'delete' => $isActive
+                        ? ['disabled' => true, 'reason' => 'Cannot delete active record']
+                        : ['action' => route('master.leave-nature.delete', encrypt($row->pk))],
+                ])->render();
             })
 
             ->rawColumns(['status', 'actions']);

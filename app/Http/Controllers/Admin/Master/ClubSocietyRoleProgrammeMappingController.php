@@ -61,6 +61,19 @@ class ClubSocietyRoleProgrammeMappingController extends Controller
         $coursePk = (int) $validated['course_master_pk'];
         $clubPk   = (int) $validated['club_society_master_pk'];
         $rolePks  = array_values(array_unique(array_map('intval', $validated['role_pks'])));
+        $isEdit   = $request->input('mode') === 'edit';
+
+        // A new mapping is for a club this course is mapped to (Club/ Society Programme
+        // Mapping), and never for a pair that already has one: saving replaces the pair's
+        // rows, so "create" on a mapped pair silently overwrote it (QA sheet 7, 9).
+        if (! $isEdit) {
+            if (! self::clubsForCourseQuery($coursePk)->where('cs.pk', $clubPk)->exists()) {
+                return $this->invalid('club_society_master_pk', 'This club/ society is not mapped to the selected course. Map it in Club/ Society Programme Mapping first.');
+            }
+            if (ClubSocietyRoleProgrammeMapping::where('course_master_pk', $coursePk)->where('club_society_master_pk', $clubPk)->exists()) {
+                return $this->invalid('club_society_master_pk', 'This club/ society already has a role mapping for this course. Use Edit on its row to change it.');
+            }
+        }
 
         $posts       = $request->input('number_of_post', []);
         $needsNom    = $request->input('required_nomination', []);
@@ -80,6 +93,9 @@ class ClubSocietyRoleProgrammeMappingController extends Controller
                 $nom = $nominations[$rolePk] ?? null;
                 if ($nom === null || $nom === '' || (int) $nom < 1) {
                     $errors["number_of_nomination.{$rolePk}"] = ['Enter the number of nominations.'];
+                } elseif (! isset($errors["number_of_post.{$rolePk}"]) && (int) $nom < (int) $post) {
+                    // A post cannot be filled from fewer nominations than it has seats (QA sheet 8).
+                    $errors["number_of_nomination.{$rolePk}"] = ["Must be at least the number of posts ({$post})."];
                 }
             }
         }
@@ -129,6 +145,33 @@ class ClubSocietyRoleProgrammeMappingController extends Controller
         }
 
         return redirect()->route('master.club.society.role.programme.mapping.index')->with('success', $message);
+    }
+
+    /** The modal's Club/ Society options once a course is picked: the clubs mapped to it. */
+    public function clubsForCourse($course)
+    {
+        $coursePk = ctype_digit((string) $course) ? (int) $course : 0;
+
+        return response()->json([
+            'clubs' => self::clubsForCourseQuery($coursePk)
+                ->orderBy('cs.pk')
+                ->get(['cs.pk as id', 'cs.club_society_name as name']),
+        ]);
+    }
+
+    /** Active clubs mapped to a course in Club/ Society Programme Mapping. */
+    public static function clubsForCourseQuery(int $coursePk)
+    {
+        return DB::table('club_society_programme_mapping as pm')
+            ->join('club_society_master as cs', 'cs.pk', '=', 'pm.club_society_master_pk')
+            ->where('pm.course_master_pk', $coursePk)
+            ->where('pm.active_inactive', 1)
+            ->where('cs.active_inactive', 1);
+    }
+
+    private function invalid(string $field, string $message)
+    {
+        return response()->json(['message' => $message, 'errors' => [$field => [$message]]], 422);
     }
 
     /**
@@ -233,7 +276,7 @@ class ClubSocietyRoleProgrammeMappingController extends Controller
 
         return view('admin.master.club_society_role_programme_mapping.export_print', [
             'rows'       => self::mappingRows($status, $coursePk),
-            'exportDate' => now()->format('d M Y, h:i A'),
+            'exportDate' => now()->format('d/m/Y, h:i A'),
             'filterLine' => implode(' &nbsp;|&nbsp; ', $filterBits),
         ]);
     }
@@ -266,7 +309,9 @@ class ClubSocietyRoleProgrammeMappingController extends Controller
                 'cs.club_society_name',
                 DB::raw("GROUP_CONCAT(r.club_society_role_name ORDER BY r.club_society_role_name SEPARATOR ', ') as role_names"),
             ])
-            ->groupBy('m.course_master_pk', 'm.club_society_master_pk', DB::raw("COALESCE(NULLIF(c.couse_short_name, ''), c.course_name)"), 'cs.club_society_name')
+            // The raw columns, not the COALESCE: under ONLY_FULL_GROUP_BY (strict mode)
+            // MariaDB does not match an expression in GROUP BY to the same one in SELECT.
+            ->groupBy('m.course_master_pk', 'm.club_society_master_pk', 'c.couse_short_name', 'c.course_name', 'cs.club_society_name')
             ->orderBy(DB::raw("COALESCE(NULLIF(c.couse_short_name, ''), c.course_name)"))
             ->orderBy('cs.pk');
 

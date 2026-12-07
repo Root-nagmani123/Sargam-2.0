@@ -6,6 +6,7 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Modules\Protocol\Entities\GuestHouseRequest;
 use Modules\Protocol\Entities\ProtocolRequest;
 use Modules\Protocol\Entities\ProtocolRequestBatch;
@@ -17,6 +18,7 @@ use Modules\Protocol\Entities\VehiclePassRequest;
 use Modules\Protocol\Http\Requests\{StoreCombinedRequest,UpdateCombinedRequest};
 use Modules\Protocol\Authorization\ProtocolRequestAccess;
 use App\Models\CourseMaster;
+use Modules\Protocol\Entities\ProtocolRequestGuest;
 use Modules\Protocol\Services\{RequestService,ApprovalService,ProtocolDirectory};
 
 class ProtocolRequestController extends Controller
@@ -77,7 +79,10 @@ class ProtocolRequestController extends Controller
     {
         $courses = CourseMaster::activeRunning()->orderBy('course_name', 'asc')->pluck('course_name', 'pk');
         $vehicles = $this->vehicleOptions();
-        return view('protocol::requests.create', compact('courses', 'vehicles'));
+        $mealTypes = TicketRequest::mealTypes();
+        $salutationTypes = ProtocolRequestGuest::salutationTypes();
+        $purposes = ProtocolRequest::getPurposes();
+        return view('protocol::requests.create', compact('courses', 'vehicles', 'mealTypes', 'salutationTypes', 'purposes'));
     }
 
     /**
@@ -100,12 +105,22 @@ class ProtocolRequestController extends Controller
      * Full detail + timeline for a single request (employee, protocol staff,
      * or manager — all share this read view).
      */
-    public function show(ProtocolRequest $protocolRequest)
+    public function show(Request $request, ProtocolRequest $protocolRequest)
     {
         abort_unless(ProtocolRequestAccess::canView(Auth::user(), $protocolRequest), 403);
 
         $protocolRequest->loadFullRequestable();
-        $protocolRequest->load('batch.guests', 'logs.actionBy');
+        $protocolRequest->load('batch.guests', 'logs.actionBy', 'vehicleDriver', 'bill');
+        if ($request->boolean('pdf')) {
+            return Pdf::loadView('protocol::approval.request-pdf', compact('protocolRequest'))
+                ->setPaper('a4', 'landscape')
+                ->setOptions([
+                    'isRemoteEnabled' => false,
+                    'isPhpEnabled' => false,
+                ])
+                ->stream($protocolRequest->request_number . '.pdf');
+        }
+
         return view('protocol::requests.show', compact('protocolRequest'));
     }
 
@@ -123,7 +138,10 @@ class ProtocolRequestController extends Controller
             ->pluck('course_name', 'pk');
         // Active vehicles, but keep the one already saved even if it has since been retired
         $vehicles = $this->vehicleOptions($protocolRequest->request_type === 'vehicle' ? $protocolRequest->requestable?->vehicle_type : null);
-        return view('protocol::requests.edit', compact('protocolRequest', 'courses', 'vehicles'));
+        $mealTypes = TicketRequest::mealTypes();
+        $salutationTypes = ProtocolRequestGuest::salutationTypes();
+        $purposes = ProtocolRequest::getPurposes();
+        return view('protocol::requests.edit', compact('protocolRequest', 'courses', 'vehicles', 'mealTypes', 'salutationTypes', 'purposes'));
     }
 
     /**
@@ -186,6 +204,7 @@ class ProtocolRequestController extends Controller
                 // 2. Create the shared guest rows (entered once, reused across types)
                 foreach (($data['guests'] ?? []) as $index => $guestData) {
                     $batch->guests()->create([
+                        'salutation' => $guestData['salutation'],
                         'guest_name' => $guestData['guest_name'],
                         'age' => $guestData['age'] ?? null,
                         'sex' => $guestData['sex'],
@@ -218,7 +237,7 @@ class ProtocolRequestController extends Controller
         } catch (\Throwable $e) {
             report($e);
 
-            $message = 'Something went wrong while submitting your request. Please try again, or contact IT support if the problem continues.';
+            $message = 'Something went wrong while submitting your request. Please try again, or contact IT support if the problem continues.' . $e->getMessage();
 
             if ($request->expectsJson() || $request->ajax()) {
                 return response()->json([
@@ -229,7 +248,7 @@ class ProtocolRequestController extends Controller
             return redirect()
                 ->back()
                 ->withInput()
-                ->with('error', $message);
+                ->with('error', $message.' '.$e->getMessage());
         }
 
         $labels = collect($created)->map(fn(ProtocolRequest $r) => $r->request_number)->implode(', ');
@@ -258,7 +277,7 @@ class ProtocolRequestController extends Controller
             'no_of_guests' => $data['no_of_guests'] ?? null,
             'no_of_rooms' => $data['no_of_rooms'] ?? null,
             'remarks' => $data['remarks'] ?? null,
-            'payment_done_by' => $data['payment_done_by'] ?? 'Myself',
+            'payment_done_by' => $this->paymentValue($data, 'payment_done_by'),
         ]);
 
         return $this->linkProtocolRequest($batch, 'guesthouse', $requestable, GuestHouseRequest::class);
@@ -269,7 +288,7 @@ class ProtocolRequestController extends Controller
         $requestable = VehiclePassRequest::create([
             'vehicle_type' => $data['vehicle_type'] ?? null,
             'one_way_booking' => (bool) ($data['one_way_booking'] ?? false),
-            'payment_will_be_done_by' => $data['payment_will_be_done_by'] ?? 'Myself',
+            'payment_will_be_done_by' => $this->paymentValue($data, 'payment_will_be_done_by'),
         ]);
 
         foreach (($data['legs'] ?? []) as $index => $legData) {
@@ -277,11 +296,11 @@ class ProtocolRequestController extends Controller
                 'vehicle_pass_id' => $requestable->id,
                 'date_time_from' => $legData['date_time_from'] ?? null,
                 'date_time_to' => $legData['date_time_to'] ?? null,
-                'pickup_type' => $legData['pickup_type'] ?? 'location',
-                'pickup_value' => $legData['pickup_value'] ?? null,
+                'pickup_type' => $this->vehiclePointStorageType($legData, 'pickup'),
+                'pickup_value' => $this->vehiclePointStorageValue($legData, 'pickup'),
                 'pickup_time' => $legData['pickup_time'] ?? null,
-                'drop_type' => $legData['drop_type'] ?? 'location',
-                'drop_value' => $legData['drop_value'] ?? null,
+                'drop_type' => $this->vehiclePointStorageType($legData, 'drop'),
+                'drop_value' => $this->vehiclePointStorageValue($legData, 'drop'),
                 'drop_time' => $legData['drop_time'] ?? null,
                 'no_of_persons' => $legData['no_of_persons'] ?? 1,
                 'remarks' => $legData['remarks'] ?? null,
@@ -308,13 +327,32 @@ class ProtocolRequestController extends Controller
                 'train_flight_bus_no' => $journeyData['train_flight_bus_no'] ?? null,
                 'quota' => $journeyData['quota'] ?? 'General',
                 'book_if_waiting' => (bool) ($journeyData['book_if_waiting'] ?? false),
-                'payment_will_be_done_by' => $journeyData['payment_will_be_done_by'] ?? 'Myself',
+                'payment_will_be_done_by' => $this->paymentValue($journeyData, 'payment_will_be_done_by'),
                 'remarks' => $journeyData['remarks'] ?? null,
+                'meal_type' => $journeyData['meal_type'] ?? null,
                 'sort_order' => $index,
             ]);
         }
 
         return $this->linkProtocolRequest($batch, 'ticket', $requestable, TicketRequest::class);
+    }
+
+    private function vehiclePointStorageType(array $legData, string $point): string
+    {
+        return ($legData[$point . '_type'] ?? null) === 'reference'
+            ? 'reference'
+            : 'location';
+    }
+
+    private function vehiclePointStorageValue(array $legData, string $point): ?string
+    {
+        $selection = $legData[$point . '_type'] ?? null;
+
+        if (in_array($selection, VehicleLeg::knownPoints(), true)) {
+            return $selection;
+        }
+
+        return $legData[$point . '_value'] ?? null;
     }
 
     /**
@@ -406,6 +444,7 @@ class ProtocolRequestController extends Controller
 
                 // 2. Shared guest rows
                 $this->syncChildren($batch->guests(), $data['guests'] ?? [], fn($g, $index) => [
+                     'salutation' => $g['salutation'],
                     'guest_name' => $g['guest_name'],
                     'age' => $g['age'] ?? null,
                     'sex' => $g['sex'],
@@ -446,10 +485,10 @@ class ProtocolRequestController extends Controller
             $message = 'Something went wrong while updating your request. Please try again, or contact IT support if the problem continues.';
 
             if ($request->expectsJson() || $request->ajax()) {
-                return response()->json(['message' => $message], 500);
+                return response()->json(['message' => $message .' '. $e->getMessage()], 500);
             }
 
-            return redirect()->back()->withInput()->with('error', $message);
+            return redirect()->back()->withInput()->with('error', $message .' '. $e->getMessage());
         }
 
         if (! $stillPending) {
@@ -503,7 +542,8 @@ class ProtocolRequestController extends Controller
             'no_of_guests' => $data['no_of_guests'] ?? null,
             'no_of_rooms' => $data['no_of_rooms'] ?? null,
             'remarks' => $data['remarks'] ?? null,
-            'payment_done_by' => $data['payment_done_by'] ?? 'Myself',
+            'payment_done_by' => $this->paymentValue($data, 'payment_done_by'),
+            'meal_type' => $data['meal_type'] ?? null,
         ]);
     }
 
@@ -512,23 +552,34 @@ class ProtocolRequestController extends Controller
         $requestable->update([
             'vehicle_type' => $data['vehicle_type'] ?? null,
             'one_way_booking' => (bool) ($data['one_way_booking'] ?? false),
-            'payment_will_be_done_by' => $data['payment_will_be_done_by'] ?? 'Myself',
+            'payment_will_be_done_by' => $this->paymentValue($data, 'payment_will_be_done_by'),
         ]);
 
         // Assumes VehiclePassRequest::legs() => hasMany(VehicleLeg::class, 'vehicle_pass_id')
-        $this->syncChildren($requestable->legs(), $data['legs'] ?? [], fn($leg, $index) => [
-            'date_time_from' => $leg['date_time_from'] ?? null,
-            'date_time_to' => $leg['date_time_to'] ?? null,
-            'pickup_type' => $leg['pickup_type'] ?? 'location',
-            'pickup_value' => $leg['pickup_value'] ?? null,
-            'pickup_time' => $leg['pickup_time'] ?? null,
-            'drop_type' => $leg['drop_type'] ?? 'location',
-            'drop_value' => $leg['drop_value'] ?? null,
-            'drop_time' => $leg['drop_time'] ?? null,
-            'no_of_persons' => $leg['no_of_persons'] ?? 1,
-            'remarks' => $leg['remarks'] ?? null,
-            'sort_order' => $index,
-        ]);
+        $this->syncChildren($requestable->legs(), $data['legs'] ?? [], function ($leg, $index) {
+            return [
+                'date_time_from' => $leg['date_time_from'] ?? null,
+                'date_time_to' => $leg['date_time_to'] ?? null,
+                'pickup_type' => $this->vehiclePointStorageType($leg, 'pickup'),
+                'pickup_value' => $this->vehiclePointStorageValue($leg, 'pickup'),
+                'pickup_time' => $leg['pickup_time'] ?? null,
+                'drop_type' => $this->vehiclePointStorageType($leg, 'drop'),
+                'drop_value' => $this->vehiclePointStorageValue($leg, 'drop'),
+                'drop_time' => $leg['drop_time'] ?? null,
+                'no_of_persons' => $leg['no_of_persons'] ?? 1,
+                'remarks' => $leg['remarks'] ?? null,
+                'sort_order' => $index,
+            ];
+        });
+    }
+
+    protected function paymentValue(array $data, string $field): string
+    {
+        $value = $data[$field] ?? 'Myself';
+
+        return $value === 'Other'
+            ? 'Other: ' . trim($data[$field . '_other'] ?? '')
+            : $value;
     }
 
     protected function updateTicketRequest($requestable, array $data): void
@@ -544,7 +595,7 @@ class ProtocolRequestController extends Controller
             'train_flight_bus_no' => $j['train_flight_bus_no'] ?? null,
             'quota' => $j['quota'] ?? 'General',
             'book_if_waiting' => (bool) ($j['book_if_waiting'] ?? false),
-            'payment_will_be_done_by' => $j['payment_will_be_done_by'] ?? 'Myself',
+            'payment_will_be_done_by' => $this->paymentValue($j, 'payment_will_be_done_by'),
             'remarks' => $j['remarks'] ?? null,
             'sort_order' => $index,
         ]);

@@ -2,38 +2,80 @@
 
 @section('title', 'Hostel Room')
 
-@section('setup_content')
-<div class="container-fluid">
+@push('styles')
+<link rel="stylesheet" href="{{ asset('css/master-admin.css') }}?v={{ @filemtime(public_path('css/master-admin.css')) ?: time() }}">
+@endpush
 
-    <x-breadcrum title="Hostel Room" />
+@section('setup_content')
+<div class="container-fluid mst-page hostel-room-master-page">
+    <x-breadcrum title="Hostel Room" :showBack="false">
+        <a href="{{ route('master.hostel.room.create') }}"
+           class="btn btn-primary d-inline-flex align-items-center gap-2 px-4 rounded-1 fw-semibold shadow-sm">
+            <i class="bi bi-plus-lg" aria-hidden="true"></i>
+            <span>Add Hostel Room</span>
+        </a>
+    </x-breadcrum>
+
     <x-session_message />
 
-    <div class="datatables">
-        <!-- start Zero Configuration -->
-        <div class="card">
-            <div class="card-body">
-                <div class="table-responsive">
-                    <div class="row">
-                        <div class="col-6">
-                            <h4>Hostel Room</h4>
-                        </div>
-                        <div class="col-6">
-                            <div class="float-end gap-2">
-                                <a href="{{route('master.hostel.room.create')}}" class="btn btn-primary">+ Add Hostel Room</a>
-                            </div>
-                        </div>
-                    </div>
-                    <hr>
-                    {{ $dataTable->table(['class' => 'table']) }}
+    <div class="card overflow-hidden rounded-3">
+        <div class="card-body p-3 p-md-4">
+
+            <div class="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3 mb-4 programme-dt-toolbar">
+                <div class="d-flex flex-wrap align-items-center gap-2 ms-lg-auto">
+                    <button type="button" class="btn programme-dt-btn-columns" id="hrBtnColumns"
+                            data-bs-toggle="modal" data-bs-target="#hrColumnVisibilityModal"
+                            title="Show / hide columns">
+                        <span>Columns</span>
+                        <i class="bi bi-layout-three-columns" aria-hidden="true"></i>
+                    </button>
+                    <div id="hrDtSearch" class="programme-dt-search" data-dt-search-for="hostelroommaster-table"></div>
                 </div>
             </div>
+
+            {{-- Search, pager and "Showing N of M items" are relocated into the
+                 slots by public/js/datatable-global-ui.js. --}}
+            <div class="programme-dt-panel">
+                <div class="table-responsive">
+                    {!! $dataTable->table(['class' => 'table table-hover align-middle mb-0 w-100 programme-dt-table']) !!}
+                </div>
+                <div id="hrDtFooter" class="programme-dt-footer d-flex flex-wrap align-items-center justify-content-between gap-3"
+                     data-dt-footer-for="hostelroommaster-table"></div>
+            </div>
+
         </div>
-        <!-- end Zero Configuration -->
     </div>
 </div>
 
-
+<!-- Column Visibility -->
+<div class="modal fade" id="hrColumnVisibilityModal" tabindex="-1" aria-labelledby="hrColumnVisibilityLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content ds-modal border-0 shadow">
+            <div class="modal-header">
+                <h5 class="modal-title" id="hrColumnVisibilityLabel">Column Visibility</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row g-3 mst-colvis-grid" id="hrColumnToggleGrid"></div>
+            </div>
+            <div class="modal-footer border-0">
+                <button type="button" class="btn btn-outline-primary rounded-1 px-4" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
 @endsection
+
 @push('scripts')
-{{ $dataTable->scripts() }}
+{!! $dataTable->scripts() !!}
+<script src="{{ asset('js/master-admin.js') }}?v={{ @filemtime(public_path('js/master-admin.js')) ?: time() }}"></script>
+<script>
+    $(function () {
+        MstAdmin.columnVisibility({
+            table: '#hostelroommaster-table',
+            grid: '#hrColumnToggleGrid',
+            storageKey: 'sargam.hostelRoomMaster.hiddenCols.{{ auth()->id() ?? 'guest' }}'
+        });
+    });
+</script>
 @endpush

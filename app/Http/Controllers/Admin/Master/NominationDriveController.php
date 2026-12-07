@@ -11,8 +11,10 @@ use App\Models\ClubSocietyMaster;
 use App\Models\ClubSocietyRoleMaster;
 use App\Models\Nomination;
 use App\Models\NominationDrive;
+use App\Services\ClubSociety\OtNominationRows;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 use Maatwebsite\Excel\Facades\Excel;
 
@@ -83,12 +85,22 @@ class NominationDriveController extends Controller
         $sEnd        = $request->input('society_end_date', []);
         $sPosts      = $request->input('society_posts', []);
 
+        // Only the clubs mapped to the course, and in each only the roles mapped to that
+        // course and club, can open in a drive (QA sheet 10, 13).
+        $mapping = self::courseMapping((int) $validated['course_master_pk']);
+
         // Per-society rules that only apply to the ticked rows. The rule array
         // cannot see which rows are ticked, so they are checked here.
         $errors = [];
         foreach ($societyPks as $sid) {
+            if (! isset($mapping[$sid])) {
+                $errors["society_posts.{$sid}"] = ['This club/ society has no role mapping for the selected course.'];
+                continue;
+            }
             if (empty($sPosts[$sid]) || ! is_array($sPosts[$sid])) {
                 $errors["society_posts.{$sid}"] = ['Select at least one post.'];
+            } elseif (array_diff(array_map('intval', $sPosts[$sid]), $mapping[$sid]) !== []) {
+                $errors["society_posts.{$sid}"] = ['Choose only posts mapped to this club/ society for the selected course.'];
             }
 
             if (! $sameDates) {
@@ -182,6 +194,57 @@ class NominationDriveController extends Controller
         }
 
         return redirect()->route('master.nomination.drive.index')->with('success', $message);
+    }
+
+    /**
+     * What the modal offers once a course is picked: the clubs and posts mapped to it
+     * (Club/ Society Role Programme Mapping) and the nomination window from its Election
+     * Rules, which fills the drive's dates (QA sheet 10, 12, 13).
+     */
+    public function courseSetup($course)
+    {
+        $coursePk = ctype_digit((string) $course) ? (int) $course : 0;
+        $rule     = $coursePk && Schema::hasTable('election_rule') ? DB::table('election_rule')->where('course_master_pk', $coursePk)->first(['nomination_open_at', 'nomination_close_at']) : null;
+
+        return response()->json([
+            // club pk => role pks; JSON object keys, so an empty mapping is {} not [].
+            'societies' => (object) self::courseMapping($coursePk),
+            'window'    => $rule && $rule->nomination_open_at && $rule->nomination_close_at ? [
+                'start_date' => substr((string) $rule->nomination_open_at, 0, 10),
+                'end_date'   => substr((string) $rule->nomination_close_at, 0, 10),
+            ] : null,
+        ]);
+    }
+
+    /**
+     * Active clubs mapped to the course (Club/ Society Programme Mapping) with their
+     * active roles mapped to that course and club (Role Programme Mapping).
+     *
+     * @return array<int, array<int, int>> club pk => role pks
+     */
+    public static function courseMapping(int $coursePk): array
+    {
+        if ($coursePk <= 0) {
+            return [];
+        }
+
+        return DB::table('club_society_role_programme_mapping as m')
+            ->join('club_society_programme_mapping as pm', function ($join) {
+                $join->on('pm.course_master_pk', '=', 'm.course_master_pk')
+                     ->on('pm.club_society_master_pk', '=', 'm.club_society_master_pk');
+            })
+            ->join('club_society_master as cs', 'cs.pk', '=', 'm.club_society_master_pk')
+            ->join('club_society_role_master as r', 'r.pk', '=', 'm.club_society_role_master_pk')
+            ->where('m.course_master_pk', $coursePk)
+            ->where('m.active_inactive', 1)
+            ->where('pm.active_inactive', 1)
+            ->where('cs.active_inactive', 1)
+            ->where('r.active_inactive', 1)
+            ->orderBy('cs.pk')->orderBy('r.pk')
+            ->get(['m.club_society_master_pk as club', 'm.club_society_role_master_pk as role'])
+            ->groupBy('club')
+            ->map(fn ($rows) => $rows->pluck('role')->map(fn ($v) => (int) $v)->values()->all())
+            ->all();
     }
 
     /** Drive + its societies/posts, for the Edit modal's prefill. */
@@ -455,7 +518,22 @@ class NominationDriveController extends Controller
             $query->where('n.status', $status);
         }
 
-        return $query->get();
+        $legacy = $query->get()->each(function ($row) {
+            $row->source = 'legacy';
+        });
+
+        // The nominations OTs made on the OT panel for this drive's course (QA sheet 11).
+        $coursePk = (int) DB::table('nomination_drive')->where('pk', $drivePk)->value('course_master_pk');
+        $ot = OtNominationRows::forCourse($coursePk, $status ? ['status' => $status] : [])
+            ->map(fn ($r) => (object) ((array) $r + [
+                'club_society_master_pk'      => null,
+                'club_society_role_master_pk' => null,
+                // A count from the role mapping; an OT panel post has seats, not a required count.
+                'required_nomination'         => '-',
+                'nomination_pk'               => null,
+            ]));
+
+        return $legacy->concat($ot)->values();
     }
 
     /**
@@ -525,7 +603,7 @@ class NominationDriveController extends Controller
 
         return view('admin.master.nomination_drive.export_print', [
             'rows'       => self::driveRows($status, $coursePk),
-            'exportDate' => now()->format('d M Y, h:i A'),
+            'exportDate' => now()->format('d/m/Y, h:i A'),
             'filterLine' => implode(' &nbsp;|&nbsp; ', $filterBits),
         ]);
     }
@@ -559,7 +637,7 @@ class NominationDriveController extends Controller
         return view('admin.master.nomination_drive.nominee_export_print', [
             'drive'      => $drive,
             'rows'       => self::nomineeRows($drive->pk),
-            'exportDate' => now()->format('d M Y, h:i A'),
+            'exportDate' => now()->format('d/m/Y, h:i A'),
         ]);
     }
 

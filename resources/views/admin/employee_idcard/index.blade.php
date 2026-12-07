@@ -2,125 +2,119 @@
 @section('title', 'Employee ID Card List')
 @section('content')
 <div class="container-fluid idcard-index-page">
-    <!-- Breadcrumb + Search (reference: Setup > User Management, search icon right) -->
-    <x-breadcrum title="Employee ID Card List"></x-breadcrum>
+    <x-breadcrum title="Employee ID Card List">
+        <a href="{{ route('admin.employee_idcard.create') }}" class="btn btn-primary d-inline-flex align-items-center gap-2 px-4 rounded-1 fw-semibold">
+            <i class="bi bi-plus-lg" aria-hidden="true"></i>
+            <span>Add New ID Card</span>
+        </a>
+    </x-breadcrum>
     <x-session_message />
 
-    <div class="card border border-body-secondary rounded-4 shadow-sm idcard-index-card overflow-hidden">
+    @php
+        $exportParams = array_filter([
+            'search' => $search ?? '',
+            'date_from' => $dateFrom ?? '',
+            'date_to' => $dateTo ?? '',
+            'list_status' => ($list_status ?? 'all') !== 'all' ? ($list_status ?? '') : '',
+        ]);
+    @endphp
+    {{-- Export — above the card, right-aligned (docs/new-design-index-page.md §1). --}}
+    <div class="d-flex flex-wrap justify-content-end gap-2 mb-3">
+        <div class="dropdown">
+            <button class="btn programme-dt-btn-columns border-0 text-primary dropdown-toggle" type="button" id="exportDropdown" data-bs-toggle="dropdown" aria-expanded="false" title="Download">
+                <i class="bi bi-download" aria-hidden="true"></i><span>Export</span>
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end programme-dt-download-menu" aria-labelledby="exportDropdown">
+                <li>
+                    <h6 id="exportHeaderLabel" class="dropdown-header text-body-secondary small text-uppercase fw-semibold">
+                        Active (with current filter)
+                    </h6>
+                </li>
+                <li>
+                    <a  href="#"
+                        class="dropdown-item export-link"
+                        data-format="xlsx"
+                        data-base-url="{{ route('admin.employee_idcard.export', array_merge(['format' => 'xlsx'], $exportParams)) }}">
+                        <i class="bi bi-file-earmark-excel" aria-hidden="true"></i><span>Excel</span>
+                    </a>
+                </li>
+                <li>
+                    <a  href="#"
+                        class="dropdown-item export-link"
+                        data-format="pdf"
+                        data-base-url="{{ route('admin.employee_idcard.export', array_merge(['format' => 'pdf'], $exportParams)) }}">
+                        <i class="bi bi-file-earmark-pdf" aria-hidden="true"></i><span>PDF</span>
+                    </a>
+                </li>
+            </ul>
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm rounded-2">
         <div class="card-body">
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4 p-3 p-md-4 border border-body-secondary rounded-4 bg-body shadow-sm">
-        
-        <div class="d-flex align-items-center gap-2 flex-wrap">
-            @php
-                $exportParams = array_filter([
-                    'search' => $search ?? '',
-                    'date_from' => $dateFrom ?? '',
-                    'date_to' => $dateTo ?? '',
-                    'list_status' => ($list_status ?? 'all') !== 'all' ? ($list_status ?? '') : '',
-                ]);
-            @endphp
-            <div class="dropdown">
-                <button class="btn btn-success-subtle border border-success-subtle text-success-emphasis dropdown-toggle d-flex align-items-center gap-2 px-4 py-2 rounded-3 shadow-sm focus-ring" type="button" id="exportDropdown" data-bs-toggle="dropdown" aria-expanded="false">
-                    <i class="material-icons material-symbols-rounded fs-5">download</i>
-                    Export
-                </button>
-                <ul class="dropdown-menu dropdown-menu-end shadow-lg border-0 rounded-3 py-2 dropdown-menu-lg-end" aria-labelledby="exportDropdown">
-                    <li>
-                        <h6 id="exportHeaderLabel" class="dropdown-header text-body-secondary small text-uppercase fw-semibold">
-                            Active (with current filter)
-                        </h6>
-                    </li>
-                    <li>
-                        <a  href="#"
-                            class="dropdown-item d-flex align-items-center gap-2 py-2 export-link"
-                            data-format="xlsx"
-                            data-base-url="{{ route('admin.employee_idcard.export', array_merge(['format' => 'xlsx'], $exportParams)) }}">
-                            <i class="material-icons material-symbols-rounded text-success fs-6">table_chart</i>
-                            Excel
-                        </a>
-                    </li>
-                    <li>
-                        <a  href="#"
-                            class="dropdown-item d-flex align-items-center gap-2 py-2 export-link"
-                            data-format="pdf"
-                            data-base-url="{{ route('admin.employee_idcard.export', array_merge(['format' => 'pdf'], $exportParams)) }}">
-                            <i class="material-icons material-symbols-rounded text-danger fs-6">picture_as_pdf</i>
-                            PDF
-                        </a>
-                    </li>
-                </ul>
-            </div>
-            <a href="{{ route('admin.employee_idcard.create') }}" class="btn btn-primary px-4 py-2 rounded-3 d-flex align-items-center gap-2 shadow-sm focus-ring">
-               
-                Add New ID card
-            </a>
-        </div>
-    </div>
-
-    <!-- Filter & Search -->
-    <div class="card border border-body-secondary rounded-4 shadow-sm mb-3">
-        <div class="card-body py-3">
-            <form method="GET" action="{{ route('admin.employee_idcard.index') }}" class="row g-3 align-items-end" id="idcardFilterForm">
-               @if(hasRole('Super Admin'))
-                <div class="col-12 col-md-3">
-                    <label for="idcardSearch" class="form-label small text-muted mb-0">Search by Name</label>
-                    <input type="search" name="search" id="idcardSearch" class="form-control " placeholder="Employee name..." value="{{ old('search', $search ?? '') }}">
-                </div>
-                @endif
-                <div class="col-12 col-md-2">
-                    <label for="listStatus" class="form-label small text-muted mb-0">Approval status</label>
+            {{-- Toolbar: one GET form — Apply submits it, Reset reloads the bare index. --}}
+            <form method="GET" action="{{ route('admin.employee_idcard.index') }}" id="idcardFilterForm"
+                  class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4 programme-dt-toolbar">
+                <div class="d-flex flex-wrap align-items-center gap-3">
+                    <span class="programme-dt-filters-label">Filters</span>
                     @php $ls = old('list_status', $list_status ?? 'all'); @endphp
-                    <select name="list_status" id="listStatus" class="form-select">
-                        <option value="all" {{ $ls === 'all' ? 'selected' : '' }}>All</option>
-                        <option value="pending" {{ $ls === 'pending' ? 'selected' : '' }}>Pending</option>
-                        <option value="approved" {{ $ls === 'approved' ? 'selected' : '' }}>Approved</option>
-                        <option value="rejected" {{ $ls === 'rejected' ? 'selected' : '' }}>Rejected</option>
-                    </select>
-                </div>
-                <div class="col-12 col-md-2">
-                    <label for="dateFrom" class="form-label small text-muted mb-0">Date From</label>
-                    <input type="date" name="date_from" id="dateFrom" class="form-control " value="{{ old('date_from', $dateFrom ?? '') }}">
-                </div>
-                <div class="col-12 col-md-2">
-                    <label for="dateTo" class="form-label small text-muted mb-0">Date To</label>
-                    <input type="date" name="date_to" id="dateTo" class="form-control " value="{{ old('date_to', $dateTo ?? '') }}">
-                </div>
-                <div class="col-12 col-md-auto d-flex gap-2">
-                    <button type="submit" class="btn btn-primary btn-sm">
-                        <i class="material-icons material-symbols-rounded" style="font-size:18px;vertical-align:middle;">filter_list</i> Apply Filter
+                    <div class="programme-dt-filter-select">
+                        <select name="list_status" id="listStatus" class="form-select" aria-label="Approval status">
+                            <option value="all" {{ $ls === 'all' ? 'selected' : '' }}>All statuses</option>
+                            <option value="pending" {{ $ls === 'pending' ? 'selected' : '' }}>Pending</option>
+                            <option value="approved" {{ $ls === 'approved' ? 'selected' : '' }}>Approved</option>
+                            <option value="rejected" {{ $ls === 'rejected' ? 'selected' : '' }}>Rejected</option>
+                        </select>
+                    </div>
+                    <div class="d-flex align-items-center gap-2">
+                        <label for="dateFrom" class="small text-muted mb-0 text-nowrap">From</label>
+                        <input type="date" name="date_from" id="dateFrom" class="form-control" value="{{ old('date_from', $dateFrom ?? '') }}">
+                    </div>
+                    <div class="d-flex align-items-center gap-2">
+                        <label for="dateTo" class="small text-muted mb-0 text-nowrap">To</label>
+                        <input type="date" name="date_to" id="dateTo" class="form-control" value="{{ old('date_to', $dateTo ?? '') }}">
+                    </div>
+                    <button type="submit" class="btn btn-primary rounded-1 d-inline-flex align-items-center gap-2">
+                        <i class="bi bi-funnel" aria-hidden="true"></i><span>Apply Filter</span>
                     </button>
-                    <a href="{{ route('admin.employee_idcard.index') }}" class="btn btn-outline-secondary btn-sm">Clear</a>
+                    <a href="{{ route('admin.employee_idcard.index') }}" class="btn programme-dt-btn-reset d-inline-flex align-items-center justify-content-center">Reset Filters</a>
                 </div>
+                @if(hasRole('Super Admin'))
+                    <div class="programme-dt-search ms-auto">
+                        <div class="dataTables_filter">
+                            <label for="idcardSearch" class="mb-0">
+                                <span class="visually-hidden">Search by Name</span>
+                                <input type="search" name="search" id="idcardSearch" class="form-control" placeholder="Search by employee name" value="{{ old('search', $search ?? '') }}">
+                            </label>
+                        </div>
+                    </div>
+                @endif
             </form>
-        </div>
-    </div>
 
-    <div class="card border border-body-secondary rounded-4 shadow-sm idcard-index-card overflow-hidden">
-        <div class="card-body p-0">
-            <div>
-                <div id="active-panel">
+            <div id="active-panel">
+                <div class="programme-dt-panel">
                     <div class="table-responsive">
-                        <table class="table text-nowrap align-middle idcard-index-table" id="activeIdcardTable">
+                        <table class="table table-hover align-middle mb-0 w-100 programme-dt-table text-nowrap idcard-index-table" id="activeIdcardTable" data-sargam-dt-ui="false">
                             <thead>
                                 <tr>
-                                    <th>S.No.</th>
-                                    <th>ID Card</th>
-                                    <th>Request date</th>
-                                    <th>Employee Name</th>
-                                    <th>Designation</th>
-                                    <th>Card Type</th>
-                                    <th>Request For</th>
+                                    <th scope="col">S.No.</th>
+                                    <th scope="col">ID Card</th>
+                                    <th scope="col">Request date</th>
+                                    <th scope="col">Employee Name</th>
+                                    <th scope="col">Designation</th>
+                                    <th scope="col">Card Type</th>
+                                    <th scope="col">Request For</th>
                                     {{--<th>Duplication</th>
                                     <th>Extension</th> --}}
-                                    <th>Valid Upto</th>
-                                    <th>Status</th>
-                                    <th>Actions</th>
+                                    <th scope="col">Valid Upto</th>
+                                    <th scope="col">Status</th>
+                                    <th scope="col">Actions</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 @forelse($allRequests as $index => $request)
-                                    <tr data-request-id="{{ $request->id }}" class="align-middle">
-                                        <td class="fw-medium ps-4">{{ ($allRequests->currentPage() - 1) * $allRequests->perPage() + $loop->iteration }}</td>
+                                    <tr data-request-id="{{ $request->id }}">
+                                        <td>{{ ($allRequests->currentPage() - 1) * $allRequests->perPage() + $loop->iteration }}</td>
                                         <td>
                                             @php
                                                 $photoExists = $request->photo && \Storage::disk('public')->exists($request->photo);
@@ -138,16 +132,16 @@
                                         <td>{{ $request->designation ?? '--' }}</td>
                                         <td>{{ $request->card_type ?? '--' }}</td>
                                         <td>{{ $request->request_for ?? '--' }}</td>
-                                        
+
                                         <td>{{ $request->id_card_valid_upto ?? '--' }}</td>
                                         <td>
                                             @php
                                                 $statusClass = match($request->status ?? '') {
-                                                    'Pending' => 'warning',
-                                                    'Approved' => 'success',
-                                                    'Rejected' => 'danger',
-                                                    'Issued' => 'primary',
-                                                    default => 'secondary'
+                                                    'Pending' => 'ds-status--warning',
+                                                    'Approved' => 'ds-status--success',
+                                                    'Rejected' => 'ds-status--danger',
+                                                    'Issued' => 'ds-status--info',
+                                                    default => ''
                                                 };
                                                 $statusTooltip = match ($request->status ?? '') {
                                                     'Pending' => $request->pending_status_tooltip ?? 'Pending',
@@ -155,30 +149,33 @@
                                                     default => null,
                                                 };
                                             @endphp
-                                            <span class="badge rounded-1 bg-{{ $statusClass }}"
+                                            <span class="ds-status {{ $statusClass }}"
                                                   @if($statusTooltip) data-bs-toggle="tooltip" data-bs-placement="top" title="{{ e($statusTooltip) }}" @endif>
                                                 {{ $request->status ?? '--' }}
                                             </span>
                                         </td>
-                                        <td class="text-end pe-4">
+                                        <td>
                                             @php $canApplicantEdit = $request->user_may_edit_request ?? false; @endphp
-                                            <div class="btn-group btn-group-sm" role="group">
-                                                <a href="{{ route('admin.employee_idcard.show', $request->id) }}" 
-                                                   class="text-primary {{ $canApplicantEdit ? 'rounded-start-2' : 'rounded-2' }} view-details-btn d-inline-flex align-items-center gap-1 px-2 py-1" title="View Details" data-request-id="{{ $request->id }}" data-name="{{ $request->name }}" data-designation="{{ $request->designation ?? '--' }}" data-request-for="{{ $request->request_for ?? '--' }}" data-duplication="{{ $request->duplication_reason ?? '--' }}" data-extension="{{ $request->id_card_valid_upto ?? '--' }}" data-valid-from="{{ $request->id_card_valid_from ?? '' }}" data-id-number="{{ $request->id_card_number ?? '' }}" data-valid-upto="{{ $request->id_card_valid_upto ?? '--' }}" data-status="{{ $request->status ?? '--' }}" data-created="{{ $request->created_at ? $request->created_at->format('d/m/Y') : '--' }}" data-show-url="{{ route('admin.employee_idcard.show', $request->id) }}">
-                                                    <i class="material-icons material-symbols-rounded">visibility</i>
+                                            <div class="ds-act-group" role="group" aria-label="Row actions">
+                                                <a href="{{ route('admin.employee_idcard.show', $request->id) }}"
+                                                   class="ds-act ds-act--view view-details-btn" title="View Details" data-request-id="{{ $request->id }}" data-name="{{ $request->name }}" data-designation="{{ $request->designation ?? '--' }}" data-request-for="{{ $request->request_for ?? '--' }}" data-duplication="{{ $request->duplication_reason ?? '--' }}" data-extension="{{ $request->id_card_valid_upto ?? '--' }}" data-valid-from="{{ $request->id_card_valid_from ?? '' }}" data-id-number="{{ $request->id_card_number ?? '' }}" data-valid-upto="{{ $request->id_card_valid_upto ?? '--' }}" data-status="{{ $request->status ?? '--' }}" data-created="{{ $request->created_at ? $request->created_at->format('d/m/Y') : '--' }}" data-show-url="{{ route('admin.employee_idcard.show', $request->id) }}">
+                                                    <span class="ds-act__icon"><i class="bi bi-eye" aria-hidden="true"></i></span>
+                                                    <span class="ds-act__label">View</span>
                                                 </a>
                                                 @if($canApplicantEdit)
-                                                <a href="{{ route('admin.employee_idcard.edit', $request->id) }}" 
-                                                   class="text-primary rounded-0 d-inline-flex align-items-center gap-1 px-2 py-1" title="Edit" data-bs-toggle="tooltip" data-bs-placement="top">
-                                                    <i class="material-icons material-symbols-rounded">edit</i>
+                                                <a href="{{ route('admin.employee_idcard.edit', $request->id) }}"
+                                                   class="ds-act ds-act--edit" title="Edit">
+                                                    <span class="ds-act__icon"><i class="bi bi-pencil" aria-hidden="true"></i></span>
+                                                    <span class="ds-act__label">Edit</span>
                                                 </a>
-                                                <form action="{{ route('admin.employee_idcard.destroy', $request->id) }}" 
-                                                      method="POST" class="d-inline" 
+                                                <form action="{{ route('admin.employee_idcard.destroy', $request->id) }}"
+                                                      method="POST" class="ds-act-form"
                                                       onsubmit="return confirm('Are you sure you want to archive this request?');">
                                                     @csrf
                                                     @method('DELETE')
-                                                    <button type="submit" class="text-primary border-0 bg-transparent rounded-end-2 px-2 py-1" title="Archive">
-                                                        <i class="material-icons material-symbols-rounded">delete</i>
+                                                    <button type="submit" class="ds-act ds-act--del" title="Archive">
+                                                        <span class="ds-act__icon"><i class="bi bi-archive" aria-hidden="true"></i></span>
+                                                        <span class="ds-act__label">Archive</span>
                                                     </button>
                                                 </form>
                                                 @endif
@@ -187,15 +184,11 @@
                                     </tr>
                                 @empty
                                     <tr>
-                                        <td colspan="12" class="text-center py-5 table-empty-state">
-                                            <div class="d-inline-flex flex-column align-items-center p-5 bg-body-tertiary rounded-4 border border-body-secondary">
-                                                <i class="material-icons material-symbols-rounded mb-3 text-body-tertiary" style="font-size:56px;">inbox</i>
-                                                <p class="mb-1 fw-semibold text-body-emphasis">No ID card requests found.</p>
-                                                <small class="text-body-secondary mb-4">Click "Generate New ID Card" to create one.</small>
-                                                <a href="{{ route('admin.employee_idcard.create') }}" class="btn btn-primary rounded-3 px-4 py-2">
-                                                    <i class="material-icons material-symbols-rounded align-middle me-1" style="font-size:16px;">add</i>
-                                                    Create Request
-                                                </a>
+                                        <td colspan="10">
+                                            <div class="ds-empty-state table-empty-state">
+                                                <i class="bi bi-inbox" aria-hidden="true"></i>
+                                                <p class="mb-1">No ID card requests found.</p>
+                                                <a href="{{ route('admin.employee_idcard.create') }}" class="btn btn-primary rounded-1 px-4 mt-2">Create Request</a>
                                             </div>
                                         </td>
                                     </tr>
@@ -203,13 +196,14 @@
                             </tbody>
                         </table>
                     </div>
-                    @if($allRequests->hasPages())
-                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 px-3 py-2 border-top bg-body-tertiary">
-                            <small class="text-body-secondary">Showing {{ $allRequests->firstItem() ?? 0 }} to {{ $allRequests->lastItem() ?? 0 }} of {{ $allRequests->total() }} entries</small>
-                            {{ $allRequests->links() }}
-                        </div>
-                    @endif
                 </div>
+                @if($allRequests->total())
+                    <div class="programme-dt-footer d-flex flex-wrap align-items-center justify-content-between gap-3 mt-3">
+                        <div class="programme-dt-pagination">{{ $allRequests->links('vendor.pagination.custom') }}</div>
+                        <div class="ds-footer-count ms-lg-auto">Showing {{ $allRequests->firstItem() ?? 0 }}–{{ $allRequests->lastItem() ?? 0 }} of {{ number_format($allRequests->total()) }} items</div>
+                    </div>
+                @endif
+            </div>
 
                 <div class="tab-pane fade" id="duplication-panel" role="tabpanel" aria-labelledby="duplication-tab">
                     <div class="table-responsive">
@@ -476,7 +470,6 @@
                         </div>
                     @endif
                 </div>
-            </div>
         </div>
     </div>
 </div>
@@ -484,13 +477,13 @@
 <!-- View Details + Amend Duplication/Extension Modal (Bootstrap 5.3 + GIGW compliant) -->
 <div class="modal fade" id="viewDetailsModal" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="viewDetailsModalLabel" aria-describedby="viewDetailsModalDesc" aria-hidden="true" data-bs-backdrop="true" data-bs-keyboard="true">
     <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down">
-        <div class="modal-content border-0 shadow-lg idcard-view-modal rounded-4 overflow-hidden">
-            <div class="modal-header idcard-modal-header py-3 px-4 border-0">
+        <div class="modal-content ds-modal border-0 shadow-lg idcard-view-modal overflow-hidden">
+            <div class="modal-header idcard-modal-header">
                 <h2 class="modal-title h5 fw-bold mb-0" id="viewDetailsModalLabel">
                     <span class="material-icons material-symbols-rounded align-middle me-2" aria-hidden="true">badge</span>
                     ID Card Request Details
                 </h2>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close modal"></button>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close modal"></button>
             </div>
             <div class="modal-body p-4 bg-body" id="viewDetailsModalDesc">
                 <!-- View Section -->
@@ -654,6 +647,7 @@
             </div>
         </div>
     </div>
+</div>
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {

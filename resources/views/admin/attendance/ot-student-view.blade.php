@@ -712,9 +712,9 @@
                     content: content,
                     styles: {
                         inst: { fontSize: 13, bold: true, color: '#102a43', alignment: 'center', margin: [0, 0, 0, 2] },
-                        title: { fontSize: 15, bold: true, color: '#004a93', alignment: 'center', margin: [0, 0, 0, 6] },
+                        title: { fontSize: 15, bold: true, color: '#004384', alignment: 'center', margin: [0, 0, 0, 6] },
                         meta: { fontSize: 8, color: '#666666', alignment: 'center', margin: [0, 0, 0, 2] },
-                        th: { bold: true, fontSize: 9, fillColor: '#004a93', color: '#ffffff' },
+                        th: { bold: true, fontSize: 9, fillColor: '#004384', color: '#ffffff' },
                         td: { fontSize: 8, color: '#374151' }
                     },
                     defaultStyle: { fontSize: 8 }
@@ -756,11 +756,11 @@
                 '.pdf-hdr .logo img{max-height:64px;max-width:84px;}.pdf-hdr .center{text-align:center;padding:0 8px;}' +
                 '.pdf-hdr .inst-hi-img{height:18px;width:auto;margin-bottom:2px;}' +
                 '.inst-en{font-size:16px;font-weight:bold;color:#102a43;line-height:1.25;}' +
-                '.report-title{text-align:center;font-size:20px;font-weight:bold;color:#004a93;margin:8px 0 6px;padding-bottom:8px;border-bottom:2px solid #004a93;}' +
+                '.report-title{text-align:center;font-size:20px;font-weight:bold;color:#004384;margin:8px 0 6px;padding-bottom:8px;border-bottom:2px solid #004384;}' +
                 '.rpt-meta{margin-bottom:12px;font-size:11px;color:#666;text-align:center;line-height:1.6;}' +
                 'table.data{border-collapse:collapse;width:100%;font-size:11px;margin-top:6px;}' +
                 'table.data th,table.data td{border:1px solid #8fa3bd;padding:6px 8px;text-align:left;}' +
-                'table.data thead th{background:#004a93;color:#fff;text-align:center;-webkit-print-color-adjust:exact;print-color-adjust:exact;}' +
+                'table.data thead th{background:#004384;color:#fff;text-align:center;-webkit-print-color-adjust:exact;print-color-adjust:exact;}' +
                 'table.data tbody tr:nth-child(even){background:#eef2f8;-webkit-print-color-adjust:exact;print-color-adjust:exact;}' +
                 '@media print{@page{size:A4 landscape;margin:10mm;}body{margin:0;}}' +
                 '</style></head><body onload="window.focus();window.print();">' +
