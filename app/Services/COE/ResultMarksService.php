@@ -393,10 +393,11 @@ class ResultMarksService
         $subjectPk = isset($subjects[$subjectPk]) ? $subjectPk : null;
         $columns = $subjectPk ? array_values($subjects[$subjectPk]['columns']) : $courseColumns;
 
-        // Component filter: the columns left by Course / Subject, named as the table names them.
+        // Component filter: the columns left by Course / Subject, each "Component · Drive" (tester
+        // 2026-12-04: the drive showed only on a component held twice, e.g. "Writen", not "Office Procedure").
         $components = [];
         foreach ($columns as $col) {
-            $label = $subjects[$col['subject_pk']]['columns'][$col['key']]['label'] ?? $col['component'];
+            $label = $col['component'].' · '.$col['drive'];
             $components[$col['key']] = $subjectPk ? $label : $col['subject'].' — '.$label;
         }
         $componentKey = isset($components[$componentKey]) ? $componentKey : null;

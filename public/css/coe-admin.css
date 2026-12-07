@@ -1752,3 +1752,8 @@
 
 /* "(Re-exam)" under the participant on Marksheet Generation / Verified Marksheet (Figma) */
 .coe-page .coe-reexam-tag { color: var(--coe-brand); font-size: .8125rem; }
+
+/* COE grid filters (CoeGrid filterSelect): the open list is as wide as its longest option, on one
+   line, never wider than the window (a longer name ends in "…"). */
+.coe-filter-dd.select2-dropdown { max-width: calc(100vw - 32px); }
+.coe-filter-dd .select2-results__option { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -27,11 +27,10 @@
     </x-breadcrum>
 
     <div class="d-flex justify-content-end gap-2 mb-3 coe-secondary-actions">
-        {{-- Download saves the page as a PDF through the browser's print dialog, as on View Marksheet. --}}
-        <button type="button" class="btn programme-dt-btn-columns" onclick="window.print()" title="Download">
-            <i class="bi bi-download" aria-hidden="true"></i><span>Download</span>
-        </button>
-        <button type="button" class="btn programme-dt-btn-columns" onclick="window.print()" title="Print">
+        {{-- Download (CSV / Excel / PDF) and Print come from the server in the Sargam master format:
+             the marksheets on this page (MarksheetController::exportVerify). --}}
+        @include('admin.coe.partials.download_menu', ['prefix' => 'mv', 'csv' => true])
+        <button type="button" class="btn programme-dt-btn-columns" id="mvPrintBtn" title="Print">
             <i class="bi bi-printer" aria-hidden="true"></i><span>Print</span>
         </button>
     </div>
@@ -64,6 +63,21 @@ $(function () {
     var BACK_URL = @json(route('admin.coe.marksheet-generation.index'));
     var SHEET = @json($sheetKey);
     var ALL = @json(array_column($rows, 'code'));
+    var EXPORT_URL = @json(route('admin.coe.marksheet-generation.verify-export', ['format' => '__FORMAT__']));
+
+    // Download / Print: the server builds the file from these marksheets (Print opens in a new tab and prints itself).
+    function exportAs(format) {
+        var $form = $('<form method="POST" class="d-none">').attr('action', EXPORT_URL.replace('__FORMAT__', format))
+            .attr('target', format === 'print' ? '_blank' : '_self')
+            .append($('<input type="hidden" name="_token">').val('{{ csrf_token() }}'))
+            .append($('<input type="hidden" name="sheet">').val(SHEET));
+        ALL.forEach(function (code) { $form.append($('<input type="hidden" name="ots[]">').val(code)); });
+        $form.appendTo(document.body).trigger('submit').remove();
+    }
+    $('#mvDownloadCsv').on('click', function () { exportAs('csv'); });
+    $('#mvDownloadExcel').on('click', function () { exportAs('excel'); });
+    $('#mvDownloadPdf').on('click', function () { exportAs('pdf'); });
+    $('#mvPrintBtn').on('click', function () { exportAs('print'); });
 
     // Verify puts the logged-in UDC / AAO / COE signature on the marksheet; the COE's publishes it (MarksheetService::verify()).
     $('.mv-publish').on('click', function () {

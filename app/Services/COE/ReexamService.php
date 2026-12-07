@@ -561,6 +561,11 @@ class ReexamService
         if (! self::isReexamDrive((int) $drive->id)) {
             throw new ResultMarksException('This is not a re-exam drive.');
         }
+        // Inside the course's dates, after the main drive ends (tester 2026-12-04).
+        $main = Reexam::with('mainDrive')->where('reexam_drive_id', $drive->id)->first()?->mainDrive;
+        if ($main && ($error = self::dateError($main, $start, $end))) {
+            throw new ResultMarksException($error);
+        }
 
         $drive = DB::transaction(function () use ($drive, $name, $start, $end) {
             $drive = ExaminationDrive::whereKey($drive->id)->lockForUpdate()->firstOrFail();
@@ -827,6 +832,10 @@ class ReexamService
         if ($keys === []) {
             throw new ResultMarksException('Tick at least one OT for the re-exam.');
         }
+        // Inside the course's dates, after the main drive ends (tester 2026-12-04).
+        if ($error = self::dateError($main, $start, $end)) {
+            throw new ResultMarksException($error);
+        }
 
         [$drive, $reexam, $subjects] = DB::transaction(function () use ($main, $user, $keys, $start, $end, $name) {
             // One re-exam at a time per main drive.
@@ -916,6 +925,62 @@ class ReexamService
         ]);
 
         return ['drive' => $drive, 'reexam' => $reexam, 'notice' => $this->notifyFaculty($drive, $subjects)];
+    }
+
+    /* ───────────── Re-exam dates (tester 2026-12-04) ───────────── */
+
+    /**
+     * A course's start / end (Y-m-d or null). course_master.start_year holds the start date
+     * (despite its name), end_date the end. A missing or unreadable date is null.
+     *
+     * @return array{course_start: ?string, course_end: ?string}
+     */
+    public static function courseDates(int $coursePk): array
+    {
+        $course = DB::table('course_master')->where('pk', $coursePk)->first(['start_year', 'end_date']);
+        $day = function ($value): ?string {
+            try {
+                return filled($value) ? \Carbon\Carbon::parse($value)->toDateString() : null;
+            } catch (\Throwable) {
+                return null;
+            }
+        };
+
+        return ['course_start' => $day($course->start_year ?? null), 'course_end' => $day($course->end_date ?? null)];
+    }
+
+    /**
+     * Where a re-exam of $main may sit: inside the course's dates, and starting after the main
+     * drive ends (the day after its end_date). `min` / `max` are the first / last allowed day
+     * (null: no limit on that side, e.g. the course has no end date).
+     *
+     * @return array{min: ?string, max: ?string, main_end: ?string, course_start: ?string, course_end: ?string}
+     */
+    public static function dateWindow(ExaminationDrive $main): array
+    {
+        $course = self::courseDates((int) $main->course_master_pk);
+        $mainEnd = $main->end_date ? \Carbon\Carbon::parse($main->end_date)->toDateString() : null;
+        $afterMain = $mainEnd ? \Carbon\Carbon::parse($mainEnd)->addDay()->toDateString() : null;
+        $from = array_filter([$course['course_start'], $afterMain]);
+        $min = $from ? max($from) : null;
+
+        return ['min' => $min, 'max' => $course['course_end'], 'main_end' => $mainEnd] + $course;
+    }
+
+    /** Why $start..$end (Y-m-d) cannot be a re-exam of $main, or null (dateWindow()). */
+    public static function dateError(ExaminationDrive $main, string $start, string $end): ?string
+    {
+        $w = self::dateWindow($main);
+        $show = fn (?string $d) => $d ? \Carbon\Carbon::parse($d)->format('d-m-Y') : '…';
+
+        if (($w['course_start'] && $start < $w['course_start']) || ($w['course_end'] && $end > $w['course_end'])) {
+            return "The re-exam dates must be within the course dates ({$show($w['course_start'])} to {$show($w['course_end'])}).";
+        }
+        if ($w['main_end'] && $start <= $w['main_end']) {
+            return "The re-exam must start after the main examination drive ends ({$show($w['main_end'])}).";
+        }
+
+        return null;
     }
 
     /** "Law Drive — Re-exam 1" */

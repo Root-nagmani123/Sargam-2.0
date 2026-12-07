@@ -8,6 +8,45 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-04: Result Entry (Faculty): every Component filter option names its drive.** Tester:
+  "Writen · Bug verification 0312" showed the drive but "Office Procedure" didn't; the drive was
+  added only to a component held twice on the subject (`groupBySubject()` `label`). The filter
+  (`ResultMarksService::entrySheet()` `components`) now always reads "Component · Drive" (with
+  "Subject — " in front when no subject is picked). The table's component cell and other screens
+  keep the old label. Tests:
+  `CoeResultManagementFlowTest::test_sheet_lists_one_row_per_ot_and_component_split_into_pending_and_completed`.
+
+- **2026-12-04: COE grid filter lists show each option on one line.** Tester: Marksheet
+  Generation's Course filter wrapped a course name over six lines (the open list was as narrow as
+  the box). `CoeGrid` filters (`filters` and `rowFilters`, every COE grid) now go through
+  `filterSelect()`: Select2 `dropdownAutoWidth` (list as wide as its longest option, at least the
+  box), class `.coe-filter-dd` (`coe-admin.css`: no wrapping, at most the window's width, a longer
+  name ends in "…") and the list slides left when it would pass the window's right edge. Client
+  only.
+
+- **2026-12-04: Verify Document: Download gives the records (CSV / Excel / PDF), Print is branded.**
+  Tester: Download and Print both opened the browser's print dialog. Download is now the shared
+  `partials/download_menu` (prefix `mv`) and Print a server print (new tab, prints itself), both in
+  the Sargam master format (`ExportsMasterGrid::renderMasterExport`: LBSNAA header, drive filter
+  line, total, audit log): `POST marksheet-generation/verify/export/{csv|excel|pdf|print}`
+  (`marksheet-generation.verify-export`, `MarksheetController::exportVerify`, `sheet` + `ots[]` =
+  the marksheets on the page). Rows as the page (`verifyRows()`: only those the user may still
+  sign); columns S. No., Marksheet Number, Participant Name, Roll Number, Course, Examination
+  Drive, Result, Issue Date. Tests:
+  `CoeMarksheetFlowTest::test_verify_document_downloads_and_prints_its_marksheets`.
+
+- **2026-12-04: Re-exam dates sit inside the course and start after the main drive ends.**
+  Tester. Create Re-exam and Edit Re-exam refuse (422) a start before the course start, an end
+  after the course end ("must be within the course dates (…)") and a start on or before the main
+  drive's `end_date` ("must start after the main examination drive ends (…)"); a missing course
+  date is not checked, as on a main drive. `ReexamService::dateWindow()` / `dateError()` (also
+  `courseDates()`, moved from the controller), checked in `create()` and `update()`. The popup
+  (`ReexamController::show` → `main_end`, `reexam_min`, `reexam_max`) bounds both pickers (min /
+  max) and **pre-fills Re-exam start with the day after the main drive ends** (was the course
+  start; end still the course end), and checks the same before posting. Edit Re-exam gets the
+  server's message only. Test fixtures open their course dates wide (rolled back). Tests:
+  `CoeReexamFlowTest::test_reexam_dates_sit_inside_the_course_after_the_main_drive`.
+
 - **2026-12-04: Merit & Ranking Re-exam filter has "Both · Re-exam N".** Tester: the Fail /
   Re-exam view should show the passed OTs and the re-exam OTs' updated results together. Each
   re-exam now has a second option (`reexam=both-<re-exam drive id>`): every OT of the main drive;

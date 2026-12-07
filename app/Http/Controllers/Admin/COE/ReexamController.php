@@ -6,10 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Models\ExaminationDrive;
 use App\Services\COE\ReexamService;
 use App\Services\COE\ResultMarksException;
-use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 /**
  * COE → Examination Drive Configuration → Re-exam (button + Create Re-exam popup).
@@ -47,27 +45,28 @@ class ReexamController extends Controller
         return response()->json($sheet + [
             'drive' => filled($drive->drive_name) ? trim($drive->drive_name) : 'Examination Drive #'.$drive->id,
             'default_name' => $sheet['next_no'] ? ReexamService::defaultName($drive, $sheet['next_no']) : '',
-        ] + $this->courseDates((int) $drive->course_master_pk));
+        ] + $this->dates($drive));
     }
 
     /**
-     * The course's start / end (Y-m-d) the popup pre-fills Re-exam start / end with; editable there.
-     * course_master.start_year holds the start date. Null when missing or not a date.
+     * The popup's date limits and pre-fill. A re-exam sits inside the course's dates and starts
+     * after the main drive ends (ReexamService::dateWindow, tester 2026-12-04): `reexam_min` /
+     * `reexam_max` bound the date pickers; Re-exam start is pre-filled with the first allowed day,
+     * Re-exam end with the course end (editable). `course_start` / `course_end` as before.
      *
-     * @return array{course_start: ?string, course_end: ?string}
+     * @return array{course_start: ?string, course_end: ?string, main_end: ?string, reexam_min: ?string, reexam_max: ?string}
      */
-    private function courseDates(int $coursePk): array
+    private function dates(ExaminationDrive $main): array
     {
-        $course = DB::table('course_master')->where('pk', $coursePk)->first(['start_year', 'end_date']);
-        $day = function ($value): ?string {
-            try {
-                return filled($value) ? Carbon::parse($value)->toDateString() : null;
-            } catch (\Throwable) {
-                return null;
-            }
-        };
+        $w = ReexamService::dateWindow($main);
 
-        return ['course_start' => $day($course->start_year ?? null), 'course_end' => $day($course->end_date ?? null)];
+        return [
+            'course_start' => $w['course_start'],
+            'course_end' => $w['course_end'],
+            'main_end' => $w['main_end'],
+            'reexam_min' => $w['min'],
+            'reexam_max' => $w['max'],
+        ];
     }
 
     /** Re-exam Result (step 6): Pass / Fail per OT and subject, on the re-exam's own marks. */
