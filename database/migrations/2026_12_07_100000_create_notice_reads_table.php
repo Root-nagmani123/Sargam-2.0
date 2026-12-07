@@ -12,10 +12,8 @@ return new class extends Migration
 {
     public function up(): void
     {
-        if (Schema::hasTable('notice_reads')) {
-            return;
-        }
-
+        // No hasTable() guard: if a foreign key fails after CREATE, the next run must
+        // fail on the existing table too, not record a half-built one as migrated.
         Schema::create('notice_reads', function (Blueprint $table) {
             $table->unsignedBigInteger('user_id');
             $table->unsignedBigInteger('notice_pk');
