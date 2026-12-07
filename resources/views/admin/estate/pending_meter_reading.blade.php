@@ -59,8 +59,10 @@
                 <form id="pmrFilterForm" class="er-filters align-items-center" novalidate>
                     <span class="programme-dt-filters-label">Filter</span>
                     <div class="programme-dt-filter-select">
+                        {{-- ?bill_month=YYYY-MM (a dashboard card) opens on that month; load() on open reads this value. --}}
+                        @php $pmrUrlMonth = request()->query('bill_month'); @endphp
                         <input type="month" class="form-control" id="bill_month" name="bill_month" aria-label="Bill Month"
-                            value="{{ date('Y-m') }}" max="{{ date('Y-m') }}" required aria-required="true" title="Bill Month">
+                            value="{{ is_string($pmrUrlMonth) && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $pmrUrlMonth) ? $pmrUrlMonth : date('Y-m') }}" max="{{ date('Y-m') }}" required aria-required="true" title="Bill Month">
                     </div>
                     <div class="programme-dt-filter-select">
                         <select class="form-select" id="employee_type_filter" name="employee_type_filter" data-searchable="true" aria-label="Employee Type">
@@ -217,148 +219,84 @@ $(function () {
         request = $.ajax({
             url: dataUrl,
             type: 'GET',
-            data: { bill_month: billMonth, bill_year: billYear, employee_type: employeeType },
-            dataType: 'json',
-            success: function(res) {
-                var tbody = $(tableSelector + ' tbody');
-                tbody.empty();
-
-                if (res.status && res.data && res.data.length > 0) {
-                    $.each(res.data, function(i, row) {
-                        tbody.append(
-                            '<tr>' +
-                                '<td>' + (row.sno || (i + 1)) + '</td>' +
-                                '<td>' + (row.employee_type || 'N/A') + '</td>' +
-                                '<td>' + (row.name || 'N/A') + '</td>' +
-                                '<td>' + (row.designation || 'N/A') + '</td>' +
-                                '<td>' + (row.house_no || 'N/A') + '</td>' +
-                                '<td>' + (row.meter_reading_date || '-') + '</td>' +
-                                '<td>' + (row.last_meter_reading || 'N/A') + '</td>' +
-                            '</tr>'
-                        );
-                    });
-
-                    dataTableInstance = $(tableSelector).DataTable({
-                        order: [[0, 'asc']],
-                        pageLength: 10,
-                        lengthMenu: [[10, 25, 50, 100, -1], [10, 25, 50, 100, 'All']],
-                        searching: true,
-                        language: {
-                            search: 'Search:',
-                            lengthMenu: 'Show _MENU_ entries',
-                            info: 'Showing _START_ to _END_ of _TOTAL_ entries',
-                            infoEmpty: 'Showing 0 to 0 of 0 entries',
-                            infoFiltered: '(filtered from _MAX_ total entries)',
-                            paginate: {
-                                first: 'First',
-                                last: 'Last',
-                                next: 'Next',
-                                previous: 'Previous'
-                            }
-                        },
-                        responsive: true,
-                        autoWidth: false,
-                        dom: '<"row"<"col-sm-12 col-md-6"l><"col-sm-12 col-md-6"f>>rt<"row"<"col-sm-12 col-md-5"i><"col-sm-12 col-md-7"p>>'
-                    });
-
-                    // Toolbar: right-align filter, add Show/Hide columns + Print
-                    var $wrapper = $(tableSelector).closest('.dataTables_wrapper');
-                    var $filter = $wrapper.find('.dataTables_filter');
-                    $filter.addClass('d-flex align-items-center justify-content-end flex-wrap gap-2');
-
-                    var colLabels = ['S.No.', 'Employee Type', 'Name', 'Designation', 'House No.', 'Meter Reading Date', 'Last Meter Reading'];
-                    var $colDropdown = $('<div class="dropdown d-inline-block" data-bs-auto-close="outside">' +
-                        '<button class="btn btn-outline-secondary btn-sm rounded-1 dropdown-toggle" type="button" id="pendingMeterColDropdown" data-bs-toggle="dropdown" aria-expanded="false" title="Show/Hide columns"><i class="material-icons material-symbols-rounded" style="font-size:18px;vertical-align:middle">view_column</i> Columns</button>' +
-                        '<ul class="dropdown-menu dropdown-menu-end py-2" aria-labelledby="pendingMeterColDropdown" id="pendingMeterColMenu"></ul></div>');
-                    var $colMenu = $colDropdown.find('#pendingMeterColMenu');
-                    colLabels.forEach(function(label, idx) {
-                        var $li = $('<li>' +
-                            '<div class="dropdown-item px-3 py-1">' +
-                                '<div class="form-check d-flex align-items-center mb-0">' +
-                                    '<input type="checkbox" class="form-check-input me-2 column-toggle" data-column="' + idx + '" checked>' +
-                                    '<label class="form-check-label cursor-pointer">' + label + '</label>' +
-                                '</div>' +
-                            '</div>' +
-                        '</li>');
-                        $li.find('input.column-toggle').on('change', function(e) {
-                            e.stopPropagation();
-                            dataTableInstance.column($(this).data('column')).visible(this.checked);
-                        });
-                        $li.find('label.form-check-label').on('click', function(e) {
-                            e.preventDefault();
-                            var $checkbox = $(this).closest('.form-check').find('input.column-toggle');
-                            $checkbox.prop('checked', !$checkbox.prop('checked')).trigger('change');
-                        });
-                        $colMenu.append($li);
-                    });
-                    $colDropdown.find('.dropdown-item').on('click', function(e) { e.stopPropagation(); });
-
-                    var $printBtn = $('<button type="button" class="btn btn-outline-secondary btn-sm rounded-1 d-inline-flex align-items-center" id="btnPrintPendingMeter" title="Print"><i class="material-icons material-symbols-rounded" style="font-size:18px">print</i></button>');
-                    $filter.append($colDropdown).append($printBtn);
-
-                    $('#btnPrintPendingMeter').on('click', function() {
-                        var dt = $(tableSelector).DataTable();
-                        var visibleIndexes = [];
-                        dt.columns().every(function(i) {
-                            if (this.visible()) visibleIndexes.push(i);
-                        });
-                        if (visibleIndexes.length === 0) {
-                            alert('At least one column must be visible to print.');
-                            return;
-                        }
-                        var tableHtml = '<table class="table align-middle mb-0" style="width:100%;border-collapse:collapse;font-size:12px;"><thead><tr>';
-                        visibleIndexes.forEach(function(colIdx) {
-                            var h = ($(dt.column(colIdx).header()).text() || '').trim();
-                            tableHtml += '<th style="border:1px solid #ddd;padding:8px;background:#f5f5f5;">' + h + '</th>';
-                        });
-                        tableHtml += '</tr></thead><tbody>';
-                        dt.rows({ search: 'applied' }).nodes().each(function(rowNode) {
-                            var $row = $(rowNode);
-                            if ($row.find('td').length === 0) return;
-                            tableHtml += '<tr>';
-                            visibleIndexes.forEach(function(colIdx) {
-                                var cellNode = dt.cell(rowNode, colIdx).node();
-                                var cellHtml = (cellNode && cellNode.innerHTML) ? $(cellNode).text().trim() : '';
-                                tableHtml += '<td style="border:1px solid #ddd;padding:8px;">' + (cellHtml || '') + '</td>';
-                            });
-                            tableHtml += '</tr>';
-                        });
-                        tableHtml += '</tbody></table>';
-                        var win = window.open('', '_blank', 'width=1000,height=700');
-                        if (!win) { alert('Please allow popups to print.'); return; }
-                        win.document.write('<!doctype html><html><head><title>Pending Meter Reading</title><style>body{font-family:Arial,sans-serif;padding:16px;} table{width:100%;border-collapse:collapse;font-size:12px;} th,td{border:1px solid #ddd;padding:8px;} th{background:#f5f5f5;}</style></head><body><h2>Pending Meter Reading</h2>' + tableHtml + '</body></html>');
-                        win.document.close();
-                        win.onafterprint = function() { win.close(); };
-                        setTimeout(function() { win.focus(); win.print(); }, 250);
-                    });
-                } else {
-                    tbody.append('<tr id="noDataRow"><td colspan="7" class="text-center text-muted">' + (res.message || 'No pending meter readings for the selected month.') + '</td></tr>');
-                }
-            },
-            error: function(xhr) {
-                var msg = (xhr.responseJSON && xhr.responseJSON.message) ? xhr.responseJSON.message : 'Failed to load data.';
-                $(tableSelector + ' tbody').empty().append('<tr><td colspan="7" class="text-center text-danger">' + msg + '</td></tr>');
+            // Unchanged request contract: Y-m month, its year, and the employee type.
+            data: { bill_month: billMonth, bill_year: billMonth.split('-')[0], employee_type: employeeType },
+            dataType: 'json'
+        }).done(function (res) {
+            var rows = (res && res.status && Array.isArray(res.data)) ? res.data : [];
+            setStats(rows, billMonth);
+            if (!rows.length) {
+                $('#pmrSummary').text('No pending readings for ' + monthLabel(billMonth) + '.');
+                G.stateRow($table, 'empty', (res && res.message) || 'No pending meter readings for the selected month.');
+                return;
             }
-        });
+            $('#pmrSummary').html('<strong>' + rows.length + '</strong> reading' + (rows.length === 1 ? '' : 's') +
+                ' pending for <strong>' + esc(monthLabel(billMonth)) + '</strong>.');
+            $table.find('tbody').html(rows.map(rowHtml).join(''));
+            dt = $table.DataTable({
+                order: [],
+                responsive: false, // the panel scrolls; never fold columns into child rows
+                lengthMenu: [[10, 25, 50, 100, -1], [10, 25, 50, 100, 'All']],
+                columnDefs: [{ targets: [0, -1], orderable: false, searchable: false }]
+            });
+            // S. No. follows what is on screen after a sort or search.
+            dt.on('draw.dt', function () {
+                var start = dt.page.info().start;
+                dt.column(0, { page: 'current' }).nodes().each(function (cell, i) { cell.textContent = start + i + 1; });
+            });
+            G.columnVisibility(dt, {
+                grid: '#pmrColumnToggleGrid',
+                storageKey: 'sargam.pendingMeterReading.hiddenCols.' + @json(auth()->id() ?? 'guest'),
+                skip: ['Action']
+            });
+            $('#btnPrintPendingMeter, #btnDownloadPendingMeter, #pmrColumnsBtn').prop('disabled', false);
+        }).fail(function (xhr, status) {
+            if (status === 'abort') return;
+            setStats([], billMonth);
+            var msg = (xhr.responseJSON && xhr.responseJSON.message) ? xhr.responseJSON.message : 'Failed to load data. Please try again.';
+            $('#pmrSummary').text('');
+            G.stateRow($table, 'error', msg);
+        }).always(function () { request = null; });
     }
 
-    $('#showPendingBtn').on('click', function() {
-        loadPendingMeterReading();
+    // Filters apply as soon as they change; Enter in the month box does the same.
+    $('#bill_month').on('change', load);
+    $('#employee_type_filter').on('change', load); // jQuery handler: Select2 fires a jQuery change
+    $('#pmrFilterForm').on('submit', function (e) { e.preventDefault(); load(); });
+
+    $('#pmrResetBtn').on('click', function () {
+        $('#bill_month').val(@json(date('Y-m')));
+        $('#employee_type_filter').val('all').trigger('change.select2');
+        load();
     });
 
-    $('#bill_month').on('keypress', function(e) {
-        if (e.which === 13) {
-            e.preventDefault();
-            loadPendingMeterReading();
+    function typeLabel() {
+        return { all: 'All', lbsnaa: 'LBSNAA', other: 'Other' }[$('#employee_type_filter').val()] || 'All';
+    }
+
+    $('#btnPrintPendingMeter').on('click', function () {
+        if (!dt) return;
+        var data = G.collectRows(dt, { skip: ['Action', 'Status'], serial: 'S. No.' });
+        if (!data.headers.length) {
+            alert('At least one column must be visible to print.');
+            return;
         }
+        G.printGrid({
+            title: 'Pending Meter Reading',
+            meta: ['Bill Month: ' + monthLabel($('#bill_month').val()) + '  |  Employee Type: ' + typeLabel()],
+            headers: data.headers,
+            rows: data.rows
+        });
     });
 
-    // A dashboard card opens this page on ?bill_month=YYYY-MM: show that month straight away.
-    var urlBillMonth = new URLSearchParams(window.location.search).get('bill_month');
-    if (urlBillMonth && /^\d{4}-(0[1-9]|1[0-2])$/.test(urlBillMonth)) {
-        $('#bill_month').val(urlBillMonth);
-        loadPendingMeterReading();
-    }
+    // Same rows and columns as Print.
+    $('#btnDownloadPendingMeter').on('click', function () {
+        if (!dt) return;
+        var data = G.collectRows(dt, { skip: ['Action', 'Status'], serial: 'S. No.' });
+        G.downloadCsv('Pending Meter Reading ' + $('#bill_month').val(), data.headers, data.rows);
+    });
+
+    load(); // current month on open
 });
 </script>
 @endpush

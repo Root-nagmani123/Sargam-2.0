@@ -12,29 +12,64 @@
 
     <x-session_message />
 
-    <div class="card">
-        <div class="card-header">
-            <div class="d-flex flex-column flex-md-row flex-wrap align-items-start align-items-md-center justify-content-between gap-3">
-                <div class="d-flex align-items-center gap-2 flex-wrap">
-                    <span class="badge bg-primary rounded-pill px-3 py-2 fs-6">
-                        <i class="bi bi-check2-circle me-1"></i> HAC Approval
-                    </span>
-                    <h1 class="h5 fw-bold mb-0 text-body">Change Requests</h1>
-                </div>
-            </div>
-        </div>
-        <div class="card-body p-4 p-lg-5">
-            <p class="text-body-secondary small mb-4 lh-sm">
-                Change requests and new requests in one table. Use <strong class="text-success">Approve</strong> / <strong class="text-danger">Disapprove</strong> for change requests, or <strong class="text-primary">Allot</strong> for new requests to add to Possession Details.
-            </p>
+    <x-estate-workflow-stepper current="hac-approved" />
 
-            <div class="estate-hac-approved-table-wrapper table-responsive">
-                {!! $dataTable->table([
-                    'class' => 'table text-nowrap align-middle mb-0',
-                    'aria-describedby' => 'hac-approved-caption'
-                ]) !!}
+    {{-- Exports sit above the card (docs/new-design-index-page.md §1). Both honour
+         the applied Request Type filter, the search box and the Columns choice. --}}
+    @include('admin.estate.partials.export_actions', ['prefix' => 'hac'])
+
+    <div class="card overflow-hidden rounded-1">
+        <div class="card-body p-3 p-md-4">
+            <div id="hac-approved-card-body">
+
+                <div class="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3 mb-4 programme-dt-toolbar">
+                    <div class="d-flex flex-wrap align-items-center gap-3">
+                        <span class="programme-dt-filters-label">Filter</span>
+
+                        <div class="programme-dt-filter-select">
+                            <select id="hacApprovedTypeFilter" class="form-select" aria-label="Filter by request type">
+                                <option value="">Request Type</option>
+                                <option value="change">Change Request</option>
+                                <option value="new">New Request</option>
+                            </select>
+                        </div>
+
+                        {{-- ?status_filter=pending (a dashboard card) preselects; the DataTable sends this value. --}}
+                        <div class="programme-dt-filter-select">
+                            <select id="hacApprovedStatusFilter" class="form-select" aria-label="Filter by status">
+                                <option value="">Status</option>
+                                <option value="pending" @selected(request()->query('status_filter') === 'pending')>Pending</option>
+                            </select>
+                        </div>
+
+                        <button type="button" id="hacClearFilter" class="btn programme-dt-btn-reset">
+                            Remove Filter
+                        </button>
+                    </div>
+
+                    <div class="d-flex flex-wrap align-items-center gap-2 ms-lg-auto">
+                        <button type="button" class="btn programme-dt-btn-columns" id="hacBtnColumns"
+                            data-bs-toggle="modal" data-bs-target="#hacColumnVisibilityModal"
+                            title="Show / hide columns">
+                            <span>Columns</span>
+                            <i class="bi bi-layout-three-columns" aria-hidden="true"></i>
+                        </button>
+                        <div id="hacDtSearch" class="programme-dt-search" data-dt-search-for="estateHacApprovedTable"></div>
+                    </div>
+                </div>
+
+                <div class="programme-dt-panel">
+                    <div class="table-responsive">
+                        {!! $dataTable->table(['aria-describedby' => 'hac-approved-caption']) !!}
+                    </div>
+                    {{-- Left empty on purpose: datatable-global-ui.js fills this with the
+                         pagination and the "Showing [10] of N items" count. --}}
+                    <div class="programme-dt-footer d-flex flex-wrap align-items-center justify-content-between gap-3"
+                        data-dt-footer-for="estateHacApprovedTable"></div>
+                </div>
+
+                <div id="hac-approved-caption" class="visually-hidden">HAC Approval – change and new requests</div>
             </div>
-            <div id="hac-approved-caption" class="visually-hidden">HAC Approved – change and new requests</div>
         </div>
     </div>
 </div>
@@ -47,33 +82,66 @@
                 <h5 class="modal-title fw-bold" id="hacColumnVisibilityLabel">Column Visibility</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <form id="formApproveChangeRequest" method="POST" action="">
+            <div class="modal-body pt-0">
+                <hr class="mt-0">
+                <div class="row g-3" id="hacColumnToggleGrid"></div>
+            </div>
+            <div class="modal-footer border-0">
+                <button type="button" class="btn btn-outline-primary rounded-1 px-4" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{{-- Approve — confirm only. Used when the house was already chosen at Raise
+     Change Request time, so there is nothing left to pick. --}}
+<div class="modal fade ds-modal ds-modal-confirm ds-modal-confirm--success" id="approveConfirmModal" tabindex="-1"
+    aria-labelledby="approveConfirmModalLabel" aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form id="formApproveConfirm" method="POST" action="">
                 @csrf
-                <div class="modal-body p-4">
+                <input type="hidden" name="estate_house_master_pk" id="approveConfirmHousePk" value="">
+                <div class="modal-body">
+                    <div class="ds-confirm-icon" aria-hidden="true">&check;</div>
+                    <h5 class="ds-confirm-title" id="approveConfirmModalLabel">Confirm Approval?</h5>
+                    <p class="ds-confirm-text">
+                        Are you sure you want to approve this Estate Request? This action can't be undone.
+                    </p>
+                    <p class="ds-confirm-text mt-2 mb-0" id="approveConfirmDetail"></p>
+                    <div class="alert alert-danger d-none mt-3 mb-0" id="approveConfirmError" role="alert"></div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn ds-btn-cancel ds-btn-cancel--success" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn ds-btn-success" id="btnSubmitApproveConfirm">Yes, Approve</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+{{-- Approve — house picker. Used when no house was chosen at raise time. --}}
+<div class="modal fade ds-modal" id="approveHouseModal" tabindex="-1" aria-labelledby="approveHouseModalLabel"
+    aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered modal-xl modal-dialog-scrollable">
+        <div class="modal-content">
+            <form id="formApproveHouse" method="POST" action="">
+                @csrf
+                <div class="modal-header">
+                    <h5 class="modal-title" id="approveHouseModalLabel">Allot House</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
                     <div id="approveModalLoading" class="text-center py-5 d-none">
-                        <div class="spinner-border text-success" role="status"><span class="visually-hidden">Loading...</span></div>
-                        <p class="mt-3 text-body-secondary small mb-0">Loading details...</p>
+                        <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Loading details…
                     </div>
                     <div id="approveModalContent" class="d-none">
-                        {{-- Direct confirm when house was already selected at Raise Change Request --}}
-                        <div id="approveConfirmOnly" class="d-none mb-4">
-                            <div class="row g-3 mb-3">
-                                <div class="col-md-6">
-                                    <label class="form-label fw-semibold small text-uppercase text-body-secondary">Requester Name</label>
-                                    <input type="text" class="form-control form-control-lg bg-body-secondary border-0" id="approveRequesterNameConfirm" readonly>
-                                </div>
-                                <div class="col-md-6">
-                                    <label class="form-label fw-semibold small text-uppercase text-body-secondary">Designation</label>
-                                    <input type="text" class="form-control form-control-lg bg-body-secondary border-0" id="approveDesignationConfirm" readonly>
-                                </div>
-                            </div>
-                            <p class="mb-0 text-body">Requested house was already selected when the change request was raised. Approve with house: <strong id="approveRequestedHouseNo" class="text-success"></strong>?</p>
+                        <div class="alert alert-warning d-flex align-items-start gap-2 d-none" id="approveNoHouses" role="alert">
+                            <i class="bi bi-info-circle-fill flex-shrink-0" aria-hidden="true"></i>
+                            <span>No vacant houses available. Select Estate, Unit Type, Building, and Unit Sub Type first.</span>
                         </div>
-                        {{-- Full form (dropdowns) – only when requested house not already set --}}
-                        <div id="approveFullForm">
-                        <p class="text-body-secondary small mb-4">Please select the house to approve for this request.</p>
-                        {{-- Requester Name & Designation (read-only) --}}
-                        <div class="row g-3 mb-4">
+
+                        <div class="row g-3">
                             <div class="col-md-6">
                                 <label for="approveRequesterName" class="form-label">Requester Name <span class="ds-req">*</span></label>
                                 <input type="text" class="form-control" id="approveRequesterName" readonly>
@@ -108,18 +176,13 @@
                                 <select class="form-select" id="estate_house_master_pk" name="estate_house_master_pk" required><option value="">Select House</option></select>
                             </div>
                         </div>
-                        <div id="approveNoHouses" class="alert alert-warning alert-dismissible fade show small mt-3 d-none" role="alert">No vacant houses available. Select Estate, Unit Type, Building, and Unit Sub Type first.<button type="button" class="btn-close btn-close-sm" data-bs-dismiss="alert" aria-label="Close"></button></div>
-                        <div id="approveFormError" class="alert alert-danger alert-dismissible fade show mt-3 d-none" role="alert"></div>
-                        </div>
+
+                        <div class="alert alert-danger d-none mt-3 mb-0" id="approveFormError" role="alert"></div>
                     </div>
                 </div>
-                <div class="modal-footer border-0 bg-body-secondary bg-opacity-50 py-3 px-4 gap-2">
-                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
-                        <i class="bi bi-x-lg me-1"></i> Cancel
-                    </button>
-                    <button type="submit" class="btn btn-success px-4" id="btnSubmitApprove">
-                        <i class="bi bi-check-lg me-1"></i> Approve
-                    </button>
+                <div class="modal-footer">
+                    <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn ds-btn-submit" id="btnSubmitApprove">Allot House</button>
                 </div>
             </form>
         </div>
@@ -134,20 +197,26 @@
         <div class="modal-content">
             <form id="formDisapproveChangeRequest" method="POST" action="">
                 @csrf
-                <div class="modal-body p-4">
-                    <p class="text-body-secondary small mb-3">Request ID: <strong class="text-body" id="disapproveModalRequestId"></strong></p>
-                    <label for="disapprove_reason" class="form-label fw-semibold">Reason / Remark <span class="text-danger">*</span></label>
-                    <textarea class="form-control" id="disapprove_reason" name="disapprove_reason" rows="4" maxlength="500" placeholder="Enter reason for disapproval..." required></textarea>
-                    <div class="form-text small">Max 500 characters. This remark will be saved and shown in the table.</div>
-                    <div id="disapproveFormError" class="alert alert-danger alert-dismissible fade show mt-3 d-none" role="alert"></div>
+                <div class="modal-body">
+                    <div class="ds-confirm-icon" aria-hidden="true">!</div>
+                    <h5 class="ds-confirm-title" id="disapproveChangeRequestModalLabel">Confirm Reject?</h5>
+                    <p class="ds-confirm-text">
+                        Are you sure you want to reject this Estate Request? This action can't be undone.
+                    </p>
+                    <p class="ds-confirm-text mt-2">Request ID: <strong id="disapproveModalRequestId"></strong></p>
+
+                    <div class="text-start mt-3">
+                        <label for="disapprove_reason" class="form-label">Reason for rejection <span class="ds-req">*</span></label>
+                        <textarea class="form-control" id="disapprove_reason" name="disapprove_reason" rows="3" maxlength="500"
+                            placeholder="e.g. No suitable vacancy in the requested block" required></textarea>
+                        <div class="form-text">Saved against the request and shown in the listing.</div>
+                    </div>
+
+                    <div class="alert alert-danger d-none mt-3 mb-0" id="disapproveFormError" role="alert"></div>
                 </div>
-                <div class="modal-footer border-0 bg-body-secondary bg-opacity-50 py-3 px-4 gap-2">
-                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
-                        <i class="bi bi-x-lg me-1"></i> Cancel
-                    </button>
-                    <button type="submit" class="btn btn-danger px-4" id="btnSubmitDisapprove">
-                        <i class="bi bi-x-circle me-1"></i> Submit Disapproval
-                    </button>
+                <div class="modal-footer">
+                    <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn ds-btn-danger" id="btnSubmitDisapprove">Yes, Reject</button>
                 </div>
             </form>
         </div>
@@ -231,76 +300,8 @@
 @push('scripts')
     {!! $dataTable->scripts() !!}
     <script>
-    document.addEventListener('DOMContentLoaded', function() {
-        function getHacApprovedTable() {
-            return $.fn.dataTable.isDataTable('#estateHacApprovedTable')
-                ? $('#estateHacApprovedTable').DataTable()
-                : null;
-        }
-
-        function injectTypeFilter() {
-            var hacApprovedTable = getHacApprovedTable();
-            if (!hacApprovedTable || document.getElementById('hacApprovedTypeFilter')) {
-                return;
-            }
-
-            // By id: the global DataTable UI moves the search box out of the table wrapper,
-            // into a toolbar; the selects go beside it there (inside the search slot they
-            // would inherit its search icon and 300px width).
-            var $filterContainer = $('#estateHacApprovedTable_filter');
-            if (!$filterContainer.length) {
-                return;
-            }
-
-            var filtersHtml = `
-                <div class="d-flex flex-wrap align-items-center gap-2 hac-approved-filters">
-                    <select id="hacApprovedTypeFilter" class="form-select form-select-sm w-auto" aria-label="Type">
-                        <option value="">All Types</option>
-                        <option value="change">Change Request</option>
-                        <option value="new">New Request</option>
-                    </select>
-                    <select id="hacApprovedStatusFilter" class="form-select form-select-sm w-auto" aria-label="Status">
-                        <option value="">All Statuses</option>
-                        <option value="pending">Pending</option>
-                    </select>
-                </div>
-            `;
-
-            var $toolbar = $filterContainer.closest('.sargam-dt-toolbar');
-            if ($toolbar.length) {
-                $toolbar.prepend(filtersHtml);
-            } else {
-                $filterContainer.prepend(filtersHtml);
-            }
-            // A dashboard card opens this page on ?status_filter=pending.
-            if (new URLSearchParams(window.location.search).get('status_filter') === 'pending') {
-                $('#hacApprovedStatusFilter').val('pending');
-            }
-        }
-
-        injectTypeFilter();
-        $(document).on('init.dt', function(e, settings) {
-            if (settings && settings.nTable && settings.nTable.id === 'estateHacApprovedTable') {
-                injectTypeFilter();
-            }
-        });
-
-        $(document).on('change', '#hacApprovedTypeFilter, #hacApprovedStatusFilter', function() {
-            var hacApprovedTable = getHacApprovedTable();
-            if (hacApprovedTable) {
-                hacApprovedTable.ajax.reload();
-            }
-        });
-
-        var approveModalEl = document.getElementById('approveChangeRequestModal');
-        var approveModal = approveModalEl ? new bootstrap.Modal(approveModalEl) : null;
-        var approveForm = document.getElementById('formApproveChangeRequest');
-        var approveLoading = document.getElementById('approveModalLoading');
-        var approveContent = document.getElementById('approveModalContent');
-        var approveFormError = document.getElementById('approveFormError');
-
-        var approveCampuses = [];
-        var approveUnitTypesByCampus = {};
+    $(function() {
+        var $table = $('#estateHacApprovedTable');
         var blocksUrl = '{{ route("admin.estate.possession.blocks") }}';
         var unitSubTypesUrl = '{{ route("admin.estate.possession.unit-sub-types") }}';
         var vacantHousesUrl = '{{ route("admin.estate.change-request.vacant-houses") }}';
@@ -325,12 +326,12 @@
         /* ---------- Filter ---------- */
         // type_filter rides on the ajax data callback declared in the DataTable class.
         // A filter change starts again from page 1: a narrower result may not reach the old page (F-036).
-        $(document).on('change', '#hacApprovedTypeFilter', function() {
+        $(document).on('change', '#hacApprovedTypeFilter, #hacApprovedStatusFilter', function() {
             if ($.fn.DataTable.isDataTable($table)) $table.DataTable().ajax.reload();
         });
 
         $('#hacClearFilter').on('click', function() {
-            $('#hacApprovedTypeFilter').val('');
+            $('#hacApprovedTypeFilter, #hacApprovedStatusFilter').val('');
             if (!$.fn.DataTable.isDataTable($table)) return;
             // "Remove Filter" resets the whole toolbar, search included.
             $table.DataTable().search('').ajax.reload();
@@ -424,6 +425,8 @@
             var params = {};
             var type = $('#hacApprovedTypeFilter').val();
             if (type) params.type_filter = type;
+            var status = $('#hacApprovedStatusFilter').val();
+            if (status) params.status_filter = status;
             if ($.fn.DataTable && $.fn.DataTable.isDataTable($table)) {
                 var searchValue = $table.DataTable().search();
                 if (searchValue) params.search = searchValue;
@@ -574,84 +577,59 @@
                     $('#approveRequesterName').val(emp.emp_name || '');
                     $('#approveDesignation').val(emp.emp_designation || '');
                     approveUnitTypesByCampus = data.unit_types_by_campus || {};
-                    $('#approve_estate_campus').html('<option value="">---select---</option>');
-                    approveCampuses.forEach(function(c) {
-                        $('#approve_estate_campus').append('<option value="' + c.pk + '">' + (c.campus_name || c.pk) + '</option>');
-                    });
-                    $('#approve_unit_type, #approve_building, #approve_unit_sub_type, #estate_house_master_pk').html('<option value="">---select---</option>');
-                    document.getElementById('estate_house_master_pk').setAttribute('required', 'required');
-                    $('#approveNoHouses').addClass('d-none');
-                }
-            }).catch(function() {
-                approveLoading.classList.add('d-none');
-                approveContent.classList.remove('d-none');
-                approveFormError.textContent = 'Network error. Please try again.';
-                approveFormError.classList.remove('d-none');
-            });
-        });
-
-        $('#approve_estate_campus').on('change', function() {
-            var campusId = $(this).val();
-            var list = approveUnitTypesByCampus[campusId] || [];
-            $('#approve_unit_type').html('<option value="">---select---</option>');
-            list.forEach(function(ut) {
-                $('#approve_unit_type').append('<option value="' + ut.pk + '">' + (ut.unit_type || ut.pk) + '</option>');
-            });
-            loadApproveBlocks();
-        });
-        $('#approve_unit_type').on('change', loadApproveBlocks);
-        $('#approve_building').on('change', loadApproveUnitSubTypes);
-        $('#approve_unit_sub_type').on('change', loadApproveVacantHouses);
-
-        if (approveForm) {
-            approveForm.addEventListener('submit', function(e) {
-                e.preventDefault();
-                var submitBtn = document.getElementById('btnSubmitApprove');
-                var housePk = document.getElementById('estate_house_master_pk').value;
-                if (!housePk) {
-                    approveFormError.textContent = 'Please select Estate, Unit Type, Building, Unit Sub Type, and House No. to allot.';
-                    approveFormError.classList.remove('d-none');
-                    return;
-                }
-                if (submitBtn) { submitBtn.disabled = true; submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Submitting...'; }
-                approveFormError.classList.add('d-none');
-                var formData = new FormData(approveForm);
-                fetch(approveForm.action, {
-                    method: 'POST',
-                    body: formData,
-                    headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
-                }).then(function(res) { return res.json().then(function(d) { return { ok: res.ok, data: d }; }); })
-                .then(function(result) {
-                    if (result.ok && result.data.success) {
-                        approveModal.hide();
-                        var dt = $('#estateHacApprovedTable').DataTable();
-                        if (dt && dt.ajax) dt.ajax.reload(null, false);
-                        var alert = document.createElement('div');
-                        alert.className = 'alert alert-success alert-dismissible fade show';
-                        alert.setAttribute('role', 'alert');
-                        alert.innerHTML = '<span>' + (result.data.message || 'Change request approved and house allotted.') + '</span><button type="button" class="btn-close" data-bs-dismiss="alert"></button>';
-                        var cardBody = approveForm.closest('.container-fluid').querySelector('.card-body');
-                        var wrapper = cardBody && cardBody.querySelector('.estate-hac-approved-table-wrapper');
-                        if (cardBody && wrapper) cardBody.insertBefore(alert, wrapper);
-                    } else {
-                        approveFormError.textContent = (result.data && result.data.message) || 'Something went wrong.';
-                        approveFormError.classList.remove('d-none');
-                    }
-                }).catch(function() {
-                    approveFormError.textContent = 'Network error. Please try again.';
-                    approveFormError.classList.remove('d-none');
-                }).finally(function() {
-                    if (submitBtn) { submitBtn.disabled = false; submitBtn.innerHTML = '<i class="bi bi-check-lg me-1"></i> Approve'; }
+                    approveCascade.reset();
+                    approveCascade.fill($('#approve_estate_campus'), data.campuses || [], 'Select Estate', 'pk', 'campus_name');
+                    $('#approveModalLoading').addClass('d-none');
+                    $('#approveModalContent').removeClass('d-none');
+                    approveHouseModal.show();
+                })
+                .fail(function() {
+                    hacNotify('error', 'Could not load the approval details. Please try again.');
                 });
+        });
+
+        function submitApprove($form, $btn, $error, modal, busyLabel, idleLabel) {
+            $error.addClass('d-none').text('');
+            $btn.prop('disabled', true).text(busyLabel);
+            $.ajax({
+                url: $form.attr('action'),
+                type: 'POST',
+                data: $form.serialize(),
+                headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' },
+                success: function(res) {
+                    if (res && res.success) {
+                        modal.hide();
+                        reloadTable();
+                        hacNotify('success', res.message || 'Change request approved and house allotted.');
+                    } else {
+                        $error.removeClass('d-none').text((res && res.message) || 'Something went wrong.');
+                    }
+                },
+                error: function(xhr) {
+                    var msg = (xhr.responseJSON && xhr.responseJSON.message) ? xhr.responseJSON.message : 'Something went wrong. Please try again.';
+                    $error.removeClass('d-none').text(msg);
+                },
+                complete: function() { $btn.prop('disabled', false).text(idleLabel); }
             });
         }
 
-        var disapproveModalEl = document.getElementById('disapproveChangeRequestModal');
-        var disapproveModal = disapproveModalEl ? new bootstrap.Modal(disapproveModalEl) : null;
-        var form = document.getElementById('formDisapproveChangeRequest');
-        var disapproveRequestIdSpan = document.getElementById('disapproveModalRequestId');
-        var reasonTextarea = document.getElementById('disapprove_reason');
-        var formErrorEl = document.getElementById('disapproveFormError');
+        $('#formApproveConfirm').on('submit', function(e) {
+            e.preventDefault();
+            submitApprove($(this), $('#btnSubmitApproveConfirm'), $('#approveConfirmError'), approveConfirmModal, 'Approving…', 'Yes, Approve');
+        });
+
+        $('#formApproveHouse').on('submit', function(e) {
+            e.preventDefault();
+            if (!$('#estate_house_master_pk').val()) {
+                $('#approveFormError').removeClass('d-none')
+                    .text('Please select Estate, Unit Type, Building, Unit Sub-type and House Number.');
+                return;
+            }
+            submitApprove($(this), $('#btnSubmitApprove'), $('#approveFormError'), approveHouseModal, 'Allotting…', 'Allot House');
+        });
+
+        /* ---------- Reject ---------- */
+        var disapproveModal = new bootstrap.Modal(document.getElementById('disapproveChangeRequestModal'));
 
         $(document).on('click', '.btn-disapprove-change-request', function() {
             var id = $(this).data('id');

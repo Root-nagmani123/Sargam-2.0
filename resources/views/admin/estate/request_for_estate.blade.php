@@ -32,43 +32,36 @@
     <div class="card overflow-hidden rounded-1">
         <div class="card-body p-3 p-md-4">
             <div id="request-for-estate-card-body">
-            @php
-                $showUserActionHelp = request('scope') === 'self' || ! (
-                    hasRole('Estate Admin') ||
-                    hasRole('Super Admin') ||
-                    hasRole('Super Admin')
-                );
-            @endphp
 
-            @if($showUserActionHelp)
-            <div class="alert alert-light border request-action-help shadow-sm mb-3" role="note">
-                <div class="fw-semibold text-dark mb-1">Action buttons</div>
-                <div class="small text-body-secondary d-flex flex-wrap gap-3">
-                    <span><i class="material-icons material-symbols-rounded align-middle text-primary">visibility</i> View request details</span>
-                    <span><i class="material-icons material-symbols-rounded align-middle text-success">add_home</i> Add possession</span>
-                    <span><i class="material-icons material-symbols-rounded align-middle text-success">check_circle</i> Possession already done</span>
-                    <span><i class="material-icons material-symbols-rounded align-middle text-warning">logout</i> Return house</span>
-                    <span><i class="material-icons material-symbols-rounded align-middle text-info">swap_horiz</i> Raise change request</span>
-                </div>
-            </div>
-            @endif
+                <div class="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3 mb-4 programme-dt-toolbar">
+                    <div class="d-flex flex-wrap align-items-center gap-3">
+                        <span class="programme-dt-filters-label">Filter</span>
 
-            <div class="row align-items-end mb-3">
-                <div class="col-12 col-md-4 col-lg-3">
-                    <label for="estateStatusFilter" class="form-label fw-semibold small mb-1">Status</label>
-                    <select id="estateStatusFilter" class="form-select form-select-sm">
-                        {{-- ?status_filter= (a dashboard card) preselects; the DataTable sends this value. --}}
-                        @php $estateStatusFromUrl = is_string(request()->query('status_filter')) ? request()->query('status_filter') : ''; @endphp
-                        <option value="">All</option>
-                        <option value="0" @selected($estateStatusFromUrl === '0')>Pending</option>
-                        <option value="1" @selected($estateStatusFromUrl === '1')>Allotted</option>
-                        <option value="3" @selected($estateStatusFromUrl === '3')>Returned</option>
-                    </select>
-                </div>
-                <div class="col-auto mt-2 mt-md-0">
-                    <button type="button" id="estateStatusClear" class="btn btn-outline-secondary btn-sm">
-                        Clear
-                    </button>
+                        <div class="programme-dt-filter-select">
+                            {{-- ?status_filter= (a dashboard card) preselects; the DataTable sends this value. --}}
+                            @php $estateStatusFromUrl = is_string(request()->query('status_filter')) ? request()->query('status_filter') : ''; @endphp
+                            <select id="estateStatusFilter" class="form-select" aria-label="Filter by request status">
+                                <option value="">Request Status</option>
+                                <option value="0" @selected($estateStatusFromUrl === '0')>Pending</option>
+                                <option value="1" @selected($estateStatusFromUrl === '1')>Allotted</option>
+                                <option value="3" @selected($estateStatusFromUrl === '3')>Returned</option>
+                            </select>
+                        </div>
+
+                        <button type="button" id="estateStatusClear" class="btn programme-dt-btn-reset">
+                            Remove Filter
+                        </button>
+                    </div>
+
+                    <div class="d-flex flex-wrap align-items-center gap-2 ms-lg-auto">
+                        <button type="button" class="btn programme-dt-btn-columns" id="rfeBtnColumns"
+                            data-bs-toggle="modal" data-bs-target="#rfeColumnVisibilityModal"
+                            title="Show / hide columns">
+                            <span>Columns</span>
+                            <i class="bi bi-layout-three-columns" aria-hidden="true"></i>
+                        </button>
+                        <div id="rfeDtSearch" class="programme-dt-search" data-dt-search-for="requestForEstateTable"></div>
+                    </div>
                 </div>
 
                 <div class="programme-dt-panel">

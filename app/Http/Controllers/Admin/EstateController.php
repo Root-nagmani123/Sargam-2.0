@@ -1965,6 +1965,9 @@ class EstateController extends Controller
         };
 
         $filters = ['Request Type: ' . $typeLabel];
+        if ($request->input('status_filter') === 'pending') {
+            $filters[] = 'Status: Pending';
+        }
         if (trim($this->exportSearchTerm($request)) !== '') {
             $filters[] = 'Search: "' . trim($this->exportSearchTerm($request)) . '"';
         }
@@ -8055,7 +8058,7 @@ class EstateController extends Controller
                 // F-047: before the edit-flow skip, so an edit posted under another month is refused too.
                 if ($row && $targetYm !== null
                     && $this->meterReadingSupersedingRowPk('estate_month_reading_details', 'estate_possession_details_pk', $row, $targetYm) !== null) {
-                    $target = \Carbon\Carbon::createFromFormat('Y-m', $targetYm);
+                    $target = \Carbon\Carbon::createFromFormat('!Y-m', $targetYm);
                     $v->errors()->add("readings.$idx.pk", $this->staleMeterReadingMessage($target->format('F'), $target->format('Y')));
                     continue;
                 }
@@ -8070,7 +8073,7 @@ class EstateController extends Controller
                     // below its opening reading.
                     $editRowYm = $row ? $this->meterReadingYmFromRowColumns($row->bill_month, $row->bill_year) : null;
                     if ($editRowYm !== null && $editRowYm !== $targetYm) {
-                        $editMonth = \Carbon\Carbon::createFromFormat('Y-m', $editRowYm)->format('F Y');
+                        $editMonth = \Carbon\Carbon::createFromFormat('!Y-m', $editRowYm)->format('F Y');
                         $v->errors()->add("readings.$idx.pk", "This Edit corrects the {$editMonth} reading only. Set Meter Change Month back to {$editMonth}; to record another month, use Update Meter Reading without Edit.");
                     }
                     continue;
@@ -8149,7 +8152,7 @@ class EstateController extends Controller
         $storeBillYearStr = null;
         if (! empty($readingBillMonth)) {
             try {
-                $sel = \Carbon\Carbon::createFromFormat('Y-m', (string) $readingBillMonth)->startOfMonth();
+                $sel = \Carbon\Carbon::createFromFormat('!Y-m', (string) $readingBillMonth)->startOfMonth();
                 $storeBillMonthName = $sel->format('F');
                 $storeBillYearStr = $sel->format('Y');
                 $lastMeterReadingDate = $sel->copy()->subMonth()->endOfMonth()->toDateString();
@@ -8451,7 +8454,7 @@ class EstateController extends Controller
                 // do not use current row's to_date (wrong after retarget to a row with month-end to_date).
                 if (! empty($readingBillMonth)) {
                     try {
-                        $update['from_date'] = \Carbon\Carbon::createFromFormat('Y-m', (string) $readingBillMonth)
+                        $update['from_date'] = \Carbon\Carbon::createFromFormat('!Y-m', (string) $readingBillMonth)
                             ->startOfMonth()
                             ->toDateString();
                     } catch (\Throwable $e) {
@@ -8480,7 +8483,7 @@ class EstateController extends Controller
             $targetYm = null;
             if (! empty($readingBillMonth)) {
                 try {
-                    $targetYm = \Carbon\Carbon::createFromFormat('Y-m', (string) $readingBillMonth)->startOfMonth()->format('Y-m');
+                    $targetYm = \Carbon\Carbon::createFromFormat('!Y-m', (string) $readingBillMonth)->startOfMonth()->format('Y-m');
                 } catch (\Throwable $e) {
                     $targetYm = null;
                 }
@@ -9989,7 +9992,7 @@ class EstateController extends Controller
         if (trim((string) ($row->bill_month ?? '')) === '' || trim((string) ($row->bill_year ?? '')) === '') {
             return null;
         }
-        $target = \Carbon\Carbon::createFromFormat('Y-m', $targetYm)->startOfMonth();
+        $target = \Carbon\Carbon::createFromFormat('!Y-m', $targetYm)->startOfMonth();
         $rowYm = $this->meterReadingYmFromRowColumns($row->bill_month, $row->bill_year);
         $samePeriod = $rowYm === null
             ? ((string) $row->bill_month === $target->format('F') && (string) $row->bill_year === $target->format('Y'))
@@ -10267,7 +10270,7 @@ class EstateController extends Controller
                 $targetYm = (string) $request->input('reading_bill_month');
                 if (preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $targetYm) === 1
                     && $this->meterReadingSupersedingRowPk('estate_month_reading_details_other', 'estate_possession_other_pk', $row, $targetYm) !== null) {
-                    $target = \Carbon\Carbon::createFromFormat('Y-m', $targetYm);
+                    $target = \Carbon\Carbon::createFromFormat('!Y-m', $targetYm);
                     $v->errors()->add("readings.$idx.pk", $this->staleMeterReadingMessage($target->format('F'), $target->format('Y')));
                     continue;
                 }
@@ -10342,7 +10345,7 @@ class EstateController extends Controller
         $storeBillYearStrOther = null;
         if ($readingBillMonthOther !== '') {
             try {
-                $sel = \Carbon\Carbon::createFromFormat('Y-m', $readingBillMonthOther)->startOfMonth();
+                $sel = \Carbon\Carbon::createFromFormat('!Y-m', $readingBillMonthOther)->startOfMonth();
                 $storeBillMonthNameOther = $this->normalizeBillMonthForOther($sel->format('n'));
                 $storeBillYearStrOther = $sel->format('Y');
             } catch (\Throwable $e) {
@@ -10554,7 +10557,7 @@ class EstateController extends Controller
                     $update['to_date'] = $readingMeterDateForStore;
                     if ($readingBillMonthOther !== '') {
                         try {
-                            $update['from_date'] = \Carbon\Carbon::createFromFormat('Y-m', $readingBillMonthOther)
+                            $update['from_date'] = \Carbon\Carbon::createFromFormat('!Y-m', $readingBillMonthOther)
                                 ->startOfMonth()
                                 ->toDateString();
                         } catch (\Throwable $e) {
@@ -10600,7 +10603,7 @@ class EstateController extends Controller
                 $targetYmOther = null;
                 if ($readingBillMonthOther !== '') {
                     try {
-                        $targetYmOther = \Carbon\Carbon::createFromFormat('Y-m', $readingBillMonthOther)->startOfMonth()->format('Y-m');
+                        $targetYmOther = \Carbon\Carbon::createFromFormat('!Y-m', $readingBillMonthOther)->startOfMonth()->format('Y-m');
                     } catch (\Throwable $e) {
                         $targetYmOther = null;
                     }
