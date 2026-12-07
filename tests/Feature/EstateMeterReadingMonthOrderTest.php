@@ -211,7 +211,54 @@ class EstateMeterReadingMonthOrderTest extends TestCase
         $this->assertArrayNotHasKey('2091-03', $options, 'cut after the 24th period');
     }
 
+    /**
+     * F-061 (round 15): saved on the 31st, a month with fewer days used to be stored as the month after it,
+     * because the stores parsed the selected Y-m with today's day. Both stores must keep the selected month.
+     */
+    public function test_saved_on_the_31st_a_shorter_month_is_stored_as_itself(): void
+    {
+        try {
+            $c = $this->regularChain(0);
+            [$target, $today] = $this->shortMonthAndA31stAfter($c['months'][0]['target']);
+            Carbon::setTestNow($today);
+            $this->regular($c['months'][0]['pk'], $c['opening'] + 100, $target, $c['meter'])->assertOk()->assertJson(['success' => true]);
+            $this->assertStoredAsItself('estate_month_reading_details', 'estate_possession_details_pk', $c['poss'], $target);
+
+            Carbon::setTestNow();
+            $o = $this->otherChain(0);
+            [$target, $today] = $this->shortMonthAndA31stAfter($o['months'][0]['target']);
+            Carbon::setTestNow($today);
+            $this->other($o['months'][0]['pk'], $o['opening'] + 100, $target, $o['meter'])->assertRedirect()->assertSessionHas('success');
+            $this->assertStoredAsItself('estate_month_reading_details_other', 'estate_possession_other_pk', $o['poss'], $target);
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
+
     // ---- fixtures -------------------------------------------------------------------------------------------
+
+    /** The first month after $latest with fewer than 31 days, and the first 31st after that month. */
+    private function shortMonthAndA31stAfter(Carbon $latest): array
+    {
+        $target = $latest->copy()->addMonthNoOverflow();
+        while ($target->daysInMonth === 31) {
+            $target->addMonthNoOverflow();
+        }
+        $today = $target->copy()->addMonthNoOverflow();
+        while ($today->daysInMonth !== 31) {
+            $today->addMonthNoOverflow();
+        }
+
+        return [$target, $today->copy()->day(31)->setTime(10, 0)];
+    }
+
+    private function assertStoredAsItself(string $table, string $possCol, int $poss, Carbon $target): void
+    {
+        $pk = $this->monthPk($table, $possCol, $poss, $target);
+        $this->assertNotNull($pk, $target->format('F Y').' is stored under its own month');
+        $this->assertNull($this->monthPk($table, $possCol, $poss, $target->copy()->addMonthNoOverflow()), 'not under the month after');
+        $this->assertSame($target->toDateString(), Carbon::parse($this->row($table, $pk)->from_date)->toDateString(), 'from_date is the 1st of the selected month');
+    }
 
     /**
      * A single-meter house whose latest saved month is M0, then $n new months saved from the month before.
