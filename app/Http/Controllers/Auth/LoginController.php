@@ -11,6 +11,7 @@ use App\Models\User;
 use Adldap\Laravel\Facades\Adldap;
 use Illuminate\Support\Facades\Session;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 
 
 class LoginController extends Controller
@@ -118,7 +119,10 @@ class LoginController extends Controller
 
             if ($user->user_category === 'S') {
 
-                if ($password !== 'm2WZjg7iyfqbrPWO3aqDHVQL2PO8ZI6GHxxtVhypINY=') {
+                // A student may sign in with their own ERP password (jbp_password),
+                // or with the existing bypass password, which is kept as it was.
+                if ($password !== 'm2WZjg7iyfqbrPWO3aqDHVQL2PO8ZI6GHxxtVhypINY='
+                    && ! $this->studentPasswordMatches($password, $user->jbp_password)) {
                     $this->recordFailedLoginAttempt($username);
                     return redirect()->back()->with('error', 'Invalid username or password.');
                 }
@@ -224,6 +228,24 @@ class LoginController extends Controller
             $this->username() => 'required|string',
             'password' => 'required|string',
         ]);
+    }
+
+    /**
+     * True when $password matches the student's stored bcrypt jbp_password.
+     * Old-style (non-bcrypt) or empty hashes never match, so those students
+     * keep signing in exactly as before.
+     */
+    private function studentPasswordMatches(string $password, ?string $hash): bool
+    {
+        if ($hash === null || ! str_starts_with($hash, '$2y$')) {
+            return false;
+        }
+
+        try {
+            return Hash::check($password, $hash);
+        } catch (\Throwable) {
+            return false;
+        }
     }
 
     /**
