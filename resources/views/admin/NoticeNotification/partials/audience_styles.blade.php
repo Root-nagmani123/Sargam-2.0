@@ -10,7 +10,7 @@
         font-weight: 700;
         text-transform: uppercase;
         letter-spacing: 0.03em;
-        color: #004a93;
+        color: #004384;
         margin-bottom: 0.75rem;
     }
 
@@ -44,13 +44,13 @@
     }
 
     .audience-panel .choices.is-focused .choices__inner {
-        border-color: #004a93;
-        box-shadow: 0 0 0 0.2rem rgba(0, 74, 147, 0.12);
+        border-color: #004384;
+        box-shadow: 0 0 0 0.2rem rgba(0, 67, 132, 0.12);
     }
 
     .audience-panel .choices__list--multiple .choices__item {
-        background-color: #004a93;
-        border-color: #004a93;
+        background-color: #004384;
+        border-color: #004384;
         font-size: 0.75rem;
     }
 

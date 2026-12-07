@@ -5,6 +5,7 @@ namespace Modules\Protocol\Entities;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\DB;
@@ -67,6 +68,21 @@ class ProtocolRequest extends Model
     public function batch(): BelongsTo
     {
         return $this->belongsTo(ProtocolRequestBatch::class, 'batch_id');
+    }
+
+    public function vehicleDriver(): HasOne
+    {
+        return $this->hasOne(ProtocolRequestDriver::class, 'protocol_request_id');
+    }
+
+    public function bill(): HasOne
+    {
+        return $this->hasOne(ProtocolRequestBill::class, 'protocol_request_id');
+    }
+
+    public function ticketFiles(): HasMany
+    {
+        return $this->hasMany(ProtocolTicketFile::class, 'protocol_request_id')->latest();
     }
 
     public function logs(): HasMany
@@ -178,27 +194,62 @@ class ProtocolRequest extends Model
     }
 
     /**
-     * Protocol Staff recommends the request to a manager/senior staff
-     * for final approval.
+     * Protocol Staff rejects a request before it is recommended for further review.
      */
-    public function recommendTo(int $protocolStaffId, int $recommendedToId, ?string $remarks = null): void
+    public function rejectDirectly(int $protocolStaffId, string $remarks): void
     {
-        DB::transaction(function () use ($protocolStaffId, $recommendedToId, $remarks) {
+        DB::transaction(function () use ($protocolStaffId, $remarks) {
             $this->lockStatus(self::STATUS_PENDING, 'This request is no longer awaiting Protocol Staff review.');
+
+            $this->update([
+                'status' => self::STATUS_REJECTED,
+                'current_stage' => 'Completed',
+                'decided_by_id' => $protocolStaffId,
+                'decided_at' => now(),
+            ]);
+
+            $this->logs()->create([
+                'action' => 'rejected',
+                'action_by_id' => $protocolStaffId,
+                'action_by_role' => 'Protocol Staff',
+                'remarks' => $remarks,
+                'action_at' => now(),
+            ]);
+        });
+    }
+
+    /**
+     * Protocol Staff or the assigned approver recommends a request for further review.
+     */
+    public function recommendTo(
+        int $actorEmployeeId,
+        int $recommendedToId,
+        ?string $remarks = null,
+        string $actionByRole = 'Protocol Staff'
+    ): void {
+        DB::transaction(function () use ($actorEmployeeId, $recommendedToId, $remarks, $actionByRole) {
+            $status = static::whereKey($this->getKey())->lockForUpdate()->value('status');
+            abort_unless(
+                in_array($status, [self::STATUS_PENDING, self::STATUS_RECOMMENDED, self::STATUS_REJECTED], true),
+                403,
+                'This request can no longer be recommended.'
+            );
 
             $recommendedToName = self::userDisplayName(User::find($recommendedToId)) ?? "User #{$recommendedToId}";
             $this->update([
                 'status' => self::STATUS_RECOMMENDED,
                 'current_stage' => "Recommended to {$recommendedToName}",
-                'protocol_staff_id' => $protocolStaffId,
+                'protocol_staff_id' => $actorEmployeeId,
                 'recommended_to_id' => $recommendedToId,
                 'recommended_at' => now(),
+                'decided_by_id' => null,
+                'decided_at' => null,
             ]);
 
             $this->logs()->create([
                 'action' => 'recommended',
-                'action_by_id' => $protocolStaffId,
-                'action_by_role' => 'Protocol Staff',
+                'action_by_id' => $actorEmployeeId,
+                'action_by_role' => $actionByRole,
                 'recommended_to_id' => $recommendedToId,
                 'remarks' => $remarks,
                 'action_at' => now(),
@@ -306,14 +357,22 @@ class ProtocolRequest extends Model
         return config("protocol.request_types.{$this->request_type}.label", $this->request_type);
     }
 
-    /** Called inside the store transaction; the lock holds concurrent submissions until it commits */
+    /**
+     * Called inside the store transaction. The locking read of the last row is the serialisation
+     * point: a concurrent submission waits on it until this transaction commits, so two submissions
+     * never draw the same number and then block each other's insert (PR #355 F-001). Do not remove it
+     * without replacing that guarantee.
+     */
     public static function generateRequestNumber(): string
     {
-        $last = static::withTrashed()->orderByDesc('id')->lockForUpdate()->first();
-        $next = $last ? $last->id + 1 : 1001;
+        // Serialise concurrent submissions (one row, by primary key; other requests stay unlocked, F-029)
+        static::withTrashed()->orderByDesc('id')->lockForUpdate()->value('id');
 
-        // The empty-table seed and id + 1 are two sequences that meet (PR-1001 again at id 1000), and
-        // request_number is unique; when the number is taken, continue after the highest one issued (PR #348 F-028).
+        // One sequence: numbering starts at PR-1001 and continues after the highest number issued.
+        // (Deriving it from id + 1 after an empty-table seed of 1001 gave PR-1001, PR-2, PR-3, ...)
+        $highest = (int) static::withTrashed()->max(DB::raw('CAST(SUBSTRING(request_number, 4) AS UNSIGNED)'));
+        $next = max($highest + 1, 1001);
+
         // Only the candidate is read with a lock (one unique-index entry); the highest is a plain read, so the
         // table is not locked (F-029), and a number committed meanwhile is caught by the next locked check
         while (static::withTrashed()->where('request_number', 'PR-' . $next)->lockForUpdate()->value('id') !== null) {
@@ -327,8 +386,8 @@ class ProtocolRequest extends Model
     /**
      * Eager-load the polymorphic `requestable` together with the nested
      * relation that only exists on some of its possible morph targets
-     * (VehiclePassRequest::legs, TicketRequest::journeys — GuestHouseRequest
-     * has neither). Plain dot-notation eager loading (`with('requestable.legs')`)
+     * (VehiclePassRequest::legs / vehicle, GuestHouseRequest::assignedGuestHouse / assignedRooms,
+     * and TicketRequest::journeys). Plain dot-notation eager loading (`with('requestable.legs')`)
      * does not work reliably across a MorphTo when only some target
      * classes define the relation, so this uses morphWith() instead.
      */
@@ -336,7 +395,8 @@ class ProtocolRequest extends Model
     {
         return static::with(['requestable' => function ($morphTo) {
             $morphTo->morphWith([
-                VehiclePassRequest::class => ['legs'],
+                GuestHouseRequest::class => ['assignedGuestHouse', 'assignedRooms'],
+                VehiclePassRequest::class => ['legs', 'vehicle'],
                 TicketRequest::class => ['journeys'],
             ]);
         }]);
@@ -351,7 +411,8 @@ class ProtocolRequest extends Model
     {
         return $this->load(['requestable' => function ($morphTo) {
             $morphTo->morphWith([
-                VehiclePassRequest::class => ['legs'],
+                GuestHouseRequest::class => ['assignedGuestHouse', 'assignedRooms'],
+                VehiclePassRequest::class => ['legs', 'vehicle'],
                 TicketRequest::class => ['journeys'],
             ]);
         }]);
@@ -405,4 +466,18 @@ class ProtocolRequest extends Model
         $name = trim(($user->first_name ?? '') . ' ' . ($user->last_name ?? ''));
         return $name !== '' ? $name : null;
     }
+
+    public static function getPurposes()
+    {
+        return [
+            'Official Visit' => 'Official Visit',
+            'Training Programme' => 'Training Programme',
+            'Field Visit' => 'Field Visit',
+            'Guest Lecture' => 'Guest Lecture',
+            'Family Visit' => 'Family Visit',
+            'Personal Visit' => 'Personal Visit',
+            'Other' => 'Other',
+        ];
+    }
+
 }

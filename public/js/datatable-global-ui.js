@@ -27,6 +27,15 @@
         paginate: {
             previous: '‹',
             next: '›'
+        },
+        // The glyphs above give the pager buttons no accessible name.
+        aria: {
+            paginate: {
+                first: 'First page',
+                previous: 'Previous page',
+                next: 'Next page',
+                last: 'Last page'
+            }
         }
     };
 

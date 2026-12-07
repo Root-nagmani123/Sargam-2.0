@@ -16,7 +16,7 @@
                 <h1 class="h2 fw-bold text-primary mb-3">Select Exemption Category</h1>
                 <div class="row justify-content-center">
                     <div class="col-12 col-lg-8">
-                        <p class="text-secondary small mb-0">
+                        <p class="text-body-emphasis small mb-0">
                             Choose the appropriate exemption category based on your circumstances. Each category has specific
                             requirements and documentation needs.
                         </p>
@@ -80,6 +80,18 @@
                     </div>
                 @endforeach
             </div>
+
+            @php $fcSupportEmail = trim((string) config('fc.support_email', '')); @endphp
+            @if ($fcSupportEmail !== '')
+                <div class="alert alert-danger border-danger d-flex align-items-start gap-2 text-start fw-semibold mt-4 mb-0" style="font-size: 1.1rem;" role="note">
+                    <i class="bi bi-info-circle-fill fs-5 flex-shrink-0" aria-hidden="true"></i>
+                    <div>
+                        <strong>Note:</strong> For any other extenuating circumstances/reasons, candidates may
+                        submit specific request along with supporting justification/ document to
+                        <a href="mailto:{{ $fcSupportEmail }}" class="fw-semibold">{{ $fcSupportEmail }}</a>
+                    </div>
+                </div>
+            @endif
 
             @if (!empty($notice?->description))
                 <div class="mt-5 p-4 p-md-5 rounded-4 border border-primary border-opacity-25 bg-primary-subtle">

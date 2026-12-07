@@ -690,7 +690,7 @@ $(document).ready(function() {
             tableHtml += 'th, td { border: 1px solid #ddd; padding: 8px; text-align: center; }';
             tableHtml += 'th { background-color: #b72a2a; color: white; font-weight: bold; }';
             tableHtml += 'tr:nth-child(even) { background-color: #f7f7f7; }';
-            tableHtml += 'h2 { color: #004a93; margin-bottom: 20px; }';
+            tableHtml += 'h2 { color: #004384; margin-bottom: 20px; }';
             tableHtml += '@media print { body { margin: 0; } @page { margin: 1cm; } }';
             tableHtml += '</style></head><body>';
             tableHtml += '<h2>MDO/Escort Exemption</h2>';

@@ -5,21 +5,15 @@
     $storeTypes = \App\Models\Mess\Store::storeTypes();
 @endphp
 <div class="container-fluid">
-    <x-breadcrum title="Store Master"></x-breadcrum>
-    <div class="datatables">
-        <div class="card border-0 shadow-sm rounded-3">
-            <div class="card-header border-0 bg-body-tertiary d-flex justify-content-between align-items-center flex-wrap gap-2">
-                <div>
-                    <h4 class="mb-0 fw-semibold">Store Master</h4>
-                    <p class="mb-0 text-muted small">Manage all mess stores in one place.</p>
-                </div>
-                <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#createStoreModal">
-                    <i class="material-symbols-rounded" style="font-size: 1.1rem;">add</i>
-                    <span>Add Store</span>
-                </button>
-            </div>
-            <div class="card-body">
+    <x-breadcrum title="Store Master">
+        <button type="button" class="btn btn-primary d-inline-flex align-items-center gap-2 px-4 rounded-1 fw-semibold" data-bs-toggle="modal" data-bs-target="#createStoreModal">
+            <i class="bi bi-plus-lg" aria-hidden="true"></i>
+            <span>Add Store</span>
+        </button>
+    </x-breadcrum>
 
+    <div class="card border-0 shadow-sm rounded-2">
+        <div class="card-body">
             @if(session('success'))
                 <div class="alert alert-success alert-dismissible fade show" role="alert">
                     {{ session('success') }}
@@ -27,22 +21,29 @@
                 </div>
             @endif
 
-            <div class="table-responsive">
-                <table id="storesTable" class="table text-nowrap align-middle w-100">
-                    <thead>
-                        <tr>
-                            <th>#</th>
-                            <th>Store Name</th>
-                            <th>Store Type</th>
-                            <th>Location</th>
-                            <th>Status</th>
-                            <th>Action</th>
-                        </tr>
-                    </thead>
-                    <tbody></tbody>
-                </table>
+            <div class="d-flex flex-wrap align-items-center justify-content-end gap-2 mb-4 programme-dt-toolbar">
+                <div data-mess-cols-for="storesTable"></div>
+                <div class="programme-dt-search" data-dt-search-for="storesTable"></div>
             </div>
-        </div>
+
+            <div class="programme-dt-panel">
+                <div class="table-responsive">
+                    <table id="storesTable" class="table table-hover text-nowrap align-middle mb-0 w-100 programme-dt-table">
+                        <thead>
+                            <tr>
+                                <th>#</th>
+                                <th>Store Name</th>
+                                <th>Store Type</th>
+                                <th>Location</th>
+                                <th>Status</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="programme-dt-footer d-flex flex-wrap align-items-center justify-content-between gap-3 mt-3" data-dt-footer-for="storesTable"></div>
         </div>
     </div>
 </div>
@@ -50,55 +51,55 @@
 {{-- Create Store Modal --}}
 <div class="modal fade" id="createStoreModal" tabindex="-1" aria-labelledby="createStoreModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content">
+        <div class="modal-content ds-modal border-0 shadow">
             <form method="POST" action="{{ route('admin.mess.stores.store') }}">
                 @csrf
-                <div class="modal-header border-bottom bg-light">
+                <div class="modal-header">
                     <h5 class="modal-title fw-semibold" id="createStoreModalLabel">Add Store</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
                     <div class="row g-3">
                         <div class="col-12">
-                            <label class="form-label">Store Name <span class="text-danger">*</span></label>
-                            <input type="text" name="store_name" id="create_store_name" class="form-control" required
+                            <label for="create_store_name" class="ds-form-label">Store Name <span class="ds-req" aria-hidden="true">*</span></label>
+                            <input type="text" name="store_name" id="create_store_name" class="form-control ds-control @error('store_name') is-invalid @enderror" required aria-required="true"
                                    value="{{ old('store_name') }}"
                                    pattern="[a-zA-Z0-9\s\-]+"
-                                   autocomplete="off">
-                            <div class="text-danger small mt-1" id="create_store_name_error" role="alert">@error('store_name'){{ $message }}@enderror</div>
+                                   autocomplete="off" aria-describedby="create_store_name_error">
+                            <div class="ds-field-error" id="create_store_name_error" role="alert">@error('store_name'){{ $message }}@enderror</div>
                         </div>
                         <div class="col-12">
-                            <label class="form-label">Store Type <span class="text-danger">*</span></label>
-                            <select name="store_type" class="form-select" required>
+                            <label for="create_store_type" class="ds-form-label">Store Type <span class="ds-req" aria-hidden="true">*</span></label>
+                            <select name="store_type" id="create_store_type" class="form-select ds-control @error('store_type') is-invalid @enderror" required aria-required="true" @error('store_type') aria-invalid="true" aria-describedby="create_store_type_error" @enderror>
                                 <option value="">Select</option>
                                 @foreach($storeTypes as $value => $label)
                                     <option value="{{ $value }}" {{ old('store_type', 'mess') === $value ? 'selected' : '' }}>{{ $label }}</option>
                                 @endforeach
                             </select>
-                            @error('store_type')<div class="text-danger small">{{ $message }}</div>@enderror
+                            @error('store_type')<div id="create_store_type_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
                         </div>
                         <div class="col-12">
-                            <label class="form-label">Location</label>
-                            <input type="text" name="location" id="create_location" class="form-control"
+                            <label for="create_location" class="ds-form-label">Location</label>
+                            <input type="text" name="location" id="create_location" class="form-control ds-control @error('location') is-invalid @enderror"
                                    value="{{ old('location') }}"
                                    pattern="[a-zA-Z0-9\s\-\.\,]*"
-                                   autocomplete="off">
-                            <div class="text-danger small mt-1" id="create_location_error" role="alert">@error('location'){{ $message }}@enderror</div>
+                                   autocomplete="off" aria-describedby="create_location_error">
+                            <div class="ds-field-error" id="create_location_error" role="alert">@error('location'){{ $message }}@enderror</div>
                         </div>
                         <div class="col-12">
-                            <label class="form-label">Status</label>
-                            <select name="status" class="form-select">
+                            <label for="create_status" class="ds-form-label">Status</label>
+                            <select name="status" id="create_status" class="form-select ds-control @error('status') is-invalid @enderror" aria-describedby="create_status_help @error('status') create_status_error @enderror">
                                 <option value="active" {{ old('status', 'active') === 'active' ? 'selected' : '' }}>Active</option>
                                 <option value="inactive" {{ old('status') === 'inactive' ? 'selected' : '' }}>Inactive</option>
                             </select>
-                            <div class="text-muted small">Default is Active.</div>
-                            @error('status')<div class="text-danger small">{{ $message }}</div>@enderror
+                            <div id="create_status_help" class="ds-form-help">Default is Active.</div>
+                            @error('status')<div id="create_status_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer border-top bg-light">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary">Save</button>
+                <div class="modal-footer ds-form-footer mt-0">
+                    <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn ds-btn-submit">Save</button>
                 </div>
             </form>
         </div>
@@ -108,26 +109,26 @@
 {{-- Edit Store Modal --}}
 <div class="modal fade" id="editStoreModal" tabindex="-1" aria-labelledby="editStoreModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content">
+        <div class="modal-content ds-modal border-0 shadow">
             <form id="editStoreForm" method="POST" action="">
                 @csrf
                 @method('PUT')
-                <div class="modal-header border-bottom bg-light">
+                <div class="modal-header">
                     <h5 class="modal-title fw-semibold" id="editStoreModalLabel">Edit Store</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
                     <div class="row g-3">
                         <div class="col-12">
-                            <label class="form-label">Store Name <span class="text-danger">*</span></label>
-                            <input type="text" name="store_name" id="edit_store_name" class="form-control" required
+                            <label for="edit_store_name" class="ds-form-label">Store Name <span class="ds-req" aria-hidden="true">*</span></label>
+                            <input type="text" name="store_name" id="edit_store_name" class="form-control ds-control" required aria-required="true"
                                    pattern="[a-zA-Z0-9\s\-]+"
-                                   autocomplete="off">
-                            <div class="text-danger small mt-1" id="edit_store_name_error" role="alert"></div>
+                                   autocomplete="off" aria-describedby="edit_store_name_error">
+                            <div class="ds-field-error" id="edit_store_name_error" role="alert"></div>
                         </div>
                         <div class="col-12">
-                            <label class="form-label">Store Type <span class="text-danger">*</span></label>
-                            <select name="store_type" id="edit_store_type" class="form-select" required>
+                            <label for="edit_store_type" class="ds-form-label">Store Type <span class="ds-req" aria-hidden="true">*</span></label>
+                            <select name="store_type" id="edit_store_type" class="form-select ds-control" required aria-required="true">
                                 <option value="">Select</option>
                                 @foreach($storeTypes as $value => $label)
                                     <option value="{{ $value }}">{{ $label }}</option>
@@ -135,24 +136,24 @@
                             </select>
                         </div>
                         <div class="col-12">
-                            <label class="form-label">Location</label>
-                            <input type="text" name="location" id="edit_location" class="form-control"
+                            <label for="edit_location" class="ds-form-label">Location</label>
+                            <input type="text" name="location" id="edit_location" class="form-control ds-control"
                                    pattern="[a-zA-Z0-9\s\-\.\,]*"
-                                   autocomplete="off">
-                            <div class="text-danger small mt-1" id="edit_location_error" role="alert"></div>
+                                   autocomplete="off" aria-describedby="edit_location_error">
+                            <div class="ds-field-error" id="edit_location_error" role="alert"></div>
                         </div>
                         <div class="col-12">
-                            <label class="form-label">Status</label>
-                            <select name="status" id="edit_status" class="form-select">
+                            <label for="edit_status" class="ds-form-label">Status</label>
+                            <select name="status" id="edit_status" class="form-select ds-control">
                                 <option value="active">Active</option>
                                 <option value="inactive">Inactive</option>
                             </select>
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer border-top bg-light">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary">Update</button>
+                <div class="modal-footer ds-form-footer mt-0">
+                    <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn ds-btn-submit">Update</button>
                 </div>
             </form>
         </div>
@@ -306,6 +307,11 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
+    {{-- Edit posts carry _method=PUT; reopening Create with them would turn a failed update into a new record. --}}
+    @if($errors->isNotEmpty() && old('_method') !== 'PUT')
+    new bootstrap.Modal(document.getElementById('createStoreModal')).show();
+    @endif
+
     document.addEventListener('mousedown', function(e) {
         var btn = e.target.closest('.btn-edit-store');
         if (!btn) return;
@@ -323,5 +329,6 @@ document.addEventListener('DOMContentLoaded', function() {
     }, true);
 });
 </script>
+@include('mess.partials.dt-columns-button', ['tableId' => 'storesTable'])
 @endpush
 @endsection

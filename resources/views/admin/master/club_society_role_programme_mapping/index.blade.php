@@ -464,10 +464,54 @@
             $alert.addClass('d-none').removeClass('alert-danger alert-success').empty();
         }
 
+        /* ---- Club/ Society options follow the course ----
+           Only clubs mapped to the course (Club/ Society Programme Mapping) can be
+           picked for a new mapping; the full list stays for Edit, whose club is fixed. */
+        var clubsUrlTemplate = "{{ route('master.club.society.role.programme.mapping.clubs', ['course' => '__COURSE__']) }}";
+        var $clubSelect = $('#csrpmClub');
+        var allClubOptions = $clubSelect.find('option').clone();
+        var clubRequest = null;
+
+        function csrpmRestoreAllClubs() {
+            if (clubRequest) { clubRequest.abort(); clubRequest = null; }
+            $clubSelect.empty().append(allClubOptions.clone()).val('').trigger('change.select2');
+        }
+
+        function csrpmLoadClubsForCourse(coursePk) {
+            if (clubRequest) { clubRequest.abort(); }
+            var placeholder = coursePk ? 'Loading…' : 'Select Course first';
+            $clubSelect.empty().append($('<option value=""></option>').text(placeholder)).val('').trigger('change.select2');
+            if (!coursePk) { return; }
+
+            clubRequest = $.getJSON(clubsUrlTemplate.replace('__COURSE__', encodeURIComponent(coursePk)))
+                .done(function (res) {
+                    var clubs = (res && res.clubs) || [];
+                    $clubSelect.empty().append($('<option value=""></option>').text(
+                        clubs.length ? 'Select Club/ Society' : 'No club/ society is mapped to this course'
+                    ));
+                    clubs.forEach(function (club) {
+                        $clubSelect.append($('<option></option>').val(String(club.id)).text(club.name));
+                    });
+                    $clubSelect.val('').trigger('change.select2');
+                })
+                .fail(function (xhr) {
+                    if (xhr.statusText === 'abort') { return; }
+                    $clubSelect.empty().append($('<option value=""></option>').text('Could not load clubs'))
+                               .val('').trigger('change.select2');
+                })
+                .always(function () { clubRequest = null; });
+        }
+
+        $('#csrpmCourse').on('change', function () {
+            if ($form.find('input[name="mode"]').length) { return; } // Edit: course and club are locked
+            csrpmLoadClubsForCourse($(this).val());
+        });
+
         function csrpmResetForm() {
             $form[0].reset();
             $('#csrpmCourse, #csrpmClub').prop('disabled', false).val('');
-            $form.find('input[type="hidden"][name="course_master_pk"], input[type="hidden"][name="club_society_master_pk"]').remove();
+            $form.find('input[type="hidden"][name="course_master_pk"], input[type="hidden"][name="club_society_master_pk"], input[type="hidden"][name="mode"]').remove();
+            csrpmRestoreAllClubs();
             $('.csrpm-role-checkbox').prop('checked', false);
             $('#csrpmToggleAll').prop('checked', false).prop('indeterminate', false);
             $('.csrpm-post-input').val(1);
@@ -487,6 +531,7 @@
         $('#csrpmAddBtn').on('click', function () {
             csrpmResetForm();
             csrpmSetMode(false);
+            csrpmLoadClubsForCourse('');
         });
 
         var showUrlTemplate = "{{ route('master.club.society.role.programme.mapping.show', ['id' => '__ID__']) }}";
@@ -506,6 +551,9 @@
             csrpmResetForm();
             csrpmSetMode(true);
             bootstrap.Modal.getOrCreateInstance(document.getElementById('csrpmFormModal')).show();
+
+            // Marks the save as an edit: the server refuses a create for a pair that is already mapped.
+            $form.append($('<input type="hidden" name="mode" value="edit">'));
 
             fetchMapping(id).done(function (res) {
                 $('#csrpmCourse').val(String(res.course_master_pk)).prop('disabled', true).trigger('change.select2');

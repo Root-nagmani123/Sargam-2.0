@@ -51,7 +51,7 @@
             els.btn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
             els.btn.setAttribute(
                 'aria-label',
-                expanded ? 'Collapse sidebar menu' : 'Expand sidebar menu'
+                expanded ? 'Close sidebar menu' : 'Open sidebar menu' // must contain the visible Close/Open
             );
         }
         if (els.icon) {

@@ -27,8 +27,8 @@ class NominationDriveDataTable extends DataTable
                 return '<a href="' . $url . '" class="nd-drive-link">' . e($row->drive_name) . '</a>';
             })
             ->editColumn('course_name', fn ($row) => e($row->course_name ?? '-'))
-            ->editColumn('start_date', fn ($row) => $row->start_date ? date('d-m-Y', strtotime($row->start_date)) : '-')
-            ->editColumn('end_date', fn ($row) => $row->end_date ? date('d-m-Y', strtotime($row->end_date)) : '-')
+            ->editColumn('start_date', fn ($row) => $row->start_date ? date('d/m/Y', strtotime($row->start_date)) : '-')
+            ->editColumn('end_date', fn ($row) => $row->end_date ? date('d/m/Y', strtotime($row->end_date)) : '-')
             ->addColumn('accept_status', fn ($row) => self::statusBadge((int) $row->nomination_accept_status))
             ->addColumn('withdraw_status', fn ($row) => self::statusBadge((int) $row->nomination_withdraw_status))
             ->addColumn('action', function ($row) {

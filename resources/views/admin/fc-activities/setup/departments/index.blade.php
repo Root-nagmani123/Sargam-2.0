@@ -43,11 +43,12 @@
 @section('setup_content')
 <div class="fc-dept-setup-scope">
 <div class="container-fluid px-3">
-    <x-breadcrum title="FC — Activity departments"></x-breadcrum>
-    <div class="d-flex justify-content-between mb-3">
-        <h4 class="fw-bold mb-0" style="color:#1a3c6e;">Departments</h4>
-        <button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#modalDeptCreate">Add</button>
-    </div>
+    <x-breadcrum title="Activity Departments">
+        <button type="button" class="btn btn-primary d-inline-flex align-items-center gap-2 px-4 rounded-1 fw-semibold" data-bs-toggle="modal" data-bs-target="#modalDeptCreate">
+            <i class="bi bi-plus-lg" aria-hidden="true"></i>
+            <span>Add Department</span>
+        </button>
+    </x-breadcrum>
     @if(session('success'))<div class="alert alert-success py-2">{{ session('success') }}</div>@endif
     @if(session('error'))<div class="alert alert-danger py-2">{{ session('error') }}</div>@endif
     @if($errors->any() && old('_form') === 'dept_create')
@@ -60,22 +61,32 @@
             <ul class="mb-0 ps-3">@foreach($errors->all() as $e)<li>{{ $e }}</li>@endforeach</ul>
         </div>
     @endif
-    <div class="card border-0 shadow-sm"><div class="table-responsive">
-        <table id="fcDeptSetupTable" class="table table-sm table-hover mb-0 w-100" data-export-title="FC Activity departments">
-            <thead class="table-light"><tr><th>Code</th><th>Name</th><th>Sort</th><th>Status</th><th>Activities</th><th class="text-end fc-dept-staff-col">Staff</th><th class="text-end fc-dept-action-col">Action</th></tr></thead>
-            <tbody></tbody>
-        </table>
-    </div></div>
+    <div class="card border-0 shadow-sm rounded-2">
+        <div class="card-body">
+            <div class="d-flex flex-column flex-lg-row align-items-lg-center justify-content-end gap-3 mb-4 programme-dt-toolbar">
+                <div class="programme-dt-search" data-dt-search-for="fcDeptSetupTable"></div>
+            </div>
+            <div class="programme-dt-panel">
+                <div class="table-responsive">
+                    <table id="fcDeptSetupTable" class="table table-hover align-middle mb-0 w-100 programme-dt-table" data-export-title="FC Activity departments">
+                        <thead><tr><th>Code</th><th>Name</th><th>Sort</th><th>Status</th><th>Activities</th><th class="text-end fc-dept-staff-col">Staff</th><th class="fc-dept-action-col">Action</th></tr></thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="programme-dt-footer d-flex flex-wrap align-items-center justify-content-between gap-3" data-dt-footer-for="fcDeptSetupTable"></div>
+        </div>
+    </div>
 </div>
 
 {{-- Create --}}
     <div class="modal fade" id="modalDeptCreate" tabindex="-1" aria-labelledby="modalDeptCreateLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-lg">
-        <div class="modal-content">
+        <div class="modal-content ds-modal border-0 shadow">
             <form method="POST" action="{{ route('fc-reg.admin.activity-setup.departments.store') }}">
                 @csrf
                 <input type="hidden" name="_form" value="dept_create">
-                <div class="modal-header py-2">
+                <div class="modal-header">
                     <h5 class="modal-title" id="modalDeptCreateLabel">New department</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
@@ -111,9 +122,9 @@
                         @error('assigned_user_pks')<div class="text-danger small">{{ $message }}</div>@enderror
                     </div>
                 </div>
-                <div class="modal-footer py-2">
-                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary btn-sm">Save</button>
+                <div class="modal-footer">
+                    <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn ds-btn-submit">Save</button>
                 </div>
             </form>
         </div>
@@ -123,14 +134,14 @@
 {{-- Edit --}}
 <div class="modal fade" id="modalDeptEdit" tabindex="-1" aria-labelledby="modalDeptEditLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-lg">
-        <div class="modal-content">
+        <div class="modal-content ds-modal border-0 shadow">
             <form id="formDeptEdit" method="POST"
                 action="{{ old('_form') === 'dept_edit' && old('edit_department_id') ? route('fc-reg.admin.activity-setup.departments.update', old('edit_department_id')) : '#' }}">
                 @csrf
                 @method('PUT')
                 <input type="hidden" name="_form" value="dept_edit">
                 <input type="hidden" name="edit_department_id" id="deptEditId" value="{{ old('_form') === 'dept_edit' ? old('edit_department_id') : '' }}">
-                <div class="modal-header py-2">
+                <div class="modal-header">
                     <h5 class="modal-title" id="modalDeptEditLabel">Edit department</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
@@ -173,9 +184,9 @@
                         @error('assigned_user_pks')<div class="text-danger small">{{ $message }}</div>@enderror
                     </div>
                 </div>
-                <div class="modal-footer py-2">
-                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary btn-sm">Update</button>
+                <div class="modal-footer">
+                    <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn ds-btn-submit">Update</button>
                 </div>
             </form>
         </div>
@@ -350,6 +361,18 @@
     }
 })();
 
+// The controller sends Bootstrap link-buttons; restyle them as the shared
+// icon-over-caption row actions, keeping every class, data-* and hidden input.
+function fcDeptDsActions(html) {
+    var $w = $('<div>').html(html || '');
+    $w.find('[data-bs-toggle="modal"]').removeClass('btn btn-link btn-sm p-0').addClass('ds-act ds-act--edit')
+        .html('<span class="ds-act__icon"><i class="bi bi-pencil" aria-hidden="true"></i></span><span class="ds-act__label">Edit</span>');
+    $w.find('form').removeClass('d-inline m-0').addClass('ds-act-form');
+    $w.find('form button[type="submit"]').removeClass('btn btn-link btn-sm text-danger p-0').addClass('ds-act ds-act--del')
+        .html('<span class="ds-act__icon"><i class="bi bi-trash" aria-hidden="true"></i></span><span class="ds-act__label">Delete</span>');
+    return '<div class="ds-act-group" role="group" aria-label="Row actions">' + $w.children().first().html() + '</div>';
+}
+
 $(function () {
     var $t = $('#fcDeptSetupTable');
     if (!$t.length || !$.fn.DataTable) return;
@@ -362,19 +385,25 @@ $(function () {
         order: [[2, 'asc']],
         scrollX: false,
         autoWidth: false,
-        dom: '<"row align-items-center mb-2"<"col-md-6"l><"col-md-6"f>>rt<"row align-items-center mt-2"<"col-md-5"i><"col-md-7"p>>',
+        responsive: false, // .table-responsive scrolls instead; Responsive would fold the Action column away
         columnDefs: [
             { targets: 5, className: 'text-end text-nowrap fc-dept-staff-col', width: '4rem' },
-            { targets: -1, className: 'text-end text-nowrap fc-dept-action-col', width: '5.25rem' }
+            { targets: -1, className: 'text-nowrap fc-dept-action-col' }
         ],
         columns: [
             { data: 'code', name: 'code' },
             { data: 'name', name: 'name' },
             { data: 'sort_order', name: 'sort_order' },
-            { data: 'status_display', name: 'status_display', orderable: false, searchable: false },
+            { data: 'status_display', name: 'status_display', orderable: false, searchable: false, render: function (d, type) {
+                if (type !== 'display') return d;
+                var on = d === 'Active';
+                return '<span class="ds-status ds-status--' + (on ? 'success' : 'danger') + '">' + (on ? 'Active' : 'Inactive') + '</span>';
+            } },
             { data: 'masters_count', name: 'masters_count', orderable: false, searchable: false },
             { data: 'staff_count', name: 'staff_assignments_count', orderable: true, searchable: false },
-            { data: 'action', name: 'action', orderable: false, searchable: false }
+            { data: 'action', name: 'action', orderable: false, searchable: false, render: function (d, type) {
+                return type === 'display' ? fcDeptDsActions(d) : d;
+            } }
         ]
     });
 });

@@ -8,13 +8,13 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
     <div class="no-print">
         <x-breadcrum title="Purchase Orders">
             <button type="button" class="btn btn-outline-primary d-inline-flex align-items-center gap-2"
-                id="poPrintListBtn" title="Print purchase order list">
-                <i class="material-icons material-symbols-rounded" style="font-size:18px;" aria-hidden="true">print</i>
+                id="poPrintListBtn" title="Print purchase order list" aria-label="Print purchase order list">
+                <i class="bi bi-printer" aria-hidden="true"></i>
                 <span class="d-none d-sm-inline">Print List</span>
             </button>
-            <button type="button" class="btn btn-primary d-inline-flex align-items-center gap-2"
+            <button type="button" class="btn btn-primary d-inline-flex align-items-center gap-2 px-4 rounded-1 fw-semibold"
                 data-bs-toggle="modal" data-bs-target="#createPurchaseOrderModal">
-                <i class="material-icons material-symbols-rounded" style="font-size:18px;" aria-hidden="true">add</i>
+                <i class="bi bi-plus-lg" aria-hidden="true"></i>
                 <span>Create Purchase Order</span>
             </button>
         </x-breadcrum>
@@ -47,10 +47,11 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
     <div class="datatables">
         <div class="ds-card">
             <div class="ds-card-body">
-                {{-- Filters: single inline toolbar --}}
+                {{-- Filters (left) · Columns + search (right) --}}
+                <div class="d-flex flex-column flex-xl-row align-items-xl-center justify-content-between gap-3 mb-4 programme-dt-toolbar no-print">
                 <form method="GET" action="{{ route('admin.mess.purchaseorders.index') }}"
-                    class="po-filterbar mb-3 no-print" aria-label="Purchase order list filters">
-                    <span class="po-filters-label">Filters</span>
+                    class="po-filterbar" aria-label="Purchase order list filters">
+                    <span class="programme-dt-filters-label">Filters</span>
 
                     <label class="po-filter-field" for="poFilterDateFrom">
                         <span>From</span>
@@ -92,18 +93,18 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
                         @endforeach
                     </select>
 
-                    <div class="ms-auto d-flex align-items-center gap-2">
-                        <button type="submit" class="btn btn-primary po-filter-btn d-inline-flex align-items-center gap-1">
-                            <i class="material-icons material-symbols-rounded" style="font-size:18px;" aria-hidden="true">filter_alt</i>
-                            Apply
-                        </button>
-                        <a href="{{ route('admin.mess.purchaseorders.index') }}" id="poResetFilters"
-                            class="btn btn-outline-danger po-filter-btn d-inline-flex align-items-center gap-1">
-                            <i class="material-icons material-symbols-rounded" style="font-size:18px;" aria-hidden="true">restart_alt</i>
-                            Reset Filters
-                        </a>
-                    </div>
+                    <button type="submit" class="btn btn-primary po-filter-btn d-inline-flex align-items-center gap-1">
+                        <i class="bi bi-funnel" aria-hidden="true"></i>
+                        Apply
+                    </button>
+                    <a href="{{ route('admin.mess.purchaseorders.index') }}" id="poResetFilters"
+                        class="btn programme-dt-btn-reset d-inline-flex align-items-center">Reset Filters</a>
                 </form>
+                <div class="d-flex flex-wrap align-items-center gap-2 ms-xl-auto">
+                    <div data-mess-cols-for="purchaseOrdersTable"></div>
+                    <div class="programme-dt-search" data-dt-search-for="purchaseOrdersTable"></div>
+                </div>
+                </div>
 
                 {{-- Printable area: isolation in @media print shows only header + table (LBSNAA branding + list) --}}
                 <div class="po-print-area">
@@ -124,8 +125,9 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
                             {{ now()->format('d-m-Y, h:i A') }}</div>
                     </div>
 
+                    <div class="programme-dt-panel">
                     <div class="table-responsive">
-                        <table id="purchaseOrdersTable" class="table align-middle mb-0 w-100 po-data-table">
+                        <table id="purchaseOrdersTable" class="table table-hover align-middle mb-0 w-100 programme-dt-table po-data-table">
                             <thead>
                                 <tr>
                                     <th scope="col">#</th>
@@ -139,7 +141,9 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
                             <tbody></tbody>
                         </table>
                     </div>
+                    </div>
                 </div>{{-- /.po-print-area --}}
+                <div class="programme-dt-footer d-flex flex-wrap align-items-center justify-content-between gap-3 no-print" data-dt-footer-for="purchaseOrdersTable"></div>
             </div>
         </div>
     </div>
@@ -149,8 +153,6 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
 .po-ux .letter-spacing-1 {
     letter-spacing: 0.04em;
 }
-
-/* ── Navy table header ── */
 
 /* ── Row hover / transition ── */
 .po-row {
@@ -215,7 +217,7 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
 }
 
 .report-title-bar {
-    background-color: #004a93;
+    background-color: #004384;
     color: #fff;
     padding: 8px 16px;
     font-size: 0.95rem;
@@ -301,7 +303,7 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
 
     .report-header {
         margin-top: 0;
-        border-bottom: 2px solid #004a93;
+        border-bottom: 2px solid #004384;
         padding-bottom: 12px;
         margin-bottom: 20px;
     }
@@ -336,7 +338,7 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
         -webkit-print-color-adjust: exact;
         print-color-adjust: exact;
         display: inline-block;
-        background-color: #004a93 !important;
+        background-color: #004384 !important;
     }
 
     .report-print-date {
@@ -354,7 +356,7 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
     }
 
     .table thead th {
-        background-color: #004a93 !important;
+        background-color: #004384 !important;
         color: #fff !important;
         font-weight: 600;
         padding: 10px 8px;
@@ -400,7 +402,7 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
     }
 
     .bg-primary {
-        background-color: #004a93 !important;
+        background-color: #004384 !important;
         color: #fff !important;
     }
 
@@ -420,7 +422,7 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
     }
 
     .text-bg-primary {
-        background-color: #004a93 !important;
+        background-color: #004384 !important;
         color: #fff !important;
     }
 
@@ -463,6 +465,7 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
 'ajaxUrlBase' => route('admin.mess.purchaseorders.index')
 ])
 @include('mess.partials.modal-dropdown-stability')
+@include('mess.partials.dt-columns-button', ['tableId' => 'purchaseOrdersTable'])
 
 @push('scripts')
 <script>
@@ -792,7 +795,7 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
 
 /* Option hover state - Enhanced Bootstrap Style */
 .ts-dropdown .option:hover {
-    background-color: rgba(var(--bs-primary-rgb, 0 74 147), 0.08);
+    background-color: rgba(var(--bs-primary-rgb, 0 67 132), 0.08);
     color: var(--ds-primary);
 }
 
@@ -804,7 +807,7 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
 
 /* Only show active state on hover */
 .ts-dropdown .option.active:hover {
-    background-color: rgba(var(--bs-primary-rgb, 0 74 147), 0.08);
+    background-color: rgba(var(--bs-primary-rgb, 0 67 132), 0.08);
     color: var(--ds-primary);
 }
 
@@ -867,13 +870,6 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
     flex-wrap: wrap;
     align-items: center;
     gap: var(--ds-space-2);
-}
-
-.po-filters-label {
-    font-weight: 600;
-    font-size: 0.9rem;
-    color: var(--ds-ink);
-    margin-right: var(--ds-space-1);
 }
 
 .po-filter-field {
@@ -953,12 +949,11 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
 <div class="modal fade" id="createPurchaseOrderModal" tabindex="-1" aria-labelledby="createPurchaseOrderModalLabel"
     aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-scrollable modal-fullscreen-lg-down modal-dialog-centered">
-        <div class="modal-content border-0 shadow rounded-3">
+        <div class="modal-content ds-modal border-0 shadow">
             <form method="POST" action="{{ route('admin.mess.purchaseorders.store') }}" id="createPOForm"
                 enctype="multipart/form-data">
                 @csrf
-                <div class="modal-header bg-white border-bottom border-light-subtle py-3 px-4"
-                    style="border-top:4px solid var(--ds-primary) !important;">
+                <div class="modal-header bg-white border-bottom border-light-subtle py-3 px-4">
                     <div>
                         <h5 class="modal-title fw-semibold mb-0 text-body" id="createPurchaseOrderModalLabel">Create
                             Purchase Order</h5>
@@ -982,21 +977,19 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
                                 <div class="card-body p-3 bg-white">
                                     <div class="row g-3">
                                         <div class="col-md-4">
-                                            <label class="form-label small mb-1">Order number</label>
-                                            <input type="text" class="form-control form-control-sm bg-body-secondary"
-                                                value="{{ $po_number }}" readonly>
-                                            <div class="form-text">Auto-generated</div>
+                                            <label for="create_po_number_display" class="ds-form-label">Order number</label>
+                                            <input type="text" id="create_po_number_display" class="form-control ds-control"
+                                                value="{{ $po_number }}" readonly aria-describedby="create_po_number_help">
+                                            <div id="create_po_number_help" class="ds-form-help">Auto-generated</div>
                                         </div>
                                         <div class="col-md-4">
-                                            <label class="form-label small mb-1">Order date <span
-                                                    class="text-danger">*</span></label>
-                                            <input type="date" name="po_date" class="form-control form-control-sm"
-                                                value="{{ date('Y-m-d') }}" max="{{ date('Y-m-d') }}" required>
+                                            <label for="create_po_date" class="ds-form-label">Order date <span class="ds-req" aria-hidden="true">*</span></label>
+                                            <input type="date" name="po_date" id="create_po_date" class="form-control ds-control"
+                                                value="{{ date('Y-m-d') }}" max="{{ date('Y-m-d') }}" required aria-required="true">
                                         </div>
                                         <div class="col-md-4">
-                                            <label class="form-label small mb-1">Store <span
-                                                    class="text-danger">*</span></label>
-                                            <select name="store_id" class="form-select form-select-sm" required>
+                                            <label for="create_store_id" class="ds-form-label">Store <span class="ds-req" aria-hidden="true">*</span></label>
+                                            <select name="store_id" id="create_store_id" class="form-select ds-control" required aria-required="true">
                                                 <option value="">Select Store</option>
                                                 @foreach($stores as $store)
                                                 <option value="{{ $store->id }}">{{ $store->store_name }}</option>
@@ -1004,9 +997,8 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
                                             </select>
                                         </div>
                                         <div class="col-md-4">
-                                            <label class="form-label small mb-1">Vendor <span
-                                                    class="text-danger">*</span></label>
-                                            <select name="vendor_id" class="form-select form-select-sm" required>
+                                            <label for="create_vendor_id" class="ds-form-label">Vendor <span class="ds-req" aria-hidden="true">*</span></label>
+                                            <select name="vendor_id" id="create_vendor_id" class="form-select ds-control" required aria-required="true">
                                                 <option value="">Select Vendor</option>
                                                 @foreach($vendors as $vendor)
                                                 <option value="{{ $vendor->id }}">{{ $vendor->name }}</option>
@@ -1014,8 +1006,8 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
                                             </select>
                                         </div>
                                         <div class="col-md-4">
-                                            <label class="form-label small mb-1">Payment mode</label>
-                                            <select name="payment_code" class="form-select form-select-sm">
+                                            <label for="create_payment_code" class="ds-form-label">Payment mode</label>
+                                            <select name="payment_code" id="create_payment_code" class="form-select ds-control">
                                                 <option value="">Select Payment Mode</option>
                                                 @foreach($paymentModes as $value => $label)
                                                 <option value="{{ $value }}">{{ $label }}</option>
@@ -1023,23 +1015,23 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
                                             </select>
                                         </div>
                                         <div class="col-md-4">
-                                            <label class="form-label small mb-1">Bill / invoice no.</label>
-                                            <input type="text" name="bill_no" class="form-control form-control-sm"
+                                            <label for="create_bill_no" class="ds-form-label">Bill / invoice no.</label>
+                                            <input type="text" name="bill_no" id="create_bill_no" class="form-control ds-control"
                                                 maxlength="100" placeholder="Optional">
                                         </div>
                                         <div class="col-md-4">
-                                            <label class="form-label small mb-1">Bill date</label>
-                                            <input type="date" name="bill_date" class="form-control form-control-sm"
+                                            <label for="create_bill_date" class="ds-form-label">Bill date</label>
+                                            <input type="date" name="bill_date" id="create_bill_date" class="form-control ds-control"
                                                 max="{{ date('Y-m-d') }}">
                                         </div>
                                         <div class="col-md-4">
-                                            <label class="form-label small mb-1">Challan / reference</label>
-                                            <input type="text" name="challan_no" class="form-control form-control-sm"
+                                            <label for="create_challan_no" class="ds-form-label">Challan / reference</label>
+                                            <input type="text" name="challan_no" id="create_challan_no" class="form-control ds-control"
                                                 maxlength="100" placeholder="Optional">
                                         </div>
                                         <div class="col-md-4">
-                                            <label class="form-label small mb-1">Challan date</label>
-                                            <input type="date" name="challan_date" class="form-control form-control-sm"
+                                            <label for="create_challan_date" class="ds-form-label">Challan date</label>
+                                            <input type="date" name="challan_date" id="create_challan_date" class="form-control ds-control"
                                                 max="{{ date('Y-m-d') }}">
                                         </div>
                                     </div>
@@ -1052,10 +1044,10 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
                                             style="font-size:.65rem;">Optional</span>
                                     </div>
                                     <div class="mb-auto">
-                                        <label class="form-label small mb-1">Attachment</label>
-                                        <input type="file" name="bill_file" class="form-control form-control-sm"
-                                            accept=".pdf,.jpg,.jpeg,.png,.webp" id="createBillFileInput">
-                                        <div class="form-text">PDF, JPG, PNG, WEBP · max 5 MB</div>
+                                        <label for="createBillFileInput" class="ds-form-label">Attachment</label>
+                                        <input type="file" name="bill_file" class="form-control ds-control"
+                                            accept=".pdf,.jpg,.jpeg,.png,.webp" id="createBillFileInput" aria-describedby="createBillFileHelp">
+                                        <div id="createBillFileHelp" class="ds-form-help">PDF, JPG, PNG, WEBP · max 5 MB</div>
                                         <button type="button" class="btn btn-sm btn-outline-secondary mt-2"
                                             id="createBillClearBtn">Remove file</button>
                                     </div>
@@ -1151,11 +1143,9 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer bg-body-tertiary border-top border-light-subtle py-3 px-4">
-                    <button type="button" class="btn btn-light border px-4" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary px-4 d-inline-flex align-items-center gap-2">
-                        <i class="material-icons material-symbol-rounded" style="font-size:1rem;">check</i> Create
-                    </button>
+                <div class="modal-footer ds-form-footer mt-0 border-top">
+                    <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn ds-btn-submit">Create</button>
                 </div>
             </form>
         </div>
@@ -1166,7 +1156,7 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
 <div class="modal fade" id="editPurchaseOrderModal" tabindex="-1" aria-labelledby="editPurchaseOrderModalLabel"
     aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-scrollable modal-fullscreen-lg-down modal-dialog-centered">
-        <div class="modal-content border-0 shadow rounded-3">
+        <div class="modal-content ds-modal border-0 shadow">
             <form method="POST" id="editPOForm" action="" enctype="multipart/form-data">
                 @csrf
                 @method('PUT')
@@ -1203,23 +1193,21 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
                         <div class="card-body p-3 bg-white">
                             <div class="row g-3">
                                 <div class="col-md-4">
-                                    <label class="form-label small mb-1">Order number</label>
+                                    <label for="editPoNumber" class="ds-form-label">Order number</label>
                                     <input type="text" id="editPoNumber"
-                                        class="form-control form-control-sm bg-body-secondary"
+                                        class="form-control ds-control"
                                         readonly>
                                 </div>
                                 <div class="col-md-4">
-                                    <label class="form-label small mb-1">Order date <span
-                                            class="text-danger">*</span></label>
+                                    <label for="editPoDate" class="ds-form-label">Order date <span class="ds-req" aria-hidden="true">*</span></label>
                                     <input type="date" name="po_date" id="editPoDate"
-                                        class="form-control form-control-sm"
-                                        max="{{ date('Y-m-d') }}" required>
+                                        class="form-control ds-control"
+                                        max="{{ date('Y-m-d') }}" required aria-required="true">
                                 </div>
                                 <div class="col-md-4">
-                                    <label class="form-label small mb-1">Store <span
-                                            class="text-danger">*</span></label>
+                                    <label for="editStoreId" class="ds-form-label">Store <span class="ds-req" aria-hidden="true">*</span></label>
                                     <select name="store_id" id="editStoreId"
-                                        class="form-select form-select-sm" required>
+                                        class="form-select ds-control" required aria-required="true">
                                         <option value="">Select Store</option>
                                         @foreach($stores as $store)
                                         <option value="{{ $store->id }}">{{ $store->store_name }}</option>
@@ -1227,10 +1215,9 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
                                     </select>
                                 </div>
                                 <div class="col-md-4">
-                                    <label class="form-label small mb-1">Vendor <span
-                                            class="text-danger">*</span></label>
+                                    <label for="editVendorId" class="ds-form-label">Vendor <span class="ds-req" aria-hidden="true">*</span></label>
                                     <select name="vendor_id" id="editVendorId"
-                                        class="form-select form-select-sm" required>
+                                        class="form-select ds-control" required aria-required="true">
                                         <option value="">Select Vendor</option>
                                         @foreach($vendors as $vendor)
                                         <option value="{{ $vendor->id }}">{{ $vendor->name }}</option>
@@ -1238,9 +1225,9 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
                                     </select>
                                 </div>
                                 <div class="col-md-4">
-                                    <label class="form-label small mb-1">Payment mode</label>
+                                    <label for="editPaymentCode" class="ds-form-label">Payment mode</label>
                                     <select name="payment_code" id="editPaymentCode"
-                                        class="form-select form-select-sm">
+                                        class="form-select ds-control">
                                         <option value="">Select Payment Mode</option>
                                         @foreach($paymentModes as $value => $label)
                                         <option value="{{ $value }}">{{ $label }}</option>
@@ -1248,27 +1235,27 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
                                     </select>
                                 </div>
                                 <div class="col-md-4">
-                                    <label class="form-label small mb-1">Bill / invoice no.</label>
+                                    <label for="editBillNo" class="ds-form-label">Bill / invoice no.</label>
                                     <input type="text" name="bill_no" id="editBillNo"
-                                        class="form-control form-control-sm" maxlength="100"
+                                        class="form-control ds-control" maxlength="100"
                                         placeholder="Optional">
                                 </div>
                                 <div class="col-md-4">
-                                    <label class="form-label small mb-1">Bill date</label>
+                                    <label for="editBillDate" class="ds-form-label">Bill date</label>
                                     <input type="date" name="bill_date" id="editBillDate"
-                                        class="form-control form-control-sm"
+                                        class="form-control ds-control"
                                         max="{{ date('Y-m-d') }}">
                                 </div>
                                 <div class="col-md-4">
-                                    <label class="form-label small mb-1">Challan / reference</label>
+                                    <label for="editChallanNo" class="ds-form-label">Challan / reference</label>
                                     <input type="text" name="challan_no" id="editChallanNo"
-                                        class="form-control form-control-sm" maxlength="100"
+                                        class="form-control ds-control" maxlength="100"
                                         placeholder="Optional">
                                 </div>
                                 <div class="col-md-4">
-                                    <label class="form-label small mb-1">Challan date</label>
+                                    <label for="editChallanDate" class="ds-form-label">Challan date</label>
                                     <input type="date" name="challan_date" id="editChallanDate"
-                                        class="form-control form-control-sm"
+                                        class="form-control ds-control"
                                         max="{{ date('Y-m-d') }}">
                                 </div>
                             </div>
@@ -1290,15 +1277,15 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
                         <div class="card-body p-3 bg-white">
                             <div class="row">
                                 <div class="col-md-12">
-                                    <label class="form-label small mb-1">Attachment <span
-                                            class="text-body-secondary fw-normal fst-italic">· leave blank to keep
-                                            current file</span></label>
+                                    <span class="ds-form-label">Attachment <span
+                                            class="text-body-secondary fw-normal">· leave blank to keep
+                                            current file</span></span>
                                     <div class="d-flex align-items-center border rounded-2 px-3 py-2 bg-white gap-2"
                                         style="min-height: 42px;">
                                         <span id="editCurrentBillPath"
                                             class="flex-grow-1 text-muted small text-truncate me-2"
                                             style="min-width: 0;">No file chosen</span>
-                                        <label class="mb-0 btn btn-outline-secondary py-1 px-3 rounded-1 fw-semibold"
+                                        <label for="editBillFileInput" class="mb-0 btn btn-outline-secondary py-1 px-3 rounded-1 fw-semibold"
                                             style="cursor: pointer;">
                                             Choose file
                                             <input type="file" name="bill_file" class="d-none"
@@ -1310,7 +1297,7 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
                                             Remove
                                         </button>
                                     </div>
-                                    <div class="form-text fst-italic">PDF, JPG, JPEG, PNG or WEBP · max 5 MB</div>
+                                    <div class="ds-form-help">PDF, JPG, JPEG, PNG or WEBP · max 5 MB</div>
                                     <p class="mb-0 mt-2 small" id="editCurrentBillLink"></p>
                                 </div>
                             </div>
@@ -1372,10 +1359,10 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer bg-body-tertiary border-top border-light-subtle py-3 px-4">
-                    <button type="button" class="btn btn-outline-secondary rounded-1 px-4 fw-semibold"
+                <div class="modal-footer ds-form-footer mt-0 border-top">
+                    <button type="button" class="btn ds-btn-cancel"
                         data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary px-4 fw-semibold"
+                    <button type="submit" class="btn ds-btn-submit"
                         id="editPoSubmitBtn">Update purchase order</button>
                 </div>
                 {{-- Must stay the LAST field of this form: PHP drops fields from the end when a request is
@@ -1390,7 +1377,7 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
 <div class="modal fade" id="viewPurchaseOrderModal" tabindex="-1" aria-labelledby="viewPurchaseOrderModalLabel"
     aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-fullscreen-lg-down modal-xl modal-dialog-scrollable">
-        <div class="modal-content border-0 shadow rounded-3">
+        <div class="modal-content ds-modal border-0 shadow">
             <div class="modal-header bg-white border-bottom border-light-subtle py-3 px-4">
                 <h5 class="modal-title fw-semibold mb-0 text-body" id="viewPurchaseOrderModalLabel">Purchase Order Details</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
@@ -3075,12 +3062,15 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
                 .then(function(res) {
                     var data = res.payload;
                     if (res.ok && data && data.success) {
+                        if (window.SargamForm) SargamForm.clearErrors(form);
                         resetCreatePurchaseOrderForm();
                         if (window.toastr && data.message) {
                             toastr.success(data.message);
                         } else if (data.message) {
                             alert(data.message);
                         }
+                    } else if (res.status === 422 && window.SargamForm && SargamForm.showResponseErrors(form, data)) {
+                        // Shown under the fields.
                     } else {
                         var msg = (data && data.message) ? data.message :
                             'Failed to create purchase order. Please try again.';
@@ -3250,7 +3240,7 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
             '<div class="print-doc-header" style="text-align:center;margin-bottom:20px;padding-bottom:12px;border-bottom:2px solid #2c3e50;">' +
             '<div style="margin-bottom:10px;"><img src="' + poPrintLogoUrl + '" alt="LBSNAA Logo" style="height:60px;width:auto;"></div>' +
             '<div style="font-size:18px;font-weight:700;color:#1a1a1a;margin-bottom:6px;">OFFICER\'S MESS LBSNAA MUSSOORIE</div>' +
-            '<div style="background:#004a93;color:#fff;padding:8px 16px;font-size:14px;display:inline-block;margin:4px 0;border-radius:4px;-webkit-print-color-adjust:exact;print-color-adjust:exact;">Purchase Order Details</div>' +
+            '<div style="background:#004384;color:#fff;padding:8px 16px;font-size:14px;display:inline-block;margin:4px 0;border-radius:4px;-webkit-print-color-adjust:exact;print-color-adjust:exact;">Purchase Order Details</div>' +
             '<div style="font-size:11px;color:#6c757d;margin-top:8px;">Printed on ' + dateStr +
             '</div></div>';
         var iconCss = window.PO_PRINT_SUPPRESS_ICON_CSS || '';
@@ -3263,7 +3253,7 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
             '.modal-header .modal-title { font-size: 14px; font-weight: 600; }' +
             '.modal-body { color: #212529; }' +
             '.card { margin-bottom: 14px; page-break-inside: avoid; border: 1px solid #dee2e6; border-radius: 4px; }' +
-            '.card-header { font-weight: 600; font-size: 13px; margin-bottom: 10px; padding: 8px 12px; background: #f8f9fa; border-bottom: 2px solid #004a93; color: #004a93; }' +
+            '.card-header { font-weight: 600; font-size: 13px; margin-bottom: 10px; padding: 8px 12px; background: #f8f9fa; border-bottom: 2px solid #004384; color: #004384; }' +
             '.card-body .row { display: flex; flex-wrap: wrap; margin: 0 -6px; }' +
             '.card-body .col-md-4, .card-body .col-xl-4, .card-body .col-12 { width: 33.33%; box-sizing: border-box; padding: 0 6px 10px; }' +
             '.card-body .col-md-12, .card-body .col-12 { width: 100%; }' +
@@ -3274,16 +3264,16 @@ $canDeletePurchaseOrder = hasRole('Super Admin') || hasRole('Mess-Admin');
             '.bg-light-subtle { background-color: #f8f9fa !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }' +
             'table { width: 100%; border-collapse: collapse; font-size: 11px; page-break-inside: auto; }' +
             'th, td { border: 1px solid #adb5bd; padding: 6px 8px; text-align: left; }' +
-            'thead th { background: #004a93 !important; color: #fff !important; border-color: #003d7a; font-weight: 600; -webkit-print-color-adjust: exact; print-color-adjust: exact; }' +
+            'thead th { background: #004384 !important; color: #fff !important; border-color: #003d7a; font-weight: 600; -webkit-print-color-adjust: exact; print-color-adjust: exact; }' +
             'tbody tr:nth-child(even) { background-color: #f8f9fa !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }' +
-            '.card-footer { font-weight: 600; padding: 10px 12px; border-top: 2px solid #004a93; margin-top: 4px; font-size: 13px; background: #f8f9fa; -webkit-print-color-adjust: exact; print-color-adjust: exact; }' +
+            '.card-footer { font-weight: 600; padding: 10px 12px; border-top: 2px solid #004384; margin-top: 4px; font-size: 13px; background: #f8f9fa; -webkit-print-color-adjust: exact; print-color-adjust: exact; }' +
             '.badge { display: inline-block; padding: 3px 8px; font-size: 10px; border-radius: 4px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }' +
             '.bg-success { background-color: #28a745 !important; color: #fff !important; }' +
             '.bg-danger { background-color: #dc3545 !important; color: #fff !important; }' +
             '.bg-warning { background-color: #ffc107 !important; color: #212529 !important; }' +
-            '.bg-primary { background-color: #004a93 !important; color: #fff !important; }' +
+            '.bg-primary { background-color: #004384 !important; color: #fff !important; }' +
             '.btn-close, .modal-footer { display: none !important; }' +
-            '.text-primary { color: #004a93 !important; }' +
+            '.text-primary { color: #004384 !important; }' +
             '.fs-5 { font-size: 16px !important; }' +
             '@media print { body { padding: 0; } .print-doc-header { margin-bottom: 16px; } }' +
             '</style>';

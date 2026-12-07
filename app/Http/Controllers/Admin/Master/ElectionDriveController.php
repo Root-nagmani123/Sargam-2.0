@@ -10,6 +10,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ElectionDrive;
 use App\Models\Nomination;
 use App\Services\ClubSociety\OfficeBearerService;
+use App\Services\ClubSociety\OtNominationRows;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -101,7 +102,31 @@ class ElectionDriveController extends Controller
             ];
         })->values();
 
-        return response()->json(['status' => 'success', 'societies' => $payload]);
+        return response()->json([
+            'status'    => 'success',
+            'societies' => $payload,
+            // The election is held after nominations close (QA sheet 14); the modal sets
+            // the date pickers' minimum from this.
+            'nomination_end_date' => optional(self::nominationEndDates((int) $nominationDrivePk)->max())->format('Y-m-d'),
+        ]);
+    }
+
+    /**
+     * When nominations close for each society of a nomination drive: its own end date,
+     * or the drive's when it has none.
+     *
+     * @return \Illuminate\Support\Collection<int, \Illuminate\Support\Carbon> club pk => last nomination day
+     */
+    public static function nominationEndDates(int $nominationDrivePk)
+    {
+        $driveEnd = DB::table('nomination_drive')->where('pk', $nominationDrivePk)->value('end_date');
+
+        return DB::table('nomination_drive_society')
+            ->where('nomination_drive_pk', $nominationDrivePk)
+            ->get(['club_society_master_pk', 'end_date'])
+            ->mapWithKeys(fn ($s) => [(int) $s->club_society_master_pk => $s->end_date ?: $driveEnd])
+            ->filter()
+            ->map(fn ($d) => \Illuminate\Support\Carbon::parse($d)->startOfDay());
     }
 
     public function store(Request $request)
@@ -153,11 +178,20 @@ class ElectionDriveController extends Controller
         $sStart    = $request->input('society_start_time', []);
         $sEnd      = $request->input('society_end_time', []);
 
+        // The election is held after nominations close for every society in it (QA sheet 14).
+        $closes = self::nominationEndDates((int) $validated['nomination_drive_pk']);
+        $latest = $closes->only($societies)->max() ?? $closes->max();
+
         // Per-society rules that only apply to the ticked rows.
         $errors = [];
+        if ($sameDate && $latest && ! \Illuminate\Support\Carbon::parse($validated['drive_date'])->startOfDay()->gt($latest)) {
+            $errors['drive_date'] = ['The election date must be after nominations close (' . $latest->format('d/m/Y') . ').'];
+        }
         foreach ($societies as $sid) {
             if (! $sameDate && empty($sDate[$sid])) {
                 $errors["society_date.{$sid}"] = ['Enter a date.'];
+            } elseif (! $sameDate && ($close = $closes[$sid] ?? $latest) && ! \Illuminate\Support\Carbon::parse($sDate[$sid])->startOfDay()->gt($close)) {
+                $errors["society_date.{$sid}"] = ['Must be after nominations close (' . $close->format('d/m/Y') . ').'];
             }
 
             if (! $sameTime) {
@@ -456,7 +490,22 @@ class ElectionDriveController extends Controller
             $query->whereDate('n.created_date', '<=', $filters['to']);
         }
 
-        return $query->get()->groupBy('post_name');
+        // The nominations OTs made on the OT panel for the nomination drive's course (QA sheet 15).
+        $coursePk = (int) DB::table('nomination_drive')->where('pk', $nominationDrivePk)->value('course_master_pk');
+        $ot = OtNominationRows::forCourse($coursePk, $filters)->map(fn ($r) => (object) [
+            'role_pk'            => null,
+            'post_name'          => $r->post_name,
+            'club_society_name'  => $r->club_society_name,
+            'nominee_student_pk' => $r->nominee_student_pk,
+            'nominee_name'       => $r->nominee_name,
+            'ot_code'            => $r->ot_code,
+            'photo_path'         => $r->photo_path,
+            'nominated_by_count' => $r->nominated_by_count,
+            'status'             => $r->status,
+            'first_nominated_at' => $r->submitted_at,
+        ]);
+
+        return $query->get()->concat($ot)->groupBy('post_name');
     }
 
     /** Societies taking part in a nomination drive — the screen's filter list. */
@@ -688,7 +737,7 @@ class ElectionDriveController extends Controller
 
         return view('admin.master.election_drive.export_print', [
             'rows'       => self::driveRows($status, $coursePk),
-            'exportDate' => now()->format('d M Y, h:i A'),
+            'exportDate' => now()->format('d/m/Y, h:i A'),
             'filterLine' => implode(' &nbsp;|&nbsp; ', $filterBits),
         ]);
     }
@@ -726,7 +775,7 @@ class ElectionDriveController extends Controller
         return view('admin.master.election_drive.nomination_export_print', [
             'drive'      => $drive,
             'groups'     => self::nominationGroups($drive->nomination_drive_pk, $filters),
-            'exportDate' => now()->format('d M Y, h:i A'),
+            'exportDate' => now()->format('d/m/Y, h:i A'),
         ]);
     }
 

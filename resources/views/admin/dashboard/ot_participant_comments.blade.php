@@ -20,7 +20,7 @@
 
     .ot-comments-page .sl-toolbar-btn {
         height: 40px; display: inline-flex; align-items: center; gap: 0.5rem; padding: 0 1.1rem;
-        font-size: 0.9375rem; font-weight: 500; color: #004a93; border: 1px solid #d0d5dd; border-radius: 8px; background: #fff;
+        font-size: 0.9375rem; font-weight: 500; color: #004384; border: 1px solid #d0d5dd; border-radius: 8px; background: #fff;
     }
     .ot-comments-page .sl-toolbar-btn:hover { background: #f9fafb; }
 

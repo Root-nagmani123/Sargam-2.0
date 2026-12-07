@@ -242,6 +242,16 @@ class StepReportController extends Controller
             'margin_right' => 10,
         ]);
         $mpdf->SetTitle($service->title().' - '.$form->form_name);
+
+        // mPDF refuses any HTML longer than pcre.backtrack_limit (1 MB by default); a full
+        // course of any of these reports is past that. Raise it for this request only, sized
+        // to the document, as ExportsBrandedGrid does; splitting WriteHTML() instead would
+        // break the table across calls.
+        $needed = max(50000000, strlen($html) * 2);
+        if ((int) ini_get('pcre.backtrack_limit') < $needed) {
+            ini_set('pcre.backtrack_limit', (string) $needed);
+        }
+
         $mpdf->WriteHTML($html);
 
         $filename = $this->slug($service->title()).'_'.$this->slug($form->form_name).'_'.now()->format('Ymd_His').'.pdf';

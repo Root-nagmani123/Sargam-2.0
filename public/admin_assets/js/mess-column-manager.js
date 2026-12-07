@@ -853,8 +853,8 @@
                 '<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.6/dist/css/bootstrap.min.css" rel="stylesheet">' +
                 '<style>' +
                 'body{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:10px;margin:0;padding:0;-webkit-print-color-adjust:exact;print-color-adjust:exact;}' +
-                '.lbsnaa-header{border-bottom:2px solid #004a93;padding-bottom:.75rem;margin-bottom:1rem;}' +
-                '.brand-line-1{font-size:.85rem;text-transform:uppercase;letter-spacing:.06em;color:#004a93;}' +
+                '.lbsnaa-header{border-bottom:2px solid #004384;padding-bottom:.75rem;margin-bottom:1rem;}' +
+                '.brand-line-1{font-size:.85rem;text-transform:uppercase;letter-spacing:.06em;color:#004384;}' +
                 '.brand-line-2{font-size:1.1rem;font-weight:700;text-transform:uppercase;color:#222;}' +
                 '.brand-line-3{font-size:.8rem;color:#555;}' +
                 '.report-meta{font-size:.8rem;margin-bottom:.75rem;}' +

@@ -213,8 +213,8 @@
 }
 
 .ir-modal .ir-control:focus {
-    border-color: var(--ds-primary, #004a93);
-    box-shadow: var(--ds-focus-ring, 0 0 0 0.2rem rgba(0, 74, 147, 0.2));
+    border-color: var(--ds-primary, #004384);
+    box-shadow: var(--ds-focus-ring, 0 0 0 0.2rem rgba(0, 67, 132, 0.2));
     outline: 0;
 }
 
@@ -233,8 +233,8 @@
 
 .ir-modal .select2-container--default.select2-container--focus .select2-selection--single,
 .ir-modal .select2-container--default.select2-container--open .select2-selection--single {
-    border-color: var(--ds-primary, #004a93);
-    box-shadow: var(--ds-focus-ring, 0 0 0 0.2rem rgba(0, 74, 147, 0.2));
+    border-color: var(--ds-primary, #004384);
+    box-shadow: var(--ds-focus-ring, 0 0 0 0.2rem rgba(0, 67, 132, 0.2));
 }
 
 .ir-modal select.is-invalid + .select2-container--default .select2-selection--single {

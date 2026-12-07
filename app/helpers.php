@@ -858,6 +858,22 @@ function hasRole($role)
         return $user->hasRole('Super Admin') || $user->hasRole('SuperAdmin');
     }
 
+    // Role names the code checks that no role carries, read as the role that does:
+    // - The Security ID card / family / vehicle pass code names its two approval levels
+    //   'Security Card' (Approval II) and 'Admin Security' (Approval III); the roles are
+    //   'Security Approver II' / 'Security Approver III'.
+    // - Training, Estate, Memo, Attendance and Calendar checks name 'Training Induction
+    //   Admin'; the Induction admins hold 'Training-Induction'.
+    // Without this every such check is false for everyone.
+    $roleAliases = [
+        'Security Card' => 'Security Approver II',
+        'Admin Security' => 'Security Approver III',
+        'Training Induction Admin' => 'Training-Induction',
+    ];
+    if (isset($roleAliases[$role])) {
+        return hasRole($roleAliases[$role]) || $user->hasRole($role);
+    }
+
     // Spatie already has hasRole() method
     return $user->hasRole($role);
 }
@@ -1691,6 +1707,7 @@ function canSeeMessSelfServiceSetup(): bool
         || hasRole('Doctor')
         || hasRole('Guest Faculty')
         || hasRole('Internal Faculty')
+        || hasRole('Faculty')
         || hasRole('Training-Induction')
         || hasRole('Training-MCTP')
         || hasRole('IST')
@@ -1809,7 +1826,37 @@ function get_profile_pic()
                 ->where('pk', $user->user_id)
                 ->value('photo_path');
 
-            return build_student_photo_url($data);
+            if (filled($data)) {
+                return build_student_photo_url($data);
+            }
+
+            // Migration does not copy the FC photograph into student_master, so a migrated
+            // trainee's photo lives only in their FC step-1 row, re-keyed to their login pk.
+            // A login pk can equal ANOTHER trainee's not-yet-migrated roster pk (older student
+            // logins collide that way), so the row is used only when its email or mobile is
+            // this login's own.
+            $s1 = DB::table('student_master_firsts')
+                ->where(fc_user_col('student_master_firsts'), $user->pk)
+                ->whereNotNull('photo_path')
+                ->where('photo_path', '<>', '')
+                ->orderByDesc('id')
+                ->first(['photo_path', 'email', 'mobile_no']);
+
+            if ($s1) {
+                $norm = fn ($v) => strtolower(trim((string) $v));
+                $sameEmail = $norm($s1->email) !== '' && $norm($s1->email) === $norm($user->email_id ?? '');
+                $sameMobile = $norm($s1->mobile_no) !== '' && $norm($s1->mobile_no) === $norm($user->mobile_no ?? '');
+                if ($sameEmail || $sameMobile) {
+                    // Cached without the host: an absolute URL would pin whichever host first
+                    // filled the cache (CLI/queue fall back to APP_URL), and the browser then
+                    // loads the photo from an address it cannot reach.
+                    $url = \App\Support\FC\FcUploadUrl::for($s1->photo_path, \App\Support\FC\FcUploadUrl::DEFAULT_PATH);
+
+                    return parse_url($url, PHP_URL_PATH).'?'.parse_url($url, PHP_URL_QUERY);
+                }
+            }
+
+            return build_student_photo_url(null);
         });
 
         return $profile_pic;
