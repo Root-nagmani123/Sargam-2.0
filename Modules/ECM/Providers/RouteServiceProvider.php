@@ -33,8 +33,8 @@ class RouteServiceProvider extends ServiceProvider
      */
     public function map()
     {
-        $this->mapApiRoutes();
-
+        // Only the web routes: Routes/api.php is the module scaffold's /api/ecm stub
+        // (returns the signed-in user under an 'api' guard this app does not define).
         $this->mapWebRoutes();
     }
 
@@ -49,7 +49,7 @@ class RouteServiceProvider extends ServiceProvider
     {
         Route::middleware('web')
             ->namespace($this->moduleNamespace)
-            ->group(module_path('ECM', '/Routes/web.php'));
+            ->group(base_path('Modules/ECM/Routes/web.php'));
     }
 
     /**
@@ -64,6 +64,6 @@ class RouteServiceProvider extends ServiceProvider
         Route::prefix('api')
             ->middleware('api')
             ->namespace($this->moduleNamespace)
-            ->group(module_path('ECM', '/Routes/api.php'));
+            ->group(base_path('Modules/ECM/Routes/api.php'));
     }
 }

@@ -670,12 +670,35 @@ class ElectionNominationsTest extends TestCase
         $this->atIst('2026-08-26 12:00');
         $card = $banner();
         $this->assertSame('OPEN', $card->state);
-        $this->assertSame('Nominate Yourself', $card->action);
+        $this->assertSame('Go to Nominations', $card->action);
         $this->assertSame('Closes in 1 day 10 hrs', $card->note);
         $html = view('admin.dashboard.partials.ot-election-banner', ['electionBanner' => $card])->render();
-        foreach (['Election Drive · Open', 'Election for Houses, Clubs &amp; Societies', 'Nominations are open.', '25 Aug 2026', '09:00 AM', '27 Aug 2026', '10:30 PM', 'Your nominations: 0 of 2', 'Nominate Yourself', 'Closes in 1 day 10 hrs'] as $text) {
+        foreach (['Election Drive · Open', 'Election for Houses, Clubs &amp; Societies', 'Nominations are open.', '25 Aug 2026', '09:00 AM', '27 Aug 2026', '10:30 PM', 'Your nominations: 0 of 2', 'Go to Nominations', 'Closes in 1 day 10 hrs'] as $text) {
             $this->assertStringContainsString($text, $html);
         }
+
+        // In the drive banner: one drive is a plain card, two or more become a slider
+        $slide = fn (string $key, string $tab) => ['key' => $key, 'tab' => $tab, 'view' => 'admin.dashboard.partials.ot-election-banner', 'data' => ['electionBanner' => $card], 'labelledby' => 'otElectionBannerTitle'];
+        $slider = fn (array $slides) => view('admin.dashboard.partials.ot-drive-banner-slider', ['driveSlides' => $slides])->render();
+        $this->assertSame('', trim($slider([])));
+        $one = $slider([$slide('election', 'Election Drive')]);
+        $this->assertStringContainsString('Go to Nominations', $one);
+        $this->assertStringNotContainsString('role="tablist"', $one);
+        $ecm = (object) [
+            'state' => 'OPEN', 'badge' => 'ECM Drive · Choices Open', 'text' => 'Choose your ECM list released by the Academy.',
+            'limit' => 5, 'chosen' => 2, 'openAt' => \Carbon\Carbon::parse('2026-12-05 10:00'), 'closeAt' => \Carbon\Carbon::parse('2026-12-15 17:00'),
+            'action' => 'Choose Activities', 'url' => '/ecm', 'note' => 'Closes in 8 days',
+        ];
+        $ecmSlide = ['key' => 'ecm', 'tab' => 'ECM Drive', 'view' => 'admin.dashboard.partials.ot-ecm-banner', 'data' => ['ecmBanner' => $ecm], 'labelledby' => 'otEcmBannerTitle'];
+        $two = $slider([$slide('election', 'Election Drive'), $ecmSlide]);
+        foreach (['ECM Drive · Choices Open', 'Max 5 activities per house', 'ECM – Choose Your Activities', '05 Dec 2026', '05:00 PM', 'Choose Activities', 'Your house: 2 of 5 chosen', 'Closes in 8 days'] as $text) {
+            $this->assertStringContainsString($text, $two);
+        }
+        $this->assertSame(2, substr_count($two, 'class="is-on"'));
+        foreach (['role="tablist"', 'aria-controls="otDriveSlide-ecm"', '1 / 2', 'Auto-slides every 5 s', 'aria-label="Next drive"'] as $text) {
+            $this->assertStringContainsString($text, $two);
+        }
+        $this->assertMatchesRegularExpression('/id="otDriveSlide-ecm"[^>]*aria-hidden="true"[^>]*inert/', $two);
 
         // Open with a request waiting for her answer
         $requestPk = $this->request(self::ROHAN, self::ADITI, 'House Journal Society Representative');
