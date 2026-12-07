@@ -941,9 +941,19 @@ class WhosWhoController extends Controller
             return null;
         }
 
+        $relative = ltrim($photoPath, '/');
+        // The value comes from the database and is joined onto a disk path: never let it climb out.
+        if (str_contains($relative, '..')) {
+            return null;
+        }
+
         foreach ([
-            storage_path('app/public/'.ltrim($photoPath, '/')),
-            public_path('storage/'.ltrim($photoPath, '/')),
+            // Where the page itself serves student photos from (build_student_photo_url()):
+            // student_master.photo_path holds only a file name inside this folder. Without this
+            // candidate the PDF/print export found no photo for any student.
+            storage_path('app/public/form-uploads/photo/'.$relative),
+            storage_path('app/public/'.$relative),
+            public_path('storage/'.$relative),
         ] as $fullPath) {
             if (! is_file($fullPath) || ! is_readable($fullPath)) {
                 continue;
