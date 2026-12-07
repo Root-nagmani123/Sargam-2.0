@@ -11,6 +11,10 @@
 <script src="{{ asset('js/app-native.js') }}?v={{ filemtime(public_path('js/app-native.js')) }}"
     data-base="{{ url('/') }}/" data-home="{{ route('app.home') }}"></script>
 <script>
+    // List tables the app shows as labelled cards (table-stack.js reads this; the web stacks
+    // .programme-dt-table only). Calendars and DataTables' header clones are excluded there.
+    window.DS_STACK_SELECTOR = 'table.table, table.dataTable';
+
     // The top bar's Back: the previous page, or the app home when there is none.
     document.addEventListener('click', function (event) {
         if (!event.target.closest('[data-app-back]')) return;

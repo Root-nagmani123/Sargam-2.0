@@ -1375,7 +1375,7 @@
     })();
     </script>
     @endauth
-    @includeWhen($sargamAppChrome, 'app.partials.tabbar', ['active' => null, 'appUnread' => $appUnread ?? 0])
+    @includeWhen($sargamAppChrome, 'app.partials.inner-page-end', ['appUnread' => $appUnread ?? 0])
 </body>
 
 </html>

@@ -125,6 +125,7 @@
     </style>
 </head>
 <body>
+    @include('app.partials.error-chrome', ['title' => 'Session Expired'])
     <div class="error-container">
         <div class="error-icon">⏱️</div>
         <div class="error-code">419</div>

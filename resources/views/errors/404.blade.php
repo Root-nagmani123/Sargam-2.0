@@ -125,6 +125,7 @@
     </style>
 </head>
 <body>
+    @include('app.partials.error-chrome', ['title' => 'Page Not Found'])
     <div class="error-container">
         <div class="error-icon">🔍</div>
         <div class="error-code">404</div>

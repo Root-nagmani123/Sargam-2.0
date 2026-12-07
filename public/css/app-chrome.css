@@ -16,6 +16,14 @@
     --app-chrome-safe-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
 }
 
+/* Existing pages are not drawn edge to edge (no viewport-fit=cover): Android already keeps
+   them clear of the system bars, so the bars add no inset of their own there. The app's own
+   screens (body.app-shell) are edge to edge and keep the insets. */
+body.sargam-app-chrome:not(.app-shell) {
+    --app-chrome-safe-top: 0px;
+    --app-chrome-safe-bottom: 0px;
+}
+
 /* Room for the bars: content never sits under them. */
 body.sargam-app-chrome { padding-bottom: calc(var(--app-chrome-tab-h) + var(--app-chrome-safe-bottom)) !important; }
 

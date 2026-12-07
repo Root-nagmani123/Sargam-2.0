@@ -125,6 +125,7 @@
     </style>
 </head>
 <body>
+    @include('app.partials.error-chrome', ['title' => 'Too Many Requests'])
     <div class="error-container">
         <div class="error-icon">🔄</div>
         <div class="error-code">429</div>

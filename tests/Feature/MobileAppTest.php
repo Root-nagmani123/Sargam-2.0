@@ -141,4 +141,42 @@ class MobileAppTest extends TestCase
             ->assertRedirect('/');
         $this->assertGuest();
     }
+
+    public function test_existing_pages_get_the_app_bars_and_page_layer_only_in_the_app(): void
+    {
+        $user = $this->anyUser();
+        $this->actingAs($user)->withSession(['user_roles' => $user->sessionRoles()]);
+
+        $this->asApp()->get(route('admin.password.change_password'))
+            ->assertOk()
+            ->assertSee('app-topbar', false)
+            ->assertSee('app-tabbar', false)
+            ->assertSee('css/app-pages.css', false)
+            ->assertSee("window.DS_STACK_SELECTOR", false);
+    }
+
+    public function test_browsers_get_existing_pages_without_the_app_layer(): void
+    {
+        $user = $this->anyUser();
+        $this->actingAs($user)->withSession(['user_roles' => $user->sessionRoles()]);
+
+        $this->withHeader('User-Agent', 'Mozilla/5.0 (Linux; Android 14) Chrome/140 Mobile Safari/537.36')
+            ->get(route('admin.password.change_password'))
+            ->assertOk()
+            ->assertDontSee('app-topbar', false)
+            ->assertDontSee('css/app-pages.css', false);
+    }
+
+    public function test_error_pages_get_the_app_bars_only_in_the_app(): void
+    {
+        $this->asApp()->get('/__no-such-page-' . Str::random(8))
+            ->assertNotFound()
+            ->assertSee('app-topbar', false)
+            ->assertSee('Page Not Found', false);
+
+        $this->withHeader('User-Agent', 'Mozilla/5.0 (Windows NT 10.0) Chrome/140')
+            ->get('/__no-such-page-' . Str::random(8))
+            ->assertNotFound()
+            ->assertDontSee('app-topbar', false);
+    }
 }

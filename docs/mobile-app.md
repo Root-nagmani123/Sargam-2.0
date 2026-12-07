@@ -21,6 +21,12 @@ Android (mobile/)                         Laravel (this repo)
 - **One design.** The app's own screens are built from the web's markup and load the web's fonts, theme and dashboard styles (`app/partials/head.blade.php`), so they look like the pages the app opens. Home shows the web dashboard's hero card and its tile grid exactly as the server renders it (`admin.dashboard.cards` → `grid`).
 - **The same bars on every page.** A white top bar like the web header (`app/partials/topbar.blade.php`: emblem and Sargam 2.0 logo on the app's tabs; Back, page title and Home on other pages) and a bottom bar with Home, Modules, Alerts and Profile (`app/partials/tabbar.blade.php`), styled in `public/css/app-chrome.css`.
 - **Existing pages** (the `admin.layouts.master` and `admin.layouts.timetable` layouts) are shown in the app with the web header, sidebar and tab bar hidden (the same rules as `?embed=1`), between those two bars.
+- **The app's page layer.** In the app only, every existing page also gets `public/css/app-pages.css` and `public/js/app-pages.js` (loaded last, by `app/partials/inner-page-end.blade.php`), so pages read like app screens without changing their markup:
+  - List tables become labelled cards (`table-stack.js`, which the app points at every `table.table` / `table.dataTable`, including DataTables scrollX and Responsive tables).
+  - DataTables lists load more rows as you scroll (append mode: the next page at the table's own page length, earlier rows kept above it) and show "Showing n of N" instead of page numbers. Lists paged by Laravel's paginator keep their page numbers, styled for the app: their pages wire row buttons when they load, so rows fetched later would not work.
+  - Filter blocks fold behind a "Filters" button with a count of active filters; the search box stays visible above it.
+  - Forms get full-width 44 px controls (16 px text, so Android does not zoom), cards get the app's surface, tabs scroll in one row, and pop-ups (Bootstrap modals) open as bottom sheets.
+- **Error pages** (`resources/views/errors/*`) get the same bars in the app (`app/partials/error-chrome.blade.php`), so a 403 or 404 always has Back and Home.
 - **Native behaviour** (`public/js/app-native.js`, loaded on every page in the app) uses the plugins Android injects into each page (`window.Capacitor.Plugins`). It covers the splash screen, the Back button, deep links and app resume.
 - **Files, PDFs and print views** open in the in-app viewer that already existed (`partials/app-file-links`).
 
@@ -167,7 +173,8 @@ Use Play App Signing: Google holds the app signing key, and this key only upload
 ## 10. Not done yet
 
 - **Push notifications (FCM).** Needs a Firebase project, `google-services.json`, `@capacitor/push-notifications`, a device-token table and server-side sending. The shell already opens same-site routes from links (`SargamNative.open(path)`), so a notification payload `{ "route": "/app#alerts" }` can reuse it.
-- **Mobile-specific forms.** Existing forms appear as the responsive web renders them. Rebuild the most-used ones as app screens over time.
+- **Mobile-specific forms.** Existing forms get the app's sizing and layout (app-pages.css), not a redesign. Rebuild the most-used ones as app screens over time.
+- **Lazy loading for Laravel-paged lists** (about 35 pages using `->links()`): needs each page's row buttons wired by delegation (or the page to use DataTables) first.
 - **Downloads.** The viewer's Download button still hands the file to the phone's browser through a short-lived link. There is no in-app download manager.
 - **Dark mode.** Not implemented. The existing pages have no reliable dark theme, so a partial one is not shipped.
 - **Settings screen.** Not added: there are no app settings with a backend behind them yet.
