@@ -66,9 +66,20 @@ With one staff login and one officer-trainee login that each have a visible noti
 
 ## 4. Rollback
 
-1. Revert the code first. The old code ignores `notice_reads`.
-2. Leave the table in place. After the revert the migration file is gone, so
-   `php artisan migrate:rollback` prints `Migration not found` for it and skips
-   it. That is harmless: an unused table with its migration row.
-3. Only if the table must go, drop it once the old code is confirmed live, and
-   delete its `migrations` row in the same change window.
+1. Revert the code first. The old code ignores `notice_reads`. Do not drop the
+   table while the new code is still serving.
+2. Do not run `php artisan migrate:rollback` to remove it. After the revert the
+   migration file is gone, so the command prints `Migration not found`, exits 0
+   and changes nothing. Worse, while this migration's row is the latest batch,
+   **every later `migrate:rollback` does the same and rolls back nothing**.
+3. Once the old code is confirmed live, remove the table and its row together,
+   in the same change window and before any other rollback is attempted:
+
+   ```sql
+   DROP TABLE notice_reads;
+   DELETE FROM migrations WHERE migration = '2026_12_07_100000_create_notice_reads_table';
+   ```
+
+   Then confirm `SHOW TABLES LIKE 'notice_reads';` returns nothing and the
+   `migrations` row is gone. Read data is lost; it only affects which notices
+   show as read, and a re-deploy starts from no reads.

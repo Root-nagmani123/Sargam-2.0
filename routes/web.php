@@ -677,8 +677,9 @@ Route::middleware(['auth'])->group(function () {
             ->whereNumber('id')
             ->name('notice.attachment');
 
+        // At most 18 digits: a longer id overflows markRead(int $id) and returned 500 (PR #394 F-004).
         Route::post('/notice/{id}/read', [NoticeNotificationController::class, 'markRead'])
-            ->whereNumber('id')
+            ->where('id', '[0-9]{1,18}')
             ->name('notice.read');
 
         Route::resource('notice', NoticeNotificationController::class)

@@ -219,6 +219,9 @@ class NoticeAudienceTest extends TestCase
         $this->assertSame(1, DB::table('notice_reads')
             ->where('user_id', $recipient->pk)->where('notice_pk', $notice->pk)->count());
 
+        // An id too long for an int is a 404 from the route, not a 500 from markRead(int $id).
+        $this->as($recipient, [])->postJson('/admin/notice/99999999999999999999/read')->assertNotFound();
+
         // Same category, another department's notice: not in this login's feed.
         $this->as($recipient, [])->postJson(route('admin.notice.read', $elsewhere->pk))->assertNotFound();
         $this->assertFalse(DB::table('notice_reads')
