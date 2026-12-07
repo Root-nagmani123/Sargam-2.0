@@ -8,6 +8,18 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-07: Re-exam dates may not include a day with another exam of the course.** Tester: a
+  re-exam must not be set on a date that already has an exam. Create Re-exam and Edit Re-exam refuse
+  (422) a start–end range holding any day on which the same course already has an exam: "An exam is
+  already set on <day> (Subject — Component on <drive>). The re-exam dates cannot include a day on
+  which this course already has an exam." An exam = a component of a drive of the course that is not
+  Closed (main drive, other drives, other re-exams; the edited re-exam's own left out), on the days of
+  its CC slot, else its tentative slot, else `exam_date`..`exam_end_date`; a component with no date is
+  not counted. Other courses are not checked (decided). `ReexamService::examOnDays()`, called from
+  `dateError($main, $start, $end, $self)`. The popup shows the server's message. The faculty setup's
+  time-clash rule (`slotClashError`) is unchanged. Tests:
+  `CoeReexamFlowTest::test_reexam_dates_cannot_include_a_day_with_another_exam_of_the_course`.
+
 - **2026-12-07: Marksheet Generation: no OTs ticked on coming back.** Tester (UDC): after View /
   View & Verify and Back, some OTs were already ticked. The browser restored the old checkbox
   state (form restore / back-forward cache), and once the list changed the ticks landed on other

@@ -561,9 +561,10 @@ class ReexamService
         if (! self::isReexamDrive((int) $drive->id)) {
             throw new ResultMarksException('This is not a re-exam drive.');
         }
-        // Inside the course's dates, after the main drive ends (tester 2026-12-04).
+        // Inside the course's dates, after the main drive ends (tester 2026-12-04),
+        // on no day with another exam of the course (2026-12-07).
         $main = Reexam::with('mainDrive')->where('reexam_drive_id', $drive->id)->first()?->mainDrive;
-        if ($main && ($error = self::dateError($main, $start, $end))) {
+        if ($main && ($error = self::dateError($main, $start, $end, (int) $drive->id))) {
             throw new ResultMarksException($error);
         }
 
@@ -832,7 +833,8 @@ class ReexamService
         if ($keys === []) {
             throw new ResultMarksException('Tick at least one OT for the re-exam.');
         }
-        // Inside the course's dates, after the main drive ends (tester 2026-12-04).
+        // Inside the course's dates, after the main drive ends (tester 2026-12-04),
+        // on no day with another exam of the course (2026-12-07).
         if ($error = self::dateError($main, $start, $end)) {
             throw new ResultMarksException($error);
         }
@@ -967,8 +969,12 @@ class ReexamService
         return ['min' => $min, 'max' => $course['course_end'], 'main_end' => $mainEnd] + $course;
     }
 
-    /** Why $start..$end (Y-m-d) cannot be a re-exam of $main, or null (dateWindow()). */
-    public static function dateError(ExaminationDrive $main, string $start, string $end): ?string
+    /**
+     * Why $start..$end (Y-m-d) cannot be a re-exam of $main, or null: dateWindow(), and no
+     * exam of the course already set on a day of the range (examOnDays()). $self = the re-exam
+     * drive being edited (its own exams are left out).
+     */
+    public static function dateError(ExaminationDrive $main, string $start, string $end, ?int $self = null): ?string
     {
         $w = self::dateWindow($main);
         $show = fn (?string $d) => $d ? \Carbon\Carbon::parse($d)->format('d-m-Y') : '…';
@@ -978,6 +984,56 @@ class ReexamService
         }
         if ($w['main_end'] && $start <= $w['main_end']) {
             return "The re-exam must start after the main examination drive ends ({$show($w['main_end'])}).";
+        }
+        if ($exam = self::examOnDays((int) $main->course_master_pk, $start, $end, $self)) {
+            $days = $exam['from'] === $exam['to'] ? $show($exam['from']) : $show($exam['from']).' to '.$show($exam['to']);
+
+            return "An exam is already set on {$days} ({$exam['name']} on {$exam['drive']}). "
+                .'The re-exam dates cannot include a day on which this course already has an exam.';
+        }
+
+        return null;
+    }
+
+    /**
+     * The first exam of the course (a component of a drive that is not Closed, other than $self)
+     * set on a day of $start..$end, or null. Its days: the slot that counts (the CC's confirmed
+     * slot, else the tentative one: slotStart / slotEnd), else exam_date..exam_end_date. A
+     * component with no date is not an exam set yet.
+     *
+     * @return array{from: string, to: string, name: string, drive: string}|null
+     */
+    public static function examOnDays(int $coursePk, string $start, string $end, ?int $self = null): ?array
+    {
+        $rows = ExaminationDriveComponentMap::query()
+            ->join('examination_drives as ed', 'ed.id', '=', 'examination_drive_component_maps.examination_drive_id')
+            ->where('ed.course_master_pk', $coursePk)
+            ->where('ed.status', '!=', ExaminationDrive::STATUS_CLOSED)
+            ->when($self, fn ($q) => $q->where('ed.id', '!=', $self))
+            ->where(fn ($q) => $q->whereNotNull('examination_drive_component_maps.exam_date')
+                ->orWhereNotNull('examination_drive_component_maps.proposed_start_at')
+                ->orWhereNotNull('examination_drive_component_maps.exam_start_at'))
+            ->with(['subject', 'component'])
+            ->orderBy('examination_drive_component_maps.id')
+            ->get(['examination_drive_component_maps.*', 'ed.drive_name']);
+
+        $day = fn ($value) => $value ? \Carbon\Carbon::parse($value)->toDateString() : null;
+        foreach ($rows as $row) {
+            $from = $day($row->slotStart()) ?? $day($row->exam_date);
+            $to = $day($row->slotEnd()) ?? $day($row->exam_end_date) ?? $from;
+            if (! $from || $from > $end || $to < $start) {
+                continue;
+            }
+
+            return [
+                'from' => $from,
+                'to' => max($from, $to),
+                'name' => implode(' — ', array_filter([
+                    CourseParticipants::plainName((string) ($row->subject->subject_name ?? '')),
+                    CourseParticipants::plainName((string) ($row->component->component_name ?? '')),
+                ])) ?: 'An exam',
+                'drive' => filled($row->drive_name) ? CourseParticipants::plainName((string) $row->drive_name) : 'Examination Drive #'.$row->examination_drive_id,
+            ];
         }
 
         return null;

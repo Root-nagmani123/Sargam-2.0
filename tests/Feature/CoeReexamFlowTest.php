@@ -230,6 +230,47 @@ class CoeReexamFlowTest extends TestCase
         $this->editReexam($reexam, 5, 60)->assertOk();
     }
 
+    public function test_reexam_dates_cannot_include_a_day_with_another_exam_of_the_course(): void
+    {
+        DB::table('course_master')->where('pk', $this->drive->course_master_pk)
+            ->update(['start_year' => now()->subDays(30)->toDateString(), 'end_date' => now()->addDays(60)->toDateString()]);
+        // Another drive of the course has an exam on day +12 (a closed drive's does not count).
+        $other = function (int $status) {
+            $drive = ExaminationDrive::create([
+                'drive_name' => 'ZZ Reexam Day Clash '.$status, 'examination_type_master_pk' => $this->drive->examination_type_master_pk,
+                'term_master_pk' => $this->drive->term_master_pk, 'course_master_pk' => $this->drive->course_master_pk,
+                'phase' => $this->drive->phase, 'academic_session' => $this->drive->academic_session,
+                'start_date' => now()->addDays(11)->toDateString(), 'end_date' => now()->addDays(13)->toDateString(),
+                'status' => $status, 'cc_status' => ExaminationDrive::CC_APPROVED,
+            ]);
+            DB::table('examination_drive_component_maps')->insert([
+                'examination_drive_id' => $drive->id, 'subject_master_pk' => $this->subjectB, 'component_master_pk' => $this->compY,
+                'faculty_master_pk' => $this->facultyPk, 'max_marks' => 10, 'passing_marks' => 5, 'source' => 'Faculty', 'weightage' => 100,
+                'exam_date' => now()->addDays(12)->toDateString(), 'exam_end_date' => now()->addDays(12)->toDateString(),
+            ]);
+        };
+        $post = fn (int $from, int $to) => $this->actingAs($this->admin)->postJson(route('admin.coe.examination-drive.reexam.store', $this->drive->id), [
+            'keys' => [$this->subjectA.':'.$this->ots[0]],
+            'start_date' => now()->addDays($from)->toDateString(), 'end_date' => now()->addDays($to)->toDateString(),
+        ]);
+
+        $other(ExaminationDrive::STATUS_CLOSED);
+        $this->assertNull(ReexamService::examOnDays((int) $this->drive->course_master_pk, now()->addDays(10)->toDateString(), now()->addDays(20)->toDateString()));
+        $other(ExaminationDrive::STATUS_ACTIVE);
+
+        // A range holding day +12: refused, naming the exam.
+        $post(10, 20)->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'An exam is already set on '.now()->addDays(12)->format('d-m-Y'))
+            && str_contains($m, 'ZZ Reexam Day Clash'));
+        $post(12, 12)->assertStatus(422);
+        $this->assertFalse(Reexam::where('main_drive_id', $this->drive->id)->exists());
+
+        // Around it: allowed. Edit Re-exam refuses a range that takes the day in.
+        $post(13, 20)->assertOk();
+        $reexam = ExaminationDrive::findOrFail(Reexam::where('main_drive_id', $this->drive->id)->value('reexam_drive_id'));
+        $this->editReexam($reexam, 5, 20)->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'An exam is already set on'));
+        $this->editReexam($reexam, 14, 25)->assertOk();
+    }
+
     public function test_no_list_until_every_mark_is_final(): void
     {
         $this->mark($this->drive->id, $this->subjectA, $this->compX, $this->ots[2], 40, 1);   // a draft
