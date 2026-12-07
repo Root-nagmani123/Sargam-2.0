@@ -206,39 +206,36 @@ $greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good
         </div>
         @endif
 
-        <div class="card dashboard-hero-card shadow-sm rounded-3 border-0 mb-3">
-            <div class="card-body py-3 px-4">
-                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
-                    <div class="min-w-0">
-                        <p class="text-body-secondary mb-1 small">
-                            {{ $greeting }},
-                            <span class="text-primary fw-semibold">{{ $userName }}</span>
-                        </p>
-                        @php
-                            $dashboardTitle = $dashboardModule && $dashboardModule->slug !== 'home'
-                                ? $dashboardModule->name.' Dashboard' : 'Dashboard';
-                        @endphp
-                        <h1 class="h3 fw-bold text-dark mb-0">{{ $dashboardTitle }}</h1>
-                        <div id="dashboard-hero-action" aria-live="polite">
-                            @include('admin.dashboard.partials.hero-action')
-                        </div>
+        {{-- Same shell as the new-design page header (x-breadcrum): white, hairline
+             border, 1.25rem title, 2.5rem action controls on one centre line. --}}
+        <div class="dashboard-hero-card rounded-1 px-3 px-md-4 py-3 mb-3">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+                <div class="min-w-0">
+                    <p class="dashboard-hero-greeting mb-1">
+                        {{ $greeting }},
+                        <span class="text-primary fw-semibold">{{ $userName }}</span>
+                    </p>
+                    @php
+                        $dashboardTitle = $dashboardModule && $dashboardModule->slug !== 'home'
+                            ? $dashboardModule->name.' Dashboard' : 'Dashboard';
+                    @endphp
+                    <h1 class="dashboard-hero-title mb-0">{{ $dashboardTitle }}</h1>
+                    <div id="dashboard-hero-action" aria-live="polite">
+                        @include('admin.dashboard.partials.hero-action')
                     </div>
-                    <div class="ms-auto d-flex align-items-center gap-2 gap-md-3">
-                        @if($customiseCards->isNotEmpty() || $customisePanels->isNotEmpty())
-                        <button type="button" class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1"
-                            data-bs-toggle="modal" data-bs-target="#dashboardCustomiseModal">
-                            <i class="bi bi-sliders" aria-hidden="true"></i> Customise
-                        </button>
-                        @endif
-                        <i class="bi bi-clock text-primary lh-1 fs-5" aria-hidden="true"></i>
-                        <div class="lh-sm text-end">
-                            <div class="text-primary fw-bold tabular-nums lh-1 fs-5">
-                                <span id="dashboard-live-time">{{ now()->format('H:i') }}</span>
-                            </div>
-                            <p class="text-body-secondary small mb-0 mt-1">
-                                {{ now()->format('l, d F Y') }}
-                            </p>
-                        </div>
+                </div>
+                <div class="dashboard-hero-tools ms-auto d-flex flex-wrap align-items-center gap-2">
+                    @if($customiseCards->isNotEmpty() || $customisePanels->isNotEmpty())
+                    <button type="button" class="btn btn-outline-primary dashboard-hero-btn d-inline-flex align-items-center gap-2"
+                        data-bs-toggle="modal" data-bs-target="#dashboardCustomiseModal">
+                        <i class="bi bi-sliders" aria-hidden="true"></i> Customise
+                    </button>
+                    @endif
+                    <div class="dashboard-hero-clock d-inline-flex align-items-center gap-2">
+                        <i class="bi bi-clock" aria-hidden="true"></i>
+                        <span class="dashboard-hero-clock__time" id="dashboard-live-time">{{ now()->format('H:i') }}</span>
+                        <span class="dashboard-hero-clock__sep" aria-hidden="true"></span>
+                        <span class="dashboard-hero-clock__date">{{ now()->format('l, d F Y') }}</span>
                     </div>
                 </div>
             </div>

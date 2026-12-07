@@ -3,10 +3,83 @@
     min-height: 100%;
 }
 
-/* Page header card (reference design) */
+/* Page header — matches the new-design header shell (components/breadcrum) */
 .dashboard-hero-card {
-    border: 1px solid var(--bs-border-color-translucent);
     background: #fff;
+    border: 1px solid #eef1f4;
+    transition: box-shadow 0.2s ease;
+}
+
+.dashboard-hero-card:hover {
+    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+}
+
+.dashboard-hero-greeting {
+    font-size: 0.875rem;
+    color: #667085;
+}
+
+.dashboard-hero-title {
+    font-size: 1.25rem;
+    font-weight: 700;
+    line-height: 1.15;
+    letter-spacing: -0.01em;
+    color: var(--bs-dark);
+}
+
+/* Customise button and clock share one 2.5rem height so they sit on one line */
+.dashboard-hero-btn,
+.dashboard-hero-clock {
+    min-height: 2.5rem;
+    border-radius: 0.6rem;
+}
+
+.dashboard-hero-btn {
+    font-weight: 600;
+    padding-inline: 1.15rem;
+}
+
+.dashboard-hero-clock {
+    padding: 0 1rem;
+    border: 1px solid #eef1f4;
+    background: #f8fafc;
+    color: var(--bs-primary);
+    white-space: nowrap;
+}
+
+.dashboard-hero-clock__time {
+    font-weight: 700;
+    font-size: 1rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.dashboard-hero-clock__sep {
+    width: 1px;
+    height: 1rem;
+    background: #d0d5dd;
+}
+
+.dashboard-hero-clock__date {
+    font-size: 0.875rem;
+    color: #667085;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .dashboard-hero-card {
+        transition: none;
+    }
+}
+
+@media (max-width: 575.98px) {
+    .dashboard-hero-tools {
+        width: 100%;
+    }
+
+    .dashboard-hero-btn,
+    .dashboard-hero-clock {
+        flex: 1 1 auto;
+        justify-content: center;
+    }
 }
 
 /* Birthday banner — shown only to the employee whose birthday it is.
