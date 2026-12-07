@@ -109,6 +109,8 @@
 /* Codes already given to another faculty on the same component: shown, not selectable */
 .fedc-rn-item.is-taken { background:var(--ds-surface-2);color:var(--ds-ink-muted); }
 .fedc-rn-item.is-taken label { cursor:not-allowed; }
+.fedc-rn-infos   { display:flex;flex-wrap:wrap;gap:2px 12px;margin-top:2px;font-size:12px;color:var(--ds-ink-muted); }
+.fedc-rn-info-k  { font-weight:600; }
 .fedc-rn-owner   { margin-left:auto;font-size:11px;font-weight:600;color:#b45309;background:#fef3c7;border-radius:10px;padding:2px 8px;white-space:nowrap; }
 .fedc-rn-summary { display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;font-size:12px; }
 .fedc-rn-summary span { border-radius:10px;padding:2px 9px;font-weight:600; }
@@ -491,7 +493,7 @@
 
 {{-- ── Code picker: Select Roll Number / Select Unique Codes (list built by JS) ── --}}
 <div class="modal fade" id="fedcRollModal" tabindex="-1" aria-labelledby="fedcRollModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered" style="max-width:460px">
+    <div class="modal-dialog modal-dialog-centered" style="max-width:560px">
         <div class="modal-content border-0 shadow rounded-4">
             <div class="modal-header border-0 pb-1">
                 <h5 class="modal-title fw-bold" id="fedcRollModalLabel">Select Roll Number</h5>
@@ -527,6 +529,8 @@ $(function () {
     // Generated in COE › Roll Numbers / Unique Participant Code for the drive's course.
     var ROLL_NUMBERS = @json($rollNumbers);
     var UNIQUE_CODES = @json($uniqueCodes);
+    // {code: [[header, value], ...]}: what Generate Unique Code chose to show the faculty.
+    var UNIQUE_DETAILS = @json((object) $uniqueDetails);
     var EXAM_MODES = @json($examModes);
     var EXAM_TYPES = @json($componentExamTypes);
     // null = no limit / not set; see the warnings above the table.
@@ -1105,7 +1109,12 @@ $(function () {
         bootstrap.Modal.getOrCreateInstance($assignModal[0]).hide();
         openPicker({
             title: 'Select Unique Codes', forText: 'Unique Participant Codes for ' + name,
-            items: UNIQUE_CODES.map(function (c) { return { value: c, label: '<strong>' + esc(c) + '</strong>' }; }),
+            items: UNIQUE_CODES.map(function (c) {
+                var info = (UNIQUE_DETAILS[c] || []).map(function (d) {
+                    return '<span class="fedc-rn-info"><span class="fedc-rn-info-k">' + esc(d[0]) + ':</span> ' + esc(d[1]) + '</span>';
+                }).join('');
+                return { value: c, label: '<strong>' + esc(c) + '</strong>' + (info ? '<span class="fedc-rn-infos">' + info + '</span>' : '') };
+            }),
             picked: $tr.data('uniq') || [],
             // Codes picked on the other Multi Faculty rows of this component.
             // Codes of other faculty on the other Multi Faculty rows of this component (not yet
