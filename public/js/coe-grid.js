@@ -1339,4 +1339,19 @@
         simpleMasterServerSide: simpleMasterServerSide,
         confirmStatus: confirmStatus, init: init, upload: upload, dropzone: dropzone, freeze: freeze, confirmDelete: confirmDelete,
         confirm: confirmDelete };
+
+    /* Toolbar filters (Select2): the box is narrow (150px) but the open list grows to its
+       longest option, one line each (tester: "filter dropdown text is appearing multiline").
+       Width is set per open: at least the box, at most 420px (coe-admin.css
+       .coe-filter-dropdown); a longer option ends in "…" with the full name as its title. */
+    $(document).on('select2:open', '.coe-toolbar select', function () {
+        var s2 = $(this).data('select2');
+        if (!s2 || !s2.$dropdown) { return; }
+        var $box = $(this).next('.select2-container');
+        s2.$dropdown.addClass('coe-filter-dropdown')
+            .find('.select2-dropdown').css('min-width', $box.outerWidth() || 0);
+    });
+    $(document).on('mouseenter', '.coe-filter-dropdown .select2-results__option', function () {
+        if (this.scrollWidth > this.clientWidth) { this.title = $.trim(this.textContent); }
+    });
 })(window, jQuery);

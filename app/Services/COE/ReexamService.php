@@ -256,8 +256,8 @@ class ReexamService
 
     /**
      * Agreed flow (2026-11-23): a re-exam opens once **Merit & Ranking shows Pass / Fail**
-     * for every participant of the drive (an OT is ranked there only when all their marks
-     * on the drive are approved and moderated; merit is drive-wise). No marksheet signing
+     * for every participant of the drive (an OT is ranked there once all their marks on the
+     * drive are approved; moderation is not waited for, 2026-11-30; merit is drive-wise). No marksheet signing
      * needed. Else why not, or null.
      *
      * @param  array<int, array<int, true>>  $results  drive id => student pk => true (has Pass / Fail)
@@ -272,7 +272,7 @@ class ReexamService
 
         return $missing === 0 ? null
             : 'Merit & Ranking does not show Pass / Fail yet for '.$missing.' of '.count($participants)
-                .' OTs (their marks on this drive are not all approved and moderated). The re-exam opens once it does.';
+                .' OTs (their marks on this drive are not all approved yet). The re-exam opens once it does.';
     }
 
     /**
@@ -376,7 +376,7 @@ class ReexamService
             }
 
             return ['ready' => false, 'next_no' => $nextNo, 'rows' => [],
-                'message' => 'Results are not final yet: '.implode(', ', $parts).' OT-subject marks are not approved (and moderated) yet.'];
+                'message' => 'Results are not final yet: '.implode(', ', $parts).' OT-subject marks are not approved yet.'];
         }
 
         usort($rows, fn ($a, $b) => strnatcasecmp($a['subject'], $b['subject'])
@@ -391,8 +391,8 @@ class ReexamService
     }
 
     /**
-     * A mark the result may count. Main drive: approved and moderated (Merit rule,
-     * ResultMarksService::isFinal). Re-exam: **no moderation** for re-exams, so approved is enough.
+     * A mark the result may count: approved, on the main drive (ResultMarksService::isFinal;
+     * moderation is not waited for) as on a re-exam.
      */
     public static function markIsFinal(?\App\Models\COE\EvaluationMark $m, bool $reexam): bool
     {

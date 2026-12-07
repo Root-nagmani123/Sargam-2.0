@@ -100,7 +100,7 @@ class CoeMeritMultiSubjectFlowTest extends TestCase
         return $this->drive->id.':'.$this->subjects[$s].':'.$this->components[$c];
     }
 
-    public function test_every_ot_is_ranked_once_all_subjects_and_components_are_approved_and_moderated(): void
+    public function test_every_ot_is_ranked_once_all_subjects_and_components_are_approved_without_moderation(): void
     {
         $fill = fn (string $s, string $c, string $v) => [$this->key($s, $c) => array_fill_keys($this->ots, $v)];
 
@@ -114,17 +114,16 @@ class CoeMeritMultiSubjectFlowTest extends TestCase
 
         $results = app(ResultMarksService::class);
 
-        // Not moderated yet: nobody ranked, and the page says which components hold each OT back.
+        // Moderation is not mandatory: approved marks rank everyone at once, nothing blocked.
         $before = $results->merit('active', (int) $this->drive->course_master_pk);
-        $this->assertSame([], $before['rows']);
-        $this->assertCount(count($this->ots), $before['blocked']);
-        $this->assertSame(['not moderated'], array_values(array_unique(array_column($before['blocked'][0]['missing'], 'reason'))));
-        $this->assertCount(3, $before['blocked'][0]['missing']);
+        $this->assertSame(0, $before['pending']);
+        $this->assertSame([], $before['blocked']);
+        $this->assertCount(count($this->ots), $before['rows']);
+        $this->assertSame(75.0, $before['rows'][0]['grand']);
         $this->actingAs($this->admin)->get(route('admin.coe.merit-ranking.index', ['course' => $this->drive->course_master_pk]))
-            ->assertOk()->assertSee('Why not ranked: 3 component(s) still need a final mark')
-            ->assertSee('Approved, not moderated (Marks Moderation)');
+            ->assertOk()->assertDontSee('Why not ranked')->assertDontSee('not moderated');
 
-        // Marks Moderation: moderate every row of the drive.
+        // Marks Moderation is still possible afterwards; the moderated marks then count.
         $rows = collect($results->moderationSheet('active'))->filter(fn ($r) => str_starts_with($r['key'], $this->drive->id.':'));
         $this->assertSame(3 * count($this->ots), $rows->count(), 'every OT × component is on Marks Moderation');
         $this->assertSame([], $rows->where('status', '!=', 'not-moderated')->pluck('status', 'key')->all());

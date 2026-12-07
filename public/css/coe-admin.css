@@ -21,13 +21,13 @@
 
 .coe-page,
 .coe-modal {
-    --coe-brand: #004384;          /* canonical brand navy */
+    --coe-brand: #004384; /* canonical brand navy */
     --coe-brand-hover: #00356a;
     --coe-danger: #e31b54;
     --coe-danger-soft: #fde4ea;
     --coe-danger-line: #fda4b8;
     --coe-success: #17b26a;
-    --coe-warn: #f79009;          /* Deactivate — amber */
+    --coe-warn: #f79009; /* Deactivate — amber */
     --coe-warn-strong: #dc6803;
     --coe-warn-soft: #fef0c7;
     --coe-success-soft: #dcfae6;
@@ -41,7 +41,9 @@
     color: var(--ds-ink);
 }
 
-.coe-page .coe-secondary-actions .btn i { color: var(--coe-brand); }
+.coe-page .coe-secondary-actions .btn i {
+    color: var(--coe-brand);
+}
 
 .coe-page .coe-secondary-actions .btn:hover {
     background: var(--ds-surface-2);
@@ -49,13 +51,19 @@
 }
 
 /* ── Toolbar ── */
-.coe-page .coe-toolbar .programme-dt-filter-select { width: 150px; }
+.coe-page .coe-toolbar .programme-dt-filter-select {
+    width: 150px;
+}
 
 /* Four filters + Remove Filter + Columns + search overflow one line at 150px
    each on a 1440 screen with the sidebar open. */
-.coe-page .coe-toolbar--compact .programme-dt-filter-select { width: 128px; }
+.coe-page .coe-toolbar--compact .programme-dt-filter-select {
+    width: 128px;
+}
 /* …except the first ("Drive Name"), which would truncate. */
-.coe-page .coe-toolbar--compact .programme-dt-filter-select:first-of-type { width: 150px; }
+.coe-page .coe-toolbar--compact .programme-dt-filter-select:first-of-type {
+    width: 150px;
+}
 
 /* Search: an icon button reveals the DataTables filter slot (mockup has the
    icon only; the input appears on demand). */
@@ -82,7 +90,10 @@
    Eleven columns: the default 16px cell padding needs ~1310px, wider than the
    content area at 1366–1600 with the sidebar open. Tighter padding + a
    wrapping Drive column keep Action on screen without horizontal scroll. */
-.coe-page .programme-dt-table th { white-space: normal; vertical-align: middle; }
+.coe-page .programme-dt-table th {
+    white-space: normal;
+    vertical-align: middle;
+}
 
 /* !important only because custom.css:531/540 set the global padding with it. */
 .coe-page .programme-dt-table > thead > tr > th,
@@ -101,7 +112,9 @@
     white-space: nowrap;
 }
 
-.coe-page .coe-deadline.is-overdue { color: var(--coe-danger); }
+.coe-page .coe-deadline.is-overdue {
+    color: var(--coe-danger);
+}
 
 .coe-page .coe-attach {
     color: var(--coe-brand);
@@ -111,14 +124,20 @@
     white-space: nowrap;
 }
 
-.coe-page .coe-attach:hover { color: var(--coe-brand-hover); }
+.coe-page .coe-attach:hover {
+    color: var(--coe-brand-hover);
+}
 
-.coe-page .coe-muted { color: var(--ds-ink-muted); }
+.coe-page .coe-muted {
+    color: var(--ds-ink-muted);
+}
 
 /* Status column: centred workflow badge. One modifier per state so an
    unknown value falls back to the plain grey default. */
 .coe-page .programme-dt-table th.coe-col-center,
-.coe-page .programme-dt-table td.coe-col-center { text-align: center; }
+.coe-page .programme-dt-table td.coe-col-center {
+    text-align: center;
+}
 
 .coe-page .coe-state {
     display: inline-block;
@@ -132,24 +151,52 @@
     line-height: 1.25;
     text-align: center;
     white-space: normal;
-    min-width: 88px;              /* "Pending at / Rajbhasha" on two lines */
+    min-width: 88px; /* "Pending at / Rajbhasha" on two lines */
     max-width: 110px;
 }
 
 .coe-page .coe-state--pending,
 .coe-page .coe-state--pending-faculty,
-.coe-page .coe-state--pending-rajbhasha { background: #fef7c3; border-color: #fde68a; color: #b54708; }
+.coe-page .coe-state--pending-rajbhasha {
+    background: #fef7c3;
+    border-color: #fde68a;
+    color: #b54708;
+}
 .coe-page .coe-state--pending-cc,
-.coe-page .coe-state--unassigned { background: #e2e8f0; border-color: #cbd5e1; color: #475569; }
+.coe-page .coe-state--unassigned {
+    background: #e2e8f0;
+    border-color: #cbd5e1;
+    color: #475569;
+}
 .coe-page .coe-state--translated,
-.coe-page .coe-state--draft      { background: #e7eefb; border-color: #c7d7fe; color: var(--coe-brand); }
+.coe-page .coe-state--draft {
+    background: #e7eefb;
+    border-color: #c7d7fe;
+    color: var(--coe-brand);
+}
 
 /* Examination drive workflow status (ExaminationDrive::progress()), shared by
    the admin, faculty, COE and CC drive lists. */
-.coe-page .edc-status-pending { background: #fff3cd; border-color: #ffe69c; color: #856404; }
-.coe-page .edc-status-active  { background: #d1f0e0; border-color: #abefc6; color: #0d6832; }
-.coe-page .edc-status-closed  { background: #f8d7da; border-color: #f1aeb5; color: #842029; }
-.coe-page .edc-status-draft   { background: #e2e8f0; border-color: #cbd5e1; color: #475569; }
+.coe-page .edc-status-pending {
+    background: #fff3cd;
+    border-color: #ffe69c;
+    color: #856404;
+}
+.coe-page .edc-status-active {
+    background: #d1f0e0;
+    border-color: #abefc6;
+    color: #0d6832;
+}
+.coe-page .edc-status-closed {
+    background: #f8d7da;
+    border-color: #f1aeb5;
+    color: #842029;
+}
+.coe-page .edc-status-draft {
+    background: #e2e8f0;
+    border-color: #cbd5e1;
+    color: #475569;
+}
 
 /* Free-text reviewer comments: wrap, and cap the width so one long note
    can't push Action off the row. */
@@ -162,7 +209,11 @@
 }
 .coe-page .coe-state--frozen,
 .coe-page .coe-state--sent,
-.coe-page .coe-state--published  { background: var(--coe-success-soft); border-color: #abefc6; color: #067647; }
+.coe-page .coe-state--published {
+    background: var(--coe-success-soft);
+    border-color: #abefc6;
+    color: #067647;
+}
 
 /* ── Scope tabs (All / Translated) — links, one URL per scope ── */
 .coe-page .coe-tabs {
@@ -186,7 +237,9 @@
     white-space: nowrap;
 }
 
-.coe-page .coe-tab:hover { color: var(--coe-brand); }
+.coe-page .coe-tab:hover {
+    color: var(--coe-brand);
+}
 
 .coe-page .coe-tab.is-active {
     background: var(--coe-brand);
@@ -208,12 +261,21 @@
     right: 0;
     z-index: 1;
 }
-.coe-page .coe-master-table td.coe-cell-actions { background: #fff; }
-.coe-page .coe-master-table tbody tr:hover td.coe-cell-actions { background: #fafbfd; }
-.coe-page .coe-act[disabled] { opacity: .45; cursor: not-allowed; }
+.coe-page .coe-master-table td.coe-cell-actions {
+    background: #fff;
+}
+.coe-page .coe-master-table tbody tr:hover td.coe-cell-actions {
+    background: #fafbfd;
+}
+.coe-page .coe-act[disabled] {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
 
 .coe-page .programme-dt-table th:last-child,
-.coe-page .programme-dt-table td:last-child { text-align: center; }
+.coe-page .programme-dt-table td:last-child {
+    text-align: center;
+}
 
 .coe-page .coe-act-group {
     display: inline-flex;
@@ -228,7 +290,7 @@
     align-items: center;
     justify-content: flex-start;
     gap: 4px;
-    width: 58px;                  /* captions wrap: "Upload / Translated / Paper" */
+    width: 58px; /* captions wrap: "Upload / Translated / Paper" */
     padding: 0;
     margin: 0;
     border: 0;
@@ -242,8 +304,12 @@
     cursor: pointer;
 }
 
-.coe-page .coe-act:hover { color: var(--coe-brand-hover); }
-.coe-page .coe-act:hover .coe-act__label { text-decoration: underline; }
+.coe-page .coe-act:hover {
+    color: var(--coe-brand-hover);
+}
+.coe-page .coe-act:hover .coe-act__label {
+    text-decoration: underline;
+}
 
 .coe-page .coe-act__icon {
     display: flex;
@@ -252,12 +318,19 @@
     height: 22px;
 }
 
-.coe-page .coe-act__icon > i { font-size: 1.15rem; line-height: 1; }
+.coe-page .coe-act__icon > i {
+    font-size: 1.15rem;
+    line-height: 1;
+}
 
 /* A lone action with a long caption ("Upload or Create Original Paper"). */
-.coe-page .coe-act--wide { width: 96px; }
+.coe-page .coe-act--wide {
+    width: 96px;
+}
 
-.coe-page .coe-act--del { color: var(--coe-danger); }
+.coe-page .coe-act--del {
+    color: var(--coe-danger);
+}
 
 /* No file on record yet: shown, but greyed and inert (a live link that always
    fails is worse than a muted one — docs/new-design-index-page.md §3b). */
@@ -267,11 +340,22 @@
     opacity: 0.65;
 }
 
-.coe-page .coe-act.is-disabled:hover .coe-act__label { text-decoration: none; }
-.coe-page .coe-act--freeze { color: #0e9384; }
-.coe-page .coe-act--approve { color: #067647; }
-.coe-page .coe-act--unfreeze { color: #344054; }   /* dark, as designed: undoes a release */
-.coe-page .coe-act.is-busy { opacity: 0.5; pointer-events: none; }
+.coe-page .coe-act.is-disabled:hover .coe-act__label {
+    text-decoration: none;
+}
+.coe-page .coe-act--freeze {
+    color: #0e9384;
+}
+.coe-page .coe-act--approve {
+    color: #067647;
+}
+.coe-page .coe-act--unfreeze {
+    color: #344054;
+} /* dark, as designed: undoes a release */
+.coe-page .coe-act.is-busy {
+    opacity: 0.5;
+    pointer-events: none;
+}
 
 /* ── Empty state ── */
 .coe-page .coe-empty {
@@ -280,12 +364,17 @@
     color: var(--ds-ink-muted);
 }
 
-.coe-page .coe-empty i { font-size: 2.5rem; opacity: 0.35; }
+.coe-page .coe-empty i {
+    font-size: 2.5rem;
+    opacity: 0.35;
+}
 
 /* ============================================================================
    Modals
    ========================================================================= */
-.coe-modal { border-radius: 12px; }
+.coe-modal {
+    border-radius: 12px;
+}
 
 .coe-modal .coe-modal-header {
     border-bottom: 0;
@@ -298,7 +387,9 @@
     color: #101828;
 }
 
-.coe-modal .coe-modal-body { padding: 0.75rem 1.5rem 1.25rem; }
+.coe-modal .coe-modal-body {
+    padding: 0.75rem 1.5rem 1.25rem;
+}
 
 .coe-modal .coe-modal-footer {
     border-top: 0;
@@ -323,7 +414,10 @@
     color: var(--coe-danger);
 }
 
-:is(.coe-modal, .coe-page) .coe-btn-cancel:hover { background: #fff1f3; color: var(--coe-danger); }
+:is(.coe-modal, .coe-page) .coe-btn-cancel:hover {
+    background: #fff1f3;
+    color: var(--coe-danger);
+}
 
 /* The Freeze dialog's Cancel is navy, per the design. */
 :is(.coe-modal, .coe-page) .coe-btn-cancel--brand {
@@ -331,7 +425,10 @@
     color: var(--coe-brand);
 }
 
-:is(.coe-modal, .coe-page) .coe-btn-cancel--brand:hover { background: #eef3fb; color: var(--coe-brand); }
+:is(.coe-modal, .coe-page) .coe-btn-cancel--brand:hover {
+    background: #eef3fb;
+    color: var(--coe-brand);
+}
 
 :is(.coe-modal, .coe-page) .coe-btn-primary {
     min-width: 140px;
@@ -346,7 +443,10 @@
     color: #fff;
 }
 
-:is(.coe-modal, .coe-page) .coe-btn-primary:disabled { opacity: 0.55; cursor: not-allowed; }
+:is(.coe-modal, .coe-page) .coe-btn-primary:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
 
 :is(.coe-modal, .coe-page) .coe-btn-danger {
     min-width: 140px;
@@ -355,7 +455,10 @@
     color: #fff;
 }
 
-:is(.coe-modal, .coe-page) .coe-btn-danger:hover { filter: brightness(0.92); color: #fff; }
+:is(.coe-modal, .coe-page) .coe-btn-danger:hover {
+    filter: brightness(0.92);
+    color: #fff;
+}
 
 /* ── Confirm dialogs (Delete / Freeze): icon medallion + centred copy ── */
 .coe-modal .coe-confirm {
@@ -376,10 +479,22 @@
     line-height: 1;
 }
 
-.coe-modal .coe-confirm__icon--danger { background: var(--coe-danger-soft); color: var(--coe-danger); }
-.coe-modal .coe-confirm__icon--freeze { background: var(--coe-success-soft); color: var(--coe-success); }
-.coe-modal .coe-confirm__icon--approve { background: var(--coe-success-soft); color: var(--coe-success); }
-.coe-modal .coe-confirm__icon--unfreeze { background: var(--coe-warn-soft); color: var(--coe-warn-strong); }
+.coe-modal .coe-confirm__icon--danger {
+    background: var(--coe-danger-soft);
+    color: var(--coe-danger);
+}
+.coe-modal .coe-confirm__icon--freeze {
+    background: var(--coe-success-soft);
+    color: var(--coe-success);
+}
+.coe-modal .coe-confirm__icon--approve {
+    background: var(--coe-success-soft);
+    color: var(--coe-success);
+}
+.coe-modal .coe-confirm__icon--unfreeze {
+    background: var(--coe-warn-soft);
+    color: var(--coe-warn-strong);
+}
 
 .coe-modal .coe-confirm__title {
     font-size: 1.25rem;
@@ -435,7 +550,9 @@
     box-shadow: var(--ds-focus-ring);
 }
 
-.coe-modal .coe-otp__box.is-invalid { border-color: var(--coe-danger); }
+.coe-modal .coe-otp__box.is-invalid {
+    border-color: var(--coe-danger);
+}
 
 .coe-modal .coe-otp-meta {
     display: flex;
@@ -455,8 +572,13 @@
     text-underline-offset: 2px;
 }
 
-.coe-modal .coe-otp-wait { color: #98a2b3; }
-.coe-modal .coe-otp-wait strong { color: #101828; font-weight: 700; }
+.coe-modal .coe-otp-wait {
+    color: #98a2b3;
+}
+.coe-modal .coe-otp-wait strong {
+    color: #101828;
+    font-weight: 700;
+}
 
 .coe-modal .coe-otp-error {
     color: var(--coe-danger);
@@ -476,11 +598,17 @@
     border-radius: var(--ds-radius-1);
     background: #fff;
     text-align: center;
-    transition: background-color 0.15s ease, border-color 0.15s ease;
+    transition:
+        background-color 0.15s ease,
+        border-color 0.15s ease;
 }
 
-:is(.coe-modal, .coe-page) .coe-dropzone.is-dragover { background: #eef3fb; }
-:is(.coe-modal, .coe-page) .coe-dropzone.is-invalid  { border-color: var(--coe-danger); }
+:is(.coe-modal, .coe-page) .coe-dropzone.is-dragover {
+    background: #eef3fb;
+}
+:is(.coe-modal, .coe-page) .coe-dropzone.is-invalid {
+    border-color: var(--coe-danger);
+}
 
 :is(.coe-modal, .coe-page) .coe-dropzone__icon {
     font-size: 1.75rem;
@@ -533,7 +661,9 @@
     font-weight: 500;
 }
 
-:is(.coe-modal, .coe-page) .coe-dropzone__pick:hover { background: #eef3fb; }
+:is(.coe-modal, .coe-page) .coe-dropzone__pick:hover {
+    background: #eef3fb;
+}
 
 :is(.coe-modal, .coe-page) .coe-dropzone__file {
     display: inline-flex;
@@ -576,9 +706,18 @@
 }
 
 @media (max-width: 575.98px) {
-    .coe-modal .coe-otp { gap: 0.4rem; }
-    .coe-modal .coe-otp__box { width: 44px; height: 50px; font-size: 1.25rem; }
-    .coe-modal .coe-confirm__actions .coe-btn { flex: 1; min-width: 0; }
+    .coe-modal .coe-otp {
+        gap: 0.4rem;
+    }
+    .coe-modal .coe-otp__box {
+        width: 44px;
+        height: 50px;
+        font-size: 1.25rem;
+    }
+    .coe-modal .coe-confirm__actions .coe-btn {
+        flex: 1;
+        min-width: 0;
+    }
 }
 
 /* ============================================================================
@@ -599,7 +738,10 @@
     font-weight: 600;
 }
 
-.coe-page .coe-btn-header:hover { background: var(--coe-brand-hover); color: #fff; }
+.coe-page .coe-btn-header:hover {
+    background: var(--coe-brand-hover);
+    color: #fff;
+}
 
 /* Bulk action — appears once rows are ticked. */
 .coe-page .coe-btn-bulk-del {
@@ -616,17 +758,33 @@
     font-weight: 600;
 }
 
-.coe-page .coe-btn-bulk-del.d-none { display: none; }
-.coe-page .coe-btn-bulk-del:hover { filter: brightness(0.92); color: #fff; }
+.coe-page .coe-btn-bulk-del.d-none {
+    display: none;
+}
+.coe-page .coe-btn-bulk-del:hover {
+    filter: brightness(0.92);
+    color: #fff;
+}
 
 .coe-page .programme-dt-table th.coe-col-check,
-.coe-page .programme-dt-table td.coe-col-check { width: 36px; text-align: center; }
+.coe-page .programme-dt-table td.coe-col-check {
+    width: 36px;
+    text-align: center;
+}
 
 /* !important only because the admin theme (admin_assets styles.css) sets
    `td { font-weight: 500 !important }` on every table cell. */
-.coe-page .programme-dt-table td.coe-strong { font-weight: 600 !important; color: var(--ds-ink); }
-.coe-page .programme-dt-table td.coe-yesno  { font-weight: 700 !important; color: #101828; }
-.coe-page .programme-dt-table td.coe-nowrap { white-space: nowrap; }
+.coe-page .programme-dt-table td.coe-strong {
+    font-weight: 600 !important;
+    color: var(--ds-ink);
+}
+.coe-page .programme-dt-table td.coe-yesno {
+    font-weight: 700 !important;
+    color: #101828;
+}
+.coe-page .programme-dt-table td.coe-nowrap {
+    white-space: nowrap;
+}
 
 /* One line with an ellipsis; the full text is on the cell's title. */
 .coe-page .programme-dt-table td.coe-col-truncate {
@@ -673,7 +831,10 @@
     color: #344054;
 }
 
-:is(.coe-modal, .coe-form-card) .coe-req { color: var(--coe-danger); margin-left: 1px; }
+:is(.coe-modal, .coe-form-card) .coe-req {
+    color: var(--coe-danger);
+    margin-left: 1px;
+}
 
 :is(.coe-modal, .coe-form-card) .coe-control {
     border: 1px solid var(--coe-control-line);
@@ -683,9 +844,17 @@
     box-shadow: none;
 }
 
-:is(.coe-modal, .coe-form-card) .coe-control:focus { border-color: var(--coe-brand); box-shadow: var(--ds-focus-ring); }
-:is(.coe-modal, .coe-form-card) textarea.coe-control { resize: vertical; min-height: 64px; }
-:is(.coe-modal, .coe-form-card) textarea.coe-control:disabled { background: var(--ds-surface-2); }
+:is(.coe-modal, .coe-form-card) .coe-control:focus {
+    border-color: var(--coe-brand);
+    box-shadow: var(--ds-focus-ring);
+}
+:is(.coe-modal, .coe-form-card) textarea.coe-control {
+    resize: vertical;
+    min-height: 64px;
+}
+:is(.coe-modal, .coe-form-card) textarea.coe-control:disabled {
+    background: var(--ds-surface-2);
+}
 
 /* Select2 inside the modal follows the same control look. */
 .coe-modal .select2-container--default .select2-selection--single {
@@ -694,20 +863,33 @@
     border-radius: var(--ds-radius-2);
 }
 
-.coe-modal .select2-container--default .select2-selection--single .select2-selection__rendered {
+.coe-modal
+    .select2-container--default
+    .select2-selection--single
+    .select2-selection__rendered {
     line-height: calc(var(--ds-control-h) - 2px);
     font-size: 0.875rem;
     color: #101828;
 }
 
-.coe-modal .select2-container--default .select2-selection--single .select2-selection__arrow {
+.coe-modal
+    .select2-container--default
+    .select2-selection--single
+    .select2-selection__arrow {
     height: calc(var(--ds-control-h) - 2px);
 }
 
 .coe-modal .select2-selection.is-invalid,
-:is(.coe-modal, .coe-form-card) .coe-control.is-invalid { border-color: var(--coe-danger); }
+:is(.coe-modal, .coe-form-card) .coe-control.is-invalid {
+    border-color: var(--coe-danger);
+}
 
-:is(.coe-modal, .coe-form-card) .coe-radio-row { display: flex; gap: 1.5rem; min-height: 28px; align-items: center; }
+:is(.coe-modal, .coe-form-card) .coe-radio-row {
+    display: flex;
+    gap: 1.5rem;
+    min-height: 28px;
+    align-items: center;
+}
 
 :is(.coe-modal, .coe-form-card) .coe-radio {
     display: inline-flex;
@@ -719,12 +901,23 @@
     cursor: pointer;
 }
 
-:is(.coe-modal, .coe-form-card) .coe-radio input { accent-color: var(--coe-brand); width: 16px; height: 16px; margin: 0; }
+:is(.coe-modal, .coe-form-card) .coe-radio input {
+    accent-color: var(--coe-brand);
+    width: 16px;
+    height: 16px;
+    margin: 0;
+}
 
-:is(.coe-modal, .coe-form-card) .coe-field-error { margin-top: 0.25rem; font-size: 0.75rem; color: var(--coe-danger); }
+:is(.coe-modal, .coe-form-card) .coe-field-error {
+    margin-top: 0.25rem;
+    font-size: 0.75rem;
+    color: var(--coe-danger);
+}
 
 /* ── Import instructions under the dropzone ── */
-.coe-modal .coe-instructions { margin-top: 1.25rem; }
+.coe-modal .coe-instructions {
+    margin-top: 1.25rem;
+}
 
 .coe-modal .coe-instructions__title {
     padding-bottom: 0.5rem;
@@ -742,30 +935,59 @@
     color: #344054;
 }
 
-.coe-modal .coe-instructions__list li + li { margin-top: 0.5rem; }
-.coe-modal .coe-instructions__list li::marker { color: var(--coe-brand); }
-.coe-modal .coe-instructions__list a { color: var(--coe-brand); text-decoration: underline; }
-.coe-modal .coe-tip { color: #dc6803; font-weight: 500; }
+.coe-modal .coe-instructions__list li + li {
+    margin-top: 0.5rem;
+}
+.coe-modal .coe-instructions__list li::marker {
+    color: var(--coe-brand);
+}
+.coe-modal .coe-instructions__list a {
+    color: var(--coe-brand);
+    text-decoration: underline;
+}
+.coe-modal .coe-tip {
+    color: #dc6803;
+    font-weight: 500;
+}
 
 /* ============================================================================
    Master Data (Examination Type Master, …)
    ========================================================================= */
 
-.coe-page .coe-state--active   { background: var(--coe-success-soft); border-color: #abefc6; color: #067647; }
-.coe-page .coe-state--inactive { background: var(--coe-warn-soft); border-color: #fedf89; color: #b54708; }
+.coe-page .coe-state--active {
+    background: var(--coe-success-soft);
+    border-color: #abefc6;
+    color: #067647;
+}
+.coe-page .coe-state--inactive {
+    background: var(--coe-warn-soft);
+    border-color: #fedf89;
+    color: #b54708;
+}
 
-.coe-page .programme-dt-table th.coe-col-sno { width: 90px; }
+.coe-page .programme-dt-table th.coe-col-sno {
+    width: 90px;
+}
 
 /* Row actions: Edit (navy) · status switch · Delete (red). */
-.coe-page .coe-act--edit { color: var(--coe-brand); }
+.coe-page .coe-act--edit {
+    color: var(--coe-brand);
+}
 /* The switch carries the colour (green = active, amber = inactive); the caption
    stays neutral, as in the design — a coloured caption beside an opposite-coloured
    switch reads as a contradiction. */
-.coe-page .coe-act--toggle { color: #344054; }
+.coe-page .coe-act--toggle {
+    color: #344054;
+}
 /* The row switch (plain-status-toggle skin from custom.css): pinned in the
    icon strip so it sits on the same baseline as the Edit / Delete glyphs. */
-.coe-page .coe-act--toggle .coe-switch { margin: 0; float: none; }
-.coe-page .coe-act--toggle:focus-within .coe-act__label { text-decoration: underline; }
+.coe-page .coe-act--toggle .coe-switch {
+    margin: 0;
+    float: none;
+}
+.coe-page .coe-act--toggle:focus-within .coe-act__label {
+    text-decoration: underline;
+}
 
 /* Form dialog: a hairline under the title, as designed. */
 .coe-modal .coe-modal-header--rule {
@@ -774,8 +996,12 @@
     border-bottom: 1px solid var(--ds-line);
 }
 
-.coe-modal .coe-modal-header--rule + .coe-modal-body { padding-top: 1rem; }
-:is(.coe-modal, .coe-page) .coe-btn--narrow { min-width: 96px; }
+.coe-modal .coe-modal-header--rule + .coe-modal-body {
+    padding-top: 1rem;
+}
+:is(.coe-modal, .coe-page) .coe-btn--narrow {
+    min-width: 96px;
+}
 
 /* ── Activate / Deactivate confirm variants ── */
 /* The medallion's switch is display only, drawn larger. */
@@ -786,35 +1012,59 @@
     transform: scale(1.45);
 }
 
-.coe-modal .coe-status-confirm.is-activate .coe-status-confirm__icon { background: var(--coe-success-soft); color: var(--coe-success); }
+.coe-modal .coe-status-confirm.is-activate .coe-status-confirm__icon {
+    background: var(--coe-success-soft);
+    color: var(--coe-success);
+}
 .coe-modal .coe-status-confirm.is-activate .coe-status-confirm__cancel {
-    border: 1px solid var(--coe-brand); background: #fff; color: var(--coe-brand);
+    border: 1px solid var(--coe-brand);
+    background: #fff;
+    color: var(--coe-brand);
 }
 .coe-modal .coe-status-confirm.is-activate .coe-status-confirm__ok {
-    border: 1px solid var(--coe-brand); background: var(--coe-brand); color: #fff;
+    border: 1px solid var(--coe-brand);
+    background: var(--coe-brand);
+    color: #fff;
 }
 
-.coe-modal .coe-status-confirm.is-deactivate .coe-status-confirm__icon { background: var(--coe-warn-soft); color: var(--coe-warn); }
+.coe-modal .coe-status-confirm.is-deactivate .coe-status-confirm__icon {
+    background: var(--coe-warn-soft);
+    color: var(--coe-warn);
+}
 .coe-modal .coe-status-confirm.is-deactivate .coe-status-confirm__cancel {
-    border: 1px solid var(--coe-warn); background: #fff; color: var(--coe-warn-strong);
+    border: 1px solid var(--coe-warn);
+    background: #fff;
+    color: var(--coe-warn-strong);
 }
 .coe-modal .coe-status-confirm.is-deactivate .coe-status-confirm__ok {
-    border: 1px solid var(--coe-warn); background: var(--coe-warn); color: #fff;
+    border: 1px solid var(--coe-warn);
+    background: var(--coe-warn);
+    color: #fff;
 }
 
 .coe-modal .coe-status-confirm__cancel,
-.coe-modal .coe-status-confirm__ok { min-width: 140px; }
-.coe-modal .coe-status-confirm__ok:hover { filter: brightness(0.94); }
+.coe-modal .coe-status-confirm__ok {
+    min-width: 140px;
+}
+.coe-modal .coe-status-confirm__ok:hover {
+    filter: brightness(0.94);
+}
 
 /* A lone short filter (Status) doesn't need the 150px filter width. */
-.coe-page .coe-toolbar .programme-dt-filter-select.coe-filter-narrow { width: 128px; }
+.coe-page .coe-toolbar .programme-dt-filter-select.coe-filter-narrow {
+    width: 128px;
+}
 
 /* Grid with no running-number column: the first column is real data, so undo
    the muted S. No. styling custom.css gives every first cell. */
-.coe-page .programme-dt-table.coe-table--no-sno tbody td:first-child { color: #344054; }
+.coe-page .programme-dt-table.coe-table--no-sno tbody td:first-child {
+    color: #344054;
+}
 
 /* A filter whose placeholder is long ("Number of Rooms") — 150px truncates it. */
-.coe-page .coe-toolbar .programme-dt-filter-select.coe-filter-wide { width: 180px; }
+.coe-page .coe-toolbar .programme-dt-filter-select.coe-filter-wide {
+    width: 180px;
+}
 
 /* ============================================================================
    Add Question Paper (faculty) — admin/coe/faculty-question-paper/{id}/create
@@ -847,7 +1097,9 @@
 }
 
 /* Last fact (Total Marks) sits at the right edge, as designed. */
-.coe-qp-add .coe-qp-summary > div:last-child { justify-self: end; }
+.coe-qp-add .coe-qp-summary > div:last-child {
+    justify-self: end;
+}
 
 /* ── Template: title, line of help, three cards ── */
 .coe-qp-add .coe-qp-block-title {
@@ -878,11 +1130,17 @@
     border-radius: 12px;
     background: #f2f4f7;
     cursor: pointer;
-    transition: border-color 0.15s ease, background-color 0.15s ease;
+    transition:
+        border-color 0.15s ease,
+        background-color 0.15s ease;
 }
 
-.coe-qp-add .coe-tpl-card:hover { border-color: #c9d7ea; }
-.coe-qp-add .coe-tpl-card:focus-within { border-color: var(--coe-brand); }
+.coe-qp-add .coe-tpl-card:hover {
+    border-color: #c9d7ea;
+}
+.coe-qp-add .coe-tpl-card:focus-within {
+    border-color: var(--coe-brand);
+}
 
 .coe-qp-add .coe-tpl-card__head {
     display: flex;
@@ -981,7 +1239,9 @@
 }
 
 /* A thin rule between groups, as designed. */
-.coe-qp-add .coe-qp-editor .note-toolbar .note-btn-group + .note-btn-group { border-left: 1px solid #e4e7ec; }
+.coe-qp-add .coe-qp-editor .note-toolbar .note-btn-group + .note-btn-group {
+    border-left: 1px solid #e4e7ec;
+}
 
 .coe-qp-add .coe-qp-editor .note-toolbar .note-btn {
     border: 0;
@@ -990,7 +1250,9 @@
 }
 
 .coe-qp-add .coe-qp-editor .note-toolbar .note-btn:hover,
-.coe-qp-add .coe-qp-editor .note-toolbar .note-btn.active { background: #f2f4f7; }
+.coe-qp-add .coe-qp-editor .note-toolbar .note-btn.active {
+    background: #f2f4f7;
+}
 
 /* "Normal ▾": the style's name in a small bordered select. */
 .coe-qp-add .coe-qp-editor .note-toolbar .note-btn.coe-qp-style {
@@ -1005,10 +1267,16 @@
 }
 
 /* The 'more' group (table, line, undo, redo) shows once "…" is pressed. */
-.coe-qp-add .coe-qp-editor .note-toolbar .note-more { display: none; }
-.coe-qp-add .coe-qp-editor .note-toolbar.is-more-open .note-more { display: inline-flex; }
+.coe-qp-add .coe-qp-editor .note-toolbar .note-more {
+    display: none;
+}
+.coe-qp-add .coe-qp-editor .note-toolbar.is-more-open .note-more {
+    display: inline-flex;
+}
 
-.coe-qp-add .coe-qp-editor .note-editing-area { background: transparent; }
+.coe-qp-add .coe-qp-editor .note-editing-area {
+    background: transparent;
+}
 
 .coe-qp-add .coe-qp-editor .note-editor .note-editing-area .note-editable {
     max-width: 960px;
@@ -1021,34 +1289,56 @@
 }
 
 /* Typing in the sheet: a firmer border, not a heavy ring around the page. */
-.coe-qp-add .coe-qp-editor .note-editor .note-editing-area .note-editable:focus {
+.coe-qp-add
+    .coe-qp-editor
+    .note-editor
+    .note-editing-area
+    .note-editable:focus {
     outline: 0;
     border-color: #7f9cc7;
 }
 
 /* The resize bar is off (disableResizeEditor); drop its empty strip too. */
-.coe-qp-add .coe-qp-editor .note-statusbar { display: none; }
+.coe-qp-add .coe-qp-editor .note-statusbar {
+    display: none;
+}
 
-.coe-qp-add #qpaperEditorError { text-align: center; }
-
+.coe-qp-add #qpaperEditorError {
+    text-align: center;
+}
 
 /* ── The paper — in the editor, the template previews and the read-only viewer ──
    :is() keeps them in step; four classes deep so these beat
    summernote-lite.css, which borders and pads every table cell in the editor. */
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) {
+:is(
+    .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+    .coe-page.coe-qp-add .coe-tpl-sheet,
+    .coe-paper-view
+) {
     color: #1d3461;
     font-family: "Times New Roman", Georgia, serif;
     font-size: 0.9375rem;
     line-height: 1.5;
 }
 
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) table {
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    table {
     width: 100%;
     margin: 0 0 1rem;
     border-collapse: collapse;
 }
 
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) table td {
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    table
+    td {
     border: 0;
     padding: 0.25rem 0.4rem;
     vertical-align: top;
@@ -1057,110 +1347,327 @@
 /* !important only because the admin theme (styles.css) forces tbody, tr and td
    to 500 / 0.75rem with it; the paper is body text, not a data grid. All three
    levels, or td would inherit the forced size from tr. */
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) table tbody,
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) table tr,
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) table td {
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    table
+    tbody,
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    table
+    tr,
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    table
+    td {
     font-size: inherit !important;
     font-weight: inherit !important;
 }
 
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) :is(h2, h3, h4) {
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    :is(h2, h3, h4) {
     color: #0b2a5b;
     font-family: inherit;
     font-weight: 700;
 }
 
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) h3 { margin: 0; font-size: 1.125rem; }
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) h4 { margin: 0.75rem 0 0.5rem; font-size: 1.0625rem; }
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    h3 {
+    margin: 0;
+    font-size: 1.125rem;
+}
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    h4 {
+    margin: 0.75rem 0 0.5rem;
+    font-size: 1.0625rem;
+}
 
 /* Candidate line (Multi-Section): name left, roll number right, dashed rule under. */
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) table.coe-paper-candidate {
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    table.coe-paper-candidate {
     border-bottom: 1px dashed #c9d7ea;
 }
 
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-paper-candidate__roll { text-align: right; }
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-paper-candidate__roll {
+    text-align: right;
+}
 
 /* Header: भारत सरकार · title · time and marks, ruled off below */
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) table.coe-paper-head {
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    table.coe-paper-head {
     margin-bottom: 1.5rem;
     border-bottom: 2px solid #c9d7ea;
 }
 
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) table.coe-paper-head td {
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    table.coe-paper-head
+    td {
     padding-bottom: 1.25rem;
     vertical-align: middle;
 }
 
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-paper-head__gov { width: 22%; }
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-paper-head__title { text-align: center; }
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-paper-head__gov {
+    width: 22%;
+}
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-paper-head__title {
+    text-align: center;
+}
 
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-paper-head__title h2 {
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-paper-head__title
+    h2 {
     margin: 0 0 0.25rem;
     font-size: 2rem;
 }
 
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-paper-head__title p { margin: 0.1rem 0 0; }
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-paper-head__title
+    p {
+    margin: 0.1rem 0 0;
+}
 
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-paper-head__subject {
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-paper-head__subject {
     font-size: 1.375rem;
     font-weight: 700;
     color: #0b2a5b;
 }
 
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-paper-head__code {
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-paper-head__code {
     font-size: 1.25rem;
     font-weight: 700;
     color: #0b2a5b;
 }
 
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-paper-head__time { width: 24%; }
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-paper-head__time p { margin: 0; }
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-paper-head__time {
+    width: 24%;
+}
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-paper-head__time
+    p {
+    margin: 0;
+}
 
 /* Particulars and instructions: tinted, ruled boxes */
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) table:is(.coe-paper-meta, .coe-paper-instructions) {
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    table:is(.coe-paper-meta, .coe-paper-instructions) {
     margin-bottom: 1.5rem;
     border: 1px solid #b9cde8;
     background: #f6f9fd;
 }
 
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) table:is(.coe-paper-meta, .coe-paper-instructions) td {
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    table:is(.coe-paper-meta, .coe-paper-instructions)
+    td {
     width: 50%;
     padding: 0.45rem 0.85rem;
 }
 
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) table.coe-paper-meta td { border: 1px solid #dce6f3; }
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) table.coe-paper-instructions td { padding: 0.75rem 0.85rem; }
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-paper-instructions h4 { margin: 0 0 0.75rem; }
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-paper-instructions ol { margin: 0; padding-left: 1.25rem; }
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    table.coe-paper-meta
+    td {
+    border: 1px solid #dce6f3;
+}
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    table.coe-paper-instructions
+    td {
+    padding: 0.75rem 0.85rem;
+}
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-paper-instructions
+    h4 {
+    margin: 0 0 0.75rem;
+}
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-paper-instructions
+    ol {
+    margin: 0;
+    padding-left: 1.25rem;
+}
 
 /* Section band: English · Hindi · marks each, on a light tint */
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) table.coe-paper-section {
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    table.coe-paper-section {
     margin: 1.5rem 0 0.5rem;
     border: 1px solid #e1eaf6;
     background: #eef4fb;
 }
 
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) table.coe-paper-section td {
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    table.coe-paper-section
+    td {
     padding: 0.6rem 0.85rem;
     vertical-align: middle;
 }
 
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-paper-section__en { width: 34%; }
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-paper-section__hi { width: 30%; }
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-paper-section__en {
+    width: 34%;
+}
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-paper-section__hi {
+    width: 30%;
+}
 
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-paper-marks {
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-paper-marks {
     width: 140px;
     text-align: right;
 }
 
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) table.coe-paper-section .coe-paper-marks { width: auto; }
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    table.coe-paper-section
+    .coe-paper-marks {
+    width: auto;
+}
 
 /* Questions: number, English over Hindi, marks right */
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) table.coe-paper-questions td { padding: 0.4rem 0.25rem; }
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-paper-questions__no { width: 36px; }
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    table.coe-paper-questions
+    td {
+    padding: 0.4rem 0.25rem;
+}
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-paper-questions__no {
+    width: 36px;
+}
 
 /* Case Study: the passage box and its exhibit table */
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-paper-box {
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-paper-box {
     margin: 0 0 1rem;
     padding: 0.75rem 1rem;
     border: 1px solid #dce6f3;
@@ -1168,24 +1675,57 @@
     background: #f6f9fd;
 }
 
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-paper-box p { margin: 0 0 0.35rem; }
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-paper-box
+    p {
+    margin: 0 0 0.35rem;
+}
 
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) table.coe-paper-exhibit td {
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    table.coe-paper-exhibit
+    td {
     border: 1px solid #c9d7ea;
     padding: 0.35rem 0.6rem;
 }
 
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) table.coe-paper-exhibit tr:first-child td { background: #eef4fb; }
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    table.coe-paper-exhibit
+    tr:first-child
+    td {
+    background: #eef4fb;
+}
 
 /* Case Study: where the second page starts */
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) hr.coe-paper-break {
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    hr.coe-paper-break {
     margin: 2rem 0;
     border: 0;
     border-top: 2px dashed #c9d7ea;
     opacity: 1;
 }
 
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-paper-end {
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-paper-end {
     margin: 2rem 0 0;
     text-align: center;
     font-style: italic;
@@ -1193,82 +1733,613 @@
 }
 
 /* OMR Answer Sheet template: a pink sheet; bubbles are round spans (the sanitizer keeps classes, not inline styles). */
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-omr { --omr: #d6286f; --omr-tint: #fde4ee; padding: 0 30px; color: var(--omr); font-family: Arial, Helvetica, sans-serif; font-size: 0.8125rem; line-height: 1.35; background: repeating-linear-gradient(to bottom, #111 0 7px, transparent 7px 24px) left top / 14px 100% no-repeat, repeating-linear-gradient(to bottom, #111 0 7px, transparent 7px 24px) right top / 14px 100% no-repeat; }
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-omr table { width: 100%; margin: 0; border-collapse: collapse; }
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-omr table td { border: 0; padding: 0.2rem 0.3rem; vertical-align: top; }
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-omr p { margin: 0 0 0.25rem; }
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-omr ol { margin: 0; padding-left: 1.25rem; color: #1d2939; }
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-omr .coe-omr-center { text-align: center; }
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-omr .coe-omr-label { margin: 0.35rem 0 0.2rem; font-weight: 700; color: var(--omr); }
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-omr .coe-omr-label--ink { color: #111; }
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-omr .coe-omr-boxhead { margin: -0.4rem -0.6rem 0.4rem; padding: 0.3rem 0.4rem; border-bottom: 1px solid var(--omr); color: #111; font-size: 0.875rem; font-weight: 700; text-align: center; }
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-omr .coe-omr-sub { margin: 0.4rem -0.6rem 0.3rem; padding: 0.2rem; border-top: 1px solid var(--omr); border-bottom: 1px solid var(--omr); color: #111; text-align: center; font-weight: 700; }
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-omr .coe-omr-field { min-height: 2rem; margin-bottom: 0.35rem; padding: 0.3rem 0.5rem; border: 1px solid var(--omr); color: #1d2939; font-size: 1rem; }
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-omr .coe-omr-field--tall { min-height: 3.5rem; }
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-omr .coe-omr-b { display: inline-block; width: 1.2rem; height: 1.2rem; margin: 0.1rem 0.15rem; border: 1px solid var(--omr); border-radius: 50%; color: var(--omr); font-size: 0.625rem; line-height: 1.1rem; text-align: center; vertical-align: middle; }
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-omr .coe-omr-b.is-filled { border-color: #111; background: #111; color: #111; }
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-omr table.coe-omr-head { margin-bottom: 0.25rem; }
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-omr table.coe-omr-head td { vertical-align: middle; }
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-omr .coe-omr-head__logo { width: 12%; }
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-omr .coe-omr-head__logo img { width: 72px; height: auto; }
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-omr .coe-omr-head__logo--right img { width: 120px; }
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-omr img.coe-omr-emblem { width: 70px; height: 86px; object-fit: cover; object-position: left center; } /* the emblem: left part of the emblem + name image */
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-omr .coe-omr-head__title { text-align: center; color: #111; }
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-omr .coe-omr-head__hi { font-size: 1.25rem; font-weight: 700; }
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-omr .coe-omr-head__en { font-size: 1.0625rem; }
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-omr .coe-omr-head__note { margin-top: 0.35rem; padding: 0.25rem; background: #f7b6d0; font-weight: 700; }
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-omr .coe-omr-head__logo--right { text-align: right; }
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-omr .coe-omr-set { display: inline-block; padding: 0.2rem 0.9rem; border: 2px solid var(--omr); border-radius: 999px; background: var(--omr-tint); color: #111; font-size: 1.375rem; font-weight: 700; }
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-omr table.coe-omr-ruled { margin-bottom: 0.5rem; }
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-omr .coe-omr-ruled__line { background: linear-gradient(var(--omr), var(--omr)) center / 100% 2px no-repeat; }
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-omr table td.coe-omr-ruled__mid { width: 1%; padding: 0 0.75rem; white-space: nowrap; vertical-align: middle; text-align: center; color: #111; }
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-omr table:is(.coe-omr-rules, .coe-omr-details) { margin-bottom: 0.5rem; border-collapse: separate; border-spacing: 6px 0; }
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-omr table:is(.coe-omr-rules, .coe-omr-details) > tbody > tr > td { border: 1px solid var(--omr); padding: 0.4rem 0.6rem; }
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-omr .coe-omr-rules__example { width: 22%; text-align: center; }
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-omr .coe-omr-details__left { width: 36%; }
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-omr table.coe-omr-pair td { width: 50%; padding: 0.2rem 0.4rem; }
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-omr .coe-omr-medium { margin: 0.2rem 0; padding: 0.15rem 0.5rem; background: var(--omr-tint); color: #111; font-weight: 700; text-align: right; }
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-omr table.coe-omr-roll td { padding: 0; border-left: 1px solid var(--omr); border-right: 1px solid var(--omr); text-align: center; }
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-omr table.coe-omr-roll td.coe-omr-roll__box { height: 1.6rem; border: 1px solid var(--omr); }
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-omr table.coe-omr-roll .coe-omr-b { width: 1rem; height: 1rem; margin: 0.05rem 0; line-height: 0.9rem; font-size: 0.5625rem; }
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-omr table.coe-omr-answers > tbody > tr > td { width: 25%; padding: 0 0.25rem; }
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-omr table.coe-omr-grid { border: 1px solid var(--omr); }
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-omr table.coe-omr-grid td { padding: 0.05rem 0.2rem; white-space: nowrap; vertical-align: middle; }
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-omr table.coe-omr-grid tr:nth-child(odd) td { background: var(--omr-tint); }
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-omr .coe-omr-grid__no { width: 2.25rem; color: #c2185b !important; font-weight: 700 !important; text-align: center; } /* !important: styles.css forces td colour and weight */
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-omr table.coe-omr-foot { margin-top: 0.5rem; }
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-omr table.coe-omr-foot td.coe-omr-foot__code { width: 22%; vertical-align: middle; }
-:is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-page.coe-qp-add .coe-tpl-sheet, .coe-paper-view) .coe-omr .coe-omr-code { color: var(--omr); font-weight: 700; }
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-omr {
+    --omr: #d6286f;
+    --omr-tint: #fde4ee;
+    padding: 0 30px;
+    color: var(--omr);
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 0.8125rem;
+    line-height: 1.35;
+    background:
+        repeating-linear-gradient(to bottom, #111 0 7px, transparent 7px 24px)
+            left top / 14px 100% no-repeat,
+        repeating-linear-gradient(to bottom, #111 0 7px, transparent 7px 24px)
+            right top / 14px 100% no-repeat;
+}
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-omr
+    table {
+    width: 100%;
+    margin: 0;
+    border-collapse: collapse;
+}
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-omr
+    table
+    td {
+    border: 0;
+    padding: 0.2rem 0.3rem;
+    vertical-align: top;
+}
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-omr
+    p {
+    margin: 0 0 0.25rem;
+}
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-omr
+    ol {
+    margin: 0;
+    padding-left: 1.25rem;
+    color: #1d2939;
+}
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-omr
+    .coe-omr-center {
+    text-align: center;
+}
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-omr
+    .coe-omr-label {
+    margin: 0.35rem 0 0.2rem;
+    font-weight: 700;
+    color: var(--omr);
+}
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-omr
+    .coe-omr-label--ink {
+    color: #111;
+}
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-omr
+    .coe-omr-boxhead {
+    margin: -0.4rem -0.6rem 0.4rem;
+    padding: 0.3rem 0.4rem;
+    border-bottom: 1px solid var(--omr);
+    color: #111;
+    font-size: 0.875rem;
+    font-weight: 700;
+    text-align: center;
+}
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-omr
+    .coe-omr-sub {
+    margin: 0.4rem -0.6rem 0.3rem;
+    padding: 0.2rem;
+    border-top: 1px solid var(--omr);
+    border-bottom: 1px solid var(--omr);
+    color: #111;
+    text-align: center;
+    font-weight: 700;
+}
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-omr
+    .coe-omr-field {
+    min-height: 2rem;
+    margin-bottom: 0.35rem;
+    padding: 0.3rem 0.5rem;
+    border: 1px solid var(--omr);
+    color: #1d2939;
+    font-size: 1rem;
+}
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-omr
+    .coe-omr-field--tall {
+    min-height: 3.5rem;
+}
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-omr
+    .coe-omr-b {
+    display: inline-block;
+    width: 1.2rem;
+    height: 1.2rem;
+    margin: 0.1rem 0.15rem;
+    border: 1px solid var(--omr);
+    border-radius: 50%;
+    color: var(--omr);
+    font-size: 0.625rem;
+    line-height: 1.1rem;
+    text-align: center;
+    vertical-align: middle;
+}
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-omr
+    .coe-omr-b.is-filled {
+    border-color: #111;
+    background: #111;
+    color: #111;
+}
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-omr
+    table.coe-omr-head {
+    margin-bottom: 0.25rem;
+}
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-omr
+    table.coe-omr-head
+    td {
+    vertical-align: middle;
+}
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-omr
+    .coe-omr-head__logo {
+    width: 12%;
+}
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-omr
+    .coe-omr-head__logo
+    img {
+    width: 72px;
+    height: auto;
+}
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-omr
+    .coe-omr-head__logo--right
+    img {
+    width: 120px;
+}
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-omr
+    img.coe-omr-emblem {
+    width: 70px;
+    height: 86px;
+    object-fit: cover;
+    object-position: left center;
+} /* the emblem: left part of the emblem + name image */
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-omr
+    .coe-omr-head__title {
+    text-align: center;
+    color: #111;
+}
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-omr
+    .coe-omr-head__hi {
+    font-size: 1.25rem;
+    font-weight: 700;
+}
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-omr
+    .coe-omr-head__en {
+    font-size: 1.0625rem;
+}
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-omr
+    .coe-omr-head__note {
+    margin-top: 0.35rem;
+    padding: 0.25rem;
+    background: #f7b6d0;
+    font-weight: 700;
+}
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-omr
+    .coe-omr-head__logo--right {
+    text-align: right;
+}
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-omr
+    .coe-omr-set {
+    display: inline-block;
+    padding: 0.2rem 0.9rem;
+    border: 2px solid var(--omr);
+    border-radius: 999px;
+    background: var(--omr-tint);
+    color: #111;
+    font-size: 1.375rem;
+    font-weight: 700;
+}
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-omr
+    table.coe-omr-ruled {
+    margin-bottom: 0.5rem;
+}
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-omr
+    .coe-omr-ruled__line {
+    background: linear-gradient(var(--omr), var(--omr)) center / 100% 2px
+        no-repeat;
+}
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-omr
+    table
+    td.coe-omr-ruled__mid {
+    width: 1%;
+    padding: 0 0.75rem;
+    white-space: nowrap;
+    vertical-align: middle;
+    text-align: center;
+    color: #111;
+}
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-omr
+    table:is(.coe-omr-rules, .coe-omr-details) {
+    margin-bottom: 0.5rem;
+    border-collapse: separate;
+    border-spacing: 6px 0;
+}
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-omr
+    table:is(.coe-omr-rules, .coe-omr-details)
+    > tbody
+    > tr
+    > td {
+    border: 1px solid var(--omr);
+    padding: 0.4rem 0.6rem;
+}
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-omr
+    .coe-omr-rules__example {
+    width: 22%;
+    text-align: center;
+}
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-omr
+    .coe-omr-details__left {
+    width: 36%;
+}
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-omr
+    table.coe-omr-pair
+    td {
+    width: 50%;
+    padding: 0.2rem 0.4rem;
+}
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-omr
+    .coe-omr-medium {
+    margin: 0.2rem 0;
+    padding: 0.15rem 0.5rem;
+    background: var(--omr-tint);
+    color: #111;
+    font-weight: 700;
+    text-align: right;
+}
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-omr
+    table.coe-omr-roll
+    td {
+    padding: 0;
+    border-left: 1px solid var(--omr);
+    border-right: 1px solid var(--omr);
+    text-align: center;
+}
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-omr
+    table.coe-omr-roll
+    td.coe-omr-roll__box {
+    height: 1.6rem;
+    border: 1px solid var(--omr);
+}
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-omr
+    table.coe-omr-roll
+    .coe-omr-b {
+    width: 1rem;
+    height: 1rem;
+    margin: 0.05rem 0;
+    line-height: 0.9rem;
+    font-size: 0.5625rem;
+}
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-omr
+    table.coe-omr-answers
+    > tbody
+    > tr
+    > td {
+    width: 25%;
+    padding: 0 0.25rem;
+}
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-omr
+    table.coe-omr-grid {
+    border: 1px solid var(--omr);
+}
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-omr
+    table.coe-omr-grid
+    td {
+    padding: 0.05rem 0.2rem;
+    white-space: nowrap;
+    vertical-align: middle;
+}
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-omr
+    table.coe-omr-grid
+    tr:nth-child(odd)
+    td {
+    background: var(--omr-tint);
+}
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-omr
+    .coe-omr-grid__no {
+    width: 2.25rem;
+    color: #c2185b !important;
+    font-weight: 700 !important;
+    text-align: center;
+} /* !important: styles.css forces td colour and weight */
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-omr
+    table.coe-omr-foot {
+    margin-top: 0.5rem;
+}
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-omr
+    table.coe-omr-foot
+    td.coe-omr-foot__code {
+    width: 22%;
+    vertical-align: middle;
+}
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-page.coe-qp-add .coe-tpl-sheet,
+        .coe-paper-view
+    )
+    .coe-omr
+    .coe-omr-code {
+    color: var(--omr);
+    font-weight: 700;
+}
 
 /* Narrow screens: the boxed blocks and the four answer columns stack. */
 @media (max-width: 767.98px) {
-    :is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-paper-view) .coe-omr table:is(.coe-omr-rules, .coe-omr-details, .coe-omr-answers) > tbody > tr > td { display: block; width: auto; }
+    :is(.coe-page.coe-qp-add .coe-qp-editor .note-editable, .coe-paper-view)
+        .coe-omr
+        table:is(.coe-omr-rules, .coe-omr-details, .coe-omr-answers)
+        > tbody
+        > tr
+        > td {
+        display: block;
+        width: auto;
+    }
 }
 
 @media (max-width: 1399.98px) {
-    .coe-qp-add .coe-tpl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .coe-qp-add .coe-tpl-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
 }
 
 @media (max-width: 991.98px) {
-    .coe-qp-add .coe-tpl-grid { grid-template-columns: minmax(0, 1fr); }
+    .coe-qp-add .coe-tpl-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
 }
 
 @media (max-width: 767.98px) {
-    .coe-qp-add .coe-qp-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 1rem; }
-    .coe-qp-add .coe-qp-summary > div:last-child { justify-self: start; }
-    .coe-qp-add .coe-qp-editor .note-toolbar { width: 100%; }
-    .coe-qp-add .coe-qp-editor .note-editor .note-editing-area .note-editable { padding: 1.25rem 1rem; }
+    .coe-qp-add .coe-qp-summary {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        padding: 1rem;
+    }
+    .coe-qp-add .coe-qp-summary > div:last-child {
+        justify-self: start;
+    }
+    .coe-qp-add .coe-qp-editor .note-toolbar {
+        width: 100%;
+    }
+    .coe-qp-add .coe-qp-editor .note-editor .note-editing-area .note-editable {
+        padding: 1.25rem 1rem;
+    }
     /* Header, particulars, instructions and section bands stack: one cell per line. */
-    .coe-page.coe-qp-add .coe-qp-editor .note-editable table:is(.coe-paper-head, .coe-paper-meta, .coe-paper-instructions, .coe-paper-section, .coe-paper-candidate) td {
+    .coe-page.coe-qp-add
+        .coe-qp-editor
+        .note-editable
+        table:is(
+            .coe-paper-head,
+            .coe-paper-meta,
+            .coe-paper-instructions,
+            .coe-paper-section,
+            .coe-paper-candidate
+        )
+        td {
         display: block;
         width: auto;
         text-align: left;
     }
-    .coe-page.coe-qp-add .coe-qp-editor .note-editable .coe-paper-head__title { text-align: center; }
-    .coe-page.coe-qp-add .coe-qp-editor .note-editable .coe-paper-head__title h2 { font-size: 1.375rem; }
-    .coe-page.coe-qp-add .coe-qp-editor .note-editable .coe-paper-marks { width: auto; }
-    .coe-page.coe-qp-add .coe-qp-editor .note-editable .coe-paper-questions__no { width: 28px; }
-    .coe-qp-add .coe-qp-actions .coe-btn { flex: 1; min-width: 0; }
+    .coe-page.coe-qp-add .coe-qp-editor .note-editable .coe-paper-head__title {
+        text-align: center;
+    }
+    .coe-page.coe-qp-add
+        .coe-qp-editor
+        .note-editable
+        .coe-paper-head__title
+        h2 {
+        font-size: 1.375rem;
+    }
+    .coe-page.coe-qp-add .coe-qp-editor .note-editable .coe-paper-marks {
+        width: auto;
+    }
+    .coe-page.coe-qp-add
+        .coe-qp-editor
+        .note-editable
+        .coe-paper-questions__no {
+        width: 28px;
+    }
+    .coe-qp-add .coe-qp-actions .coe-btn {
+        flex: 1;
+        min-width: 0;
+    }
 }
 
 /* ============================================================================
@@ -1278,8 +2349,12 @@
     gap: 0.75rem;
     border-bottom: 1px solid #e4e7ec;
 }
-.coe-viewer .coe-viewer__head .btn-close { margin: 0; }
-.coe-viewer__heading { min-width: 0; }
+.coe-viewer .coe-viewer__head .btn-close {
+    margin: 0;
+}
+.coe-viewer__heading {
+    min-width: 0;
+}
 .coe-viewer__heading .modal-title {
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1322,7 +2397,9 @@
     max-width: 860px;
     margin: 0 auto;
 }
-.coe-viewer__sheet img { pointer-events: none; }
+.coe-viewer__sheet img {
+    pointer-events: none;
+}
 .coe-viewer__sheet.coe-paper-view {
     padding: 2.5rem 3rem;
     border: 1px solid #dce6f3;
@@ -1335,7 +2412,9 @@
     padding: 0;
     background: transparent;
 }
-.coe-viewer__sheet .docx-wrapper > section.docx { margin-bottom: 1.25rem; }
+.coe-viewer__sheet .docx-wrapper > section.docx {
+    margin-bottom: 1.25rem;
+}
 
 /* The viewer's name, ID and time, tiled over the whole paper (set by the script). */
 .coe-viewer__mark {
@@ -1361,10 +2440,18 @@
     text-align: center;
     cursor: pointer;
 }
-.coe-viewer__shield .bi { font-size: 2rem; }
-.coe-viewer__shield p { margin: 0; }
-.coe-viewer.is-shielded .coe-viewer__stage { visibility: hidden; }
-.coe-viewer.is-shielded .coe-viewer__shield { display: flex; }
+.coe-viewer__shield .bi {
+    font-size: 2rem;
+}
+.coe-viewer__shield p {
+    margin: 0;
+}
+.coe-viewer.is-shielded .coe-viewer__stage {
+    visibility: hidden;
+}
+.coe-viewer.is-shielded .coe-viewer__shield {
+    display: flex;
+}
 
 /* ── Question Paper Management Logs: Role and Action badges ── */
 .coe-page .coe-log-badge {
@@ -1376,23 +2463,48 @@
     line-height: 1.4;
     white-space: nowrap;
 }
-.coe-page .coe-log-badge--blue   { background: #e7eefb; color: var(--coe-brand); }
-.coe-page .coe-log-badge--green  { background: var(--coe-success-soft); color: #067647; }
-.coe-page .coe-log-badge--amber  { background: var(--coe-warn-soft); color: var(--coe-warn-strong); }
-.coe-page .coe-log-badge--red    { background: var(--coe-danger-soft); color: var(--coe-danger); }
-.coe-page .coe-log-badge--teal   { background: #ccfbef; color: #0e9384; }
-.coe-page .coe-log-badge--purple { background: #f4ebff; color: #6941c6; }
-.coe-page .coe-log-badge--grey   { background: #f2f4f7; color: #475467; }
+.coe-page .coe-log-badge--blue {
+    background: #e7eefb;
+    color: var(--coe-brand);
+}
+.coe-page .coe-log-badge--green {
+    background: var(--coe-success-soft);
+    color: #067647;
+}
+.coe-page .coe-log-badge--amber {
+    background: var(--coe-warn-soft);
+    color: var(--coe-warn-strong);
+}
+.coe-page .coe-log-badge--red {
+    background: var(--coe-danger-soft);
+    color: var(--coe-danger);
+}
+.coe-page .coe-log-badge--teal {
+    background: #ccfbef;
+    color: #0e9384;
+}
+.coe-page .coe-log-badge--purple {
+    background: #f4ebff;
+    color: #6941c6;
+}
+.coe-page .coe-log-badge--grey {
+    background: #f2f4f7;
+    color: #475467;
+}
 
 /* Printing while a paper is on screen (viewer open, editor page) gives a blank page. */
 @media print {
-    body.coe-paper-guarded { display: none !important; }
+    body.coe-paper-guarded {
+        display: none !important;
+    }
 }
 
 /* ── The paper editor, guarded like the viewer (CoePaperGuard) ──
    The writer's name, ID and time tiled over the sheet - it never takes a
    click, so typing is untouched - and a cover while the window is not in use. */
-.coe-qp-add .coe-qp-editor .note-editing-area { position: relative; }
+.coe-qp-add .coe-qp-editor .note-editing-area {
+    position: relative;
+}
 .coe-qp-add .coe-qp-mark {
     position: absolute;
     inset: 0;
@@ -1400,7 +2512,9 @@
     background-repeat: repeat;
     pointer-events: none;
 }
-.coe-qp-add .coe-qp-form { position: relative; }
+.coe-qp-add .coe-qp-form {
+    position: relative;
+}
 .coe-qp-add .coe-qp-shield {
     display: none;
     position: absolute;
@@ -1416,66 +2530,266 @@
     text-align: center;
     cursor: pointer;
 }
-.coe-qp-add .coe-qp-shield .bi { font-size: 2rem; }
-.coe-qp-add .coe-qp-shield p { margin: 0; }
-.coe-qp-add .coe-qp-form.is-shielded .card-body { visibility: hidden; }
-.coe-qp-add .coe-qp-form.is-shielded .coe-qp-shield { display: flex; }
+.coe-qp-add .coe-qp-shield .bi {
+    font-size: 2rem;
+}
+.coe-qp-add .coe-qp-shield p {
+    margin: 0;
+}
+.coe-qp-add .coe-qp-form.is-shielded .card-body {
+    visibility: hidden;
+}
+.coe-qp-add .coe-qp-form.is-shielded .coe-qp-shield {
+    display: flex;
+}
 
 @media (max-width: 767.98px) {
-    .coe-viewer__badge { display: none; }
-    .coe-viewer__sheet.coe-paper-view { padding: 1.25rem 1rem; }
+    .coe-viewer__badge {
+        display: none;
+    }
+    .coe-viewer__sheet.coe-paper-view {
+        padding: 1.25rem 1rem;
+    }
 }
 /* ── Seat map (public/js/coe-seat-map.js render) ──────────────────────────
    Edit Seating Plan and the Venue Allocation "View Seating Plan" preview. */
-:is(.coe-page, .coe-modal) .esp-legend      { display:flex;flex-wrap:wrap;align-items:center;gap:14px;font-size:12px;margin-bottom:10px; }
-:is(.coe-page, .coe-modal) .esp-legend-dot  { width:14px;height:14px;border-radius:3px;display:inline-block;vertical-align:middle;margin-right:4px; }
-:is(.coe-page, .coe-modal) .esp-leg-avail   { background:#c5dcf5; }
-:is(.coe-page, .coe-modal) .esp-leg-sel     { background:#004384;color:#fff; }
-:is(.coe-page, .coe-modal) .esp-leg-swap    { background:#f5a623; }
-:is(.coe-page, .coe-modal) .esp-leg-empty   { background:#e2e8f0;border:1px solid #cbd5e1; }
-:is(.coe-page, .coe-modal) .esp-hall-label  { font-size:13px;font-weight:700;color:var(--ds-ink);margin-bottom:2px; }
-:is(.coe-page, .coe-modal) .esp-hall-sub    { font-size:11px;color:var(--ds-ink-muted);margin-bottom:12px; }
-:is(.coe-page, .coe-modal) .esp-entrance    { text-align:center;font-size:11px;font-weight:600;color:var(--ds-ink-muted);letter-spacing:.5px;margin-bottom:6px; }
-:is(.coe-page, .coe-modal) .esp-entrance i  { display:block;font-size:18px; }
-:is(.coe-page, .coe-modal) .esp-podium      { text-align:center;font-size:11px;font-weight:600;color:var(--ds-ink-muted);letter-spacing:.5px;margin-top:6px;padding:6px;border:1px dashed var(--ds-line);border-radius:6px; }
-:is(.coe-page, .coe-modal) .esp-blocks-row  { display:flex;gap:6px;align-items:flex-start; }
-:is(.coe-page, .coe-modal) .esp-block       { display:flex;flex-direction:column;gap:3px; }
-:is(.coe-page, .coe-modal) .esp-row         { display:flex;gap:3px; }
-:is(.coe-page, .coe-modal) .esp-row-label   { width:14px;font-size:10px;font-weight:700;color:var(--ds-ink-muted);line-height:24px;flex-shrink:0;text-align:center; }
-:is(.coe-page, .coe-modal) .esp-block-label { font-size:10px;font-weight:700;color:var(--ds-ink-muted);text-align:center;margin-bottom:2px;letter-spacing:.5px; }
-:is(.coe-page, .coe-modal) .esp-sep         { width:8px;flex-shrink:0; }
-:is(.coe-page, .coe-modal) .esp-seat        { width:24px;height:24px;border-radius:4px;background:#c5dcf5;border:none;
-                                              font-size:9px;font-weight:600;color:#1e3a5f;cursor:pointer;display:flex;
-                                              align-items:center;justify-content:center;line-height:1;padding:0; }
-:is(.coe-page, .coe-modal) .esp-seat.is-assigned    { background:#004384;color:#fff; }
-:is(.coe-page, .coe-modal) .esp-seat.is-swap-target { background:#f5a623;color:#fff; }
-:is(.coe-page, .coe-modal) .esp-seat.is-empty       { background:#e2e8f0;color:#94a3b8; }
-:is(.coe-page, .coe-modal) .esp-seat.is-laptop      { box-shadow:inset 0 -3px 0 #17a2b8; }
-:is(.coe-page, .coe-modal) .esp-seat.is-scriber     { box-shadow:inset 0 -3px 0 #8e44ad; }
-:is(.coe-page, .coe-modal) .esp-seat.is-spacer      { visibility:hidden; }
-:is(.coe-page, .coe-modal) .esp-seat:hover:not(.is-empty) { opacity:.8; }
+:is(.coe-page, .coe-modal) .esp-legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px;
+    font-size: 12px;
+    margin-bottom: 10px;
+}
+:is(.coe-page, .coe-modal) .esp-legend-dot {
+    width: 14px;
+    height: 14px;
+    border-radius: 3px;
+    display: inline-block;
+    vertical-align: middle;
+    margin-right: 4px;
+}
+:is(.coe-page, .coe-modal) .esp-leg-avail {
+    background: #c5dcf5;
+}
+:is(.coe-page, .coe-modal) .esp-leg-sel {
+    background: #004384;
+    color: #fff;
+}
+:is(.coe-page, .coe-modal) .esp-leg-swap {
+    background: #f5a623;
+}
+:is(.coe-page, .coe-modal) .esp-leg-empty {
+    background: #e2e8f0;
+    border: 1px solid #cbd5e1;
+}
+:is(.coe-page, .coe-modal) .esp-hall-label {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--ds-ink);
+    margin-bottom: 2px;
+}
+:is(.coe-page, .coe-modal) .esp-hall-sub {
+    font-size: 11px;
+    color: var(--ds-ink-muted);
+    margin-bottom: 12px;
+}
+:is(.coe-page, .coe-modal) .esp-entrance {
+    text-align: center;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ds-ink-muted);
+    letter-spacing: 0.5px;
+    margin-bottom: 6px;
+}
+:is(.coe-page, .coe-modal) .esp-entrance i {
+    display: block;
+    font-size: 18px;
+}
+:is(.coe-page, .coe-modal) .esp-podium {
+    text-align: center;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ds-ink-muted);
+    letter-spacing: 0.5px;
+    margin-top: 6px;
+    padding: 6px;
+    border: 1px dashed var(--ds-line);
+    border-radius: 6px;
+}
+:is(.coe-page, .coe-modal) .esp-blocks-row {
+    display: flex;
+    gap: 6px;
+    align-items: flex-start;
+}
+:is(.coe-page, .coe-modal) .esp-block {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+}
+:is(.coe-page, .coe-modal) .esp-row {
+    display: flex;
+    gap: 3px;
+}
+:is(.coe-page, .coe-modal) .esp-row-label {
+    width: 14px;
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--ds-ink-muted);
+    line-height: 24px;
+    flex-shrink: 0;
+    text-align: center;
+}
+:is(.coe-page, .coe-modal) .esp-block-label {
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--ds-ink-muted);
+    text-align: center;
+    margin-bottom: 2px;
+    letter-spacing: 0.5px;
+}
+:is(.coe-page, .coe-modal) .esp-sep {
+    width: 8px;
+    flex-shrink: 0;
+}
+:is(.coe-page, .coe-modal) .esp-seat {
+    width: 24px;
+    height: 24px;
+    border-radius: 4px;
+    background: #c5dcf5;
+    border: none;
+    font-size: 9px;
+    font-weight: 600;
+    color: #1e3a5f;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+    padding: 0;
+}
+:is(.coe-page, .coe-modal) .esp-seat.is-assigned {
+    background: #004384;
+    color: #fff;
+}
+:is(.coe-page, .coe-modal) .esp-seat.is-swap-target {
+    background: #f5a623;
+    color: #fff;
+}
+:is(.coe-page, .coe-modal) .esp-seat.is-empty {
+    background: #e2e8f0;
+    color: #94a3b8;
+}
+:is(.coe-page, .coe-modal) .esp-seat.is-laptop {
+    box-shadow: inset 0 -3px 0 #17a2b8;
+}
+:is(.coe-page, .coe-modal) .esp-seat.is-scriber {
+    box-shadow: inset 0 -3px 0 #8e44ad;
+}
+:is(.coe-page, .coe-modal) .esp-seat.is-spacer {
+    visibility: hidden;
+}
+:is(.coe-page, .coe-modal) .esp-seat:hover:not(.is-empty) {
+    opacity: 0.8;
+}
 
 /* ── Large hall — View Seating Plan and Edit Seating Plan (design 2166-58975 / 1514-58696) ──
    Seats are drawn by CoeSeatMap.render into .esp-blocks-row.vsp-map. */
-.coe-page .vsp-hall        { overflow-x:auto;padding:24px 8px 8px; }
-.coe-page .vsp-hall-inner  { width:max-content;margin:0 auto; }
-.coe-page .vsp-entrance    { display:flex;align-items:center;justify-content:center;gap:10px;font-size:15px;font-weight:600;
-                             color:#475467;letter-spacing:.5px;margin-bottom:6px; }
-.coe-page .vsp-entrance i  { font-size:18px; }
-.coe-page .vsp-map.esp-blocks-row { gap:10px; }
-.coe-page .vsp-map .esp-block     { gap:7px; }
-.coe-page .vsp-map .esp-row       { gap:7px; }
-.coe-page .vsp-map .esp-block-label { font-size:13px;color:#475467;margin-bottom:4px; }
-.coe-page .vsp-map .esp-row-label   { width:18px;font-size:12px;font-weight:500;line-height:26px;color:#667085; }
-.coe-page .vsp-map .esp-sep         { width:6px; }
-.coe-page .vsp-map .esp-seat        { width:33px;height:26px;border-radius:4px;font-size:11px;font-weight:500;cursor:default; }
-.coe-page .vsp-map .esp-seat.is-assigned     { background:#dce8fb;color:#1a4fa0;cursor:pointer; }
-.coe-page .vsp-map .esp-seat.is-empty        { background:#eaecf0;color:#98a2b3; }
-.coe-page .vsp-map .esp-seat.is-picked       { background:#004384;color:#fff; }
-.coe-page .vsp-map .esp-seat.is-swap-target  { background:#fef3c7;color:#b54708;box-shadow:inset 0 0 0 1.5px #f5a623; }
-.coe-page .vsp-podium      { display:flex;align-items:center;justify-content:center;gap:8px;width:262px;margin:10px auto 0;
-                             padding:6px 10px;border-radius:4px;background:#eaecf0;color:#667085;font-size:13px;font-weight:600;letter-spacing:.3px; }
-.coe-page .vsp-dot         { width:14px;height:14px;border-radius:3px;display:inline-block;vertical-align:middle;margin-right:4px; }
+.coe-page .vsp-hall {
+    overflow-x: auto;
+    padding: 24px 8px 8px;
+}
+.coe-page .vsp-hall-inner {
+    width: max-content;
+    margin: 0 auto;
+}
+.coe-page .vsp-entrance {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    font-size: 15px;
+    font-weight: 600;
+    color: #475467;
+    letter-spacing: 0.5px;
+    margin-bottom: 6px;
+}
+.coe-page .vsp-entrance i {
+    font-size: 18px;
+}
+.coe-page .vsp-map.esp-blocks-row {
+    gap: 10px;
+}
+.coe-page .vsp-map .esp-block {
+    gap: 7px;
+}
+.coe-page .vsp-map .esp-row {
+    gap: 7px;
+}
+.coe-page .vsp-map .esp-block-label {
+    font-size: 13px;
+    color: #475467;
+    margin-bottom: 4px;
+}
+.coe-page .vsp-map .esp-row-label {
+    width: 18px;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 26px;
+    color: #667085;
+}
+.coe-page .vsp-map .esp-sep {
+    width: 6px;
+}
+.coe-page .vsp-map .esp-seat {
+    width: 33px;
+    height: 26px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 500;
+    cursor: default;
+}
+.coe-page .vsp-map .esp-seat.is-assigned {
+    background: #dce8fb;
+    color: #1a4fa0;
+    cursor: pointer;
+}
+.coe-page .vsp-map .esp-seat.is-empty {
+    background: #eaecf0;
+    color: #98a2b3;
+}
+.coe-page .vsp-map .esp-seat.is-picked {
+    background: #004384;
+    color: #fff;
+}
+.coe-page .vsp-map .esp-seat.is-swap-target {
+    background: #fef3c7;
+    color: #b54708;
+    box-shadow: inset 0 0 0 1.5px #f5a623;
+}
+.coe-page .vsp-podium {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 262px;
+    margin: 10px auto 0;
+    padding: 6px 10px;
+    border-radius: 4px;
+    background: #eaecf0;
+    color: #667085;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.3px;
+}
+.coe-page .vsp-dot {
+    width: 14px;
+    height: 14px;
+    border-radius: 3px;
+    display: inline-block;
+    vertical-align: middle;
+    margin-right: 4px;
+}
 
 /* ============================================================================
    Create multiple paper sets (faculty) — admin/coe/faculty-question-paper/{id}/sets
@@ -1483,17 +2797,44 @@
    independent (different questions per set). [data-only] blocks show for the
    mode on the root's data-mode only. Summary card: .coe-qp-summary above.
    ========================================================================= */
-.coe-sets { --coe-brand-soft: #e4ebff; --coe-sets-ink: #002e64; }
+.coe-sets {
+    --coe-brand-soft: #e4ebff;
+    --coe-sets-ink: #002e64;
+}
 
 .coe-sets[data-mode="shuffled"] [data-only="independent"],
-.coe-sets[data-mode="independent"] [data-only="shuffled"] { display: none !important; }
+.coe-sets[data-mode="independent"] [data-only="shuffled"] {
+    display: none !important;
+}
 
-.coe-sets .coe-sets__lede { margin: -0.75rem 0 1rem; font-size: 0.875rem; color: #475467; }
+.coe-sets .coe-sets__lede {
+    margin: -0.75rem 0 1rem;
+    font-size: 0.875rem;
+    color: #475467;
+}
 
-.coe-sets .coe-sets__title { margin: 0 0 0.25rem; font-size: 1.125rem; font-weight: 600; color: #101828; }
-.coe-sets .coe-sets__text { margin: 0; font-size: 0.8125rem; color: #475467; }
-.coe-sets .coe-sets__label { margin: 0 0 0.5rem; font-size: 0.8125rem; font-weight: 500; color: #344054; }
-.coe-sets .coe-sets__hint { margin: 0.5rem 0 0; font-size: 0.75rem; color: #475467; }
+.coe-sets .coe-sets__title {
+    margin: 0 0 0.25rem;
+    font-size: 1.125rem;
+    font-weight: 600;
+    color: #101828;
+}
+.coe-sets .coe-sets__text {
+    margin: 0;
+    font-size: 0.8125rem;
+    color: #475467;
+}
+.coe-sets .coe-sets__label {
+    margin: 0 0 0.5rem;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: #344054;
+}
+.coe-sets .coe-sets__hint {
+    margin: 0.5rem 0 0;
+    font-size: 0.75rem;
+    color: #475467;
+}
 
 .coe-sets .coe-sets__head {
     display: flex;
@@ -1504,8 +2845,16 @@
     margin-bottom: 1.25rem;
 }
 
-.coe-sets .coe-sets__actions { display: flex; flex-wrap: wrap; gap: 0.75rem; }
-.coe-sets .coe-sets__actions .btn { display: inline-flex; align-items: center; justify-content: center; }
+.coe-sets .coe-sets__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+}
+.coe-sets .coe-sets__actions .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
 
 /* ── Set creation mode: the whole card is the radio's label ── */
 .coe-sets .coe-sets-mode {
@@ -1520,15 +2869,42 @@
     cursor: pointer;
 }
 
-.coe-sets .coe-sets-mode.is-selected { border-color: var(--coe-brand); background: var(--coe-brand-soft); }
-.coe-sets .coe-sets-mode:focus-within { box-shadow: var(--ds-focus-ring); }
-.coe-sets .coe-sets-mode .form-check-input { flex-shrink: 0; margin-top: 0.2rem; }
-.coe-sets .coe-sets-mode__title { display: block; font-size: 0.9375rem; font-weight: 600; color: #101828; }
-.coe-sets .coe-sets-mode__text { display: block; margin-top: 0.25rem; font-size: 0.8125rem; color: #475467; }
+.coe-sets .coe-sets-mode.is-selected {
+    border-color: var(--coe-brand);
+    background: var(--coe-brand-soft);
+}
+.coe-sets .coe-sets-mode:focus-within {
+    box-shadow: var(--ds-focus-ring);
+}
+.coe-sets .coe-sets-mode .form-check-input {
+    flex-shrink: 0;
+    margin-top: 0.2rem;
+}
+.coe-sets .coe-sets-mode__title {
+    display: block;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    color: #101828;
+}
+.coe-sets .coe-sets-mode__text {
+    display: block;
+    margin-top: 0.25rem;
+    font-size: 0.8125rem;
+    color: #475467;
+}
 
 /* ── Number of sets − 4 + and the set label chips ── */
-.coe-sets .coe-sets-count { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 2.25rem; }
-.coe-sets .coe-sets-count__group { display: flex; align-items: center; gap: 1rem; }
+.coe-sets .coe-sets-count {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1rem 2.25rem;
+}
+.coe-sets .coe-sets-count__group {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
 
 .coe-sets .coe-sets-stepper {
     display: inline-flex;
@@ -1549,10 +2925,23 @@
     font-weight: 500;
 }
 
-.coe-sets .coe-sets-stepper button:disabled { color: #98a2b3; cursor: not-allowed; }
-.coe-sets .coe-sets-stepper output { min-width: 3.5rem; text-align: center; font-size: 0.875rem; font-weight: 600; color: #344054; }
+.coe-sets .coe-sets-stepper button:disabled {
+    color: #98a2b3;
+    cursor: not-allowed;
+}
+.coe-sets .coe-sets-stepper output {
+    min-width: 3.5rem;
+    text-align: center;
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: #344054;
+}
 
-.coe-sets .coe-sets-chips { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+.coe-sets .coe-sets-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+}
 
 .coe-sets .coe-sets-chip {
     display: inline-flex;
@@ -1578,8 +2967,13 @@
     font-size: 0.8125rem;
 }
 
-.coe-sets .coe-sets-notice.is-warn { background: var(--coe-warn-soft); color: #344054; }
-.coe-sets #setsNotice { margin: 1rem 0; }
+.coe-sets .coe-sets-notice.is-warn {
+    background: var(--coe-warn-soft);
+    color: #344054;
+}
+.coe-sets #setsNotice {
+    margin: 1rem 0;
+}
 
 /* ── Set cards (buttons: click to preview / edit that set) ── */
 .coe-sets .coe-sets-card {
@@ -1595,14 +2989,40 @@
     text-align: left;
 }
 
-.coe-sets .coe-sets-card:hover { border-color: #c9d7ea; }
-.coe-sets .coe-sets-card.is-selected { border-color: var(--coe-brand); background: var(--coe-brand-soft); }
-.coe-sets .coe-sets-card:focus-visible { outline: 0; box-shadow: var(--ds-focus-ring); }
-.coe-sets .coe-sets-card__head { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
-.coe-sets .coe-sets-card__name { font-size: 1rem; font-weight: 600; color: #101828; }
-.coe-sets .coe-sets-card__line { font-size: 0.8125rem; color: #344054; }
-.coe-sets .coe-sets-card__note { font-size: 0.75rem; color: #475467; }
-.coe-sets .coe-sets-card.is-selected .coe-sets-card__note { font-weight: 500; color: var(--coe-brand); }
+.coe-sets .coe-sets-card:hover {
+    border-color: #c9d7ea;
+}
+.coe-sets .coe-sets-card.is-selected {
+    border-color: var(--coe-brand);
+    background: var(--coe-brand-soft);
+}
+.coe-sets .coe-sets-card:focus-visible {
+    outline: 0;
+    box-shadow: var(--ds-focus-ring);
+}
+.coe-sets .coe-sets-card__head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+}
+.coe-sets .coe-sets-card__name {
+    font-size: 1rem;
+    font-weight: 600;
+    color: #101828;
+}
+.coe-sets .coe-sets-card__line {
+    font-size: 0.8125rem;
+    color: #344054;
+}
+.coe-sets .coe-sets-card__note {
+    font-size: 0.75rem;
+    color: #475467;
+}
+.coe-sets .coe-sets-card.is-selected .coe-sets-card__note {
+    font-weight: 500;
+    color: var(--coe-brand);
+}
 
 .coe-sets .coe-sets-badge {
     padding: 0.25rem 0.625rem;
@@ -1613,9 +3033,15 @@
     white-space: nowrap;
 }
 
-.coe-sets .coe-sets-badge.is-ready { background: var(--coe-success-soft); }
-.coe-sets .coe-sets-badge.is-draft { background: var(--coe-warn-soft); }
-.coe-sets .coe-sets-badge.is-none { background: #eaecf0; }
+.coe-sets .coe-sets-badge.is-ready {
+    background: var(--coe-success-soft);
+}
+.coe-sets .coe-sets-badge.is-draft {
+    background: var(--coe-warn-soft);
+}
+.coe-sets .coe-sets-badge.is-none {
+    background: #eaecf0;
+}
 
 /* ── Panels: paper preview / question editor, and the side panel ── */
 .coe-sets .coe-sets-panel {
@@ -1635,9 +3061,25 @@
     text-transform: uppercase;
 }
 
-.coe-sets .coe-sets-panel__title { margin: 0; font-size: 1.25rem; font-weight: 600; color: #101828; }
-.coe-sets .coe-sets-panel__subtitle { margin: 0; font-size: 1rem; font-weight: 600; color: #101828; }
-.coe-sets .coe-sets-panel__marks { margin: 0.25rem 0 0; font-size: 0.9375rem; font-weight: 600; color: #101828; white-space: nowrap; }
+.coe-sets .coe-sets-panel__title {
+    margin: 0;
+    font-size: 1.25rem;
+    font-weight: 600;
+    color: #101828;
+}
+.coe-sets .coe-sets-panel__subtitle {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 600;
+    color: #101828;
+}
+.coe-sets .coe-sets-panel__marks {
+    margin: 0.25rem 0 0;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    color: #101828;
+    white-space: nowrap;
+}
 
 .coe-sets .coe-sets-instructions {
     margin: 1.25rem 0 0;
@@ -1661,10 +3103,21 @@
     font-weight: 600;
 }
 
-.coe-sets .coe-sets-section--edit { background: var(--coe-brand-soft); }
-.coe-sets .coe-sets-section__marks { font-size: 0.8125rem; font-weight: 500; color: #344054; white-space: nowrap; }
+.coe-sets .coe-sets-section--edit {
+    background: var(--coe-brand-soft);
+}
+.coe-sets .coe-sets-section__marks {
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: #344054;
+    white-space: nowrap;
+}
 
-.coe-sets .coe-sets-qs { margin: 0; padding: 0; list-style: none; }
+.coe-sets .coe-sets-qs {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
 
 .coe-sets .coe-sets-qs li {
     display: flex;
@@ -1676,9 +3129,22 @@
     font-size: 0.8125rem;
 }
 
-.coe-sets .coe-sets-qs__num { flex: 0 0 2rem; color: var(--coe-brand); font-size: 0.75rem; font-weight: 500; }
-.coe-sets .coe-sets-qs__text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
-.coe-sets .coe-sets-qs__marks { flex-shrink: 0; font-weight: 500; white-space: nowrap; }
+.coe-sets .coe-sets-qs__num {
+    flex: 0 0 2rem;
+    color: var(--coe-brand);
+    font-size: 0.75rem;
+    font-weight: 500;
+}
+.coe-sets .coe-sets-qs__text {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.coe-sets .coe-sets-qs__marks {
+    flex-shrink: 0;
+    font-weight: 500;
+    white-space: nowrap;
+}
 
 .coe-sets .coe-sets-qs__edit,
 .coe-sets .coe-sets-link {
@@ -1689,18 +3155,47 @@
     font-weight: 500;
 }
 
-.coe-sets .coe-sets-qs__edit { flex-shrink: 0; font-size: 0.75rem; }
-.coe-sets .coe-sets-link { margin-top: 1rem; font-size: 0.875rem; }
-.coe-sets :is(.coe-sets-qs__edit, .coe-sets-link):hover { text-decoration: underline; }
+.coe-sets .coe-sets-qs__edit {
+    flex-shrink: 0;
+    font-size: 0.75rem;
+}
+.coe-sets .coe-sets-link {
+    margin-top: 1rem;
+    font-size: 0.875rem;
+}
+.coe-sets :is(.coe-sets-qs__edit, .coe-sets-link):hover {
+    text-decoration: underline;
+}
 
-.coe-sets .coe-sets-remaining { margin-top: 1rem; padding: 0.5625rem 1rem; border-radius: 6px; background: var(--coe-warn-soft); }
-.coe-sets .coe-sets-remaining strong { display: block; color: #344054; font-size: 0.875rem; font-weight: 500; }
-.coe-sets .coe-sets-remaining span { color: #475467; font-size: 0.75rem; }
+.coe-sets .coe-sets-remaining {
+    margin-top: 1rem;
+    padding: 0.5625rem 1rem;
+    border-radius: 6px;
+    background: var(--coe-warn-soft);
+}
+.coe-sets .coe-sets-remaining strong {
+    display: block;
+    color: #344054;
+    font-size: 0.875rem;
+    font-weight: 500;
+}
+.coe-sets .coe-sets-remaining span {
+    color: #475467;
+    font-size: 0.75rem;
+}
 
-.coe-sets .coe-sets-foot { margin: 1rem 0 0; color: #475467; font-size: 0.75rem; }
+.coe-sets .coe-sets-foot {
+    margin: 1rem 0 0;
+    color: #475467;
+    font-size: 0.75rem;
+}
 
 /* Shuffled: Set X question → master question */
-.coe-sets .coe-sets-map { width: 100%; margin-top: 1rem; font-size: 0.8125rem; }
+.coe-sets .coe-sets-map {
+    width: 100%;
+    margin-top: 1rem;
+    font-size: 0.8125rem;
+}
 
 .coe-sets .coe-sets-map th {
     padding: 0.5rem 0.75rem;
@@ -1711,10 +3206,20 @@
     text-transform: uppercase;
 }
 
-.coe-sets .coe-sets-map th:first-child { border-radius: 4px 0 0 4px; }
-.coe-sets .coe-sets-map th:last-child { border-radius: 0 4px 4px 0; }
-.coe-sets .coe-sets-map td { padding: 0.375rem 0.75rem; color: #344054; }
-.coe-sets .coe-sets-map td + td { color: var(--coe-brand); font-weight: 500; }
+.coe-sets .coe-sets-map th:first-child {
+    border-radius: 4px 0 0 4px;
+}
+.coe-sets .coe-sets-map th:last-child {
+    border-radius: 0 4px 4px 0;
+}
+.coe-sets .coe-sets-map td {
+    padding: 0.375rem 0.75rem;
+    color: #344054;
+}
+.coe-sets .coe-sets-map td + td {
+    color: var(--coe-brand);
+    font-weight: 500;
+}
 
 .coe-sets .coe-sets-guide {
     margin-top: 1.5rem;
@@ -1725,35 +3230,107 @@
     font-size: 0.8125rem;
 }
 
-.coe-sets .coe-sets-guide strong { display: block; margin-bottom: 0.5rem; color: #101828; font-size: 0.875rem; font-weight: 600; }
-.coe-sets .coe-sets-guide ul { margin: 0; padding-left: 1.1rem; list-style: disc; }
+.coe-sets .coe-sets-guide strong {
+    display: block;
+    margin-bottom: 0.5rem;
+    color: #101828;
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+.coe-sets .coe-sets-guide ul {
+    margin: 0;
+    padding-left: 1.1rem;
+    list-style: disc;
+}
 
 /* Independent: Set X checklist */
-.coe-sets .coe-sets-progress { height: 8px; margin-top: 1.25rem; border-radius: 4px; background: #eaecf0; }
-.coe-sets .coe-sets-progress .progress-bar { background: var(--coe-brand); }
-.coe-sets .coe-sets-big { margin: 0.75rem 0 0; color: #101828; font-size: 1.125rem; font-weight: 600; }
-.coe-sets .coe-sets-check { margin: 1.25rem 0 0; padding: 0; list-style: none; }
-.coe-sets .coe-sets-check li { padding: 0.75rem 0; border-bottom: 1px solid #eaecf0; }
-.coe-sets .coe-sets-check strong { display: block; color: #344054; font-size: 0.8125rem; font-weight: 500; }
-.coe-sets .coe-sets-check span { color: #475467; font-size: 0.75rem; }
-.coe-sets .coe-sets-check span.is-done { color: var(--coe-brand); }
+.coe-sets .coe-sets-progress {
+    height: 8px;
+    margin-top: 1.25rem;
+    border-radius: 4px;
+    background: #eaecf0;
+}
+.coe-sets .coe-sets-progress .progress-bar {
+    background: var(--coe-brand);
+}
+.coe-sets .coe-sets-big {
+    margin: 0.75rem 0 0;
+    color: #101828;
+    font-size: 1.125rem;
+    font-weight: 600;
+}
+.coe-sets .coe-sets-check {
+    margin: 1.25rem 0 0;
+    padding: 0;
+    list-style: none;
+}
+.coe-sets .coe-sets-check li {
+    padding: 0.75rem 0;
+    border-bottom: 1px solid #eaecf0;
+}
+.coe-sets .coe-sets-check strong {
+    display: block;
+    color: #344054;
+    font-size: 0.8125rem;
+    font-weight: 500;
+}
+.coe-sets .coe-sets-check span {
+    color: #475467;
+    font-size: 0.75rem;
+}
+.coe-sets .coe-sets-check span.is-done {
+    color: var(--coe-brand);
+}
 
 /* ── Footer: N of N sets ready · Back / Save draft · Review all ── */
-.coe-sets .coe-sets-footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem; }
-.coe-sets .coe-sets-footer__count { margin: 0; color: var(--coe-sets-ink); font-size: 0.875rem; font-weight: 600; }
-.coe-sets .coe-sets-footer__note { margin: 0; color: #475467; font-size: 0.75rem; }
+.coe-sets .coe-sets-footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+}
+.coe-sets .coe-sets-footer__count {
+    margin: 0;
+    color: var(--coe-sets-ink);
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+.coe-sets .coe-sets-footer__note {
+    margin: 0;
+    color: #475467;
+    font-size: 0.75rem;
+}
 
 @media (max-width: 575.98px) {
-    .coe-sets .coe-sets-panel { padding: 1rem; }
-    .coe-sets .coe-sets-qs li { flex-wrap: wrap; }
-    .coe-sets .coe-sets-qs__text { flex-basis: calc(100% - 2.75rem); }
-    .coe-sets .coe-sets-qs__marks { margin-left: 2.75rem; }
+    .coe-sets .coe-sets-panel {
+        padding: 1rem;
+    }
+    .coe-sets .coe-sets-qs li {
+        flex-wrap: wrap;
+    }
+    .coe-sets .coe-sets-qs__text {
+        flex-basis: calc(100% - 2.75rem);
+    }
+    .coe-sets .coe-sets-qs__marks {
+        margin-left: 2.75rem;
+    }
 }
 
 /* "(Re-exam)" under the participant on Marksheet Generation / Verified Marksheet (Figma) */
-.coe-page .coe-reexam-tag { color: var(--coe-brand); font-size: .8125rem; }
+.coe-page .coe-reexam-tag {
+    color: var(--coe-brand);
+    font-size: 0.8125rem;
+}
 
-/* COE grid filters (CoeGrid filterSelect): the open list is as wide as its longest option, on one
-   line, never wider than the window (a longer name ends in "…"). */
-.coe-filter-dd.select2-dropdown { max-width: calc(100vw - 32px); }
-.coe-filter-dd .select2-results__option { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Toolbar filter lists (Select2, coe-grid.js 'select2:open'): as wide as their longest option,
+   one line per option, between the filter box's width and 420px. */
+.coe-filter-dropdown .select2-dropdown {
+    width: auto !important;
+    max-width: 420px;
+}
+.coe-filter-dropdown .select2-results__option {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}

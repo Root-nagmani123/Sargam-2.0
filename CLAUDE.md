@@ -94,6 +94,70 @@ Each COE change gets a line here; the details live in its section below.
   `unfrozen_at`, so it goes once the faculty acts; Edit Translated Paper / Edit & Self-Translate
   keep it. Tests: `FacultyQuestionPaperUploadTest::test_the_unfreeze_remarks_show_on_both_lists_until_the_faculty_acts`.
 
+- **2026-12-04: Moderation is not mandatory, everywhere.** Merit & Ranking already ranked on
+  approved marks (`isFinal()` = approved, 2026-11-30); the leftovers that still said otherwise are
+  gone: "Why not ranked" no longer has a "not moderated" reason, the merit empty state and the
+  re-exam refusals ("not all approved and moderated", "not approved (and moderated)") say only
+  "approved", `ReexamService::markIsFinal` docs. A moderated mark, once saved, still replaces the
+  approved one. Tests updated to the rule: `CoeMeritMultiSubjectFlowTest::test_every_ot_is_ranked_once_all_subjects_and_components_are_approved_without_moderation`,
+  `CoeReexamFlowTest::test_no_reexam_until_merit_shows_pass_or_fail` (a draft mark blocks, not a
+  missing moderation).
+
+- **2026-12-04: COE toolbar filter lists show each option on one line.** Tester (Result
+  Compilation Component filter): options wrapped over two or three lines in the 150px box's list.
+  Every Select2 filter in a `.coe-toolbar` now opens a list as wide as its longest option (at least
+  the box, at most 420px), one line per option, "…" past that with the full text on hover
+  (`coe-grid.js` `select2:open` → `.coe-filter-dropdown`, `coe-admin.css`). The box itself is
+  unchanged. View only.
+
+- **2026-12-04: The TI's "Director Assessment Ready" bell waits for the faculty marks.** Tester
+  (Director assessment · Reviewer): the TI "should receive notification once faculty provide marks
+  and ready for evaluation". The bell went at CC approval / the daily run, before any faculty mark,
+  once per subject. Now `DirectorAssessmentService::notifyReady()` counts only OTs not sent whose
+  faculty marks are **all approved** (`faculty_ready`), and a faculty **Approve** on a Director drive's
+  paper calls it with the OTs it locked (`ResultMarksService::notifyDirectorReady()`): a bell every
+  time an Approve makes OTs ready ("The faculty marks are in: … N OTs to assess", opens Evaluation &
+  Marks on that subject). The daily run / CC approval still send at most one per subject and user.
+  Tests: `CoeDirectorAssessmentFlowTest::test_the_training_section_is_told_once_the_faculty_marks_are_in`,
+  `test_each_faculty_approve_that_completes_ots_tells_the_training_section`.
+
+- **2026-12-04: Merit & Ranking shows each component's marks.** Tester: "component marks is not
+  appearing at merit and ranking" (Director drive: only the Director Assessment total). With one
+  drive listed (the usual view: a course opens on its first drive) every subject's components come
+  before its total, and a Director drive's components (the faculty's, then the Director row) before
+  Director Assessment, header "name / max", cell = the OT's mark (absent 0). Course All (several
+  drives) and the Re-exam filter keep totals only. `merit()['components']` (`a` per subject key,
+  `b`), from the row's existing `marks`; column-visibility key `v7:…:<count>`. Tests:
+  `CoeDirectorAssessmentFlowTest::test_director_named_components_are_the_facultys_and_the_ti_gives_one_mark_out_of_100`.
+
+- **2026-12-04: Evaluation & Marks Entry shows what Generate Unique Code chose for the faculty.**
+  "What information would show to the Faculty?" (OT Code / Roll Number / OT Name / User name, saved
+  per course + batch + subject in `coe_participant_code_display`, **migration
+  `2026_12_03_000001_create_coe_participant_code_display_table`**) now adds those columns after OT
+  Unique Code on Result Entry (Faculty). Per row: the setting of its course + subject on the batch
+  the OT's code for that subject was generated in (`coe_participant_codes.batch`); an OT without a
+  code for the subject, or a subject not set, shows "—". Columns = the fields any row shows
+  (`ResultMarksService::withFacultyDisplay()`, `FACULTY_DISPLAY`, view data `displayColumns`);
+  roll number = the OT's on that course, user name = `user_credentials.user_name` (category S).
+  Column-visibility key `v3:<fields>`. Tests:
+  `CoeResultManagementFlowTest::test_the_sheet_shows_what_generate_unique_code_chose_for_the_faculty`.
+
+- **2026-12-04: Laptop Availability Form: Batch is not marked required.** Tester: the read-only
+  Batch field (the OT's `student_master.batch`, never sent or validated) carried the red `*`.
+  Removed. View only.
+
+- **2026-12-03: A scriber on Yes, PwBD profile or not (OT Laptop Status and the OT's own form).** Tester
+  (staging): Primary / Secondary stayed greyed for Hirdaya Kumar Chaturvedi (FC "Vikshit Bharat"):
+  the scriber list was fine, but the dialog opened them only for an OT whose `student_master.ph`
+  names a PwBD category. Now in the admin dialog **OT with Disabilities = Yes + Scriber Required = Yes**
+  opens them for any OT (`needsScriber()` without `pwbd`; `store` no longer calls
+  `assertScriberAllowed`, `assignScribers` no PwBD check; list / participants show the stored answer).
+  Venue Allocation counts / seats a scriber on `scriber_required` alone. The OT's own Laptop
+  Declaration offers Scriber Yes to every OT too (`assertScriberAllowed` / `withoutPwbd` removed;
+  `isPwbd()` is no longer used for scribers). Tests:
+  `CoeLaptopDeclarationFlowTest::test_admin_gives_a_scriber_to_an_ot_without_a_pwbd_category_when_the_form_says_yes`,
+  `test_an_ot_without_a_pwbd_category_can_request_a_scriber`.
+
 - **2026-12-03: Roll Numbers: Service Batch is optional.** Tester (staging): course "In Service
   Training Programme on Building Infrastructure for Vikshit Bharat" has 35 OTs (Course Group Mapping)
   but Generate's Number of OTs showed one batch's share (its OTs sit in 15 service batches). Generate /
@@ -1000,10 +1064,10 @@ All rules in `ResultMarksService` (RMS) and `MarksModeration`.
   opens on its first drive (by name) with an exam over; Drive "All" exists only under Course
   All (every drive, each ranked within itself). Other drives of the course never hold a drive
   back. An OT is ranked on a drive only when **every** held mark of that drive is final
-  (approved and moderated, or absent). A Director Assessment drive is a drive of its own
+  (approved, or absent; **moderation is not required**, 2026-11-30 / 2026-12-04). A Director Assessment drive is a drive of its own
   (its Grand Total is its B; nothing adds it to a subject drive). The page's "Why not ranked" list (`merit()['blocked']`) names each drive ·
-  subject — component still missing a final mark and why (no mark / not approved / not
-  moderated). Uses moderated marks. Subject columns = the subjects the listed
+  subject — component still missing a final mark and why (no mark / not approved).
+  Uses a moderated mark where one was saved, else the approved mark. Subject columns = the subjects the listed
   drives hold (`MERIT_SUBJECTS` only orders / names them),
   qualifying papers ICT/Hindi (not totalled), Director Assessment = exam type matching
   `/director/i`. Pass if Grand Total ≥ the student's service passing marks; fail if a

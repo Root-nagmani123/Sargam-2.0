@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\Storage;
  *
  * The flow:
  *   1. Merit & Ranking ranks an OT on an examination drive (every mark of the drive
- *      approved and moderated) with a Pass / Fail (ResultMarksService::meritSheets(),
+ *      approved; moderation is not required) with a Pass / Fail (ResultMarksService::meritSheets(),
  *      drive-wise since 2026-11-27), decided by the fixed passing rule
  *      (ResultMarksService::passingPercent). A row with no result is skipped.
  *   2. Their marksheet for that drive is Generated: a coe_marksheets row (drive + OT)

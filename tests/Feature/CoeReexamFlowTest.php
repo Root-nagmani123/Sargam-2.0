@@ -262,10 +262,10 @@ class CoeReexamFlowTest extends TestCase
         ]);
         $this->assertTrue($this->sheet()['ready']);
 
-        // One of THIS drive's marks not moderated: Merit & Ranking cannot give that OT a
-        // Pass / Fail on the drive, so no re-exam.
+        // One of THIS drive's marks back to draft (not approved): Merit & Ranking cannot give
+        // that OT a Pass / Fail on the drive, so no re-exam. (Moderation is not needed.)
         DB::table('coe_evaluation_marks')->where('examination_drive_id', $this->drive->id)
-            ->where('is_absent', 0)->whereNotNull('moderated_marks')->limit(1)->update(['moderated_marks' => null]);
+            ->where('is_absent', 0)->limit(1)->update(['status' => \App\Models\COE\EvaluationMark::STATUS_DRAFT]);
 
         $sheet = $this->sheet();
 
