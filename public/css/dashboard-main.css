@@ -1593,8 +1593,24 @@
 }
 
 .dashboard-notification-item-unread {
-    border-color: rgba(0, 74, 143, 0.2);
-    background: #fafbfc;
+    border-color: rgba(0, 74, 143, 0.35);
+    border-left: 4px solid var(--bs-primary);
+    background: #eef4fb;
+}
+
+/* Read notifications: greyed out so unread ones stand out */
+.dashboard-notification-item:not(.dashboard-notification-item-unread) {
+    background: #f8f9fa;
+}
+
+.dashboard-notification-item:not(.dashboard-notification-item-unread) .dashboard-notification-title {
+    color: #6b7280;
+    font-weight: 500;
+}
+
+.dashboard-notification-item:not(.dashboard-notification-item-unread) .notification-icon-wrap {
+    background: #e5e7eb;
+    color: #6b7280;
 }
 
 .dashboard-notification-item .notification-icon-wrap {
@@ -1764,10 +1780,21 @@
 
 .dashboard-notice-title {
     font-size: 0.9375rem;
-    font-weight: 500;
+    font-weight: 600;
     color: var(--dashboard-feed-navy, #004a8f);
     line-height: 1.45;
     display: block;
+}
+
+/* Read notices: grey bar + lighter title */
+.dashboard-notice-item--read {
+    border-left-color: #cbd5e1;
+    background: #fafafa;
+}
+
+.dashboard-notice-item--read .dashboard-notice-title {
+    color: #6b7280;
+    font-weight: 400;
 }
 
 .dashboard-notice-meta {

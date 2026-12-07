@@ -166,6 +166,31 @@ class NoticeAudienceTest extends TestCase
             ->assertNotFound();
     }
 
+    public function test_only_an_audience_member_can_mark_a_notice_read_and_marking_twice_keeps_one_row(): void
+    {
+        $recipient = $this->employeeLogin();
+        $department = (int) DB::table('employee_master')
+            ->join('user_credentials', 'user_credentials.user_id', '=', 'employee_master.pk')
+            ->where('user_credentials.pk', $recipient->pk)
+            ->value('employee_master.department_master_pk');
+
+        $title = 'Read state probe ' . Str::random(8);
+        $this->postStaffNotice([(string) $department], $title)->assertSessionHasNoErrors();
+        $notice = DB::table('notices_notification')->where('notice_title', $title)->first();
+        $this->assertNotNull($notice);
+
+        $this->as($recipient, [])->postJson(route('admin.notice.read', $notice->pk))->assertOk();
+        $this->as($recipient, [])->postJson(route('admin.notice.read', $notice->pk))->assertOk();
+        $this->assertSame(1, DB::table('notice_reads')
+            ->where('user_id', $recipient->pk)->where('notice_pk', $notice->pk)->count());
+
+        $trainee = $this->officerTrainee();
+        $this->as($trainee, ['Student-OT'])
+            ->postJson(route('admin.notice.read', $notice->pk))
+            ->assertNotFound();
+        $this->assertFalse(DB::table('notice_reads')->where('user_id', $trainee->pk)->exists());
+    }
+
     /**
      * An upload through store() lands on the public disk (client requirement) and
      * is still read only through the audience-gated route. Blocking the direct

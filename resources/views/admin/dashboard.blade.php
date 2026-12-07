@@ -26,6 +26,11 @@ $noticeWidgetLimit = 5;
 $noticeFeedQuery = notice_feed_query_by_role();
 $noticeTotalCount = $noticeFeedQuery ? (clone $noticeFeedQuery)->count() : 0;
 $notices = $noticeFeedQuery ? $noticeFeedQuery->limit($noticeWidgetLimit)->get() : collect();
+$readNoticePks = $notices->isEmpty() ? collect() : DB::table('notice_reads')
+->where('user_id', Auth::id())
+->whereIn('notice_pk', $notices->pluck('pk'))
+->pluck('notice_pk')
+->flip();
 $hour = (int) date('G');
 $greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good evening' ); $userName=$user ?
     (trim(($user->first_name ?? '') . ' ' . ($user->last_name ?? '')) ?: ($user->name ?? 'User')) : 'User';
@@ -422,8 +427,9 @@ $greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good
                             );
                             @endphp
                             <li class="dashboard-notice-row">
-                                <div class="dashboard-notice-item"
+                                <div class="dashboard-notice-item {{ $readNoticePks->has($notice->pk) ? 'dashboard-notice-item--read' : '' }}"
                                     data-notice-pk="{{ $notice->pk }}"
+                                    data-notice-read-url="{{ route('admin.notice.read', $notice->pk) }}"
                                     data-notice-title="{{ $notice->notice_title ?? '' }}"
                                     data-notice-desc='@json(notice_safe_html($notice->description ?? ""))'
                                     data-notice-badge="{{ $noticeCategory }}"
@@ -1733,7 +1739,25 @@ $greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good
         var modalEl = document.getElementById('dashboard-notice-modal');
         if (!modalEl) return;
 
+        // Read state is stored server-side (notice_reads), so it follows the user across devices.
+        function markNoticeRead(card) {
+            if (card.classList.contains('dashboard-notice-item--read')) return;
+            card.classList.add('dashboard-notice-item--read');
+            fetch(card.dataset.noticeReadUrl, {
+                method: 'POST',
+                headers: {
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '{{ csrf_token() }}',
+                    'Accept': 'application/json'
+                }
+            }).then(function (r) {
+                if (!r.ok) card.classList.remove('dashboard-notice-item--read');
+            }).catch(function () {
+                card.classList.remove('dashboard-notice-item--read');
+            });
+        }
+
         function openNoticeModal(card) {
+            markNoticeRead(card);
             document.getElementById('dashboard-notice-modal-label').textContent = card.dataset.noticeTitle || '';
             document.getElementById('dashboard-notice-modal-meta').textContent = card.dataset.noticeMeta || '';
 

@@ -677,6 +677,10 @@ Route::middleware(['auth'])->group(function () {
             ->whereNumber('id')
             ->name('notice.attachment');
 
+        Route::post('/notice/{id}/read', [NoticeNotificationController::class, 'markRead'])
+            ->whereNumber('id')
+            ->name('notice.read');
+
         Route::resource('notice', NoticeNotificationController::class)
             ->except(['show'])
             ->parameters(['notice' => 'encId']);
