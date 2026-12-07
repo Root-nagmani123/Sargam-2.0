@@ -2,6 +2,7 @@
 
 namespace App\Http;
 
+use App\Http\Middleware\AppRememberedLogin;
 use App\Http\Middleware\ApplyFileLink;
 use App\Http\Middleware\Authenticate;
 use App\Http\Middleware\BindSessionToUserAgent;
@@ -84,6 +85,8 @@ class Kernel extends HttpKernel
             BindSessionToUserAgent::class,
             // End sessions still open for an account whose deletion was approved.
             LogoutClosedAccount::class,
+            // Android app: finish a remembered sign-in (roles, inactive check) and keep it alive.
+            AppRememberedLogin::class,
             ShareErrorsFromSession::class,
             VerifyCsrfToken::class,
             SubstituteBindings::class,

@@ -1,8 +1,13 @@
 <!DOCTYPE html>
 <html lang="en" class="admin-force-light" style="height: 100%;">
 
+@php
+    // The Android app (App\Support\SargamApp): the app's own bars around the page.
+    $sargamAppChrome = \App\Support\SargamApp::isApp() && request()->query('embed') !== '1';
+@endphp
 <head>
     @include('partials.app-file-links')
+    @includeWhen($sargamAppChrome, 'partials.app-chrome')
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     
@@ -32,7 +37,11 @@
     <link rel="stylesheet" href="{{ asset('css/sargam-app.css') }}?v={{ @filemtime(public_path('css/sargam-app.css')) ?: time() }}" />
 </head>
 
-<body class="admin-force-light bg-light" style="min-height: 100vh; display: flex; flex-direction: column; font-family: 'Segoe UI', 'Roboto', Arial, sans-serif;">
+<body @class(['admin-force-light bg-light', 'sargam-app-chrome' => $sargamAppChrome]) style="min-height: 100vh; display: flex; flex-direction: column; font-family: 'Segoe UI', 'Roboto', Arial, sans-serif;">
+    @if ($sargamAppChrome)
+    @php $appUnread = notification()->getUnreadCount((int) (Auth::user()->user_id ?? 0), hasRole('Admin') ? 10 : null); @endphp
+    @include('app.partials.topbar', ['title' => trim($__env->yieldContent('title')) ?: 'Sargam', 'appUnread' => $appUnread])
+    @endif
     <!-- Top Blue Bar (Govt of India) -->
 <!-- Government Header Strips -->
 <div class="govt-header d-none d-lg-block">
@@ -490,7 +499,7 @@
     })();
     </script>
     @endauth
-
+    @includeWhen($sargamAppChrome, 'app.partials.tabbar', ['active' => null, 'appUnread' => $appUnread ?? 0])
 </body>
 
 </html>

@@ -56,6 +56,24 @@ class User extends Authenticatable
         return 'pk';
     }
 
+    /**
+     * The roles a sign-in keeps in session('user_roles'), which hasRole() reads first:
+     * students get only the pseudo-role Student-OT (never a Spatie role).
+     */
+    public function sessionRoles(): array
+    {
+        return $this->user_category === 'S'
+            ? ['Student-OT']
+            : $this->roles()->pluck('name')->toArray();
+    }
+
+    /** An employee login whose employee record is inactive (status 2): login refuses these. */
+    public function isInactiveEmployee(): bool
+    {
+        return $this->user_category === 'E'
+            && (int) DB::table('employee_master')->where('pk', $this->user_id)->value('status') === 2;
+    }
+
     public static function getpermissionGroups()
     {
         return DB::table('permissions')

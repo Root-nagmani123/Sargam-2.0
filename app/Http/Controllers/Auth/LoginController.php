@@ -12,6 +12,7 @@ use Adldap\Laravel\Facades\Adldap;
 use Illuminate\Support\Facades\Session;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use App\Support\SargamApp;
 
 
 class LoginController extends Controller
@@ -39,6 +40,18 @@ class LoginController extends Controller
     public function username()
     {
         return 'username';
+    }
+
+    /** The login page; the Android app has its own (/app/login), which posts to the same authenticate(). */
+    public function showLoginForm()
+    {
+        if (SargamApp::isApp(request())) {
+            session()->reflash(); // keep a sign-out / error message for the app's login page
+
+            return redirect()->route('app.login');
+        }
+
+        return view('auth.login');
     }
     /**
      * Create a new controller instance.
@@ -97,7 +110,8 @@ class LoginController extends Controller
             // Prevent session fixation (CWE-384): rotate session ID before login.
             $request->session()->regenerate();
             $this->resetLoginAttempts($username);
-            Auth::login($user);
+            // The Android app stays signed in (App\Http\Middleware\AppRememberedLogin); the web does not.
+            Auth::login($user, SargamApp::isApp($request));
         }
 
         /* ================= PRODUCTION ================= */
@@ -151,7 +165,8 @@ class LoginController extends Controller
             // Prevent session fixation (CWE-384): rotate session ID before login.
             $request->session()->regenerate();
             $this->resetLoginAttempts($username);
-            Auth::login($user);
+            // The Android app stays signed in (App\Http\Middleware\AppRememberedLogin); the web does not.
+            Auth::login($user, SargamApp::isApp($request));
         }
 
         // An approved account-deletion request closes the account for good.
@@ -168,11 +183,7 @@ class LoginController extends Controller
             ->where('pk', $user->pk)
             ->update(['last_login' => now()]);
 
-        $roles = ($user->user_category === 'S')
-            ? ['Student-OT']
-            : $user->roles()->pluck('name')->toArray();
-
-        Session::put('user_roles', $roles);
+        Session::put('user_roles', $user->sessionRoles());
 
         return redirect()->intended($this->redirectTo)
             ->cookie(cookie()->make('fresh_login', 'true', 0));

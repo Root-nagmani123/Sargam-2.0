@@ -722,24 +722,40 @@ class MenuService
             return $this->mapCategoriesForNav($categories);
         }
 
-        return $categories->map(function ($category) use ($permissions) {
-            $category->groups = $category->groups->map(function ($group) use ($permissions) {
-                $group->menus = $group->menus->map(function ($menu) use ($permissions) {
-                    $menu->children = $menu->children->filter(function ($child) use ($permissions) {
-                        return $this->menuVisibleToUser($child->permission_name, $permissions);
+        return $this->visibleTree($categories, $permissions);
+    }
+
+    /**
+     * The full menu tree the current user may open, for the Android app's module
+     * launcher. Same rules as getMenus(), except that a sidebar-privileged user gets
+     * every menu (getMenus() gives them header tabs only; their sidebar loads groups
+     * separately). Every menu and child carries its ->url.
+     */
+    public function getAppMenus()
+    {
+        if (! isSidebarPrivilegedUser()) {
+            $menus = $this->getMenus();
+
+            // A user with no role gets header tabs without menus: nothing to launch.
+            return $menus->filter(fn ($category) => $category->groups->contains(fn ($group) => isset($group->menus)))->values();
+        }
+
+        return $this->visibleTree($this->categoryStructure(), null);
+    }
+
+    /** $categories with only the menus $permissions allow (null: all), each with its ->url, and no empty group or category. */
+    private function visibleTree($categories, ?array $permissions)
+    {
+        $visible = fn (?string $permission) => $permissions === null || $this->menuVisibleToUser($permission, $permissions);
+
+        return $categories->map(function ($category) use ($visible) {
+            $category->groups = $category->groups->map(function ($group) use ($visible) {
+                $group->menus = $group->menus->map(function ($menu) use ($visible) {
+                    $menu->children = $menu->children->filter(function ($child) use ($visible) {
+                        return $visible($child->permission_name);
                     })->values();
-                    $hasMenuPermission = $this->menuVisibleToUser($menu->permission_name, $permissions);
-                    if ($menu->children->count() > 0 || $hasMenuPermission) {
-                        // An attachment-only menu points at its file, not at a
-                        // non-existent slug (menus has no `slug` column, so the
-                        // fallback resolved to url('#')).
-                        $menu->url = $menu->route
-                            ? (MenuUrlVariables::hasVariables($menu->route)
-                                ? MenuUrlVariables::href($menu->route, $menu->id)
-                                : url($menu->route))
-                            : (filled($menu->attachment)
-                                ? asset('storage/'.ltrim((string) $menu->attachment, '/'))
-                                : url($menu->slug ?? '#'));
+                    if ($menu->children->count() > 0 || $visible($menu->permission_name)) {
+                        $menu->url = $this->menuUrl($menu);
                         return $menu;
                     }
                     return null;
@@ -752,6 +768,21 @@ class MenuService
         })->filter(function ($category) {
             return $category->groups->count() > 0;
         })->values();
+    }
+
+    /** Where a menu (or child menu) leads. */
+    public function menuUrl($menu): string
+    {
+        // An attachment-only menu points at its file, not at a
+        // non-existent slug (menus has no `slug` column, so the
+        // fallback resolved to url('#')).
+        return $menu->route
+            ? (MenuUrlVariables::hasVariables($menu->route)
+                ? MenuUrlVariables::href($menu->route, $menu->id)
+                : url($menu->route))
+            : (filled($menu->attachment)
+                ? asset('storage/'.ltrim((string) $menu->attachment, '/'))
+                : url($menu->slug ?? '#'));
     }
 
     /**

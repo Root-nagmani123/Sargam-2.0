@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\AttendanceController;
 use App\Http\Controllers\FileLinkController;
+use App\Http\Controllers\MobileAppController;
 use App\Http\Controllers\Admin\BirthdayWishController;
 use App\Http\Controllers\Admin\CalendarController;
 use App\Http\Controllers\Admin\CourseAttendanceNoticeMapController;
@@ -159,6 +160,15 @@ Route::get('/logout', function () {
 
     return redirect('/');
 })->name('get.logout');
+
+// Android app (docs/mobile-app.md): its login page posts to post_login like the web's.
+Route::get('/app/login', [MobileAppController::class, 'login'])->name('app.login');
+Route::middleware('auth')->prefix('app')->name('app.')->group(function () {
+    Route::get('/', [MobileAppController::class, 'shell'])->name('home');
+    Route::get('/api/home', [UserController::class, 'appDashboard'])->name('api.home');
+    Route::get('/api/modules', [MobileAppController::class, 'modules'])->name('api.modules');
+    Route::get('/api/notifications', [MobileAppController::class, 'notifications'])->name('api.notifications');
+});
 
 // Public Routes
 Route::get('/', [LoginController::class, 'showLoginForm'])->name('login');

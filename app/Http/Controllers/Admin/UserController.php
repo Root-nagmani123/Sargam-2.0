@@ -400,6 +400,29 @@ class UserController extends Controller
     }
 
     /**
+     * The Android app's home screen for ?category= (resources/views/app/shell.blade.php): the
+     * user's dashboard modules and that module's stat cards, the same cards in the same order
+     * as the web dashboard. Without figures, so it answers at once: the app fetches those from
+     * admin.dashboard.cards, as the web dashboard does.
+     */
+    public function appDashboard(Request $request): \Illuminate\Http\JsonResponse
+    {
+        $module = DashboardCard::resolveModule($request->query('category'));
+        $cards = $this->dashboardStatCards($this->assignedDashboardCards($module?->id), null, false);
+        // A module tab is offered when the user has cards there, as on the web header.
+        $modules = DashboardCard::modules()
+            ->filter(fn ($m) => $m->slug === 'home' || $m->id === $module?->id || $this->assignedDashboardCards($m->id)->isNotEmpty())
+            ->map(fn ($m) => ['id' => $m->id, 'slug' => $m->slug, 'name' => $m->name])
+            ->values();
+
+        return response()->json([
+            'module' => $module ? ['id' => $module->id, 'slug' => $module->slug, 'name' => $module->name] : null,
+            'modules' => $modules,
+            'cards' => $cards->map(fn ($c) => \Illuminate\Support\Arr::only($c, ['key', 'label', 'icon', 'link', 'show_count', 'actionable'])),
+        ])->header('Cache-Control', 'no-store, private');
+    }
+
+    /**
      * A training section admin, who oversees every course on the student list and the OT /
      * Participants page like Super Admin. The Induction admins hold the role
      * "Training-Induction"; "Training Induction Admin", which these checks named, is no role

@@ -1,0 +1,144 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Notification;
+use App\Models\User;
+use App\Support\SargamApp;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
+use Tests\Feature\Concerns\RollsBackAgainstAppDatabase;
+use Tests\TestCase;
+
+/**
+ * The Android app (docs/mobile-app.md): its own login page and shell, the data the shell
+ * reads, and the remembered app sign-in (App\Http\Middleware\AppRememberedLogin).
+ */
+class MobileAppTest extends TestCase
+{
+    use RollsBackAgainstAppDatabase;
+
+    private const APP_UA = 'Mozilla/5.0 (Linux; Android 14; Pixel 8 Build/AP2A; wv) AppleWebKit/537.36 Chrome/140.0 Mobile Safari/537.36 SargamApp';
+
+    private function anyUser(array $where = []): User
+    {
+        $user = User::query()->where($where)->orderBy('pk')->first();
+        if (! $user) {
+            $this->markTestSkipped('no matching user rows');
+        }
+
+        return $user;
+    }
+
+    private function asApp(): static
+    {
+        return $this->withHeader('User-Agent', self::APP_UA);
+    }
+
+    public function test_the_app_marker_is_read_from_the_user_agent(): void
+    {
+        $this->assertTrue(SargamApp::isApp(request()->duplicate(server: ['HTTP_USER_AGENT' => self::APP_UA])));
+        $this->assertFalse(SargamApp::isApp(request()->duplicate(server: ['HTTP_USER_AGENT' => 'Mozilla/5.0 (Linux; Android 14; wv) Chrome/140']))); // the old WebView app
+    }
+
+    public function test_a_guest_opening_the_shell_is_sent_to_the_app_login(): void
+    {
+        $this->get('/app')->assertRedirect(route('app.login'));
+        $this->getJson(route('app.api.home'))->assertUnauthorized();
+    }
+
+    public function test_the_web_login_page_sends_the_app_to_its_own_login(): void
+    {
+        $this->asApp()->get('/')->assertRedirect(route('app.login'));
+    }
+
+    // A separate test: one session with two User-Agents is what BindSessionToUserAgent refuses.
+    public function test_the_web_login_page_is_unchanged_for_browsers(): void
+    {
+        $this->withHeader('User-Agent', 'Mozilla/5.0 (Windows NT 10.0) Chrome/140')->get('/')->assertOk()->assertViewIs('auth.login');
+    }
+
+    public function test_the_app_login_page_posts_to_the_web_sign_in_and_returns_to_the_shell(): void
+    {
+        $this->asApp()->get(route('app.login'))
+            ->assertOk()
+            ->assertSee('action="' . route('post_login') . '"', false)
+            ->assertSessionHas('url.intended', route('app.home'));
+    }
+
+    public function test_a_signed_in_user_opening_the_app_login_goes_to_the_shell(): void
+    {
+        $this->actingAs($this->anyUser())->get(route('app.login'))->assertRedirect(route('app.home'));
+    }
+
+    public function test_the_shell_and_its_data_answer_a_signed_in_user(): void
+    {
+        $user = $this->anyUser();
+        $this->actingAs($user)->withSession(['user_roles' => $user->sessionRoles()]);
+
+        $this->asApp()->get(route('app.home'))->assertOk()->assertSee('app-tabbar', false);
+        $this->getJson(route('app.api.home'))->assertOk()->assertJsonStructure(['module', 'modules', 'cards']);
+        $this->getJson(route('app.api.modules'))->assertOk()->assertJsonStructure(['modules']);
+        $this->getJson(route('app.api.notifications'))->assertOk()->assertJsonStructure(['unread', 'items']);
+    }
+
+    public function test_notifications_are_only_the_users_own(): void
+    {
+        $user = $this->anyUser([['user_id', '!=', null]]);
+        $mine = Notification::create(['receiver_user_id' => $user->user_id, 'title' => 'mine-' . Str::random(6), 'message' => 'x', 'type' => 'test', 'module_name' => 'Test', 'is_read' => 0, 'created_at' => now()]);
+        $theirs = Notification::create(['receiver_user_id' => ((int) $user->user_id) + 987654, 'title' => 'theirs-' . Str::random(6), 'message' => 'x', 'type' => 'test', 'module_name' => 'Test', 'is_read' => 0, 'created_at' => now()]);
+
+        $ids = collect($this->actingAs($user)->getJson(route('app.api.notifications'))->assertOk()->json('items'))->pluck('id');
+
+        $this->assertContains($mine->pk, $ids);
+        $this->assertNotContains($theirs->pk, $ids);
+    }
+
+    public function test_the_legacy_mark_read_endpoint_leaves_other_users_notifications_alone(): void
+    {
+        $user = $this->anyUser([['user_id', '!=', null]]);
+        $theirs = Notification::create(['receiver_user_id' => ((int) $user->user_id) + 987654, 'title' => 'theirs', 'message' => 'x', 'type' => 'test', 'module_name' => 'Test', 'is_read' => 0, 'created_at' => now()]);
+
+        $this->actingAs($user)->postJson(route('admin.notifications.mark-read', $theirs->pk))->assertJson(['success' => false]);
+        $this->assertFalse((bool) $theirs->fresh()->is_read);
+    }
+
+    public function test_a_remembered_app_sign_in_restores_the_session_roles_and_renews_the_cookie(): void
+    {
+        $user = $this->anyUser();
+        $token = Str::random(60);
+        Auth::getProvider()->updateRememberToken($user, $token);
+        $recaller = Auth::guard()->getRecallerName();
+
+        // A new app session (the 30-minute one ended): only the remember cookie is left.
+        $response = $this->asApp()
+            ->withCookie($recaller, $user->pk . '|' . $token . '|' . $user->getAuthPassword())
+            ->get(route('app.home'));
+
+        $response->assertOk();
+        $this->assertAuthenticatedAs($user);
+        $this->assertSame($user->sessionRoles(), session('user_roles'));
+
+        $cookie = collect($response->headers->getCookies())->first(fn ($c) => $c->getName() === $recaller);
+        $this->assertNotNull($cookie, 'the remember cookie is renewed');
+        $this->assertEqualsWithDelta(time() + SargamApp::REMEMBER_MINUTES * 60, $cookie->getExpiresTime(), 120);
+    }
+
+    public function test_a_remembered_sign_in_of_an_inactive_employee_is_ended(): void
+    {
+        $user = User::query()->where('user_category', 'E')
+            ->whereIn('user_id', \DB::table('employee_master')->where('status', 2)->select('pk'))
+            ->first();
+        if (! $user) {
+            $this->markTestSkipped('no inactive employee login');
+        }
+        $token = Str::random(60);
+        Auth::getProvider()->updateRememberToken($user, $token);
+
+        $this->asApp()
+            ->withCookie(Auth::guard()->getRecallerName(), $user->pk . '|' . $token . '|' . $user->getAuthPassword())
+            ->get(route('app.home'))
+            ->assertRedirect('/');
+        $this->assertGuest();
+    }
+}

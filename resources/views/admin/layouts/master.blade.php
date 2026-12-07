@@ -99,9 +99,14 @@
     $resolvedPaneSection = $resolvedPaneSection ?? $activeTabSection;
 @endphp
 
+@php
+    // The Android app (App\Support\SargamApp): the page's content under the app's own bar, not the web chrome.
+    $sargamAppChrome = \App\Support\SargamApp::isApp() && request()->query('embed') !== '1';
+@endphp
 
 <head>
     @include('partials.app-file-links')
+    @includeWhen($sargamAppChrome, 'partials.app-chrome')
     <!-- Set initial theme from localStorage before paint (avoids flash) -->
     <script>
         (function () {
@@ -116,11 +121,14 @@
     </script>
 
     @include('admin.layouts.pre_header')
-    @if(request()->query('embed') === '1')
+    @if(request()->query('embed') === '1' || $sargamAppChrome)
     {{-- Embedded (the dashboard's Dashboard Preview frame): the page's own content only.
          The chrome is hidden, not skipped, because its scripts are globals the page JS
-         relies on. Links and forms leave the frame for the full page. --}}
+         relies on. Links and forms leave the frame for the full page.
+         The Android app hides the same chrome and adds its own bar (partials.app-chrome). --}}
+    @unless($sargamAppChrome)
     <base target="_top">
+    @endunless
     <style>
         .sargam-embed #sargamLoader, .sargam-embed header.topbar, .sargam-embed #sidebarTabContent,
         .sargam-embed .skip-link, .sargam-embed .modern-breadcrumb-wrapper { display: none !important; }
@@ -763,7 +771,11 @@
 
 </head>
 
-<body data-sidebartype="full" @class(['has-dynamic-sidebar', 'admin-mess-module' => request()->routeIs('admin.mess.*'), 'sargam-embed' => request()->query('embed') === '1'])>
+<body data-sidebartype="full" @class(['has-dynamic-sidebar', 'admin-mess-module' => request()->routeIs('admin.mess.*'), 'sargam-embed' => request()->query('embed') === '1' || $sargamAppChrome, 'sargam-app-chrome' => $sargamAppChrome])>
+    @if ($sargamAppChrome)
+    @php $appUnread = notification()->getUnreadCount((int) (Auth::user()->user_id ?? 0), hasRole('Admin') ? 10 : null); @endphp
+    @include('app.partials.topbar', ['title' => trim($__env->yieldContent('title')) ?: 'Sargam', 'appUnread' => $appUnread])
+    @endif
     <!-- Preloader - Advanced Sargam 2.0 Loader (Bootstrap 5) -->
     <div class="sargam-loader d-flex align-items-center justify-content-center" id="sargamLoader" role="status"
         aria-live="polite" aria-label="Loading Sargam 2.0">
@@ -1363,6 +1375,7 @@
     })();
     </script>
     @endauth
+    @includeWhen($sargamAppChrome, 'app.partials.tabbar', ['active' => null, 'appUnread' => $appUnread ?? 0])
 </body>
 
 </html>

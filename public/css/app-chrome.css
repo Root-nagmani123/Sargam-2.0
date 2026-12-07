@@ -1,0 +1,88 @@
+/*
+ * Sargam Android app: the header and bottom bar shown on every page in the app, the app's
+ * own screens and the existing pages alike (resources/views/app/partials/topbar|tabbar).
+ * Modelled on the web's mobile header and tab bar (public/css/admin-header.css), with
+ * the web's tokens (public/css/sargam-app.css) and fonts.
+ */
+:root {
+    --app-chrome-ink: #1f2937;
+    --app-chrome-muted: #475569;
+    --app-chrome-line: #e5e7eb;
+    --app-chrome-primary: #004384;
+    --app-chrome-active-bg: #e8f0fa;
+    --app-chrome-bar-h: 60px;
+    --app-chrome-tab-h: 64px;
+    --app-chrome-safe-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+    --app-chrome-safe-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+}
+
+/* Room for the bars: content never sits under them. */
+body.sargam-app-chrome { padding-bottom: calc(var(--app-chrome-tab-h) + var(--app-chrome-safe-bottom)) !important; }
+
+/* ---------- Top bar ---------- */
+.app-topbar {
+    position: sticky; top: 0; z-index: 1035;
+    display: flex; align-items: center; gap: 4px;
+    min-height: calc(var(--app-chrome-bar-h) + var(--app-chrome-safe-top));
+    padding: var(--app-chrome-safe-top) 8px 0;
+    background: #fff; color: var(--app-chrome-ink);
+    border-bottom: 1px solid var(--app-chrome-line);
+    box-shadow: 0 1px 3px rgba(16, 24, 40, .06);
+    font-family: "Noto Sans", system-ui, -apple-system, Roboto, sans-serif;
+}
+.app-topbar__brand { display: flex; align-items: center; min-width: 0; padding: 0 6px; text-decoration: none; }
+.app-topbar__brand img { display: block; width: auto; object-fit: contain; }
+.app-topbar__emblem { height: 38px; }
+.app-topbar__divider { width: 1px; height: 32px; margin: 0 10px; background: #d1d5db; flex: none; }
+.app-topbar__logo { height: 30px; max-width: 150px; }
+.app-topbar .app-topbar__title {
+    flex: 1; min-width: 0; margin: 0 4px !important; padding: 0 !important;
+    color: var(--app-chrome-ink) !important;
+    font: 700 18px/1.25 Montserrat, "Noto Sans", system-ui, sans-serif !important;
+    letter-spacing: normal !important; text-transform: none !important;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.app-topbar__spacer { flex: 1; }
+.app-topbar__btn {
+    position: relative; flex: none;
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%;
+    background: transparent; color: var(--app-chrome-muted); text-decoration: none; cursor: pointer;
+    font-size: 22px; line-height: 1;
+}
+.app-topbar__btn:hover, .app-topbar__btn:active { background: #f1f5f9; color: var(--app-chrome-primary); }
+.app-topbar__btn:focus-visible, .app-tabbar__item:focus-visible { outline: 3px solid #ffbf47; outline-offset: -2px; }
+.app-topbar__btn[hidden] { display: none; }
+
+/* Unread count (top bar bell and bottom bar Alerts) */
+.app-badge {
+    position: absolute; top: 4px; right: 2px;
+    min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+    background: #b12923; color: #fff; border: 2px solid #fff;
+    font: 700 10px/14px "Noto Sans", system-ui, sans-serif; text-align: center;
+}
+.app-badge[hidden] { display: none; }
+
+/* ---------- Bottom bar (as the web's .mobile-tabbar) ---------- */
+.app-tabbar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 1035;
+    display: flex; align-items: stretch; justify-content: space-around; gap: 2px;
+    height: calc(var(--app-chrome-tab-h) + var(--app-chrome-safe-bottom));
+    margin: 0; padding: 6px 4px calc(6px + var(--app-chrome-safe-bottom));
+    background: #fff; border-top: 1px solid rgba(0, 0, 0, .08); box-shadow: 0 -4px 12px rgba(0, 0, 0, .06);
+    list-style: none;
+    font-family: "Noto Sans", system-ui, -apple-system, Roboto, sans-serif;
+}
+.app-tabbar__item {
+    position: relative; flex: 1 1 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    padding: 4px; border-radius: 10px;
+    color: #475569; font-size: 11px; font-weight: 500; text-decoration: none;
+    -webkit-tap-highlight-color: rgba(29, 78, 216, .1);
+}
+.app-tabbar__item i { font-size: 20px; line-height: 1; }
+.app-tabbar__item[aria-current="page"] { background: var(--app-chrome-active-bg); color: var(--app-chrome-primary); font-weight: 600; }
+.app-tabbar__item .app-badge { top: 0; right: calc(50% - 22px); }
+
+/* The web's "Report a Problem" button sits above the app's bar, not under it. */
+body.sargam-app-chrome .dash-report-fab { bottom: calc(var(--app-chrome-tab-h) + var(--app-chrome-safe-bottom) + 12px) !important; }
