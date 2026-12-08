@@ -30,12 +30,27 @@ SHOW CREATE TABLE notices_notification;
 SHOW CREATE TABLE user_credentials;
 ```
 
-If either differs, stop: adding the foreign key fails part-way, leaving the table
-created without its migration row. Raise it before going further. Do not re-run
-the migration over the half-built table, and do not add the migration row by hand.
+If either differs, stop and raise it: the migration fails. The table is built in
+one `CREATE TABLE` statement, so a failure leaves nothing behind.
 
 Also confirm the table does not already exist (`SHOW TABLES LIKE 'notice_reads';`
 returns nothing).
+
+### If release 5.4.1's migration already failed with error 1068
+
+The 5.4.1 migration created the table and then failed adding the primary key
+(`Multiple primary key defined`). This happens because Azure MySQL has
+`sql_generate_invisible_primary_key` ON. It left a `notice_reads` table with a
+hidden `my_row_id` key, no foreign keys, and no `migrations` row. Once the fixed
+migration is on the server, in one go:
+
+```sql
+SELECT migration FROM migrations WHERE migration = '2026_12_07_100000_create_notice_reads_table';  -- must return nothing
+DROP TABLE notice_reads;
+```
+
+then run the migration as in step 2 straight away. Between the `DROP` and the
+migration the dashboard returns 500 for users with a notice, so keep that gap short.
 
 ## 2. Production execution: migration BEFORE code activation
 
