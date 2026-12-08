@@ -608,16 +608,8 @@ $(function () {
         var idxs = dt.columns().indexes().toArray();
         if (!idxs.length) { return false; }
 
-        // Locked (always visible): S. No., the Action column (last), and every column
-        // that carries form inputs. DataTables detaches a hidden column's cells from
-        // the DOM, so their inputs leave the form: hiding Other Exemption saved the OT
-        // with its reason wiped, and hiding Update Attendance Status left the per-OT
-        // save with no checked radio, so it fell back to Present.
-        var INPUT_COLS = ['update_status', 'other_exemption'];
+        // Locked (always visible): S. No. and the Action column (last).
         var LOCKED = [idxs[0], idxs[idxs.length - 1]];
-        dt.columns().every(function () {
-            if (INPUT_COLS.indexOf(this.dataSrc()) !== -1) { LOCKED.push(this.index()); }
-        });
         var hidden = colGetHidden();
 
         dt.columns().every(function () {
