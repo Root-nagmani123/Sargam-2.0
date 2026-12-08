@@ -282,8 +282,16 @@
 {!! $dataTable->scripts() !!}
 <script>
 $(function () {
+    // Rows hidden by the search below carry display:none; count the rest. Reading
+    // style instead of jQuery ':visible' matters: ':visible' measures layout for
+    // every row, which on a 641-OT group froze the page for seconds per call.
     function updateCount() {
-        $('#otCount').text($('#studentAttendanceTable tbody tr').filter(':visible').not(':has(td.dataTables_empty)').length);
+        var n = 0;
+        var rows = document.querySelectorAll('#studentAttendanceTable tbody tr');
+        for (var i = 0; i < rows.length; i++) {
+            if (rows[i].style.display !== 'none' && !rows[i].querySelector('td.dataTables_empty')) { n++; }
+        }
+        $('#otCount').text(n);
     }
 
     // "Mark Attendance" saves every OT's inline selection at once. Every OT flagged
@@ -305,7 +313,32 @@ $(function () {
             return;
         }
         var form = document.getElementById('attMarkForm');
-        if (form) { form.submit(); }
+        if (!form) { return; }
+
+        // Send the whole sheet as ONE JSON field. Posted as ordinary fields, every OT
+        // costs two inputs (hidden fallback + radio), so a group over ~498 OTs runs
+        // past PHP's max_input_vars (1000) and the server silently drops the rest.
+        // serializeArray() picks exactly what a native submit would (checked radios,
+        // enabled fields); a later field of the same name wins, as it does in PHP.
+        var payload = { student: {}, other_exemption: {}, other_exemption_comments: {} };
+        $.each($(form).serializeArray(), function (_, f) {
+            var m = /^(student|other_exemption|other_exemption_comments)\[(\d+)\]$/.exec(f.name);
+            if (m) { payload[m[1]][m[2]] = f.value; }
+        });
+        if ($.isEmptyObject(payload.student)) {
+            if (typeof Swal !== 'undefined') { Swal.fire('Nothing to save', 'No officer trainees are listed for this session.', 'info'); }
+            else { alert('No officer trainees are listed for this session.'); }
+            return;
+        }
+
+        var $post = $('<form method="post" style="display:none"></form>').attr('action', form.action);
+        $.each(['_token', 'group_pk', 'course_pk', 'timetable_pk'], function (_, name) {
+            $post.append($('<input type="hidden">').attr('name', name).val($(form).find('[name="' + name + '"]').val()));
+        });
+        $post.append($('<input type="hidden" name="attendance_payload">').val(JSON.stringify(payload)));
+        $('body').append($post);
+        $(this).prop('disabled', true);
+        $post[0].submit();
     });
 
     // Clicking "Other Exemption" auto-selects Absent and opens its reason field.
@@ -326,12 +359,19 @@ $(function () {
     });
 
     // Client-side search over the loaded rows.
+    // Debounced, and sets display directly: jQuery .toggle() checks visibility per
+    // row (a layout read each), which made every keystroke stall on large groups.
+    var searchTimer = null;
     $('#otSearch').on('input', function () {
         var q = this.value.toLowerCase();
-        $('#studentAttendanceTable tbody tr').each(function () {
-            $(this).toggle($(this).text().toLowerCase().indexOf(q) > -1);
-        });
-        updateCount();
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(function () {
+            var rows = document.querySelectorAll('#studentAttendanceTable tbody tr');
+            for (var i = 0; i < rows.length; i++) {
+                rows[i].style.display = rows[i].textContent.toLowerCase().indexOf(q) > -1 ? '' : 'none';
+            }
+            updateCount();
+        }, 150);
     });
 
     $('#studentAttendanceTable').on('draw.dt', updateCount);

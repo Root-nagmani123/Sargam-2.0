@@ -889,8 +889,25 @@ $currentPath = $segments[1] ?? null;
 
     public function save(Request $request)
     {
+        $wantsJson = $request->ajax() || $request->expectsJson();
 
         try {
+            // The "Mark Attendance" sheet posts every OT's selection as ONE JSON field.
+            // Posted as ordinary fields, a large group (641 OTs = ~1,290 fields) runs
+            // past PHP's max_input_vars (1000): PHP silently drops the excess fields,
+            // so only the first ~498 OTs were saved and the session never showed Marked.
+            if ($request->filled('attendance_payload')) {
+                $payload = json_decode((string) $request->input('attendance_payload'), true);
+                if (!is_array($payload) || !isset($payload['student']) || !is_array($payload['student'])) {
+                    throw new \InvalidArgumentException('The attendance sheet could not be read. Please reload the page and try again.');
+                }
+                $request->merge([
+                    'student'                  => $payload['student'],
+                    'other_exemption'          => (array) ($payload['other_exemption'] ?? []),
+                    'other_exemption_comments' => (array) ($payload['other_exemption_comments'] ?? []),
+                ]);
+            }
+
             $validated = $request->validate([
                 'student' => 'required|array',
                 'student.*' => 'required|in:0,1,2,3,4,5,6,7', // values from radio buttons
@@ -911,6 +928,9 @@ $currentPath = $segments[1] ?? null;
             $exemptions = new OtExemptionResolver((int) $course_pk, (int) $request->timetable_pk);
 
             if ($request->student) {
+                // One bulk lookup instead of four queries per OT in the loops below.
+                $exemptions->preload(array_keys((array) $request->student));
+
                 // Pre-validate ALL rows before any DB write so no partial batch is committed.
                 // If any row fails (e.g. Other Exemption missing reason) we return early
                 // with zero records written — consistent state is guaranteed.
@@ -960,10 +980,33 @@ $currentPath = $segments[1] ?? null;
                     }
                 });
             }
-            return redirect()->route('attendance.index')->with('success', 'Attendance saved successfully.');
+
+            $savedCount = count((array) $request->student);
+            $message = $savedCount === 1
+                ? 'Attendance saved successfully.'
+                : "Attendance saved successfully for {$savedCount} OTs.";
+
+            if ($wantsJson) {
+                return response()->json(['status' => 'success', 'message' => $message]);
+            }
+
+            // Back to the mark sheet: it shows this message and the saved statuses.
+            // The attendance list renders no flash message, so landing there looked
+            // like a plain page refresh.
+            return redirect()->back()->with('success', $message);
+        } catch (\Illuminate\Validation\ValidationException $exception) {
+            $message = 'Attendance was not saved: ' . collect($exception->errors())->flatten()->first();
+            if ($wantsJson) {
+                return response()->json(['status' => 'error', 'message' => $message], 422);
+            }
+            return redirect()->back()->with('error', $message);
         } catch (\Throwable $exception) {
             Log::error('Error saving attendance: ' . $exception->getMessage());
-            return redirect()->back()->with('error', 'An error occurred while saving attendance: ' . $exception->getMessage());
+            $message = 'An error occurred while saving attendance: ' . $exception->getMessage();
+            if ($wantsJson) {
+                return response()->json(['status' => 'error', 'message' => $message], 500);
+            }
+            return redirect()->back()->with('error', $message);
         }
     }
     //   public function OTmarkAttendanceView(Request $request, $group_pk, $course_pk, $timetable_pk, $student_pk){
