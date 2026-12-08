@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Communications -> Club/ Society -> Nomination Randomisation (Club/ Society Election,
+ * Communications -> Club/ Society -> Club and Society Result Drive, formerly Nomination Randomisation (Club/ Society Election,
  * Phase 2; Figma 02 and 05 to 09): the Drive Overview, Stage 1 per House, two-post
  * choices, open seats (decision D-1) and the Chief Steward draw.
  *

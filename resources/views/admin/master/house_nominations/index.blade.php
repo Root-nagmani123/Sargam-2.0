@@ -95,7 +95,7 @@
 
         @php $showAdd = $canEdit && $state === 'CLOSED' && ! $stage1; @endphp
         @if ($stage1)
-            <div class="alert alert-info" role="status">Stage 1 was run for this House (Run ID {{ $stage1->run_code }}), so its nominations are locked. See Nomination Randomisation for the result.</div>
+            <div class="alert alert-info" role="status">Stage 1 was run for this House (Run ID {{ $stage1->run_code }}), so its nominations are locked. See Club and Society Result Drive for the result.</div>
         @endif
 
         @foreach ($board->posts as $post)

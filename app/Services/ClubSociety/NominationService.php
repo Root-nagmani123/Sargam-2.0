@@ -495,7 +495,7 @@ class NominationService
             }
 
             if (DrawService::hasStage1($coursePk, $housePk)) {
-                self::fail('post', "Stage 1 has been run for {$house->group_name}, so its nominations are locked. An open seat is filled from Nomination Randomisation.");
+                self::fail('post', "Stage 1 has been run for {$house->group_name}, so its nominations are locked. An open seat is filled from Club and Society Result Drive.");
             }
 
             $submitted = DB::table('election_nomination as n')
