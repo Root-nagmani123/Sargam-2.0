@@ -1,0 +1,257 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\User;
+use App\Services\ClubSociety\AppointmentOrderService as Orders;
+use App\Services\ClubSociety\SocietyActivityService as Activities;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
+use Tests\Feature\Concerns\PublishedElectionFixture;
+use Tests\TestCase;
+
+/**
+ * BRD Addendum v1.1 Feature E: Society Activities. PublishedElectionFixture's 101st FC
+ * with the order published, so the Officers' Mess and the Societies have OT office
+ * bearers; a Steward is a House office bearer only.
+ */
+class SocietyActivitiesTest extends TestCase
+{
+    use PublishedElectionFixture;
+
+    /** Slot 1 of Nanda Devi: Chief Steward, a House post only. */
+    private const STEWARD = 3101;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->bootElection();
+        (include database_path('migrations/society/2026_12_08_000029_create_society_activity_tables.php'))->up();
+        Schema::table('user_credentials', function ($t) {
+            $t->string('user_id')->nullable();
+            $t->string('user_category')->nullable();
+        });
+        Storage::fake('public');
+
+        $this->drawHouses();
+        $this->drawSocieties();
+        $this->saveOrder();
+        Orders::publish(self::FC, 1);
+        $this->travelTo(Carbon::parse('2026-10-01 10:00', 'Asia/Kolkata'));
+    }
+
+    protected function tearDown(): void
+    {
+        $this->shutElection();
+        parent::tearDown();
+    }
+
+    /** @return array<int, object{student:int, body:int, name:string}> the OT office bearers of the Societies */
+    private function bearers(): array
+    {
+        return DB::table('office_bearer_assignment as a')
+            ->join('election_responsibility as r', 'r.pk', '=', 'a.election_responsibility_pk')
+            ->join('election_body as b', 'b.pk', '=', 'r.election_body_pk')
+            ->where('a.person_type', 'OT')->where('a.status', 'ACTIVE')->where('b.kind', 'SOCIETY')
+            ->orderBy('b.pk')->orderBy('a.pk')
+            ->get(['a.student_pk as student', 'b.pk as body', 'b.name'])
+            ->map(fn ($r) => (object) ['student' => (int) $r->student, 'body' => (int) $r->body, 'name' => (string) $r->name])
+            ->all();
+    }
+
+    /** Two office bearers of the same body. */
+    private function pair(): array
+    {
+        $byBody = collect($this->bearers())->groupBy('body')->first(fn ($g) => $g->count() >= 2);
+        $this->assertNotNull($byBody, 'the fixture has a body with two OT office bearers');
+
+        return [$byBody[0], $byBody[1]];
+    }
+
+    private function asOt(int $studentPk): self
+    {
+        $user = (new User())->forceFill(['pk' => 9000 + $studentPk, 'user_id' => $studentPk, 'user_category' => 'S']);
+        Auth::setUser($user);
+        $this->actingAs($user);
+
+        return $this;
+    }
+
+    private function asAdmin(): self
+    {
+        $user = (new User())->forceFill(['pk' => 1, 'user_id' => 1, 'user_category' => 'E']);
+        Auth::setUser($user);
+        $this->actingAs($user);
+
+        return $this;
+    }
+
+    private function full(int $bodyPk, array $over = []): array
+    {
+        return array_merge([
+            'body'         => $bodyPk,
+            'action'       => 'publish',
+            'title'        => 'Blood Donation Camp',
+            'category'     => 'SOCIAL_SERVICE',
+            'date'         => '2026-10-15',
+            'start_time'   => '09:30',
+            'end_time'     => '13:30',
+            'venue'        => 'LBSNAA Dispensary',
+            'description'  => 'A blood donation camp with the District Hospital blood bank.',
+            'main_goal'    => 'Collect at least 40 units before the Dussehra holidays.',
+            'arrangements' => 'Medical team from the District Hospital; six donor beds.',
+            'participants' => [3104, 3204],
+            'staff_volunteers' => 3,
+        ], $over);
+    }
+
+    public function test_my_society_activities_is_for_society_office_bearers_only_and_the_menu_follows_the_appointment(): void
+    {
+        [$sec] = $this->pair();
+
+        $this->asOt(self::STEWARD)->get(route('club.society.my_activities.index'))->assertForbidden();
+        $this->asOt($sec->student)->get(route('club.society.my_activities.index'))
+            ->assertOk()->assertSee($sec->name)->assertSee('Post Activity');
+
+        // E-01: the permission is held by exactly the society office bearers now.
+        $permission = DB::table('permissions')->insertGetId(['name' => Activities::MENU_PERMISSION, 'guard_name' => 'web']);
+        foreach (array_merge([self::STEWARD], array_column($this->bearers(), 'student')) as $i => $student) {
+            DB::table('user_credentials')->insert(['pk' => 500 + $i, 'user_id' => (string) $student, 'user_category' => 'S']);
+        }
+        DB::table('model_has_permissions')->insert(['permission_id' => $permission, 'model_type' => (new User())->getMorphClass(), 'model_id' => 500]); // the Steward: wrong
+        Activities::syncOfficeBearerAccess();
+
+        $holders = DB::table('model_has_permissions')->where('permission_id', $permission)->pluck('model_id')->map(fn ($p) => (int) $p)->sort()->values()->all();
+        $expected = DB::table('user_credentials')->whereIn('user_id', collect($this->bearers())->pluck('student')->unique()->map(fn ($p) => (string) $p))->pluck('pk')->map(fn ($p) => (int) $p)->sort()->values()->all();
+        $this->assertNotEmpty($expected);
+        $this->assertSame($expected, $holders);
+
+        // The OT leaves the post: the permission goes with it.
+        DB::table('office_bearer_assignment')->where('student_pk', $sec->student)->where('status', 'ACTIVE')->update(['status' => 'ENDED']);
+        Activities::syncOfficeBearerAccess();
+        $userPk = (int) DB::table('user_credentials')->where('user_id', (string) $sec->student)->value('pk');
+        $this->assertFalse(DB::table('model_has_permissions')->where('permission_id', $permission)->where('model_id', $userPk)->exists());
+        $this->asOt($sec->student)->get(route('club.society.my_activities.index'))->assertForbidden();
+    }
+
+    public function test_an_office_bearer_saves_a_draft_then_publishes_with_photos_participants_and_a_co_organiser(): void
+    {
+        [$sec, $other] = $this->pair();
+
+        // A draft needs only a title and is seen by the body's office bearers only.
+        $this->asOt($sec->student)->post(route('club.society.my_activities.store'), ['body' => $sec->body, 'action' => 'draft', 'title' => 'Food Distribution'])
+            ->assertRedirect(route('club.society.my_activities.index', ['body' => $sec->body]));
+        $draft = DB::table('society_activity')->first();
+        $this->assertSame(['DRAFT', $sec->student], [$draft->status, (int) $draft->created_by_student_pk]);
+        $this->asOt($other->student)->get(route('club.society.my_activities.index', ['body' => $sec->body]))->assertSee('Food Distribution');
+        $this->asOt(self::STEWARD)->get(route('club.society.activities.index'))->assertDontSee('Food Distribution');
+        $this->asOt(self::STEWARD)->get(route('club.society.activities.show', $draft->pk))->assertNotFound();
+        // Only its creator edits it.
+        $this->asOt($other->student)->get(route('club.society.my_activities.edit', $draft->pk))->assertForbidden();
+
+        // Publishing needs every section-1, 2 and 4 field.
+        $this->asOt($sec->student)->put(route('club.society.my_activities.update', $draft->pk), ['body' => $sec->body, 'action' => 'publish', 'title' => 'Food Distribution'])
+            ->assertSessionHasErrors(['category', 'date', 'description', 'main_goal', 'arrangements']);
+        $this->asOt($sec->student)->post(route('club.society.my_activities.store'), $this->full($sec->body, ['end_time' => '09:00']))
+            ->assertSessionHasErrors(['end_time' => 'The end time must be after the start time.']);
+        $this->asOt($sec->student)->post(route('club.society.my_activities.store'), $this->full($sec->body, ['participants' => [99999]]))
+            ->assertSessionHasErrors(['participants' => 'Only OTs of this course can take part.']);
+        $this->asOt($sec->student)->post(route('club.society.my_activities.store'), $this->full($sec->body, ['co_organisers' => [self::STEWARD]]))
+            ->assertSessionHasErrors('co_organisers');
+        $this->asOt(self::STEWARD)->post(route('club.society.my_activities.store'), $this->full($sec->body))->assertForbidden();
+        $this->flushSession(); // the fixture runs without middleware: flashed errors would not age
+
+        $this->asOt($sec->student)->post(route('club.society.my_activities.store'), $this->full($sec->body, [
+            'co_organisers' => [$other->student],
+            'photos'        => [UploadedFile::fake()->image('camp.jpg', 800, 600), UploadedFile::fake()->image('beds.png', 800, 600)],
+        ]))->assertSessionHasNoErrors()->assertSessionHas('success');
+
+        $a = DB::table('society_activity')->where('title', 'Blood Donation Camp')->first();
+        $this->assertSame(['PUBLISHED', '2026-10-15 09:30:00', '2026-10-15 13:30:00'], [$a->status, (string) $a->start_at, (string) $a->end_at]);
+        $photos = DB::table('society_activity_photo')->where('society_activity_pk', $a->pk)->orderBy('sort_order')->pluck('path');
+        $this->assertCount(2, $photos);
+        Storage::disk('public')->assertExists($photos->all());
+        $this->assertSame([3104, 3204], DB::table('society_activity_participant')->where('society_activity_pk', $a->pk)->orderBy('student_pk')->pluck('student_pk')->map(fn ($p) => (int) $p)->all());
+
+        $card = Activities::explore(self::FC)->firstWhere('pk', (int) $a->pk);
+        $this->assertSame(['UPCOMING', 4], [$card->state, $card->tookPart], 'creator, co-organiser and two participants');
+        $this->travelTo(Carbon::parse('2026-10-15 10:00', 'Asia/Kolkata'));
+        $this->assertSame('LIVE', Activities::state($a));
+        $this->travelTo(Carbon::parse('2026-10-15 14:00', 'Asia/Kolkata'));
+        $this->assertSame('COMPLETED', Activities::state($a));
+
+        // At most 10 photos in all.
+        $more = array_map(fn ($i) => UploadedFile::fake()->image("p{$i}.jpg", 100, 100), range(1, 9));
+        $this->asOt($sec->student)->put(route('club.society.my_activities.update', $a->pk), $this->full($sec->body, ['photos' => $more]))
+            ->assertSessionHasErrors(['photos' => 'An activity can have at most 10 photos.']);
+    }
+
+    public function test_explore_shows_only_public_fields_and_the_super_admin_sees_the_goal_and_participants_and_can_hide(): void
+    {
+        [$sec, $other] = $this->pair();
+        $this->asOt($sec->student)->post(route('club.society.my_activities.store'), $this->full($sec->body, ['co_organisers' => [$other->student]]))->assertSessionHasNoErrors();
+        $a = DB::table('society_activity')->first();
+        $participant = DB::table('student_master')->where('pk', 3204)->first();
+        $participantName = trim($participant->first_name . ' ' . $participant->last_name);
+
+        $this->travelTo(Carbon::parse('2026-10-16 10:00', 'Asia/Kolkata'));
+
+        // E-03, E-04, NF-10: an OT sees the public sections and a count only.
+        $this->asOt(self::STEWARD)->get(route('club.society.activities.index'))
+            ->assertOk()->assertSee('Blood Donation Camp')->assertSee('Completed')->assertSee('4 OTs took part')->assertSee($sec->name . ' (1)');
+        $this->asOt(self::STEWARD)->get(route('club.society.activities.show', $a->pk))
+            ->assertOk()->assertSee('A blood donation camp')->assertSee('Conducted by')
+            ->assertDontSee('Collect at least 40 units')->assertDontSee('six donor beds')->assertDontSee($participantName)
+            ->assertSee('visible only to the Super Admin');
+        // Its creator sees the plan and the list.
+        $this->asOt($sec->student)->get(route('club.society.activities.show', $a->pk))->assertSee('Collect at least 40 units')->assertSee($participantName);
+
+        // E-20, E-21
+        $this->asAdmin()->get(route('master.society.activities.index', ['course' => self::FC]))->assertOk()->assertSee('Blood Donation Camp')->assertSee('Activities (1)');
+        $this->asAdmin()->get(route('master.society.activities.index', ['course' => self::FC, 'tab' => 'summary']))->assertOk()->assertSee($sec->name);
+        $this->asAdmin()->get(route('master.society.activities.show', $a->pk))
+            ->assertOk()->assertSee('Collect at least 40 units')->assertSee('six donor beds')->assertSee($participantName)->assertSee('Added by the organiser');
+        $download = $this->asAdmin()->get(route('master.society.activities.participants', $a->pk));
+        $this->assertSame(200, $download->getStatusCode());
+        $this->assertSame(200, $this->asAdmin()->get(route('master.society.activities.export', ['course' => self::FC]))->getStatusCode());
+
+        // E-22: hide with a reason; Explore no longer shows it.
+        $this->asAdmin()->post(route('master.society.activities.visibility', $a->pk), ['hide' => 1])->assertSessionHasErrors('reason');
+        $this->flushSession();
+        $this->asAdmin()->post(route('master.society.activities.visibility', $a->pk), ['hide' => 1, 'reason' => 'Photos break the guidelines.'])->assertSessionHasNoErrors();
+        $this->asOt(self::STEWARD)->get(route('club.society.activities.index'))->assertDontSee('Blood Donation Camp');
+        $this->asOt(self::STEWARD)->get(route('club.society.activities.show', $a->pk))->assertNotFound();
+        $this->assertSame(['hidden', 'Photos break the guidelines.'], [
+            DB::table('society_activity_change_log')->where('society_activity_pk', $a->pk)->value('field'),
+            DB::table('society_activity_change_log')->where('society_activity_pk', $a->pk)->value('new_value'),
+        ]);
+        $this->asAdmin()->post(route('master.society.activities.visibility', $a->pk), ['hide' => 0])->assertSessionHasNoErrors();
+        $this->asOt(self::STEWARD)->get(route('club.society.activities.index'))->assertSee('Blood Donation Camp');
+    }
+
+    public function test_the_creator_edits_until_24_hours_after_the_end_and_each_change_is_logged(): void
+    {
+        [$sec] = $this->pair();
+        $this->asOt($sec->student)->post(route('club.society.my_activities.store'), $this->full($sec->body))->assertSessionHasNoErrors();
+        $a = DB::table('society_activity')->first();
+
+        $this->travelTo(Carbon::parse('2026-10-16 13:00', 'Asia/Kolkata')); // 23.5 h after the end
+        $this->asOt($sec->student)->put(route('club.society.my_activities.update', $a->pk), $this->full($sec->body, [
+            'venue' => 'Karmashila', 'participants' => [3104, 3304], 'outcome_note' => '53 units collected (goal 40)',
+        ]))->assertSessionHasNoErrors();
+
+        $log = DB::table('society_activity_change_log')->where('society_activity_pk', $a->pk)->orderBy('pk')->get();
+        $this->assertSame(['venue', 'outcome_note', 'participant_removed', 'participant_added'], $log->pluck('field')->all());
+        $this->assertSame(['LBSNAA Dispensary', 'Karmashila'], [$log[0]->old_value, $log[0]->new_value]);
+        $this->assertNotNull(DB::table('society_activity_participant')->where('student_pk', 3204)->value('removed_at'), 'removed, never deleted');
+        $this->asAdmin()->get(route('master.society.activities.show', $a->pk))->assertSee('Changes after publishing')->assertSee('Outcome reported: 53 units collected (goal 40)');
+
+        $this->travelTo(Carbon::parse('2026-10-16 13:31', 'Asia/Kolkata'));
+        $this->asOt($sec->student)->get(route('club.society.my_activities.edit', $a->pk))->assertForbidden();
+        $this->asOt($sec->student)->put(route('club.society.my_activities.update', $a->pk), $this->full($sec->body, ['venue' => 'Elsewhere']))->assertForbidden();
+    }
+}

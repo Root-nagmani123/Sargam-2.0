@@ -403,6 +403,18 @@ Route::prefix('master')->name('master.')->middleware('auth')->group(function () 
             Route::get('/export/{format}', 'export')->name('export');
         });
 
+    // Society Activities (BRD Addendum v1.1 E-20 to E-22): every published activity of a
+    // course with its goal, set-up and participants, and Hide from Explore. Super Admin only.
+    Route::prefix('society-activities')->name('society.activities.')
+        ->middleware([EnsureMenuPermission::class.':society_activities', EnsureClubSocietySuperAdmin::class])
+        ->controller(\App\Http\Controllers\Admin\Master\SocietyActivityController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/export', 'export')->name('export');
+            Route::get('/{activity}', 'show')->name('show');
+            Route::get('/{activity}/participants', 'participants')->name('participants');
+            Route::post('/{activity}/visibility', 'visibility')->name('visibility');
+        });
+
     // Appointment order (Phase 3): preview and PDF for holders of `nomination_randomisation`;
     // saving the draft and publishing are Super Admin only.
     Route::prefix('nomination-randomisation/{course}/order')->name('election.draw.order.')
@@ -517,4 +529,29 @@ Route::prefix('club-society/office-bearers')->name('club.society.office.bearers.
         Route::get('/', 'index')->name('index');
         Route::get('/{course}/print', 'print')->name('print');
         Route::get('/{course}/orders/{order}/pdf', 'orderPdf')->name('order.pdf');
+    });
+
+// OT panel -> Club/ Society -> Explore Activities (every OT) and My Society Activities
+// (society office bearers now, BR-E0), BRD Addendum v1.1 Feature E. The controller takes
+// the OT from the session and checks the appointment on every request.
+Route::prefix('club-society/activities')->name('club.society.activities.')
+    ->middleware(['auth', EnsureMenuPermission::class.':ot_club_society_activities'])
+    ->controller(\App\Http\Controllers\ClubSociety\OtSocietyActivityController::class)->group(function () {
+        Route::get('/', 'explore')->name('index');
+        Route::get('/{activity}', 'show')->name('show');
+    });
+
+Route::prefix('club-society/my-activities')->name('club.society.my_activities.')
+    ->middleware(['auth', EnsureMenuPermission::class.':ot_club_society_my_activities'])
+    ->controller(\App\Http\Controllers\ClubSociety\OtSocietyActivityController::class)->group(function () {
+        Route::get('/', 'mine')->name('index');
+        Route::get('/create', 'create')->name('create');
+        Route::get('/students', 'students')->name('students')->middleware('throttle:60,1');
+        Route::get('/{activity}', 'view')->name('show');
+        Route::get('/{activity}/edit', 'edit')->name('edit');
+        Route::middleware('throttle:30,1')->group(function () {
+            Route::post('/', 'store')->name('store');
+            Route::post('/upload', 'upload')->name('upload');
+            Route::put('/{activity}', 'update')->name('update');
+        });
     });

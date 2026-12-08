@@ -82,6 +82,7 @@ class AppointmentOrderController extends Controller
     {
         $coursePk = $this->courseOrFail($course);
         $order    = Orders::publish($coursePk, Auth::id());
+        \App\Services\ClubSociety\SocietyActivityService::syncOfficeBearerAccess();
 
         $this->auditClubSociety('appointment_order.published', [
             'order_pk' => (int) $order->pk, 'course_master_pk' => $coursePk,

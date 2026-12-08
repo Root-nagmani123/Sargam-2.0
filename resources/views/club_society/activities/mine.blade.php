@@ -1,0 +1,99 @@
+@extends('admin.layouts.master')
+
+@section('title', 'My Society Activities')
+
+@include('club_society.activities._style')
+
+@section('setup_content')
+<div class="container-fluid sa-page">
+    <x-breadcrum title="My Society Activities" />
+    <x-session_message />
+
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        @if ($bearer->count() > 1)
+            <nav class="sa-segment" aria-label="Body">
+                @foreach ($bearer as $b)
+                    <a href="{{ route('club.society.my_activities.index', ['body' => $b->body]) }}" class="{{ $b->body === $mine->body ? 'active' : '' }}" @if ($b->body === $mine->body) aria-current="page" @endif>{{ $b->name }}</a>
+                @endforeach
+            </nav>
+        @else
+            <span></span>
+        @endif
+        <a class="btn btn-primary" href="{{ route('club.society.my_activities.create', ['body' => $mine->body]) }}"><i class="bi bi-plus-lg" aria-hidden="true"></i> Post Activity</a>
+    </div>
+
+    <div class="sa-card p-3 p-md-4 mb-3">
+        <div class="d-flex flex-wrap justify-content-between gap-3 mb-3">
+            <div>
+                <h2 class="h5 fw-bold mb-1">{{ $mine->name }}</h2>
+                <div class="sa-sub">{{ $courseName }} · You are the {{ $mine->position }}@if ($mine->since) · since {{ \Illuminate\Support\Carbon::parse($mine->since)->format('d/m/Y') }}@endif</div>
+            </div>
+            <div class="text-end">
+                <span class="sa-avatars" aria-hidden="true">
+                    @foreach ($bearers->take(10) as $p)
+                        @if ($p->photo)<img src="{{ $p->photo }}" alt="" title="{{ $p->name }}, {{ $p->position }}">@else<span title="{{ $p->name }}"><i class="bi bi-person"></i></span>@endif
+                    @endforeach
+                </span>
+                <div class="sa-sub">{{ $bearers->count() }} office {{ $bearers->count() === 1 ? 'bearer' : 'bearers' }} can post</div>
+            </div>
+        </div>
+        <div class="row g-2">
+            <div class="col-6 col-lg-3"><div class="sa-stat"><div class="sa-sub">Activities published</div><div class="sa-num">{{ $stats->published }}</div><div class="sa-sub">{{ $stats->since ? 'Since ' . $stats->since->format('d/m/Y') : 'None yet' }}</div></div></div>
+            <div class="col-6 col-lg-3"><div class="sa-stat"><div class="sa-sub">Drafts</div><div class="sa-num">{{ $stats->drafts }}</div><div class="sa-sub">Not visible to others</div></div></div>
+            <div class="col-6 col-lg-3"><div class="sa-stat"><div class="sa-sub">OTs who took part</div><div class="sa-num">{{ $stats->tookPart }}</div><div class="sa-sub">Across all activities</div></div></div>
+            <div class="col-6 col-lg-3"><div class="sa-stat"><div class="sa-sub">Last activity</div><div class="sa-num">{{ $stats->last && $stats->last->start ? $stats->last->start->format('d/m/Y') : '—' }}</div><div class="sa-sub text-truncate">{{ $stats->last->title ?? 'None completed yet' }}</div></div></div>
+        </div>
+    </div>
+
+    <div class="sa-info mb-3">
+        <i class="bi bi-info-circle-fill" aria-hidden="true"></i>
+        <div>Only elected office bearers of a club or society get this panel – Houses don’t. Published activities appear in Explore for all OTs. The main goal, plan and participant list go only to the Super Admin.</div>
+    </div>
+
+    <div class="sa-card p-3 p-md-4">
+        <h2 class="h6 fw-bold mb-3">Activities</h2>
+        <div class="table-responsive">
+            <table class="table align-middle mb-2">
+                <thead class="table-light">
+                    <tr><th scope="col">S No.</th><th scope="col">Activity</th><th scope="col">Date</th><th scope="col">Posted by</th><th scope="col">Took part</th><th scope="col">Status</th><th scope="col">Action</th></tr>
+                </thead>
+                <tbody>
+                    @forelse ($activities as $a)
+                        <tr @if (session('sa_saved') === $a->pk) class="table-success" @endif>
+                            <td>{{ $loop->iteration }}</td>
+                            <td class="fw-medium">{{ $a->title }}@if ($a->hidden) <span class="sa-tag hid ms-1">Hidden by the Super Admin</span>@endif</td>
+                            <td>{{ $a->start ? $a->start->format('d/m/Y') : '—' }}</td>
+                            <td>
+                                <div class="d-flex align-items-center gap-2">
+                                    @if ($a->creator && $a->creator->photo)<img class="rounded-circle" style="width:28px;height:28px;object-fit:cover" src="{{ $a->creator->photo }}" alt="">@endif
+                                    <span>{{ $a->creator->name ?? '' }}</span>
+                                </div>
+                            </td>
+                            <td>{{ $a->status === 'PUBLISHED' ? $a->tookPart : '—' }}</td>
+                            <td><span class="sa-tag {{ $a->status === 'DRAFT' ? 'draft' : ($a->state === 'COMPLETED' ? 'pub' : $a->tag) }}">{{ $a->state === 'COMPLETED' ? 'Published' : $a->stateLabel }}</span></td>
+                            <td class="text-nowrap">
+                                @php $edit = \App\Services\ClubSociety\SocietyActivityService::creatorCanEdit((object) ['status' => $a->status, 'end_at' => $a->end?->format('Y-m-d H:i:s'), 'created_by_student_pk' => $a->creatorPk], $studentPk); @endphp
+                                @if ($a->status === 'DRAFT')
+                                    @if ($edit)
+                                        <a class="btn btn-sm btn-outline-primary" href="{{ route('club.society.my_activities.edit', $a->pk) }}">Edit</a>
+                                    @else
+                                        <a class="btn btn-sm btn-outline-secondary" href="{{ route('club.society.my_activities.show', $a->pk) }}">View</a>
+                                    @endif
+                                @else
+                                    <a class="btn btn-sm btn-outline-primary" href="{{ route('club.society.my_activities.show', $a->pk) }}">View</a>
+                                    @if ($edit)
+                                        <a class="btn btn-sm btn-outline-secondary" href="{{ route('club.society.my_activities.edit', $a->pk) }}">Edit</a>
+                                    @endif
+                                @endif
+                            </td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="7" class="text-center sa-sub py-4">No activity yet. Use “Post Activity” to add the first one.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+        <p class="sa-sub mb-0">Any of the {{ $bearers->count() }} office bearers can post. The office bearer who created an activity can edit it until {{ \App\Services\ClubSociety\SocietyActivityService::EDIT_HOURS }} hours after it ends; after that, ask the Super Admin.</p>
+    </div>
+</div>
+@endsection

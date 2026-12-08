@@ -1,0 +1,324 @@
+@extends('admin.layouts.master')
+
+@php
+    $a       = $activity;
+    $editing = (bool) $a;
+    $isPub   = $editing && $a->status === 'PUBLISHED';
+    $start   = $a && $a->start_at ? \Illuminate\Support\Carbon::parse($a->start_at) : null;
+    $end     = $a && $a->end_at ? \Illuminate\Support\Carbon::parse($a->end_at) : null;
+    $close   = $a && $a->join_close_at ? \Illuminate\Support\Carbon::parse($a->join_close_at) : null;
+    $v       = fn ($k, $d = '') => old($k, $d);
+    $title   = $editing ? 'Edit Activity' : 'Post Activity';
+    $chosen  = collect(old('participants', $participants->pluck('pk')->all()))->map(fn ($p) => (int) $p)->all();
+    $orgs    = collect(old('co_organisers', $chosenOrganisers))->map(fn ($p) => (int) $p)->all();
+    $allowJoin = (bool) $v('allow_join', $a ? (int) $a->allow_join : 0);
+@endphp
+
+@section('title', $title)
+
+@include('club_society.activities._style')
+
+@section('setup_content')
+<div class="container-fluid sa-page">
+    <x-breadcrum :title="$title" />
+
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <a href="{{ route('club.society.my_activities.index', ['body' => $mine->body]) }}" class="btn btn-link px-0"><i class="bi bi-arrow-left" aria-hidden="true"></i> My Society Activities</a>
+        <span class="sa-body">{{ $mine->name }}</span>
+    </div>
+
+    @if ($errors->any())
+        <div class="alert alert-danger" role="alert">
+            <div class="fw-medium mb-1">Please correct the following:</div>
+            <ul class="mb-0">@foreach ($errors->all() as $e)<li>{{ $e }}</li>@endforeach</ul>
+        </div>
+    @endif
+
+    <form method="POST" enctype="multipart/form-data" id="saForm"
+          action="{{ $editing ? route('club.society.my_activities.update', $a->pk) : route('club.society.my_activities.store') }}">
+        @csrf
+        @if ($editing) @method('PUT') @endif
+        <input type="hidden" name="body" value="{{ $mine->body }}">
+
+        {{-- 1. Basic details --}}
+        <section class="sa-card p-3 p-md-4 mb-3" aria-labelledby="saS1">
+            <div class="d-flex gap-2 mb-3"><span class="sa-step">1</span><div><h2 id="saS1" class="h6 fw-bold mb-0">Basic details</h2><div class="sa-sub">What, when and where</div></div></div>
+            <div class="row g-3">
+                <div class="col-md-8">
+                    <label for="saTitle" class="form-label">Activity title <span class="text-danger">*</span></label>
+                    <input id="saTitle" name="title" class="form-control" maxlength="150" required value="{{ $v('title', $a->title ?? '') }}">
+                </div>
+                <div class="col-md-4">
+                    <label for="saCategory" class="form-label">Category <span class="text-danger">*</span></label>
+                    <select id="saCategory" name="category" class="form-select" data-publish-required>
+                        <option value="">Select</option>
+                        @foreach ($categories as $k => $label)
+                            <option value="{{ $k }}" @selected($v('category', $a->category ?? '') === $k)>{{ $label }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="col-6 col-md-3">
+                    <label for="saDate" class="form-label">Date <span class="text-danger">*</span></label>
+                    <input id="saDate" type="date" name="date" class="form-control" data-publish-required value="{{ $v('date', $start?->format('Y-m-d')) }}">
+                </div>
+                <div class="col-6 col-md-3">
+                    <label for="saStart" class="form-label">Start time <span class="text-danger">*</span></label>
+                    <input id="saStart" type="time" name="start_time" class="form-control" data-publish-required value="{{ $v('start_time', $start?->format('H:i')) }}">
+                </div>
+                <div class="col-6 col-md-3">
+                    <label for="saEnd" class="form-label">End time <span class="text-danger">*</span></label>
+                    <input id="saEnd" type="time" name="end_time" class="form-control" data-publish-required value="{{ $v('end_time', $end?->format('H:i')) }}">
+                </div>
+                <div class="col-6 col-md-3">
+                    <label for="saVenue" class="form-label">Venue <span class="text-danger">*</span></label>
+                    <input id="saVenue" name="venue" class="form-control" maxlength="255" data-publish-required value="{{ $v('venue', $a->venue ?? '') }}">
+                </div>
+            </div>
+        </section>
+
+        {{-- 2. About the activity (public) --}}
+        <section class="sa-card p-3 p-md-4 mb-3" aria-labelledby="saS2">
+            <div class="d-flex gap-2 mb-3"><span class="sa-step">2</span><div><h2 id="saS2" class="h6 fw-bold mb-0">About the activity</h2><div class="sa-sub">Shown to all OTs in Explore</div></div></div>
+            <label for="saDesc" class="form-label">Description <span class="text-danger">*</span></label>
+            <textarea id="saDesc" name="description" rows="3" class="form-control mb-3" maxlength="5000" data-publish-required>{{ $v('description', $a->description ?? '') }}</textarea>
+
+            <div class="form-label">Photos (up to {{ $maxPhotos }}, JPG or PNG, max 5 MB each; you can add them after the activity)</div>
+            @if ($detail && $detail->photos->isNotEmpty())
+                <div class="d-flex flex-wrap gap-2 mb-2">
+                    @foreach ($detail->photos as $ph)
+                        <label class="position-relative d-inline-block" title="Tick to remove">
+                            <img src="{{ $ph->thumb }}" alt="Photo {{ $loop->iteration }}" style="width:96px;height:72px;object-fit:cover;border-radius:.4rem">
+                            <span class="position-absolute bottom-0 start-0 end-0 text-center small bg-white bg-opacity-75">
+                                <input type="checkbox" class="form-check-input" name="remove_photos[]" value="{{ $ph->pk }}" @checked(in_array($ph->pk, old('remove_photos', [])))> Remove
+                            </span>
+                        </label>
+                    @endforeach
+                </div>
+            @endif
+            <input id="saPhotos" type="file" name="photos[]" class="form-control" accept="image/jpeg,image/png" multiple aria-describedby="saPhotosHint">
+            <div id="saPhotosHint" class="sa-sub mt-1">{{ $detail ? $detail->photos->count() : 0 }} of {{ $maxPhotos }} photos used.</div>
+        </section>
+
+        {{-- 3. Who can join (Feature F) --}}
+        <section class="sa-card p-3 p-md-4 mb-3" aria-labelledby="saS3">
+            <div class="d-flex gap-2 mb-3"><span class="sa-step">3</span><div><h2 id="saS3" class="h6 fw-bold mb-0">Who can join</h2><div class="sa-sub">How OTs ask to take part from Explore</div></div></div>
+            <div class="form-check mb-2">
+                <input type="hidden" name="allow_join" value="0">
+                <input class="form-check-input" type="checkbox" id="saAllow" name="allow_join" value="1" @checked($allowJoin)>
+                <label class="form-check-label" for="saAllow">Let OTs ask to join this activity</label>
+                <div class="sa-sub">A “Request to Join” button appears on the activity in Explore.</div>
+            </div>
+            <div id="saJoin" @if (! $allowJoin) hidden @endif>
+                <div class="form-check mb-3">
+                    <input type="hidden" name="auto_approve" value="0">
+                    <input class="form-check-input" type="checkbox" id="saAuto" name="auto_approve" value="1" @checked($v('auto_approve', $a ? (int) $a->auto_approve : 0))>
+                    <label class="form-check-label" for="saAuto">Auto-approve join requests</label>
+                    <div class="sa-sub">When ticked, OTs join instantly and the button says “Join”. When not ticked, you approve each request.</div>
+                </div>
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <label for="saMax" class="form-label">Maximum participants <span class="text-danger">*</span></label>
+                        <input id="saMax" type="number" min="1" max="5000" name="max_participants" class="form-control" value="{{ $v('max_participants', $a->max_participants ?? '') }}">
+                    </div>
+                    <div class="col-md-4">
+                        <label for="saClose" class="form-label">Join requests close <span class="text-danger">*</span></label>
+                        <input id="saClose" type="datetime-local" name="join_close_at" class="form-control" value="{{ $v('join_close_at', $close?->format('Y-m-d\TH:i')) }}">
+                    </div>
+                    <div class="col-md-4">
+                        <label for="saWho" class="form-label">Who can ask to join <span class="text-danger">*</span></label>
+                        <select id="saWho" name="who_can_join" class="form-select">
+                            @foreach ($whoCanJoin as $k => $label)
+                                <option value="{{ $k }}" @selected($v('who_can_join', $a->who_can_join ?? 'COURSE') === $k)>{{ $k === 'COURSE' ? 'All OTs of the ' . $courseName : ($k === 'BODY' ? 'Members of ' . $mine->name : $label) }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                </div>
+                <div class="sa-sub mt-2">Approved OTs are added to the participant list in section 4 automatically. Requests that are still pending when requests close are declined automatically.</div>
+            </div>
+        </section>
+
+        {{-- 4. Plan and participants (Super Admin only) --}}
+        <section class="sa-card p-3 p-md-4 mb-3" aria-labelledby="saS4" style="border-color: #93a5d6">
+            <div class="d-flex flex-wrap justify-content-between gap-2 mb-3">
+                <div class="d-flex gap-2"><span class="sa-step">4</span><div><h2 id="saS4" class="h6 fw-bold mb-0">Plan and participants</h2><div class="sa-sub">Not shown in Explore</div></div></div>
+                <span class="sa-lock align-self-start"><i class="bi bi-lock-fill" aria-hidden="true"></i> Visible only to the Super Admin</span>
+            </div>
+            <label for="saGoal" class="form-label">Main goal of the activity <span class="text-danger">*</span></label>
+            <textarea id="saGoal" name="main_goal" rows="2" class="form-control mb-3" maxlength="5000" data-publish-required>{{ $v('main_goal', $a->main_goal ?? '') }}</textarea>
+
+            <label for="saArr" class="form-label">Arrangements and set-up <span class="text-danger">*</span></label>
+            <textarea id="saArr" name="arrangements" rows="3" class="form-control mb-3" maxlength="5000" data-publish-required>{{ $v('arrangements', $a->arrangements ?? '') }}</textarea>
+
+            @if ($isPub)
+                <label for="saOutcome" class="form-label">Outcome (optional)</label>
+                <input id="saOutcome" name="outcome_note" class="form-control mb-3" maxlength="500" placeholder="e.g. 53 units collected (goal 40)" value="{{ $v('outcome_note', $a->outcome_note ?? '') }}">
+            @endif
+
+            <label for="saSearch" class="form-label">OTs taking part (added by you)</label>
+            <div class="border rounded p-2 mb-1">
+                <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+                    <div class="position-relative flex-grow-1" style="min-width: 16rem">
+                        <i class="bi bi-search position-absolute" style="left:.6rem;top:.55rem;color:var(--bs-secondary-color)" aria-hidden="true"></i>
+                        <input id="saSearch" type="search" class="form-control ps-4" placeholder="Search OTs by name or OT code" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="saResults" aria-autocomplete="list">
+                        <ul id="saResults" class="list-group position-absolute w-100 shadow-sm" style="z-index: 20; max-height: 260px; overflow:auto" role="listbox" hidden></ul>
+                    </div>
+                    <label class="btn btn-outline-primary btn-sm mb-0">
+                        <i class="bi bi-file-earmark-spreadsheet" aria-hidden="true"></i> Upload a list (Excel)
+                        <input id="saUpload" type="file" accept=".xlsx,.xls,.csv" hidden>
+                    </label>
+                </div>
+                <div id="saChips" class="d-flex flex-wrap gap-2">
+                    @foreach ($participants->whereIn('pk', $chosen) as $p)
+                        <span class="sa-pill d-inline-flex align-items-center gap-1" data-pk="{{ $p->pk }}">{{ $p->name }} · {{ $p->code }}
+                            <input type="hidden" name="participants[]" value="{{ $p->pk }}">
+                            <button type="button" class="btn-close" style="font-size:.55rem" aria-label="Remove {{ $p->name }}"></button>
+                        </span>
+                    @endforeach
+                </div>
+                <div class="sa-sub mt-2" aria-live="polite"><span id="saCount">{{ count($chosen) }}</span> OTs added<span id="saMsg"></span></div>
+            </div>
+            @if ($joined->isNotEmpty())
+                <div class="sa-sub mb-3">Also taking part through join requests: {{ $joined->pluck('name')->implode(', ') }}.</div>
+            @else
+                <div class="mb-3"></div>
+            @endif
+
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <div class="form-label">Co-organisers (office bearers of {{ $mine->name }})</div>
+                    @forelse ($coOrganisers as $p)
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="co_organisers[]" value="{{ $p->pk }}" id="saOrg{{ $p->pk }}" @checked(in_array($p->pk, $orgs, true))>
+                            <label class="form-check-label" for="saOrg{{ $p->pk }}">{{ $p->name }} <span class="sa-sub">· {{ $p->position }}</span></label>
+                        </div>
+                    @empty
+                        <div class="sa-sub">No other office bearer in {{ $mine->name }}.</div>
+                    @endforelse
+                </div>
+                <div class="col-6 col-md-3">
+                    <label for="saExpected" class="form-label">Expected participants</label>
+                    <input id="saExpected" type="number" min="0" max="5000" name="expected_participants" class="form-control" value="{{ $v('expected_participants', $a->expected_participants ?? '') }}">
+                </div>
+                <div class="col-6 col-md-3">
+                    <label for="saStaff" class="form-label">Staff volunteers</label>
+                    <input id="saStaff" type="number" min="0" max="1000" name="staff_volunteers" class="form-control" value="{{ $v('staff_volunteers', $a->staff_volunteers ?? 0) }}">
+                </div>
+            </div>
+        </section>
+
+        <div class="d-flex flex-wrap justify-content-end gap-2 mb-4">
+            <a href="{{ route('club.society.my_activities.index', ['body' => $mine->body]) }}" class="btn btn-outline-danger">Cancel</a>
+            @if ($isPub)
+                <button type="submit" name="action" value="publish" class="btn btn-primary">Save Changes</button>
+            @else
+                <button type="submit" name="action" value="draft" class="btn btn-outline-primary" formnovalidate>Save as Draft</button>
+                <button type="submit" name="action" value="publish" class="btn btn-primary" id="saPublish">Publish Activity</button>
+            @endif
+        </div>
+    </form>
+</div>
+@endsection
+
+@push('scripts')
+<script>
+(function () {
+    const form = document.getElementById('saForm');
+    const allow = document.getElementById('saAllow');
+    const join = document.getElementById('saJoin');
+    allow.addEventListener('change', () => { join.hidden = ! allow.checked; });
+
+    // Publishing needs every starred field; a draft needs only the title.
+    form.addEventListener('submit', (e) => {
+        const publish = e.submitter && e.submitter.value === 'publish';
+        form.querySelectorAll('[data-publish-required]').forEach((el) => { el.required = publish; });
+        if (publish && ! form.reportValidity()) { e.preventDefault(); return; }
+        if (publish && e.submitter.id === 'saPublish' && ! confirm('Publish this activity? It will appear in Explore Activities for every OT of the course.')) { e.preventDefault(); }
+    });
+
+    const chips = document.getElementById('saChips');
+    const count = document.getElementById('saCount');
+    const msg = document.getElementById('saMsg');
+    const search = document.getElementById('saSearch');
+    const results = document.getElementById('saResults');
+    const have = () => new Set([...chips.querySelectorAll('[data-pk]')].map((c) => c.dataset.pk));
+    const recount = () => { count.textContent = chips.querySelectorAll('[data-pk]').length; };
+
+    function addChip(p) {
+        if (have().has(String(p.pk))) return false;
+        const chip = document.createElement('span');
+        chip.className = 'sa-pill d-inline-flex align-items-center gap-1';
+        chip.dataset.pk = p.pk;
+        chip.append(document.createTextNode(p.name + ' · ' + p.code + ' '));
+        const input = document.createElement('input');
+        input.type = 'hidden'; input.name = 'participants[]'; input.value = p.pk;
+        const x = document.createElement('button');
+        x.type = 'button'; x.className = 'btn-close'; x.style.fontSize = '.55rem'; x.setAttribute('aria-label', 'Remove ' + p.name);
+        chip.append(input, x);
+        chips.append(chip);
+        return true;
+    }
+    chips.addEventListener('click', (e) => {
+        if (e.target.classList.contains('btn-close')) { e.target.closest('[data-pk]').remove(); recount(); }
+    });
+
+    let timer, seq = 0;
+    search.addEventListener('input', () => {
+        clearTimeout(timer);
+        const q = search.value.trim();
+        if (q.length < 2) { results.hidden = true; search.setAttribute('aria-expanded', 'false'); return; }
+        timer = setTimeout(async () => {
+            const mine = ++seq;
+            const url = @json(route('club.society.my_activities.students')) + '?body={{ $mine->body }}&q=' + encodeURIComponent(q);
+            const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
+            if (mine !== seq || ! res.ok) return;
+            const data = await res.json();
+            results.innerHTML = '';
+            const taken = have();
+            (data.results || []).forEach((p) => {
+                const li = document.createElement('li');
+                li.className = 'list-group-item list-group-item-action';
+                li.setAttribute('role', 'option');
+                li.tabIndex = 0;
+                li.textContent = p.name + ' · ' + p.code + (p.house ? ' · ' + p.house : '') + (taken.has(String(p.pk)) ? ' (added)' : '');
+                const pick = () => { addChip(p); recount(); results.hidden = true; search.value = ''; search.focus(); };
+                li.addEventListener('click', pick);
+                li.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); pick(); } });
+                results.append(li);
+            });
+            if (! results.children.length) {
+                const li = document.createElement('li');
+                li.className = 'list-group-item sa-sub';
+                li.textContent = 'No OT of this course matches.';
+                results.append(li);
+            }
+            results.hidden = false;
+            search.setAttribute('aria-expanded', 'true');
+        }, 250);
+    });
+    search.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); }
+        if (e.key === 'ArrowDown' && ! results.hidden && results.firstElementChild) { e.preventDefault(); results.firstElementChild.focus(); }
+        if (e.key === 'Escape') { results.hidden = true; }
+    });
+    document.addEventListener('click', (e) => { if (! results.contains(e.target) && e.target !== search) results.hidden = true; });
+
+    document.getElementById('saUpload').addEventListener('change', async (e) => {
+        const file = e.target.files[0];
+        if (! file) return;
+        const body = new FormData();
+        body.append('list', file);
+        body.append('body', '{{ $mine->body }}');
+        body.append('_token', form.querySelector('input[name=_token]').value);
+        msg.textContent = ' · reading the file…';
+        const res = await fetch(@json(route('club.society.my_activities.upload')), { method: 'POST', body, headers: { 'Accept': 'application/json' } });
+        const data = await res.json().catch(() => ({}));
+        if (! res.ok) { msg.textContent = ' · ' + (data.message || 'The file could not be read.'); e.target.value = ''; return; }
+        let added = 0;
+        (data.results || []).forEach((p) => { if (addChip(p)) added++; });
+        recount();
+        msg.textContent = ' · ' + data.message + ' ' + added + ' added.';
+        e.target.value = '';
+    });
+})();
+</script>
+@endpush
