@@ -23,11 +23,19 @@ class EcmMasterRequest extends FormRequest
         $ecmMaster = $this->route('ecmMaster');
 
         return [
+            'group_type_pk' => [
+                'required',
+                'integer',
+                Rule::exists('course_group_type_master', 'pk')->where('active_inactive', 1),
+            ],
             'ecm_name' => [
                 'required',
                 'string',
                 'max:150',
-                Rule::unique('ecm_masters', 'ecm_name')->ignore($ecmMaster?->getKey()),
+                // Unique within its group type.
+                Rule::unique('ecm_masters', 'ecm_name')
+                    ->where('group_type_pk', (int) $this->input('group_type_pk'))
+                    ->ignore($ecmMaster?->getKey()),
             ],
             'status' => ['required', 'integer', Rule::in(array_keys(EcmMaster::STATUSES))],
         ];
@@ -36,8 +44,10 @@ class EcmMasterRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'ecm_name.required' => 'Please enter the ECM name.',
-            'ecm_name.unique' => 'This ECM name already exists.',
+            'group_type_pk.required' => 'Please select the group type.',
+            'group_type_pk.exists' => 'Please select an active group type.',
+            'ecm_name.required' => 'Please enter the activity name.',
+            'ecm_name.unique' => 'This activity name already exists for this group type.',
             'status.in' => 'Please select Active or Inactive.',
         ];
     }

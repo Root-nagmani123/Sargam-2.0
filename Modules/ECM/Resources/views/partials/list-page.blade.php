@@ -2,6 +2,7 @@
     Body of a "name + status" master list page: header with Add button,
     DataTable, and the Add / Edit popup.
     Expects: $dataTable, $title, $entity, $nameField, $nameLabel, $storeUrl, $tableId, $statuses
+    Optional: $groupTypes (adds the Group Type field to the popup, see partials.form-modal)
 --}}
 <div class="container-fluid">
     <x-breadcrum :title="$title" :showBack="false">
