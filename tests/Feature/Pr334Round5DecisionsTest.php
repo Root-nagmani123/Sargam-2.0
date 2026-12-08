@@ -146,7 +146,8 @@ class Pr334Round5DecisionsTest extends TestCase
     /**
      * The generic toggle-status endpoint also writes notices_notification. This PR
      * changes who manages notices (F-039, F-059) but not that endpoint: the row stays
-     * admin_only, decided on the database roles.
+     * admin_only, decided on the database roles, except that an author may flip a
+     * notice they created.
      */
     public function test_the_toggle_endpoint_still_lets_only_administrators_flip_a_notice(): void
     {
@@ -167,6 +168,13 @@ class Pr334Round5DecisionsTest extends TestCase
             $user = User::findOrFail($author);
             $toggle($user, $user->roles()->pluck('name')->all(), 0)->assertForbidden();
             $this->assertSame(1, $state(), 'a non-administrator author cannot unpublish through the toggle');
+
+            // ...unless they created it.
+            DB::table('notices_notification')->where('pk', $notice)->update(['created_by' => $author]);
+            $toggle($user, $user->roles()->pluck('name')->all(), 0)->assertOk();
+            $this->assertSame(0, $state(), 'an author can unpublish their own notice');
+            $toggle($user, $user->roles()->pluck('name')->all(), 1)->assertOk();
+            $this->assertSame(1, $state());
         }
 
         // Super Admin (staff login): allowed, and it writes.
