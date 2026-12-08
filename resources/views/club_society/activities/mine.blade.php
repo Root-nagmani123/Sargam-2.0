@@ -9,6 +9,17 @@
     <x-breadcrum title="My Society Activities" />
     <x-session_message />
     @php $waiting = $activities->filter(fn ($a) => ($pending[$a->pk] ?? 0) > 0); @endphp
+    @foreach ($dayOf as $d)
+        @php $until = $d->end?->copy()->addHours(\App\Services\ClubSociety\SocietyActivityService::EDIT_HOURS); @endphp
+        <div class="sa-info mb-2" role="status">
+            <i class="bi bi-info-circle-fill" aria-hidden="true"></i>
+            <div>
+                @if ($d->allowJoin && $d->joinCloseAt)Join requests for “{{ $d->title }}” closed on {{ $d->joinCloseAt->format('d/m/Y, h:i A') }} ({{ $approvedCounts[$d->pk] ?? 0 }} approved).@else “{{ $d->title }}”:@endif
+                {{ $d->state === 'LIVE' ? 'The activity is on now' : 'The activity has ended' }} – you can still edit it and add OTs on the spot until {{ $until?->format('d/m/Y, h:i A') }}.
+                <a href="{{ route('club.society.my_activities.edit', $d->pk) }}">Edit / Add OTs</a>
+            </div>
+        </div>
+    @endforeach
     @foreach ($waiting as $w)
         <div class="sa-info mb-2" role="status">
             <i class="bi bi-bell-fill" aria-hidden="true"></i>
@@ -93,9 +104,14 @@
                                     @elseif ($a->creatorPk === $studentPk && $a->allowJoin)
                                         <a class="btn btn-sm btn-outline-primary" href="{{ route('club.society.my_activities.requests', $a->pk) }}">Requests</a>
                                     @endif
-                                    <a class="btn btn-sm btn-outline-primary" href="{{ route('club.society.my_activities.show', $a->pk) }}">View</a>
-                                    @if ($edit)
-                                        <a class="btn btn-sm btn-outline-secondary" href="{{ route('club.society.my_activities.edit', $a->pk) }}">Edit</a>
+                                    @if ($edit && $dayOf->contains('pk', $a->pk))
+                                        <a class="btn btn-sm btn-primary" href="{{ route('club.society.my_activities.edit', $a->pk) }}">Edit / Add OTs</a>
+                                        <a class="btn btn-sm btn-outline-primary" href="{{ route('club.society.my_activities.show', $a->pk) }}">View</a>
+                                    @else
+                                        <a class="btn btn-sm btn-outline-primary" href="{{ route('club.society.my_activities.show', $a->pk) }}">View</a>
+                                        @if ($edit)
+                                            <a class="btn btn-sm btn-outline-secondary" href="{{ route('club.society.my_activities.edit', $a->pk) }}">Edit</a>
+                                        @endif
                                     @endif
                                 @endif
                             </td>

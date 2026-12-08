@@ -10,7 +10,6 @@ use App\Services\ClubSociety\SocietyActivityService as Activities;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Validation\Rule;
 use Maatwebsite\Excel\Concerns\ToArray;
 use Maatwebsite\Excel\Facades\Excel;
 
@@ -26,6 +25,7 @@ use Maatwebsite\Excel\Facades\Excel;
 class OtSocietyActivityController extends Controller
 {
     use AuditsClubSocietyActions;
+    use \App\Http\Controllers\Concerns\SocietyActivityForm;
 
     // ------------------------------------------------------------------ Explore (every OT)
 
@@ -100,6 +100,11 @@ class OtSocietyActivityController extends Controller
             'activities' => $list,
             'studentPk'  => $studentPk,
             'pending'    => $pending,
+            // I-01: the creator's activities on the day (on now, or ended within the edit window)
+            'dayOf'      => $list->filter(fn ($x) => $x->creatorPk === $studentPk && $x->status === 'PUBLISHED'
+                && ($x->state === Activities::STATE_LIVE || ($x->state === Activities::STATE_COMPLETED && $x->end && Nominations::now()->lt($x->end->copy()->addHours(Activities::EDIT_HOURS)))))->values(),
+            'approvedCounts' => \Illuminate\Support\Facades\DB::table('society_activity_join_request')->whereIn('society_activity_pk', $list->pluck('pk'))->where('status', 'APPROVED')
+                ->groupBy('society_activity_pk')->selectRaw('society_activity_pk, COUNT(*) as n')->pluck('n', 'society_activity_pk')->all(),
             'joined'     => $joined,
             'stats'      => (object) [
                 'published' => $published->count(),
@@ -324,66 +329,30 @@ class OtSocietyActivityController extends Controller
 
     private function form(object $mine, ?object $a, int $studentPk)
     {
-        $full = $a ? Activities::detail((int) $a->pk, true) : null;
-
-        return view('club_society.activities.form', [
-            'mine'         => $mine,
-            'activity'     => $a,
-            'detail'       => $full,
-            'courseName'   => \App\Services\ClubSociety\AppointmentOrderService::course($mine->course)->short ?? '',
-            'categories'   => Activities::CATEGORIES,
-            'whoCanJoin'   => Activities::WHO_CAN_JOIN,
-            'coOrganisers' => Activities::bodyOfficeBearers($mine->body)->reject(fn ($p) => $p->pk === ($a ? (int) $a->created_by_student_pk : $studentPk))->values(),
-            'chosenOrganisers' => $a ? \Illuminate\Support\Facades\DB::table('society_activity_organiser')->where('society_activity_pk', $a->pk)->pluck('student_pk')->map(fn ($p) => (int) $p)->all() : [],
-            'participants' => $full ? $full->participants->where('source', 'ADDED_BY_CREATOR')->values() : collect(),
-            'joined'       => $full ? $full->participants->whereNotIn('source', ['ADDED_BY_CREATOR', 'ORGANISER'])->values() : collect(),
-            'maxPhotos'    => Activities::MAX_PHOTOS,
+        return $this->activityForm($mine, $a, $a ? (int) $a->created_by_student_pk : $studentPk, [
+            'action'   => $a ? route('club.society.my_activities.update', $a->pk) : route('club.society.my_activities.store'),
+            'back'     => route('club.society.my_activities.index', ['body' => $mine->body]),
+            'students' => route('club.society.my_activities.students', ['body' => $mine->body]),
+            'upload'   => route('club.society.my_activities.upload'),
         ]);
     }
 
     private function persist(Request $request, object $mine, ?object $a, int $studentPk)
     {
         $publish = $request->input('action') === 'publish' || ($a && $a->status === 'PUBLISHED');
-        $need = $publish ? 'required' : 'nullable';
-
-        $data = $request->validate([
-            'title'                 => ['required', 'string', 'max:150'],
-            'category'              => [$need, Rule::in(array_keys(Activities::CATEGORIES))],
-            'date'                  => [$need, 'date_format:Y-m-d'],
-            'start_time'            => [$need, 'date_format:H:i'],
-            'end_time'              => [$need, 'date_format:H:i'],
-            'venue'                 => [$need, 'string', 'max:255'],
-            'description'           => [$need, 'string', 'max:5000'],
-            'main_goal'             => [$need, 'string', 'max:5000'],
-            'arrangements'          => [$need, 'string', 'max:5000'],
-            'outcome_note'          => ['nullable', 'string', 'max:500'],
-            'expected_participants' => ['nullable', 'integer', 'min:0', 'max:5000'],
-            'staff_volunteers'      => ['nullable', 'integer', 'min:0', 'max:1000'],
-            'allow_join'            => ['nullable', 'boolean'],
-            'auto_approve'          => ['nullable', 'boolean'],
-            'max_participants'      => ['nullable', 'integer', 'min:1', 'max:5000'],
-            'join_close_at'         => ['nullable', 'date_format:Y-m-d\TH:i'],
-            'who_can_join'          => ['nullable', Rule::in(array_keys(Activities::WHO_CAN_JOIN))],
-            'participants'          => ['nullable', 'array', 'max:2000'],
-            'participants.*'        => ['integer'],
-            'co_organisers'         => ['nullable', 'array', 'max:50'],
-            'co_organisers.*'       => ['integer'],
-            'remove_photos'         => ['nullable', 'array'],
-            'remove_photos.*'       => ['integer'],
-            'photos'                => ['nullable', 'array', 'max:' . Activities::MAX_PHOTOS],
-            'photos.*'              => ['file', 'image', 'mimes:jpg,jpeg,png', 'max:' . Activities::PHOTO_KB],
-        ], [
-            'photos.*.max'   => 'Each photo can be at most 5 MB.',
-            'photos.*.mimes' => 'Photos must be JPG or PNG.',
-            'photos.*.image' => 'Photos must be JPG or PNG.',
-            'photos.max'     => 'An activity can have at most ' . Activities::MAX_PHOTOS . ' photos.',
-        ]);
+        $data = $this->activityInput($request, $publish);
 
         $saved = Activities::save($a ? (int) $a->pk : null, $mine->body, $studentPk, $data, $request->file('photos', []), $publish, Auth::id());
 
         $this->auditClubSociety($a ? 'society_activity.updated' : 'society_activity.created', [
             'activity_pk' => (int) $saved->pk, 'election_body_pk' => $mine->body, 'status' => $saved->status,
+            'on_the_spot' => $saved->spotAdded ?: null,
         ]);
+
+        // E2: after OTs are added on the spot, stay on the form with "Changes Saved".
+        if ($spot = $this->spotFlash($saved)) {
+            return redirect()->route('club.society.my_activities.edit', $saved->pk)->with('sa_spot', $spot);
+        }
 
         $message = match (true) {
             $a && $a->status === 'PUBLISHED' => 'Changes saved.',

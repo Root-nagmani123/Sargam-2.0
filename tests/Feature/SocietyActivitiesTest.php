@@ -394,4 +394,76 @@ class SocietyActivitiesTest extends TestCase
         $this->flushSession();
         $this->asOt($sec->student)->get(route('club.society.my_activities.requests', [$a->pk, 'tab' => 'declined']))->assertSee('Pending when requests closed');
     }
+    // ---- Feature I: edit after requests close, add OTs on the spot -------------------------
+
+    public function test_on_the_day_the_creator_adds_ots_on_the_spot_within_the_limit_and_the_joining_rules_stay_as_they_were(): void
+    {
+        [$sec] = $this->pair();
+        $this->asOt($sec->student)->post(route('club.society.my_activities.store'), $this->joinable($sec->body, ['auto_approve' => 1]))->assertSessionHasNoErrors();
+        $a = DB::table('society_activity')->first();
+        $this->asOt(3105)->post(route('club.society.activities.join', $a->pk))->assertSessionHasNoErrors();
+
+        // Before the close, no one is added on the spot.
+        $this->asOt($sec->student)->put(route('club.society.my_activities.update', $a->pk), $this->joinable($sec->body, ['auto_approve' => 1, 'on_the_spot' => [3206]]))
+            ->assertSessionHasErrors(['on_the_spot' => 'OTs can be added on the spot once join requests have closed.']);
+        $this->flushSession();
+        $this->asOt($sec->student)->get(route('club.society.my_activities.edit', $a->pk))->assertDontSee('Add OTs on the spot');
+
+        $this->travelTo(Carbon::parse('2026-10-15 10:00', 'Asia/Kolkata'));
+        $this->asOt($sec->student)->get(route('club.society.my_activities.index', ['body' => $sec->body]))
+            ->assertSee('Live now')->assertSee('Edit / Add OTs')->assertSee('closed on 14/10/2026, 08:00 PM (1 approved)')->assertSee('until 16/10/2026, 01:30 PM');
+        $this->asOt($sec->student)->get(route('club.society.my_activities.edit', $a->pk))
+            ->assertOk()->assertSee('Add OTs on the spot')->assertSee('Join requests closed 14/10/2026, 08:00 PM · 1 approved')->assertSee('1 joined through requests');
+
+        // I-05: they count towards the limit; raise it in the same edit.
+        $spot = ['auto_approve' => 0, 'join_close_at' => '2026-10-15T09:00', 'who_can_join' => 'HOUSE', 'on_the_spot' => [3206, 3307]];
+        $this->asOt($sec->student)->put(route('club.society.my_activities.update', $a->pk), $this->joinable($sec->body, $spot))
+            ->assertSessionHasErrors(['max_participants' => '3 OTs have joined or been added on the spot, more than Maximum participants (2). Raise the limit to add them.']);
+        $this->flushSession();
+        $this->asOt($sec->student)->put(route('club.society.my_activities.update', $a->pk), $this->joinable($sec->body, $spot + ['max_participants' => 3]))
+            ->assertSessionHasNoErrors()->assertRedirect(route('club.society.my_activities.edit', $a->pk))
+            ->assertSessionHas('sa_spot', fn ($v) => count($v['names']) === 2 && $v['total'] === 4);
+        $this->asOt($sec->student)->get(route('club.society.my_activities.edit', $a->pk))->assertSee('Changes Saved')->assertSee('2 OTs added on the spot');
+
+        // I-03: the joining rules are kept; only the limit changed.
+        $now = DB::table('society_activity')->where('pk', $a->pk)->first();
+        $this->assertSame([1, 'COURSE', '2026-10-14 20:00:00', 3], [(int) $now->auto_approve, $now->who_can_join, (string) $now->join_close_at, (int) $now->max_participants]);
+        $this->assertSame(['ON_THE_SPOT', 'ON_THE_SPOT'], DB::table('society_activity_participant')->whereIn('student_pk', [3206, 3307])->orderBy('student_pk')->pluck('source')->all());
+        $this->assertSame(['Added to an activity'], $this->bells(3206, 'SocietyActivity'));
+        // I-07
+        $this->assertSame(['max_participants', 'participant_on_the_spot', 'participant_on_the_spot'],
+            DB::table('society_activity_change_log')->where('society_activity_pk', $a->pk)->orderBy('pk')->pluck('field')->all());
+        $this->asAdmin()->get(route('master.society.activities.show', $a->pk))
+            ->assertSee('Added on the spot · 15/10/2026, 10:00 AM')->assertSee('OT added on the spot');
+        $this->asOt(3408)->get(route('club.society.activities.index'))->assertSee('Live now');
+    }
+
+    public function test_after_the_creators_24_hours_only_the_super_admin_edits_and_the_change_is_logged_against_them(): void
+    {
+        [$sec] = $this->pair();
+        $this->asOt($sec->student)->post(route('club.society.my_activities.store'), $this->full($sec->body))->assertSessionHasNoErrors();
+        $a = DB::table('society_activity')->first();
+
+        $this->travelTo(Carbon::parse('2026-10-16 14:00', 'Asia/Kolkata'));
+        $this->asOt($sec->student)->get(route('club.society.my_activities.edit', $a->pk))->assertForbidden();
+        $this->asOt($sec->student)->get(route('club.society.my_activities.index', ['body' => $sec->body]))->assertDontSee('Edit / Add OTs');
+
+        $this->asAdmin()->get(route('master.society.activities.show', $a->pk))->assertSee(route('master.society.activities.edit', $a->pk));
+        $this->asAdmin()->get(route('master.society.activities.edit', $a->pk))->assertOk()
+            ->assertSee('You are editing this activity as the Super Admin; the creator’s edit window closed 16/10/2026, 01:30 PM.', false)->assertSee('Add OTs on the spot');
+        $this->asAdmin()->getJson(route('master.society.activities.students', [$a->pk, 'q' => 'Ot3408']))->assertOk()->assertJsonPath('results.0.pk', 3408);
+        $this->asAdmin()->put(route('master.society.activities.update', $a->pk), $this->full($sec->body, ['outcome_note' => '53 units collected', 'on_the_spot' => [3408]]))
+            ->assertSessionHasNoErrors()->assertRedirect(route('master.society.activities.edit', $a->pk));
+
+        $log = DB::table('society_activity_change_log')->where('society_activity_pk', $a->pk)->orderBy('pk')->get();
+        $this->assertSame(['outcome_note', 'participant_on_the_spot'], $log->pluck('field')->all());
+        $this->assertSame([1, null], [(int) $log[0]->changed_by, $log[0]->changed_by_student_pk]);
+        $this->assertNull(DB::table('society_activity_participant')->where('student_pk', 3408)->value('added_by_student_pk'));
+        $this->assertSame($sec->student, (int) DB::table('society_activity')->where('pk', $a->pk)->value('created_by_student_pk'), 'the creator stays the creator');
+
+        // Drafts are not the Super Admin's to edit.
+        $this->asOt($sec->student)->post(route('club.society.my_activities.store'), ['body' => $sec->body, 'action' => 'draft', 'title' => 'Draft']);
+        $draft = DB::table('society_activity')->where('status', 'DRAFT')->value('pk');
+        $this->asAdmin()->get(route('master.society.activities.edit', $draft))->assertNotFound();
+    }
 }

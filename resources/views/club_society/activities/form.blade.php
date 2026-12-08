@@ -11,7 +11,9 @@
     $title   = $editing ? 'Edit Activity' : 'Post Activity';
     $chosen  = collect(old('participants', $participants->pluck('pk')->all()))->map(fn ($p) => (int) $p)->all();
     $orgs    = collect(old('co_organisers', $chosenOrganisers))->map(fn ($p) => (int) $p)->all();
-    $allowJoin = (bool) $v('allow_join', $a ? (int) $a->allow_join : 0);
+    $allowJoin = $joinClosed ? (bool) $a->allow_join : (bool) $v('allow_join', $a ? (int) $a->allow_join : 0);
+    $lock    = $joinClosed;
+    $fmt     = fn ($c) => $c ? $c->format('d/m/Y, h:i A') : '';
 @endphp
 
 @section('title', $title)
@@ -23,8 +25,11 @@
     <x-breadcrum :title="$title" />
 
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-        <a href="{{ route('club.society.my_activities.index', ['body' => $mine->body]) }}" class="btn btn-link px-0"><i class="bi bi-arrow-left" aria-hidden="true"></i> My Society Activities</a>
-        <span class="sa-body">{{ $mine->name }}</span>
+        <a href="{{ $routes['back'] }}" class="btn btn-link px-0"><i class="bi bi-arrow-left" aria-hidden="true"></i> {{ $admin ? 'Back to the activity' : 'My Society Activities' }}</a>
+        <span class="d-flex flex-wrap gap-2">
+            <span class="sa-body">{{ $mine->name }}</span>
+            @if ($isPub && $joinClosed)<span class="sa-tag live">{{ $detail->state === 'LIVE' ? 'Live now · ' : '' }}requests closed</span>@endif
+        </span>
     </div>
 
     @if ($errors->any())
@@ -34,8 +39,22 @@
         </div>
     @endif
 
-    <form method="POST" enctype="multipart/form-data" id="saForm"
-          action="{{ $editing ? route('club.society.my_activities.update', $a->pk) : route('club.society.my_activities.store') }}">
+    @if ($isPub)
+        <div class="alert alert-warning d-flex gap-2" role="note">
+            <i class="bi bi-clock" aria-hidden="true"></i>
+            <div>
+                @if ($admin)
+                    You are editing this activity as the Super Admin{{ $editUntil && $now->gte($editUntil) ? '; the creator’s edit window closed ' . $fmt($editUntil) : '' }}.
+                @else
+                    You created this activity, so you can edit it until {{ $fmt($editUntil) }} ({{ \App\Services\ClubSociety\SocietyActivityService::EDIT_HOURS }} hours after it ends).
+                @endif
+                @if ($joinClosed) Join requests are closed, but you can add OTs who join on the spot.@elseif ($spotOpen) The activity has started; you can add OTs who join on the spot.@endif
+                Every change is recorded with your name and time.
+            </div>
+        </div>
+    @endif
+
+    <form method="POST" enctype="multipart/form-data" id="saForm" action="{{ $routes['action'] }}">
         @csrf
         @if ($editing) @method('PUT') @endif
         <input type="hidden" name="body" value="{{ $mine->body }}">
@@ -102,16 +121,20 @@
         {{-- 3. Who can join (Feature F) --}}
         <section class="sa-card p-3 p-md-4 mb-3" aria-labelledby="saS3">
             <div class="d-flex gap-2 mb-3"><span class="sa-step">3</span><div><h2 id="saS3" class="h6 fw-bold mb-0">Who can join</h2><div class="sa-sub">How OTs ask to take part from Explore</div></div></div>
+            @if ($lock)
+                <div class="mb-3"><span class="sa-tag live">Join requests closed {{ $fmt($detail->joinCloseAt) }} · {{ $approved }} approved</span>
+                    <span class="sa-sub ms-1">Only Maximum participants can change now.</span></div>
+            @endif
             <div class="form-check mb-2">
                 <input type="hidden" name="allow_join" value="0">
-                <input class="form-check-input" type="checkbox" id="saAllow" name="allow_join" value="1" @checked($allowJoin)>
+                <input class="form-check-input" type="checkbox" id="saAllow" name="allow_join" value="1" @checked($allowJoin) @disabled($lock)>
                 <label class="form-check-label" for="saAllow">Let OTs ask to join this activity</label>
                 <div class="sa-sub">A “Request to Join” button appears on the activity in Explore.</div>
             </div>
             <div id="saJoin" @if (! $allowJoin) hidden @endif>
                 <div class="form-check mb-3">
                     <input type="hidden" name="auto_approve" value="0">
-                    <input class="form-check-input" type="checkbox" id="saAuto" name="auto_approve" value="1" @checked($v('auto_approve', $a ? (int) $a->auto_approve : 0))>
+                    <input class="form-check-input" type="checkbox" id="saAuto" name="auto_approve" value="1" @checked($v('auto_approve', $a ? (int) $a->auto_approve : 0)) @disabled($lock)>
                     <label class="form-check-label" for="saAuto">Auto-approve join requests</label>
                     <div class="sa-sub">When ticked, OTs join instantly and the button says “Join”. When not ticked, you approve each request.</div>
                 </div>
@@ -122,11 +145,11 @@
                     </div>
                     <div class="col-md-4">
                         <label for="saClose" class="form-label">Join requests close <span class="text-danger">*</span></label>
-                        <input id="saClose" type="datetime-local" name="join_close_at" class="form-control" value="{{ $v('join_close_at', $close?->format('Y-m-d\TH:i')) }}">
+                        <input id="saClose" type="datetime-local" name="join_close_at" class="form-control" @disabled($lock) value="{{ $v('join_close_at', $close?->format('Y-m-d\TH:i')) }}">
                     </div>
                     <div class="col-md-4">
                         <label for="saWho" class="form-label">Who can ask to join <span class="text-danger">*</span></label>
-                        <select id="saWho" name="who_can_join" class="form-select">
+                        <select id="saWho" name="who_can_join" class="form-select" @disabled($lock)>
                             @foreach ($whoCanJoin as $k => $label)
                                 <option value="{{ $k }}" @selected($v('who_can_join', $a->who_can_join ?? 'COURSE') === $k)>{{ $k === 'COURSE' ? 'All OTs of the ' . $courseName : 'OTs of my House' }}</option>
                             @endforeach
@@ -175,12 +198,40 @@
                         </span>
                     @endforeach
                 </div>
-                <div class="sa-sub mt-2" aria-live="polite"><span id="saCount">{{ count($chosen) }}</span> OTs added<span id="saMsg"></span></div>
+                <div class="sa-sub mt-2" aria-live="polite">
+                    @if ($isPub){{ $joined->count() }} joined through requests · @endif<span id="saCount">{{ count($chosen) }}</span> added by you{{ $isPub ? ' before' : '' }}@if ($isPub) · <span id="saSpotCount">{{ $onTheSpot->count() }}</span> added on the spot · <span id="saTotal" data-base="{{ $joined->count() + $onTheSpot->count() }}">{{ $joined->count() + count($chosen) + $onTheSpot->count() }}</span> in total @endif<span id="saMsg"></span>
+                </div>
             </div>
             @if ($joined->isNotEmpty())
                 <div class="sa-sub mb-3">Also taking part through join requests: {{ $joined->pluck('name')->implode(', ') }}.</div>
             @else
                 <div class="mb-3"></div>
+            @endif
+
+            @if ($spotOpen)
+                <div class="rounded p-3 mb-3" style="background:#fffbeb;border:1px solid #fcd34d" id="saSpotBox">
+                    <div class="fw-bold mb-2"><i class="bi bi-person-plus-fill" aria-hidden="true"></i> Add OTs on the spot</div>
+                    <label for="saSpotSearch" class="visually-hidden">Search OTs to add on the spot</label>
+                    <input id="saSpotSearch" type="search" class="form-control mb-2" placeholder="Search OTs of the course by name or OT code" autocomplete="off">
+                    <ul id="saSpotResults" class="list-group mb-2" hidden></ul>
+                    @if ($onTheSpot->isNotEmpty())
+                        <div class="sa-sub mb-1">Added on the spot</div>
+                        <div class="d-flex flex-wrap gap-2 mb-2">
+                            @foreach ($onTheSpot as $p)
+                                <span class="sa-pill">{{ $p->name }} · {{ $p->code }} <span class="text-warning-emphasis">On the spot · {{ $p->addedAt?->format('h:i A') }}</span></span>
+                            @endforeach
+                        </div>
+                    @endif
+                    <div id="saSpotChips" class="d-flex flex-wrap gap-2 mb-2">
+                        @foreach (\App\Services\ClubSociety\SocietyActivityService::courseStudents($mine->course, '', 0, array_map('intval', old('on_the_spot', [])) ?: [0]) as $p)
+                            <span class="sa-pill d-inline-flex align-items-center gap-1" data-spot="{{ $p->pk }}">{{ $p->name }} · {{ $p->code }} <span class="text-warning-emphasis">On the spot · not saved</span>
+                                <input type="hidden" name="on_the_spot[]" value="{{ $p->pk }}">
+                                <button type="button" class="btn-close" style="font-size:.55rem" aria-label="Remove {{ $p->name }}"></button>
+                            </span>
+                        @endforeach
+                    </div>
+                    <div class="sa-sub">OTs added on the spot are notified, appear in the participant list sent to the Super Admin with an “Added on the spot” tag and time, and count towards the participant limit.@if ($allowJoin) You can raise the limit in section 3 (now {{ $a->max_participants }}).@endif</div>
+                </div>
             @endif
 
             <div class="row g-3">
@@ -207,25 +258,48 @@
         </section>
 
         <div class="d-flex flex-wrap justify-content-end gap-2 mb-4">
-            <a href="{{ route('club.society.my_activities.index', ['body' => $mine->body]) }}" class="btn btn-outline-danger">Cancel</a>
+            <a href="{{ $routes['back'] }}" class="btn btn-outline-danger">Cancel</a>
             @if ($isPub)
-                <button type="submit" name="action" value="publish" class="btn btn-primary">Save Changes</button>
+                <button type="submit" name="action" value="publish" class="btn btn-primary" id="saSave">Save Changes</button>
             @else
                 <button type="submit" name="action" value="draft" class="btn btn-outline-primary" formnovalidate>Save as Draft</button>
                 <button type="submit" name="action" value="publish" class="btn btn-primary" id="saPublish">Publish Activity</button>
             @endif
         </div>
     </form>
+    @if (session('sa_spot'))
+        @php $sp = session('sa_spot'); $names = $sp['names']; $last = array_pop($names); @endphp
+        <div class="modal fade" id="saSaved" tabindex="-1" aria-labelledby="saSavedTitle" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content">
+                    <div class="modal-header"><h2 class="modal-title h5" id="saSavedTitle">Changes Saved</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+                    <div class="modal-body text-center">
+                        <div class="mb-2"><i class="bi bi-check-circle-fill text-success" style="font-size:2.2rem" aria-hidden="true"></i></div>
+                        <div class="fw-bold mb-2">{{ count($sp['names']) }} {{ count($sp['names']) === 1 ? 'OT' : 'OTs' }} added on the spot</div>
+                        <p class="sa-sub mb-0">{{ $names ? implode(', ', $names) . ' and ' . $last : $last }} {{ count($sp['names']) === 1 ? 'is' : 'are' }} now on the participant list ({{ $sp['total'] }} in total) and {{ count($sp['names']) === 1 ? 'has' : 'have' }} been notified. The Super Admin sees them tagged “Added on the spot” with the time.</p>
+                    </div>
+                    <div class="modal-footer justify-content-center">
+                        <button type="button" class="btn btn-outline-primary" data-bs-dismiss="modal">Keep Editing</button>
+                        <a class="btn btn-primary" href="{{ $routes['back'] }}">{{ $admin ? 'Back to the activity' : 'Back to My Activities' }}</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    @endif
 </div>
 @endsection
 
 @push('scripts')
 <script>
 (function () {
+    const saved = document.getElementById('saSaved');
+    if (saved && window.bootstrap) { new bootstrap.Modal(saved).show(); }
     const form = document.getElementById('saForm');
     const allow = document.getElementById('saAllow');
     const join = document.getElementById('saJoin');
     allow.addEventListener('change', () => { join.hidden = ! allow.checked; });
+    const studentsUrl = @json($routes['students']);
+    const sep = studentsUrl.includes('?') ? '&' : '?';
 
     // Publishing needs every starred field; a draft needs only the title.
     form.addEventListener('submit', (e) => {
@@ -233,6 +307,8 @@
         form.querySelectorAll('[data-publish-required]').forEach((el) => { el.required = publish; });
         if (publish && ! form.reportValidity()) { e.preventDefault(); return; }
         if (publish && e.submitter.id === 'saPublish' && ! confirm('Publish this activity? It will appear in Explore Activities for every OT of the course.')) { e.preventDefault(); }
+        const spotN = document.querySelectorAll('[data-spot]').length;
+        if (e.submitter && e.submitter.id === 'saSave' && ! confirm(spotN ? 'Save changes? ' + spotN + (spotN === 1 ? ' OT' : ' OTs') + ' added on the spot will be notified.' : 'Save changes? Every change is recorded with your name and time.')) { e.preventDefault(); }
     });
 
     const chips = document.getElementById('saChips');
@@ -268,7 +344,7 @@
         if (q.length < 2) { results.hidden = true; search.setAttribute('aria-expanded', 'false'); return; }
         timer = setTimeout(async () => {
             const mine = ++seq;
-            const url = @json(route('club.society.my_activities.students')) + '?body={{ $mine->body }}&q=' + encodeURIComponent(q);
+            const url = studentsUrl + sep + 'q=' + encodeURIComponent(q);
             const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
             if (mine !== seq || ! res.ok) return;
             const data = await res.json();
@@ -310,7 +386,7 @@
         body.append('body', '{{ $mine->body }}');
         body.append('_token', form.querySelector('input[name=_token]').value);
         msg.textContent = ' · reading the file…';
-        const res = await fetch(@json(route('club.society.my_activities.upload')), { method: 'POST', body, headers: { 'Accept': 'application/json' } });
+        const res = await fetch(@json($routes['upload']), { method: 'POST', body, headers: { 'Accept': 'application/json' } });
         const data = await res.json().catch(() => ({}));
         if (! res.ok) { msg.textContent = ' · ' + (data.message || 'The file could not be read.'); e.target.value = ''; return; }
         let added = 0;
@@ -319,6 +395,76 @@
         msg.textContent = ' · ' + data.message + ' ' + added + ' added.';
         e.target.value = '';
     });
+
+    // I-04: on-the-spot additions.
+    const spotSearch = document.getElementById('saSpotSearch');
+    if (spotSearch) {
+        const spotResults = document.getElementById('saSpotResults');
+        const spotChips = document.getElementById('saSpotChips');
+        const spotCount = document.getElementById('saSpotCount');
+        const total = document.getElementById('saTotal');
+        const taken = () => new Set([...document.querySelectorAll('[data-pk],[data-spot]')].map((c) => c.dataset.pk || c.dataset.spot));
+        const recountSpot = () => {
+            const saved = {{ $onTheSpot->count() }};
+            const n = spotChips.querySelectorAll('[data-spot]').length;
+            if (spotCount) spotCount.textContent = saved + n;
+            if (total) total.textContent = Number(total.dataset.base) + chips.querySelectorAll('[data-pk]').length + n;
+        };
+        chips.addEventListener('click', () => setTimeout(recountSpot));
+        spotChips.addEventListener('click', (e) => {
+            if (e.target.classList.contains('btn-close')) { e.target.closest('[data-spot]').remove(); recountSpot(); }
+        });
+        const time = () => new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true }).toUpperCase();
+        let spotTimer, spotSeq = 0;
+        spotSearch.addEventListener('input', () => {
+            clearTimeout(spotTimer);
+            const q = spotSearch.value.trim();
+            if (q.length < 2) { spotResults.hidden = true; return; }
+            spotTimer = setTimeout(async () => {
+                const mine = ++spotSeq;
+                const res = await fetch(studentsUrl + sep + 'q=' + encodeURIComponent(q), { headers: { 'Accept': 'application/json' } });
+                if (mine !== spotSeq || ! res.ok) return;
+                const data = await res.json();
+                spotResults.innerHTML = '';
+                const have = taken();
+                (data.results || []).forEach((p) => {
+                    const li = document.createElement('li');
+                    li.className = 'list-group-item d-flex justify-content-between align-items-center gap-2';
+                    const label = document.createElement('div');
+                    label.innerHTML = '<div class="fw-medium"></div><div class="sa-sub"></div>';
+                    label.firstChild.textContent = p.name + ' · ' + p.code;
+                    label.lastChild.textContent = p.house || '';
+                    li.append(label);
+                    if (have.has(String(p.pk))) {
+                        const s = document.createElement('span'); s.className = 'sa-sub'; s.textContent = 'Already taking part'; li.append(s);
+                    } else {
+                        const b = document.createElement('button');
+                        b.type = 'button'; b.className = 'btn btn-sm btn-outline-primary'; b.textContent = '+ Add';
+                        b.addEventListener('click', () => {
+                            const chip = document.createElement('span');
+                            chip.className = 'sa-pill d-inline-flex align-items-center gap-1';
+                            chip.dataset.spot = p.pk;
+                            chip.append(document.createTextNode(p.name + ' · ' + p.code + ' '));
+                            const tag = document.createElement('span'); tag.className = 'text-warning-emphasis'; tag.textContent = 'On the spot · ' + time();
+                            const input = document.createElement('input'); input.type = 'hidden'; input.name = 'on_the_spot[]'; input.value = p.pk;
+                            const x = document.createElement('button'); x.type = 'button'; x.className = 'btn-close'; x.style.fontSize = '.55rem'; x.setAttribute('aria-label', 'Remove ' + p.name);
+                            chip.append(tag, input, x);
+                            spotChips.append(chip);
+                            recountSpot();
+                            spotResults.hidden = true; spotSearch.value = ''; spotSearch.focus();
+                        });
+                        li.append(b);
+                    }
+                    spotResults.append(li);
+                });
+                if (! spotResults.children.length) {
+                    const li = document.createElement('li'); li.className = 'list-group-item sa-sub'; li.textContent = 'No OT of this course matches.'; spotResults.append(li);
+                }
+                spotResults.hidden = false;
+            }, 250);
+        });
+        spotSearch.addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); });
+    }
 })();
 </script>
 @endpush

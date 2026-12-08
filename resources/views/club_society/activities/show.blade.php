@@ -23,6 +23,9 @@
             <span class="sa-tag {{ $a->tag }}">{{ $a->stateLabel }}</span>
             @if ($a->publishedAt)<span class="sa-tag done">Published {{ $a->publishedAt->format('d/m/Y') }}</span>@endif
             @if ($a->hidden)<span class="sa-tag hid">Hidden from Explore</span>@endif
+            @if ($admin)
+                <a class="btn btn-sm btn-outline-primary sa-noprint" href="{{ route('master.society.activities.edit', $a->pk) }}"><i class="bi bi-pencil" aria-hidden="true"></i> Edit</a>
+            @endif
             @if ($canEdit)
                 <a class="btn btn-sm btn-outline-primary" href="{{ route('club.society.my_activities.edit', $a->pk) }}"><i class="bi bi-pencil" aria-hidden="true"></i> Edit</a>
             @endif
@@ -135,7 +138,7 @@
                                 <td>{{ $p->code }}</td>
                                 <td>{{ $p->house ?: '—' }}</td>
                                 <td>{{ $p->role }}</td>
-                                <td class="sa-sub">{{ $p->sourceLabel }}</td>
+                                <td class="sa-sub">{{ $p->sourceLabel }}@if ($p->source === 'ON_THE_SPOT' && $p->addedAt) · {{ $p->addedAt->format('d/m/Y, h:i A') }}@endif</td>
                             </tr>
                         @empty
                             <tr><td colspan="6" class="sa-sub text-center">No OT is on the list yet.</td></tr>

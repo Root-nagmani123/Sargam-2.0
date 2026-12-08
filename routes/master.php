@@ -413,6 +413,11 @@ Route::prefix('master')->name('master.')->middleware('auth')->group(function () 
             Route::get('/{activity}', 'show')->name('show');
             Route::get('/{activity}/participants', 'participants')->name('participants');
             Route::post('/{activity}/visibility', 'visibility')->name('visibility');
+            // I-02: edits after the creator's window
+            Route::get('/{activity}/edit', 'edit')->name('edit');
+            Route::put('/{activity}', 'update')->name('update');
+            Route::get('/{activity}/students', 'students')->name('students');
+            Route::post('/{activity}/upload', 'upload')->name('upload');
         });
 
     // Appointment order (Phase 3): preview and PDF for holders of `nomination_randomisation`;

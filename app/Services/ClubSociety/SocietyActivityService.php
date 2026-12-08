@@ -383,9 +383,14 @@ class SocietyActivityService
         $term = trim($term);
         if ($term !== '') {
             $like = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $term) . '%';
+            // "First Last" as typed; middle names are matched by the single-column checks.
+            $full = DB::connection()->getDriverName() === 'sqlite'
+                ? "COALESCE(s.first_name, '') || ' ' || COALESCE(s.last_name, '')"
+                : "CONCAT_WS(' ', s.first_name, s.last_name)";
             $q->where(fn ($w) => $w->where('s.first_name', 'like', $like)->orWhere('s.last_name', 'like', $like)
+                ->orWhere('s.middle_name', 'like', $like)
                 ->orWhere('s.generated_OT_code', 'like', $like)
-                ->orWhereRaw("CONCAT_WS(' ', s.first_name, s.middle_name, s.last_name) LIKE ?", [$like]));
+                ->orWhereRaw("{$full} LIKE ?", [$like]));
         }
 
         return $q->orderBy('s.first_name')->orderBy('s.last_name')
@@ -415,9 +420,15 @@ class SocietyActivityService
      * controller; this checks the rules that need the database and writes everything in
      * one transaction. Returns the activity.
      *
+     * I-02: $asAdmin is the Super Admin editing a published activity after the creator's
+     * window; $studentPk is then null. I-03 to I-05: once join requests have closed, the
+     * joining rules are kept as they are except Maximum participants, and OTs who turned up
+     * can be added on the spot ($data['on_the_spot']); they count towards the limit.
+     * The returned activity carries spotAdded: the student pks added on the spot.
+     *
      * @param  UploadedFile[]  $photos  new photos
      */
-    public static function save(?int $pk, int $bodyPk, int $studentPk, array $data, array $photos, bool $publish, ?int $userPk): object
+    public static function save(?int $pk, int $bodyPk, ?int $studentPk, array $data, array $photos, bool $publish, ?int $userPk, bool $asAdmin = false): object
     {
         $body = DB::table('election_body')->where('pk', $bodyPk)->where('kind', 'SOCIETY')->first();
         if (! $body) {
@@ -429,7 +440,14 @@ class SocietyActivityService
         if ($pk && (! $existing || (int) $existing->election_body_pk !== $bodyPk)) {
             self::fail('activity', 'This activity was not found.');
         }
-        if ($existing && ! self::creatorCanEdit($existing, $studentPk)) {
+        if ($asAdmin && (! $existing || $existing->status !== 'PUBLISHED')) {
+            self::fail('activity', 'The Super Admin edits published activities only.');
+        }
+        if (! $asAdmin && $studentPk === null) {
+            self::fail('activity', 'Only an office bearer can post an activity.');
+        }
+        $creatorPk = $existing ? (int) $existing->created_by_student_pk : (int) $studentPk;
+        if ($existing && ! $asAdmin && ! self::creatorCanEdit($existing, $studentPk)) {
             self::fail('activity', (int) $existing->created_by_student_pk !== $studentPk
                 ? 'Only the office bearer who posted this activity can edit it.'
                 : 'The edit window closed ' . self::EDIT_HOURS . ' hours after the activity ended. Ask the Super Admin.');
@@ -442,9 +460,20 @@ class SocietyActivityService
         }
 
         $willPublish = $publish || ($existing && $existing->status === 'PUBLISHED');
+        $joinLocked  = $existing && self::joinClosed($existing);
+        if ($joinLocked) {
+            // I-03: section 3 is read-only after the close, except Maximum participants.
+            $data['allow_join']    = (int) $existing->allow_join;
+            $data['auto_approve']  = (int) $existing->auto_approve;
+            $data['who_can_join']  = $existing->who_can_join;
+            $data['join_close_at'] = $existing->join_close_at ? NominationService::at($existing->join_close_at)->format('Y-m-d\TH:i') : null;
+        }
         $allowJoin   = ! empty($data['allow_join']);
         $joinClose   = $allowJoin && ! empty($data['join_close_at']) ? str_replace('T', ' ', $data['join_close_at']) . ':00' : null;
-        if ($willPublish && $allowJoin) {
+        if ($joinLocked && $allowJoin && empty($data['max_participants'])) {
+            self::fail('max_participants', 'Set the maximum number of participants.');
+        }
+        if ($willPublish && $allowJoin && ! $joinLocked) {
             if (! $joinClose) {
                 self::fail('join_close_at', 'Set when join requests close.');
             }
@@ -458,7 +487,7 @@ class SocietyActivityService
 
         // Co-organisers: office bearers of this body, never the creator.
         $bearers    = self::bodyOfficeBearers($bodyPk)->pluck('pk')->all();
-        $organisers = collect($data['co_organisers'] ?? [])->map(fn ($v) => (int) $v)->unique()->reject(fn ($v) => $v === $studentPk)->values();
+        $organisers = collect($data['co_organisers'] ?? [])->map(fn ($v) => (int) $v)->unique()->reject(fn ($v) => $v === $creatorPk)->values();
         if ($organisers->diff($bearers)->isNotEmpty()) {
             self::fail('co_organisers', 'Co-organisers must be office bearers of ' . $body->name . '.');
         }
@@ -469,6 +498,29 @@ class SocietyActivityService
             $known = self::courseStudents($coursePk, '', 0, $participants->all())->pluck('pk');
             if ($participants->diff($known)->isNotEmpty()) {
                 self::fail('participants', 'Only OTs of this course can take part.');
+            }
+        }
+
+        // I-04, I-05: OTs added on the spot, once requests have closed (or, without
+        // requests, once the activity has started). They count towards the limit.
+        $spot = collect($data['on_the_spot'] ?? [])->map(fn ($v) => (int) $v)->unique()->values();
+        if ($spot->isNotEmpty()) {
+            if (! $existing || ! self::spotOpen($existing)) {
+                self::fail('on_the_spot', 'OTs can be added on the spot once join requests have closed.');
+            }
+            $known = self::courseStudents($coursePk, '', 0, $spot->all())->pluck('pk');
+            if ($spot->diff($known)->isNotEmpty()) {
+                self::fail('on_the_spot', 'Only OTs of this course can take part.');
+            }
+            $live = DB::table('society_activity_participant')->where('society_activity_pk', $existing->pk)->whereNull('removed_at')->pluck('student_pk')->map(fn ($p) => (int) $p);
+            $spot = $spot->diff($live)->diff($participants)->reject(fn ($p) => $p === $creatorPk || $organisers->contains($p))->values();
+        }
+        $max = $allowJoin && ! empty($data['max_participants']) ? (int) $data['max_participants'] : null;
+        if ($existing && $max !== null) {
+            $counted = DB::table('society_activity_participant')->where('society_activity_pk', $existing->pk)->whereNull('removed_at')
+                ->whereIn('source', SocietyActivityJoinService::COUNTED)->count() + $spot->count();
+            if ($counted > $max) {
+                self::fail('max_participants', "{$counted} OTs have joined or been added on the spot, more than Maximum participants ({$max}). Raise the limit to add them.");
             }
         }
 
@@ -501,7 +553,7 @@ class SocietyActivityService
 
         $stored = [];
         try {
-            $activityPk = DB::transaction(function () use ($existing, $row, $coursePk, $bodyPk, $studentPk, $publish, $now, $userPk, $organisers, $participants, $removePhotos, $photos, &$stored) {
+            $activityPk = DB::transaction(function () use ($existing, $row, $coursePk, $bodyPk, $studentPk, $publish, $now, $userPk, $organisers, $participants, $removePhotos, $photos, $spot, $creatorPk, &$stored) {
                 if ($existing) {
                     $locked = DB::table('society_activity')->where('pk', $existing->pk)->lockForUpdate()->first();
                     $update = $row;
@@ -517,7 +569,7 @@ class SocietyActivityService
                     $activityPk = (int) DB::table('society_activity')->insertGetId($row + [
                         'course_master_pk'      => $coursePk,
                         'election_body_pk'      => $bodyPk,
-                        'created_by_student_pk' => $studentPk,
+                        'created_by_student_pk' => $creatorPk,
                         'status'                => $publish ? 'PUBLISHED' : 'DRAFT',
                         'published_at'          => $publish ? $now : null,
                         'created_by'            => $userPk,
@@ -525,7 +577,15 @@ class SocietyActivityService
                 }
 
                 self::syncOrganisers($activityPk, $organisers->all());
-                self::syncParticipants($activityPk, $participants->all(), $studentPk, $now, $existing && $existing->status === 'PUBLISHED' ? $userPk : null);
+                self::syncParticipants($activityPk, $participants->all(), $studentPk, $now, $existing && $existing->status === 'PUBLISHED', $userPk);
+                foreach ($spot as $p) {
+                    DB::table('society_activity_participant')->insert([
+                        'society_activity_pk' => $activityPk, 'student_pk' => $p, 'source' => 'ON_THE_SPOT',
+                        'added_by_student_pk' => $studentPk, 'added_at' => $now, 'live_key' => "{$activityPk}:{$p}",
+                    ]);
+                    DB::table('society_activity_change_log')->insert(['society_activity_pk' => $activityPk, 'changed_by' => $userPk, 'changed_by_student_pk' => $studentPk,
+                        'changed_at' => $now, 'field' => 'participant_on_the_spot', 'old_value' => null, 'new_value' => (string) $p]);
+                }
 
                 if ($removePhotos->isNotEmpty()) {
                     $gone = DB::table('society_activity_photo')->whereIn('pk', $removePhotos)->pluck('path');
@@ -558,7 +618,35 @@ class SocietyActivityService
             throw $e;
         }
 
-        return self::find($activityPk);
+        if ($spot->isNotEmpty()) {
+            SocietyActivityJoinService::notifyAddedOnTheSpot($activityPk, $spot->all());
+        }
+        $saved = self::find($activityPk);
+        $saved->spotAdded = $spot->all();
+
+        return $saved;
+    }
+
+    /** I-03: join requests have closed (the close time, or the start, has passed). */
+    public static function joinClosed(object $a): bool
+    {
+        if ($a->status !== 'PUBLISHED' || ! $a->allow_join) {
+            return false;
+        }
+        $now = NominationService::now();
+
+        return ($a->join_close_at && $now->gte(NominationService::at($a->join_close_at)))
+            || ($a->start_at && $now->gte(NominationService::at($a->start_at)));
+    }
+
+    /** I-04: OTs can be added on the spot after the close or, without requests, from the start. */
+    public static function spotOpen(object $a): bool
+    {
+        if ($a->status !== 'PUBLISHED') {
+            return false;
+        }
+
+        return $a->allow_join ? self::joinClosed($a) : ($a->start_at && NominationService::now()->gte(NominationService::at($a->start_at)));
     }
 
     /** E-22: hide from Explore, with a reason, logged; or show again. */
@@ -749,7 +837,7 @@ class SocietyActivityService
      * The creator's list of participants: add the new ones, mark the dropped ones removed.
      * OTs who joined through a request (Feature F) are never dropped by the form.
      */
-    private static function syncParticipants(int $activityPk, array $pks, int $byStudentPk, Carbon $now, ?int $logAsUser): void
+    private static function syncParticipants(int $activityPk, array $pks, ?int $byStudentPk, Carbon $now, bool $log, ?int $userPk): void
     {
         $live = DB::table('society_activity_participant')->where('society_activity_pk', $activityPk)->whereNull('removed_at')->get();
         $livePks = $live->pluck('student_pk')->map(fn ($p) => (int) $p);
@@ -757,8 +845,8 @@ class SocietyActivityService
         foreach ($live as $p) {
             if ($p->source === 'ADDED_BY_CREATOR' && ! in_array((int) $p->student_pk, $pks, true)) {
                 DB::table('society_activity_participant')->where('pk', $p->pk)->update(['removed_at' => $now, 'live_key' => null]);
-                if ($logAsUser !== null) {
-                    DB::table('society_activity_change_log')->insert(['society_activity_pk' => $activityPk, 'changed_by' => $logAsUser, 'changed_by_student_pk' => $byStudentPk,
+                if ($log) {
+                    DB::table('society_activity_change_log')->insert(['society_activity_pk' => $activityPk, 'changed_by' => $userPk, 'changed_by_student_pk' => $byStudentPk,
                         'changed_at' => $now, 'field' => 'participant_removed', 'old_value' => (string) $p->student_pk, 'new_value' => null]);
                 }
             }
@@ -772,15 +860,15 @@ class SocietyActivityService
                 'added_at'            => $now,
                 'live_key'            => "{$activityPk}:{$pk}",
             ]);
-            if ($logAsUser !== null) {
-                DB::table('society_activity_change_log')->insert(['society_activity_pk' => $activityPk, 'changed_by' => $logAsUser, 'changed_by_student_pk' => $byStudentPk,
+            if ($log) {
+                DB::table('society_activity_change_log')->insert(['society_activity_pk' => $activityPk, 'changed_by' => $userPk, 'changed_by_student_pk' => $byStudentPk,
                     'changed_at' => $now, 'field' => 'participant_added', 'old_value' => null, 'new_value' => (string) $pk]);
             }
         }
     }
 
     /** I-07: one row per field changed on a published activity. */
-    private static function logChanges(object $before, array $after, int $studentPk, ?int $userPk, Carbon $now): void
+    private static function logChanges(object $before, array $after, ?int $studentPk, ?int $userPk, Carbon $now): void
     {
         $fields = ['title', 'category', 'start_at', 'end_at', 'venue', 'description', 'main_goal', 'arrangements', 'expected_participants',
             'staff_volunteers', 'outcome_note', 'allow_join', 'auto_approve', 'max_participants', 'join_close_at', 'who_can_join'];
@@ -808,12 +896,12 @@ class SocietyActivityService
     {
         $rows = DB::table('society_activity_change_log')->where('society_activity_pk', $activityPk)->orderByDesc('changed_at')->orderByDesc('pk')->get();
         $students = NominationService::students($rows->pluck('changed_by_student_pk')->filter()
-            ->merge($rows->whereIn('field', ['participant_added', 'participant_removed', 'participant_left'])->flatMap(fn ($r) => [$r->old_value, $r->new_value]))
+            ->merge($rows->whereIn('field', ['participant_added', 'participant_removed', 'participant_left', 'participant_on_the_spot'])->flatMap(fn ($r) => [$r->old_value, $r->new_value]))
             ->filter()->map(fn ($p) => (int) $p)->unique()->values()->all());
         $users = DB::table('user_credentials')->whereIn('pk', $rows->pluck('changed_by')->filter()->unique())->get(['pk', 'first_name', 'last_name'])
             ->mapWithKeys(fn ($u) => [(int) $u->pk => trim($u->first_name . ' ' . $u->last_name)]);
 
-        $label = fn ($r, $v) => in_array($r->field, ['participant_added', 'participant_removed', 'participant_left'], true) && $v
+        $label = fn ($r, $v) => in_array($r->field, ['participant_added', 'participant_removed', 'participant_left', 'participant_on_the_spot'], true) && $v
             ? ($students[(int) $v]->name ?? $v) . (isset($students[(int) $v]) && $students[(int) $v]->code ? ' (' . $students[(int) $v]->code . ')' : '')
             : $v;
 
@@ -821,7 +909,7 @@ class SocietyActivityService
             'at'    => NominationService::at((string) $r->changed_at),
             'by'    => $r->changed_by_student_pk ? ($students[(int) $r->changed_by_student_pk]->name ?? '') : ($users[(int) $r->changed_by] ?? ''),
             'field' => [
-                'participant_added' => 'OT added', 'participant_removed' => 'OT removed', 'participant_left' => 'OT left', 'hidden' => 'Hidden from Explore', 'shown' => 'Shown in Explore again',
+                'participant_added' => 'OT added', 'participant_removed' => 'OT removed', 'participant_left' => 'OT left', 'participant_on_the_spot' => 'OT added on the spot', 'hidden' => 'Hidden from Explore', 'shown' => 'Shown in Explore again',
                 'start_at' => 'Start', 'end_at' => 'End', 'join_close_at' => 'Join requests close', 'main_goal' => 'Main goal',
                 'outcome_note' => 'Outcome', 'max_participants' => 'Maximum participants', 'who_can_join' => 'Who can ask to join',
                 'expected_participants' => 'Expected participants', 'staff_volunteers' => 'Staff volunteers', 'allow_join' => 'Let OTs ask to join',

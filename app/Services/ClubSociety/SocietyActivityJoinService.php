@@ -37,6 +37,9 @@ class SocietyActivityJoinService
     /** Participant sources that count towards Maximum participants (BR-F3). */
     public const JOINED = ['JOIN_REQUEST', 'AUTO_JOINED'];
 
+    /** I-05: OTs added on the spot count towards the limit too. */
+    public const COUNTED = ['JOIN_REQUEST', 'AUTO_JOINED', 'ON_THE_SPOT'];
+
     // ------------------------------------------------------------------ reads
 
     /** @return array<int, int> activity pk => OTs joined through Explore */
@@ -47,7 +50,7 @@ class SocietyActivityJoinService
         }
 
         return DB::table('society_activity_participant')->whereIn('society_activity_pk', $pks)->whereNull('removed_at')
-            ->whereIn('source', self::JOINED)->groupBy('society_activity_pk')
+            ->whereIn('source', self::COUNTED)->groupBy('society_activity_pk')
             ->selectRaw('society_activity_pk, COUNT(*) as n')->pluck('n', 'society_activity_pk')
             ->mapWithKeys(fn ($n, $k) => [(int) $k => (int) $n])->all();
     }
@@ -368,6 +371,15 @@ class SocietyActivityJoinService
         });
     }
 
+    /** I-06: tell the OTs added on the spot. */
+    public static function notifyAddedOnTheSpot(int $activityPk, array $studentPks): void
+    {
+        $title = (string) DB::table('society_activity')->where('pk', $activityPk)->value('title');
+        foreach ($studentPks as $pk) {
+            self::notify((int) $pk, 'Added to an activity', "You were added to \"{$title}\" as a participant on the spot.", $activityPk, self::MODULE);
+        }
+    }
+
     // ------------------------------------------------------------------ BR-F4
 
     /**
@@ -454,7 +466,7 @@ class SocietyActivityJoinService
 
     private static function joined(int $activityPk): int
     {
-        return DB::table('society_activity_participant')->where('society_activity_pk', $activityPk)->whereNull('removed_at')->whereIn('source', self::JOINED)->count();
+        return DB::table('society_activity_participant')->where('society_activity_pk', $activityPk)->whereNull('removed_at')->whereIn('source', self::COUNTED)->count();
     }
 
     private static function isFull(object $a): bool
