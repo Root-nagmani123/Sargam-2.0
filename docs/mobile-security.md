@@ -4,12 +4,13 @@
 
 - The app signs in through the web's own `LoginController::authenticate()`: the same LDAP or bcrypt checks, the 5-failure lockout, `throttle:login`, inactive-employee and closed-account checks, and session ID rotation. There is no second login system and no API token.
 - **Session.** The normal Laravel session cookie (HttpOnly, `same_site=lax`, `secure` from `SESSION_SECURE_COOKIE`), 30 minutes idle, as on the web.
-- **Staying signed in (app only).** App logins use Laravel's "remember me". The remember cookie is HttpOnly, encrypted, and holds a random 60-character token stored in `user_credentials.remember_token`.
-  - Its expiry is renewed on every app request, so the sign-in ends after **7 days without use** (`SargamApp::REMEMBER_MINUTES`).
+- **Staying signed in (app only).** App logins use Laravel's "remember me". The remember cookie is HttpOnly, encrypted, and holds a random 60-character token. Each sign-in gets its own token, stored as a SHA-256 hash in `remember_tokens` (`App\Support\DeviceSessionGuard`), so each device has its own.
+  - Its expiry is renewed on every app request, so the sign-in ends after **7 days without use** (`SargamApp::REMEMBER_MINUTES`). The server also refuses a token unused for that long.
   - When the 30-minute session ends, Laravel signs the user back in from the cookie on a fresh session. `AppRememberedLogin` then rebuilds `user_roles` (including `Student-OT`) and signs out an employee who has been made inactive since.
   - Closed accounts are signed out by `LogoutClosedAccount` on every request, remembered or not.
-  - Signing out (in the app or on the web) deletes the cookie and replaces the stored token, which ends every remembered app sign-in of that account.
-- **Session binding.** `BindSessionToUserAgent` still applies. A copied cookie used from another browser is rejected, and a WebView update (new User-Agent) signs the user out once.
+  - Signing out deletes that device's cookie and token only. Signing out on the web or on another phone leaves the app signed in. An approved account deletion deletes all of the account's tokens.
+  - Only the app is remembered: a remember cookie used from a client without the `SargamApp` marker is signed out (`AppRememberedLogin`).
+- **Session binding.** `BindSessionToUserAgent` still applies. A copied session cookie used from another browser is rejected. In the app, a WebView update (new User-Agent) only replaces the session: the device's remember cookie signs it straight back in.
 - **Who gets the long sign-in.** It is chosen by the `SargamApp` User-Agent marker, which any client can send. Sending it only lengthens the sender's own sign-in on their own device. It grants no access. This is accepted, and it is why the marker is used for nothing else.
 
 ## 2. Authorization

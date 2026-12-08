@@ -4,8 +4,10 @@ namespace Tests\Feature;
 
 use App\Models\Notification;
 use App\Models\User;
+use App\Support\DeviceSessionGuard;
 use App\Support\SargamApp;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Feature\Concerns\RollsBackAgainstAppDatabase;
 use Tests\TestCase;
@@ -33,6 +35,20 @@ class MobileAppTest extends TestCase
     private function asApp(): static
     {
         return $this->withHeader('User-Agent', self::APP_UA);
+    }
+
+    /** A remember cookie value for a device that signed in $minutesAgo minutes ago (DeviceSessionGuard). */
+    private function rememberCookie(User $user, int $minutesAgo = 0): string
+    {
+        $token = Str::random(60);
+        DB::table(DeviceSessionGuard::TABLE)->insert([
+            'token' => DeviceSessionGuard::hashToken($token),
+            'user_id' => $user->pk,
+            'created_at' => now()->subMinutes($minutesAgo),
+            'last_used_at' => now()->subMinutes($minutesAgo),
+        ]);
+
+        return $user->pk . '|' . $token . '|' . $user->getAuthPassword();
     }
 
     public function test_the_app_marker_is_read_from_the_user_agent(): void
@@ -107,13 +123,11 @@ class MobileAppTest extends TestCase
     public function test_a_remembered_app_sign_in_restores_the_session_roles_and_renews_the_cookie(): void
     {
         $user = $this->anyUser();
-        $token = Str::random(60);
-        Auth::getProvider()->updateRememberToken($user, $token);
         $recaller = Auth::guard()->getRecallerName();
 
         // A new app session (the 30-minute one ended): only the remember cookie is left.
         $response = $this->asApp()
-            ->withCookie($recaller, $user->pk . '|' . $token . '|' . $user->getAuthPassword())
+            ->withCookie($recaller, $this->rememberCookie($user))
             ->get(route('app.home'));
 
         $response->assertOk();
@@ -125,14 +139,60 @@ class MobileAppTest extends TestCase
         $this->assertEqualsWithDelta(time() + SargamApp::REMEMBER_MINUTES * 60, $cookie->getExpiresTime(), 120);
     }
 
+    public function test_signing_out_elsewhere_leaves_the_apps_remembered_sign_in(): void
+    {
+        $user = $this->anyUser();
+        $recaller = Auth::guard()->getRecallerName();
+        $app = $this->rememberCookie($user);
+        $otherPhone = $this->rememberCookie($user);
+
+        // A web sign-out, then a sign-out on another phone.
+        $this->actingAs($user)->get(route('get.logout'));
+        Auth::forgetGuards();
+        $this->flushSession();
+        $this->asApp()->withCookie($recaller, $otherPhone)->get(route('get.logout'));
+        Auth::forgetGuards();
+        $this->flushSession();
+
+        $this->asApp()->withCookie($recaller, $otherPhone)->get(route('app.home'))->assertRedirect();
+        $this->assertGuest();
+        Auth::forgetGuards();
+        $this->flushSession();
+
+        $this->asApp()->withCookie($recaller, $app)->get(route('app.home'))->assertOk();
+        $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_a_remember_token_unused_for_longer_than_the_app_sign_in_signs_nobody_in(): void
+    {
+        $user = $this->anyUser();
+
+        $this->asApp()
+            ->withCookie(Auth::guard()->getRecallerName(), $this->rememberCookie($user, SargamApp::REMEMBER_MINUTES + 1))
+            ->get(route('app.home'))
+            ->assertRedirect();
+        $this->assertGuest();
+    }
+
+    public function test_a_webview_update_keeps_the_app_signed_in(): void
+    {
+        $user = $this->anyUser();
+        $this->asApp()->withCookie(Auth::guard()->getRecallerName(), $this->rememberCookie($user))
+            ->get(route('app.home'))->assertOk();
+        Auth::forgetGuards();
+
+        // Same session and cookie, but Chrome in the WebView moved on a version.
+        $this->withHeader('User-Agent', str_replace('Chrome/140.0', 'Chrome/141.0', self::APP_UA))
+            ->get(route('app.home'))->assertOk();
+        $this->assertAuthenticatedAs($user);
+    }
+
     public function test_a_remember_cookie_replayed_from_a_browser_signs_nobody_in(): void
     {
         $user = $this->anyUser();
-        $token = Str::random(60);
-        Auth::getProvider()->updateRememberToken($user, $token);
 
         $this->withHeader('User-Agent', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/140.0 Safari/537.36')
-            ->withCookie(Auth::guard()->getRecallerName(), $user->pk . '|' . $token . '|' . $user->getAuthPassword())
+            ->withCookie(Auth::guard()->getRecallerName(), $this->rememberCookie($user))
             ->get(route('admin.dashboard'))
             ->assertRedirect('/');
         $this->assertGuest();
@@ -157,11 +217,9 @@ class MobileAppTest extends TestCase
         if (! $user) {
             $this->markTestSkipped('no inactive employee login');
         }
-        $token = Str::random(60);
-        Auth::getProvider()->updateRememberToken($user, $token);
 
         $this->asApp()
-            ->withCookie(Auth::guard()->getRecallerName(), $user->pk . '|' . $token . '|' . $user->getAuthPassword())
+            ->withCookie(Auth::guard()->getRecallerName(), $this->rememberCookie($user))
             ->get(route('app.home'))
             ->assertRedirect('/');
         $this->assertGuest();

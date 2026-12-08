@@ -150,7 +150,8 @@ Use Play App Signing: Google holds the app signing key, and this key only upload
 
 ## 7. Server deployment
 
-- No migrations. The new routes are `/app`, `/app/login`, `/app/api/modules` and `/app/api/notifications`.
+- One migration, `2026_12_08_100000_create_remember_tokens_table` (per-device remember tokens). Run it before the new code goes live: app sign-ins read and write `remember_tokens`, and fail without it. The table has a foreign key to `user_credentials.pk`.
+- The new routes are `/app`, `/app/login`, `/app/api/modules` and `/app/api/notifications`.
 - Clear caches after deploying: `php artisan route:clear && php artisan view:clear` (or `route:cache`).
 - The remember cookie follows the session cookie's `secure` and `same_site` settings (`SESSION_SECURE_COOKIE=true` in production).
 
