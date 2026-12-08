@@ -368,7 +368,8 @@ body.custom-loaded {
 #ftmColumnToggleGrid .colvis-item,
 #mefColumnToggleGrid .colvis-item,
 #facultyColumnToggleGrid .colvis-item,
-#rpCardColumnToggleGrid .colvis-item {
+#rpCardColumnToggleGrid .colvis-item,
+#noticeColumnToggleGrid .colvis-item {
     cursor: pointer;
     transition: border-color 0.15s ease, background-color 0.15s ease;
 }
@@ -399,7 +400,8 @@ body.custom-loaded {
 #ftmColumnToggleGrid .colvis-item:hover,
 #mefColumnToggleGrid .colvis-item:hover,
 #facultyColumnToggleGrid .colvis-item:hover,
-#rpCardColumnToggleGrid .colvis-item:hover {
+#rpCardColumnToggleGrid .colvis-item:hover,
+#noticeColumnToggleGrid .colvis-item:hover {
     border-color: #004384 !important;
     background-color: rgba(0, 67, 132, 0.04);
 }
@@ -430,7 +432,8 @@ body.custom-loaded {
 #ftmColumnToggleGrid .colvis-item .form-check-input,
 #mefColumnToggleGrid .colvis-item .form-check-input,
 #facultyColumnToggleGrid .colvis-item .form-check-input,
-#rpCardColumnToggleGrid .colvis-item .form-check-input {
+#rpCardColumnToggleGrid .colvis-item .form-check-input,
+#noticeColumnToggleGrid .colvis-item .form-check-input {
     cursor: pointer;
     flex-shrink: 0;
 }
