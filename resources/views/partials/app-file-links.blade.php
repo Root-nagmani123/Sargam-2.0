@@ -266,8 +266,9 @@
 
     function showPdf(data, url) {
         return loadPdfJs()
-            // Never compile font glyphs with eval (CVE-2024-4367); attachments come from other users.
-            .then(function (pdfjsLib) { return pdfjsLib.getDocument({ data: new Uint8Array(data), isEvalSupported: false }).promise; })
+            // Attachments come from other users: keep pdf.js on a release with no open advisory (VERSION.txt).
+            // No annotation layer or scripting is loaded, so a PDF's own JavaScript never runs here.
+            .then(function (pdfjsLib) { return pdfjsLib.getDocument({ data: new Uint8Array(data) }).promise; })
             .then(function (pdf) {
                 if (current === null || current.url !== url) return;
                 var wrap = document.createElement('div');

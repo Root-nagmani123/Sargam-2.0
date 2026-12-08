@@ -1667,6 +1667,7 @@ class FrontPageController extends Controller
         if (Auth::check() && trim((string) Auth::user()->mobile_no) === $mobile) {
             \App\Http\Middleware\LogoutAfterPasswordChange::remember($request->session(), Auth::id(), $hashed);
         }
+        app(FcRosterAuthService::class)->keepStagedSessionAfterPasswordChange($hashed);
 
         return back()->with('sweet_success', 'Password changed successfully.');
     }

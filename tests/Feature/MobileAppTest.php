@@ -215,8 +215,7 @@ class MobileAppTest extends TestCase
 
         // The password lives in LDAP: the directory accepts the old one and takes the new one.
         $ldapUser = \Mockery::mock();
-        $ldapUser->shouldReceive('setPassword')->once()->with('New-Pass-123!');
-        $ldapUser->shouldReceive('save')->once()->andReturn(true);
+        $ldapUser->shouldReceive('changePassword')->once()->with('Old-Pass-123!', 'New-Pass-123!')->andReturn(true);
         Adldap::shouldReceive('auth->attempt')->andReturn(true);
         Adldap::shouldReceive('search->users->find')->andReturn($ldapUser);
 
@@ -258,8 +257,7 @@ class MobileAppTest extends TestCase
         $this->flushSession();
         $signIn();
         $ldapUser = \Mockery::mock();
-        $ldapUser->shouldReceive('setPassword')->once()->with('New-Pass-123!');
-        $ldapUser->shouldReceive('save')->once()->andReturn(true);
+        $ldapUser->shouldReceive('changePassword')->once()->with('Old-Pass-123!', 'New-Pass-123!')->andReturn(true);
         Adldap::shouldReceive('auth->attempt')->andReturn(true);
         Adldap::shouldReceive('search->users->find')->andReturn($ldapUser);
         $this->post(route('admin.password.submit_change_password'), [
@@ -288,8 +286,7 @@ class MobileAppTest extends TestCase
         $otherPhone = $this->rememberCookie($user);
 
         $ldapUser = \Mockery::mock();
-        $ldapUser->shouldReceive('setPassword')->once();
-        $ldapUser->shouldReceive('save')->once()->andReturn(false);
+        $ldapUser->shouldReceive('changePassword')->once()->andThrow(new \Adldap\Models\UserPasswordPolicyException('Error: 0000052D. Your new password does not match the password policy.'));
         Adldap::shouldReceive('auth->attempt')->andReturn(true);
         Adldap::shouldReceive('search->users->find')->andReturn($ldapUser);
 

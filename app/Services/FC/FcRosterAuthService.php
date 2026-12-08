@@ -15,6 +15,9 @@ class FcRosterAuthService
 {
     public const SESSION_ROSTER_PK = 'fc_roster_auth_pk';
 
+    /** A fingerprint of the roster password the staged session signed in with: a change ends the session. */
+    public const SESSION_PASSWORD_STAMP = 'fc_roster_auth_pw';
+
     public static function stagedUserId(int $rosterPk): int
     {
         return -abs($rosterPk);
@@ -109,7 +112,10 @@ class FcRosterAuthService
         // the old session is discarded, so the user stays logged in seamlessly.
         session()->regenerate(true);
 
-        session([self::SESSION_ROSTER_PK => (int) $roster->pk]);
+        session([
+            self::SESSION_ROSTER_PK => (int) $roster->pk,
+            self::SESSION_PASSWORD_STAMP => self::passwordStamp($roster->password ?? null),
+        ]);
         $user = $this->buildStagedUser($roster);
         Auth::setUser($user);
 
@@ -140,6 +146,16 @@ class FcRosterAuthService
             return false;
         }
 
+        // The roster password changed since this session signed in (reset, or a change made elsewhere).
+        $stamp = session(self::SESSION_PASSWORD_STAMP);
+        if ($stamp === null) {
+            session([self::SESSION_PASSWORD_STAMP => self::passwordStamp($roster->password)]); // signed in before this check existed
+        } elseif (! hash_equals((string) $stamp, self::passwordStamp($roster->password))) {
+            $this->clearStagedSession();
+
+            return false;
+        }
+
         Auth::setUser($this->buildStagedUser($roster));
 
         return true;
@@ -147,7 +163,23 @@ class FcRosterAuthService
 
     public function clearStagedSession(): void
     {
-        session()->forget(self::SESSION_ROSTER_PK);
+        session()->forget([self::SESSION_ROSTER_PK, self::SESSION_PASSWORD_STAMP]);
+    }
+
+    /** This session just set its own roster password to $passwordHash: keep it signed in. */
+    public function keepStagedSessionAfterPasswordChange(string $passwordHash): void
+    {
+        $rosterPk = session(self::SESSION_ROSTER_PK);
+        if (is_numeric($rosterPk) && DB::table('fc_registration_master')
+            ->where('pk', (int) $rosterPk)->where('password', $passwordHash)->exists()) {
+            session([self::SESSION_PASSWORD_STAMP => self::passwordStamp($passwordHash)]);
+        }
+    }
+
+    /** The stored hash itself never goes into a session file. */
+    public static function passwordStamp(?string $passwordHash): string
+    {
+        return hash('sha256', (string) $passwordHash);
     }
 
     public function buildStagedUser(object $roster): User
