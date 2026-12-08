@@ -17,6 +17,11 @@
     // toggles them on a tab switch, this sets the first paint.
     $feedOnly = fn (string $tabs) => in_array($activeTab, explode(' ', $tabs), true) ? '' : 'd-none';
     $noticeIsArchive = ($noticeFilters['scope'] ?? 'live') === 'archive';
+    $readNoticePks = $notices->isEmpty() ? collect() : DB::table('notice_reads')
+        ->where('user_id', Auth::id())
+        ->whereIn('notice_pk', $notices->getCollection()->pluck('pk'))
+        ->pluck('notice_pk')
+        ->flip();
 @endphp
 <div class="container-fluid dashboard-feed-page">
     {{-- Named after the open tab; the script below renames it on a tab switch. --}}
@@ -226,9 +231,10 @@
                     {{-- data-notice-year/-type/-dept/-audience used to drive client-side
                          filtering; that now happens in SQL, and nothing read them. Only
                          data-feed-search (search box) and data-notice-pk (accordion) are live. --}}
-                    <div class="notices-feed-item"
+                    <div class="notices-feed-item {{ $readNoticePks->has($feedNotice->pk) ? 'notices-feed-item--read' : '' }}"
                         data-feed-search="{{ $feedNoticeSearch }}"
-                        data-notice-pk="{{ $feedNotice->pk }}">
+                        data-notice-pk="{{ $feedNotice->pk }}"
+                        data-notice-read-url="{{ route('admin.notice.read', $feedNotice->pk) }}">
                         <div class="notices-feed-item__header" role="button" tabindex="0"
                             id="notice-head-{{ $feedNotice->pk }}"
                             aria-expanded="false" aria-controls="notice-panel-{{ $feedNotice->pk }}"
@@ -662,6 +668,23 @@ document.addEventListener('click', function(e) {
         if (head) head.setAttribute('aria-expanded', open ? 'true' : 'false');
     }
 
+    // Opening by click (or via a bell link) records the read in notice_reads; hover alone does not.
+    function markRead(item) {
+        if (item.classList.contains('notices-feed-item--read')) return;
+        item.classList.add('notices-feed-item--read');
+        fetch(item.dataset.noticeReadUrl, {
+            method: 'POST',
+            headers: {
+                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '{{ csrf_token() }}',
+                'Accept': 'application/json'
+            }
+        }).then(function (r) {
+            if (!r.ok) item.classList.remove('notices-feed-item--read');
+        }).catch(function () {
+            item.classList.remove('notices-feed-item--read');
+        });
+    }
+
     function closeOthers(except) {
         list.querySelectorAll('.notices-feed-item.is-open').forEach(function (other) {
             if (other !== except) setOpen(other, false);
@@ -714,6 +737,7 @@ document.addEventListener('click', function(e) {
             closeOthers(item);
             setOpen(item, true);
             item.classList.add('is-pinned');
+            markRead(item);
         }
     });
 
@@ -734,6 +758,7 @@ document.addEventListener('click', function(e) {
             closeOthers(focusItem);
             setOpen(focusItem, true);
             focusItem.classList.add('is-pinned');
+            markRead(focusItem);
             focusItem.scrollIntoView({ block: 'center' });
             const focusHead = focusItem.querySelector('.notices-feed-item__header');
             if (focusHead) focusHead.focus({ preventScroll: true });
