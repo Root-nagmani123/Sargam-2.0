@@ -34,7 +34,7 @@ class FileLinkController extends Controller
             return response()->json(['message' => 'Only files and print views can be opened this way.'], 422);
         }
 
-        $token = FileLink::issue($parts['path'], $query, $request->session()->all());
+        $token = FileLink::issue($parts['path'], $query, $request->session());
 
         $base = strtok($url, '#');
         $separator = str_contains($base, '?') ? '&' : '?';

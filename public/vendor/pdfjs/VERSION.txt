@@ -1,1 +1,2 @@
-﻿pdfjs-dist 3.11.174 (legacy build), Apache-2.0 - https://github.com/mozilla/pdf.js
+pdfjs-dist 5.7.284 (legacy build), Apache-2.0 - https://github.com/mozilla/pdf.js
+ES modules: legacy/build/pdf.min.mjs and pdf.worker.min.mjs, saved as .js so every server sends a JavaScript MIME type. Load with import(), never a <script> tag.

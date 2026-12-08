@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\User;
 use App\Support\FileLink;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Session\Store;
 use Illuminate\Support\Facades\Route;
 use Tests\Feature\Concerns\RollsBackAgainstAppDatabase;
 use Tests\TestCase;
@@ -16,13 +17,15 @@ use Tests\TestCase;
  */
 class FileLinkTest extends TestCase
 {
-    use RollsBackAgainstAppDatabase;
+    use RollsBackAgainstAppDatabase {
+        setUp as rollbackSetUp;
+    }
 
     private const PROBE = '/__test/file-link/export';
 
     protected function setUp(): void
     {
-        parent::setUp();
+        $this->rollbackSetUp();
 
         Route::middleware(['web', 'auth'])->get(self::PROBE, fn () => response()->json([
             'user' => Auth::id(),
@@ -30,6 +33,10 @@ class FileLinkTest extends TestCase
             'query' => request()->query(),
             'full_url' => request()->fullUrl(),
         ]));
+        // Routes whose address names no file: only what they return decides.
+        Route::middleware(['web', 'auth'])->get('/__test/file-link/page', fn () => response('<!doctype html><p>a page</p>'));
+        Route::middleware(['web', 'auth'])->get('/__test/file-link/data', fn () => response()->json(['user' => Auth::id()]));
+        Route::middleware(['web', 'auth'])->get('/__test/file-link/report', fn () => response('%PDF-1.4', 200, ['Content-Type' => 'application/pdf']));
     }
 
     private function anyUser(): User
@@ -42,10 +49,18 @@ class FileLinkTest extends TestCase
         return $user;
     }
 
+    /** The app session that issued the last link, stored where ApplyFileLink looks it up. */
+    private ?Store $issuer = null;
+
     /** A link for $path/$query carrying a signed-in session for $user. */
     private function linkFor(User $user, string $path, array $query, array $session = []): string
     {
-        $token = FileLink::issue($path, $query, [Auth::guard()->getName() => $user->pk] + $session);
+        $this->issuer = new Store('issuer', $this->app['session']->driver()->getHandler());
+        $this->issuer->start();
+        $this->issuer->put([Auth::guard()->getName() => $user->pk] + $session);
+        $this->issuer->save();
+
+        $token = FileLink::issue($path, $query, $this->issuer);
         Auth::forgetGuards(); // the next request arrives like the phone's browser: nobody signed in
 
         return $token;
@@ -122,6 +137,33 @@ class FileLinkTest extends TestCase
         $this->get(self::PROBE . '?' . FileLink::PARAM . '=' . $token)->assertStatus(410);
         $this->get(route('admin.dashboard', [], false) . '?month=5&' . FileLink::PARAM . '=' . $token)->assertStatus(410);
         $this->get(self::PROBE . '?month=5&' . FileLink::PARAM . '=not-a-real-token')->assertStatus(410);
+    }
+
+    public function test_a_link_serves_only_a_file_not_a_page_or_data_whatever_its_query_says(): void
+    {
+        $user = $this->anyUser();
+
+        $token = $this->linkFor($user, '/__test/file-link/page', ['format' => 'pdf']);
+        $this->get('/__test/file-link/page?format=pdf&' . FileLink::PARAM . '=' . $token)->assertStatus(410);
+
+        $token = $this->linkFor($user, '/__test/file-link/data', ['export' => 'pdf']);
+        $this->get('/__test/file-link/data?export=pdf&' . FileLink::PARAM . '=' . $token)->assertStatus(410);
+
+        // A list exported by its query (?export=pdf) still downloads.
+        $token = $this->linkFor($user, '/__test/file-link/report', ['export' => 'pdf']);
+        $this->get('/__test/file-link/report?export=pdf&' . FileLink::PARAM . '=' . $token)
+            ->assertOk()->assertHeader('Content-Type', 'application/pdf');
+    }
+
+    public function test_signing_out_ends_the_links_the_session_issued(): void
+    {
+        $token = $this->linkFor($this->anyUser(), self::PROBE, []);
+        $this->get(self::PROBE . '?' . FileLink::PARAM . '=' . $token)->assertOk();
+
+        // Every sign-out invalidates its session (LoginController, GET /logout).
+        $this->issuer->invalidate();
+        Auth::forgetGuards();
+        $this->get(self::PROBE . '?' . FileLink::PARAM . '=' . $token)->assertStatus(410);
     }
 
     public function test_a_made_up_token_is_refused_even_alongside_a_signed_in_session(): void

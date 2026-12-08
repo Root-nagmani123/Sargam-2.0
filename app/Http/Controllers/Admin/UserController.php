@@ -9274,6 +9274,10 @@ class UserController extends Controller
             // 🔹 Change password in LDAP
             $ldapUser->setPassword($request->new_password);
 
+            // The password has changed: sign the user's other phones out (this device stays
+            // signed in). Before the local save, which fails on its own (no updated_at column).
+            \App\Support\DeviceSessionGuard::revokeTokens([$user->pk], Auth::guard()->currentRememberToken());
+
             // 🔹 OPTIONAL: Update local password if stored
             $user->jbp_password = Hash::make($request->new_password);
             $user->save();

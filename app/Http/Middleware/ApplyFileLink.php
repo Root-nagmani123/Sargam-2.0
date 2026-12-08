@@ -45,19 +45,61 @@ class ApplyFileLink
         if ($link === null
             || ! in_array($request->getMethod(), ['GET', 'HEAD'], true)
             || $request->getBaseUrl() . $request->getPathInfo() !== $link['path']
-            || $query !== $link['query']) {
-            return response('This link has expired. Go back to the Sargam app and tap the file again.', 410)
-                ->header('Content-Type', 'text/plain; charset=UTF-8');
+            || $query !== $link['query']
+            || ! $this->issuerSignedIn($session, (string) ($link['session_id'] ?? ''))) {
+            return $this->expired();
         }
 
         $session->put($link['session']);
 
         try {
-            return $next($request);
+            $response = $next($request);
+
+            // The URL rule is a string match (?format=pdf on any page passes it): serve
+            // only what a file link is for, and refuse a page, JSON or a redirect.
+            return $this->servesAFile($request, $response) ? $response : $this->expired();
         } finally {
             $session->flush();
             Auth::guard()->forgetUser();
         }
+    }
+
+    private function expired(): Response
+    {
+        return response('This link has expired. Go back to the Sargam app and tap the file again.', 410)
+            ->header('Content-Type', 'text/plain; charset=UTF-8');
+    }
+
+    /** The session that issued the link is still signed in: signing out ends its links. */
+    private function issuerSignedIn($session, string $id): bool
+    {
+        $issuer = clone $session; // same handler and encryption; read only, never saved
+        $issuer->flush();
+        $issuer->setId($id);
+        if ($issuer->getId() !== $id) {
+            return false; // not a valid session id
+        }
+        $issuer->start();
+
+        return $issuer->has(Auth::guard()->getName());
+    }
+
+    /** A file, export or print view: by its route, or by a response that is not a page. */
+    private function servesAFile(Request $request, Response $response): bool
+    {
+        $route = $request->route();
+        if ($route && (FileLink::matches((string) $route->getName()) || FileLink::matches($route->uri()))) {
+            return true;
+        }
+        if ($response->isRedirection()) {
+            return false;
+        }
+        if ($response->headers->has('Content-Disposition')) {
+            return true;
+        }
+
+        return ! preg_match('#^(text/html|text/plain|text/javascript|application/json|application/javascript)#i',
+            (string) $response->headers->get('Content-Type'));
     }
 
     /** Hide the token from the route, controllers, fullUrl() and the stored previous URL. */

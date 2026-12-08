@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use Illuminate\Contracts\Session\Session;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
@@ -53,16 +54,18 @@ final class FileLink
 
     /**
      * Store the link and return the token. $path is the full URL path (base path
-     * included), $query the decoded query parameters.
+     * included), $query the decoded query parameters, $session the issuing session:
+     * the link works only while that session is still signed in (ApplyFileLink).
      */
-    public static function issue(string $path, array $query, array $session): string
+    public static function issue(string $path, array $query, Session $session): string
     {
         $token = Str::random(48);
 
         Cache::put(self::cacheKey($token), [
             'path' => $path,
             'query' => $query,
-            'session' => array_diff_key($session, array_flip(self::SKIP_SESSION_KEYS)),
+            'session' => array_diff_key($session->all(), array_flip(self::SKIP_SESSION_KEYS)),
+            'session_id' => $session->getId(),
         ], now()->addMinutes(self::TTL_MINUTES));
 
         return $token;

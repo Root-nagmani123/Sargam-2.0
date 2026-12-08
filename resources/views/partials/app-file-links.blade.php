@@ -251,16 +251,14 @@
     function loadPdfJs() {
         if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
         if (!pdfjsLoading) {
-            pdfjsLoading = new Promise(function (resolve, reject) {
-                var s = document.createElement('script');
-                s.src = PDFJS;
-                s.onload = function () {
-                    if (!window.pdfjsLib) { reject(new Error('pdf.js did not load')); return; }
-                    window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER;
-                    resolve(window.pdfjsLib);
-                };
-                s.onerror = function () { pdfjsLoading = null; reject(new Error('pdf.js did not load')); };
-                document.head.appendChild(s);
+            // pdf.js 4+ ships only as an ES module (public/vendor/pdfjs/VERSION.txt).
+            pdfjsLoading = import(PDFJS).then(function (pdfjsLib) {
+                pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER;
+                window.pdfjsLib = pdfjsLib;
+                return pdfjsLib;
+            }, function (error) {
+                pdfjsLoading = null;
+                throw error;
             });
         }
         return pdfjsLoading;
@@ -268,7 +266,8 @@
 
     function showPdf(data, url) {
         return loadPdfJs()
-            .then(function (pdfjsLib) { return pdfjsLib.getDocument({ data: new Uint8Array(data) }).promise; })
+            // Never compile font glyphs with eval (CVE-2024-4367); attachments come from other users.
+            .then(function (pdfjsLib) { return pdfjsLib.getDocument({ data: new Uint8Array(data), isEvalSupported: false }).promise; })
             .then(function (pdf) {
                 if (current === null || current.url !== url) return;
                 var wrap = document.createElement('div');

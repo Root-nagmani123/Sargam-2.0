@@ -28,6 +28,23 @@ class DeviceSessionGuard extends SessionGuard
         return hash('sha256', $token);
     }
 
+    /**
+     * End the remembered sign-ins of $userIds (user_credentials.pk: an array or a pk subquery),
+     * except the one holding $exceptToken. Called wherever a password changes.
+     */
+    public static function revokeTokens($userIds, ?string $exceptToken = null): void
+    {
+        DB::table(self::TABLE)->whereIn('user_id', $userIds)
+            ->when($exceptToken !== null, fn ($query) => $query->where('token', '!=', self::hashToken($exceptToken)))
+            ->delete();
+    }
+
+    /** The remember token this request signs in with (or was just issued), if any. */
+    public function currentRememberToken(): ?string
+    {
+        return $this->recaller()?->token() ?? $this->issuedToken;
+    }
+
     /** Every remembered sign-in gets a new token of its own. */
     protected function ensureRememberTokenIsSet(Authenticatable $user)
     {

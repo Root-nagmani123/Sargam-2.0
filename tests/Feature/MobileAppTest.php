@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use Adldap\Laravel\Facades\Adldap;
 use App\Models\Notification;
 use App\Models\User;
 use App\Support\DeviceSessionGuard;
@@ -161,6 +162,93 @@ class MobileAppTest extends TestCase
 
         $this->asApp()->withCookie($recaller, $app)->get(route('app.home'))->assertOk();
         $this->assertAuthenticatedAs($user);
+    }
+
+    /** A student login whose password is $password (students check jbp_password, not LDAP). */
+    private function studentWithPassword(string $password): User
+    {
+        $user = $this->anyUser(['user_category' => 'S']);
+        DB::table('user_credentials')->where('pk', $user->pk)
+            ->update(['jbp_password' => bcrypt($password), 'failed_login_attempts' => 0, 'locked_until' => null]);
+
+        return $user;
+    }
+
+    public function test_an_app_sign_in_issues_one_hashed_token_and_its_sign_out_revokes_only_that_one(): void
+    {
+        $user = $this->studentWithPassword('App-sign-in-1!');
+        $recaller = Auth::guard()->getRecallerName();
+        $otherPhone = $this->rememberCookie($user);
+        $before = DB::table(DeviceSessionGuard::TABLE)->where('user_id', $user->pk)->count();
+
+        $response = $this->asApp()->post(route('post_login'), ['username' => $user->user_name, 'password' => 'App-sign-in-1!']);
+
+        $response->assertRedirect();
+        $this->assertAuthenticatedAs($user);
+        $cookie = $response->getCookie($recaller);
+        $this->assertNotNull($cookie, 'the app sign-in is remembered');
+        $this->assertEqualsWithDelta(time() + SargamApp::REMEMBER_MINUTES * 60, $cookie->getExpiresTime(), 120);
+        [, $token] = explode('|', $cookie->getValue(), 3);
+        $this->assertTrue(DB::table(DeviceSessionGuard::TABLE)->where('token', DeviceSessionGuard::hashToken($token))->exists(), 'stored hashed');
+        $this->assertFalse(DB::table(DeviceSessionGuard::TABLE)->where('token', $token)->exists(), 'never stored in plain text');
+        $this->assertSame($before + 1, DB::table(DeviceSessionGuard::TABLE)->where('user_id', $user->pk)->count());
+
+        // The 30-minute session ended: the cookie alone signs the app back in.
+        Auth::forgetGuards();
+        $this->flushSession();
+        $this->asApp()->withCookie($recaller, $cookie->getValue())->get(route('app.home'))->assertOk();
+        $this->assertAuthenticatedAs($user);
+
+        $this->get(route('get.logout'));
+        $this->assertFalse(DB::table(DeviceSessionGuard::TABLE)->where('token', DeviceSessionGuard::hashToken($token))->exists(), 'its own token is deleted');
+        $this->assertSame($before, DB::table(DeviceSessionGuard::TABLE)->where('user_id', $user->pk)->count(), 'the other phone keeps its token');
+        $this->assertNotEmpty($otherPhone);
+    }
+
+    public function test_changing_the_password_signs_the_other_phones_out_and_keeps_this_one(): void
+    {
+        $user = $this->anyUser(['user_category' => 'E']);
+        $recaller = Auth::guard()->getRecallerName();
+        $thisPhone = $this->rememberCookie($user);
+        $otherPhone = $this->rememberCookie($user);
+
+        // The password lives in LDAP: the directory accepts the old one and takes the new one.
+        $ldapUser = \Mockery::mock();
+        $ldapUser->shouldReceive('setPassword')->once()->with('New-Pass-123!');
+        Adldap::shouldReceive('auth->attempt')->andReturn(true);
+        Adldap::shouldReceive('search->users->find')->andReturn($ldapUser);
+
+        $this->asApp()->withCookie($recaller, $thisPhone)
+            ->post(route('admin.password.submit_change_password'), [
+                'current_password' => 'Old-Pass-123!',
+                'new_password' => 'New-Pass-123!',
+                'new_password_confirmation' => 'New-Pass-123!',
+            ])
+            ->assertRedirect(); // the LDAP change itself is asserted by setPassword()->once()
+
+        Auth::forgetGuards();
+        $this->flushSession();
+        $this->asApp()->withCookie($recaller, $otherPhone)->get(route('app.home'))->assertRedirect();
+        $this->assertGuest();
+
+        Auth::forgetGuards();
+        $this->flushSession();
+        $this->asApp()->withCookie($recaller, $thisPhone)->get(route('app.home'))->assertOk();
+        $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_a_browser_sign_in_is_not_remembered(): void
+    {
+        $user = $this->studentWithPassword('Web-sign-in-1!');
+        $before = DB::table(DeviceSessionGuard::TABLE)->where('user_id', $user->pk)->count();
+
+        $response = $this->withHeader('User-Agent', 'Mozilla/5.0 (Windows NT 10.0) Chrome/140')
+            ->post(route('post_login'), ['username' => $user->user_name, 'password' => 'Web-sign-in-1!']);
+
+        $response->assertRedirect();
+        $this->assertAuthenticatedAs($user);
+        $this->assertNull($response->getCookie(Auth::guard()->getRecallerName()), 'no remember cookie');
+        $this->assertSame($before, DB::table(DeviceSessionGuard::TABLE)->where('user_id', $user->pk)->count(), 'no token row');
     }
 
     public function test_a_remember_token_unused_for_longer_than_the_app_sign_in_signs_nobody_in(): void
