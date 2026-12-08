@@ -1,14 +1,15 @@
 @extends('admin.layouts.master')
 
-@section('title', 'ECM Master')
+@section('title', 'Activity Master')
 
 @section('setup_content')
     @include('ecm::partials.list-page', [
-        'title' => 'ECM Master',
-        'entity' => 'ECM',
+        'title' => 'Activity Master',
+        'entity' => 'Activity',
         'nameField' => 'ecm_name',
-        'nameLabel' => 'ECM Name',
+        'nameLabel' => 'Activity Name',
         'storeUrl' => route('ecm.master.store'),
         'tableId' => 'ecm-master-table',
+        'groupTypes' => $groupTypes,
     ])
 @endsection
