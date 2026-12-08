@@ -393,6 +393,16 @@ Route::prefix('master')->name('master.')->middleware('auth')->group(function () 
             });
         });
 
+    // Reports (BRD Addendum v1.1 Feature H): Nomination Summary and its drill-down lists,
+    // Super Admin only (addendum §2). Read-only.
+    Route::prefix('club-society-reports')->name('club.society.reports.')
+        ->middleware([EnsureMenuPermission::class.':club_society_reports', EnsureClubSocietySuperAdmin::class])
+        ->controller(\App\Http\Controllers\Admin\Master\ClubSocietyReportController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/nominations', 'nominations')->name('nominations');
+            Route::get('/export/{format}', 'export')->name('export');
+        });
+
     // Appointment order (Phase 3): preview and PDF for holders of `nomination_randomisation`;
     // saving the draft and publishing are Super Admin only.
     Route::prefix('nomination-randomisation/{course}/order')->name('election.draw.order.')

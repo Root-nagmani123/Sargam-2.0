@@ -422,6 +422,49 @@ class ElectionDrawTest extends TestCase
         $this->assertSame(['Done', 'Kabir Singh'], [$kj->status, $kj->chief->name]);
     }
 
+    // ---- Reports: Nomination Summary (BRD Addendum v1.1 Feature H) ----------------------
+
+    public function test_the_nomination_summary_counts_each_house_and_post_and_shows_each_result(): void
+    {
+        $this->nominateAll();
+        $result = fn () => \App\Services\ClubSociety\NominationReport::list(self::FC, $this->kj, $this->postPk('Steward'))
+            ->items->mapWithKeys(fn ($r) => [explode(' ', $r->name)[0] => [$r->result, $r->note]]);
+
+        $summary = \App\Services\ClubSociety\NominationReport::summary(self::FC);
+        $cell = $summary->cells[$this->kj];
+        $this->assertSame([14, 4, 3, 1, 1], [
+            $cell->posts[$this->postPk('Steward')], $cell->posts[$this->postPk('Mess Representative')],
+            $cell->posts[$this->postPk('Society for Social Service Representative')],
+            $cell->posts[$this->postPk('House Journal Society Representative')], $cell->posts[$this->postPk('Alumni Association Representative')],
+        ]);
+        $this->assertSame([23, 21], [$cell->total, $cell->ots], 'Tanvi and Karan nominated for two posts each');
+        $this->assertSame([23, 21, 2, 0, 0], [$summary->cards->total, $summary->cards->ots, $summary->cards->twoPosts, $summary->cards->dnAdn, $summary->cards->peer]);
+        $this->assertSame(['Draw not run', null], $result()['Rohan']);
+
+        $run = $this->runStage1();
+        Draw::confirmChoice($run->pk, $this->pk('Tanvi'), $this->postPk('Mess Representative'), self::DN, null, 1);
+        Draw::runChief(self::FC, $this->kj, $this->meta(), 1);
+
+        $rows = $result();
+        $this->assertCount(14, $rows);
+        $this->assertSame(['Selected', 'Chief Steward'], $rows['Kabir']);
+        $this->assertSame(['Released', 'Selected, then kept Mess Representative'], $rows['Tanvi']);
+        $this->assertSame(['Selected', 'Next eligible woman (⅓ rule): takes the seat Tanvi Rao released'], $rows['Ishita']);
+        $this->assertSame('Not selected', $rows['Manav'][0]);
+
+        $list = \App\Services\ClubSociety\NominationReport::list(self::FC, $this->kj, $this->postPk('Steward'));
+        $this->assertSame([10, 14, 14, 5, 9, 14, 0, 0], [$list->cards->seats, $list->cards->nominations, $list->cards->ots,
+            $list->cards->women, $list->cards->men, $list->cards->self, $list->cards->peer, $list->cards->dnAdn]);
+        $this->assertSame('Mess Representative', $list->items->firstWhere('name', 'Tanvi Rao')->also);
+
+        $this->get(route('master.club.society.reports.index', ['course' => self::FC]))
+            ->assertOk()->assertSee('Nomination Summary')->assertSee('Kangchendjunga House')
+            ->assertSee(route('master.club.society.reports.nominations', ['course' => self::FC, 'house' => $this->kj, 'post' => $this->postPk('Steward')]));
+        $this->get(route('master.club.society.reports.nominations', ['course' => self::FC, 'house' => $this->kj, 'post' => $this->postPk('Steward')]))
+            ->assertOk()->assertSee('Kangchendjunga House · Steward')->assertSee('RND-FC101-KJ-01')->assertSee('Selected, then kept Mess Representative');
+        $this->get(route('master.club.society.reports.nominations', ['course' => self::FC, 'house' => 99999]))->assertNotFound();
+    }
+
     // ---- codes -----------------------------------------------------------------------
 
     public function test_run_codes_follow_course_and_house(): void
