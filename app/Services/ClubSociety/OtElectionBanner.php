@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Schema;
  * and Society", page 1). It follows where the OT's course is in the flow:
  *
  *  UPCOMING   nominations open on a date               -> View posts
- *  OPEN       nominate yourself or another OT           -> Nominate Yourself
+ *  OPEN       nominate yourself or another OT           -> Go to Nominations
  *             (Review requests when other OTs nominated the OT and wait for an
  *             answer; My Nominations once every nomination is used)
  *  CLOSED     the draw selects the members              -> My Nominations
@@ -118,7 +118,7 @@ class OtElectionBanner
                     $card->url    = route('club.society.nominations.index', ['course' => $board->coursePk, 'tab' => 'mine']);
                 } else {
                     $card->text   = 'Nominations are open. Nominate ' . $whom . ' before the drive closes.';
-                    $card->action = 'Nominate Yourself';
+                    $card->action = 'Go to Nominations';
                 }
                 $card->note = $board->closesIn ? "Closes in {$board->closesIn}" : null;
                 break;

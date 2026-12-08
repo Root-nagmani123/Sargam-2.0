@@ -43,7 +43,29 @@ class NoticeNotificationController extends Controller
             }
 
             return $next($request);
-        })->except(['attachment']);
+        })->except(['attachment', 'markRead']);
+    }
+
+    /**
+     * Record that the signed-in user opened this notice (dashboard read state).
+     * Only a notice in the user's own feed can be marked, as for attachment().
+     */
+    public function markRead(int $id)
+    {
+        $visible = notice_feed_query_by_role('all')
+            ?->where('notices_notification.pk', $id)
+            ->exists();
+
+        if (! $visible) {
+            abort(404);
+        }
+
+        DB::table('notice_reads')->insertOrIgnore([
+            'user_id' => Auth::id(),
+            'notice_pk' => $id,
+        ]);
+
+        return response()->json(['success' => true]);
     }
 
     /**
