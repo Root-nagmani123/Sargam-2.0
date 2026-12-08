@@ -5,6 +5,7 @@ namespace App\Http\Controllers\ClubSociety;
 use App\Http\Controllers\Concerns\AuditsClubSocietyActions;
 use App\Http\Controllers\Controller;
 use App\Services\ClubSociety\NominationService as Nominations;
+use App\Services\ClubSociety\SocietyActivityJoinService as Join;
 use App\Services\ClubSociety\SocietyActivityService as Activities;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -38,7 +39,8 @@ class OtSocietyActivityController extends Controller
             return view('club_society.activities.explore', ['course' => null, 'courses' => $courses]);
         }
 
-        $all    = Activities::explore($course->course_master_pk);
+        Join::expireDue();
+        $all    = Join::decorate(Activities::explore($course->course_master_pk), $studentPk);
         $bodies = Activities::societies($course->course_master_pk)
             ->map(fn ($b) => (object) ['pk' => $b->pk, 'name' => $b->name, 'count' => $all->where('bodyPk', $b->pk)->count()]);
         $body   = $bodies->firstWhere('pk', (int) $request->query('body'));
@@ -63,10 +65,12 @@ class OtSocietyActivityController extends Controller
         abort_unless(Nominations::coursesFor($studentPk)->contains('course_master_pk', (int) $a->course_master_pk), 404);
 
         $full = $this->isOrganiser($a, $studentPk);
+        Join::expireDue();
 
         return view('club_society.activities.show', [
-            'activity' => Activities::detail((int) $a->pk, $full),
+            'activity' => Join::decorate(collect([Activities::detail((int) $a->pk, $full)]), $studentPk)->first(),
             'full'     => $full,
+            'joinable' => true,
             'back'     => route('club.society.activities.index', ['course' => (int) $a->course_master_pk]),
             'crumb'    => 'Explore Activities',
         ]);
@@ -80,7 +84,10 @@ class OtSocietyActivityController extends Controller
         $bearer    = $this->bearerships($studentPk);
         $mine      = $bearer->firstWhere('body', (int) $request->query('body')) ?? $bearer->first();
 
+        Join::expireDue();
         $list      = Activities::forBody($mine->body);
+        $pending   = Join::pendingCounts($list->where('creatorPk', $studentPk)->pluck('pk')->all());
+        $joined    = Join::joinedCounts($list->pluck('pk')->all());
         $published = $list->where('status', 'PUBLISHED');
         $last      = $published->filter(fn ($a) => $a->state === Activities::STATE_COMPLETED)->sortByDesc(fn ($a) => $a->start?->timestamp ?? 0)->first();
         $since     = $published->sortBy(fn ($a) => $a->publishedAt?->timestamp ?? PHP_INT_MAX)->first();
@@ -92,6 +99,8 @@ class OtSocietyActivityController extends Controller
             'bearers'    => Activities::bodyOfficeBearers($mine->body),
             'activities' => $list,
             'studentPk'  => $studentPk,
+            'pending'    => $pending,
+            'joined'     => $joined,
             'stats'      => (object) [
                 'published' => $published->count(),
                 'since'     => $since?->publishedAt,
@@ -192,7 +201,126 @@ class OtSocietyActivityController extends Controller
         ]);
     }
 
+    // ------------------------------------------------------------------ Feature F: joining (every OT)
+
+    /** F-02, F-03: Join or Request to Join, from Explore or the activity page. */
+    public function join(Request $request, $activity)
+    {
+        $studentPk = $this->studentPk();
+        $a = $this->activityOrFail($activity);
+        $data = $request->validate(['message' => ['nullable', 'string', 'max:' . Join::MESSAGE_MAX]]);
+
+        $result  = Join::ask((int) $a->pk, $studentPk, $data['message'] ?? null);
+        $creator = Nominations::students([(int) $a->created_by_student_pk])->first()->name ?? 'the organiser';
+        $this->auditClubSociety('society_activity.join_' . ($result->auto ? 'joined' : 'requested'), ['activity_pk' => (int) $a->pk, 'request_pk' => $result->pk]);
+
+        return redirect()->to($this->backTo($request, $a))->with('success', $result->auto
+            ? "You joined \"{$a->title}\"."
+            : "Your request to join \"{$a->title}\" was sent to {$creator}. You'll be notified when it's approved.");
+    }
+
+    /** BR-F5 */
+    public function cancelRequest(Request $request, $joinRequest)
+    {
+        $studentPk = $this->studentPk();
+        abort_unless(is_scalar($joinRequest) && ctype_digit((string) $joinRequest), 404);
+        $r = Join::cancel((int) $joinRequest, $studentPk);
+        $a = Activities::find((int) $r->society_activity_pk);
+        $this->auditClubSociety('society_activity.join_cancelled', ['activity_pk' => (int) $a->pk, 'request_pk' => (int) $r->pk]);
+
+        return redirect()->to($this->backTo($request, $a))->with('success', "Your request to join \"{$a->title}\" is cancelled.");
+    }
+
+    /** BR-F5 */
+    public function leave(Request $request, $activity)
+    {
+        $studentPk = $this->studentPk();
+        $a = $this->activityOrFail($activity);
+        Join::leave((int) $a->pk, $studentPk);
+        $this->auditClubSociety('society_activity.left', ['activity_pk' => (int) $a->pk]);
+
+        return redirect()->to($this->backTo($request, $a))->with('success', "You left \"{$a->title}\".");
+    }
+
+    // ------------------------------------------------------------------ Feature F: the creator's Join Requests
+
+    /** F-05 */
+    public function requests(Request $request, $activity)
+    {
+        $studentPk = $this->studentPk();
+        $a = $this->creatorActivityOrFail($activity, $studentPk);
+        Join::expireDue();
+        $board = Join::board((int) $a->pk);
+        $tab = in_array($request->query('tab'), ['pending', 'approved', 'declined'], true) ? $request->query('tab') : 'pending';
+
+        return view('club_society.activities.requests', ['board' => $board, 'tab' => $tab]);
+    }
+
+    public function approve($activity, $joinRequest)
+    {
+        $studentPk = $this->studentPk();
+        $a = $this->creatorActivityOrFail($activity, $studentPk);
+        abort_unless(is_scalar($joinRequest) && ctype_digit((string) $joinRequest), 404);
+        Join::approve((int) $a->pk, [(int) $joinRequest], $studentPk);
+        $this->auditClubSociety('society_activity.join_approved', ['activity_pk' => (int) $a->pk, 'request_pk' => (int) $joinRequest]);
+
+        return redirect()->route('club.society.my_activities.requests', $a->pk)->with('success', 'Approved. The OT is added to the participant list and notified.');
+    }
+
+    public function approveAll($activity)
+    {
+        $studentPk = $this->studentPk();
+        $a = $this->creatorActivityOrFail($activity, $studentPk);
+        $n = Join::approve((int) $a->pk, null, $studentPk);
+        $this->auditClubSociety('society_activity.join_approved_all', ['activity_pk' => (int) $a->pk, 'approved' => $n]);
+
+        return redirect()->route('club.society.my_activities.requests', $a->pk)->with('success', "{$n} " . ($n === 1 ? 'request' : 'requests') . ' approved. The OTs are added to the participant list and notified.');
+    }
+
+    public function decline($activity, $joinRequest)
+    {
+        $studentPk = $this->studentPk();
+        $a = $this->creatorActivityOrFail($activity, $studentPk);
+        abort_unless(is_scalar($joinRequest) && ctype_digit((string) $joinRequest), 404);
+        Join::decline((int) $a->pk, (int) $joinRequest, $studentPk);
+        $this->auditClubSociety('society_activity.join_declined', ['activity_pk' => (int) $a->pk, 'request_pk' => (int) $joinRequest]);
+
+        return redirect()->route('club.society.my_activities.requests', $a->pk)->with('success', 'Declined. The OT is notified without a reason.');
+    }
+
+    public function autoApprove(Request $request, $activity)
+    {
+        $studentPk = $this->studentPk();
+        $a = $this->creatorActivityOrFail($activity, $studentPk);
+        $on = $request->boolean('on');
+        Join::setAutoApprove((int) $a->pk, $on, $studentPk, Auth::id());
+        $this->auditClubSociety('society_activity.auto_approve_' . ($on ? 'on' : 'off'), ['activity_pk' => (int) $a->pk]);
+
+        return redirect()->route('club.society.my_activities.requests', $a->pk)->with('success', $on
+            ? 'Auto-approval is on: new requests join at once. Pending requests still need you.'
+            : 'Auto-approval is off: you approve each new request.');
+    }
+
     // ------------------------------------------------------------------ internals
+
+    /** The page the action was taken on: the activity page, or Explore. */
+    private function backTo(Request $request, object $a): string
+    {
+        return $request->input('from') === 'show'
+            ? route('club.society.activities.show', $a->pk)
+            : route('club.society.activities.index', ['course' => (int) $a->course_master_pk]);
+    }
+
+    /** E-11: the creator, still an office bearer of the body, of a published activity. */
+    private function creatorActivityOrFail($activity, int $studentPk): object
+    {
+        $a = $this->activityOrFail($activity);
+        $this->bearerOf((int) $a->election_body_pk, $studentPk);
+        abort_unless((int) $a->created_by_student_pk === $studentPk, 403, 'Only the office bearer who posted this activity can decide on its requests.');
+        abort_unless($a->status === 'PUBLISHED', 404);
+
+        return $a;
+    }
 
     private function form(object $mine, ?object $a, int $studentPk)
     {

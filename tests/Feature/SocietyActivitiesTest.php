@@ -254,4 +254,144 @@ class SocietyActivitiesTest extends TestCase
         $this->asOt($sec->student)->get(route('club.society.my_activities.edit', $a->pk))->assertForbidden();
         $this->asOt($sec->student)->put(route('club.society.my_activities.update', $a->pk), $this->full($sec->body, ['venue' => 'Elsewhere']))->assertForbidden();
     }
+    // ---- Feature F: join requests and auto-approval -------------------------------------
+
+    private function joinable(int $bodyPk, array $over = []): array
+    {
+        return $this->full($bodyPk, array_merge([
+            'participants'     => [],
+            'allow_join'       => 1,
+            'auto_approve'     => 0,
+            'max_participants' => 2,
+            'join_close_at'    => '2026-10-14T20:00',
+            'who_can_join'     => 'COURSE',
+        ], $over));
+    }
+
+    private function bells(int $studentPk, string $module): array
+    {
+        return DB::table('notifications')->where('receiver_user_id', $studentPk)->where('module_name', $module)->orderBy('pk')->pluck('title')->all();
+    }
+
+    public function test_with_auto_approval_an_ot_joins_at_once_until_the_activity_is_full_and_can_leave_before_it_starts(): void
+    {
+        [$sec, $other] = $this->pair();
+        $this->asOt($sec->student)->post(route('club.society.my_activities.store'), $this->joinable($sec->body, ['auto_approve' => 1, 'co_organisers' => [$other->student]]))->assertSessionHasNoErrors();
+        $a = DB::table('society_activity')->first();
+
+        $this->asOt(3105)->get(route('club.society.activities.index'))->assertSee('0 of 2 joined')->assertSee('Joins instantly');
+        $this->asOt(3105)->post(route('club.society.activities.join', $a->pk))->assertSessionHasNoErrors()->assertSessionHas('success', 'You joined "Blood Donation Camp".');
+        $this->assertSame(['AUTO_JOINED', 'APPROVED'], [
+            DB::table('society_activity_participant')->where('student_pk', 3105)->value('source'),
+            DB::table('society_activity_join_request')->where('student_pk', 3105)->value('status'),
+        ]);
+        $this->asOt(3105)->get(route('club.society.activities.index'))->assertSee('Joined')->assertSee('added automatically')->assertSee('1 of 2 joined');
+        $this->asOt(3105)->post(route('club.society.activities.join', $a->pk))->assertSessionHasErrors(['activity' => 'You are already taking part in this activity.']);
+        $this->flushSession();
+
+        $this->asOt(3206)->post(route('club.society.activities.join', $a->pk))->assertSessionHasNoErrors();
+        $this->asOt(3307)->get(route('club.society.activities.index'))->assertSee('Full');
+        $this->asOt(3307)->post(route('club.society.activities.join', $a->pk))->assertSessionHasErrors(['activity' => 'This activity is full.']);
+        $this->flushSession();
+        $this->asOt($other->student)->post(route('club.society.activities.join', $a->pk))->assertSessionHasErrors(['activity' => 'You are organising this activity.']);
+        $this->flushSession();
+
+        // BR-F5: leaving frees the spot; the creator's form never drops a joined OT.
+        $this->asOt(3105)->post(route('club.society.activities.leave', $a->pk))->assertSessionHasNoErrors();
+        $this->assertNotNull(DB::table('society_activity_participant')->where('student_pk', 3105)->value('removed_at'));
+        $this->asOt(3307)->post(route('club.society.activities.join', $a->pk))->assertSessionHasNoErrors();
+        $this->asOt($sec->student)->put(route('club.society.my_activities.update', $a->pk), $this->joinable($sec->body, ['auto_approve' => 1, 'co_organisers' => [$other->student]]))->assertSessionHasNoErrors();
+        $this->assertSame([3206, 3307], DB::table('society_activity_participant')->where('society_activity_pk', $a->pk)->whereNull('removed_at')->orderBy('student_pk')->pluck('student_pk')->map(fn ($p) => (int) $p)->all());
+        $this->asAdmin()->get(route('master.society.activities.show', $a->pk))->assertSee('Auto-joined');
+
+        // Once it starts, no one leaves here.
+        $this->travelTo(Carbon::parse('2026-10-15 09:31', 'Asia/Kolkata'));
+        $this->asOt(3206)->post(route('club.society.activities.leave', $a->pk))->assertSessionHasErrors('activity');
+    }
+
+    public function test_the_creator_approves_and_declines_requests_and_cannot_approve_beyond_the_limit(): void
+    {
+        [$sec, $other] = $this->pair();
+        $this->asOt($sec->student)->post(route('club.society.my_activities.store'), $this->joinable($sec->body))->assertSessionHasNoErrors();
+        $a = DB::table('society_activity')->first();
+
+        $this->asOt(3105)->get(route('club.society.activities.index'))->assertSee('Request to Join');
+        $this->asOt(3105)->post(route('club.society.activities.join', $a->pk), ['message' => str_repeat('x', 251)])->assertSessionHasErrors('message');
+        $this->flushSession();
+        $this->asOt(3105)->post(route('club.society.activities.join', $a->pk), ['message' => 'I can help at the registration desk.'])
+            ->assertSessionHas('success', fn ($m) => str_contains($m, 'was sent to ' . \App\Services\ClubSociety\NominationService::students([$sec->student])->first()->name));
+        $this->assertSame(['Join request'], $this->bells($sec->student, 'SocietyActivityRequests'));
+        $this->asOt(3105)->get(route('club.society.activities.index'))->assertSee('Requested · awaiting approval')->assertSee('Cancel request');
+
+        // BR-F5: cancel, then ask again.
+        $first = (int) DB::table('society_activity_join_request')->where('student_pk', 3105)->value('pk');
+        $this->asOt(3206)->post(route('club.society.activities.request.cancel', $first))->assertSessionHasErrors('request');
+        $this->flushSession();
+        $this->asOt(3105)->post(route('club.society.activities.request.cancel', $first))->assertSessionHasNoErrors();
+        $this->assertSame('CANCELLED', DB::table('society_activity_join_request')->where('pk', $first)->value('status'));
+        $this->asOt(3105)->post(route('club.society.activities.join', $a->pk), ['message' => 'I can help at the registration desk.'])->assertSessionHasNoErrors();
+        $this->asOt(3206)->post(route('club.society.activities.join', $a->pk))->assertSessionHasNoErrors();
+        $this->asOt(3307)->post(route('club.society.activities.join', $a->pk))->assertSessionHasNoErrors();
+
+        $this->asOt($sec->student)->get(route('club.society.my_activities.index', ['body' => $sec->body]))->assertSee('Requests (3)')->assertSee('3 OTs asked to join');
+        $this->asOt($sec->student)->get(route('club.society.my_activities.requests', $a->pk))->assertOk()
+            ->assertSee('Pending (3)')->assertSee('I can help at the registration desk.')->assertSee('Approve All (3)')->assertSee('0 of 2 joined');
+        // E-11: only the creator decides.
+        $this->asOt($other->student)->get(route('club.society.my_activities.requests', $a->pk))->assertForbidden();
+
+        $pk = fn (int $student) => (int) DB::table('society_activity_join_request')->where('student_pk', $student)->where('status', 'PENDING')->value('pk');
+        $this->asOt($sec->student)->post(route('club.society.my_activities.requests.approve_all', $a->pk))
+            ->assertSessionHasErrors(['request' => 'Only 2 spots are left; 3 requests were chosen. Approve them one by one or raise Maximum participants.']);
+        $this->flushSession();
+        $this->assertSame(0, DB::table('society_activity_participant')->count(), 'all or nothing');
+
+        $p3105 = $pk(3105);
+        $this->asOt($sec->student)->post(route('club.society.my_activities.requests.approve', [$a->pk, $p3105]))->assertSessionHasNoErrors();
+        $this->asOt($sec->student)->post(route('club.society.my_activities.requests.decline', [$a->pk, $pk(3206)]))->assertSessionHasNoErrors();
+        $this->asOt($sec->student)->post(route('club.society.my_activities.requests.approve', [$a->pk, $pk(3307)]))->assertSessionHasNoErrors();
+        $this->asOt($sec->student)->post(route('club.society.my_activities.requests.approve', [$a->pk, $p3105]))->assertSessionHasErrors('request');
+        $this->flushSession();
+
+        $this->assertSame('JOIN_REQUEST', DB::table('society_activity_participant')->where('student_pk', 3105)->value('source'));
+        $this->assertSame(['Join request approved'], $this->bells(3105, 'SocietyActivity'));
+        $this->assertSame(['Join request not approved'], $this->bells(3206, 'SocietyActivity'));
+        $this->assertStringNotContainsString('because', (string) DB::table('notifications')->where('receiver_user_id', 3206)->value('message'));
+        $this->asOt(3105)->get(route('club.society.activities.index'))->assertSee('You’re in · approved');
+        $this->asOt(3206)->get(route('club.society.activities.index'))->assertSee('Request declined');
+        $this->asOt(3206)->post(route('club.society.activities.join', $a->pk))->assertSessionHasErrors('activity');
+        $this->flushSession();
+        $this->asOt(3408)->post(route('club.society.activities.join', $a->pk))->assertSessionHasErrors(['activity' => 'This activity is full.']);
+        $this->flushSession();
+        $this->asOt($sec->student)->get(route('club.society.my_activities.requests', [$a->pk, 'tab' => 'approved']))->assertSee('Approved (2)')->assertSee('2 of 2 joined')->assertSee('0 spots left');
+
+        // F-05: auto-approval can be switched on later.
+        $this->asOt($sec->student)->post(route('club.society.my_activities.auto_approve', $a->pk), ['on' => 1])->assertSessionHasNoErrors();
+        $this->assertSame(1, (int) DB::table('society_activity')->where('pk', $a->pk)->value('auto_approve'));
+        $this->assertSame('auto_approve', DB::table('society_activity_change_log')->where('society_activity_pk', $a->pk)->orderByDesc('pk')->value('field'));
+    }
+
+    public function test_requests_pending_at_the_close_are_declined_and_a_house_only_activity_is_closed_to_other_houses(): void
+    {
+        [$sec] = $this->pair();
+        $this->asOt($sec->student)->post(route('club.society.my_activities.store'), $this->joinable($sec->body, ['who_can_join' => 'HOUSE']))->assertSessionHasNoErrors();
+        $a = DB::table('society_activity')->first();
+        $creatorHouse = intdiv($sec->student - 3000, 100);
+        $sameHouse  = 3000 + $creatorHouse * 100 + 5;
+        $otherHouse = 3000 + ($creatorHouse % 4 + 1) * 100 + 5;
+
+        $this->asOt($otherHouse)->get(route('club.society.activities.index'))->assertSee('Open to the OTs of the organiser’s House only');
+        $this->asOt($otherHouse)->post(route('club.society.activities.join', $a->pk))->assertSessionHasErrors(['activity' => 'This activity is open to the OTs of the organiser\'s House only.']);
+        $this->flushSession();
+        $this->asOt($sameHouse)->post(route('club.society.activities.join', $a->pk))->assertSessionHasNoErrors();
+
+        $this->travelTo(Carbon::parse('2026-10-14 20:05', 'Asia/Kolkata'));
+        $this->artisan('club-society:nomination-sweep')->assertExitCode(0);
+        $this->assertSame('AUTO_DECLINED', DB::table('society_activity_join_request')->where('student_pk', $sameHouse)->value('status'));
+        $this->assertSame(['Join request closed'], $this->bells($sameHouse, 'SocietyActivity'));
+        $this->asOt($sameHouse)->get(route('club.society.activities.index'))->assertSee('Request declined');
+        $this->asOt($sameHouse + 1)->get(route('club.society.activities.index'))->assertSee('Join requests closed');
+        $this->asOt($sameHouse + 1)->post(route('club.society.activities.join', $a->pk))->assertSessionHasErrors(['activity' => 'Join requests for this activity have closed.']);
+        $this->flushSession();
+        $this->asOt($sec->student)->get(route('club.society.my_activities.requests', [$a->pk, 'tab' => 'declined']))->assertSee('Pending when requests closed');
+    }
 }

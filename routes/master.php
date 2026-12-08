@@ -539,6 +539,12 @@ Route::prefix('club-society/activities')->name('club.society.activities.')
     ->controller(\App\Http\Controllers\ClubSociety\OtSocietyActivityController::class)->group(function () {
         Route::get('/', 'explore')->name('index');
         Route::get('/{activity}', 'show')->name('show');
+        // Feature F: Join, Request to Join, Cancel, Leave
+        Route::middleware('throttle:30,1')->group(function () {
+            Route::post('/{activity}/join', 'join')->name('join');
+            Route::post('/{activity}/leave', 'leave')->name('leave');
+            Route::post('/requests/{joinRequest}/cancel', 'cancelRequest')->name('request.cancel');
+        });
     });
 
 Route::prefix('club-society/my-activities')->name('club.society.my_activities.')
@@ -549,9 +555,15 @@ Route::prefix('club-society/my-activities')->name('club.society.my_activities.')
         Route::get('/students', 'students')->name('students')->middleware('throttle:60,1');
         Route::get('/{activity}', 'view')->name('show');
         Route::get('/{activity}/edit', 'edit')->name('edit');
+        Route::get('/{activity}/requests', 'requests')->name('requests');
         Route::middleware('throttle:30,1')->group(function () {
             Route::post('/', 'store')->name('store');
             Route::post('/upload', 'upload')->name('upload');
             Route::put('/{activity}', 'update')->name('update');
+            // Feature F: the creator's Join Requests
+            Route::post('/{activity}/requests/approve-all', 'approveAll')->name('requests.approve_all');
+            Route::post('/{activity}/requests/{joinRequest}/approve', 'approve')->name('requests.approve');
+            Route::post('/{activity}/requests/{joinRequest}/decline', 'decline')->name('requests.decline');
+            Route::post('/{activity}/auto-approve', 'autoApprove')->name('auto_approve');
         });
     });

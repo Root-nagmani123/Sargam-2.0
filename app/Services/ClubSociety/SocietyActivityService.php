@@ -53,7 +53,6 @@ class SocietyActivityService
     public const WHO_CAN_JOIN = [
         'COURSE' => 'All OTs of the course',
         'HOUSE'  => 'OTs of my House',
-        'BODY'   => 'Members of our society',
     ];
 
     public const MAX_PHOTOS = 10;
@@ -313,7 +312,7 @@ class SocietyActivityService
             ->join('election_body as b', 'b.pk', '=', 'a.election_body_pk')
             ->where('a.pk', $pk)
             ->first(array_merge(self::publicColumns(), $full
-                ? ['a.main_goal', 'a.arrangements', 'a.outcome_note', 'a.expected_participants', 'a.hidden_reason', 'a.hidden_by', 'a.max_participants', 'a.join_close_at', 'a.who_can_join', 'a.allow_join', 'a.auto_approve']
+                ? ['a.main_goal', 'a.arrangements', 'a.outcome_note', 'a.expected_participants', 'a.hidden_reason', 'a.hidden_by']
                 : []));
         if (! $row) {
             return null;
@@ -598,7 +597,7 @@ class SocietyActivityService
     {
         return ['a.pk', 'a.course_master_pk', 'a.election_body_pk', 'a.created_by_student_pk', 'a.title', 'a.category', 'a.start_at', 'a.end_at',
             'a.venue', 'a.description', 'a.status', 'a.published_at', 'a.hidden_at', 'a.staff_volunteers', 'a.allow_join', 'a.auto_approve',
-            'a.max_participants', 'a.join_close_at', 'b.name as body_name'];
+            'a.max_participants', 'a.join_close_at', 'a.who_can_join', 'b.name as body_name'];
     }
 
     /** List rows to what the screens show: state, times, the creator and the took-part count. */
@@ -652,6 +651,7 @@ class SocietyActivityService
                 'autoApprove' => (bool) $r->auto_approve,
                 'maxParticipants' => $r->max_participants !== null ? (int) $r->max_participants : null,
                 'joinCloseAt' => $r->join_close_at ? NominationService::at($r->join_close_at) : null,
+                'whoCanJoin'  => (string) ($r->who_can_join ?? 'COURSE'),
             ];
         });
     }
@@ -808,12 +808,12 @@ class SocietyActivityService
     {
         $rows = DB::table('society_activity_change_log')->where('society_activity_pk', $activityPk)->orderByDesc('changed_at')->orderByDesc('pk')->get();
         $students = NominationService::students($rows->pluck('changed_by_student_pk')->filter()
-            ->merge($rows->whereIn('field', ['participant_added', 'participant_removed'])->flatMap(fn ($r) => [$r->old_value, $r->new_value]))
+            ->merge($rows->whereIn('field', ['participant_added', 'participant_removed', 'participant_left'])->flatMap(fn ($r) => [$r->old_value, $r->new_value]))
             ->filter()->map(fn ($p) => (int) $p)->unique()->values()->all());
         $users = DB::table('user_credentials')->whereIn('pk', $rows->pluck('changed_by')->filter()->unique())->get(['pk', 'first_name', 'last_name'])
             ->mapWithKeys(fn ($u) => [(int) $u->pk => trim($u->first_name . ' ' . $u->last_name)]);
 
-        $label = fn ($r, $v) => in_array($r->field, ['participant_added', 'participant_removed'], true) && $v
+        $label = fn ($r, $v) => in_array($r->field, ['participant_added', 'participant_removed', 'participant_left'], true) && $v
             ? ($students[(int) $v]->name ?? $v) . (isset($students[(int) $v]) && $students[(int) $v]->code ? ' (' . $students[(int) $v]->code . ')' : '')
             : $v;
 
@@ -821,7 +821,7 @@ class SocietyActivityService
             'at'    => NominationService::at((string) $r->changed_at),
             'by'    => $r->changed_by_student_pk ? ($students[(int) $r->changed_by_student_pk]->name ?? '') : ($users[(int) $r->changed_by] ?? ''),
             'field' => [
-                'participant_added' => 'OT added', 'participant_removed' => 'OT removed', 'hidden' => 'Hidden from Explore', 'shown' => 'Shown in Explore again',
+                'participant_added' => 'OT added', 'participant_removed' => 'OT removed', 'participant_left' => 'OT left', 'hidden' => 'Hidden from Explore', 'shown' => 'Shown in Explore again',
                 'start_at' => 'Start', 'end_at' => 'End', 'join_close_at' => 'Join requests close', 'main_goal' => 'Main goal',
                 'outcome_note' => 'Outcome', 'max_participants' => 'Maximum participants', 'who_can_join' => 'Who can ask to join',
                 'expected_participants' => 'Expected participants', 'staff_volunteers' => 'Staff volunteers', 'allow_join' => 'Let OTs ask to join',

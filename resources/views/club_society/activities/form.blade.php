@@ -128,7 +128,7 @@
                         <label for="saWho" class="form-label">Who can ask to join <span class="text-danger">*</span></label>
                         <select id="saWho" name="who_can_join" class="form-select">
                             @foreach ($whoCanJoin as $k => $label)
-                                <option value="{{ $k }}" @selected($v('who_can_join', $a->who_can_join ?? 'COURSE') === $k)>{{ $k === 'COURSE' ? 'All OTs of the ' . $courseName : ($k === 'BODY' ? 'Members of ' . $mine->name : $label) }}</option>
+                                <option value="{{ $k }}" @selected($v('who_can_join', $a->who_can_join ?? 'COURSE') === $k)>{{ $k === 'COURSE' ? 'All OTs of the ' . $courseName : 'OTs of my House' }}</option>
                             @endforeach
                         </select>
                     </div>

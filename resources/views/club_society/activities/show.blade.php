@@ -14,6 +14,7 @@
 <div class="container-fluid sa-page">
     <x-breadcrum :title="$a->title" />
     <x-session_message />
+    @if ($errors->any() && ! $errors->has('reason'))<div class="alert alert-danger" role="alert">{{ $errors->first() }}</div>@endif
 
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <a href="{{ $back }}" class="btn btn-link px-0"><i class="bi bi-arrow-left" aria-hidden="true"></i> {{ $crumb }}</a>
@@ -51,6 +52,12 @@
                 @if ($full)<div><dt>Staff volunteers</dt><dd>{{ $a->staff }}</dd></div>@endif
             </dl>
             <p class="mb-3" style="white-space: pre-line">{{ $a->description }}</p>
+            @if (! empty($joinable) && ($a->join->state ?? null))
+                <div class="mb-3" style="max-width: 22rem">
+                    @if ($a->allowJoin && $a->state !== 'COMPLETED')<div class="sa-sub mb-1">{{ $a->maxParticipants !== null ? $a->joined . ' of ' . $a->maxParticipants : $a->joined }} joined</div>@endif
+                    @include('club_society.activities._join', ['a' => $a, 'from' => 'show'])
+                </div>
+            @endif
 
             @if ($a->photos->count() > 0)
                 <h3 class="h6 fw-bold">Photos</h3>
@@ -184,6 +191,9 @@
                 @endif
             </div>
         @endif
+    @endif
+    @if (! empty($joinable))
+        @include('club_society.activities._join_modal', ['from' => 'show'])
     @endif
 </div>
 @endsection

@@ -50,7 +50,7 @@ return new class extends Migration
                 $table->boolean('auto_approve')->default(0);
                 $table->unsignedInteger('max_participants')->nullable();
                 $table->dateTime('join_close_at')->nullable();
-                $table->string('who_can_join', 10)->default('COURSE');   // COURSE | HOUSE | BODY
+                $table->string('who_can_join', 10)->default('COURSE');   // COURSE | HOUSE (the creator's)
                 // DRAFT | PUBLISHED; Upcoming, Live now and Completed follow from the times
                 $table->string('status', 10)->default('DRAFT');
                 $table->dateTime('published_at')->nullable();

@@ -210,6 +210,15 @@ return [
             'route'  => 'club.society.nominations.index',
             'params' => [],
         ],
+        // Society Activities (Feature F): the OT's answer opens the activity; a new request opens the creator's Join Requests
+        'SocietyActivity' => [
+            'route'  => 'club.society.activities.show',
+            'params' => ['activity' => 'reference_pk'],
+        ],
+        'SocietyActivityRequests' => [
+            'route'  => 'club.society.my_activities.requests',
+            'params' => ['activity' => 'reference_pk'],
+        ],
     ],
 
     // Default fallback route

@@ -8,6 +8,14 @@
 <div class="container-fluid sa-page">
     <x-breadcrum title="My Society Activities" />
     <x-session_message />
+    @php $waiting = $activities->filter(fn ($a) => ($pending[$a->pk] ?? 0) > 0); @endphp
+    @foreach ($waiting as $w)
+        <div class="sa-info mb-2" role="status">
+            <i class="bi bi-bell-fill" aria-hidden="true"></i>
+            <div>{{ $pending[$w->pk] }} {{ $pending[$w->pk] === 1 ? 'OT' : 'OTs' }} asked to join “{{ $w->title }}”.@if (! $w->autoApprove) Auto-approval is off for this activity, so please review the requests.@endif
+                <a href="{{ route('club.society.my_activities.requests', $w->pk) }}">Review requests</a></div>
+        </div>
+    @endforeach
 
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         @if ($bearer->count() > 1)
@@ -69,7 +77,7 @@
                                     <span>{{ $a->creator->name ?? '' }}</span>
                                 </div>
                             </td>
-                            <td>{{ $a->status === 'PUBLISHED' ? $a->tookPart : '—' }}</td>
+                            <td>@if ($a->status !== 'PUBLISHED') — @elseif ($a->allowJoin && $a->state !== 'COMPLETED') {{ ($joined[$a->pk] ?? 0) }}{{ $a->maxParticipants !== null ? ' of ' . $a->maxParticipants : '' }} <span class="sa-sub">joined</span> @else {{ $a->tookPart }} @endif</td>
                             <td><span class="sa-tag {{ $a->status === 'DRAFT' ? 'draft' : ($a->state === 'COMPLETED' ? 'pub' : $a->tag) }}">{{ $a->state === 'COMPLETED' ? 'Published' : $a->stateLabel }}</span></td>
                             <td class="text-nowrap">
                                 @php $edit = \App\Services\ClubSociety\SocietyActivityService::creatorCanEdit((object) ['status' => $a->status, 'end_at' => $a->end?->format('Y-m-d H:i:s'), 'created_by_student_pk' => $a->creatorPk], $studentPk); @endphp
@@ -80,6 +88,11 @@
                                         <a class="btn btn-sm btn-outline-secondary" href="{{ route('club.society.my_activities.show', $a->pk) }}">View</a>
                                     @endif
                                 @else
+                                    @if ($a->creatorPk === $studentPk && ($pending[$a->pk] ?? 0) > 0)
+                                        <a class="btn btn-sm btn-primary" href="{{ route('club.society.my_activities.requests', $a->pk) }}">Requests ({{ $pending[$a->pk] }})</a>
+                                    @elseif ($a->creatorPk === $studentPk && $a->allowJoin)
+                                        <a class="btn btn-sm btn-outline-primary" href="{{ route('club.society.my_activities.requests', $a->pk) }}">Requests</a>
+                                    @endif
                                     <a class="btn btn-sm btn-outline-primary" href="{{ route('club.society.my_activities.show', $a->pk) }}">View</a>
                                     @if ($edit)
                                         <a class="btn btn-sm btn-outline-secondary" href="{{ route('club.society.my_activities.edit', $a->pk) }}">Edit</a>

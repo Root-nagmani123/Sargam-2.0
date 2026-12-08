@@ -46,6 +46,15 @@
     .sa-page .sa-cat-TALK { background: linear-gradient(120deg, #6d28d9, #a78bfa); }
     .sa-page .sa-cat-PUBLICATION { background: linear-gradient(120deg, #1d4ed8, #60a5fa); }
     .sa-page .sa-cat-OTHER, .sa-page .sa-cat- { background: linear-gradient(120deg, #0f766e, #4fb3a9); }
+    .sa-page .sa-state { border-radius: .4rem; padding: .5rem .75rem; text-align: center; font-weight: 500; }
+    .sa-page .sa-state-wait { background: #fef3c7; color: #92400e; }
+    .sa-page .sa-state-ok { background: #dcfce7; color: #166534; }
+    .sa-page .sa-state-no { background: #fee2e2; color: #991b1b; }
+    .sa-page .sa-tile-link { color: inherit; text-decoration: none; }
+    .sa-page .sa-tile-link:hover h2 { text-decoration: underline; }
+    .sa-page .sa-tile-link:focus-visible { outline: 2px solid var(--bs-primary); outline-offset: 2px; }
+    .sa-page .sa-progress { height: .4rem; border-radius: 999px; background: var(--bs-secondary-bg); overflow: hidden; }
+    .sa-page .sa-progress > span { display: block; height: 100%; background: #15803d; }
     @media print { .sa-noprint { display: none !important; } }
 </style>
 @endpush
