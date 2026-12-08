@@ -53,11 +53,32 @@ class MarksheetService
     public const SIGNATORY_ALIASES = [
         'UPPER DIVISION CLERK' => 'UDC',
         'ASSISTANT ADMINISTRATIVE OFFICER' => 'AAO',
+        // The 2024 / 2025 marksheets are "Compared By" an Assistant (2026-12-08).
+        'ASSISTANT' => 'AAO',
         'COE-INCHARGE' => 'COE',
+    ];
+
+    /**
+     * Printed marksheet layouts (views admin/coe/marksheet/templates/<key>), picked from the
+     * course name by templateFor() (2026-12-08). `dummy` is the general layout every other
+     * course keeps (subject / component wise), and what a marksheet published before the
+     * templates prints, since its snapshot names no template.
+     */
+    public const TEMPLATES = [
+        'fc' => 'Foundation Course',
+        'phase1' => 'IAS Professional Course Phase-I',
+        'phase2' => 'IAS Phase-II (final, cumulative)',
+        'dummy' => 'General (subject / component wise)',
     ];
 
     /** Marksheet group of the Director Assessment drives (merit's B). */
     private const DIRECTOR_GROUP = 'Director Assessment';
+
+    /** @var array<string, array<int, array<string, mixed>>> scope => meritSheets() */
+    private array $sheetCache = [];
+
+    /** @var array<int, ?array> course pk => directorOf() */
+    private array $directorCache = [];
 
     /** @var array<string, list<array<string, mixed>>> */
     private array $rowCache = [];
@@ -151,17 +172,44 @@ class MarksheetService
     private function build(string $scope): array
     {
         // Drive-wise: meritSheets() of $scope are the drives on this tab.
-        $live = $this->results->meritSheets($scope);
+        $live = $this->sheets($scope);
+        $courses = $this->courseDates(array_values(array_unique(array_column($live, 'course_pk'))));
 
         $candidates = [];
         foreach ($live as $sheet) {
-            $layout = $this->layout($sheet);
-            $info = $this->driveInfo($sheet['drives']);
-            foreach ($sheet['rows'] as $r) {
-                if ($r['result'] === null) {
+            $template = self::templateFor($sheet['course'], $sheet['course_short']);
+            // FC / Phase-I / Phase-II: the course's Director Assessment goes on its subject
+            // drive's marksheet (TOTAL → Director's Assessment → GRAND TOTAL), so the Director
+            // drive has none of its own while the course has a subject drive.
+            $director = null;
+            if ($template !== 'dummy') {
+                if ($sheet['partB'] !== [] && $this->hasSubjectSheet($sheet['course_pk'])) {
                     continue;
                 }
-                $candidates[] = $this->row($sheet, $info, $layout, $r);
+                if ($sheet['partB'] === []) {
+                    $director = $this->directorOf($sheet['course_pk']);
+                }
+            }
+            $layout = $this->layout($sheet);
+            $info = $this->driveInfo($sheet['drives']);
+            $rows = array_values(array_filter($sheet['rows'], fn ($r) => $r['result'] !== null));
+            $students = array_map(fn ($r) => (int) $r['student'], $rows);
+            $cadres = $this->cadres($students);
+            $earlier = $template === 'phase2' ? $this->earlierParts($students) : [];
+            foreach ($rows as $r) {
+                $pk = (int) $r['student'];
+                $ownDirector = null;
+                if ($director !== null) {
+                    // Their Director's Assessment is not final yet: the marksheet waits for it.
+                    if ($director['all_waiting'] || isset($director['waiting'][$pk])) {
+                        continue;
+                    }
+                    $ownDirector = $director['rows'][$pk] ?? null;
+                }
+                $candidates[] = array_replace(
+                    $this->row($sheet, $info, $layout, $r),
+                    $this->templateFields($template, $sheet, $r, $ownDirector, $cadres[$pk] ?? '', $courses[$sheet['course_pk']] ?? [], $earlier[$pk] ?? [])
+                );
             }
         }
 
@@ -223,6 +271,8 @@ class MarksheetService
         return array_replace($row, [
             'number' => $record->marksheet_number,
             'generated_on' => optional($record->generated_at)->format('d M Y') ?? '-',
+            // Under the Controller of Examinations' signature: the day the COE signed (= published).
+            'published_on' => $record->isPublished() ? (optional($record->published_at)->format('l d F, Y') ?? '') : '',
             'published' => $record->isPublished(),
             ...self::status($record->isPublished(), array_keys($signed)),
         ], $record->isPublished() ? [] : [
@@ -324,6 +374,230 @@ class MarksheetService
             'subjects' => array_map(fn ($g) => ['components' => $g['components']], $layout),
             'year' => $info['year'],
         ] + array_intersect_key($info, array_flip(['batch', 'exam_term', 'exam_type', 'examination']));
+    }
+
+    /* ───────────── Templates (2026-12-08) ───────────── */
+
+    /**
+     * The printed layout of a course's marksheets, from its name (or short name):
+     * "Foundation Course" / "FC-100" → fc, "Phase-I" → phase1, "Phase-II" → phase2, anything
+     * else (Phase-III / IV / V, in-service programmes, …) → dummy. The full name decides; the
+     * short name only when the full name names neither.
+     */
+    public static function templateFor(string $course, string $short = ''): string
+    {
+        foreach ([CourseParticipants::plainName($course), CourseParticipants::plainName($short)] as $name) {
+            if (preg_match('/\bphase\s*[-–]?\s*(I{1,3}|IV|VI{0,3}|\d+)\b/i', $name, $m)) {
+                return match (strtoupper($m[1])) {
+                    'I', '1' => 'phase1',
+                    'II', '2' => 'phase2',
+                    default => 'dummy',
+                };
+            }
+            if (preg_match('/foundation\s+course|\bFC\s*-?\s*\d+/i', $name)) {
+                return 'fc';
+            }
+        }
+
+        return 'dummy';
+    }
+
+    /** The view of a marksheet row's template; an unknown or missing one (older snapshots) is dummy. */
+    public static function templateView(array $m): string
+    {
+        $template = (string) ($m['template'] ?? 'dummy');
+
+        return 'admin.coe.marksheet.templates.'.(isset(self::TEMPLATES[$template]) ? $template : 'dummy');
+    }
+
+    /**
+     * The designation printed under a signature: Controller of Examinations for the COE, else
+     * the Signature Master designation in words ("Upper Division Clerk", "Assistant").
+     */
+    public static function signedAsLabel(?SignatureMaster $signature, string $as): string
+    {
+        $words = ['UDC' => 'Upper Division Clerk', 'AAO' => 'Assistant Administrative Officer', 'COE' => 'Controller of Examinations'];
+        $name = strtoupper(trim((string) $signature?->designation_name));
+        if ($as === 'COE' || $name === '' || isset($words[$name])) {
+            return $words[$as];
+        }
+
+        return ucwords(strtolower($name));
+    }
+
+    /** Merit sheets of $scope, read once per service. */
+    private function sheets(string $scope): array
+    {
+        return $this->sheetCache[$scope] ??= $this->results->meritSheets($scope);
+    }
+
+    /** Merit sheets of both tabs, keyed by drive id: a course's drives may sit on both. */
+    private function allSheets(): array
+    {
+        return $this->sheets('active') + $this->sheets('archived');
+    }
+
+    /** Whether the course has a held drive that is not a Director Assessment one. */
+    private function hasSubjectSheet(int $coursePk): bool
+    {
+        foreach ($this->allSheets() as $sheet) {
+            if ($sheet['course_pk'] === $coursePk && $sheet['partB'] === []) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * The course's Director's Assessment per OT, for its subject drive's marksheet, or null when
+     * it has no Director Assessment drive. rows: student pk => max / obtained / pass (summed over
+     * its Director drives); waiting: OTs who sit one but are not ranked on it yet; all_waiting:
+     * an Active Director drive whose assessment is not open yet (nobody's is final).
+     */
+    private function directorOf(int $coursePk): ?array
+    {
+        if (array_key_exists($coursePk, $this->directorCache)) {
+            return $this->directorCache[$coursePk];
+        }
+        $out = ['rows' => [], 'waiting' => [], 'all_waiting' => false];
+        $held = [];
+        foreach ($this->allSheets() as $driveId => $sheet) {
+            if ($sheet['course_pk'] !== $coursePk || $sheet['partB'] === []) {
+                continue;
+            }
+            $held[] = (int) $driveId;
+            foreach ($sheet['rows'] as $r) {
+                $pk = (int) $r['student'];
+                if ($r['result'] === null) {
+                    $out['waiting'][$pk] = true;
+
+                    continue;
+                }
+                $row = $out['rows'][$pk] ?? ['max' => 0.0, 'obtained' => 0.0, 'pass' => true];
+                $out['rows'][$pk] = [
+                    'max' => $row['max'] + (float) $sheet['maxB'],
+                    'obtained' => round($row['obtained'] + (float) $r['director'], 2),
+                    'pass' => $row['pass'] && $r['result'] === 'Pass',
+                ];
+            }
+            foreach ($sheet['blocked'] as $b) {
+                $out['waiting'][(int) $b['student']] = true;
+            }
+        }
+        // A Director drive still running (no assessment held yet) holds every marksheet back.
+        $out['all_waiting'] = ReexamService::excludeFrom(ExaminationDrive::where('course_master_pk', $coursePk)
+            ->where('status', ExaminationDrive::STATUS_ACTIVE)
+            ->whereHas('examinationType', fn ($q) => $q->where('exam_type_name', 'like', '%director%'))
+            ->whereNotIn('id', $held ?: [0]))
+            ->exists();
+
+        return $this->directorCache[$coursePk] = ($held === [] && ! $out['all_waiting'] ? null : $out);
+    }
+
+    /**
+     * What the FC / Phase-I / Phase-II templates print, added to the marksheet row (and frozen in
+     * its snapshot on publish): the template, cadre, course dates, and the summary table, subject
+     * totals → TOTAL → Director's Assessment → GRAND TOTAL, then the qualifying papers (not
+     * totalled; null obtained = NA). With the course's Director's Assessment folded in, the Grand
+     * Total adds it and the result is Pass only when both are.
+     */
+    private function templateFields(string $template, array $sheet, array $r, ?array $director, string $cadre, array $dates, array $earlier): array
+    {
+        $subjects = [];
+        foreach ($sheet['subjects'] as $key => $s) {
+            $subjects[] = ['name' => $s['name'], 'max' => (float) $s['max'], 'obtained' => (float) ($r['subjects'][$key] ?? 0)];
+        }
+        $totalMax = (float) array_sum(array_column($subjects, 'max'));
+        // A Director drive printed on its own (dummy course, or a course without a subject drive).
+        $director ??= $sheet['partB'] !== [] ? ['max' => (float) $sheet['maxB'], 'obtained' => (float) $r['director'], 'pass' => $r['result'] === 'Pass'] : null;
+        $ownDirector = $sheet['partB'] !== [];
+        $qualifying = [];
+        foreach (array_keys(ResultMarksService::QUALIFYING) as $paper) {
+            $max = $sheet['qualifying'][$paper] ?? null;
+            $qualifying[$paper] = ['max' => $max, 'obtained' => $max === null ? null : ($r['qualifying'][$paper] ?? null)];
+        }
+        $total = (float) $r['total_a'];
+        $grand = round($total + ($director['obtained'] ?? 0), 2);
+
+        return [
+            'template' => $template,
+            'cadre' => $cadre !== '' ? $cadre : '-',
+            // "Note: Pass marks 50% in each subject." (the OT's service percentage, ResultMarksService::passingPercent()).
+            'pass_percent' => (float) ($r['passing_percent'] ?? 50),
+            'course_from' => $dates['from'] ?? null,
+            'course_to' => $dates['to'] ?? null,
+            'summary' => [
+                'subjects' => $subjects,
+                'total' => ['max' => $totalMax, 'obtained' => $total],
+                'director' => $director === null ? null : ['max' => $director['max'], 'obtained' => $director['obtained']],
+                'grand' => ['max' => $totalMax + ($director['max'] ?? 0), 'obtained' => $grand],
+                'qualifying' => $qualifying,
+            ],
+            // Phase-II: the OT's published FC and Phase-I marksheets (final exam total + Academy Assessment).
+            'earlier' => $earlier,
+        ] + ($director !== null && ! $ownDirector ? [
+            'grand' => $grand,
+            'result' => $r['result'] === 'Pass' && $director['pass'] ? 'Pass' : 'Fail',
+        ] : []);
+    }
+
+    /** Course start / end (Y-m-d) by course pk; course_master.start_year holds the start date. */
+    private function courseDates(array $coursePks): array
+    {
+        if ($coursePks === []) {
+            return [];
+        }
+        $date = fn ($v) => $v && strtotime((string) $v) ? date('Y-m-d', strtotime((string) $v)) : null;
+
+        return DB::table('course_master')->whereIn('pk', $coursePks)->get(['pk', 'start_year', 'end_date'])
+            ->mapWithKeys(fn ($c) => [(int) $c->pk => ['from' => $date($c->start_year), 'to' => $date($c->end_date)]])
+            ->all();
+    }
+
+    /** Cadre name by student pk. */
+    private function cadres(array $students): array
+    {
+        if ($students === []) {
+            return [];
+        }
+
+        return DB::table('student_master as s')
+            ->leftJoin('cadre_master as c', 'c.pk', '=', 's.cadre_master_pk')
+            ->whereIn('s.pk', $students)
+            ->pluck('c.cadre_name', 's.pk')
+            ->map(fn ($v) => trim((string) $v))
+            ->mapWithKeys(fn ($v, $pk) => [(int) $pk => $v])
+            ->all();
+    }
+
+    /**
+     * Phase-II: each OT's latest published FC and Phase-I marksheets, by student pk => template
+     * => course, final (the TOTAL row) and assessment (Director's Assessment, or null). Only
+     * marksheets published with a template carry a summary; older ones give nothing.
+     */
+    private function earlierParts(array $students): array
+    {
+        if ($students === [] || ! self::enabled()) {
+            return [];
+        }
+        $out = [];
+        Marksheet::where('status', Marksheet::STATUS_PUBLISHED)->whereIn('student_master_pk', $students)
+            ->orderBy('published_at')->orderBy('pk')->get()
+            ->each(function (Marksheet $m) use (&$out) {
+                $snap = is_array($m->snapshot) ? $m->snapshot : [];
+                $template = $snap['template'] ?? null;
+                if (! in_array($template, ['fc', 'phase1'], true) || ! isset($snap['summary']['total'])) {
+                    return;
+                }
+                $out[(int) $m->student_master_pk][$template] = [
+                    'course' => (string) ($snap['course'] ?? ''),
+                    'final' => $snap['summary']['total'],
+                    'assessment' => $snap['summary']['director'] ?? null,
+                ];
+            });
+
+        return $out;
     }
 
     /** Legacy course-wise marksheets: Active while the course has an Active drive, else Archived. */

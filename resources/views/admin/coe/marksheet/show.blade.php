@@ -29,6 +29,26 @@
 .ms-watermark { position: absolute; left: 50%; top: 50%; width: 55%; max-width: 340px; height: auto;
                 transform: translate(-50%, -50%); opacity: .12; z-index: -1; pointer-events: none; user-select: none;
                 -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+/* FC / Phase-I / Phase-II templates (2026-12-08, as the printed LBSNAA marksheets). */
+.mt-sheet { font-size: 12.5px; }
+.mt-sheet .ms-head img { width: 70px; }
+.mt-name { font-size: 18px; line-height: 1.3; }
+.mt-course { font-size: 14px; font-weight: 700; margin-top: 8px; }
+.mt-dates { font-weight: 600; }
+.mt-title { font-size: 15px; font-weight: 700; margin: 12px 0 4px; }
+.mt-who { margin: 8px 0 12px; border-collapse: collapse; }
+.mt-who th { font-weight: 700; padding: 2px 28px 2px 0; white-space: nowrap; }
+.mt-who td { font-weight: 600; padding: 2px 0; }
+.mt-table th, .mt-table tr.mt-band td { font-weight: 700; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.mt-fc .mt-table th, .mt-fc .mt-table tr.mt-band td { background: #c4bd97; }
+.mt-phase1 .mt-table th, .mt-phase1 .mt-table tr.mt-band td { background: #d9d9d9; }
+.mt-table td { padding: 7px; }
+.mt-note { display: flex; justify-content: space-between; gap: 12px; margin-top: 10px; font-weight: 600; }
+.mt-signs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 36px; text-align: center; font-weight: 600; }
+.mt-sign-cap { text-align: left; margin-bottom: 6px; }
+.mt-sign img { max-width: 120px; max-height: 44px; object-fit: contain; display: block; margin: 0 auto 4px; }
+.mt-screen-note { margin-top: 6px; color: #b54708; font-size: 11px; }
+@media print { .mt-screen-note { display: none !important; } }
 @media print {
     /* No page margin: the browser then has nowhere to print its header / footer (date, title,
        server address); the sheet keeps its 12mm inside instead (tester 2026-12-03). */
@@ -41,11 +61,6 @@
 @endpush
 
 @section('setup_content')
-@php
-    $num = fn ($v) => number_format($v, 2);
-    $roman = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
-    $grandMax = 0;
-@endphp
 <div class="container-fluid coe-page">
     <x-breadcrum title="View Marksheet" :showBack="true"
                  :items="['Setup', 'COE', 'Document Management', 'View Marksheet']">
@@ -59,76 +74,8 @@
 
     <div class="ms-sheet">
         <img class="ms-watermark" src="{{ asset('images/lbsnaa_logo.jpg') }}" alt="" aria-hidden="true">
-        <div class="ms-head">
-            <img src="{{ asset('images/lbsnaa_logo.jpg') }}" alt="LBSNAA emblem">
-            <div class="ms-hi">लाल बहादुर शास्त्री राष्ट्रीय प्रशासन अकादमी<br>(भारत सरकार)<br>मसूरी- 248179</div>
-            <div class="ms-en">Lal Bahadur Shastri National Academy of Administration<br>(Government of India)<br>Mussoorie-248 179</div>
-            <div class="ms-sub">Performance during the period of Training (Institutional as well as practical)<br>({{ $m['course'] }})</div>
-            <div class="fw-bold mt-1">अंक तालिका/MARKS-SHEET</div>
-        </div>
-
-        <div class="ms-who">
-            <div>नाम/Name: <span>{{ $m['name'] }}</span></div>
-            <div>अनुक्रमांक/Roll No.: <span>{{ $m['roll'] }}</span></div>
-            <div>सेवा/Service: <span>{{ $m['service'] }}</span></div>
-        </div>
-
-        <table class="ms-table">
-            <thead>
-                <tr>
-                    <th colspan="2">पाठ्यक्रम/Course</th>
-                    <th>गतिविधि/Activity</th>
-                    <th>कुल अंक/<br>Total Marks</th>
-                    <th>प्राप्तांक/<br>Marks obtained</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach ($subjects as $name => $s)
-                    @foreach ($s['components'] as $component => $max)
-                        @php $grandMax += $max; @endphp
-                        <tr>
-                            @if ($loop->first)
-                                <td rowspan="{{ count($s['components']) }}" class="ms-num">{{ $roman[$loop->parent->index] ?? $loop->parent->iteration }}.</td>
-                                <td rowspan="{{ count($s['components']) }}">{{ $name }}</td>
-                            @endif
-                            <td>{{ $component }}</td>
-                            <td class="ms-num">{{ $num($max) }}</td>
-                            <td class="ms-num">{{ $num($m['marks'][$name][$component]) }}</td>
-                        </tr>
-                    @endforeach
-                @endforeach
-                <tr class="ms-total">
-                    <td colspan="3" class="text-center">कुल योग / Grand Total</td>
-                    <td class="ms-num">{{ $num($grandMax) }}</td>
-                    <td class="ms-num">{{ $num($m['grand']) }}</td>
-                </tr>
-            </tbody>
-        </table>
-
-        <div class="d-flex justify-content-between mt-2">
-            {{-- Remarks are written by hand on the printed sheet (the number still shows in the lists). --}}
-            <div class="flex-grow-1 me-4">Remarks: <span class="d-inline-block border-bottom border-dark" style="width: 70%;">&nbsp;</span></div>
-            <div>Result: <strong>{{ $m['result'] }}</strong></div>
-        </div>
-
-        <div class="ms-signs">
-            @foreach ($signatories as $designation => $caption)
-                @php $sig = $signatures->get($designation); @endphp
-                <div class="ms-sign">
-                    <div class="ms-sign-cap">{{ $caption === 'Controller of Examination' ? '' : $caption.':' }}&nbsp;</div>
-                    @if ($sig)
-                        <img src="{{ route('admin.coe.signature-master.file', ['signature' => $sig->pk]) }}" alt="Signature of {{ $sig->person_name }}">
-                        <div>({{ $sig->person_name }})</div>
-                    @elseif (! $m['published'])
-                        {{-- Blank until the UDC / AAO / COE verifies (MarksheetService::verify()). --}}
-                        <div class="ms-sign-empty"></div>
-                    @else
-                        <div class="ms-sign-empty">No active {{ $designation }} signature in Signature Master</div>
-                    @endif
-                    <div>{{ $caption === 'Controller of Examination' ? $caption : $designation }}</div>
-                </div>
-            @endforeach
-        </div>
+        {{-- The course's layout: fc / phase1 / phase2 / dummy (MarksheetService::templateFor(), 2026-12-08). --}}
+        @include(\App\Services\COE\MarksheetService::templateView($m))
     </div>
 </div>
 @endsection

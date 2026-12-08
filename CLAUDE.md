@@ -8,6 +8,33 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-08: Marksheet templates: FC, Phase-I, Phase-II and dummy, picked by course name.** The
+  printed marksheet follows the LBSNAA formats the client sent (FC 2025, Phase-I 2024, Final Ph.-II).
+  `MarksheetService::templateFor()`: full name (else short name) with "Phase-I" → `phase1`,
+  "Phase-II" → `phase2`, "Foundation Course" / "FC-100" → `fc`, anything else (Phase-III/IV/V,
+  in-service, …) → `dummy` = the old subject / component layout (Remarks line kept). Views
+  `marksheet/templates/{fc,phase1,phase2,dummy}` + shared `_header`, `_summary`, `_signatures`;
+  `show.blade.php` includes `templateView($m)`. **FC / Phase-I:** one row per subject → TOTAL →
+  Director's Assessment → GRAND TOTAL → Hindi / ICT (Computer Module on Phase-I) below, not totalled,
+  "NA" with no mark (max printed from the template, 50 / 75, when not held); FC prints Service,
+  Phase-I Cadre (`student_master.cadre_master_pk`); course dates in the header; "Pass marks N% in
+  each subject" (the OT's service percentage); signatures "[Name]" + designation in words, COE with
+  the publish date (`published_on`). **On FC / Phase-I / Phase-II the course's Director Assessment
+  drive is folded into its subject drive's marksheet** (`directorOf()`, both tabs): Grand Total adds
+  it, Result = Pass only if both are; the Director drive then gets no marksheet of its own (unless
+  the course has no subject drive); an OT's marksheet **waits** until their Director's Assessment
+  is final, and all wait while an Active Director drive is not held yet. Dummy courses stay
+  drive-wise as before. **Phase-II** (cumulative): FC and Phase-I rows come from the OT's latest
+  **published** FC / Phase-I marksheet (snapshot `summary`; older ones give nothing), Phase-II =
+  this drive (District Training = subject total, Academy Assessment = Director); U.P.S.C. marks are
+  not held in Sargam, so blank cells (handwritten) and no Grand Total until every part is there; no
+  scaling (the sample's FC 450 → 150 is not applied). Row / snapshot keys added: `template`,
+  `summary`, `cadre`, `course_from` / `course_to`, `pass_percent`, `earlier`. A marksheet published
+  before keeps the dummy layout (no `template` in its snapshot). Signature Master designation
+  **"ASSISTANT"** now signs as Compared By (`SIGNATORY_ALIASES`). Re-exam marksheet unchanged (the
+  FC sample's "* qualified in re-examination" footnote is not done). Tests:
+  `CoeMarksheetTemplateFlowTest`.
+
 - **2026-12-07: Re-exam dates may not include a day with another exam of the course.** Tester: a
   re-exam must not be set on a date that already has an exam. Create Re-exam and Edit Re-exam refuse
   (422) a start–end range holding any day on which the same course already has an exam: "An exam is
@@ -1138,6 +1165,9 @@ All rules in `ResultMarksService` (RMS) and `MarksModeration`.
   full names; `MarksheetService::SIGNATORY_ALIASES` maps them (`UPPER DIVISION CLERK` → UDC,
   `ASSISTANT ADMINISTRATIVE OFFICER` → AAO, `COE-Incharge` → COE). Another name signs nothing
   until it is added there.
+- **Layout per course** (2026-12-08): `templateFor()` → `fc` / `phase1` / `phase2` / `dummy`, views
+  under `marksheet/templates/`; FC / Phase-I / Phase-II fold the course's Director Assessment drive
+  into the subject drive's marksheet (see New functionality). Dummy courses are drive-wise as above.
 - No server PDF: `marksheet/show.blade.php` prints A4 via `window.print()` with `@page { margin: 0 }`, so the browser adds no date / title / URL (the sheet pads 12mm itself). The sheet
   itself doesn't print the marksheet number; under the table it has a blank
   "Remarks: ____" line (handwritten) next to Result. The LBSNAA logo
@@ -1190,6 +1220,12 @@ dashboard; `coe_seat_allocation` opens My Exam Seat.
   can't be frozen there). Saving components does not stop it.
 - Route-level permission missing on many COE screens (see Access control).
 - Signature Master designations other than the aliases in `SIGNATORY_ALIASES` sign nothing (see Marksheets).
+- Marksheet templates: Phase-II has no U.P.S.C. marks (not in Sargam) and takes FC / Phase-I only from
+  marksheets published with a template; a course with two subject drives prints its Director's
+  Assessment on both; the re-exam footnote of the FC sample is not printed.
+- `CoeMarksheetFlowTest::test_every_listed_marksheet_is_a_ranked_ot_with_a_result_and_a_number` (calls
+  `marksheet.show` with `course`, not `sheet`) and `CoeMeritMultiSubjectFlowTest::test_merit_and_marksheets_are_drive_wise`
+  (176 vs 88 marksheets) fail on the dev DB, before and after 2026-12-08.
 - Service Passing Marks shown as % but used as raw marks; Grade Master unused.
 - `weightage` stored but unused in results.
 - Compilation totals (raw) differ from merit/marksheet totals (moderated, where moderated).
