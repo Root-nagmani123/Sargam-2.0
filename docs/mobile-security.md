@@ -9,6 +9,7 @@
   - When the 30-minute session ends, Laravel signs the user back in from the cookie on a fresh session. `AppRememberedLogin` then rebuilds `user_roles` (including `Student-OT`) and signs out an employee who has been made inactive since.
   - Closed accounts are signed out by `LogoutClosedAccount` on every request, remembered or not.
   - Signing out deletes that device's cookie and token only. Signing out on the web or on another phone leaves the app signed in. An approved account deletion deletes all of the account's tokens.
+  - A password change made in Sargam (change-password screen, FC reset or OTP change) deletes the account's other app tokens and signs its other browser sessions out on their next request (`LogoutAfterPasswordChange`; FC staged sessions via `FcRosterAuthService`). A password changed in Active Directory outside Sargam ends no app sign-in.
   - Only the app is remembered: a remember cookie used from a client without the `SargamApp` marker is signed out (`AppRememberedLogin`).
 - **Session binding.** `BindSessionToUserAgent` still applies. A copied session cookie used from another browser is rejected. In the app, a WebView update (new User-Agent) only replaces the session: the device's remember cookie signs it straight back in.
 - **Who gets the long sign-in.** It is chosen by the `SargamApp` User-Agent marker, which any client can send. Sending it only lengthens the sender's own sign-in on their own device. It grants no access. This is accepted, and it is why the marker is used for nothing else.
