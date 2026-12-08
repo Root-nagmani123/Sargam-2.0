@@ -6,6 +6,7 @@ use App\Http\Middleware\AppRememberedLogin;
 use App\Http\Middleware\ApplyFileLink;
 use App\Http\Middleware\Authenticate;
 use App\Http\Middleware\BindSessionToUserAgent;
+use App\Http\Middleware\LogoutAfterPasswordChange;
 use App\Http\Middleware\LogoutClosedAccount;
 use App\Http\Middleware\BlockFcFormBuilderAction;
 use App\Http\Middleware\BlockFcFormBuilderDelete;
@@ -87,6 +88,8 @@ class Kernel extends HttpKernel
             LogoutClosedAccount::class,
             // Android app: finish a remembered sign-in (roles, inactive check) and keep it alive.
             AppRememberedLogin::class,
+            // End the account's other sessions once its password changes.
+            LogoutAfterPasswordChange::class,
             ShareErrorsFromSession::class,
             VerifyCsrfToken::class,
             SubstituteBindings::class,

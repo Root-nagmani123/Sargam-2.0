@@ -9271,16 +9271,23 @@ class UserController extends Controller
                 return back()->withErrors(['error' => 'LDAP user not found']);
             }
 
-            // 🔹 Change password in LDAP
+            // 🔹 Change password in LDAP. setPassword() only queues the change (and throws
+            // unless the connection uses SSL or TLS); save() sends it to the directory.
             $ldapUser->setPassword($request->new_password);
+            if (! $ldapUser->save()) {
+                return back()->withErrors(['ldap_error' => 'LDAP Error: the directory did not accept the new password.']);
+            }
 
-            // The password has changed: sign the user's other phones out (this device stays
-            // signed in). Before the local save, which fails on its own (no updated_at column).
+            // The password has changed: sign the user's other phones out (this device stays signed in).
             \App\Support\DeviceSessionGuard::revokeTokens([$user->pk], Auth::guard()->currentRememberToken());
 
-            // 🔹 OPTIONAL: Update local password if stored
+            // 🔹 Update the local copy. user_credentials has no updated_at column.
+            $user->timestamps = false;
             $user->jbp_password = Hash::make($request->new_password);
             $user->save();
+
+            // Other browser sessions are signed out on their next request; this one stays.
+            \App\Http\Middleware\LogoutAfterPasswordChange::remember($request->session(), $user->pk, $user->jbp_password);
 
             // return redirect()
             //     ->route('profile')

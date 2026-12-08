@@ -9,6 +9,7 @@ use App\Support\DeviceSessionGuard;
 use App\Support\SargamApp;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Tests\Feature\Concerns\RollsBackAgainstAppDatabase;
 use Tests\TestCase;
@@ -215,6 +216,7 @@ class MobileAppTest extends TestCase
         // The password lives in LDAP: the directory accepts the old one and takes the new one.
         $ldapUser = \Mockery::mock();
         $ldapUser->shouldReceive('setPassword')->once()->with('New-Pass-123!');
+        $ldapUser->shouldReceive('save')->once()->andReturn(true);
         Adldap::shouldReceive('auth->attempt')->andReturn(true);
         Adldap::shouldReceive('search->users->find')->andReturn($ldapUser);
 
@@ -224,7 +226,10 @@ class MobileAppTest extends TestCase
                 'new_password' => 'New-Pass-123!',
                 'new_password_confirmation' => 'New-Pass-123!',
             ])
-            ->assertRedirect(); // the LDAP change itself is asserted by setPassword()->once()
+            ->assertRedirect()
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('success');
+        $this->assertTrue(Hash::check('New-Pass-123!', (string) DB::table('user_credentials')->where('pk', $user->pk)->value('jbp_password')));
 
         Auth::forgetGuards();
         $this->flushSession();
@@ -235,6 +240,71 @@ class MobileAppTest extends TestCase
         $this->flushSession();
         $this->asApp()->withCookie($recaller, $thisPhone)->get(route('app.home'))->assertOk();
         $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_changing_the_password_signs_the_other_browsers_out_and_keeps_this_one(): void
+    {
+        $user = $this->studentWithPassword('Old-Pass-123!');
+        $this->withHeader('User-Agent', 'Mozilla/5.0 (Windows NT 10.0) Chrome/140');
+        $signIn = fn () => $this->post(route('post_login'), ['username' => $user->user_name, 'password' => 'Old-Pass-123!'])->assertRedirect();
+
+        // Another browser signs in first (its session is stamped on that request).
+        $signIn();
+        $this->assertAuthenticatedAs($user);
+        $otherBrowser = session()->all();
+
+        // This browser signs in and changes the password.
+        Auth::forgetGuards();
+        $this->flushSession();
+        $signIn();
+        $ldapUser = \Mockery::mock();
+        $ldapUser->shouldReceive('setPassword')->once()->with('New-Pass-123!');
+        $ldapUser->shouldReceive('save')->once()->andReturn(true);
+        Adldap::shouldReceive('auth->attempt')->andReturn(true);
+        Adldap::shouldReceive('search->users->find')->andReturn($ldapUser);
+        $this->post(route('admin.password.submit_change_password'), [
+            'current_password' => 'Old-Pass-123!',
+            'new_password' => 'New-Pass-123!',
+            'new_password_confirmation' => 'New-Pass-123!',
+        ])->assertSessionHas('success');
+
+        Auth::forgetGuards();
+        $this->get(route('admin.password.change_password'))->assertOk();
+        $this->assertAuthenticatedAs($user);
+
+        Auth::forgetGuards();
+        $this->flushSession();
+        $this->withSession($otherBrowser)->get(route('admin.password.change_password'))
+            ->assertRedirect('/')
+            ->assertSessionHas('error', 'Your password was changed. Please sign in again.');
+        $this->assertGuest();
+    }
+
+    public function test_a_password_the_directory_refuses_changes_nothing(): void
+    {
+        $user = $this->studentWithPassword('Old-Pass-123!');
+        $before = DB::table('user_credentials')->where('pk', $user->pk)->value('jbp_password');
+        $recaller = Auth::guard()->getRecallerName();
+        $otherPhone = $this->rememberCookie($user);
+
+        $ldapUser = \Mockery::mock();
+        $ldapUser->shouldReceive('setPassword')->once();
+        $ldapUser->shouldReceive('save')->once()->andReturn(false);
+        Adldap::shouldReceive('auth->attempt')->andReturn(true);
+        Adldap::shouldReceive('search->users->find')->andReturn($ldapUser);
+
+        $this->withHeader('User-Agent', 'Mozilla/5.0 (Windows NT 10.0) Chrome/140')
+            ->post(route('post_login'), ['username' => $user->user_name, 'password' => 'Old-Pass-123!'])->assertRedirect();
+        $this->post(route('admin.password.submit_change_password'), [
+            'current_password' => 'Old-Pass-123!',
+            'new_password' => 'New-Pass-123!',
+            'new_password_confirmation' => 'New-Pass-123!',
+        ])->assertSessionHasErrors('ldap_error');
+
+        $this->assertSame($before, DB::table('user_credentials')->where('pk', $user->pk)->value('jbp_password'));
+        Auth::forgetGuards();
+        $this->flushSession();
+        $this->asApp()->withCookie($recaller, $otherPhone)->get(route('app.home'))->assertOk();
     }
 
     public function test_a_browser_sign_in_is_not_remembered(): void

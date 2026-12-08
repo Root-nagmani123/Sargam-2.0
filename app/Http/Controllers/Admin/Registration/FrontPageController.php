@@ -1663,6 +1663,11 @@ class FrontPageController extends Controller
             );
         });
 
+        // Other sessions of the account are signed out on their next request; this one stays.
+        if (Auth::check() && trim((string) Auth::user()->mobile_no) === $mobile) {
+            \App\Http\Middleware\LogoutAfterPasswordChange::remember($request->session(), Auth::id(), $hashed);
+        }
+
         return back()->with('sweet_success', 'Password changed successfully.');
     }
 
