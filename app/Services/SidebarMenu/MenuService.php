@@ -734,10 +734,8 @@ class MenuService
     public function getAppMenus()
     {
         if (! isSidebarPrivilegedUser()) {
-            $menus = $this->getMenus();
-
             // A user with no role gets header tabs without menus: nothing to launch.
-            return $menus->filter(fn ($category) => $category->groups->contains(fn ($group) => isset($group->menus)))->values();
+            return userHasAssignedRoles() ? $this->getMenus() : collect();
         }
 
         return $this->visibleTree($this->categoryStructure(), null);

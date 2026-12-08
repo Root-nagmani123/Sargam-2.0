@@ -106,13 +106,21 @@ class FileLinkTest extends TestCase
         $this->get(self::PROBE . '?' . FileLink::PARAM . '=' . $token)->assertStatus(410);
     }
 
+    public function test_a_link_with_empty_or_padded_query_values_opens(): void
+    {
+        // The global middleware turns '' into null and trims; the link still matches.
+        $token = $this->linkFor($this->anyUser(), self::PROBE, ['course_id' => '', 'name' => ' a ', 'format' => 'pdf']);
+
+        $this->get(self::PROBE . '?course_id=&name=%20a%20&format=pdf&' . FileLink::PARAM . '=' . $token)->assertOk();
+    }
+
     public function test_a_link_opens_nothing_but_its_own_url(): void
     {
         $token = $this->linkFor($this->anyUser(), self::PROBE, ['month' => '5']);
 
         $this->get(self::PROBE . '?month=6&' . FileLink::PARAM . '=' . $token)->assertStatus(410);
         $this->get(self::PROBE . '?' . FileLink::PARAM . '=' . $token)->assertStatus(410);
-        $this->get('/admin/dashboard?month=5&' . FileLink::PARAM . '=' . $token)->assertStatus(410);
+        $this->get(route('admin.dashboard', [], false) . '?month=5&' . FileLink::PARAM . '=' . $token)->assertStatus(410);
         $this->get(self::PROBE . '?month=5&' . FileLink::PARAM . '=not-a-real-token')->assertStatus(410);
     }
 
@@ -127,19 +135,19 @@ class FileLinkTest extends TestCase
     public function test_the_app_script_is_only_sent_to_the_android_app(): void
     {
         $user = $this->anyUser();
-        $marker = 'file-link.store';
+        $marker = json_encode(route('file-link.store')); // as the script's @json writes it
 
         $browser = $this->as($user, [])->get(route('admin.dashboard'));
         if ($browser->status() !== 200) {
             $this->markTestSkipped('dashboard not reachable for the probe user');
         }
-        $browser->assertDontSee(route($marker), false);
+        $browser->assertDontSee($marker, false);
 
         // Start over so the session is not bound to the first request's User-Agent.
         $this->flushSession();
         $this->as($user, [])
             ->withHeaders(['User-Agent' => 'Mozilla/5.0 (Linux; Android 14; Pixel 8 Build/AP2A; wv) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36'])
             ->get(route('admin.dashboard'))
-            ->assertSee(route($marker), false);
+            ->assertSee($marker, false);
     }
 }

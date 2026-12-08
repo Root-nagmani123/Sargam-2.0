@@ -125,6 +125,30 @@ class MobileAppTest extends TestCase
         $this->assertEqualsWithDelta(time() + SargamApp::REMEMBER_MINUTES * 60, $cookie->getExpiresTime(), 120);
     }
 
+    public function test_a_remember_cookie_replayed_from_a_browser_signs_nobody_in(): void
+    {
+        $user = $this->anyUser();
+        $token = Str::random(60);
+        Auth::getProvider()->updateRememberToken($user, $token);
+
+        $this->withHeader('User-Agent', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/140.0 Safari/537.36')
+            ->withCookie(Auth::guard()->getRecallerName(), $user->pk . '|' . $token . '|' . $user->getAuthPassword())
+            ->get(route('admin.dashboard'))
+            ->assertRedirect('/');
+        $this->assertGuest();
+    }
+
+    public function test_a_user_with_no_role_gets_no_modules(): void
+    {
+        $user = User::query()->whereDoesntHave('roles')->orderBy('pk')->first();
+        if (! $user) {
+            $this->markTestSkipped('no user without a role');
+        }
+
+        $this->actingAs($user)->withSession(['user_roles' => $user->sessionRoles()])
+            ->getJson(route('app.api.modules'))->assertOk()->assertExactJson(['modules' => []]);
+    }
+
     public function test_a_remembered_sign_in_of_an_inactive_employee_is_ended(): void
     {
         $user = User::query()->where('user_category', 'E')

@@ -171,6 +171,14 @@
             api.page('next').draw('page');
         }
         var near = whenNear(status, more);
+        // A failed page load fires no draw: step back so the next scroll asks for it again.
+        api.on('xhr', function (e, s, json) {
+            if (json || !pending) return;
+            pending = null;
+            busy = false;
+            api.page('previous');
+            update();
+        });
         api.on('draw', function () {
             if (pending) {
                 // Our own next page: the earlier rows go back above it, in order.

@@ -166,10 +166,10 @@
         fetch(url, { credentials: 'same-origin', signal: abort ? abort.signal : undefined })
             .then(function (r) {
                 if (current === null || current.url !== url) return;
-                // Session ended (sent to a login page): reload the link the normal way
-                // so the user signs in and comes back to it.
+                // Session ended (sent to a login page): reload this page, so the user
+                // signs in and comes back here, not to a file the WebView cannot show.
                 if (r.redirected && /(^\/$|login)/i.test(new URL(r.url).pathname)) {
-                    window.location.href = url;
+                    window.location.reload();
                     return;
                 }
                 if (!r.ok) throw new Error('HTTP ' + r.status);

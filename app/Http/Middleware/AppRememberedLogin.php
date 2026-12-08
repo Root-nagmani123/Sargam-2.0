@@ -33,11 +33,18 @@ class AppRememberedLogin
             /** @var User $user */
             $user = $guard->user();
 
-            if ($user->isInactiveEmployee()) {
+            // Only the app is remembered: a remember cookie copied into a browser would
+            // otherwise start a fresh session that BindSessionToUserAgent binds to that
+            // browser. Same bar as that check: a copied User-Agent still passes.
+            $notApp = ! SargamApp::isApp($request);
+
+            if ($notApp || $user->isInactiveEmployee()) {
                 $guard->logout();
                 $request->session()->invalidate();
                 $request->session()->regenerateToken();
-                $message = 'Your account is inactive. Please contact the administrator.';
+                $message = $notApp
+                    ? 'Your session could not be verified on this device. Please sign in again.'
+                    : 'Your account is inactive. Please contact the administrator.';
 
                 return $request->expectsJson()
                     ? response()->json(['message' => $message], 401)

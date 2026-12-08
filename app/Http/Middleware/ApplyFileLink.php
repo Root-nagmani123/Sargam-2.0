@@ -38,11 +38,14 @@ class ApplyFileLink
         Auth::guard()->forgetUser();
 
         $link = is_string($token) ? FileLink::find($token) : null;
+        // Parsed from the raw query string, as FileLinkController did: the query bag has
+        // already been trimmed and had '' turned into null by the global middleware.
+        parse_str((string) $request->server->get('QUERY_STRING', ''), $query);
 
         if ($link === null
             || ! in_array($request->getMethod(), ['GET', 'HEAD'], true)
             || $request->getBaseUrl() . $request->getPathInfo() !== $link['path']
-            || $request->query->all() !== $link['query']) {
+            || $query !== $link['query']) {
             return response('This link has expired. Go back to the Sargam app and tap the file again.', 410)
                 ->header('Content-Type', 'text/plain; charset=UTF-8');
         }
