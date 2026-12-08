@@ -138,6 +138,36 @@ class CoeParticipantCodeFlowTest extends TestCase
         $this->generate(['show' => ['password']])->assertStatus(422);
     }
 
+    public function test_select_unique_codes_shows_what_generate_chose_for_the_faculty(): void
+    {
+        $this->generate(['show' => ['ot_code', 'ot_name']])->assertOk();
+        $this->generate(['subject' => $this->otherSubject, 'prefix' => 'ZZO-'])->assertOk();
+
+        $controller = app(\App\Http\Controllers\Admin\COE\ExaminationDriveController::class);
+        $details = new \ReflectionMethod($controller, 'uniqueCodeDetails');
+        $details->setAccessible(true);
+        $drive = new \App\Models\ExaminationDrive;
+        $drive->course_master_pk = $this->course;
+        $drive->academic_session = $this->batch;
+
+        $codes = ParticipantCode::where('course_master_pk', $this->course)->where('batch', $this->batch)
+            ->pluck('unique_code')->map(fn ($c) => trim($c))->all();
+        $shown = $details->invoke($controller, $drive, $this->subject, $codes);
+
+        // Each code shows only the fields ticked for its subject (OT Code, OT Name), never Roll Number / User Name.
+        $this->assertNotEmpty($shown);
+        foreach ($this->codes() as $code) {
+            $fields = array_column($shown[trim($code->unique_code)] ?? [], 1, 0);
+            $this->assertSame([], array_diff(array_keys($fields), ['OT Code', 'OT Name']));
+            $ot = trim((string) DB::table('student_master')->where('pk', $code->student_master_pk)->value('generated_OT_code'));
+            if ($ot !== '') {
+                $this->assertSame($ot, $fields['OT Code'] ?? null);
+            }
+        }
+        // The other subject chose nothing: its codes show the code alone.
+        $this->assertArrayNotHasKey(trim($this->codes($this->otherSubject)->first()->unique_code), $shown);
+    }
+
     public function test_generating_again_keeps_every_code_and_codes_only_new_ots(): void
     {
         $this->generate()->assertOk();

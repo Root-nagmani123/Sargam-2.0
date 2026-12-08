@@ -253,6 +253,13 @@ $(function () {
     @endphp
     var PASSING_RULE = @json($passingRule);
 
+    // View (a drive not pending at CC): the same details, read-only, slots as text.
+    var readOnly = false;
+    function slotText(c) {
+        var show = function (d) { if (!d) { return '-'; } var p = d.slice(0, 10).split('-'); return p[2] + '-' + p[1] + '-' + p[0] + (d.length > 10 ? ' ' + d.slice(11, 16) : ''); };
+        return '<span class="text-nowrap">' + esc(show(c.cc_start)) + '</span> – <span class="text-nowrap">' + esc(show(c.cc_end)) + '</span>';
+    }
+
     function loadDetails(id) {
         var $box = $('#ccdcDetails').html('<div class="text-muted small">Loading drive details…</div>');
         $.getJSON(DETAILS_URL.replace('__ID__', id)).done(function (d) {
@@ -263,10 +270,10 @@ $(function () {
             html += '<div class="ccdc-sec-title">Subject &amp; Faculty</div><div class="table-responsive"><table class="ccdc-mini"><thead><tr><th>#</th><th>Subject</th><th>Faculty</th></tr></thead><tbody>' +
                 (d.mapping.length ? d.mapping.map(function (m, i) { return '<tr><td>' + (i + 1) + '</td><td>' + esc(m.subject) + '</td><td>' + esc(m.faculty) + '</td></tr>'; }).join('')
                                   : '<tr><td colspan="3" class="text-muted">No subject mapped.</td></tr>') + '</tbody></table></div>';
-            html += '<div class="ccdc-sec-title">Components</div><div class="table-responsive"><table class="ccdc-mini"><thead><tr><th>#</th><th>Subject</th><th>Component</th><th>Max Marks</th><th>Passing Marks</th><th>Weightage</th><th>Tentative Exam Range</th><th class="ccdc-slot-col">Proposed Exam Date &amp; Time<span class="coe-req">*</span></th><th>Mode</th><th>Exam Type</th><th>Faculty</th></tr></thead><tbody>' +
+            html += '<div class="ccdc-sec-title">Components</div><div class="table-responsive"><table class="ccdc-mini"><thead><tr><th>#</th><th>Subject</th><th>Component</th><th>Max Marks</th><th>Passing Marks</th><th>Weightage</th><th>Tentative Exam Range</th><th class="ccdc-slot-col">' + (readOnly ? 'Exam Date &amp; Time' : 'Proposed Exam Date &amp; Time<span class="coe-req">*</span>') + '</th><th>Mode</th><th>Exam Type</th><th>Faculty</th></tr></thead><tbody>' +
                 (d.components.length ? d.components.map(function (c, i) {
                     return '<tr><td>' + (i + 1) + '</td><td>' + esc(c.subject) + '</td><td>' + esc(c.component) + '</td><td>' + esc(c.max_marks) + '</td><td>' + esc(c.passing_marks) +
-                        '</td><td>' + esc(c.weightage) + '</td><td class="text-nowrap">' + esc(c.exam_date) + '</td><td class="ccdc-slot-col">' + slotInputs(c) + '</td><td>' + esc(c.exam_mode) + '</td><td>' + esc(c.exam_type) + '</td><td>' + esc(c.faculty) + '</td></tr>';
+                        '</td><td>' + esc(c.weightage) + '</td><td class="text-nowrap">' + esc(c.exam_date) + '</td><td class="ccdc-slot-col">' + (readOnly ? slotText(c) : slotInputs(c)) + '</td><td>' + esc(c.exam_mode) + '</td><td>' + esc(c.exam_type) + '</td><td>' + esc(c.faculty) + '</td></tr>';
                 }).join('') : '<tr><td colspan="11" class="text-muted">No components set up.</td></tr>') + '</tbody></table></div>';
             $box.html(html);
         }).fail(function (xhr) {
@@ -274,8 +281,24 @@ $(function () {
         });
     }
 
+    function setMode(view) {
+        readOnly = view;
+        $('#ccdcApproveLabel').text(view ? 'Examination Drive Details' : 'Exam Drive Date Confirmation');
+        $('#ccdcApproveSubmit').toggleClass('d-none', view);
+        $modal.find('.coe-btn-cancel').text(view ? 'Close' : 'Cancel');
+    }
+
+    /* View: an approved (or rejected / not yet sent) drive's details, nothing to save. */
+    $table.on('click', '.coe-act--view', function () {
+        driveId = null;
+        setMode(true);
+        loadDetails($(this).closest('tr').attr('data-coe-id'));
+        bootstrap.Modal.getOrCreateInstance($modal[0]).show();
+    });
+
     /* Approve: confirm the drive dates and the proposed exam dates. */
     $table.on('click', '.coe-act--approve', function () {
+        setMode(false);
         var $tr = $(this).closest('tr');
         driveId = $tr.attr('data-coe-id');
         // The confirmed dates must sit inside the course dates (ccApprove checks it too).
@@ -288,6 +311,7 @@ $(function () {
 
     $('#ccdcApproveForm').on('submit', function (e) {
         e.preventDefault();
+        if (readOnly || !driveId) { return; }
         // One slot per component; the same checks as ccApprove, first, for a quicker message.
         var slots = {}, list = [], problem = null;
         var show = function (d) { var p = d.slice(0, 10).split('-'); return p[2] + '-' + p[1] + '-' + p[0] + (d.length > 10 ? ' ' + d.slice(11, 16) : ''); };

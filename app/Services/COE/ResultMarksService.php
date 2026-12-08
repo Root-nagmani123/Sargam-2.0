@@ -499,12 +499,13 @@ class ResultMarksService
      * faculty for that course + subject, on the batch the OT's code for the subject was generated
      * in (coe_participant_codes.batch). An OT without a code for the subject, or a course + batch +
      * subject never set, shows nothing extra. Returns the fields any entry shows, in
-     * FACULTY_DISPLAY order: the sheet's extra columns.
+     * FACULTY_DISPLAY order: the sheet's extra columns. Each entry needs course_pk, subject_pk,
+     * student. Also used by the faculty setup's Select Unique Codes picker.
      *
      * @param  list<array<string, mixed>>  $entries
      * @return array<string, string>  field => header
      */
-    private function withFacultyDisplay(array &$entries): array
+    public function withFacultyDisplay(array &$entries): array
     {
         foreach ($entries as &$e) {
             $e['display'] = [];
