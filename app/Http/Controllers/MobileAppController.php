@@ -10,7 +10,8 @@ use Illuminate\Support\Facades\Auth;
 
 /**
  * The Android app's own screens (docs/mobile-app.md): its login page and the app
- * shell (Home, Modules, Alerts, Profile), plus the data the shell reads.
+ * shell (Modules, Alerts, Profile), plus the data the shell reads. Home is the web
+ * dashboard (UserController::dashboard), shown with the app's bars.
  *
  * Nothing here signs anyone in or grants anything: the login form posts to the
  * web's LoginController::authenticate(), the data comes from the same services the
@@ -22,12 +23,12 @@ class MobileAppController extends Controller
     public function login(Request $request)
     {
         if (Auth::check()) {
-            return redirect()->route('app.home');
+            return redirect()->route('admin.dashboard');
         }
 
-        // After sign-in, back to the page that asked for it, else the shell.
+        // After sign-in, back to the page that asked for it, else Home (the web dashboard).
         if (! $request->session()->has('url.intended')) {
-            $request->session()->put('url.intended', route('app.home'));
+            $request->session()->put('url.intended', route('admin.dashboard'));
         }
 
         return view('app.login');

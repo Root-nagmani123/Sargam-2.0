@@ -21,4 +21,4 @@
 <link rel="stylesheet" href="{{ asset('css/app-chrome.css') }}?v={{ filemtime(public_path('css/app-chrome.css')) }}">
 <link rel="stylesheet" href="{{ asset('css/app-shell.css') }}?v={{ filemtime(public_path('css/app-shell.css')) }}">
 <script src="{{ asset('js/app-native.js') }}?v={{ filemtime(public_path('js/app-native.js')) }}"
-    data-base="{{ url('/') }}/" data-home="{{ route('app.home') }}"></script>
+    data-base="{{ url('/') }}/" data-home="{{ route('admin.dashboard') }}"></script>

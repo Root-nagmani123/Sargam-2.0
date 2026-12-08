@@ -1,6 +1,7 @@
 {{--
-    The app's bottom bar (public/css/app-chrome.css), on every page in the app. Links into the
-    app shell; on the shell itself public/js/app-shell.js switches tabs without reloading.
+    The app's bottom bar (public/css/app-chrome.css), on every page in the app. Home is the web
+    dashboard (admin.dashboard); the other tabs link into the app shell, where
+    public/js/app-shell.js switches them without reloading.
       $active   home|modules|alerts|profile|null   the current tab (null on an existing page)
 --}}
 @php
@@ -14,7 +15,7 @@
 @endphp
 <nav class="app-tabbar" aria-label="Main">
     @foreach ($appTabs as $tab => [$label, $icon, $iconActive])
-    <a class="app-tabbar__item" href="{{ route('app.home') }}#{{ $tab }}" data-tab="{{ $tab }}"
+    <a class="app-tabbar__item" href="{{ $tab === 'home' ? route('admin.dashboard') : route('app.home').'#'.$tab }}" data-tab="{{ $tab }}"
         data-icon="{{ $icon }}" data-icon-active="{{ $iconActive }}"
         @if (($active ?? null) === $tab) aria-current="page" @endif>
         <i class="bi {{ ($active ?? null) === $tab ? $iconActive : $icon }}" aria-hidden="true"></i>

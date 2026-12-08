@@ -241,6 +241,11 @@ $greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good
             </div>
         </div>
 
+        {{-- Android app: this page is the app's Home (module chips, Back, exit). --}}
+        @if(\App\Support\SargamApp::isApp() && request()->query('embed') !== '1')
+        @include('app.partials.dashboard-home', ['modules' => $appDashboardModules ?? collect(), 'current' => $dashboardModule])
+        @endif
+
         @if(($isMyBirthday ?? false) && ($myBirthdayWishCount ?? 0) > 0)
         <div class="card dashboard-panel shadow-sm rounded-4 mb-4" id="dashboard-birthday-wishes-panel">
             <div class="card-header bg-body py-3 px-4 d-flex align-items-center gap-2 border-bottom">

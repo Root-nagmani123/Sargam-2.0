@@ -1,6 +1,12 @@
 <!DOCTYPE html>
 <html lang="en" class="admin-force-light">
 <head>
+    <script>
+        // Home is the web dashboard (admin.dashboard): /app without one of the tabs below goes there.
+        if (!/^#(modules|alerts|profile|search)$/.test(window.location.hash)) {
+            window.location.replace(@json(route('admin.dashboard')));
+        }
+    </script>
     @include('app.partials.head')
     <title>Sargam 2.0</title>
 </head>
@@ -12,13 +18,10 @@
     $canEditProfile = \App\Http\Middleware\EnsureMemberRecordAccess::ownedMemberPk() !== null
         || \App\Http\Middleware\EnsureMemberPiiAccess::grantsAccess();
     $appUnread = notification()->getUnreadCount((int) ($user->user_id ?? 0), hasRole('Admin') ? 10 : null);
-    $hour = (int) now()->format('G');
-    $greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good evening');
     // Built here: Blade's @json cannot take a multi-line array.
     $appConfig = [
         'urls' => [
-            'home' => route('app.api.home'),
-            'cards' => route('admin.dashboard.cards'),
+            'dashboard' => route('admin.dashboard'),
             'modules' => route('app.api.modules'),
             'notifications' => route('app.api.notifications'),
             'markRead' => route('admin.notifications.mark-read-redirect', ['id' => '__ID__']),
@@ -40,25 +43,6 @@
 <div class="app-ptr" id="ptr" aria-hidden="true"><i class="bi bi-arrow-clockwise"></i></div>
 
 <main class="app-main" id="appMain">
-    {{-- Home: the web dashboard's hero card and stat tiles (admin.dashboard). --}}
-    <section class="app-panel" id="panel-home" tabindex="-1" aria-labelledby="homeTitle">
-        <div class="card dashboard-hero-card shadow-sm rounded-3 border-0 mb-3">
-            <div class="card-body py-3 px-4">
-                <p class="text-body-secondary mb-1 small">{{ $greeting }}, <span class="text-primary fw-semibold">{{ $fullName }}</span></p>
-                <div class="d-flex align-items-end justify-content-between gap-2">
-                    <h1 class="h3 fw-bold text-dark mb-0" id="homeTitle">Dashboard</h1>
-                    <div class="lh-sm text-end flex-none">
-                        <div class="text-primary fw-bold tabular-nums lh-1 fs-5" id="appClock">{{ now()->format('H:i') }}</div>
-                        <small class="text-body-secondary">{{ now()->format('l, d F Y') }}</small>
-                    </div>
-                </div>
-                <div id="homeHero" aria-live="polite"></div>
-            </div>
-        </div>
-        <div class="app-chips" id="moduleChips" role="group" aria-label="Choose a dashboard" hidden></div>
-        <div id="homeBody" aria-live="polite" aria-busy="true"></div>
-    </section>
-
     <section class="app-panel" id="panel-modules" tabindex="-1" aria-labelledby="modulesTitle" hidden>
         <div class="card dashboard-hero-card shadow-sm rounded-3 border-0 mb-3">
             <div class="card-body py-3 px-4">
@@ -143,18 +127,9 @@
     </section>
 </main>
 
-@include('app.partials.tabbar', ['active' => 'home', 'appUnread' => $appUnread])
+@include('app.partials.tabbar', ['active' => null, 'appUnread' => $appUnread])
 
 <div class="app-toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
-
-<dialog class="app-sheet" id="exitSheet" aria-labelledby="exitTitle" aria-describedby="exitText">
-    <h2 class="h5 fw-bold mb-1" id="exitTitle">Exit Sargam?</h2>
-    <p class="text-body-secondary mb-4" id="exitText">You will stay signed in.</p>
-    <div class="app-sheet__actions">
-        <button type="button" class="btn btn-outline-primary" id="exitCancel">Cancel</button>
-        <button type="button" class="btn btn-primary" id="exitConfirm">Exit</button>
-    </div>
-</dialog>
 
 <script>
     window.SARGAM_APP = @json($appConfig);

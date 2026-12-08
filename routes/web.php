@@ -165,7 +165,6 @@ Route::get('/logout', function () {
 Route::get('/app/login', [MobileAppController::class, 'login'])->name('app.login');
 Route::middleware('auth')->prefix('app')->name('app.')->group(function () {
     Route::get('/', [MobileAppController::class, 'shell'])->name('home');
-    Route::get('/api/home', [UserController::class, 'appDashboard'])->name('api.home');
     Route::get('/api/modules', [MobileAppController::class, 'modules'])->name('api.modules');
     Route::get('/api/notifications', [MobileAppController::class, 'notifications'])->name('api.notifications');
 });

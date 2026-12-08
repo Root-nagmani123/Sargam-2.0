@@ -45,28 +45,6 @@ body.app-shell { background: var(--app-canvas); color: var(--app-ink); overflow-
 }
 .fonts-ready .ms { visibility: visible; }
 
-/* Dashboard switcher under the hero card (the web's header module tabs) */
-.app-chips {
-    display: flex; gap: var(--ds-space-2, .5rem); overflow-x: auto; scrollbar-width: none;
-    margin: 0 calc(-1 * var(--app-gap)) var(--app-gap); padding: 2px var(--app-gap);
-}
-.app-chips::-webkit-scrollbar { display: none; }
-.app-chips .btn { flex: none; min-height: 40px; white-space: nowrap; }
-
-/* Home tiles: the web's own grid (admin.dashboard.partials.card-grid, dashboard-stat-cards.css),
-   always two to a row on phones (the web drops to one above 400px wide). The tiles stack their
-   icon above the label below 576px, so two fit. */
-#homeBody .dashboard-stats-grid { margin-top: 0 !important; }
-@media (max-width: 575.98px) {
-    #homeBody .dashboard-stats-grid.row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
-}
-
-/* First-card preview (the web's Dashboard Preview, admin.dashboard.partials.module-preview) */
-.app-preview__frame {
-    display: block; width: 100%; height: 380px; border: 1px solid var(--app-line);
-    border-radius: var(--ds-radius-card, .5rem); background: var(--app-canvas);
-}
-
 /* Rows in the Modules, Alerts and Profile lists (Bootstrap list-group items) */
 .app-row { display: flex !important; align-items: center; gap: .75rem; min-height: 52px; color: var(--app-ink); text-decoration: none; }
 .app-row__icon { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--ds-radius-card, .5rem); background: #eef3f9; color: var(--app-primary); font-size: 18px; }
@@ -116,7 +94,7 @@ body.app-shell { background: var(--app-canvas); color: var(--app-ink); overflow-
 .app-skeleton-row + .app-skeleton-row { border-top: 1px solid #fff; }
 @keyframes app-shimmer { to { background-position: -200% 0; } }
 
-/* Offline banner, toast, pull-to-refresh, exit sheet */
+/* Offline banner, toast, pull-to-refresh (the exit sheet is in app-chrome.css) */
 .app-banner {
     position: sticky; top: calc(60px + var(--app-safe-top)); z-index: 1030;
     display: flex; align-items: center; gap: .5rem; padding: .5rem 1rem;
@@ -140,13 +118,6 @@ body.app-shell { background: var(--app-canvas); color: var(--app-ink); overflow-
 .app-ptr.is-pulling { transition: none; }
 .app-spinner { width: 20px; height: 20px; border: 3px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: app-spin .8s linear infinite; }
 @keyframes app-spin { to { transform: rotate(360deg); } }
-.app-sheet {
-    width: 100%; max-width: 560px; margin: auto auto 0; padding: 1.5rem 1rem calc(1rem + var(--app-safe-bottom));
-    border: 0; border-radius: 1rem 1rem 0 0; background: #fff; color: var(--app-ink);
-}
-.app-sheet::backdrop { background: rgba(10, 18, 28, .5); }
-.app-sheet__actions { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
-.app-sheet__actions .btn { min-height: var(--app-touch); font-weight: 600; }
 
 /* ---------- Login (app.login) ---------- */
 .app-login {

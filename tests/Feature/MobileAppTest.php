@@ -44,7 +44,7 @@ class MobileAppTest extends TestCase
     public function test_a_guest_opening_the_shell_is_sent_to_the_app_login(): void
     {
         $this->get('/app')->assertRedirect(route('app.login'));
-        $this->getJson(route('app.api.home'))->assertUnauthorized();
+        $this->getJson(route('app.api.modules'))->assertUnauthorized();
     }
 
     public function test_the_web_login_page_sends_the_app_to_its_own_login(): void
@@ -58,17 +58,17 @@ class MobileAppTest extends TestCase
         $this->withHeader('User-Agent', 'Mozilla/5.0 (Windows NT 10.0) Chrome/140')->get('/')->assertOk()->assertViewIs('auth.login');
     }
 
-    public function test_the_app_login_page_posts_to_the_web_sign_in_and_returns_to_the_shell(): void
+    public function test_the_app_login_page_posts_to_the_web_sign_in_and_returns_to_home(): void
     {
         $this->asApp()->get(route('app.login'))
             ->assertOk()
             ->assertSee('action="' . route('post_login') . '"', false)
-            ->assertSessionHas('url.intended', route('app.home'));
+            ->assertSessionHas('url.intended', route('admin.dashboard'));
     }
 
-    public function test_a_signed_in_user_opening_the_app_login_goes_to_the_shell(): void
+    public function test_a_signed_in_user_opening_the_app_login_goes_home(): void
     {
-        $this->actingAs($this->anyUser())->get(route('app.login'))->assertRedirect(route('app.home'));
+        $this->actingAs($this->anyUser())->get(route('app.login'))->assertRedirect(route('admin.dashboard'));
     }
 
     public function test_the_shell_and_its_data_answer_a_signed_in_user(): void
@@ -76,8 +76,9 @@ class MobileAppTest extends TestCase
         $user = $this->anyUser();
         $this->actingAs($user)->withSession(['user_roles' => $user->sessionRoles()]);
 
-        $this->asApp()->get(route('app.home'))->assertOk()->assertSee('app-tabbar', false);
-        $this->getJson(route('app.api.home'))->assertOk()->assertJsonStructure(['module', 'modules', 'cards']);
+        $this->asApp()->get(route('app.home'))->assertOk()->assertSee('app-tabbar', false)
+            // Home is the web dashboard: the shell sends an address without a tab there.
+            ->assertSee(json_encode(route('admin.dashboard')), false);
         $this->getJson(route('app.api.modules'))->assertOk()->assertJsonStructure(['modules']);
         $this->getJson(route('app.api.notifications'))->assertOk()->assertJsonStructure(['unread', 'items']);
     }
@@ -153,6 +154,35 @@ class MobileAppTest extends TestCase
             ->assertSee('app-tabbar', false)
             ->assertSee('css/app-pages.css', false)
             ->assertSee("window.DS_STACK_SELECTOR", false);
+    }
+
+    public function test_the_dashboard_is_the_apps_home_with_its_panels(): void
+    {
+        $user = $this->anyUser();
+        $this->actingAs($user)->withSession(['user_roles' => $user->sessionRoles()]);
+
+        $html = $this->asApp()->get(route('admin.dashboard'))->assertOk()->getContent();
+
+        // The app's home bar (logo and search, no Back) and Home lit in the bottom bar.
+        $this->assertStringContainsString('app-topbar__brand', $html);
+        $this->assertStringContainsString('id="searchBtn"', $html);
+        $this->assertStringNotContainsString('data-app-back aria-label="Back"', $html);
+        $this->assertMatchesRegularExpression('/data-tab="home"[^>]*aria-current="page"/', $html);
+        // The web dashboard's own content, not a copy: the card grid and its figures endpoint.
+        $this->assertStringContainsString('id="dashboard-card-grid"', $html);
+        $this->assertStringContainsString('id="appExitSheet"', $html);
+    }
+
+    public function test_browsers_get_the_dashboard_without_the_app_home(): void
+    {
+        $user = $this->anyUser();
+        $this->actingAs($user)->withSession(['user_roles' => $user->sessionRoles()]);
+
+        $this->withHeader('User-Agent', 'Mozilla/5.0 (Windows NT 10.0) Chrome/140')
+            ->get(route('admin.dashboard'))
+            ->assertOk()
+            ->assertDontSee('appExitSheet', false)
+            ->assertDontSee('app-topbar', false);
     }
 
     public function test_browsers_get_existing_pages_without_the_app_layer(): void

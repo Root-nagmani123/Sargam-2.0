@@ -102,6 +102,8 @@
 @php
     // The Android app (App\Support\SargamApp): the page's content under the app's own bar, not the web chrome.
     $sargamAppChrome = \App\Support\SargamApp::isApp() && request()->query('embed') !== '1';
+    // The dashboard is the app's Home tab: the home top bar (logo, search, bell) and Home lit in the bottom bar.
+    $sargamAppHome = $sargamAppChrome && request()->routeIs('admin.dashboard');
 @endphp
 
 <head>
@@ -774,7 +776,9 @@
 <body data-sidebartype="full" @class(['has-dynamic-sidebar', 'admin-mess-module' => request()->routeIs('admin.mess.*'), 'sargam-embed' => request()->query('embed') === '1' || $sargamAppChrome, 'sargam-app-chrome' => $sargamAppChrome])>
     @if ($sargamAppChrome)
     @php $appUnread = notification()->getUnreadCount((int) (Auth::user()->user_id ?? 0), hasRole('Admin') ? 10 : null); @endphp
-    @include('app.partials.topbar', ['title' => trim($__env->yieldContent('title')) ?: 'Sargam', 'appUnread' => $appUnread])
+    @include('app.partials.topbar', $sargamAppHome
+        ? ['search' => true, 'appUnread' => $appUnread]
+        : ['title' => trim($__env->yieldContent('title')) ?: 'Sargam', 'appUnread' => $appUnread])
     @endif
     <!-- Preloader - Advanced Sargam 2.0 Loader (Bootstrap 5) -->
     <div class="sargam-loader d-flex align-items-center justify-content-center" id="sargamLoader" role="status"
@@ -1375,7 +1379,7 @@
     })();
     </script>
     @endauth
-    @includeWhen($sargamAppChrome, 'app.partials.inner-page-end', ['appUnread' => $appUnread ?? 0])
+    @includeWhen($sargamAppChrome, 'app.partials.inner-page-end', ['appUnread' => $appUnread ?? 0, 'appTab' => $sargamAppHome ? 'home' : null])
 </body>
 
 </html>

@@ -372,7 +372,11 @@ class UserController extends Controller
             ];
         }
 
+        // Android app only: the module chips that stand in for the web header's tabs.
+        $appDashboardModules = \App\Support\SargamApp::isApp() ? $this->appDashboardModules($dashboardModule) : collect();
+
         return view('admin.dashboard', compact(
+            'appDashboardModules',
             'driveSlides',
             'year',
             'month',
@@ -422,26 +426,15 @@ class UserController extends Controller
     }
 
     /**
-     * The Android app's home screen for ?category= (resources/views/app/shell.blade.php): the
-     * user's dashboard modules and that module's stat cards, the same cards in the same order
-     * as the web dashboard. Without figures, so it answers at once: the app fetches those from
-     * admin.dashboard.cards, as the web dashboard does.
+     * The Android app shows this dashboard as its Home (docs/mobile-app.md), with the web
+     * header's module tabs as chips: Home, the module shown, and each module where the user's
+     * roles have cards, as on the web header.
      */
-    public function appDashboard(Request $request): \Illuminate\Http\JsonResponse
+    private function appDashboardModules(?\App\Models\SidebarMenu\SidebarCategory $current): \Illuminate\Support\Collection
     {
-        $module = DashboardCard::resolveModule($request->query('category'));
-        $cards = $this->dashboardStatCards($this->assignedDashboardCards($module?->id), null, false);
-        // A module tab is offered when the user has cards there, as on the web header.
-        $modules = DashboardCard::modules()
-            ->filter(fn ($m) => $m->slug === 'home' || $m->id === $module?->id || $this->assignedDashboardCards($m->id)->isNotEmpty())
-            ->map(fn ($m) => ['id' => $m->id, 'slug' => $m->slug, 'name' => $m->name])
+        return DashboardCard::modules()
+            ->filter(fn ($m) => $m->slug === 'home' || $m->id === $current?->id || $this->assignedDashboardCards($m->id)->isNotEmpty())
             ->values();
-
-        return response()->json([
-            'module' => $module ? ['id' => $module->id, 'slug' => $module->slug, 'name' => $module->name] : null,
-            'modules' => $modules,
-            'cards' => $cards->map(fn ($c) => \Illuminate\Support\Arr::only($c, ['key', 'label', 'icon', 'link', 'show_count', 'actionable'])),
-        ])->header('Cache-Control', 'no-store, private');
     }
 
     /**

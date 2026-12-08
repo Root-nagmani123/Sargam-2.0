@@ -94,3 +94,27 @@ body.sargam-app-chrome { padding-bottom: calc(var(--app-chrome-tab-h) + var(--ap
 
 /* The web's "Report a Problem" button sits above the app's bar, not under it. */
 body.sargam-app-chrome .dash-report-fab { bottom: calc(var(--app-chrome-tab-h) + var(--app-chrome-safe-bottom) + 12px) !important; }
+
+/* ---------- Home (the web dashboard, app.partials.dashboard-home) ---------- */
+/* Dashboard switcher under the hero card, in place of the web header's module tabs. */
+.app-chips {
+    display: flex; gap: .5rem; overflow-x: auto; scrollbar-width: none;
+    margin: 0 0 1rem; padding: 2px 0;
+}
+.app-chips::-webkit-scrollbar { display: none; }
+.app-chips .btn { flex: none; display: inline-flex; align-items: center; min-height: 40px; white-space: nowrap; }
+
+/* Bottom sheet ("Exit Sargam?") */
+.app-sheet {
+    width: 100%; max-width: 560px; margin: auto auto 0; padding: 1.5rem 1rem calc(1rem + var(--app-chrome-safe-bottom));
+    border: 0; border-radius: 1rem 1rem 0 0; background: #fff; color: var(--app-chrome-ink);
+}
+.app-sheet::backdrop { background: rgba(10, 18, 28, .5); }
+.app-sheet__actions { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+.app-sheet__actions .btn { min-height: 48px; font-weight: 600; }
+
+/* Stat tiles two to a row on phones (the web drops to one below 576px); the tiles stack their
+   icon above the label at that width, so two fit. */
+@media (max-width: 575.98px) {
+    body.sargam-app-chrome .dashboard-stats-grid.row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+}

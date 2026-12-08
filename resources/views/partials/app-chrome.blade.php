@@ -9,7 +9,7 @@
 --}}
 <link rel="stylesheet" href="{{ asset('css/app-chrome.css') }}?v={{ filemtime(public_path('css/app-chrome.css')) }}">
 <script src="{{ asset('js/app-native.js') }}?v={{ filemtime(public_path('js/app-native.js')) }}"
-    data-base="{{ url('/') }}/" data-home="{{ route('app.home') }}"></script>
+    data-base="{{ url('/') }}/" data-home="{{ route('admin.dashboard') }}"></script>
 <script>
     // List tables the app shows as labelled cards (table-stack.js reads this; the web stacks
     // .programme-dt-table only). Calendars and DataTables' header clones are excluded there.
@@ -19,6 +19,6 @@
     document.addEventListener('click', function (event) {
         if (!event.target.closest('[data-app-back]')) return;
         if (window.history.length > 1) window.history.back();
-        else window.location.assign(@json(route('app.home')));
+        else window.location.assign(@json(route('admin.dashboard')));
     });
 </script>

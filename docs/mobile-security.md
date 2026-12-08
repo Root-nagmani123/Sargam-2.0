@@ -16,7 +16,7 @@
 
 Unchanged and enforced on the server. Hiding things in the app is presentation, not security.
 
-- The home cards come from the web dashboard's role and module mapping and its gated-card rules.
+- Home is the web dashboard itself (`/dashboard`): its cards and panels come from the web's role and module mapping and its gated-card rules, unchanged.
 - The module list uses `MenuService`'s permission rule: an exact `menus.permission_name` match, and an empty permission means hidden. Super Admin sees everything, as in the web sidebar.
 - Notifications are filtered by `receiver_user_id`.
 - Every card, menu, notification and deep link opens an existing route, whose `auth`, `menu.permission`, `member.record` and other middleware still decide.

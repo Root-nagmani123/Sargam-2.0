@@ -1,10 +1,11 @@
 /*
- * Sargam Android app shell (resources/views/app/shell.blade.php): Home, Modules, Alerts, Profile.
+ * Sargam Android app shell (resources/views/app/shell.blade.php): Modules, Alerts, Profile.
+ * Home is the web dashboard itself (admin.dashboard, with app.partials.dashboard-home), so the
+ * app shows every card and panel the web does; the Home tab and Back leave the shell for it.
  *
  * Built from the web's own markup (card, list-group, btn, the dashboard hero and stat tiles),
  * so the screens look like the pages the app opens. Data comes from the server for the
  * signed-in user, already permission-filtered:
- *   Home     app.api.home (modules, cards) + admin.dashboard.cards (the web's rendered tile grid)
  *   Modules  app.api.modules (MenuService::getAppMenus)
  *   Alerts   app.api.notifications; read state via the web bell's own endpoints
  * Every tile, menu and notification opens an existing page, which checks access itself.
@@ -14,9 +15,9 @@
 
     var cfg = window.SARGAM_APP;
     var native = window.SargamNative || { isNative: false, onBack: null, exit: function () {}, appInfo: function () { return Promise.resolve(null); } };
-    var TABS = ['home', 'modules', 'alerts', 'profile'];
+    var TABS = ['modules', 'alerts', 'profile'];
     var TIMEOUT_MS = 20000;
-    var state = { tab: 'home', module: null, moduleSlug: 'home', loaded: {}, failed: {}, menus: null, unread: 0 };
+    var state = { tab: null, loaded: {}, failed: {}, menus: null, unread: 0 };
 
     function $(id) { return document.getElementById(id); }
 
@@ -86,12 +87,6 @@
         return '<div class="card shadow-sm rounded-3 border-0 overflow-hidden" aria-hidden="true">' + rows + '</div><p class="visually-hidden" role="status">Loading…</p>';
     }
 
-    function skeletonTiles(n) {
-        var tiles = '';
-        for (var i = 0; i < n; i++) tiles += '<div class="col"><div class="app-skeleton-tile"></div></div>';
-        return '<div class="dashboard-stats-grid row row-cols-2 g-3 mb-3" aria-hidden="true">' + tiles + '</div><p class="visually-hidden" role="status">Loading…</p>';
-    }
-
     // ---------------------------------------------------------------- toast
 
     var toastTimer = null;
@@ -106,8 +101,13 @@
 
     // ---------------------------------------------------------------- tabs
 
+    function goHome() {
+        window.location.assign(cfg.urls.dashboard);
+    }
+
     function show(tab, focus) {
-        if (TABS.indexOf(tab) < 0) tab = 'home';
+        if (tab === 'search') { show('modules'); $('moduleSearch').focus(); return; } // opens the keyboard
+        if (TABS.indexOf(tab) < 0) { goHome(); return; }
         state.tab = tab;
         TABS.forEach(function (t) { $('panel-' + t).hidden = t !== tab; });
         document.querySelectorAll('.app-tabbar__item[data-tab]').forEach(function (item) {
@@ -126,7 +126,6 @@
     }
 
     function load(tab, quiet) {
-        if (tab === 'home') return loadHome(quiet);
         if (tab === 'modules') return loadModules(quiet);
         if (tab === 'alerts') return loadAlerts(quiet);
         return Promise.resolve();
@@ -137,73 +136,6 @@
         state.failed[tab] = true;
         if (quiet && state.loaded[tab]) toast((MESSAGES[error.kind] || MESSAGES.server)[1], 'error');
         else body.innerHTML = errorState(error, tab);
-    }
-
-    // ---------------------------------------------------------------- home
-
-    function loadHome(quiet) {
-        var body = $('homeBody');
-        if (!quiet || !state.loaded.home) body.innerHTML = skeletonTiles(4);
-        body.setAttribute('aria-busy', 'true');
-        var query = state.module ? '?category=' + encodeURIComponent(state.module) : '';
-
-        return request(cfg.urls.home + query).then(function (data) {
-            state.loaded.home = true;
-            state.failed.home = false;
-            state.module = data.module ? data.module.id : null;
-            state.moduleSlug = data.module ? data.module.slug : 'home';
-            $('homeTitle').textContent = data.module && data.module.slug !== 'home' ? data.module.name + ' Dashboard' : 'Dashboard';
-            renderChips(data.modules || [], data.module);
-            var cards = data.cards || [];
-            if (!cards.length) {
-                $('homeHero').innerHTML = '';
-                body.innerHTML = emptyState('bi-grid-1x2', 'Nothing on this dashboard yet',
-                    'No cards are assigned to your role here. Your pages are listed under Modules.',
-                    '<button type="button" class="btn btn-outline-primary" data-go="modules">Open Modules</button>');
-                body.setAttribute('aria-busy', 'false');
-                return;
-            }
-            var preview = state.moduleSlug !== 'home' ? cards.filter(function (c) { return c.link; })[0] : null;
-            body.innerHTML = (preview ? previewCard(preview) : '') + '<div id="homeGrid">' + skeletonTiles(Math.min(cards.length, 4)) + '</div>';
-            return loadGrid(query);
-        }, function (error) {
-            failed('home', body, error, quiet);
-        }).finally(function () {
-            body.setAttribute('aria-busy', 'false');
-        });
-    }
-
-    /** The web dashboard's own tile grid and hero line, rendered by the server with the figures. */
-    function loadGrid(query) {
-        return request(cfg.urls.cards + query).then(function (data) {
-            var grid = $('homeGrid');
-            if (grid) grid.innerHTML = data.grid || '';
-            $('homeHero').innerHTML = data.hero || '';
-        }, function (error) {
-            var grid = $('homeGrid');
-            if (grid) grid.innerHTML = errorState(error, 'home');
-        });
-    }
-
-    function renderChips(modules, current) {
-        var chips = $('moduleChips');
-        chips.hidden = modules.length < 2;
-        chips.innerHTML = modules.map(function (m) {
-            var on = current && m.id === current.id;
-            return '<button type="button" class="btn btn-sm ' + (on ? 'btn-primary' : 'btn-outline-primary') + '" data-module="' + esc(m.id) +
-                '" aria-pressed="' + (on ? 'true' : 'false') + '">' + esc(m.name) + '</button>';
-        }).join('');
-    }
-
-    /** A module dashboard's first card that opens a page, previewed as on the web (Dashboard Preview). */
-    function previewCard(card) {
-        var sep = card.link.indexOf('?') === -1 ? '?' : '&';
-        return '<section class="card shadow-sm rounded-3 border-0 mb-3" aria-labelledby="previewTitle"><div class="card-body p-3">' +
-            '<div class="d-flex align-items-center justify-content-between gap-2 mb-2">' +
-            '<h2 class="h6 fw-bold mb-0" id="previewTitle">Dashboard Preview: <span class="text-primary">' + esc(card.label) + '</span></h2>' +
-            '<a class="btn btn-sm btn-outline-primary flex-none" href="' + esc(card.link) + '">View details</a></div>' +
-            '<iframe class="app-preview__frame" src="' + esc(card.link + sep + 'embed=1') + '" title="Preview: ' + esc(card.label) + '" loading="lazy"></iframe>' +
-            '</div></section>';
     }
 
     // ---------------------------------------------------------------- modules
@@ -397,51 +329,34 @@
     // ---------------------------------------------------------------- back button
 
     function setupBack() {
-        var sheet = $('exitSheet');
-        $('exitCancel').addEventListener('click', function () { sheet.close(); });
-        $('exitConfirm').addEventListener('click', function () { native.exit(); });
-
-        // Android Back on the shell: sheet, then search, then tab, then dashboard, then ask before leaving.
+        // Android Back on the shell: the search text, then Home (the dashboard, which asks before leaving the app).
         native.onBack = function () {
-            if (sheet.open) { sheet.close(); return true; }
             var search = $('moduleSearch');
             if (state.tab === 'modules' && search.value) { search.value = ''; renderModules(''); return true; }
-            if (state.tab !== 'home') { show('home', true); return true; }
-            if (state.moduleSlug !== 'home') { state.module = null; loadHome(); return true; }
-            if (typeof sheet.showModal === 'function') sheet.showModal(); else native.exit();
+            window.location.replace(cfg.urls.dashboard);
             return true;
         };
     }
 
     // ---------------------------------------------------------------- start
 
-    function tickClock() {
-        var now = new Date();
-        $('appClock').textContent = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
-    }
-
     function setNetwork() {
         $('offlineBanner').hidden = navigator.onLine;
     }
 
     document.addEventListener('click', function (e) {
-        var target = e.target.closest('.app-tabbar__item[data-tab], #bellBtn, [data-retry], [data-go], [data-module], [data-alert]');
+        var target = e.target.closest('.app-tabbar__item[data-tab], #bellBtn, #searchBtn, [data-retry], [data-alert]');
         if (!target) return;
-        if (target.matches('.app-tabbar__item[data-tab]')) { e.preventDefault(); show(target.getAttribute('data-tab'), true); }
+        // Home is a link to the dashboard: let it go.
+        if (target.matches('.app-tabbar__item[data-tab]')) {
+            if (target.getAttribute('data-tab') !== 'home') { e.preventDefault(); show(target.getAttribute('data-tab'), true); }
+        }
         else if (target.id === 'bellBtn') { e.preventDefault(); show('alerts', true); }
-        else if (target.hasAttribute('data-go')) show(target.getAttribute('data-go'), true);
+        else if (target.id === 'searchBtn') { e.preventDefault(); show('search'); }
         else if (target.hasAttribute('data-retry')) load(target.getAttribute('data-retry'));
-        else if (target.hasAttribute('data-module')) {
-            if (target.getAttribute('aria-pressed') === 'true') return;
-            state.module = target.getAttribute('data-module');
-            loadHome();
-        } else if (target.hasAttribute('data-alert')) openAlert(target);
+        else if (target.hasAttribute('data-alert')) openAlert(target);
     });
 
-    $('searchBtn').addEventListener('click', function () {
-        show('modules');
-        $('moduleSearch').focus(); // opens the keyboard
-    });
     $('moduleSearch').addEventListener('input', function () { renderModules(this.value); });
     $('moduleSearchClear').addEventListener('click', function () {
         $('moduleSearch').value = '';
@@ -461,6 +376,11 @@
         toast('Back online');
     });
     window.addEventListener('offline', setNetwork);
+    // A link to another tab while the shell is open (search button, deep link): only the fragment changes.
+    window.addEventListener('hashchange', function () {
+        var tab = (window.location.hash || '').slice(1);
+        if (tab !== state.tab) show(tab, true);
+    });
 
     // Back in the foreground: refresh what is shown; an ended session goes to the login page.
     window.addEventListener('sargam:resume', function () {
@@ -476,11 +396,12 @@
         if (info && info.version) $('appVersion').textContent = 'Sargam 2.0 · app ' + info.version + ' (' + info.build + ') · LBSNAA';
     });
 
-    tickClock();
-    window.setInterval(tickClock, 30000);
     setNetwork();
     setupPullToRefresh();
     setupBack();
-    show((window.location.hash || '').slice(1) || 'home');
+    // No tab in the address: the page is already on its way to the dashboard (shell.blade.php).
+    var startTab = (window.location.hash || '').slice(1);
+    if (TABS.indexOf(startTab) < 0 && startTab !== 'search') return;
+    show(startTab);
     if (state.tab !== 'alerts') loadAlerts(true); // the unread count
 })();

@@ -8,8 +8,9 @@ The Android app is a Capacitor shell around a mobile interface that Laravel serv
 Android (mobile/)                         Laravel (this repo)
 +------------------------------+          +-----------------------------------------------+
 | Capacitor 8 WebView          |  HTTPS   | /app/login     app login page  -> POST /login |
-|  appendUserAgent "SargamApp" | -------> | /app           shell: Home, Modules, Alerts,  |
+|  appendUserAgent "SargamApp" | -------> | /app           shell: Modules, Alerts,        |
 |  splash, system bars,        |          |                Profile (resources/views/app)  |
+|                              |          | /dashboard     Home: the web dashboard        |
 |  Back button, deep links     |          | /app/api/*     JSON for the shell             |
 |  www/offline.html (bundled)  |          | every other    existing pages, shown under    |
 +------------------------------+          |  page          the app's bars (app/partials/topbar, tabbar)|
@@ -17,9 +18,10 @@ Android (mobile/)                         Laravel (this repo)
 ```
 
 - **The server tells app requests apart** by `SargamApp` in the User-Agent (`App\Support\SargamApp::isApp()`). The marker changes only presentation and sign-in length. It never grants access.
-- **The shell** (`resources/views/app/shell.blade.php`, `public/js/app-shell.js`, `public/css/app-shell.css`) is one page with four tabs. It reads JSON from the server and opens existing pages for everything else.
-- **One design.** The app's own screens are built from the web's markup and load the web's fonts, theme and dashboard styles (`app/partials/head.blade.php`), so they look like the pages the app opens. Home shows the web dashboard's hero card and its tile grid exactly as the server renders it (`admin.dashboard.cards` → `grid`).
-- **The same bars on every page.** A white top bar like the web header (`app/partials/topbar.blade.php`: emblem and Sargam 2.0 logo on the app's tabs; Back, page title and Home on other pages) and a bottom bar with Home, Modules, Alerts and Profile (`app/partials/tabbar.blade.php`), styled in `public/css/app-chrome.css`.
+- **Home is the web dashboard** (`/dashboard`, `admin.dashboard`), not a copy of it, so every stat card, panel (Notices, Notifications / Admin Summary, Campus Tweets, Today's Classes, House wise Performance, Today's Birthdays, Calendar), the Pending across modules strip, the OT drive banner, the birthday banner and Customise are there exactly as on the web, and a new card or panel reaches the app with no app change. In the app it gets the home top bar and Home lit in the bottom bar (`admin.layouts.master`, `$sargamAppHome`), plus `app/partials/dashboard-home.blade.php`: module chips in place of the web header's module tabs, the Back button and "Exit Sargam?", and a reload on resume after five minutes away.
+- **The shell** (`resources/views/app/shell.blade.php`, `public/js/app-shell.js`, `public/css/app-shell.css`) is one page with the Modules, Alerts and Profile tabs. It reads JSON from the server and opens existing pages for everything else. `/app` with no tab goes on to the dashboard.
+- **One design.** The app's own screens are built from the web's markup and load the web's fonts, theme and dashboard styles (`app/partials/head.blade.php`), so they look like the pages the app opens.
+- **The same bars on every page.** A white top bar like the web header (`app/partials/topbar.blade.php`: emblem, Sargam 2.0 logo and Search on the app's tabs, Home included; Back, page title and Home on other pages) and a bottom bar with Home, Modules, Alerts and Profile (`app/partials/tabbar.blade.php`), styled in `public/css/app-chrome.css`.
 - **Existing pages** (the `admin.layouts.master` and `admin.layouts.timetable` layouts) are shown in the app with the web header, sidebar and tab bar hidden (the same rules as `?embed=1`), between those two bars.
 - **The app's page layer.** In the app only, every existing page also gets `public/css/app-pages.css` and `public/js/app-pages.js` (loaded last, by `app/partials/inner-page-end.blade.php`), so pages read like app screens without changing their markup:
   - List tables become labelled cards (`table-stack.js`, which the app points at every `table.table` / `table.dataTable`, including DataTables scrollX and Responsive tables).
@@ -36,7 +38,7 @@ Android (mobile/)                         Laravel (this repo)
 |---|---|---|
 | Splash | Android 12+ splash API, `mobile/assets/splash.png` | Hidden as soon as the first page renders (3-second cap) |
 | Login | `app/login.blade.php` | Posts to the web's `post_login`. Show/hide password, inline validation, offline check, loading state |
-| Home | `app.api.home` + `admin.dashboard.cards` | The user's dashboard cards for each module (chips), with figures and "Needs action" tags. On a module dashboard, the **first card that opens a page is previewed** at the top (its figure, View details, and the page itself embedded), as on the web dashboard |
+| Home | `admin.dashboard` (the web dashboard) + `app/partials/dashboard-home` | Everything the web dashboard shows for the user's roles: stat cards (two to a row) with figures and "Needs action" tags, every panel, Customise. Module chips switch dashboard (`?category=`); on a module dashboard the Dashboard Preview shows the page a card opens |
 | Modules | `app.api.modules` | Header module, then group (accordion), then menu, then child menu. Only what the user may open. Search filters as you type |
 | Alerts | `app.api.notifications` | The web bell's notifications. Unread markers (dot plus screen-reader text), mark one or all as read, opens the related page |
 | Profile | server-rendered | Name, roles, photo. Edit profile (only when the user may), change password, account deletion, support, privacy policy, sign out, app version |
@@ -46,8 +48,9 @@ Every list handles loading (skeletons), empty, error with Retry, offline (banner
 
 ### Android Back button
 
-1. Shell: an open sheet, then the search text, then the current tab back to Home, then a module dashboard back to the Home dashboard, then "Exit Sargam?" (Cancel / Exit).
-2. Existing pages: an open SweetAlert, Bootstrap modal or offcanvas, or `<dialog>`; the file viewer; then browser history; then the app home. Back never closes the app from a page.
+1. Home (the dashboard): an open pop-up (SweetAlert, modal, sheet, birthday celebration), then a module dashboard back to the Home dashboard, then "Exit Sargam?" (Cancel / Exit). Home never goes back through history.
+2. Shell: the search text, then Home.
+3. Existing pages: an open SweetAlert, Bootstrap modal or offcanvas, or `<dialog>`; the file viewer; then browser history; then the app home. Back never closes the app from a page.
 
 ### Deep links
 
@@ -147,14 +150,14 @@ Use Play App Signing: Google holds the app signing key, and this key only upload
 
 ## 7. Server deployment
 
-- No migrations. The new routes are `/app`, `/app/login` and `/app/api/*`.
+- No migrations. The new routes are `/app`, `/app/login`, `/app/api/modules` and `/app/api/notifications`.
 - Clear caches after deploying: `php artisan route:clear && php artisan view:clear` (or `route:cache`).
 - The remember cookie follows the session cookie's `secure` and `same_site` settings (`SESSION_SECURE_COOKIE=true` in production).
 
 ## 8. Testing
 
 - PHP: `php artisan test --filter=MobileAppTest`. It runs against the `.env` database inside a rolled-back transaction, like the rest of the suite.
-- Acceptance flow on a device: install, open, splash, login, dashboard, change module (first-card preview), View details, Back, Modules, open a page and submit a form, Alerts, open a notification, Home, Back, then "Exit Sargam?".
+- Acceptance flow on a device: install, open, splash, login, dashboard (every panel the web shows for that role), change module (Dashboard Preview), Open full page, Back, Modules, open a page and submit a form, Alerts, open a notification, Home, Back, then "Exit Sargam?".
 - Widths: 360, 375, 390, 412, 430 and 768. Android 10 and later.
 
 ## 9. Troubleshooting

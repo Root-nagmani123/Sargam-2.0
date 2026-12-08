@@ -8,28 +8,11 @@ Requests from the shell send `Accept: application/json` and `X-Requested-With: X
 
 ### `GET /app/login` (`app.login`), guest
 
-The app's login page. A signed-in user is redirected to `/app`. The page sets `url.intended` to `/app` when nothing else is pending. It posts to the existing `POST /login` (`post_login`).
+The app's login page. A signed-in user is redirected to `/dashboard` (the app's Home). The page sets `url.intended` to `/dashboard` when nothing else is pending. It posts to the existing `POST /login` (`post_login`).
 
 ### `GET /app` (`app.home`)
 
-The shell, rendered as HTML. Profile details come from the session user.
-
-### `GET /app/api/home?category=<sidebar_categories.id>` (`app.api.home`)
-
-The dashboard cards for one module, without figures. `UserController::appDashboard` reuses the web dashboard's `assignedDashboardCards()` (role, module and the user's own layout) and `dashboardStatCards()` (gated cards). A missing or unknown `category` means Home.
-
-```json
-{
-  "module":  { "id": 4, "slug": "academics", "name": "Academics" },
-  "modules": [ { "id": 1, "slug": "home", "name": "Home" }, { "id": 4, "slug": "academics", "name": "Academics" } ],
-  "cards": [
-    { "key": "my_mess_bills_unpaid", "label": "My Mess Bill", "icon": "receipt_long",
-      "link": "https://…/admin/mess/my-bills", "show_count": true, "actionable": true }
-  ]
-}
-```
-
-`modules` holds Home plus each module where the user has at least one card. `icon` is a Material Symbols name. `link` may be null (a card that opens nothing).
+The shell (Modules, Alerts, Profile), rendered as HTML. Profile details come from the session user. Without one of `#modules`, `#alerts`, `#profile` or `#search` in the address it goes straight on to `/dashboard`: Home is the web dashboard itself (`GET /dashboard`, `admin.dashboard`), shown with the app's bars, so the app has every card and panel the web dashboard has. `app.api.home` was removed when Home moved there.
 
 ### `GET /app/api/modules` (`app.api.modules`)
 
