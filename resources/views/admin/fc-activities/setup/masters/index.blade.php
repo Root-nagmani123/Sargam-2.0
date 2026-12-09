@@ -20,11 +20,6 @@
         border-color: var(--bs-primary);
         box-shadow: 0 0 0 0.2rem rgba(var(--bs-primary-rgb), 0.25);
     }
-    .fc-master-choices-scope .input-group .choices { flex: 1 1 auto; min-width: 0; }
-    .fc-master-choices-scope .input-group .choices .choices__inner {
-        border-top-left-radius: 0;
-        border-bottom-left-radius: 0;
-    }
     .fc-master-choices-scope .choices__list--dropdown,
     .fc-master-choices-scope .choices__list[aria-expanded] {
         z-index: 2005;
@@ -45,26 +40,12 @@
 @endphp
 <div class="fc-master-choices-scope">
 <div class="container-fluid px-3">
-    <x-breadcrum title="FC — Activity master"></x-breadcrum>
-    <div class="row align-items-center g-2 mb-3">
-        <div class="col-12 col-lg">
-            <h4 class="fw-bold mb-0" style="color:#1a3c6e;">Activities</h4>
-        </div>
-        <div class="col-12 col-lg-auto">
-            <div class="d-flex flex-column flex-sm-row align-items-stretch align-items-sm-center gap-2 justify-content-lg-end">
-                <div class="input-group input-group-sm flex-grow-1 flex-sm-grow-0" style="min-width: min(100%, 16rem); max-width: 22rem;">
-                    <label class="input-group-text text-muted small mb-0" for="fcMasterDeptFilter">Department</label>
-                    <select id="fcMasterDeptFilter" name="department_id" class="form-select form-select-sm fc-master-dept-choices" aria-label="Department filter" data-placeholder="All departments" data-search="true">
-                        <option value="">All departments</option>
-                        @foreach($departments as $d)
-                            <option value="{{ $d->id }}" @selected((string)$deptFilter === (string)$d->id)>{{ $d->name }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <button type="button" class="btn btn-sm btn-primary text-nowrap align-self-sm-center" data-bs-toggle="modal" data-bs-target="#modalMasterCreate">Add activity</button>
-            </div>
-        </div>
-    </div>
+    <x-breadcrum title="Activity Master">
+        <button type="button" class="btn btn-primary d-inline-flex align-items-center gap-2 px-4 rounded-1 fw-semibold" data-bs-toggle="modal" data-bs-target="#modalMasterCreate">
+            <i class="bi bi-plus-lg" aria-hidden="true"></i>
+            <span>Add Activity</span>
+        </button>
+    </x-breadcrum>
     @if(session('success'))<div class="alert alert-success py-2">{{ session('success') }}</div>@endif
     @if($errors->any() && old('_form') === 'master_create')
         <div class="alert alert-danger py-2 small">
@@ -76,27 +57,52 @@
             <ul class="mb-0 ps-3">@foreach($errors->all() as $e)<li>{{ $e }}</li>@endforeach</ul>
         </div>
     @endif
-    <div class="card border-0 shadow-sm"><div class="table-responsive">
-        <table id="fcMasterSetupTable" class="table table-sm table-hover mb-0 w-100" data-export-title="FC Activity master">
-            <thead class="table-light">
-                <tr>
-                    <th>Dept</th><th>Code</th><th>Label</th><th>Course</th><th>Order</th><th>Status</th><th>Policy</th><th class="text-end text-nowrap">Action</th>
-                </tr>
-            </thead>
-            <tbody></tbody>
-        </table>
-    </div></div>
+    <div class="card border-0 shadow-sm rounded-2">
+        <div class="card-body">
+            <div class="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3 mb-4 programme-dt-toolbar">
+                <div class="d-flex flex-wrap align-items-center gap-3">
+                    <span class="programme-dt-filters-label">Filters</span>
+                    <div class="programme-dt-filter-select">
+                        <label class="visually-hidden" for="fcMasterDeptFilter">Department</label>
+                        <select id="fcMasterDeptFilter" name="department_id" class="form-select fc-master-dept-choices" aria-label="Department filter" data-placeholder="All departments" data-search="true">
+                            <option value="">All departments</option>
+                            @foreach($departments as $d)
+                                <option value="{{ $d->id }}" @selected((string)$deptFilter === (string)$d->id)>{{ $d->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <button type="button" id="fcMasterResetFilters" class="btn programme-dt-btn-reset">Reset Filters</button>
+                </div>
+                <div class="d-flex flex-wrap align-items-center gap-2 ms-lg-auto">
+                    <div class="programme-dt-search" data-dt-search-for="fcMasterSetupTable"></div>
+                </div>
+            </div>
+            <div class="programme-dt-panel">
+                <div class="table-responsive">
+                    <table id="fcMasterSetupTable" class="table table-hover align-middle mb-0 w-100 programme-dt-table" data-export-title="FC Activity master">
+                        <thead>
+                            <tr>
+                                <th>Dept</th><th>Code</th><th>Label</th><th>Course</th><th>Order</th><th>Status</th><th>Policy</th><th class="text-nowrap">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="programme-dt-footer d-flex flex-wrap align-items-center justify-content-between gap-3" data-dt-footer-for="fcMasterSetupTable"></div>
+        </div>
+    </div>
 </div>
 
 {{-- Create --}}
 <div class="modal fade" id="modalMasterCreate" tabindex="-1" aria-labelledby="modalMasterCreateLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-lg">
-        <div class="modal-content">
+        <div class="modal-content ds-modal border-0 shadow">
             <form method="POST" action="{{ route('fc-reg.admin.activity-setup.masters.store') }}">
                 @csrf
                 <input type="hidden" name="_form" value="master_create">
                 <input type="hidden" name="return_department_id" id="masterReturnDeptIdCreate" value="{{ $deptFilter ?? '' }}">
-                <div class="modal-header py-2">
+                <div class="modal-header">
                     <h5 class="modal-title" id="modalMasterCreateLabel">New activity</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
@@ -165,9 +171,9 @@
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer py-2">
-                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary btn-sm" @if($departmentsActive->isEmpty()) disabled @endif>Save</button>
+                <div class="modal-footer">
+                    <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn ds-btn-submit" @if($departmentsActive->isEmpty()) disabled @endif>Save</button>
                 </div>
             </form>
         </div>
@@ -177,7 +183,7 @@
 {{-- Edit --}}
 <div class="modal fade" id="modalMasterEdit" tabindex="-1" aria-labelledby="modalMasterEditLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-lg">
-        <div class="modal-content">
+        <div class="modal-content ds-modal border-0 shadow">
             <form id="formMasterEdit" method="POST"
                 action="{{ old('_form') === 'master_edit' && old('edit_master_id') ? route('fc-reg.admin.activity-setup.masters.update', old('edit_master_id')) : '#' }}">
                 @csrf
@@ -185,7 +191,7 @@
                 <input type="hidden" name="_form" value="master_edit">
                 <input type="hidden" name="edit_master_id" id="masterEditId" value="{{ old('_form') === 'master_edit' ? old('edit_master_id') : '' }}">
                 <input type="hidden" name="return_department_id" id="masterReturnDeptIdEdit" value="{{ $deptFilter ?? '' }}">
-                <div class="modal-header py-2">
+                <div class="modal-header">
                     <h5 class="modal-title" id="modalMasterEditLabel">Edit activity</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
@@ -249,9 +255,9 @@
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer py-2">
-                    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary btn-sm">Update</button>
+                <div class="modal-footer">
+                    <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn ds-btn-submit">Update</button>
                 </div>
             </form>
         </div>
@@ -318,9 +324,10 @@ function initFcMasterDeptChoices() {
         }
     });
 }
-function syncFcMasterDeptChoicesValue(selectEl) {
+function syncFcMasterDeptChoicesValue(selectEl, value) {
     if (!selectEl || !selectEl._fcMasterDeptChoicesInstance) return;
-    var v = selectEl.value;
+    // Choices.js strips unselected <option>s, so assigning selectEl.value cannot select a new one; take it as an argument.
+    var v = value !== undefined ? value : selectEl.value;
     try {
         if (v === '' || v === null || typeof v === 'undefined') {
             selectEl._fcMasterDeptChoicesInstance.setChoiceByValue('');
@@ -343,7 +350,7 @@ function syncFcMasterDeptChoicesValue(selectEl) {
             document.getElementById('masterEditId').value = row.edit_master_id;
             var deptEl = document.getElementById('masterEditDept');
             deptEl.value = String(row.department_id);
-            syncFcMasterDeptChoicesValue(deptEl);
+            syncFcMasterDeptChoicesValue(deptEl, String(row.department_id));
             document.getElementById('masterEditMenuid').value = row.menuid;
             document.getElementById('masterEditMenun').value = row.menun;
             var cSel = document.getElementById('masterEditCcode');
@@ -363,6 +370,18 @@ function syncFcMasterDeptChoicesValue(selectEl) {
         });
     }
 })();
+
+// The controller sends Bootstrap link-buttons; restyle them as the shared
+// icon-over-caption row actions, keeping every class, data-* and hidden input.
+function fcMasterDsActions(html) {
+    var $w = $('<div>').html(html || '');
+    $w.find('[data-bs-toggle="modal"]').removeClass('btn btn-link btn-sm p-0').addClass('ds-act ds-act--edit')
+        .html('<span class="ds-act__icon"><i class="bi bi-pencil" aria-hidden="true"></i></span><span class="ds-act__label">Edit</span>');
+    $w.find('form').removeClass('d-inline m-0').addClass('ds-act-form');
+    $w.find('form button[type="submit"]').removeClass('btn btn-link btn-sm text-danger p-0').addClass('ds-act ds-act--del')
+        .html('<span class="ds-act__icon"><i class="bi bi-trash" aria-hidden="true"></i></span><span class="ds-act__label">Delete</span>');
+    return '<div class="ds-act-group" role="group" aria-label="Row actions">' + $w.children().first().html() + '</div>';
+}
 
 $(function () {
     initFcMasterDeptChoices();
@@ -416,11 +435,10 @@ $(function () {
         pageLength: 25,
         lengthMenu: [[10, 25, 50, 100, -1], [10, 25, 50, 100, 'All']],
         order: [[4, 'asc']],
-        scrollX: true,
         autoWidth: false,
-        dom: '<"row align-items-center mb-2"<"col-md-6"l><"col-md-6"f>>rt<"row align-items-center mt-2"<"col-md-5"i><"col-md-7"p>>',
+        responsive: false, // .table-responsive scrolls instead; Responsive would fold the Action column away
         columnDefs: [
-            { targets: -1, className: 'text-end text-nowrap fc-master-action-col', width: '5.25rem' }
+            { targets: -1, className: 'text-nowrap fc-master-action-col' }
         ],
         columns: [
             { data: 'dept_name', name: 'dept_name', title: 'Dept', orderable: false },
@@ -428,15 +446,26 @@ $(function () {
             { data: 'menun', name: 'menun', title: 'Label' },
             { data: 'ccode', name: 'ccode', title: 'Course' },
             { data: 'sort_order', name: 'sort_order', title: 'Order' },
-            { data: 'status_display', name: 'status_display', title: 'Status', orderable: false, searchable: false },
+            { data: 'status_display', name: 'status_display', title: 'Status', orderable: false, searchable: false, render: function (d, type) {
+                if (type !== 'display') return d;
+                var on = d === 'On';
+                return '<span class="ds-status ds-status--' + (on ? 'success' : 'danger') + '">' + (on ? 'Active' : 'Inactive') + '</span>';
+            } },
             { data: 'entry_policy', name: 'entry_policy', title: 'Policy' },
-            { data: 'action', name: 'action', title: 'Action', orderable: false, searchable: false }
+            { data: 'action', name: 'action', title: 'Action', orderable: false, searchable: false, render: function (d, type) {
+                return type === 'display' ? fcMasterDsActions(d) : d;
+            } }
         ]
     });
     $filter.on('change', function () {
         var v = this.value || '';
         $('#masterReturnDeptIdCreate, #masterReturnDeptIdEdit').val(v);
         dt.ajax.reload();
+    });
+    $('#fcMasterResetFilters').on('click', function () {
+        $filter.val('');
+        syncFcMasterDeptChoicesValue($filter[0]);
+        $filter.trigger('change');
     });
 });
 </script>

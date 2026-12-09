@@ -4,86 +4,28 @@
 
 @push('styles')
 <link href="https://cdnjs.cloudflare.com/ajax/libs/summernote/0.8.18/summernote-lite.min.css" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/choices.js@11.2.4/public/assets/styles/choices.min.css" integrity="sha384-uLFsUvpIOC9MdzZeDr7vuIUG6LgTaguBn469csIwzNIG9N9TFVoYgM4Ov5PG1V1l" crossorigin="anonymous" />
+@include('admin.NoticeNotification.partials.audience_styles')
 <style>
-    .notice-form-card {
-        border-left: 4px solid #004a93;
-    }
-
-    .notice-form-card .form-label {
-        font-size: 0.875rem;
-        font-weight: 600;
-        color: #1e293b;
-        margin-bottom: 0.375rem;
-    }
-
-    .notice-form-card .form-control,
-    .notice-form-card .form-select {
-        border-color: #cbd5e1;
-        border-radius: 0.375rem;
-        padding: 0.5rem 0.75rem;
-        font-size: 0.875rem;
-        transition: border-color 0.15s ease, box-shadow 0.15s ease;
-    }
-
-    .notice-form-card .form-control:focus,
-    .notice-form-card .form-select:focus {
-        border-color: #004a93;
-        box-shadow: 0 0 0 0.2rem rgba(0, 74, 147, 0.12);
-    }
-
-    .notice-form-card .form-control::placeholder {
-        color: #94a3b8;
-    }
-
-    .notice-form-card .form-control:disabled {
-        background-color: #f8fafc;
-        cursor: not-allowed;
-    }
-
-    .notice-form-card .note-editor.note-frame {
-        border-color: #cbd5e1;
-        border-radius: 0.375rem;
+    /* Summernote frame: same border and radius as the .ds-control fields around it. */
+    .notice-form-page .note-editor.note-frame {
+        border-color: var(--bs-border-color);
+        border-radius: var(--ds-radius-1);
         overflow: hidden;
     }
 
-    .notice-form-card .note-toolbar {
-        background: #f8fafc;
-        border-bottom-color: #e2e8f0;
+    .notice-form-page .note-toolbar {
+        background: var(--ds-surface-2);
+        border-bottom-color: var(--ds-line);
     }
 
-    .notice-form-card .note-editing-area {
+    .notice-form-page .note-editing-area {
         min-height: 180px;
     }
 
-    .notice-form-actions .btn {
-        min-width: 6.5rem;
-        font-weight: 500;
-        border-radius: 0.375rem;
-        padding: 0.5rem 1.25rem;
+    .notice-form-page .ds-control:disabled {
+        cursor: not-allowed;
     }
-
-    .notice-form-actions .btn-primary {
-        background-color: #004a93;
-        border-color: #004a93;
-    }
-
-    .notice-form-actions .btn-primary:hover,
-    .notice-form-actions .btn-primary:focus {
-        background-color: #003d7a;
-        border-color: #003d7a;
-    }
-
-    .notice-form-actions .btn-outline-primary {
-        color: #004a93;
-        border-color: #004a93;
-    }
-
-    .notice-form-actions .btn-outline-primary:hover {
-        background-color: #004a93;
-        border-color: #004a93;
-        color: #fff;
-    }
-
     .notice-form-current-doc {
         font-size: 0.8125rem;
     }
@@ -92,163 +34,157 @@
 
 @section('content')
 <div class="container-fluid notice-form-page">
-    <x-breadcrum title="Notice notification List" />
-    <x-session_message />
+    <x-breadcrum title="Edit Notice Notification" />
+    {{-- No <x-session_message /> here: it renders every validation error as its
+         own dismissible pill, which duplicated the grouped list below — one
+         mistake showed up twice. Flash success/error land on the index page. --}}
 
-    <div class="card notice-form-card border-0 shadow-sm rounded-3">
-        @if ($errors->any())
-        <div class="card-body pb-0">
-            <div class="alert alert-danger alert-dismissible fade show mb-0" role="alert">
-                <div class="d-flex align-items-start gap-2">
-                    <i class="bi bi-exclamation-triangle-fill flex-shrink-0 mt-1" aria-hidden="true"></i>
-                    <div>
-                        <strong class="d-block mb-1">Please correct the following:</strong>
-                        <ul class="mb-0 ps-3 small">
-                            @foreach ($errors->all() as $error)
-                            <li>{{ $error }}</li>
-                            @endforeach
-                        </ul>
-                    </div>
-                </div>
-                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    @if ($errors->any())
+    <div class="alert alert-danger alert-dismissible fade show" role="alert">
+        <div class="d-flex align-items-start gap-2">
+            <i class="bi bi-exclamation-triangle-fill flex-shrink-0 mt-1" aria-hidden="true"></i>
+            <div>
+                <strong class="d-block mb-1">Please correct the following:</strong>
+                <ul class="mb-0 ps-3 small">
+                    @foreach ($errors->all() as $error)
+                    <li>{{ $error }}</li>
+                    @endforeach
+                </ul>
             </div>
         </div>
-        @endif
-
-        <div class="card-body p-4 p-lg-5">
-            <div class="d-flex flex-wrap align-items-center gap-2 mb-4 pb-3 border-bottom border-light-subtle">
-                <span class="badge rounded-1 bg-primary-subtle text-primary fw-semibold text-uppercase px-2 py-2">
-                    <i class="bi bi-megaphone me-1" aria-hidden="true"></i>Notice
-                </span>
-                <h4 class="card-title mb-0 fw-semibold text-dark">Edit Notice notification</h4>
-            </div>
-
-            <form method="POST" action="{{ route('admin.notice.update', $encId) }}" enctype="multipart/form-data" class="notice-form">
-                @csrf
-                @method('PUT')
-
-                <div class="row g-3 g-lg-4">
-                    {{-- Row 1: Title | Type | Sub Type --}}
-                    <div class="col-md-6 col-lg-4">
-                        <label class="form-label" for="notice_title">
-                            Notice Title <span class="text-danger" aria-hidden="true">*</span>
-                        </label>
-                        <input type="text"
-                            name="notice_title"
-                            id="notice_title"
-                            class="form-control"
-                            value="{{ old('notice_title', $notice->notice_title) }}"
-                            placeholder="eg. Notice 01">
-                    </div>
-                    <div class="col-md-6 col-lg-4">
-                        <label class="form-label" for="notice_type">
-                            Notice Type <span class="text-danger" aria-hidden="true">*</span>
-                        </label>
-                        <select name="notice_type" id="notice_type" class="form-control">
-                            <option value="">Select the notice type</option>
-                            @foreach($types as $t)
-                            <option value="{{ $t }}" {{ old('notice_type', $notice->notice_type) == $t ? 'selected' : '' }}>{{ $t }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-                    <div class="col-md-6 col-lg-4">
-                        <label class="form-label" for="noticeSubType">Notice Sub Type</label>
-                        <select id="noticeSubType" class="form-control" disabled aria-label="Notice sub type">
-                            <option value="">Select the sub type</option>
-                        </select>
-                    </div>
-
-                    {{-- Row 2: Description --}}
-                    <div class="col-12">
-                        <label class="form-label" for="editor">
-                            Description <span class="text-danger" aria-hidden="true">*</span>
-                        </label>
-                        <textarea id="editor" name="description" class="form-control">{!! old('description', $notice->description) !!}</textarea>
-                    </div>
-
-                    {{-- Row 3: Display | Expiry --}}
-                    <div class="col-md-6">
-                        <label class="form-label" for="display_date">
-                            Display Date <span class="text-danger" aria-hidden="true">*</span>
-                        </label>
-                        <input type="date"
-                            name="display_date"
-                            id="display_date"
-                            class="form-control"
-                            value="{{ old('display_date', $notice->display_date) }}">
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label" for="expiry_date">
-                            Expiry Date <span class="text-danger" aria-hidden="true">*</span>
-                        </label>
-                        <input type="date"
-                            name="expiry_date"
-                            id="expiry_date"
-                            class="form-control"
-                            value="{{ old('expiry_date', $notice->expiry_date) }}">
-                    </div>
-
-                    {{-- Row 4: Document | Target Audience --}}
-                    <div class="col-md-6">
-                        <label class="form-label" for="document">Document</label>
-                        <input type="file"
-                            name="document"
-                            id="document"
-                            class="form-control">
-                        <div class="form-text text-muted small">
-                            <i class="bi bi-info-circle me-1" aria-hidden="true"></i>Optional — JPG, PNG, or PDF (max 5 MB).
-                        </div>
-                        @if($notice->document)
-                        <div class="notice-form-current-doc mt-2">
-                            <i class="bi bi-paperclip me-1 text-primary" aria-hidden="true"></i>
-                            <a href="{{ asset('storage/'.$notice->document) }}" target="_blank" rel="noopener noreferrer" class="link-primary">
-                                View current document
-                            </a>
-                        </div>
-                        @endif
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label" for="targetAudience">
-                            Target Audience <span class="text-danger" aria-hidden="true">*</span>
-                        </label>
-                        <select name="target_audience" id="targetAudience" class="form-control">
-                            <option value="">Select the target audience</option>
-                            @foreach($target as $t)
-                            <option value="{{ $t }}" {{ old('target_audience', $notice->target_audience) == $t ? 'selected' : '' }}>
-                                {{ $t }}
-                            </option>
-                            @endforeach
-                        </select>
-                    </div>
-
-                    {{-- Conditional: Course --}}
-                    <div class="col-md-6 {{ old('target_audience', $notice->target_audience) == 'Office trainee' ? '' : 'd-none' }}" id="courseBox">
-                        <label class="form-label" for="courseSelect">Select Course</label>
-                        <select name="course_master_pk" id="courseSelect" class="form-control">
-                            <option value="">Select Course</option>
-                        </select>
-                    </div>
-
-                    {{-- Actions --}}
-                    <div class="col-12">
-                        <div class="notice-form-actions d-flex flex-wrap justify-content-end gap-2 pt-3 mt-2 border-top border-light-subtle">
-                            <a href="{{ route('admin.notice.index') }}" class="btn btn-outline-primary">
-                                Cancel
-                            </a>
-                            <button type="submit" class="btn btn-primary">
-                                <i class="bi bi-check-lg me-1" aria-hidden="true"></i>Update
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            </form>
-        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
     </div>
+    @endif
+
+    <form method="POST" action="{{ route('admin.notice.update', $encId) }}" enctype="multipart/form-data" class="notice-form">
+        @csrf
+        @method('PUT')
+
+        <section class="ds-form-section">
+            <h2 class="ds-form-section-title">Notice details</h2>
+            <div class="row g-3">
+                <div class="col-md-6 col-lg-4">
+                    <label class="ds-form-label" for="notice_title">Notice Title <span class="ds-req" aria-hidden="true">*</span></label>
+                    <input type="text" name="notice_title" id="notice_title"
+                        class="form-control ds-control @error('notice_title') is-invalid @enderror"
+                        value="{{ old('notice_title', $notice->notice_title) }}" placeholder="eg. Notice 01"
+                        required aria-required="true" @error('notice_title') aria-describedby="notice_title_error" @enderror>
+                    @error('notice_title')
+                    <div id="notice_title_error" class="ds-field-error" role="alert">{{ $message }}</div>
+                    @enderror
+                </div>
+                <div class="col-md-6 col-lg-4">
+                    <label class="ds-form-label" for="notice_type">Notice Type <span class="ds-req" aria-hidden="true">*</span></label>
+                    <select name="notice_type" id="notice_type"
+                        class="form-select ds-control @error('notice_type') is-invalid @enderror"
+                        required aria-required="true" @error('notice_type') aria-describedby="notice_type_error" @enderror>
+                        <option value="">Select the notice type</option>
+                        @foreach($types as $t)
+                        <option value="{{ $t }}" {{ old('notice_type', $notice->notice_type) == $t ? 'selected' : '' }}>{{ $t }}</option>
+                        @endforeach
+                    </select>
+                    @error('notice_type')
+                    <div id="notice_type_error" class="ds-field-error" role="alert">{{ $message }}</div>
+                    @enderror
+                </div>
+                <div class="col-md-6 col-lg-4">
+                    <label class="ds-form-label" for="noticeSubType">Notice Sub Type</label>
+                    <select id="noticeSubType" class="form-select ds-control" disabled>
+                        <option value="">Select the sub type</option>
+                    </select>
+                </div>
+
+                {{-- Rich text: summernote hides the textarea, so no `required` here —
+                     a hidden required field blocks submit with no visible message. --}}
+                <div class="col-12">
+                    <label class="ds-form-label" for="editor">Description <span class="ds-req" aria-hidden="true">*</span></label>
+                    <textarea id="editor" name="description" class="form-control ds-control @error('description') is-invalid @enderror"
+                        aria-required="true" @error('description') aria-describedby="description_error" @enderror>{{ old('description', notice_safe_html($notice->description)) }}</textarea>
+                    @error('description')
+                    <div id="description_error" class="ds-field-error" role="alert">{{ $message }}</div>
+                    @enderror
+                </div>
+            </div>
+        </section>
+
+        <section class="ds-form-section">
+            <h2 class="ds-form-section-title">Schedule &amp; attachment</h2>
+            <div class="row g-3">
+                <div class="col-md-6 col-lg-4">
+                    <label class="ds-form-label" for="display_date">Display Date <span class="ds-req" aria-hidden="true">*</span></label>
+                    <input type="date" name="display_date" id="display_date"
+                        class="form-control ds-control @error('display_date') is-invalid @enderror"
+                        value="{{ old('display_date', $notice->display_date) }}"
+                        required aria-required="true" @error('display_date') aria-describedby="display_date_error" @enderror>
+                    @error('display_date')
+                    <div id="display_date_error" class="ds-field-error" role="alert">{{ $message }}</div>
+                    @enderror
+                </div>
+                <div class="col-md-6 col-lg-4">
+                    <label class="ds-form-label" for="expiry_date">Expiry Date <span class="ds-req" aria-hidden="true">*</span></label>
+                    <input type="date" name="expiry_date" id="expiry_date"
+                        class="form-control ds-control @error('expiry_date') is-invalid @enderror"
+                        value="{{ old('expiry_date', $notice->expiry_date) }}"
+                        required aria-required="true" @error('expiry_date') aria-describedby="expiry_date_error" @enderror>
+                    @error('expiry_date')
+                    <div id="expiry_date_error" class="ds-field-error" role="alert">{{ $message }}</div>
+                    @enderror
+                </div>
+                <div class="col-md-12 col-lg-4">
+                    <label class="ds-form-label" for="document">Document</label>
+                    <input type="file" name="document" id="document"
+                        class="form-control ds-control @error('document') is-invalid @enderror"
+                        aria-describedby="document_help @error('document') document_error @enderror">
+                    <div id="document_help" class="ds-form-help">Optional — JPG, PNG, or PDF (max 5 MB).</div>
+                    @if($notice->document)
+                    <div class="notice-form-current-doc mt-2">
+                        <i class="bi bi-paperclip me-1 text-primary" aria-hidden="true"></i>
+                        <a href="{{ route('admin.notice.attachment', $notice->pk) }}" target="_blank" rel="noopener noreferrer" class="link-primary">
+                            View current document
+                        </a>
+                    </div>
+                    @endif
+                    @error('document')
+                    <div id="document_error" class="ds-field-error" role="alert">{{ $message }}</div>
+                    @enderror
+                </div>
+            </div>
+        </section>
+
+        <section class="ds-form-section">
+            <h2 class="ds-form-section-title">Target audience</h2>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label class="ds-form-label" for="targetAudience">Target Audience <span class="ds-req" aria-hidden="true">*</span></label>
+                    <select name="target_audience" id="targetAudience"
+                        class="form-select ds-control @error('target_audience') is-invalid @enderror"
+                        required aria-required="true" @error('target_audience') aria-describedby="target_audience_error" @enderror>
+                        <option value="">Select the target audience</option>
+                        @foreach($target as $t)
+                        <option value="{{ $t }}" {{ old('target_audience', $notice->target_audience) == $t ? 'selected' : '' }}>{{ $t }}</option>
+                        @endforeach
+                    </select>
+                    @error('target_audience')
+                    <div id="target_audience_error" class="ds-field-error" role="alert">{{ $message }}</div>
+                    @enderror
+                </div>
+
+                {{-- Conditional: hierarchical audience cascade --}}
+                @include('admin.NoticeNotification.partials.audience_fields')
+            </div>
+        </section>
+
+        <div class="ds-form-footer">
+            <a href="{{ route('admin.notice.index') }}" class="btn ds-btn-cancel">Cancel</a>
+            <button type="submit" class="btn ds-btn-submit">Update</button>
+        </div>
+    </form>
 </div>
 @endsection
 
 @section('scripts')
 <script src="https://cdnjs.cloudflare.com/ajax/libs/summernote/0.8.18/summernote-lite.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/choices.js@11.2.4/public/assets/scripts/choices.min.js" integrity="sha384-0dGX4oSRqvcKtSNa5YGzTI3pkW4p3uoor1Izx0R5/7emRjiR619oCIBVnvM9k3tj" crossorigin="anonymous"></script>
 
 <script>
 $(document).ready(function() {
@@ -279,6 +215,8 @@ $(document).ready(function() {
 
     $('#editor').summernote({
         height: 200,
+        // Name the editable area after its label (the hidden textarea keeps the <label for>).
+        callbacks: { onInit: function () { $('#editor').next('.note-editor').find('.note-editable').attr({ 'aria-label': 'Description', 'aria-multiline': 'true' }); } },
         placeholder: 'Write here...',
         toolbar: [
             ['style', ['style']],
@@ -329,38 +267,29 @@ $(document).ready(function() {
         }
     });
 
-    let selectedCourse = "{{ $notice->course_master_pk }}";
-
-    function loadCourses(preselect) {
-        $.ajax({
-            url: "{{ route('admin.notice.getCourses') }}",
-            type: "GET",
-            success: function(res) {
-                $('#courseSelect').empty().append('<option value="">Select Course</option>');
-                $.each(res.data, function(index, item) {
-                    let selected = (preselect == item.pk) ? 'selected' : '';
-                    $('#courseSelect').append(
-                        `<option value="${item.pk}" ${selected}>${item.course_name}</option>`
-                    );
-                });
-            }
-        });
-    }
-
-    if ("{{ old('target_audience', $notice->target_audience) }}" === "Office trainee") {
-        loadCourses(selectedCourse);
-    }
-
-    $('#targetAudience').on('change', function() {
-        let val = $(this).val();
-        if (val === 'Office trainee') {
-            $('#courseBox').removeClass('d-none');
-            loadCourses();
-        } else {
-            $('#courseBox').addClass('d-none');
-            $('#courseSelect').empty();
-        }
-    });
 });
 </script>
+
+@php
+// The cascade's starting state: old() wins after a failed validation, otherwise
+// the saved notice's audience rows. audience_mode maps straight onto the scope
+// dropdown on both sides (the staff side has no Group option, so it falls back
+// to All).
+$savedMode = $notice->audience_mode ?: \App\Models\NoticeNotification::MODE_ALL;
+
+$audiencePreset = [
+    'target_audience'       => old('target_audience', $notice->target_audience),
+    'course_master_pks'     => old('course_master_pks', $selectedCourses),
+    'ot_scope'              => old('ot_scope', $savedMode),
+    'group_type_map_pks'    => old('group_type_map_pks', $selectedGroups),
+    'student_pks'           => old('student_pks', $selectedStudents),
+    'department_master_pks' => old('department_master_pks', $selectedDepartments),
+    'staff_scope'           => old('staff_scope', $savedMode === \App\Models\NoticeNotification::MODE_INDIVIDUAL
+        ? \App\Models\NoticeNotification::MODE_INDIVIDUAL
+        : \App\Models\NoticeNotification::MODE_ALL),
+    'employee_pks'          => old('employee_pks', $selectedEmployees),
+];
+@endphp
+
+@include('admin.NoticeNotification.partials.audience_scripts')
 @endsection

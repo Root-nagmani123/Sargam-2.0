@@ -1,6 +1,6 @@
 @extends('admin.layouts.master')
 
-@section('title', 'Path Page - Sargam | Lal Bahadur')
+@section('title', 'Path Page')
 
 @push('styles')
 <link href="https://cdn.jsdelivr.net/npm/summernote@0.8.18/dist/summernote-lite.min.css" rel="stylesheet">
@@ -10,7 +10,7 @@
 <div class="container-fluid">
     <x-breadcrum title="Create Path Page" />
     <x-session_message />
-    <div class="card" style="border-left: 4px solid #004a93;">
+    <div class="card" style="border-left: 4px solid #004384;">
         <div class="card-body">
             <h4 class="card-title mb-3">Create Path Page</h4>
             <hr>

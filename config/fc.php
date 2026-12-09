@@ -67,6 +67,26 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | /fc/login for trainees who have already been migrated (default OFF)
+    |--------------------------------------------------------------------------
+    |
+    | Once a trainee's username exists in user_credentials, /fc/login refuses them.
+    | Turning this on lets them back into the FC portal (e.g. to finish the Travel
+    | Plan). Their saves still land under their migrated login pk — fc_user_val()
+    | resolves the staged roster id to it — so nothing is split or duplicated.
+    |
+    | FC_ALLOW_MIGRATED_LOGIN_USERS: optional comma-separated usernames. When set,
+    | ONLY those migrated trainees are let back in; everyone else stays blocked.
+    |
+    */
+    'allow_migrated_login' => (bool) env('FC_ALLOW_MIGRATED_LOGIN', false),
+    'allow_migrated_login_users' => array_values(array_filter(array_map(
+        'trim',
+        explode(',', (string) env('FC_ALLOW_MIGRATED_LOGIN_USERS', ''))
+    ))),
+
+    /*
+    |--------------------------------------------------------------------------
     | FC form structure cache (feature-flagged, default OFF)
     |--------------------------------------------------------------------------
     |
@@ -195,7 +215,7 @@ return [
     //
     // Reordering, deleting and every per-field lock keep their own flags; this one is only
     // about reaching the two editors.
-    'form_step_actions_enabled'     => (bool) env('FC_FORM_STEP_ACTIONS_ENABLED', false),
+    'form_step_actions_enabled'     => (bool) env('FC_FORM_STEP_ACTIONS_ENABLED', true),
 
     /*
     |--------------------------------------------------------------------------
@@ -217,6 +237,15 @@ return [
     |
     */
     'joining_letter' => env('FC_JOINING_LETTER', 'fc-documents/1st-communication-letter-to-ots.pdf'),
+
+    // Support mailbox shown to candidates (e.g. the exemption-category "other circumstances" note).
+    'support_email' => env('FC_SUPPORT_EMAIL', 'support.lbsnaa@lbsnaa.gov.in'),
+
+    /*
+    | Official WhatsApp group for the current intake, shown on the trainee's Travel Plan page.
+    | Change per batch here or with FC_WHATSAPP_GROUP_URL; set it to '' to hide the box.
+    */
+    'whatsapp_group_url' => env('FC_WHATSAPP_GROUP_URL', 'https://chat.whatsapp.com/BcqjbmIHWsjFZUql9a7Uwi'),
 
     'joining_letters' => [
         // 'fc_template' => '',   // example: no letter on the reusable template

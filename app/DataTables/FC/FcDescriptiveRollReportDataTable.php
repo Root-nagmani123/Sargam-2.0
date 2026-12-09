@@ -63,6 +63,16 @@ class FcDescriptiveRollReportDataTable extends DataTable
         $dt->editColumn('allotted_state', fn ($row) => e($row->allotted_state ?? '—'));
         $dt->editColumn('mobile_no', fn ($row) => e($row->mobile_no ?? '—'));
 
+        // Row checkbox for "Download Selected (ZIP)"; value = the same id the ZIP export keys on.
+        $dt->addColumn('select', function ($row) use ($userKey) {
+            $id = $row->{$userKey} ?? null;
+            if ($id === null || $id === '') {
+                return '';
+            }
+            return '<input type="checkbox" class="form-check-input dr-row-check" value="' . e((string) $id) . '"'
+                . ' aria-label="Select ' . e($row->full_name ?? (string) $id) . '">';
+        });
+
         // Per-student "Descriptive Roll (Steps 1-2)" PDF download button.
         $dt->addColumn('action', function ($row) use ($userKey) {
             $id = $row->{$userKey} ?? null;
@@ -82,6 +92,22 @@ class FcDescriptiveRollReportDataTable extends DataTable
                 return;
             }
             $req  = request();
+
+            // Registration Complete / Incomplete: the base query IS the form report's, so its
+            // own rule applies directly — the same `status` param the ZIP export already reads
+            // through fcApplyFormOverviewFilters().
+            $status = strtoupper(trim((string) $req->input('status', '')));
+            if ($status === 'COMPLETE' || $status === 'INCOMPLETE') {
+                $overview      = new FcFormOverviewDataTable($form);
+                $applicability = app(\App\Services\FC\FcStepApplicabilityService::class);
+                $tracker       = $form->trackerStorageTable();
+                if ($status === 'COMPLETE') {
+                    $applicability->whereComplete($q, $overview->steps, $tracker);
+                } else {
+                    $applicability->whereIncomplete($q, $overview->steps, $tracker);
+                }
+            }
+
             // Accept both the native DataTables search box (search[value]) and the
             // legacy custom "search_term" param.
             $term = trim((string) ($req->input('search_term') ?: $req->input('search.value') ?: ''));
@@ -115,7 +141,7 @@ class FcDescriptiveRollReportDataTable extends DataTable
         $dt->orderColumn('allotted_state', 'st.state_name $1');
         $dt->orderColumn('mobile_no', 's1.mobile_no $1');
 
-        $dt->rawColumns(['login_username', 'service_code', 'action']);
+        $dt->rawColumns(['select', 'login_username', 'service_code', 'action']);
 
         return $dt;
     }
@@ -137,6 +163,13 @@ class FcDescriptiveRollReportDataTable extends DataTable
     public function getColumns(): array
     {
         return [
+            Column::computed('select')
+                ->title('<input type="checkbox" class="form-check-input" id="drCheckAll" title="Select all on this page" aria-label="Select all on this page">')
+                ->addClass('text-center')
+                ->orderable(false)
+                ->searchable(false)
+                ->width('36px'),
+
             Column::computed('DT_RowIndex')
                 ->title('S.No.')
                 ->addClass('text-center')

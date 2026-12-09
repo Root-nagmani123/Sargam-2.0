@@ -17,6 +17,7 @@
         'Attendance Status' => 'col-status',
         'MDO Duty'          => 'col-duty',
         'Escort Duty'       => 'col-duty',
+        'Exemption'         => 'col-duty',
         'Other Exemption'   => 'col-reason',
     ];
     $centerHeadings = ['S.No', 'OT Code', 'Attendance Status', 'MDO Duty', 'Escort Duty'];
@@ -49,8 +50,8 @@
         .inst-en { font-size: 13px; font-weight: bold; color: #102a43; line-height: 1.25; }
 
         .report-title {
-            text-align: center; font-size: 16px; font-weight: bold; color: #004a93;
-            margin: 6px 0 4px; padding-bottom: 5px; border-bottom: 2px solid #004a93;
+            text-align: center; font-size: 16px; font-weight: bold; color: #004384;
+            margin: 6px 0 4px; padding-bottom: 5px; border-bottom: 2px solid #004384;
         }
         .meta { font-size: 8px; color: #444; margin: 0 0 8px; text-align: center; line-height: 1.5; }
 
@@ -60,17 +61,17 @@
             vertical-align: middle; word-break: break-word; overflow-wrap: break-word;
         }
         table.data-table thead th {
-            background: #004a93; color: #fff; font-weight: bold; font-size: 9px;
-            text-align: center; border-color: #004a93;
+            background: #004384; color: #fff; font-weight: bold; font-size: 9px;
+            text-align: center; border-color: #004384;
         }
         table.data-table tbody tr:nth-child(even) { background: #eef2f8; }
 
         .col-sno { width: 6%; }
-        .col-ot { width: 22%; }
+        .col-ot { width: 18%; }
         .col-code { width: 11%; }
         .col-status { width: 13%; }
         .col-duty { width: 12%; }
-        .col-reason { width: 24%; }
+        .col-reason { width: 16%; }
         .cell-center { text-align: center; }
         .status-pill { font-weight: bold; }
 
@@ -78,15 +79,6 @@
     </style>
 </head>
 <body>
-    <script type="text/php">
-        if (isset($pdf)) {
-            $text = "Page {PAGE_NUM} of {PAGE_COUNT}";
-            $size = 7;
-            $font = $fontMetrics->getFont("DejaVu Sans", "normal");
-            $w    = $fontMetrics->getTextWidth($text, $font, $size);
-            $pdf->page_text($pdf->get_width() - $w - 20, $pdf->get_height() - 18, $text, $font, $size, array(0.4, 0.4, 0.4));
-        }
-    </script>
 
     <table class="pdf-hdr">
         <tr>

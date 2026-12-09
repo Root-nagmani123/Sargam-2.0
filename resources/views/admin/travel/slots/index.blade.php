@@ -2,7 +2,7 @@
 @section('title', 'FC Travel — Arrival slots')
 
 @section('setup_content')
-<div class="container-fluid px-3">
+<div class="container-fluid">
     <style>
         .slot-page-note {
             background: linear-gradient(90deg, #f0f6ff 0%, #f8fbff 100%);
@@ -30,11 +30,18 @@
             font-size: 11px;
             font-weight: 600;
         }
+        /* Inline-edit grid: inputs keep a usable width; the panel scrolls instead. */
+        #travelSlotsTable .form-control { min-width: 5rem; }
+        #travelSlotsTable input[type="date"] { min-width: 9.5rem; }
+        #travelSlotsTable input[name="slot_label"] { min-width: 10rem; }
+        #travelSlotsTable input[type="time"] { min-width: 7.5rem; }
     </style>
-    <div class="d-flex justify-content-between align-items-center mb-3">
-        <h4 class="fw-bold mb-0" style="color:#1a3c6e;"><i class="bi bi-clock-history me-2"></i>Arrival time slots</h4>
-        <a href="{{ route('admin.travel.index') }}" class="btn btn-sm btn-outline-secondary">Back to travel plans</a>
-    </div>
+    <x-breadcrum title="Arrival time slots">
+        <a href="{{ route('admin.travel.index') }}" class="btn btn-outline-secondary d-inline-flex align-items-center gap-2 rounded-1">
+            <i class="bi bi-arrow-left" aria-hidden="true"></i>
+            <span>Back to travel plans</span>
+        </a>
+    </x-breadcrum>
     <div class="slot-page-note mb-3">
         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
             <p class="text-muted small mb-0">Create slots date-wise (date + label + optional time range). <strong>Max</strong> = headcount per slot (leave empty = no limit, 0 = hidden for users).</p>
@@ -63,28 +70,28 @@
                 <form method="POST" action="{{ route('admin.travel.slots.store') }}" class="row g-2 align-items-end">
                     @csrf
                     <div class="col-md-2">
-                        <label class="form-label small mb-0">Date <span class="text-danger">*</span></label>
-                        <input type="date" name="slot_date" class="form-control form-control-sm" required>
+                        <label for="singleSlotDate" class="form-label small mb-0">Date <span class="text-danger">*</span></label>
+                        <input type="date" name="slot_date" id="singleSlotDate" class="form-control form-control-sm" required>
                     </div>
                     <div class="col-md-2">
-                        <label class="form-label small mb-0">Label <span class="text-danger">*</span></label>
+                        <label for="singleSlotLabel" class="form-label small mb-0">Label <span class="text-danger">*</span></label>
                         <input type="text" name="slot_label" id="singleSlotLabel" class="form-control form-control-sm" required placeholder="8AM-9AM" maxlength="100">
                     </div>
                     <div class="col-md-1">
-                        <label class="form-label small mb-0">From</label>
+                        <label for="singleTimeStart" class="form-label small mb-0">From</label>
                         <input type="time" name="time_start" id="singleTimeStart" class="form-control form-control-sm">
                     </div>
                     <div class="col-md-1">
-                        <label class="form-label small mb-0">To</label>
+                        <label for="singleTimeEnd" class="form-label small mb-0">To</label>
                         <input type="time" name="time_end" id="singleTimeEnd" class="form-control form-control-sm">
                     </div>
                     <div class="col-md-1">
-                        <label class="form-label small mb-0">Max</label>
-                        <input type="number" name="max_capacity" class="form-control form-control-sm" min="0" placeholder="Blank = no limit">
+                        <label for="singleMaxCapacity" class="form-label small mb-0">Max</label>
+                        <input type="number" name="max_capacity" id="singleMaxCapacity" class="form-control form-control-sm" min="0" placeholder="Blank = no limit">
                     </div>
                     <div class="col-md-1">
-                        <label class="form-label small mb-0">Sort</label>
-                        <input type="number" name="sort_order" class="form-control form-control-sm" value="0" min="0">
+                        <label for="singleSortOrder" class="form-label small mb-0">Sort</label>
+                        <input type="number" name="sort_order" id="singleSortOrder" class="form-control form-control-sm" value="0" min="0">
                     </div>
                     <div class="col-md-2 form-check align-self-end mb-1">
                         <input type="checkbox" name="is_active" value="1" class="form-check-input" id="nAct" checked>
@@ -141,56 +148,83 @@
         </div>
     </div>
 
-    <div class="d-flex flex-column gap-2">
-    @forelse($slots as $slot)
-        <div class="card border-0 shadow-sm">
-            <div class="card-body py-2">
-                <form method="POST" action="{{ route('admin.travel.slots.update', $slot) }}" class="row g-2 align-items-end">
-                    @csrf
-                    @method('PUT')
-                    <div class="col-md-2">
-                        <label class="form-label small mb-0">Date</label>
-                        <input type="date" name="slot_date" class="form-control form-control-sm" value="{{ $slot->slot_date?->format('Y-m-d') }}" required>
-                    </div>
-                    <div class="col-md-2">
-                        <label class="form-label small mb-0">Label</label>
-                        <input type="text" name="slot_label" class="form-control form-control-sm" value="{{ $slot->slot_label }}" required maxlength="100">
-                    </div>
-                    <div class="col-md-1">
-                        <label class="form-label small mb-0">From</label>
-                        <input type="time" name="time_start" class="form-control form-control-sm" value="{{ $slot->time_start ? \Illuminate\Support\Str::substr($slot->time_start, 0, 5) : '' }}">
-                    </div>
-                    <div class="col-md-1">
-                        <label class="form-label small mb-0">To</label>
-                        <input type="time" name="time_end" class="form-control form-control-sm" value="{{ $slot->time_end ? \Illuminate\Support\Str::substr($slot->time_end, 0, 5) : '' }}">
-                    </div>
-                    <div class="col-md-1">
-                        <label class="form-label small mb-0">Max</label>
-                        <input type="number" name="max_capacity" class="form-control form-control-sm" min="0" value="{{ $slot->max_capacity }}">
-                    </div>
-                    <div class="col-md-1">
-                        <label class="form-label small mb-0">Sort</label>
-                        <input type="number" name="sort_order" class="form-control form-control-sm" value="{{ $slot->sort_order }}" min="0">
-                    </div>
-                    <div class="col-md-2 form-check">
-                        <input type="hidden" name="is_active" value="0">
-                        <input type="checkbox" name="is_active" value="1" class="form-check-input" id="act{{ $slot->id }}" {{ $slot->is_active ? 'checked' : '' }}>
-                        <label class="form-check-label small" for="act{{ $slot->id }}">Active</label>
-                    </div>
-                    <div class="col-auto">
-                        <button type="submit" class="btn btn-sm btn-primary">Save</button>
-                    </div>
-                </form>
-                <form method="POST" action="{{ route('admin.travel.slots.destroy', $slot) }}" class="mt-1" onsubmit="return confirm('Delete this slot?');">
-                    @csrf
-                    @method('DELETE')
-                    <button type="submit" class="btn btn-sm btn-outline-danger">Delete</button>
-                </form>
+    {{-- Saved slots — one row per slot. Each row's inputs post to their own hidden
+         PUT form through the HTML `form` attribute, so Save still updates exactly
+         one slot (a <form> cannot wrap a <tr>). --}}
+    <div class="card border-0 shadow-sm rounded-2">
+        <div class="card-body">
+            <div class="programme-dt-panel">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0 w-100 programme-dt-table" id="travelSlotsTable" data-sargam-dt-ui="false">
+                        <thead>
+                            <tr>
+                                <th scope="col">Date</th>
+                                <th scope="col">Label</th>
+                                <th scope="col">From</th>
+                                <th scope="col">To</th>
+                                <th scope="col">Max</th>
+                                <th scope="col">Sort</th>
+                                <th scope="col">Active</th>
+                                <th scope="col">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @forelse($slots as $slot)
+                                <tr>
+                                    <td><input type="date" name="slot_date" form="slotForm{{ $slot->id }}" class="form-control form-control-sm" value="{{ $slot->slot_date?->format('Y-m-d') }}" required aria-label="Date"></td>
+                                    <td><input type="text" name="slot_label" form="slotForm{{ $slot->id }}" class="form-control form-control-sm" value="{{ $slot->slot_label }}" required maxlength="100" aria-label="Label"></td>
+                                    <td><input type="time" name="time_start" form="slotForm{{ $slot->id }}" class="form-control form-control-sm" value="{{ $slot->time_start ? \Illuminate\Support\Str::substr($slot->time_start, 0, 5) : '' }}" aria-label="From"></td>
+                                    <td><input type="time" name="time_end" form="slotForm{{ $slot->id }}" class="form-control form-control-sm" value="{{ $slot->time_end ? \Illuminate\Support\Str::substr($slot->time_end, 0, 5) : '' }}" aria-label="To"></td>
+                                    <td><input type="number" name="max_capacity" form="slotForm{{ $slot->id }}" class="form-control form-control-sm" min="0" value="{{ $slot->max_capacity }}" aria-label="Max"></td>
+                                    <td><input type="number" name="sort_order" form="slotForm{{ $slot->id }}" class="form-control form-control-sm" value="{{ $slot->sort_order }}" min="0" aria-label="Sort"></td>
+                                    <td>
+                                        <div class="d-flex align-items-center gap-2">
+                                            <input type="hidden" name="is_active" value="0" form="slotForm{{ $slot->id }}">
+                                            <input type="checkbox" name="is_active" value="1" form="slotForm{{ $slot->id }}" class="form-check-input m-0" id="act{{ $slot->id }}" {{ $slot->is_active ? 'checked' : '' }}>
+                                            <label class="small mb-0" for="act{{ $slot->id }}">Active</label>
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <form method="POST" action="{{ route('admin.travel.slots.update', $slot) }}" id="slotForm{{ $slot->id }}" class="d-none">
+                                            @csrf
+                                            @method('PUT')
+                                        </form>
+                                        <div class="ds-act-group" role="group" aria-label="Row actions">
+                                            <button type="submit" form="slotForm{{ $slot->id }}" class="ds-act ds-act--edit">
+                                                <span class="ds-act__icon"><i class="bi bi-check2-circle" aria-hidden="true"></i></span>
+                                                <span class="ds-act__label">Save</span>
+                                            </button>
+                                            <form method="POST" action="{{ route('admin.travel.slots.destroy', $slot) }}" class="ds-act-form" onsubmit="return confirm('Delete this slot?');">
+                                                @csrf
+                                                @method('DELETE')
+                                                <button type="submit" class="ds-act ds-act--del">
+                                                    <span class="ds-act__icon"><i class="bi bi-trash" aria-hidden="true"></i></span>
+                                                    <span class="ds-act__label">Delete</span>
+                                                </button>
+                                            </form>
+                                        </div>
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr>
+                                    <td colspan="8">
+                                        <div class="ds-empty-state">
+                                            <i class="bi bi-inbox" aria-hidden="true"></i>
+                                            <p class="mb-0">No slots yet. Add one above.</p>
+                                        </div>
+                                    </td>
+                                </tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
             </div>
+            @if($slots->count())
+                <div class="programme-dt-footer d-flex flex-wrap align-items-center justify-content-end gap-3 mt-3">
+                    <div class="ds-footer-count">{{ number_format($slots->count()) }} {{ \Illuminate\Support\Str::plural('slot', $slots->count()) }}</div>
+                </div>
+            @endif
         </div>
-    @empty
-        <p class="text-muted">No slots yet. Add one above.</p>
-    @endforelse
     </div>
 </div>
 

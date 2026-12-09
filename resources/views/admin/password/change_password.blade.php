@@ -4,42 +4,50 @@
 
 @section('setup_content')
 <div class="container-fluid">
-     <x-breadcrum title="Change Password" />
+    <x-breadcrum title="Change Password" />
     <x-session_message />
-   @if ($errors->any())
-    <div class="alert alert-danger">
-        <ul class="mb-0">
-            @foreach ($errors->all() as $error)
-                <li>{{ $error }}</li>
-            @endforeach
-        </ul>
-    </div>
-@endif
 
-    <div class="card" >
-        <div class="card-body">
-            <h4>Change Password</h4>
-            <hr>
-
-            <form method="POST" action="{{ route('admin.password.submit_change_password') }}">
+    <div class="row">
+        <div class="col-xl-6 col-lg-8">
+            <form method="POST" action="{{ route('admin.password.submit_change_password') }}" class="ds-form-section">
                 @csrf
+                <h2 class="ds-form-section-title">Change your password</h2>
 
                 <div class="mb-3">
-                    <label for="current_password" class="form-label">Current Password</label>
-                    <input type="password" class="form-control" id="current_password" name="current_password" required>
+                    <label for="current_password" class="ds-form-label">Current password <span class="ds-req" aria-hidden="true">*</span></label>
+                    <input type="password" class="form-control ds-control @error('current_password') is-invalid @enderror"
+                           id="current_password" name="current_password" autocomplete="current-password"
+                           required aria-required="true"
+                           @error('current_password') aria-invalid="true" aria-describedby="current_password_error" @enderror>
+                    @error('current_password')
+                        <div id="current_password_error" class="ds-field-error" role="alert">{{ $message }}</div>
+                    @enderror
                 </div>
 
                 <div class="mb-3">
-                    <label for="new_password" class="form-label">New Password</label>
-                    <input type="password" class="form-control" id="new_password" name="new_password" required>
+                    <label for="new_password" class="ds-form-label">New password <span class="ds-req" aria-hidden="true">*</span></label>
+                    <input type="password" class="form-control ds-control @error('new_password') is-invalid @enderror"
+                           id="new_password" name="new_password" autocomplete="new-password" minlength="8"
+                           required aria-required="true"
+                           aria-describedby="new_password_help @error('new_password') new_password_error @enderror"
+                           @error('new_password') aria-invalid="true" @enderror>
+                    {{-- Mirrors the server rule in UserController::submit_change_password. --}}
+                    <div id="new_password_help" class="ds-form-help">At least 8 characters, with an upper-case letter, a lower-case letter, a number and a special character.</div>
+                    @error('new_password')
+                        <div id="new_password_error" class="ds-field-error" role="alert">{{ $message }}</div>
+                    @enderror
                 </div>
 
-                <div class="mb-3">
-                    <label for="new_password_confirmation" class="form-label">Confirm New Password</label>
-                    <input type="password" class="form-control" id="new_password_confirmation" name="new_password_confirmation" required>
+                <div class="mb-0">
+                    <label for="new_password_confirmation" class="ds-form-label">Confirm new password <span class="ds-req" aria-hidden="true">*</span></label>
+                    <input type="password" class="form-control ds-control" id="new_password_confirmation"
+                           name="new_password_confirmation" autocomplete="new-password" required aria-required="true">
                 </div>
 
-                <button type="submit" class="btn btn-primary">Update Password</button>
+                <div class="ds-form-footer">
+                    <a href="{{ route('admin.dashboard') }}" class="btn ds-btn-cancel">Cancel</a>
+                    <button type="submit" class="btn ds-btn-submit">Update password</button>
+                </div>
             </form>
         </div>
     </div>

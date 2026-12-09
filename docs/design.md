@@ -47,8 +47,9 @@ Use the token, never the raw value, so the whole app re-themes from one place.
 ### Colour
 | Token | Value | Meaning |
 |---|---|---|
-| `--ds-primary` | `var(--bs-primary, #004a93)` | brand blue |
+| `--ds-primary` | `var(--bs-primary, #004384)` | brand blue |
 | `--ds-secondary` | `#b12923` | brand red |
+| `--ds-secondary-rgb` | `177, 41, 35` | channels for `rgba()` tints of the brand red (`--bs-primary-rgb` is the blue equivalent) |
 | `--ds-ink` | `#1f2937` | primary text |
 | `--ds-ink-muted` | `#667085` | secondary text |
 | `--ds-line` | `#e5e7eb` | hairline borders |
@@ -61,7 +62,7 @@ Use the token, never the raw value, so the whole app re-themes from one place.
 |---|---|---|
 | `--ds-control-h` | 2.5rem (40px) | consistent input/button height |
 | `--ds-control-h-sm` | 2rem (32px) | compact controls |
-| `--ds-focus-ring` | `0 0 0 0.2rem rgba(0 74 147 / .20)` | keyboard focus ring |
+| `--ds-focus-ring` | `0 0 0 0.2rem rgba(0 67 132 / .20)` | keyboard focus ring |
 
 ---
 
@@ -115,7 +116,7 @@ Inert until a page adds the class. Use these when **modernizing a screen**.
 1. **Edit only this file** for global custom UI. New global CSS files fragment
    the system.
 2. **Always use `--ds-*` tokens** in page-scoped styles — never hard-code
-   `#004a93`, `16px`, etc.
+   `#004384`, `16px`, etc.
 3. **Layer C is opt-in.** Adding a `.ds-*` class is safe; it changes nothing
    until applied.
 4. **Page-scoped styles** go in `@push('styles')` (rendered by the master

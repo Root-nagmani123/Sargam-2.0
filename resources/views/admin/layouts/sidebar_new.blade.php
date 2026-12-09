@@ -14,7 +14,7 @@
                             <div class="sidebar-google-hamburger flex-shrink-0 px-1 pt-2 pb-1">
                                 <button type="button"
                                     class="sidebar-menu-toggler w-100 d-flex flex-column align-items-center justify-content-center rounded-3 border-0 bg-transparent p-2"
-                                    id="sidebarMenuCollapse" aria-label="Collapse sidebar menu" aria-expanded="true"
+                                    id="sidebarMenuCollapse" aria-label="Close sidebar menu" aria-expanded="true"
                                     aria-controls="sidebar-setup-menu">
                                     <span
                                         class="sidebar-google-icon-wrap d-flex align-items-center justify-content-center">
@@ -24,7 +24,7 @@
                                     <span class="sidebar-google-label">Close</span>
                                 </button>
                             </div>
-                            <ul class="mini-nav-ul simplebar-scrollable-y flex-fill" data-simplebar="init"
+                            <ul class="mini-nav-ul simplebar-scrollable-y flex-fill" data-simplebar="init" role="none"
                                 style="min-height: 0;">
                                 <div class="simplebar-wrapper" style="margin: 0px;">
                                     <div class="simplebar-height-auto-observer-wrapper">
@@ -51,7 +51,7 @@
                                                                 class="d-flex flex-column align-items-center justify-content-center rounded-3 sidebar-group-link sidebar-google-item {{ $groupSelected ? 'selected' : '' }}"
                                                                 data-id="{{ $group->id }}"
                                                                 data-name="{{ $group->name }}"
-                                                                aria-selected="{{ $groupSelected ? 'true' : 'false' }}">
+                                                                @if($groupSelected) aria-current="true" @endif>
                                                                 <span
                                                                     class="sidebar-google-icon-wrap d-flex align-items-center justify-content-center">
                                                                     <i
@@ -271,7 +271,7 @@
         }
 
         #sidebar-setup .sidebar-google-style .mini-nav .mini-nav-item>a:focus-visible {
-            outline: 2px solid rgba(0, 74, 147, 0.35);
+            outline: 2px solid rgba(0, 67, 132, 0.35);
             outline-offset: 2px;
         }
 
@@ -345,7 +345,7 @@
             font-weight: 500 !important;
             text-transform: uppercase !important;
             letter-spacing: 0.1em !important;
-            color: #9ca3af !important;
+            color: #667085 !important; /* #9ca3af was 2.5:1 on white */
             padding: 16px 16px 10px 16px !important;
             margin: 0 !important;
             border-bottom: 1px solid #f3f4f6 !important;

@@ -58,12 +58,11 @@ class SidebarController extends Controller
         foreach ($groups as $group) {
             $groupSelected = $activeGroupId && (string) $activeGroupId === (string) $group->id;
             $selectedClass = $groupSelected ? ' selected' : '';
-            $ariaSelected = $groupSelected ? 'true' : 'false';
 
             $html .= '<li class="sidebar-group-item mini-nav-item py-2'.$selectedClass.'" id="'.$group->id.'" data-id="'.$group->id.'">';
-            $html .= '<a href="javascript:void(0)" class="sidebar-google-item d-flex flex-column align-items-center justify-content-center rounded-3 sidebar-group-link'.$selectedClass.'" data-id="'.$group->id.'" data-name="'.e($group->name).'" aria-selected="'.$ariaSelected.'">';
+            $html .= '<a href="javascript:void(0)" class="sidebar-google-item d-flex flex-column align-items-center justify-content-center rounded-3 sidebar-group-link'.$selectedClass.'" data-id="'.$group->id.'" data-name="'.e($group->name).'"'.($groupSelected ? ' aria-current="true"' : '').'>';
             $html .= '<span class="sidebar-google-icon-wrap d-flex align-items-center justify-content-center">';
-            $html .= '<i class="material-icons menu-icon material-symbols-rounded">'.e($group->icon).'</i>';
+            $html .= '<i class="material-icons menu-icon material-symbols-rounded" aria-hidden="true">'.e($group->icon).'</i>';
             $html .= '</span>';
             $html .= '<span class="sidebar-google-label">'.e($group->name).'</span>';
             $html .= '</a>';
@@ -134,6 +133,15 @@ class SidebarController extends Controller
             }
 
             $hasChild = $children->count() > 0;
+
+            // A container has no destination of its own — it exists to hold the
+            // sub-menus rendered below. With none of them visible to this user
+            // there is nothing to open, and rendering it anyway produced a link
+            // straight to the navigation-error page ("Centcom Links" did exactly
+            // that for any role without its children). Drop the empty shell.
+            if (!$hasChild && $menu->is_container && blank($menu->route) && blank($menu->attachment)) {
+                continue;
+            }
             $collapseId = 'menu_' . $menu->id;
             $childActive = false;
 
@@ -155,34 +163,37 @@ class SidebarController extends Controller
                     <a class="'.$parentLinkClass.' d-flex justify-content-between align-items-center"
                         data-bs-toggle="collapse"
                         href="#'.$collapseId.'"
-                        aria-expanded="'.$ariaExpanded.'">
-                        <i class="material-icons material-symbols-rounded">'.e($this->menuIcon($menu)).'</i>
+                        aria-expanded="'.$ariaExpanded.'" aria-controls="'.$collapseId.'">
+                        <i class="material-icons material-symbols-rounded" aria-hidden="true">'.e($this->menuIcon($menu)).'</i>
                         <span class="hide-menu fw-bold">'.e($menu->name).'</span>
-                        <i class="material-icons">chevron_right</i>
+                        <i class="material-icons" aria-hidden="true">chevron_right</i>
                     </a>
-                </li>
                 <ul class="'.$collapseClass.' list-unstyled ps-3" id="'.$collapseId.'">';
 
                 foreach ($children as $submenu) {
                     $activeClass = $this->isWinningLink($submenu->route, $currentPath, $currentRouteName, $bestScore) ? ' active' : '';
-                    $href = $this->routeMatcher->resolveHref($submenu->route, $submenu->id);
+                    $href = $this->routeMatcher->resolveHref($submenu->route, $submenu->id, $submenu->attachment ?? null);
+                    $target = $this->linkTarget($submenu);
                     $html .= '
                 <li class="sidebar-item">
-                    <a class="sidebar-link'.$activeClass.'" href="'.e($href).'" target="'.($submenu->target == 1 ? '_blank' : '_self').'">
+                    <a class="sidebar-link'.$activeClass.'" href="'.e($href).'" target="'.$target.'"'.($target === '_blank' ? ' rel="noopener"' : '').'>
                         <span class="hide-menu">'.e($submenu->name).'</span>
                     </a>
                 </li>';
                 }
 
-                $html .= '</ul>';
+                // The sub-list lives inside its group's <li>, so the nesting is announced.
+                $html .= '</ul>
+                </li>';
             } else {
                 if ($hasMenuPermission) {
                     $activeClass = $this->isWinningLink($menu->route, $currentPath, $currentRouteName, $bestScore) ? ' active' : '';
-                    $href = $this->routeMatcher->resolveHref($menu->route, $menu->id);
+                    $href = $this->routeMatcher->resolveHref($menu->route, $menu->id, $menu->attachment ?? null);
+                    $target = $this->linkTarget($menu);
                     $html .= '
                 <li class="sidebar-item">
-                    <a class="sidebar-link'.$activeClass.'" href="'.e($href).'" target="'.($menu->target == 1 ? '_blank' : '_self').'">
-                        <i class="material-icons material-symbols-rounded">'.e($this->menuIcon($menu)).'</i>
+                    <a class="sidebar-link'.$activeClass.'" href="'.e($href).'" target="'.$target.'"'.($target === '_blank' ? ' rel="noopener"' : '').'>
+                        <i class="material-icons material-symbols-rounded" aria-hidden="true">'.e($this->menuIcon($menu)).'</i>
                         <span class="hide-menu">'.e($menu->name).'</span>
                     </a>
                 </li>';
@@ -308,6 +319,21 @@ class SidebarController extends Controller
             'groups' => [],
             'message' => 'No groups found',
         ]);
+    }
+
+    /**
+     * Where a menu's link opens.
+     *
+     * Honours the menu's own "Opens in" setting, except that an attachment always
+     * opens in a new tab: it is a document, and letting a PDF replace the admin
+     * shell means the user loses their place and has to navigate back in. Matches
+     * Useful Links, which also defaults its file links to a new tab.
+     */
+    protected function linkTarget($menu): string
+    {
+        $isAttachmentOnly = blank($menu->route ?? null) && filled($menu->attachment ?? null);
+
+        return ($isAttachmentOnly || ($menu->target ?? null) == 1) ? '_blank' : '_self';
     }
 
     /**

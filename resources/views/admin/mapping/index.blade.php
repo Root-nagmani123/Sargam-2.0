@@ -1,10 +1,10 @@
 @extends('admin.layouts.master')
 
-@section('title', 'Faculty Topic Mapping - Sargam | Lal Bahadur')
+@section('title', 'Faculty Topic Mapping')
 
 @section('setup_content')
 <div class="container-fluid">
-    <div class="card card-body py-3" style="border-left:4px solid #004a93;">
+    <div class="card card-body py-3" style="border-left:4px solid #004384;">
         <div class="row align-items-center">
             <div class="col-12">
                 <div class="d-sm-flex align-items-center justify-space-between">
@@ -30,7 +30,7 @@
 
     <div class="datatables">
         <!-- start Zero Configuration -->
-        <div class="card" style="border-left:4px solid #004a93;">
+        <div class="card" style="border-left:4px solid #004384;">
             <div class="card-body">
                 <div class="table-responsive">
                     <div class="row">

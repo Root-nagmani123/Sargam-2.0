@@ -23,6 +23,8 @@ class StudentAttendanceListDataTable extends DataTable
 
     public function dataTable(QueryBuilder $query): EloquentDataTable
     {
+        $this->preloadGroup();
+
         return (new EloquentDataTable($query))
             ->addIndexColumn()
             ->addColumn('student_code', fn($row) => e($row->studentsMaster->generated_OT_code ?? 'N/A'))
@@ -48,7 +50,64 @@ class StudentAttendanceListDataTable extends DataTable
                     });
                 }
             }, true)
-            ->rawColumns(['attendance_status', 'update_status', 'mdo_duty', 'escort_duty', 'other_exemption', 'action']);
+            ->rawColumns(['attendance_status', 'update_status', 'mdo_duty', 'escort_duty', 'other_exemption', 'action'])
+            // Send only the rendered cells. Without this every row also carried the
+            // raw model and its relations (~5 KB a row, 3 MB for a 641-OT group).
+            ->only(['DT_RowIndex', 'student_code', 'student_name', 'attendance_status', 'update_status',
+                'mdo_duty', 'escort_duty', 'other_exemption', 'action']);
+    }
+
+    /** Saved attendance rows for this session, keyed by student; null until loaded. */
+    protected ?array $savedRecords = null;
+
+    /** Students with any MDO record on the session date (the "No" in the MDO column). */
+    protected ?array $mdoOnDate = null;
+
+    /**
+     * Load, once, everything the per-row renderers ask about, for the whole group.
+     *
+     * Each row used to run its own queries — saved record, timetable, duty types,
+     * an MDO lookup, and four exemption checks — ~10 queries per OT, 6,400 for a
+     * 641-OT group, which took several seconds before the page could draw.
+     */
+    protected function preloadGroup(): void
+    {
+        if ($this->savedRecords !== null) {
+            return;
+        }
+
+        $studentIds = StudentCourseGroupMap::where('group_type_master_course_master_map_pk', $this->group_pk)
+            ->pluck('student_master_pk')
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+
+        $this->exemptions()->preload($studentIds);
+
+        // Lowest pk first, so a duplicate row resolves to the one ->first() returned.
+        $this->savedRecords = [];
+        CourseStudentAttendance::where([
+            ['Course_master_pk', '=', $this->course_pk],
+            ['group_type_master_course_master_map_pk', '=', $this->group_pk],
+            ['timetable_pk', '=', $this->timetable_pk],
+        ])->orderBy('pk')->get()->each(function ($rec) {
+            $this->savedRecords[(int) $rec->Student_master_pk] ??= $rec;
+        });
+
+        $this->mdoOnDate = [];
+        $timetable = Timetable::select('START_DATE')->where('pk', $this->timetable_pk)->first();
+        $mdoTypes = MDOEscotDutyMap::getMdoDutyTypes();
+        if ($timetable && !empty($mdoTypes['mdo'])) {
+            MDOEscotDutyMap::where([
+                ['course_master_pk', '=', $this->course_pk],
+                ['mdo_duty_type_master_pk', '=', $mdoTypes['mdo']],
+            ])->whereDate('mdo_date', '=', $timetable->START_DATE)
+                ->pluck('selected_student_list')
+                ->each(function ($id) {
+                    $this->mdoOnDate[(int) $id] = true;
+                });
+        }
     }
 
     public function query(): QueryBuilder
@@ -62,16 +121,14 @@ class StudentAttendanceListDataTable extends DataTable
             return StudentCourseGroupMap::with([
                 'studentsMaster:display_name,generated_OT_code,user_id,cadre_master_pk,pk',
                 'studentsMaster.cadre:pk,cadre_name',
-                'attendance' => fn($q) => $q->where('course_master_pk', $this->course_pk)
-                                          ->where('group_type_master_course_master_map_pk', $this->group_pk)
             ])->whereRaw('1=0');
         }
 
         return StudentCourseGroupMap::with([
                 'studentsMaster:display_name,generated_OT_code,user_id,cadre_master_pk,pk',
                 'studentsMaster.cadre:pk,cadre_name',
-                'attendance' => fn($q) => $q->where('course_master_pk', $this->course_pk)
-                                          ->where('group_type_master_course_master_map_pk', $this->group_pk)
+                // No 'attendance' eager load: nothing here reads it (saved rows come
+                // from preloadGroup), and it pulled every session's rows per OT.
             ])
             ->where('group_type_master_course_master_map_pk', $groupTypeMaster->pk);
     }
@@ -114,22 +171,30 @@ class StudentAttendanceListDataTable extends DataTable
     /** The saved attendance row for this OT/session, resolved once and cached. */
     protected function getSavedRecord(int $studentId): ?CourseStudentAttendance
     {
-        static $cache = [];
-        if (!array_key_exists($studentId, $cache)) {
-            $cache[$studentId] = CourseStudentAttendance::where([
-                ['Student_master_pk', '=', $studentId],
-                ['Course_master_pk', '=', $this->course_pk],
-                ['group_type_master_course_master_map_pk', '=', $this->group_pk],
-                ['timetable_pk', '=', $this->timetable_pk],
-            ])->first();
-        }
-        return $cache[$studentId];
+        $this->preloadGroup();
+        return $this->savedRecords[$studentId] ?? null;
     }
 
     protected function getSavedStatus(int $studentId): int
     {
         $rec = $this->getSavedRecord($studentId);
         return $rec ? (int) $rec->status : 0;
+    }
+
+    /**
+     * The status this OT actually counts as for this session.
+     *
+     * A duty or exemption overlapping the session outranks the saved row: the OT
+     * is Present regardless of what is stored, because the duty can be assigned
+     * after attendance was marked, leaving a stale Late/Absent on record.
+     * AttendanceController::save writes Present for the same OTs, so this only
+     * has work to do for rows saved before the duty existed.
+     */
+    protected function effectiveStatus(int $studentId): int
+    {
+        return $this->exemptions()->reasonFor($studentId) !== null
+            ? 1 // Present
+            : $this->getSavedStatus($studentId);
     }
 
     /**
@@ -196,12 +261,13 @@ class StudentAttendanceListDataTable extends DataTable
     protected function renderStatusBadge($row): string
     {
         $pk = $row->studentsMaster->pk;
-        $status = $this->getSavedStatus($pk);
+        $status = $this->effectiveStatus($pk);
         [$label, $cls] = $this->statusLabelClass($status);
 
-        // Display-only pill of the SAVED status. The editable field (name="student[pk]")
-        // is now owned by the inline "Update Attendance Status" radios so there is no
-        // duplicate form field.
+        // Display-only pill of the EFFECTIVE status, so a duty-locked OT reads Present
+        // here instead of the Late/Absent that may still be on the saved row. The
+        // editable field (name="student[pk]") is owned by the inline "Update Attendance
+        // Status" radios, so there is no duplicate form field.
         return '<span class="att-badge ' . $cls . '" data-ot="' . $pk . '">' . $label . '</span>';
     }
 
@@ -214,17 +280,9 @@ class StudentAttendanceListDataTable extends DataTable
         }
 
         // An MDO record exists for the session date but doesn't overlap its time → "No".
-        $timetable = Timetable::select('START_DATE')->where('pk', $this->timetable_pk)->first();
-        $mdoTypes = MDOEscotDutyMap::getMdoDutyTypes();
-        if ($timetable && !empty($mdoTypes['mdo'])) {
-            $exists = MDOEscotDutyMap::where([
-                ['course_master_pk', '=', $this->course_pk],
-                ['mdo_duty_type_master_pk', '=', $mdoTypes['mdo']],
-                ['selected_student_list', '=', $pk],
-            ])->whereDate('mdo_date', '=', $timetable->START_DATE)->exists();
-            if ($exists) {
-                return '<span class="text-muted">No</span>';
-            }
+        $this->preloadGroup();
+        if (isset($this->mdoOnDate[(int) $pk])) {
+            return '<span class="text-muted">No</span>';
         }
 
         return '<span class="text-muted">NA</span>';
@@ -241,7 +299,7 @@ class StudentAttendanceListDataTable extends DataTable
     protected function renderActionCell($row): string
     {
         $pk = $row->studentsMaster->pk;
-        $status = $this->getSavedStatus($pk);
+        $status = $this->effectiveStatus($pk);
         $name = e($row->studentsMaster->display_name ?? '');
 
         return '<button type="button" class="att-action-icon js-mark-ot" '
@@ -286,10 +344,11 @@ class StudentAttendanceListDataTable extends DataTable
                 ? " data-att-lock=\"" . e($lockReason) . "\" data-att-ot=\"{$studentId}\""
                 : '';
 
-            $html .= "<div class='form-check form-check-inline'>
-                        <input class='form-check-input js-att-status' type='radio' name='student[{$studentId}]' value='{$value}' {$checked} id='student[{$studentId}][{$value}]'{$lockAttr}>
-                        <label class='form-check-label {$labelClass}' for='student[{$studentId}][{$value}]'>{$label}</label>
-                    </div>";
+            // One line: on a 641-OT sheet the indentation became ~5,000 stray text nodes.
+            $html .= "<div class='form-check form-check-inline'>"
+                . "<input class='form-check-input js-att-status' type='radio' name='student[{$studentId}]' value='{$value}' {$checked} id='student[{$studentId}][{$value}]'{$lockAttr}>"
+                . "<label class='form-check-label {$labelClass}' for='student[{$studentId}][{$value}]'>{$label}</label>"
+                . "</div>";
         }
 
         if ($lockReason !== null) {
@@ -325,11 +384,11 @@ class StudentAttendanceListDataTable extends DataTable
         // Reason is editable only while Other Exemption is on for an unlocked OT.
         $textDisabled = ($isOther && $lockReason === null) ? '' : 'disabled';
 
-        return "<div class='form-check mb-1'>
-                    <input class='form-check-input js-att-other' type='radio' name='other_exemption[{$studentId}]' value='1' {$checked} {$radioDisabled} id='other_exemption[{$studentId}]'>
-                    <label class='form-check-label text-secondary' for='other_exemption[{$studentId}]'>Other Exemption</label>
-                </div>
-                <input type='text' class='form-control form-control-sm att-other-reason' name='other_exemption_comments[{$studentId}]' data-att-ot='{$studentId}' value='" . e($comment) . "' placeholder='Enter exemption reason' {$textDisabled}>";
+        return "<div class='form-check mb-1'>"
+                . "<input class='form-check-input js-att-other' type='radio' name='other_exemption[{$studentId}]' value='1' {$checked} {$radioDisabled} id='other_exemption[{$studentId}]'>"
+                . "<label class='form-check-label text-secondary' for='other_exemption[{$studentId}]'>Other Exemption</label>"
+                . "</div>"
+                . "<input type='text' class='form-control form-control-sm att-other-reason' name='other_exemption_comments[{$studentId}]' data-att-ot='{$studentId}' value='" . e($comment) . "' placeholder='Enter exemption reason' {$textDisabled}>";
     }
 
     /** Shared with AttendanceController::save, so the lock and its enforcement agree. */

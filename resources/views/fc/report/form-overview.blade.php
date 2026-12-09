@@ -32,7 +32,9 @@
             <a href="{{ route('admin.reports.state') }}?{{ $formScopeQuery }}" class="btn btn-sm btn-outline-primary"><i class="bi bi-geo-alt me-1"></i>By State</a>
             <a href="{{ route('admin.reports.documents') }}?{{ $formScopeQuery }}" class="btn btn-sm btn-outline-primary"><i class="bi bi-file-earmark-check me-1"></i>Documents</a>
             <a href="{{ route('admin.reports.bank') }}?{{ $formScopeQuery }}" class="btn btn-sm btn-outline-primary"><i class="bi bi-bank me-1"></i>Bank Details</a>
+            @if (hasMenuPermission('travel_plan_report'))
             <a href="{{ route('admin.travel.index') }}?{{ $formScopeQuery }}" class="btn btn-sm btn-outline-primary"><i class="bi bi-train-front me-1"></i>Travel Plans</a>
+            @endif
             <a href="{{ route('admin.reports.form.export', $form) }}" id="fcExportCsvBtn" data-base="{{ route('admin.reports.form.export', $form) }}" class="btn btn-sm btn-success">
                 <i class="bi bi-file-earmark-spreadsheet me-1"></i>Export CSV
             </a>

@@ -3,52 +3,111 @@
 @section('title', 'Notice notification List')
 
 @push('styles')
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/choices.js/public/assets/styles/choices.min.css" />
+@include('admin.layouts.partials.select2-assets')
 <style>
-.notice-title-cell {
-    max-width: 260px;
+/* Status badge + row-action stack: the docs/new-design-index-page.md §3b pattern
+   (Centcom's ic-*), ported under this page's root. Tokens from docs/design.md. */
+.nn-page .status-pill {
+    padding: 0.4em 0.85em;
+    font-weight: 600;
+    font-size: 0.75rem;
+}
+.nn-page .status-pill.bg-success-subtle { color: #146c43; }
+.nn-page .status-pill.bg-danger-subtle  { color: #b02a37; }
+
+.nn-page .nn-act-group {
+    display: inline-flex;
+    align-items: stretch;
+    gap: var(--ds-space-1);
 }
 
-.notice-title-text {
-    display: block;
-    overflow: hidden;
-    text-overflow: ellipsis;
+/* Equal widths keep "Edit" and "Deactivate" on an evenly spaced icon row. */
+.nn-page .nn-act {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    gap: var(--ds-space-1);
+    min-width: 62px;
+    font-size: 0.72rem;
+    font-weight: 500;
+    line-height: 1;
+    text-decoration: none;
+    background: transparent;
+    border: 0;
+    padding: 0;
+    margin: 0;
+    cursor: pointer;
+}
+
+/* One fixed strip so the glyphs and the switch share a baseline. */
+.nn-page .nn-act__icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 22px;
+}
+.nn-page .nn-act__icon > i { font-size: 1.1rem; line-height: 1; }
+.nn-page .nn-act__icon .form-check-input { margin: 0; float: none; }
+.nn-page .nn-act__label { white-space: nowrap; }
+
+.nn-page .nn-act--edit { color: var(--ds-primary); }
+.nn-page .nn-act--del { color: var(--bs-danger, #dc3545); }
+.nn-page .nn-act--del.is-disabled { color: #98a2b3; cursor: not-allowed; opacity: 0.65; }
+.nn-page .nn-act--toggle { color: var(--ds-ink-muted); }
+
+/* "+N Filters" popover — same look as the Attendance toolbar's. */
+.nn-page .nn-more-filters {
+    color: var(--ds-primary);
+    font-weight: 600;
+    font-size: 0.9375rem;
+    text-decoration: none;
     white-space: nowrap;
-    cursor: default;
 }
+.nn-page .nn-more-filters:hover { text-decoration: underline; }
+.nn-page .nn-more-filters.dropdown-toggle::after { display: none; }
+.nn-page .nn-more-menu { min-width: 280px; }
+.nn-page .nn-more-menu .programme-dt-filter-select { width: 100%; }
 
-.custom-notice-tooltip {
-    position: fixed;
-    z-index: 1080;
-    max-width: min(520px, calc(100vw - 24px));
-    padding: 8px 10px;
-    border-radius: 6px;
-    background-color: rgba(28, 28, 28, 0.96);
-    color: #fff;
-    font-size: 0.8rem;
-    line-height: 1.4;
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.2);
-    pointer-events: none;
-    opacity: 0;
-    transform: translate3d(0, 0, 0);
-    transition: opacity 0.12s ease-in-out;
-}
-
-.custom-notice-tooltip.is-visible {
-    opacity: 1;
-}
+/* The delete <form> is only a wrapper; it must not add a box of its own. */
+.nn-page .nn-delete-form { display: flex; margin: 0; padding: 0; }
 </style>
 @endpush
 
 @section('content')
-<div class="container-fluid">
+@php
+    // Scalar only: an array (?menu[]= / ?course_id[]= / ?department_id[]=) hit
+    // e() / the string casts below and returned 500 (PR #334 F-025).
+    $menuFilter = is_scalar(request('menu')) ? (string) request('menu') : '';
+    $courseFilter = is_scalar(request('course_id')) ? (string) request('course_id') : '';
+    $departmentFilter = is_scalar(request('department_id')) ? (string) request('department_id') : '';
+    $statusFilter = is_scalar(request('status')) ? (string) request('status') : '';
+    $yearFieldFilter = is_string(request('year_field')) ? request('year_field') : 'display';
+    $yearFilter = is_scalar(request('year')) ? (string) request('year') : '';
+    $searchFilter = is_scalar(request('search')) ? (string) request('search') : '';
+
+    $toggleColumns = [
+        'title' => 'Notice Title',
+        'type' => 'Notice Type',
+        'course' => 'Course Name',
+        'department' => 'Department',
+        'audience' => 'Target Audience',
+        'created_by' => 'Created By',
+        'created_date' => 'Created Date',
+        'display_date' => 'Display Date',
+        'expiry_date' => 'Expiry Date',
+        'status' => 'Status',
+    ];
+@endphp
+<div class="container-fluid nn-page">
     <x-breadcrum title="Notice notification List">
         <a href="{{ route('admin.notice.create') }}"
-            class="btn btn-sm btn-primary d-inline-flex align-items-center justify-content-center gap-1 rounded-1 px-3 fw-semibold text-nowrap">
-            <i class="material-icons material-symbols-rounded fs-6 lh-1" aria-hidden="true">add</i>
+            class="btn btn-primary d-inline-flex align-items-center gap-2 px-4 rounded-1 fw-semibold shadow-sm text-nowrap">
+            <i class="material-icons material-symbols-rounded fs-5 lh-1" aria-hidden="true">add</i>
             <span>Add Notice Notification</span>
         </a>
     </x-breadcrum>
+
     @if ($errors->any())
     <div class="alert alert-danger alert-dismissible fade show mb-3 js-auto-hide-alert" role="alert">
         <strong>There were some problems with your request.</strong>
@@ -69,212 +128,343 @@
     @endif
 
     <div id="status-msg" class="mb-3"></div>
+
+    {{-- Status scope tabs, above the card (§1). Links, not JS: each is the same
+         list with ?status= changed, so every other filter is kept. --}}
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
+        <nav class="nav nav-pills gap-2 p-1 rounded-1 programme-status-tabs bg-white mb-0"
+            aria-label="Filter notices by status">
+            @foreach(['' => 'All', '1' => 'Active', '0' => 'Inactive'] as $value => $label)
+            @php $isCurrent = $statusFilter === (string) $value; @endphp
+            <a href="{{ request()->fullUrlWithQuery(['status' => (string) $value === '' ? null : (string) $value, 'page' => null]) }}"
+                class="nav-link rounded-1 px-4 py-2 fw-semibold programme-status-pill {{ $isCurrent ? 'active' : '' }}"
+                @if($isCurrent) aria-current="page" @endif>{{ $label }}</a>
+            @endforeach
+        </nav>
+    </div>
+
     <div class="card">
+        <div class="card-body p-3 p-md-4">
+            {{-- Toolbar (§2): filters + reset left, columns + search right. --}}
+            <form method="GET" action="{{ route('admin.notice.index') }}"
+                class="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3 mb-4 programme-dt-toolbar">
+                {{-- The sidebar reaches this page as ?menu=NNN; a GET filter submit
+                     would otherwise drop it and the menu would lose its highlight. --}}
+                @if($menuFilter !== '')
+                <input type="hidden" name="menu" value="{{ $menuFilter }}">
+                @endif
+                @if($statusFilter !== '')
+                <input type="hidden" name="status" value="{{ $statusFilter }}">
+                @endif
+                @if(request()->filled('per_page'))
+                <input type="hidden" name="per_page" value="{{ $notices->perPage() }}">
+                @endif
 
-        <div class="card-body">
-            <div class="bg-light rounded-3 p-3 mb-4">
-                <form method="GET" action="{{ route('admin.notice.index') }}">
-                    <div class="row g-3 align-items-end">
-                        <div class="col-12 col-sm-6 col-md">
-                            <label class="form-label fw-semibold mb-1">Notice Type</label>
-                            <select name="notice_type" class="form-select form-select-sm js-choice"
-                                onchange="this.form.submit()">
-                                <option value="">All</option>
-                                @foreach($types as $type)
-                                <option value="{{ $type }}" {{ request('notice_type') == $type ? 'selected' : '' }}>
-                                    {{ $type }}
-                                </option>
-                                @endforeach
-                            </select>
-                        </div>
+                <div class="d-flex flex-wrap align-items-center gap-3">
+                    <span class="programme-dt-filters-label">Filters</span>
 
-                        <div class="col-12 col-sm-6 col-md">
-                            <label class="form-label fw-semibold mb-1">Course</label>
-                            <select name="course_id" class="form-select form-select-sm js-choice"
-                                onchange="this.form.submit()">
-                                <option value="">All</option>
-                                @foreach($courses as $c)
-                                <option value="{{ $c->id }}" {{ request('course_id') == $c->pk ? 'selected' : '' }}>
-                                    {{ $c->course_name }}
-                                </option>
-                                @endforeach
-                            </select>
-                        </div>
+                    <div class="programme-dt-filter-select">
+                        <select name="notice_type" class="form-select js-nn-autosubmit" aria-label="Notice Type"
+                            data-searchable="true" data-placeholder="Notice Type" data-allow-clear="true">
+                            <option value="">All</option>
+                            @foreach($types as $type)
+                            <option value="{{ $type }}" {{ request('notice_type') == $type ? 'selected' : '' }}>
+                                {{ $type }}
+                            </option>
+                            @endforeach
+                        </select>
+                    </div>
 
-                        <div class="col-12 col-sm-6 col-md">
-                            <label class="form-label fw-semibold mb-1">Status</label>
-                            <select name="status" class="form-select form-select-sm js-choice"
-                                onchange="this.form.submit()">
-                                <option value="">All</option>
-                                <option value="1" {{ request('status') == "1" ? 'selected' : '' }}>Active</option>
-                                <option value="0" {{ request('status') == "0" ? 'selected' : '' }}>Inactive</option>
-                            </select>
-                        </div>
+                    {{-- Every comparison below is strict on strings. With loose ==,
+                         an unset filter (null) equals the department whose pk is 0
+                         — the real "NIAR" row — so NIAR was pre-selected on page
+                         load and "All" could never win. --}}
+                    <div class="programme-dt-filter-select">
+                        <select name="course_id" class="form-select js-nn-autosubmit" aria-label="Course"
+                            data-searchable="true" data-placeholder="Course" data-allow-clear="true">
+                            <option value="">All</option>
+                            <option value="{{ $allTargets }}" {{ $courseFilter === $allTargets ? 'selected' : '' }}>
+                                All courses (not course-specific)
+                            </option>
+                            @foreach($courses as $c)
+                            <option value="{{ $c->pk }}" {{ $courseFilter === (string) $c->pk ? 'selected' : '' }}>
+                                {{ $c->course_name }}
+                            </option>
+                            @endforeach
+                        </select>
+                    </div>
 
-                        <div class="col-12 col-sm-6 col-md">
-                            <label class="form-label fw-semibold mb-1">Search</label>
-                            <div class="input-group input-group-sm">
-                                <input type="text" name="search" class="form-control"
-                                    value="{{ request('search') }}" placeholder="Title, type, course, creator...">
-                                <button type="submit" class="btn btn-primary" aria-label="Search">
-                                    <i class="material-icons material-symbols-rounded fs-6 lh-1"
-                                        aria-hidden="true">search</i>
-                                </button>
+                    <div class="programme-dt-filter-select">
+                        <select name="department_id" class="form-select js-nn-autosubmit" aria-label="Department"
+                            data-searchable="true" data-placeholder="Department" data-allow-clear="true">
+                            <option value="">All</option>
+                            {{-- Finds the notices the Department column shows as
+                                 "All departments". They carry no department rows,
+                                 so no ordinary value could ever match them. --}}
+                            <option value="{{ $allTargets }}" {{ $departmentFilter === $allTargets ? 'selected' : '' }}>
+                                All departments (not department-specific)
+                            </option>
+                            @foreach($departments as $d)
+                            <option value="{{ $d->pk }}" {{ $departmentFilter === (string) $d->pk ? 'selected' : '' }}>
+                                {{ $d->department_name }}
+                            </option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    {{-- "+N Filters" popover (§2 filter overflow, as on Attendance). --}}
+                    <div class="dropdown" id="noticeMoreFiltersWrap">
+                        <a href="javascript:void(0)" class="nn-more-filters dropdown-toggle" id="noticeMoreFilters"
+                            data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                            +2 Filters
+                            {{-- A set filter hidden in a closed popover would otherwise go unnoticed. --}}
+                            @if($yearFilter !== '')
+                            <span class="badge rounded-1 bg-primary-subtle text-primary ms-1">1 active</span>
+                            @endif
+                        </a>
+                        <div class="dropdown-menu nn-more-menu p-3 shadow-sm border rounded-2"
+                            aria-labelledby="noticeMoreFilters">
+                            {{-- The year on its own never said which of the three date
+                                 columns it applied to, so the date column is picked
+                                 here rather than assumed. --}}
+                            <div class="mb-3">
+                                <label class="form-label fw-semibold small mb-1" for="noticeYearField">Year of</label>
+                                <div class="programme-dt-filter-select">
+                                    <select name="year_field" id="noticeYearField" class="form-select js-nn-autosubmit"
+                                        aria-label="Which date the year applies to" data-searchable="true">
+                                        @foreach($yearFields as $key => $column)
+                                        <option value="{{ $key }}" {{ $yearFieldFilter === (string) $key ? 'selected' : '' }}>
+                                            {{ ucfirst($key) }} Date
+                                        </option>
+                                        @endforeach
+                                    </select>
+                                </div>
                             </div>
-                        </div>
-
-                        <div class="col-12 col-md-auto d-flex align-items-end gap-2">
-                            <a href="{{ route('admin.notice.index') }}"
-                                class="btn btn-sm btn-outline-secondary" title="Reset Filters">
-                                Reset
-                            </a>
-
-                            <div class="dropdown">
-                                <button class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1"
-                                    type="button" id="columnToggleBtn" data-bs-toggle="dropdown"
-                                    data-bs-auto-close="outside" aria-expanded="false">
-                                    <span class="material-icons material-symbols-rounded fs-6 lh-1"
-                                        aria-hidden="true">view_column</span>
-                                    <span>Columns</span>
-                                </button>
-                                <ul class="dropdown-menu dropdown-menu-end p-2" aria-labelledby="columnToggleBtn">
-                                    @php
-                                    $toggleColumns = [
-                                    'title' => 'Notice Title',
-                                    'type' => 'Notice Type',
-                                    'course' => 'Course Name',
-                                    'created_by' => 'Created By',
-                                    'created_date' => 'Created Date',
-                                    'display_date' => 'Display Date',
-                                    'expiry_date' => 'Expiry Date',
-                                    'status' => 'Status',
-                                    ];
-                                    @endphp
-                                    @foreach($toggleColumns as $key => $label)
-                                    <li>
-                                        <label class="dropdown-item d-flex align-items-center gap-2 mb-0">
-                                            <input type="checkbox" class="form-check-input m-0 js-col-toggle"
-                                                data-col="{{ $key }}" checked>
-                                            <span>{{ $label }}</span>
-                                        </label>
-                                    </li>
-                                    @endforeach
-                                </ul>
+                            <div>
+                                <label class="form-label fw-semibold small mb-1" for="noticeYear">Year</label>
+                                <div class="programme-dt-filter-select">
+                                    <select name="year" id="noticeYear" class="form-select js-nn-autosubmit" aria-label="Year"
+                                        data-searchable="true" data-placeholder="Year" data-allow-clear="true">
+                                        <option value="">All</option>
+                                        @foreach($years as $y)
+                                        <option value="{{ $y }}" {{ $yearFilter === (string) $y ? 'selected' : '' }}>
+                                            {{ $y }}
+                                        </option>
+                                        @endforeach
+                                    </select>
+                                </div>
                             </div>
                         </div>
                     </div>
-                </form>
-            </div>
 
-            <div class="table-responsive">
-                <table class="table table-hover align-middle text-nowrap mb-0">
-                    <thead class="table-light">
-                        <tr>
-                            <th scope="col" style="width: 60px;">S.N.</th>
-                            <th scope="col" class="col-title">Notice Title</th>
-                            <th scope="col" class="col-type">Notice Type</th>
-                            <th scope="col" class="col-course">Course Name</th>
-                            <th scope="col" class="col-created_by">Created By</th>
-                            <th scope="col" class="col-created_date">Created Date</th>
-                            <th scope="col" class="col-display_date">Display Date</th>
-                            <th scope="col" class="col-expiry_date">Expiry Date</th>
-                            <th scope="col" class="text-center col-status">Status</th>
-                            <th scope="col" class="text-center">Action</th>
-                        </tr>
-                    </thead>
-
-                    <tbody>
-                        @foreach($notices as $index => $n)
-                        @php $encId = Crypt::encrypt($n->pk); @endphp
-
-                        <tr>
-                            <td class="fw-semibold">{{ $index + $notices->firstItem() }}</td>
-                            <td class="fw-semibold col-title notice-title-cell">
-                                <span class="notice-title-text js-custom-title-tooltip"
-                                    data-full-title="{{ $n->notice_title }}">
-                                    {{ $n->notice_title }}
-                                </span>
-                            </td>
-                            <td class="col-type">
-                                <span class="badge rounded-1 bg-info-subtle text-info text-capitalize">
-                                    {{ $n->notice_type }}
-                                </span>
-                            </td>
-                            <td class="col-course">{{ $n->course->course_name ?? 'N/A' }}</td>
-                            <td class="col-created_by">{{ $n->user->first_name }} {{ $n->user->last_name }}</td>
-                            <td class="col-created_date">{{ \Carbon\Carbon::parse($n->created_date)->format('d-m-Y') }}
-                            </td>
-                            <td class="col-display_date">{{ \Carbon\Carbon::parse($n->display_date)->format('d-m-Y') }}
-                            </td>
-                            <td class="col-expiry_date">{{ \Carbon\Carbon::parse($n->expiry_date)->format('d-m-Y') }}
-                            </td>
-
-                            <td class="text-center col-status">
-                                <span
-                                    class="badge rounded-1 js-notice-status-badge bg-{{ $n->active_inactive == 1 ? 'success-subtle text-success' : 'danger-subtle text-danger' }}"
-                                    data-id="{{ $n->pk }}">
-                                    {{ $n->active_inactive == 1 ? 'Active' : 'Inactive' }}
-                                </span>
-                            </td>
-                            <td class="text-center d-flex justify-content-center">
-                                <div class="d-inline-flex align-items-center gap-1">
-                                    <a href="{{ route('admin.notice.edit', $encId) }}"
-                                        class="btn btn-sm btn-outline-primary btn-transparent border-0 p-0" title="Edit"
-                                        aria-label="Edit Notice">
-                                        <span class="material-symbols-rounded fs-5">edit</span>
-                                    </a>
-                                    <div
-                                        class="form-check form-switch d-inline-flex align-items-center justify-content-center">
-                                        <input class="form-check-input status-toggle" type="checkbox" role="switch"
-                                            data-table="notices_notification" data-column="active_inactive"
-                                            data-id="{{ $n->pk }}" {{ $n->active_inactive == 1 ? 'checked' : '' }}>
-                                    </div>
-                                    <div class="js-notice-delete-actions" data-id="{{ $n->pk }}">
-                                        <form id="deleteForm{{ $encId }}"
-                                            action="{{ route('admin.notice.destroy', $encId) }}" method="POST"
-                                            class="d-inline js-notice-delete-enabled {{ $n->active_inactive == 0 ? '' : 'd-none' }}">
-                                            @csrf
-                                            @method('DELETE')
-
-                                            <button type="button"
-                                                class="btn btn-sm btn-outline-danger btn-transparent border-0 p-0"
-                                                title="Delete" aria-label="Delete Notice"
-                                                onclick="deleteConfirm('{{ $encId }}')">
-                                                <span class="material-symbols-rounded fs-5">delete</span>
-                                            </button>
-                                        </form>
-
-                                        <button
-                                            class="btn btn-sm btn-outline-secondary btn-transparent border-0 p-0 js-notice-delete-disabled {{ $n->active_inactive == 1 ? '' : 'd-none' }}"
-                                            disabled title="Delete Disabled">
-                                            <span class="material-symbols-rounded fs-5">block</span>
-                                        </button>
-                                    </div>
-                                </div>
-                            </td>
-                        </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            </div>
-
-            <div class="d-flex justify-content-between align-items-center mt-3 flex-wrap gap-2">
-                <div class="text-muted small">
-                    Showing {{ $notices->firstItem() ?? 0 }}
-                    to {{ $notices->lastItem() }}
-                    of {{ $notices->total() }} items
+                    <a href="{{ route('admin.notice.index', $menuFilter !== '' ? ['menu' => $menuFilter] : []) }}"
+                        class="btn programme-dt-btn-reset d-inline-flex align-items-center">Reset Filters</a>
                 </div>
 
-                <div>
-                    {{ $notices->links('vendor.pagination.custom') }}
+                <div class="d-flex flex-wrap align-items-center gap-2 ms-lg-auto">
+                    <button type="button" class="btn programme-dt-btn-columns" data-bs-toggle="modal"
+                        data-bs-target="#noticeColumnVisibilityModal" title="Show / hide columns">
+                        <span>Columns</span>
+                        <i class="bi bi-layout-three-columns" aria-hidden="true"></i>
+                    </button>
+
+                    {{-- Server-side search; the dataTables_filter markup only borrows
+                         the shared search-box styling. Enter submits the form. --}}
+                    <div class="programme-dt-search">
+                        <div class="dataTables_filter">
+                            <label>
+                                <input type="search" name="search" class="form-control" value="{{ $searchFilter }}"
+                                    placeholder="Title, type, course, creator..." aria-label="Search notices">
+                            </label>
+                        </div>
+                    </div>
+                </div>
+            </form>
+
+            <div class="programme-dt-panel">
+                <div class="table-responsive">
+                    {{-- Laravel paginates, so the global DataTables enhancer is kept off. --}}
+                    <table id="noticeTable" class="table table-hover align-middle mb-0 w-100 programme-dt-table"
+                        data-sargam-dt-ui="false">
+                        <thead>
+                            <tr>
+                                <th scope="col">S. No.</th>
+                                <th scope="col" class="col-title">Notice Title</th>
+                                <th scope="col" class="col-type">Notice Type</th>
+                                <th scope="col" class="col-course">Course Name</th>
+                                <th scope="col" class="col-department">Department</th>
+                                <th scope="col" class="col-audience">Target Audience</th>
+                                <th scope="col" class="col-created_by">Created By</th>
+                                <th scope="col" class="col-created_date">Created Date</th>
+                                <th scope="col" class="col-display_date">Display Date</th>
+                                <th scope="col" class="col-expiry_date">Expiry Date</th>
+                                <th scope="col" class="col-status">Status</th>
+                                <th scope="col">Action</th>
+                            </tr>
+                        </thead>
+
+                        <tbody>
+                            @forelse($notices as $index => $n)
+                            @php
+                                $encId = Crypt::encrypt($n->pk);
+                                $isActive = $n->active_inactive == 1;
+                            @endphp
+                            <tr>
+                                <td>{{ $index + $notices->firstItem() }}</td>
+                                <td class="fw-semibold col-title">{{ $n->notice_title }}</td>
+                                <td class="col-type">
+                                    <span class="badge rounded-1 bg-info-subtle text-info text-capitalize">
+                                        {{ $n->notice_type }}
+                                    </span>
+                                </td>
+                                {{-- course_label / department_label read the audience map,
+                                     so a multi-course or multi-department notice lists all
+                                     of them and an empty selection reads "All ...". --}}
+                                <td class="col-course">
+                                    @if($n->course_label)
+                                    <span class="{{ $n->courses->isEmpty() ? 'text-muted' : '' }}">{{ $n->course_label }}</span>
+                                    @else
+                                    N/A
+                                    @endif
+                                </td>
+                                <td class="col-department">
+                                    @if($n->department_label)
+                                    <span class="{{ $n->departments->isEmpty() ? 'text-muted' : '' }}">{{ $n->department_label }}</span>
+                                    @else
+                                    N/A
+                                    @endif
+                                </td>
+                                <td class="col-audience">
+                                    <span class="badge rounded-1 bg-primary-subtle text-primary">
+                                        {{ $n->target_audience }}
+                                    </span>
+                                    @if($n->audience_mode === \App\Models\NoticeNotification::MODE_GROUP)
+                                    <span class="d-block small text-muted mt-1">
+                                        {{ $n->group_labels->isEmpty() ? 'Group' : $n->group_labels->implode(', ') }}
+                                    </span>
+                                    @elseif($n->audience_mode === \App\Models\NoticeNotification::MODE_INDIVIDUAL)
+                                    <span class="d-block small text-muted mt-1">
+                                        Individual · {{ $n->individual_count }} selected
+                                    </span>
+                                    @endif
+                                </td>
+                                <td class="col-created_by">{{ $n->user->first_name }} {{ $n->user->last_name }}</td>
+                                {{-- created_at, not created_date: this table has no
+                                     created_date column, so Carbon::parse(null) was
+                                     returning "now" and every row showed today. --}}
+                                <td class="col-created_date">{{ $n->created_at ? \Carbon\Carbon::parse($n->created_at)->format('d-m-Y') : '—' }}</td>
+                                <td class="col-display_date">{{ $n->display_date ? \Carbon\Carbon::parse($n->display_date)->format('d-m-Y') : '—' }}</td>
+                                <td class="col-expiry_date">{{ $n->expiry_date ? \Carbon\Carbon::parse($n->expiry_date)->format('d-m-Y') : '—' }}</td>
+
+                                <td class="col-status">
+                                    <span class="status-pill badge rounded-1 js-notice-status-badge {{ $isActive ? 'bg-success-subtle' : 'bg-danger-subtle' }}"
+                                        data-id="{{ $n->pk }}">
+                                        {{ $isActive ? 'Active' : 'Inactive' }}
+                                    </span>
+                                </td>
+                                <td>
+                                    <div class="nn-act-group js-notice-delete-actions" role="group"
+                                        aria-label="Row actions" data-id="{{ $n->pk }}">
+                                        <a href="{{ route('admin.notice.edit', $encId) }}" class="nn-act nn-act--edit"
+                                            aria-label="Edit notice">
+                                            <span class="nn-act__icon"><i class="bi bi-pencil" aria-hidden="true"></i></span>
+                                            <span class="nn-act__label">Edit</span>
+                                        </a>
+
+                                        {{-- No .form-check/.form-switch wrapper: custom.css pulls the
+                                             switch -2.375rem left inside one (§3b trap 1). --}}
+                                        <label class="nn-act nn-act--toggle">
+                                            <span class="nn-act__icon">
+                                                <input class="form-check-input status-toggle" type="checkbox" role="switch"
+                                                    data-table="notices_notification" data-column="active_inactive"
+                                                    aria-label="Active" data-id="{{ $n->pk }}" @checked($isActive)>
+                                            </span>
+                                            <span class="nn-act__label js-notice-toggle-label">{{ $isActive ? 'Deactivate' : 'Activate' }}</span>
+                                        </label>
+
+                                        {{-- Only an inactive notice may be deleted. --}}
+                                        <form id="deleteForm{{ $encId }}" action="{{ route('admin.notice.destroy', $encId) }}"
+                                            method="POST" class="nn-delete-form js-notice-delete-enabled {{ $isActive ? 'd-none' : '' }}">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="button" class="nn-act nn-act--del" aria-label="Delete notice"
+                                                onclick="deleteConfirm('{{ $encId }}')">
+                                                <span class="nn-act__icon"><i class="bi bi-trash" aria-hidden="true"></i></span>
+                                                <span class="nn-act__label">Delete</span>
+                                            </button>
+                                        </form>
+                                        <span class="nn-act nn-act--del is-disabled js-notice-delete-disabled {{ $isActive ? '' : 'd-none' }}"
+                                            title="Deactivate the notice before deleting it" aria-disabled="true">
+                                            <span class="nn-act__icon"><i class="bi bi-trash" aria-hidden="true"></i></span>
+                                            <span class="nn-act__label">Delete</span>
+                                        </span>
+                                    </div>
+                                </td>
+                            </tr>
+                            @empty
+                            <tr>
+                                <td colspan="12" class="text-center text-muted py-4">No notices found.</td>
+                            </tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+
+                {{-- Footer variant B — Laravel paginator (§4). --}}
+                <div class="programme-dt-footer d-flex flex-wrap align-items-center justify-content-between gap-3">
+                    <div class="programme-dt-pagination">
+                        {{ $notices->links('vendor.pagination.custom') }}
+                    </div>
+                    <div class="programme-dt-count d-flex flex-wrap align-items-center gap-2 ms-lg-auto">
+                        <div class="dataTables_length">
+                            <label class="mb-0">Showing
+                                <select id="noticePerPage" class="form-select form-select-sm" aria-label="Rows per page">
+                                    @foreach(\App\Http\Controllers\Admin\NoticeNotificationController::PER_PAGE_OPTIONS as $pp)
+                                    <option value="{{ $pp }}" @selected($notices->perPage() === $pp)>{{ $pp }}</option>
+                                    @endforeach
+                                </select>
+                            </label>
+                        </div>
+                        <div class="dataTables_info">of {{ number_format($notices->total()) }} items</div>
+                    </div>
                 </div>
             </div>
         </div>
     </div>
 </div>
 
+{{-- Column visibility (docs/column-visibility.md, colvis-item variant). --}}
+<div class="modal fade" id="noticeColumnVisibilityModal" tabindex="-1"
+    aria-labelledby="noticeColumnVisibilityLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content rounded-2 border-0 shadow">
+            <div class="modal-header border-0 pb-2">
+                <h5 class="modal-title fw-bold" id="noticeColumnVisibilityLabel">Column Visibility</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body pt-0">
+                <hr class="mt-0">
+                <div class="row g-3" id="noticeColumnToggleGrid">
+                    @foreach($toggleColumns as $key => $label)
+                    <div class="col-12 col-sm-6 col-md-4">
+                        <label class="colvis-item d-flex align-items-center gap-2 border rounded-2 px-3 py-2 mb-0 w-100"
+                            for="noticeCol_{{ $key }}">
+                            <input type="checkbox" class="form-check-input m-0 js-col-toggle" id="noticeCol_{{ $key }}"
+                                data-col="{{ $key }}" checked>
+                            <span>{{ $label }}</span>
+                        </label>
+                    </div>
+                    @endforeach
+                </div>
+            </div>
+            <div class="modal-footer border-0">
+                <button type="button" class="btn btn-outline-primary rounded-1 px-4" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 @push('scripts')
-<script src="https://cdn.jsdelivr.net/npm/choices.js/public/assets/scripts/choices.min.js"></script>
 <script>
 function autoHideAlert(alertEl) {
     if (!alertEl || alertEl.dataset.autoHideBound === 'true') {
@@ -350,7 +540,6 @@ function initNoticeIndexPage() {
     document.querySelectorAll('.js-auto-hide-alert').forEach(autoHideAlert);
 
     initColumnToggle();
-    initCustomNoticeTitleTooltip();
 
     var statusMsgBox = document.getElementById('status-msg');
     if (statusMsgBox && statusMsgBox.dataset.observingAutoHide !== 'true') {
@@ -380,7 +569,36 @@ function initNoticeIndexPage() {
         statusMsgBox.querySelectorAll('.alert').forEach(autoHideAlert);
     }
 
-    if (window.jQuery && window.noticeStatusUiSyncBound !== true) {
+    if (!window.jQuery) {
+        return;
+    }
+
+    // Select2 opens its panel under .card-body by default; a click there is
+    // "outside" the popover and would close it, so keep these panels inside it.
+    var $moreMenu = $('#noticeMoreFiltersWrap .nn-more-menu');
+    if (window.DropdownSearch) {
+        $moreMenu.find('select[data-searchable="true"]').each(function() {
+            window.DropdownSearch.init(this, {
+                placeholder: this.getAttribute('data-placeholder') || 'Search and select...',
+                allowClear: this.getAttribute('data-allow-clear') === 'true',
+                dropdownParent: $moreMenu
+            });
+        });
+    }
+
+    // Select2 fires a jQuery change, which addEventListener never hears (§2).
+    $('.js-nn-autosubmit').on('change', function() {
+        this.form.submit();
+    });
+
+    $('#noticePerPage').on('change', function() {
+        var url = new URL(window.location.href);
+        url.searchParams.set('per_page', this.value);
+        url.searchParams.set('page', '1'); // page 1, or the user lands past the end
+        window.location.href = url.toString();
+    });
+
+    if (window.noticeStatusUiSyncBound !== true) {
         window.noticeStatusUiSyncBound = true;
 
         $(document).on('ajaxSuccess.noticeStatusUi', function(event, xhr, settings) {
@@ -410,102 +628,22 @@ function initNoticeIndexPage() {
             var isActive = String(statusValue) === '1';
             var $badge = $('.js-notice-status-badge[data-id="' + itemId + '"]');
 
-            if (!$badge.length) {
-                return;
+            if ($badge.length) {
+                $badge
+                    .removeClass('bg-success-subtle bg-danger-subtle')
+                    .addClass(isActive ? 'bg-success-subtle' : 'bg-danger-subtle')
+                    .text(isActive ? 'Active' : 'Inactive');
             }
-
-            $badge
-                .removeClass('bg-success-subtle text-success bg-danger-subtle text-danger')
-                .addClass(isActive ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger')
-                .text(isActive ? 'Active' : 'Inactive');
 
             var $actions = $('.js-notice-delete-actions[data-id="' + itemId + '"]');
             if ($actions.length) {
+                // The caption names the action, not the state (§3b).
+                $actions.find('.js-notice-toggle-label').text(isActive ? 'Deactivate' : 'Activate');
                 $actions.find('.js-notice-delete-enabled').toggleClass('d-none', isActive);
                 $actions.find('.js-notice-delete-disabled').toggleClass('d-none', !isActive);
             }
         });
     }
-
-    if (typeof Choices === 'undefined') {
-        return;
-    }
-
-    document.querySelectorAll('.js-choice').forEach(function(el) {
-        if (el.dataset.choicesInitialized === 'true') {
-            return;
-        }
-
-        new Choices(el, {
-            searchEnabled: true,
-            shouldSort: false,
-            itemSelectText: '',
-        });
-
-        el.dataset.choicesInitialized = 'true';
-    });
-}
-
-function initCustomNoticeTitleTooltip() {
-    if (document.body.dataset.noticeTooltipBound === 'true') {
-        return;
-    }
-
-    var tooltip = document.createElement('div');
-    tooltip.className = 'custom-notice-tooltip';
-    document.body.appendChild(tooltip);
-
-    function moveTooltip(event) {
-        var offsetX = 14;
-        var offsetY = 16;
-        var left = event.clientX + offsetX;
-        var top = event.clientY + offsetY;
-        var maxLeft = window.innerWidth - tooltip.offsetWidth - 10;
-        var maxTop = window.innerHeight - tooltip.offsetHeight - 10;
-
-        tooltip.style.left = Math.max(10, Math.min(left, maxLeft)) + 'px';
-        tooltip.style.top = Math.max(10, Math.min(top, maxTop)) + 'px';
-    }
-
-    document.addEventListener('mouseover', function(event) {
-        var target = event.target.closest('.js-custom-title-tooltip');
-        if (!target) {
-            return;
-        }
-
-        var fullTitle = target.getAttribute('data-full-title');
-        if (!fullTitle) {
-            return;
-        }
-
-        tooltip.textContent = fullTitle;
-        tooltip.classList.add('is-visible');
-        moveTooltip(event);
-    });
-
-    document.addEventListener('mousemove', function(event) {
-        if (!tooltip.classList.contains('is-visible')) {
-            return;
-        }
-        moveTooltip(event);
-    });
-
-    document.addEventListener('mouseout', function(event) {
-        var related = event.relatedTarget;
-        var leavingTarget = event.target.closest('.js-custom-title-tooltip');
-
-        if (!leavingTarget) {
-            return;
-        }
-
-        if (related && related.closest('.js-custom-title-tooltip')) {
-            return;
-        }
-
-        tooltip.classList.remove('is-visible');
-    });
-
-    document.body.dataset.noticeTooltipBound = 'true';
 }
 
 if (document.readyState === 'loading') {

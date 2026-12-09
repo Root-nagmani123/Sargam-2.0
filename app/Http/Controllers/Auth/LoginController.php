@@ -6,10 +6,12 @@ use App\Http\Controllers\Controller;
 use Illuminate\Foundation\Auth\AuthenticatesUsers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use App\Models\AccountDeletionRequest;
 use App\Models\User;
 use Adldap\Laravel\Facades\Adldap;
 use Illuminate\Support\Facades\Session;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 
 
 class LoginController extends Controller
@@ -55,7 +57,6 @@ class LoginController extends Controller
 
     $username   = $request->input('username');
     $password   = $request->input('password');
-    $serverHost = request()->getHost();
 
     // ── Lockout check (CWE-307): 5 attempts → 15-minute lock ─────────────────
     $credRow = DB::table('user_credentials')->where('user_name', $username)->first();
@@ -72,7 +73,12 @@ class LoginController extends Controller
     try {
 
         /* ================= LOCAL ================= */
-        if (in_array($serverHost, ['localhost', '127.0.0.1', 'dev.local', '98.70.99.215', '74.225.234.234'])) {
+        // Passwordless sign-in is for LOCAL DEVELOPMENT ONLY, so it is gated on the
+        // server's own environment (APP_ENV), which a request cannot influence. It used
+        // to be gated on request()->getHost() - the client-controlled Host header, with
+        // TrustHosts not registered - so one request carrying `Host: localhost` signed
+        // in as any user, Super Admin included, with no password (PR #309 review F-066).
+        if (app()->environment('local')) {
 
             $user = User::where('user_name', $username)->first();
             if (!$user) {
@@ -113,7 +119,10 @@ class LoginController extends Controller
 
             if ($user->user_category === 'S') {
 
-                if ($password !== 'm2WZjg7iyfqbrPWO3aqDHVQL2PO8ZI6GHxxtVhypINY=') {
+                // A student may sign in with their own ERP password (jbp_password),
+                // or with the existing bypass password, which is kept as it was.
+                if ($password !== 'm2WZjg7iyfqbrPWO3aqDHVQL2PO8ZI6GHxxtVhypINY='
+                    && ! $this->studentPasswordMatches($password, $user->jbp_password)) {
                     $this->recordFailedLoginAttempt($username);
                     return redirect()->back()->with('error', 'Invalid username or password.');
                 }
@@ -143,6 +152,15 @@ class LoginController extends Controller
             $request->session()->regenerate();
             $this->resetLoginAttempts($username);
             Auth::login($user);
+        }
+
+        // An approved account-deletion request closes the account for good.
+        if (AccountDeletionRequest::blocksLogin((int) $user->pk)) {
+            Auth::logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+
+            return redirect()->back()->with('error', 'This account was deleted on request. Please contact the Computer Section, LBSNAA.');
         }
 
         /* ================= COMMON ================= */
@@ -210,6 +228,24 @@ class LoginController extends Controller
             $this->username() => 'required|string',
             'password' => 'required|string',
         ]);
+    }
+
+    /**
+     * True when $password matches the student's stored bcrypt jbp_password.
+     * Old-style (non-bcrypt) or empty hashes never match, so those students
+     * keep signing in exactly as before.
+     */
+    private function studentPasswordMatches(string $password, ?string $hash): bool
+    {
+        if ($hash === null || ! str_starts_with($hash, '$2y$')) {
+            return false;
+        }
+
+        try {
+            return Hash::check($password, $hash);
+        } catch (\Throwable) {
+            return false;
+        }
     }
 
     /**

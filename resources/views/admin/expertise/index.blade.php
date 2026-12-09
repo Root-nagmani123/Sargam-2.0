@@ -1,6 +1,6 @@
 @extends('admin.layouts.master')
 
-@section('title', 'Area of Expertise - Sargam | Lal Bahadur')
+@section('title', 'Area of Expertise')
 
 @section('setup_content')
 <div class="container-fluid">
@@ -8,7 +8,7 @@
     <x-session_message />
     <div class="datatables">
         <!-- start Zero Configuration -->
-        <div class="card" style="border-left:4px solid #004a93;">
+        <div class="card" style="border-left:4px solid #004384;">
             <div class="card-body">
                 <div class="table-responsive">
                     <div class="row">

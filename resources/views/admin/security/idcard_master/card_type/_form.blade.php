@@ -1,6 +1,6 @@
 <div class="modal-header">
     <h5 class="modal-title">{{ isset($cardType) ? 'Edit' : 'Add' }} Card Type</h5>
-    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
 </div>
 <form id="cardTypeForm" method="POST" action="{{ isset($cardType) ? route('admin.security.idcard_card_type.update', encrypt($cardType->pk)) : route('admin.security.idcard_card_type.store') }}">
     @csrf
@@ -8,28 +8,20 @@
         $secNameMax = (int) ($secCardNameMaxLength ?? 11);
     @endphp
     <div class="modal-body">
-        <div class="mb-3">
-            <label for="sec_card_name" class="form-label">Card Type Name <span class="text-danger">*</span></label>
-            <input type="text"
-                   name="sec_card_name"
-                   id="sec_card_name"
-                   class="form-control"
-                   value="{{ old('sec_card_name', $cardType->sec_card_name ?? '') }}"
-                   placeholder="Enter card type name (e.g., LBSNAA)"
-                   maxlength="{{ $secNameMax }}"
-                   required>
-            <div class="form-text">Maximum {{ $secNameMax }} characters (database limit).</div>
-        </div>
+        <label for="sec_card_name" class="ds-form-label">Card Type Name <span class="ds-req" aria-hidden="true">*</span></label>
+        <input type="text"
+               name="sec_card_name"
+               id="sec_card_name"
+               class="form-control ds-control"
+               value="{{ old('sec_card_name', $cardType->sec_card_name ?? '') }}"
+               placeholder="Enter card type name (e.g., LBSNAA)"
+               maxlength="{{ $secNameMax }}"
+               required aria-required="true" aria-describedby="sec_card_name_help">
+        <div id="sec_card_name_help" class="ds-form-help">Maximum {{ $secNameMax }} characters (database limit).</div>
     </div>
     <div class="modal-footer">
-        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">
-            <i class="material-icons material-symbols-rounded" style="font-size:18px;vertical-align:middle;">close</i>
-            Cancel
-        </button>
-        <button type="submit" class="btn btn-success">
-            <i class="material-icons material-symbols-rounded" style="font-size:18px;vertical-align:middle;">{{ isset($cardType) ? 'update' : 'save' }}</i>
-            {{ isset($cardType) ? 'Update' : 'Save' }}
-        </button>
+        <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn ds-btn-submit">{{ isset($cardType) ? 'Update' : 'Save' }}</button>
     </div>
 </form>
 
@@ -60,20 +52,13 @@ $(document).ready(function () {
             error: function (xhr) {
                 submitBtn.prop('disabled', false).html(originalHtml);
 
-                if (xhr.status === 422 && xhr.responseJSON && xhr.responseJSON.errors) {
-                    let msg = '';
-                    Object.values(xhr.responseJSON.errors).forEach(function (errArr) {
-                        if (errArr.length) {
-                            msg += errArr[0] + '<br>';
-                        }
-                    });
-                    toastr.error(msg || 'Validation error.');
-                } else {
-                    toastr.error(xhr.responseJSON?.message || 'An error occurred while saving.');
+                // 422: show each message under its field; anything else stays a toast.
+                if (xhr.status === 422 && window.SargamForm && SargamForm.showResponseErrors(form[0], xhr.responseText)) {
+                    return;
                 }
+                toastr.error(xhr.responseJSON?.message || 'An error occurred while saving.');
             }
         });
     });
 });
 </script>
-

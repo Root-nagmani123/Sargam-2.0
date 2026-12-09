@@ -157,7 +157,7 @@
 
     <!-- Footer -->
     <footer class="mt-auto text-white py-2" style="background-color: #101808;">
-        <div class="container-lg p-0">
+        <div class="container-lg px-3">
             <div class="row align-items-center gy-2">
                 <div class="col-md-8 mb-2 mb-md-0">
                     <p class="mb-0 text-white small fw-semibold">&copy; {{ date('Y') }} Lal Bahadur Shastri National Academy of Administration, Mussoorie, Uttarakhand</p>
@@ -165,7 +165,7 @@
                 <div class="col-md-4">
                     <ul class="list-unstyled d-flex justify-content-md-end justify-content-center mb-0 gap-4">
                         <li>
-                            <a href="#" class="text-white text-decoration-underline small fw-semibold link-light link-opacity-75-hover">Privacy Policy</a>
+                            <a href="{{ route('privacy-policy') }}" class="text-white text-decoration-underline small fw-semibold link-light link-opacity-75-hover">Privacy Policy</a>
                         </li>
                         <li>
                             <a href="#" class="text-white text-decoration-underline small fw-semibold link-light link-opacity-75-hover">Need Help</a>

@@ -1,66 +1,38 @@
 @extends('admin.layouts.master')
 
-@section('title', 'Exemption Master - Sargam | Lal Bahadur')
+@section('title', 'Exemption Master')
 
 @section('setup_content')
 <div class="container-fluid">
-    <div class="card card-body py-3">
-        <div class="row align-items-center">
-            <div class="col-12">
-                <div class="d-sm-flex align-items-center justify-space-between">
-                    <h4 class="mb-4 mb-sm-0 card-title">Exemption Master</h4>
-                    <nav aria-label="breadcrumb" class="ms-auto">
-                        <ol class="breadcrumb">
-                            <li class="breadcrumb-item d-flex align-items-center">
-                                <a class="text-muted text-decoration-none d-flex" href="index.html">
-                                    <iconify-icon icon="solar:home-2-line-duotone" class="fs-6"></iconify-icon>
-                                </a>
-                            </li>
-                            <li class="breadcrumb-item" aria-current="page">
-                                <span class="badge fw-medium fs-2 bg-primary-subtle text-primary">
-                                    Exemption Master
-                                </span>
-                            </li>
-                        </ol>
-                    </nav>
+    <x-breadcrum title="Create Exemption Master" />
+    <x-session_message />
+
+    <form action="{{ route('admin.fc_exemption.store') }}" method="POST">
+        @csrf
+        <div class="ds-form-section">
+            <h2 class="ds-form-section-title">Exemption details</h2>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label for="Exemption_name" class="ds-form-label">Exemption Name <span class="ds-req" aria-hidden="true">*</span></label>
+                    <input type="text" class="form-control ds-control @error('Exemption_name') is-invalid @enderror" id="Exemption_name" name="Exemption_name"
+                        value="{{ old('Exemption_name') }}" placeholder="Enter Exemption Name" required aria-required="true"
+                        @error('Exemption_name') aria-invalid="true" aria-describedby="Exemption_name_error" @enderror>
+                    @error('Exemption_name')<div id="Exemption_name_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                </div>
+                <div class="col-md-6">
+                    <label for="Exemption_short_name" class="ds-form-label">Exemption Short Name <span class="ds-req" aria-hidden="true">*</span></label>
+                    <input type="text" class="form-control ds-control @error('Exemption_short_name') is-invalid @enderror" id="Exemption_short_name" name="Exemption_short_name"
+                        value="{{ old('Exemption_short_name') }}" placeholder="Enter Short Name" required aria-required="true"
+                        @error('Exemption_short_name') aria-invalid="true" aria-describedby="Exemption_short_name_error" @enderror>
+                    @error('Exemption_short_name')<div id="Exemption_short_name_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
                 </div>
             </div>
         </div>
-    </div>
-    <!-- start Vertical Steps Example -->
-   <div class="card">
-    <div class="card-body">
-        <h4 class="card-title mb-3">Create Exemption Master</h4>
-        <hr>
-        <form action="{{ route('admin.fc_exemption.store') }}" method="POST">
-            @csrf
-            <div class="row">
-                <div class="col-6">
-                    <label for="Exemption_name" class="form-label">Exemption Name :</label>
-                    <div class="mb-3">
-                        <input type="text" class="form-control" id="Exemption_name" name="Exemption_name"
-                            placeholder="Enter Exemption Name" required>
-                    </div>
-                </div>
-                <div class="col-6">
-                    <label for="Exemption_short_name" class="form-label">Exemption Short Name :</label>
-                    <div class="mb-3">
-                        <input type="text" class="form-control" id="Exemption_short_name" name="Exemption_short_name"
-                            placeholder="Enter Short Name" required>
-                    </div>
-                </div>
-            </div>
-            <hr>
-            <div class="mb-3">
-                <button class="btn btn-primary hstack gap-6 float-end" type="submit">
-                    <i class="material-icons menu-icon">send</i>
-                    Submit
-                </button>
-            </div>
-        </form>
-    </div>
-</div>
 
-    <!-- end Vertical Steps Example -->
+        <div class="ds-form-footer">
+            <a href="{{ route('admin.fc_exemption.index') }}" class="btn ds-btn-cancel">Cancel</a>
+            <button class="btn ds-btn-submit" type="submit">Submit</button>
+        </div>
+    </form>
 </div>
 @endsection

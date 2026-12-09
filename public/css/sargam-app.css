@@ -45,8 +45,11 @@
     --ds-shadow-lg: 0 4px 12px rgba(16, 24, 40, 0.10), 0 2px 4px rgba(16, 24, 40, 0.06);
 
     /* --- Brand (mirror theme; do NOT redefine --bs-*) ------------- */
-    --ds-primary: var(--bs-primary, #004a93);
+    --ds-primary: var(--bs-primary, #004384);
     --ds-secondary: #b12923;
+    /* Comma-separated channels, for rgba() tints of the brand red.
+       --bs-primary-rgb already ships the same thing for the blue. */
+    --ds-secondary-rgb: 177, 41, 35;
     --ds-ink: #1f2937;          /* primary text */
     --ds-ink-muted: #667085;    /* secondary text */
     --ds-line: #e5e7eb;         /* hairline borders */
@@ -57,7 +60,7 @@
     /* --- Control sizing ------------------------------------------- */
     --ds-control-h: 2.5rem;     /* 40px — consistent input/button height */
     --ds-control-h-sm: 2rem;    /* 32px */
-    --ds-focus-ring: 0 0 0 0.2rem rgba(var(--bs-primary-rgb, 0 74 147), 0.20);
+    --ds-focus-ring: 0 0 0 0.2rem rgba(var(--bs-primary-rgb, 0 67 132), 0.20);
 }
 
 /* =====================================================================
@@ -262,7 +265,7 @@ a.dropdown-item:focus-visible {
     align-items: center;
     justify-content: center;
     border-radius: var(--ds-radius-1);
-    background: rgba(var(--bs-primary-rgb, 0 74 147), 0.12);
+    background: rgba(var(--bs-primary-rgb, 0 67 132), 0.12);
     color: var(--ds-primary);
 }
 
@@ -419,7 +422,7 @@ table.dataTable > thead > tr > th.sorting_desc::after,
 table.dataTable > thead > tr > td.sorting_asc::before,
 table.dataTable > thead > tr > td.sorting_desc::after {
     opacity: 1 !important;
-    color: #004a93 !important;
+    color: #004384 !important;
 }
 
 table.dataTable > thead > tr > th.sorting,
@@ -445,4 +448,438 @@ table.dataTable > thead > tr > th.sorting_desc { cursor: pointer; }
 .dataTables_scrollBody table.dataTable > thead > tr > td.sorting_desc::before,
 .dataTables_scrollBody table.dataTable > thead > tr > td.sorting_desc::after {
     display: none !important;
+}
+
+/* =====================================================================
+   APPLICATION SHELL — header / mobile tab bar fixes
+   ===================================================================== */
+@media (max-width: 991.98px) {
+    /* styles.css offsets the page by the desktop header (125px, gov strip
+       included). Below lg the strip is hidden and the header is 87px tall. */
+    .body-wrapper {
+        margin-top: 87px;
+    }
+
+    /* The theme's `.navbar-nav .nav-link.active { color: #fff !important }`
+       outranks the tab bar's own active colour, leaving the label white on
+       a pale fill. Same specificity, later file: this wins. */
+    .navbar-nav .mobile-tab-link.active,
+    .navbar-nav .mobile-tab-link.active i {
+        color: var(--ds-primary) !important;
+    }
+
+    /* The same theme rule also forces 20px padding, a 40px height and 16px/24px
+       type, which squeeze the active tab's label to zero height. Restore the bar's own. */
+    .navbar-nav .mobile-tab-link.active {
+        height: 100% !important;
+        padding: 6px 4px !important;
+        font-size: 11px !important;
+        line-height: normal !important;
+    }
+
+    /* Anchor the unread badge to the bell, not the full-width button edge,
+       so it stays on screen when Notifications is the last tab. */
+    .mobile-tabbar .notification-badge-mobile {
+        top: 2px !important;
+        left: calc(50% + 4px) !important;
+        transform: none !important;
+    }
+}
+
+/* Tab bar items may shrink below their label width; a long label
+   ("Notifications") otherwise pushes the last tab off a 320px screen. */
+.mobile-tabbar > .nav-item,
+.mobile-tabbar .mobile-tab-link {
+    min-width: 0;
+}
+
+.mobile-tabbar .mobile-tab-link span {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Smallest phones: hamburger + brand + menu need 326px but get 280px, so
+   the header wrapped onto three rows and covered the page. */
+@media (max-width: 399.98px) {
+    .header-bottom-bar nav.navbar {
+        flex-wrap: nowrap;
+    }
+
+    .header-brand .header-logo-emblem {
+        height: 36px;
+    }
+
+    .header-brand .header-logo {
+        height: 26px;
+    }
+
+    .header-brand .header-brand-divider {
+        margin: 0 var(--ds-space-2);
+    }
+}
+
+/* =====================================================================
+   LAYER C (cont.) — list-page components shared by every module
+   Promoted from Centcom's .ic-* layer (issue-management-admin.css) so the
+   ~65 index pages being moved onto the new design reuse ONE definition
+   instead of a copy per module. Opt-in: inert until a page uses the class.
+   ===================================================================== */
+
+/* Status badge — soft fill + emphasis text, never colour alone (label is
+   always the state's name). Tones: success/danger/warning/info/neutral. */
+.ds-status {
+    display: inline-block;
+    padding: 0.4em 0.85em;
+    border-radius: var(--ds-radius-1);
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    background: #f2f4f7;
+    color: #344054;
+}
+.ds-status--success { background: #d1e7dd; color: #146c43; }
+.ds-status--danger  { background: #f8d7da; color: #b02a37; }
+.ds-status--warning { background: #fff3cd; color: #8a5300; }
+.ds-status--info    { background: #dbeafe; color: #1d4ed8; }
+
+/* Row actions — equal-width icon-over-caption stacks on one baseline.
+   The status switch goes inside .ds-act__icon with NO .form-check /
+   .form-switch wrapper (custom.css pulls it -2.375rem left otherwise). */
+.ds-act-group {
+    display: inline-flex;
+    align-items: stretch;
+    gap: var(--ds-space-1);
+}
+.ds-act {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    gap: var(--ds-space-1);
+    min-width: 62px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    font-size: 0.72rem;
+    font-weight: 500;
+    line-height: 1;
+    text-decoration: none;
+    cursor: pointer;
+}
+.ds-act__icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 22px;
+}
+.ds-act__icon > i { font-size: 1.1rem; line-height: 1; }
+.ds-act__icon .form-check-input { margin: 0; float: none; }
+.ds-act__label { white-space: nowrap; }
+.ds-act--edit,
+.ds-act--view   { color: #2563eb; }
+.ds-act--del    { color: var(--bs-danger, #dc3545); }
+.ds-act--toggle { color: #475467; }
+.ds-act.is-disabled,
+.ds-act:disabled {
+    color: #98a2b3;
+    cursor: not-allowed;
+    opacity: 0.65;
+}
+.ds-act:focus-visible {
+    outline: none;
+    box-shadow: var(--ds-focus-ring);
+    border-radius: var(--ds-radius-1);
+}
+/* A <form> wrapping Delete is only a carrier; it must add no box. */
+.ds-act-form { display: flex; margin: 0; padding: 0; }
+
+/* Modal chrome — same header / body / footer on every Create & Edit. */
+.ds-modal { border-radius: var(--ds-radius-2); }
+.ds-modal .modal-header {
+    padding: var(--ds-space-3) 1.25rem;
+    border-bottom: 1px solid #eaecf0;
+    background: transparent;
+}
+.ds-modal .modal-title {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: #101828;
+}
+.ds-modal .modal-body { padding: 1.25rem; }
+.ds-modal .modal-footer {
+    justify-content: flex-end;
+    gap: 0.75rem;
+    padding: var(--ds-space-1) 1.25rem 1.25rem;
+    border-top: 0;
+}
+.ds-btn-cancel {
+    min-width: 108px;
+    border: 1px solid #fca5a5;
+    border-radius: var(--ds-radius-1);
+    background: #fff;
+    color: #dc2626;
+    font-weight: 500;
+}
+.ds-btn-cancel:hover { background: #fef2f2; border-color: #f87171; color: #dc2626; }
+.ds-btn-submit {
+    min-width: 140px;
+    border: 1px solid var(--ds-primary);
+    border-radius: var(--ds-radius-1);
+    background: var(--ds-primary);
+    color: #fff;
+    font-weight: 600;
+}
+.ds-btn-submit:hover { background: #00356a; border-color: #00356a; color: #fff; }
+
+/* Laravel-paginated footer count when the controller has no per-page option. */
+.programme-dt-footer .ds-footer-count { color: #475467; font-size: 0.875rem; }
+
+/* =====================================================================
+   STACKED LIST TABLES (phones)
+   public/js/table-stack.js labels each .programme-dt-table cell with its
+   column header and adds .ds-stack; below 576px each row becomes a card of
+   "Label  value" lines. Opt out with data-ds-stack="false".
+   The !importants only answer custom.css's own !important cell padding and
+   borders, and apply to stacked tables on phones alone.
+   ===================================================================== */
+@media (max-width: 575.98px) {
+    .programme-dt-table.ds-stack thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+    }
+
+    .programme-dt-table.ds-stack,
+    .programme-dt-table.ds-stack > tbody,
+    .programme-dt-table.ds-stack > tbody > tr,
+    .programme-dt-table.ds-stack > tbody > tr > td {
+        display: block;
+        width: 100% !important;
+    }
+
+    .programme-dt-table.ds-stack > tbody > tr {
+        margin-bottom: var(--ds-space-2);
+        padding: var(--ds-space-2) var(--ds-space-3);
+        border: 1px solid var(--ds-line);
+        border-radius: var(--ds-radius-2);
+        background: var(--ds-surface);
+    }
+
+    .programme-dt-table.ds-stack > tbody > tr > td {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: var(--ds-space-3);
+        max-width: none;
+        padding: var(--ds-space-1) 0 !important;
+        border: 0 !important;
+        text-align: right;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
+    .programme-dt-table.ds-stack > tbody > tr > td::before {
+        content: attr(data-label);
+        flex: 0 0 40%;
+        text-align: left;
+        font-weight: 600;
+        color: var(--ds-ink-muted);
+    }
+
+    /* Unlabelled cells (empty states, cells under a blank header) span the card. */
+    .programme-dt-table.ds-stack > tbody > tr > td:not([data-label]) {
+        display: block;
+        text-align: center;
+    }
+
+    .programme-dt-table.ds-stack > tbody > tr > td:not([data-label])::before {
+        content: none;
+    }
+
+    /* Row actions get the full card width (label above) so the icon stacks
+       stay on one line instead of wrapping inside the 60% value column. */
+    .programme-dt-table.ds-stack > tbody > tr > td:has(.ds-act-group) {
+        flex-direction: column;
+        gap: var(--ds-space-2);
+        padding-top: var(--ds-space-2) !important;
+        border-top: 1px solid var(--ds-line) !important;
+        margin-top: var(--ds-space-1);
+    }
+
+    .programme-dt-table.ds-stack .ds-act-group {
+        flex-wrap: wrap;
+        justify-content: flex-start;
+    }
+}
+
+/* =====================================================================
+   FORM FIELDS — promoted from the Master module's .mst-* form layer
+   (master-admin.css) so every module's create/edit form shares one
+   definition. Pair with .ds-form-section (titled card) above, .ds-modal
+   for modal forms, and .ds-btn-cancel / .ds-btn-submit in .ds-form-footer.
+   Markup:
+     <label for="x" class="ds-form-label">Name <span class="ds-req" aria-hidden="true">*</span></label>
+     <input id="x" class="form-control ds-control @error('x') is-invalid @enderror" required aria-required="true"
+            aria-describedby="x-help">
+     <div id="x-help" class="ds-form-help">Shown on the ID card.</div>
+     @error('x')<div class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+   ===================================================================== */
+.ds-form-label {
+    display: block;
+    margin-bottom: 0.375rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: #1f2937;
+}
+.ds-req { color: #dc2626; margin-left: 1px; }
+
+.ds-control {
+    /* background-color, not the shorthand: the shorthand wipes the
+       .form-select chevron (a background-image). */
+    min-height: var(--ds-control-h);
+    padding: 0.5rem 0.75rem;
+    border: 1px solid #d0d5dd;
+    border-radius: var(--ds-radius-1);
+    background-color: #fff;
+    font-size: 0.875rem;
+    color: #101828;
+    box-shadow: none;
+}
+/* Keep Bootstrap's room for the chevron, which the padding above would remove. */
+.form-select.ds-control { padding-right: 2.25rem; }
+.ds-control::placeholder { color: #98a2b3; }
+.ds-control:focus {
+    border-color: var(--ds-primary);
+    box-shadow: var(--ds-focus-ring);
+}
+.ds-control.is-invalid { border-color: #dc2626; }
+.ds-control:disabled,
+.ds-control[readonly] { background-color: #f2f4f7; color: #475467; }
+textarea.ds-control { min-height: 5rem; resize: vertical; }
+
+.ds-form-help {
+    margin-top: var(--ds-space-1);
+    font-size: 0.75rem;
+    color: var(--ds-ink-muted);
+}
+.ds-field-error {
+    display: block;
+    margin-top: var(--ds-space-1);
+    font-size: 0.75rem;
+    color: #b42318;
+}
+
+.ds-form-footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--ds-space-2);
+    margin-top: var(--ds-space-4);
+}
+.ds-btn-cancel,
+.ds-btn-submit { min-height: var(--ds-control-h); }
+/* The footer spaces its buttons with gap; drop .modal-footer's per-child margin. */
+.ds-form-footer > .btn { margin: 0; }
+
+/* Phones: one column, full-width buttons, submit first under the thumb. */
+@media (max-width: 575.98px) {
+    .ds-form-footer { flex-direction: column-reverse; }
+    .ds-form-footer > .btn { width: 100%; }
+}
+
+/* =====================================================================
+   CONTRAST (WCAG 2.1 AA, 1.4.3) — measured against this theme:
+   text-body-secondary / .form-text 1.95:1, success 2.2:1, info 1.93:1,
+   warning 1.65:1 (white text on the theme's light green / cyan / yellow).
+   Text utilities move to darker tones of the same hue; the light info and
+   warning buttons keep their fill and take dark text; success darkens.
+   The !important only answers the theme's own !important utilities.
+   ===================================================================== */
+/* #475467, not --ds-ink-muted: muted text also sits on tinted panels (#eff4fa),
+   where #667085 measured 4.49:1. */
+.text-body-secondary { color: #475467 !important; }
+.form-text { color: #475467; }
+/* Choices.js fades its placeholder to opacity .5: 3.08:1. */
+.choices__placeholder { opacity: 1; color: #667085; }
+.text-success { color: #146c43 !important; }
+.text-info { color: #0b6178 !important; }
+.text-warning { color: #8a5300 !important; }
+
+.btn-success {
+    --bs-btn-color: #fff;
+    --bs-btn-bg: #146c43;
+    --bs-btn-border-color: #146c43;
+    --bs-btn-hover-color: #fff;
+    --bs-btn-hover-bg: #0f5132;
+    --bs-btn-hover-border-color: #0f5132;
+    --bs-btn-active-color: #fff;
+    --bs-btn-active-bg: #0f5132;
+    --bs-btn-active-border-color: #0f5132;
+    --bs-btn-disabled-color: #fff;
+    --bs-btn-disabled-bg: #146c43;
+    --bs-btn-disabled-border-color: #146c43;
+}
+.btn-outline-success {
+    --bs-btn-color: #146c43;
+    --bs-btn-border-color: #146c43;
+    --bs-btn-hover-color: #fff;
+    --bs-btn-hover-bg: #146c43;
+    --bs-btn-hover-border-color: #146c43;
+    --bs-btn-active-color: #fff;
+    --bs-btn-active-bg: #146c43;
+    --bs-btn-active-border-color: #146c43;
+}
+.btn-info,
+.btn-warning {
+    --bs-btn-color: #101828;
+    --bs-btn-hover-color: #101828;
+    --bs-btn-active-color: #101828;
+    --bs-btn-disabled-color: #101828;
+}
+
+/* Theme table headers: #787878 on #F3F3F3 is 3.97:1 (styles.css, !important). */
+table > thead,
+.table th { color: #475467 !important; }
+
+/* Solid status badges: white on the theme's light green fails; light info /
+   warning fills take dark text, as Bootstrap's own text-bg-* helpers do. */
+.badge.bg-success { background-color: #146c43 !important; }
+.badge.bg-info,
+.badge.bg-warning { color: #101828 !important; }
+
+/* The theme paints outline-danger pink (#ff6692): 2.77:1 on white. */
+.btn-outline-danger {
+    --bs-btn-color: #b42318;
+    --bs-btn-border-color: #b42318;
+    --bs-btn-hover-color: #fff;
+    --bs-btn-hover-bg: #b42318;
+    --bs-btn-hover-border-color: #b42318;
+    --bs-btn-active-color: #fff;
+    --bs-btn-active-bg: #912018;
+    --bs-btn-active-border-color: #912018;
+}
+
+/* Phones/tablets: the ⋮ toggle's panel (account menu) drops down as a sheet
+   under the header instead of sharing the logo row (which is nowrap < 400px). */
+@media (max-width: 991.98px) {
+    .header-bottom-bar nav.navbar { position: relative; }
+    .header-bottom-bar #navbarNav {
+        position: absolute;
+        top: 100%;
+        left: 0;
+        right: 0;
+        z-index: 1035;
+        padding: 0 var(--ds-space-3);
+        background: var(--ds-surface);
+        border-bottom: 1px solid var(--ds-line);
+        box-shadow: var(--ds-shadow-lg);
+    }
+    .header-bottom-bar #navbarNav .header-mobile-account { margin-top: 0; border-top: 0; }
 }

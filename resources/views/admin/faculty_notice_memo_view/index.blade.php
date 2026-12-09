@@ -1,220 +1,163 @@
 @extends('admin.layouts.master')
 
-@section('title', 'Faculty Notice / Memo View - Sargam | Lal Bahadur')
+@section('title', 'Faculty Notice / Memo View')
 
-@section('setup_content')
+@push('styles')
 <style>
-    .student-card {
-        background: #ffffff;
-        border-left: 4px solid #004a93;
-        border-radius: 8px;
-        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-        margin-bottom: 15px;
-        padding: 20px;
+    .fnm-page .student-card {
+        background: var(--ds-surface);
+        border: 1px solid var(--ds-line);
+        border-left: 4px solid var(--ds-primary);
+        border-radius: var(--ds-radius-2);
+        box-shadow: var(--ds-shadow-sm);
+        margin-bottom: var(--ds-space-3);
+        padding: 1.25rem;
     }
-    
-    .student-header {
+
+    .fnm-page .student-header {
         display: flex;
+        flex-wrap: wrap;
         justify-content: space-between;
         align-items: center;
-        margin-bottom: 15px;
-        padding-bottom: 15px;
-        border-bottom: 2px solid #e9ecef;
+        gap: var(--ds-space-2);
+        margin-bottom: var(--ds-space-3);
+        padding-bottom: var(--ds-space-3);
+        border-bottom: 1px solid var(--ds-line);
     }
-    
-    .record-count-badge {
-        background: linear-gradient(135deg, #ffc107 0%, #ff9800 100%);
-        color: #000;
-        font-weight: 700;
-        padding: 10px 20px;
-        border-radius: 25px;
-        font-size: 18px;
+
+    .fnm-page .record-item {
+        background: var(--ds-surface-2);
+        border-left: 3px solid var(--ds-secondary);
+        border-radius: var(--ds-radius-1);
+        padding: var(--ds-space-3);
+        margin-bottom: var(--ds-space-3);
     }
-    
-    .record-item {
-        background: #f8f9fa;
-        border-left: 3px solid #b72a2a;
-        border-radius: 5px;
-        padding: 15px;
-        margin-bottom: 15px;
+
+    .fnm-page .record-title {
+        color: var(--ds-primary);
+        font-weight: 600;
     }
-    
-    .record-details {
+
+    .fnm-page .record-details {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
         gap: 10px;
         margin-top: 10px;
     }
-    
-    .detail-item {
-        font-size: 14px;
+
+    .fnm-page .detail-item {
+        font-size: 0.875rem;
     }
-    
-    .detail-label {
+
+    .fnm-page .detail-label {
         font-weight: 600;
-        color: #666;
+        color: var(--ds-ink-muted);
     }
-    
-    .detail-value {
-        color: #000;
+
+    .fnm-page .detail-value {
+        color: var(--ds-ink);
     }
-    
-    .conversation-section {
-        margin-top: 15px;
-        padding-top: 15px;
-        border-top: 1px solid #dee2e6;
+
+    .fnm-page .conversation-section {
+        margin-top: var(--ds-space-3);
+        padding-top: var(--ds-space-3);
+        border-top: 1px solid var(--ds-line);
     }
-    
-    .conversation-item {
-        background: #ffffff;
-        border: 1px solid #dee2e6;
-        border-radius: 5px;
+
+    .fnm-page .conversation-item {
+        background: var(--ds-surface);
+        border: 1px solid var(--ds-line);
+        border-radius: var(--ds-radius-1);
         padding: 10px;
         margin-bottom: 10px;
     }
-    
-    .conversation-header {
+
+    .fnm-page .conversation-header {
         display: flex;
         justify-content: space-between;
-        margin-bottom: 8px;
-        font-size: 12px;
-        color: #666;
+        margin-bottom: var(--ds-space-2);
+        font-size: 0.75rem;
+        color: var(--ds-ink-muted);
     }
-    
-    .conversation-message {
-        color: #333;
+
+    .fnm-page .conversation-message {
+        color: var(--ds-ink);
         margin-bottom: 5px;
     }
-    
-    .status-badge {
-        padding: 5px 12px;
-        border-radius: 15px;
-        font-size: 12px;
-        font-weight: 600;
-    }
-    
-    .status-open {
-        background-color: #d4edda;
-        color: #155724;
-    }
-    
-    .status-close {
-        background-color: #f8d7da;
-        color: #721c24;
-    }
-    
-    .type-badge {
-        padding: 5px 12px;
-        border-radius: 15px;
-        font-size: 12px;
-        font-weight: 600;
-        display: inline-block;
-    }
-    
-    .type-notice {
-        background-color: #cfe2ff;
-        color: #084298;
-    }
-    
-    .type-memo {
-        background-color: #fff3cd;
-        color: #856404;
-    }
 </style>
+@endpush
 
-<div class="container-fluid">
+@section('setup_content')
+<div class="container-fluid fnm-page">
+    <x-breadcrum title="Faculty Notice / Memo List">
+        <button type="button" class="btn btn-outline-primary d-inline-flex align-items-center gap-2 px-4 rounded-1 fw-semibold d-print-none" onclick="window.print()">
+            <i class="bi bi-printer" aria-hidden="true"></i>
+            <span>Print</span>
+        </button>
+    </x-breadcrum>
+
     <x-session_message />
-    <div class="card" style="border-left:4px solid #004a93;">
-        <div class="card-body">
-            <div class="row mb-3">
-                <div class="col-6">
-                    <h4>Faculty Notice / Memo List</h4>
-                </div>
-                <div class="col-6">
-                    <div class="d-flex justify-content-end align-items-center gap-2">
-                        <button type="button" class="btn btn-info d-flex align-items-center" onclick="window.print()">
-                            <i class="material-icons menu-icon material-symbols-rounded" style="font-size: 24px;">print</i>
-                            Print
-                        </button>
-                    </div>
-                </div>
-            </div>
-            
-            <hr>
-            
-            @php
-                // Check if this is a faculty login view
-                $isFacultyView = isset($isFacultyView) && $isFacultyView === true;
-            @endphp
-            
-            @if($isFacultyView)
+
+    @php
+        // Check if this is a faculty login view
+        $isFacultyView = isset($isFacultyView) && $isFacultyView === true;
+    @endphp
+
+    @if($isFacultyView)
+        <div class="card border-0 shadow-sm rounded-2">
+            <div class="card-body">
                 <!-- Faculty Login View -->
                 @if(isset($hasData) && $hasData && count($studentData) > 0)
                     <!-- Total Records Summary -->
-                    <div class="row mb-4">
-                        <div class="col-12">
-                            <div class="card bg-light" >
-                                <div class="card-body">
-                                    <div class="row">
-                                        <div class="col-md-6">
-                                            <div class="mb-3">
-                                                <label class="form-label fw-bold text-muted mb-1">Total Number of Notice/Memo</label>
-                                                <div class="fs-4 fw-semibold text-primary">{{ $totalRecords ?? 0 }}</div>
-                                            </div>
-                                        </div>
-                                        <div class="col-md-6">
-                                            <div class="mb-3">
-                                                <label class="form-label fw-bold text-muted mb-1">Total Students with Notice/Memo</label>
-                                                <div class="fs-4 fw-semibold text-primary">{{ count($studentData) }}</div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
+                    <div class="row g-3 mb-4">
+                        <div class="col-md-6">
+                            <div class="text-muted fw-semibold small mb-1">Total Number of Notice/Memo</div>
+                            <div class="fs-4 fw-semibold text-primary">{{ $totalRecords ?? 0 }}</div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="text-muted fw-semibold small mb-1">Total Students with Notice/Memo</div>
+                            <div class="fs-4 fw-semibold text-primary">{{ count($studentData) }}</div>
                         </div>
                     </div>
-                    
+
                     <!-- Student Data -->
                     @foreach($studentData as $student)
                         <div class="student-card">
                             <div class="student-header">
                                 <div>
                                     <h5 class="mb-1">
-                                        <i class="material-icons menu-icon material-symbols-rounded" style="font-size: 24px; vertical-align: middle;">person</i>
+                                        <i class="bi bi-person me-1" aria-hidden="true"></i>
                                         <strong>{{ $student['ot_code'] }}</strong> - {{ $student['student_name'] }}
                                     </h5>
-                                    <div class="mt-2">
-                                        <span class="text-muted">
-                                            <i class="material-icons menu-icon material-symbols-rounded" style="font-size: 16px; vertical-align: middle;">email</i>
-                                            {{ $student['email'] ?? 'N/A' }}
-                                        </span>
+                                    <div class="mt-2 text-muted">
+                                        <i class="bi bi-envelope me-1" aria-hidden="true"></i>
+                                        {{ $student['email'] ?? 'N/A' }}
                                     </div>
                                 </div>
-                                <div class="record-count-badge">
-                                    <i class="material-icons menu-icon material-symbols-rounded" style="font-size: 20px; vertical-align: middle;">description</i>
+                                <span class="ds-status ds-status--warning">
                                     Total Notice/Memo: {{ $student['total_record_count'] }}
-                                </div>
+                                </span>
                             </div>
-                            
+
                             @if(count($student['records']) > 0)
                                 <div class="record-list">
                                     @foreach($student['records'] as $record)
+                                        @php
+                                            $fnmTypeTone = strtolower($record->type) === 'memo' ? 'ds-status--warning' : 'ds-status--info';
+                                            $fnmStatusTone = $record->status == 1 ? 'ds-status--success' : 'ds-status--danger';
+                                        @endphp
                                         <div class="record-item">
-                                            <div class="d-flex justify-content-between align-items-center mb-3">
-                                                <h6 class="mb-0" style="color: #004a93; font-weight: 600;">
-                                                    <i class="material-icons menu-icon material-symbols-rounded" style="font-size: 20px; vertical-align: middle;">description</i>
+                                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                                                <h6 class="mb-0 record-title">
+                                                    <i class="bi bi-file-earmark-text me-1" aria-hidden="true"></i>
                                                     {{ $record->type }}: {{ $record->course_name ?? 'N/A' }}
                                                 </h6>
-                                                <div>
-                                                    <span class="type-badge type-{{ strtolower($record->type) }}">
-                                                        {{ $record->type }}
-                                                    </span>
-                                                    <span class="status-badge {{ $record->status == 1 ? 'status-open' : 'status-close' }}">
-                                                        {{ $record->status == 1 ? 'Open' : 'Close' }}
-                                                    </span>
+                                                <div class="d-flex gap-2">
+                                                    <span class="ds-status {{ $fnmTypeTone }}">{{ $record->type }}</span>
+                                                    <span class="ds-status {{ $fnmStatusTone }}">{{ $record->status == 1 ? 'Open' : 'Close' }}</span>
                                                 </div>
                                             </div>
-                                            
+
                                             <div class="record-details">
                                                 <div class="detail-item">
                                                     <span class="detail-label">Course Name:</span>
@@ -263,18 +206,16 @@
                                                 <div class="detail-item">
                                                     <span class="detail-label">Status:</span>
                                                     <span class="detail-value">
-                                                        <span class="status-badge {{ $record->status == 1 ? 'status-open' : 'status-close' }}">
-                                                            {{ $record->status == 1 ? 'Open' : 'Close' }}
-                                                        </span>
+                                                        <span class="ds-status {{ $fnmStatusTone }}">{{ $record->status == 1 ? 'Open' : 'Close' }}</span>
                                                     </span>
                                                 </div>
                                             </div>
-                                            
+
                                             <!-- Conversation Section -->
                                             @if(isset($record->conversations) && $record->conversations->count() > 0)
                                                 <div class="conversation-section">
-                                                    <h6 class="mb-3" style="color: #004a93; font-weight: 600;">
-                                                        <i class="material-icons menu-icon material-symbols-rounded" style="font-size: 18px; vertical-align: middle;">chat</i>
+                                                    <h6 class="mb-3 record-title">
+                                                        <i class="bi bi-chat-left-text me-1" aria-hidden="true"></i>
                                                         Conversation
                                                     </h6>
                                                     @foreach($record->conversations as $conversation)
@@ -294,16 +235,12 @@
                                                                 <span>{{ $conversation->created_date ? \Carbon\Carbon::parse($conversation->created_date)->format('d/m/Y H:i') : 'N/A' }}</span>
                                                             </div>
                                                             <div class="conversation-message">
-                                                                @if($record->type == 'Notice')
-                                                                    {{ $conversation->student_decip_incharge_msg ?? 'N/A' }}
-                                                                @else
-                                                                    {{ $conversation->student_decip_incharge_msg ?? 'N/A' }}
-                                                                @endif
+                                                                {{ $conversation->student_decip_incharge_msg ?? 'N/A' }}
                                                             </div>
                                                             @if(isset($conversation->doc_upload) && $conversation->doc_upload)
                                                                 <div class="mt-2">
-                                                                    <a href="{{ asset('storage/' . $conversation->doc_upload) }}" target="_blank" class="btn btn-sm btn-outline-primary">
-                                                                        <i class="material-icons menu-icon material-symbols-rounded" style="font-size: 16px;">file_download</i>
+                                                                    <a href="{{ asset('storage/' . $conversation->doc_upload) }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary rounded-1 d-inline-flex align-items-center gap-1">
+                                                                        <i class="bi bi-download" aria-hidden="true"></i>
                                                                         View Document
                                                                     </a>
                                                                 </div>
@@ -320,15 +257,14 @@
                     @endforeach
                 @else
                     <!-- No records found -->
-                    <div class="alert alert-info text-center">
-                        <i class="material-icons menu-icon material-symbols-rounded" style="font-size: 48px;">info</i>
-                        <p class="mt-2 fs-5">No records found</p>
+                    <div class="ds-empty-state">
+                        <i class="bi bi-inbox" aria-hidden="true"></i>
+                        <p class="mb-0">No records found</p>
                     </div>
                 @endif
-            @endif
+            </div>
         </div>
-    </div>
+    @endif
 </div>
 
 @endsection
-

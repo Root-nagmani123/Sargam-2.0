@@ -3,50 +3,159 @@
 @section('title', 'Dashboard Feed')
 
 @section('content')
-<div class="container-fluid dashboard-feed-page py-3 py-md-4">
+@php
+    // One list for the tab buttons, the breadcrumb and the script's labels.
+    $feedTabs = ['notifications' => 'Notifications', 'notices' => 'Notices', 'birthdays' => 'Birthdays', 'wishes' => 'Wishes'];
+    $activeTabLabel = $feedTabs[$activeTab] ?? $feedTabs['notifications'];
+    $feedTabCounts = [
+        'notifications' => count($feedExpandedNotifications),
+        'notices' => $notices->total(),
+        'birthdays' => count($emp_dob_data) + count($upcomingBirthdays),
+        'wishes' => count($feedExpandedWishes),
+    ];
+    // Controls that belong to some tabs only carry data-feed-only; the script
+    // toggles them on a tab switch, this sets the first paint.
+    $feedOnly = fn (string $tabs) => in_array($activeTab, explode(' ', $tabs), true) ? '' : 'd-none';
+    $noticeIsArchive = ($noticeFilters['scope'] ?? 'live') === 'archive';
+    $readNoticePks = $notices->isEmpty() ? collect() : DB::table('notice_reads')
+        ->where('user_id', Auth::id())
+        ->whereIn('notice_pk', $notices->getCollection()->pluck('pk'))
+        ->pluck('notice_pk')
+        ->flip();
+@endphp
+<div class="container-fluid dashboard-feed-page">
+    {{-- Named after the open tab; the script below renames it on a tab switch. --}}
     <x-breadcrum
-        title="Notifications"
+        :title="$activeTabLabel"
         :show-back="true"
         :items="[
             ['label' => 'Home', 'url' => route('admin.dashboard')],
             ['label' => 'Dashboard', 'url' => route('admin.dashboard')],
-            ['label' => 'Notifications'],
+            ['label' => $activeTabLabel],
         ]" />
+    {{-- Tabs and their actions sit ABOVE the card (new design §1). --}}
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
+        <ul class="nav nav-pills gap-2 p-1 rounded-1 programme-status-tabs bg-white mb-0"
+            id="dashboard-feed-page-tabs" role="tablist" aria-label="Feed">
+            @foreach($feedTabs as $tabKey => $tabLabel)
+            <li class="nav-item" role="presentation">
+                <button type="button"
+                    class="nav-link rounded-1 px-4 py-2 fw-semibold programme-status-pill {{ $activeTab === $tabKey ? 'active' : '' }}"
+                    data-dashboard-feed-tab="{{ $tabKey }}"
+                    role="tab"
+                    aria-selected="{{ $activeTab === $tabKey ? 'true' : 'false' }}"
+                    id="dashboard-feed-tab-{{ $tabKey }}">
+                    {{ $tabLabel }}
+                    <span class="dashboard-feed-pill-count">{{ number_format($feedTabCounts[$tabKey]) }}</span>
+                </button>
+            </li>
+            @endforeach
+        </ul>
+
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <button type="button" class="btn programme-dt-btn-columns border-0 text-primary {{ $feedOnly('notifications wishes') }}"
+                id="dashboard-feed-page-mark-all" data-feed-only="notifications wishes">
+                <i class="bi bi-check2-all" aria-hidden="true"></i><span>Mark all as read</span>
+            </button>
+            {{-- The notice screens' own gate (PR #334 F-003), so the button shows
+                 for exactly the accounts those routes admit. --}}
+            @if(canAuthorNotices())
+            <a href="{{ route('admin.notice.create') }}" id="dashboard-feed-add-notice"
+                class="btn btn-primary d-inline-flex align-items-center gap-2 rounded-1 {{ $feedOnly('notices') }}"
+                data-feed-only="notices">
+                <i class="bi bi-plus-lg" aria-hidden="true"></i><span>Add New Notice</span>
+            </a>
+            @endif
+        </div>
+    </div>
+
     <div class="card dashboard-feed-panel">
         <div class="card-body p-3 p-md-4">
-            <div
-                class="dashboard-feed-expanded__toolbar d-flex flex-column flex-md-row justify-content-between align-items-stretch align-items-md-center mb-3">
-                <ul class="nav dashboard-feed-expanded-tabs" id="dashboard-feed-page-tabs" role="tablist">
-                    @foreach(['notifications' => 'Notifications', 'notices' => 'Notices', 'birthdays' => 'Birthdays', 'wishes' => 'Wishes'] as $tabKey => $tabLabel)
-                    <li class="nav-item" role="presentation">
-                        <button type="button"
-                            class="nav-link rounded-1 {{ $activeTab === $tabKey ? 'active' : '' }}"
-                            data-dashboard-feed-tab="{{ $tabKey }}"
-                            role="tab"
-                            aria-selected="{{ $activeTab === $tabKey ? 'true' : 'false' }}"
-                            id="dashboard-feed-tab-{{ $tabKey }}">
-                            {{ $tabLabel }}
-                        </button>
-                    </li>
-                    @endforeach
-                </ul>
-                <div class="input-group dashboard-feed-expanded-search">
-                    <span class="input-group-text border-end-0 rounded-start-1 ps-3">
-                        <i class="material-icons material-symbols-rounded" aria-hidden="true">search</i>
-                    </span>
-                    <input type="search" class="form-control border-start-0 rounded-end-1"
-                        id="dashboard-feed-page-search" placeholder="Search" autocomplete="off"
-                        aria-label="Search feed items">
-                </div>
-            </div>
+            {{-- Toolbar (§2): count or the notice filters on the left, search on the right. --}}
+            <div class="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3 mb-4 programme-dt-toolbar">
+                <div class="d-flex flex-wrap align-items-center gap-3 min-w-0">
+                    <span class="programme-dt-filters-label dashboard-feed-count {{ $feedOnly('notifications birthdays wishes') }}"
+                        id="dashboard-feed-page-count" data-feed-only="notifications birthdays wishes" aria-live="polite">00 Items</span>
 
-            <div class="dashboard-feed-expanded-meta d-flex justify-content-between align-items-center flex-wrap gap-2">
-                <h1 class="dashboard-feed-expanded-count h5 mb-0" id="dashboard-feed-page-count">00 Items</h1>
-                <button type="button"
-                    class="dashboard-feed-mark-all-read {{ in_array($activeTab, ['notifications', 'wishes'], true) ? '' : 'd-none' }}"
-                    id="dashboard-feed-page-mark-all">
-                    Mark all as read
-                </button>
+                    {{-- Notice filters run in SQL, so this is a plain GET form: changing a
+                         select reloads with the filter in the URL, which keeps deep links,
+                         back/forward and pagination consistent and never renders more
+                         than one page of notices. --}}
+                    <form method="GET" action="{{ route('admin.dashboard.feed') }}"
+                        class="d-flex flex-wrap align-items-center gap-3 {{ $feedOnly('notices') }}"
+                        id="notice-filter-form" data-feed-only="notices">
+                        <input type="hidden" name="tab" value="notices">
+                        <input type="hidden" name="q" id="notice-filter-q" value="{{ $noticeFilters['q'] }}">
+
+                        <span class="programme-dt-filters-label">Filters</span>
+
+                        {{-- Current / Archive decide which years exist, so changing it
+                             clears Year (script below). --}}
+                        <div class="programme-dt-filter-select dashboard-feed-filter">
+                            <select class="form-select notices-feed-filter select2" name="notice_scope"
+                                id="notice-filter-scope" aria-label="Notice scope">
+                                <option value="" @selected(!$noticeIsArchive)>Current notices</option>
+                                <option value="archive" @selected($noticeIsArchive)>Archive ({{ number_format($noticeFilterOptions['archiveCount'] ?? 0) }})</option>
+                            </select>
+                        </div>
+
+                        <div class="programme-dt-filter-select dashboard-feed-filter">
+                            <select class="form-select notices-feed-filter select2" name="notice_year"
+                                id="notice-filter-year" aria-label="Filter by year">
+                                <option value="">Year</option>
+                                @foreach($noticeFilterOptions['years'] as $ny)
+                                <option value="{{ $ny }}" {{ (string) $noticeFilters['year'] === (string) $ny ? 'selected' : '' }}>{{ $ny }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+
+                        <div class="programme-dt-filter-select dashboard-feed-filter">
+                            <select class="form-select notices-feed-filter select2" name="notice_type"
+                                id="notice-filter-type" aria-label="Filter by type">
+                                <option value="">Type</option>
+                                @foreach($noticeFilterOptions['types'] as $nt)
+                                <option value="{{ $nt }}" {{ $noticeFilters['type'] === $nt ? 'selected' : '' }}>{{ $nt }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+
+                        <div class="programme-dt-filter-select dashboard-feed-filter">
+                            <select class="form-select notices-feed-filter select2" name="notice_dept"
+                                id="notice-filter-dept" aria-label="Filter by department">
+                                <option value="">Department</option>
+                                @foreach($noticeFilterOptions['depts'] as $nd)
+                                <option value="{{ $nd }}" {{ $noticeFilters['dept'] === $nd ? 'selected' : '' }}>{{ $nd }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+
+                        <div class="programme-dt-filter-select dashboard-feed-filter">
+                            <select class="form-select notices-feed-filter select2" name="notice_audience"
+                                id="notice-filter-audience" aria-label="Filter by target audience">
+                                <option value="">Target Audience</option>
+                                @foreach($noticeFilterOptions['audiences'] as $na)
+                                <option value="{{ $na }}" {{ $noticeFilters['audience'] === $na ? 'selected' : '' }}>{{ $na }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+
+                        {{-- Clears the filters but keeps the scope. --}}
+                        <button type="button" class="btn programme-dt-btn-reset" id="notice-filter-reset"
+                            data-href="{{ route('admin.dashboard.feed', $noticeIsArchive ? ['tab' => 'notices', 'notice_scope' => 'archive'] : ['tab' => 'notices']) }}">
+                            Reset Filters
+                        </button>
+                    </form>
+                </div>
+
+                {{-- Same box as the grids' search (.dataTables_filter markup, no DataTable). --}}
+                <div class="programme-dt-search ms-lg-auto">
+                    <div class="dataTables_filter">
+                        <label class="mb-0">
+                            <input type="search" id="dashboard-feed-page-search" placeholder="Search"
+                                autocomplete="off" aria-label="Search feed items">
+                        </label>
+                    </div>
+                </div>
             </div>
 
             {{-- Notifications --}}
@@ -84,63 +193,20 @@
             {{-- Notices (with filter bar) --}}
             <div data-feed-panel="notices" class="{{ $activeTab !== 'notices' ? 'd-none' : '' }}"
                 data-notice-total="{{ $notices->total() }}">
+                @if($noticeFilters['focusMissing'] ?? false)
+                <div class="alert alert-warning small py-2 mb-3" role="status">
+                    <i class="bi bi-exclamation-circle me-1" aria-hidden="true"></i>The notice you opened is no longer available. It may have been withdrawn or deleted.
+                </div>
+                @endif
 
-                <h2 class="notices-feed-section-title">Notices</h2>
+                @if($noticeIsArchive)
+                <p class="text-body-secondary small mb-3">
+                    <i class="bi bi-info-circle me-1" aria-hidden="true"></i>Notices that have passed their expiry date. Only the ones addressed to you are listed.
+                </p>
+                @endif
 
-                {{-- Filters are applied in SQL, so the toolbar is a plain GET form:
-                     changing a select reloads the page with the filter in the URL.
-                     That keeps deep links, browser back/forward and pagination
-                     consistent, and means the page never renders more than one
-                     page of notices. --}}
-                <form method="GET" action="{{ route('admin.dashboard.feed') }}"
-                    class="notices-feed-toolbar d-flex flex-wrap align-items-center gap-2 mb-3"
-                    id="notice-filter-form">
-                    <input type="hidden" name="tab" value="notices">
-                    <input type="hidden" name="q" id="notice-filter-q" value="{{ $noticeFilters['q'] }}">
-
-                    <span class="notices-feed-toolbar__label">Filters</span>
-
-                    {{-- No Year control: the feed lists live notices only (expired ones are
-                         dropped by the base query), so a Year dropdown could never offer more
-                         than the current year or two and would read as a broken archive. --}}
-                    <select class="form-select form-select-sm notices-feed-filter" name="notice_type"
-                        id="notice-filter-type" aria-label="Filter by type">
-                        <option value="">Type</option>
-                        @foreach($noticeFilterOptions['types'] as $nt)
-                        <option value="{{ $nt }}" {{ $noticeFilters['type'] === $nt ? 'selected' : '' }}>{{ $nt }}</option>
-                        @endforeach
-                    </select>
-
-                    <select class="form-select form-select-sm notices-feed-filter" name="notice_dept"
-                        id="notice-filter-dept" aria-label="Filter by department">
-                        <option value="">Department</option>
-                        @foreach($noticeFilterOptions['depts'] as $nd)
-                        <option value="{{ $nd }}" {{ $noticeFilters['dept'] === $nd ? 'selected' : '' }}>{{ $nd }}</option>
-                        @endforeach
-                    </select>
-
-                    <select class="form-select form-select-sm notices-feed-filter" name="notice_audience"
-                        id="notice-filter-audience" aria-label="Filter by target audience">
-                        <option value="">Target Audience</option>
-                        @foreach($noticeFilterOptions['audiences'] as $na)
-                        <option value="{{ $na }}" {{ $noticeFilters['audience'] === $na ? 'selected' : '' }}>{{ $na }}</option>
-                        @endforeach
-                    </select>
-
-                    <a href="{{ route('admin.dashboard.feed', ['tab' => 'notices']) }}"
-                        class="btn btn-sm notices-feed-reset-btn" id="notice-filter-reset">Reset Filters</a>
-
-                    {{-- Same gate as the dashboard widget's Add New Notice button
-                         (dashboard.blade.php:240,256). Checking only 'Admin' hid this
-                         from Super Admins, who could still add a notice from the widget. --}}
-                    @if(hasRole('Admin') || hasRole('Super Admin'))
-                    <a href="{{ route('admin.notice.create') }}" class="btn btn-sm notices-feed-add-btn ms-auto">
-                        <i class="bi bi-plus-square me-1" aria-hidden="true"></i>Add New Notice
-                    </a>
-                    @endif
-                </form>
-
-                <div id="dashboard-feed-page-list-notices">
+                <div id="dashboard-feed-page-list-notices"
+                    @if(!empty($noticeFilters['focus'])) data-focus-notice="{{ (int) $noticeFilters['focus'] }}" @endif>
                     @forelse($notices as $feedNotice)
                     @php
                         // Still used below to pick the badge class/label.
@@ -148,26 +214,27 @@
                         $feedNoticeDate      = !empty($feedNotice->display_date) ? \Carbon\Carbon::parse($feedNotice->display_date)->format('d/m/Y h:i A') : '—';
                         $feedNoticeSearch    = strtolower(($feedNotice->notice_title ?? '') . ' ' . ($feedNotice->notice_type ?? '') . ' ' . ($feedNotice->author_name ?? '') . ' ' . ($feedNotice->author_department ?? ''));
 
+                        // The badge shows the notice's OWN type. It used to relabel
+                        // "Course notice" as "Work Allocations", so an OT was told
+                        // a notice was something the author never selected.
+                        // Only the colour is derived from the type now.
+                        $noticeBadgeLabel = $feedNotice->notice_type ?: 'Notice';
+
                         if (str_contains($noticeTypeLower, 'office order')) {
                             $noticeBadgeClass = 'notices-feed-badge--order';
-                            $noticeBadgeLabel = $feedNotice->notice_type;
-                        } elseif (str_contains($noticeTypeLower, 'course notice')) {
+                        } elseif (str_contains($noticeTypeLower, 'course notice') || str_contains($noticeTypeLower, 'work allocation')) {
                             $noticeBadgeClass = 'notices-feed-badge--work';
-                            $noticeBadgeLabel = 'Work Allocations';
-                        } elseif (str_contains($noticeTypeLower, 'work allocation')) {
-                            $noticeBadgeClass = 'notices-feed-badge--work';
-                            $noticeBadgeLabel = $feedNotice->notice_type;
                         } else {
                             $noticeBadgeClass = 'notices-feed-badge--notice';
-                            $noticeBadgeLabel = $feedNotice->notice_type ?? 'Notice';
                         }
                     @endphp
                     {{-- data-notice-year/-type/-dept/-audience used to drive client-side
                          filtering; that now happens in SQL, and nothing read them. Only
                          data-feed-search (search box) and data-notice-pk (accordion) are live. --}}
-                    <div class="notices-feed-item"
+                    <div class="notices-feed-item {{ $readNoticePks->has($feedNotice->pk) ? 'notices-feed-item--read' : '' }}"
                         data-feed-search="{{ $feedNoticeSearch }}"
-                        data-notice-pk="{{ $feedNotice->pk }}">
+                        data-notice-pk="{{ $feedNotice->pk }}"
+                        data-notice-read-url="{{ route('admin.notice.read', $feedNotice->pk) }}">
                         <div class="notices-feed-item__header" role="button" tabindex="0"
                             id="notice-head-{{ $feedNotice->pk }}"
                             aria-expanded="false" aria-controls="notice-panel-{{ $feedNotice->pk }}"
@@ -180,6 +247,9 @@
                                     <small class="notices-feed-item__meta">
                                         ~by <strong>{{ $feedNotice->author_name ?? 'System' }}@if($feedNotice->author_department ?? '') ({{ $feedNotice->author_department }})@endif</strong>
                                         on {{ $feedNoticeDate }}
+                                        @if($noticeIsArchive && !empty($feedNotice->expiry_date))
+                                        <span class="text-body-secondary">· expired {{ \Carbon\Carbon::parse($feedNotice->expiry_date)->format('d/m/Y') }}</span>
+                                        @endif
                                     </small>
                                 </div>
                                 <span class="notices-feed-badge {{ $noticeBadgeClass }} flex-shrink-0">{{ $noticeBadgeLabel }}</span>
@@ -189,7 +259,8 @@
                             role="region" aria-labelledby="notice-head-{{ $feedNotice->pk }}">
                             <div class="notices-feed-item__panel-inner">
                                 @if(trim(strip_tags((string) ($feedNotice->description ?? ''))) !== '')
-                                <div class="notice-description-content">{!! $feedNotice->description !!}</div>
+                                {{-- Sanitised at render as well as on save: older rows were stored verbatim (PR #334 F-003). --}}
+                                <div class="notice-description-content">{!! notice_safe_html($feedNotice->description) !!}</div>
                                 @else
                                 <p class="text-muted fst-italic mb-0">No description provided.</p>
                                 @endif
@@ -198,7 +269,7 @@
                                     {{-- `notices-feed-item__attachment` carries no CSS — it is the hook the
                                          accordion click handler uses to let this link through instead of
                                          collapsing the panel. Do not remove it as an "unused" class. --}}
-                                    <a href="{{ asset('storage/' . $feedNotice->document) }}" target="_blank"
+                                    <a href="{{ route('admin.notice.attachment', $feedNotice->pk) }}" target="_blank"
                                         rel="noopener noreferrer"
                                         class="notices-feed-item__attachment small text-danger text-decoration-none d-inline-flex align-items-center gap-1">
                                         <i class="bi bi-paperclip" aria-hidden="true"></i> View Attachment
@@ -210,8 +281,10 @@
                     </div>
                     @empty
                     <p class="dashboard-feed-empty mb-0">
-                        @if($noticeFilters['q'] !== '' || $noticeFilters['type'] !== '' || $noticeFilters['dept'] !== '' || $noticeFilters['audience'] !== '')
+                        @if($noticeFilters['q'] !== '' || $noticeFilters['type'] !== '' || $noticeFilters['dept'] !== '' || $noticeFilters['audience'] !== '' || $noticeFilters['year'] !== '')
                         No notices match these filters.
+                        @elseif($noticeIsArchive)
+                        No archived notices yet.
                         @else
                         No notices available.
                         @endif
@@ -219,12 +292,15 @@
                     @endforelse
                 </div>
 
-                @if($notices->hasPages())
-                <div class="notices-feed-pagination d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3">
-                    <small class="text-body-secondary">
-                        Showing {{ $notices->firstItem() }}–{{ $notices->lastItem() }} of {{ number_format($notices->total()) }}
-                    </small>
-                    {{ $notices->onEachSide(1)->links('vendor.pagination.custom') }}
+                @if($notices->total() > 0)
+                {{-- Footer variant B (Laravel paginator): pager left, count right. --}}
+                <div class="programme-dt-footer d-flex flex-wrap align-items-center justify-content-between gap-3 mt-3">
+                    <div class="programme-dt-pagination">
+                        {{ $notices->onEachSide(1)->links('vendor.pagination.custom') }}
+                    </div>
+                    <div class="programme-dt-count d-flex flex-wrap align-items-center gap-2 ms-lg-auto">
+                        <div class="dataTables_info">Showing {{ $notices->firstItem() }}–{{ $notices->lastItem() }} of {{ number_format($notices->total()) }} items</div>
+                    </div>
                 </div>
                 @endif
             </div>
@@ -243,6 +319,7 @@
                             'birthdayWishCounts' => $birthdayWishCounts,
                             'showWishButton' => true,
                             'variant' => 'today',
+                            'sameDayCount' => $emp_dob_data->count(),
                         ])
                         @empty
                         <p class="dashboard-feed-empty mb-0 py-3">No birthdays today.</p>
@@ -262,6 +339,7 @@
                             'birthdayWishCounts' => $birthdayWishCounts,
                             'showWishButton' => true,
                             'variant' => 'upcoming',
+                            'sameDayCount' => $upcomingBirthdays->where('birthday_date', $employee->birthday_date)->count(),
                         ])
                         @empty
                         <p class="dashboard-feed-empty mb-0 py-3">No upcoming birthdays in the next 7 days.</p>
@@ -288,18 +366,17 @@
 @endsection
 
 @push('styles')
-<link rel="stylesheet" href="{{ asset('admin_assets/css/dashboard-feed.css') }}?v=15">
+{{-- The notice filters are Select2 (every dropdown is searchable, new design §2). --}}
+@include('admin.layouts.partials.select2-assets')
+<link rel="stylesheet" href="{{ asset('admin_assets/css/dashboard-feed.css') }}?v={{ @filemtime(public_path('admin_assets/css/dashboard-feed.css')) ?: time() }}">
 @endpush
 
 @push('scripts')
 <script>
 document.addEventListener('DOMContentLoaded', function() {
-    const tabLabels = {
-        notifications: 'Notifications',
-        notices: 'Notices',
-        birthdays: 'Birthdays',
-        wishes: 'Wishes'
-    };
+    const tabLabels = @json($feedTabs);
+    const crumbTitle = document.querySelector('.dashboard-feed-page .modern-breadcrumb-title');
+    const crumbLast = document.querySelector('.dashboard-feed-page .modern-breadcrumb-trail .breadcrumb-item.active span');
     const feedBaseUrl = @json(route('admin.dashboard.feed'));
     const allowedTabs = Object.keys(tabLabels);
 
@@ -315,6 +392,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const searchInput = document.getElementById('dashboard-feed-page-search');
     const countEl = document.getElementById('dashboard-feed-page-count');
     const markAllBtn = document.getElementById('dashboard-feed-page-mark-all');
+    const tabOnlyEls = document.querySelectorAll('[data-feed-only]');
     const tabButtons = document.querySelectorAll('[data-dashboard-feed-tab]');
     const tabPanels = document.querySelectorAll('[data-feed-panel]');
 
@@ -382,7 +460,13 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     function updateFeedUrl(tab) {
+        // Carry the current query string over: switching tabs and coming back
+        // used to rewrite the URL to a bare ?tab=notices, so a refresh silently
+        // dropped the scope and filters the page was still displaying.
         const url = new URL(feedBaseUrl, window.location.origin);
+        new URLSearchParams(window.location.search).forEach(function(value, key) {
+            if (key !== 'tab' && key !== 'page') url.searchParams.set(key, value);
+        });
         url.searchParams.set('tab', tab);
         if (window.history && window.history.replaceState) {
             window.history.replaceState({ feedTab: tab }, '', url.pathname + url.search);
@@ -406,9 +490,13 @@ document.addEventListener('DOMContentLoaded', function() {
             panel.classList.toggle('d-none', !isActive);
         });
 
-        if (markAllBtn) {
-            markAllBtn.classList.toggle('d-none', activeTab !== 'notifications' && activeTab !== 'wishes');
-        }
+        // Tabs switch without a reload, so the breadcrumb follows here.
+        if (crumbTitle) crumbTitle.textContent = tabLabels[activeTab];
+        if (crumbLast) crumbLast.textContent = tabLabels[activeTab];
+
+        tabOnlyEls.forEach(function(el) {
+            el.classList.toggle('d-none', el.dataset.feedOnly.split(' ').indexOf(activeTab) === -1);
+        });
 
         if (searchInput) {
             // On the notices tab the box mirrors the query the server actually
@@ -443,12 +531,13 @@ document.addEventListener('DOMContentLoaded', function() {
 
         searchInput.addEventListener('blur', function(e) {
             if (activeTab !== 'notices') return;
-            // Reset Filters, Add New Notice and the four selects all live INSIDE
-            // the filter form. Submitting here when focus moves to one of them
-            // would navigate first and swallow that click — the select would not
-            // even open. Their own action already carries the synced `q`.
+            // Reset Filters and the selects live INSIDE the filter form, and Add
+            // New Notice sits above the card. Submitting here when focus moves to
+            // one of them would navigate first and swallow that click — a select
+            // would not even open. Their own action already carries the synced `q`.
             const form = document.getElementById('notice-filter-form');
-            if (form && e.relatedTarget && form.contains(e.relatedTarget)) return;
+            const to = e.relatedTarget;
+            if (to && ((form && form.contains(to)) || to.id === 'dashboard-feed-add-notice')) return;
             submitNoticeSearch();
         });
     }
@@ -459,14 +548,28 @@ document.addEventListener('DOMContentLoaded', function() {
         setActiveTab(tabFromUrl(), false);
     });
 
-    // Each select is a form field now — changing one reloads with the filter applied.
-    // "Reset Filters" is a plain link back to the unfiltered tab, so it needs no JS.
-    document.querySelectorAll('.notices-feed-filter').forEach(function(sel) {
-        sel.addEventListener('change', function() {
+    // Each select is a form field — changing one reloads with the filter applied.
+    // They are Select2, which fires a jQuery change that addEventListener never hears.
+    if (window.jQuery) {
+        window.jQuery(document).on('change', '.notices-feed-filter', function() {
             const form = document.getElementById('notice-filter-form');
-            if (form) form.submit();
+            if (!form) return;
+            // Current and Archive offer different years.
+            if (this.id === 'notice-filter-scope') {
+                const year = document.getElementById('notice-filter-year');
+                if (year) year.value = '';
+            }
+            syncNoticeSearchField();
+            form.submit();
         });
-    });
+    }
+
+    const noticeReset = document.getElementById('notice-filter-reset');
+    if (noticeReset) {
+        noticeReset.addEventListener('click', function() {
+            window.location.assign(noticeReset.dataset.href);
+        });
+    }
 
     if (markAllBtn) {
         markAllBtn.addEventListener('click', function() {
@@ -565,6 +668,23 @@ document.addEventListener('click', function(e) {
         if (head) head.setAttribute('aria-expanded', open ? 'true' : 'false');
     }
 
+    // Opening by click (or via a bell link) records the read in notice_reads; hover alone does not.
+    function markRead(item) {
+        if (item.classList.contains('notices-feed-item--read')) return;
+        item.classList.add('notices-feed-item--read');
+        fetch(item.dataset.noticeReadUrl, {
+            method: 'POST',
+            headers: {
+                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '{{ csrf_token() }}',
+                'Accept': 'application/json'
+            }
+        }).then(function (r) {
+            if (!r.ok) item.classList.remove('notices-feed-item--read');
+        }).catch(function () {
+            item.classList.remove('notices-feed-item--read');
+        });
+    }
+
     function closeOthers(except) {
         list.querySelectorAll('.notices-feed-item.is-open').forEach(function (other) {
             if (other !== except) setOpen(other, false);
@@ -617,6 +737,7 @@ document.addEventListener('click', function(e) {
             closeOthers(item);
             setOpen(item, true);
             item.classList.add('is-pinned');
+            markRead(item);
         }
     });
 
@@ -627,6 +748,22 @@ document.addEventListener('click', function(e) {
         e.preventDefault();
         head.click();
     });
+
+    // Arrived from a bell notification (?notice=<pk>): the server has already
+    // picked the page holding it, so pin its card open and bring it into view.
+    const focusPk = list.dataset.focusNotice;
+    if (focusPk) {
+        const focusItem = list.querySelector('.notices-feed-item[data-notice-pk="' + focusPk + '"]');
+        if (focusItem) {
+            closeOthers(focusItem);
+            setOpen(focusItem, true);
+            focusItem.classList.add('is-pinned');
+            markRead(focusItem);
+            focusItem.scrollIntoView({ block: 'center' });
+            const focusHead = focusItem.querySelector('.notices-feed-item__header');
+            if (focusHead) focusHead.focus({ preventScroll: true });
+        }
+    }
 }());
 document.addEventListener('click', function(e) {
     const toggleBtn = e.target && e.target.closest ? e.target.closest('.notice-desc-toggle') : null;

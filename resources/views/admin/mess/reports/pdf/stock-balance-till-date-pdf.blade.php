@@ -2,7 +2,7 @@
     $tillLabel = $tillDate ? date('d-F-Y', strtotime($tillDate)) : '-';
     $storeLabel = $selectedStoreName ?? 'All Stores';
     $totalAmount = collect($reportData)->sum('amount');
-    $emblemSrc = $emblemSrc ?? 'https://upload.wikimedia.org/wikipedia/commons/thumb/5/55/Emblem_of_India.svg/120px-Emblem_of_India.svg.png';
+    $emblemSrc = $emblemSrc ?? pdf_emblem_src();
     $logoDataUri = $logoDataUri ?? null;
 @endphp
 <!doctype html>
@@ -18,7 +18,7 @@
             color: #1f2937;
         }
         .page-header {
-            border-bottom: 2px solid #004a93;
+            border-bottom: 2px solid #004384;
             padding-bottom: 8px;
             margin-bottom: 8px;
         }

@@ -6638,6 +6638,10 @@ class EstateController extends Controller
      */
     public function getMeterReadingList(Request $request)
     {
+        // The feed of the Update Meter Reading screen, on that screen's rule (PR #356 L-90): it
+        // had none, so any login could read residents' readings the screen refuses them.
+        abort_unless(isEstateAuthority(), 403, 'You do not have permission to access this estate section.');
+
         $billMonth = $request->get('bill_month');
         $billYear = $request->get('bill_year');
         $campusId = $request->get('campus_id');
@@ -9365,8 +9369,10 @@ class EstateController extends Controller
             return true;
         }
 
+        // Not 'Training Induction Admin': hasRole() now reads it as Training-Induction, who would list
+        // every bill while Print All refuses them (PR #356 L-91). Widen both together if intended.
         $hasPrivBill = isEstateAuthority()
-            || hasRole('Training Induction Admin') || hasRole('Training MCTP Admin') || hasRole('Training IST');
+            || hasRole('Training MCTP Admin') || hasRole('Training IST');
 
         return ! $hasPrivBill;
     }
@@ -10251,11 +10257,8 @@ class EstateController extends Controller
             }
         }
 
-        $officialPng = 'https://www.lbsnaa.gov.in/admin_assets/images/logo.png';
-        $embedded = $this->estatePdfTryHttpToDataUri($officialPng, 'image/png');
-        if ($embedded !== null) {
-            return $embedded;
-        }
+        // F-027: local assets only. This used to fetch a remote image while dompdf was
+        // building the document, then hand dompdf the raw URL when that call failed.
 
         foreach ([
             public_path('admin_assets/images/logos/logo.svg'),
@@ -10267,7 +10270,7 @@ class EstateController extends Controller
             }
         }
 
-        return $officialPng;
+        return pdf_lbsnaa_logo_src();
     }
 
     private function estatePdfTryFileToDataUri(string $path): ?string
@@ -10291,22 +10294,6 @@ class EstateController extends Controller
         return 'data:'.$mime.';base64,'.base64_encode($raw);
     }
 
-    private function estatePdfTryHttpToDataUri(string $url, string $mime): ?string
-    {
-        try {
-            $response = Http::timeout(20)->connectTimeout(8)->get($url);
-            if ($response->successful()) {
-                $body = $response->body();
-                if ($body !== '' && strlen($body) > 100) {
-                    return 'data:'.$mime.';base64,'.base64_encode($body);
-                }
-            }
-        } catch (\Throwable $e) {
-            // Dompdf will not reliably load remote URLs; caller falls back.
-        }
-
-        return null;
-    }
 
     /**
      * Estate Bill Report for Print - filters (month, year, employee type, employee) and single bill.

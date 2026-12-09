@@ -24,6 +24,7 @@ use Yajra\DataTables\Facades\DataTables;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use App\Support\PdfPageNumbers;
 
 
 class StudentMedicalExemptionController extends Controller
@@ -111,26 +112,19 @@ class StudentMedicalExemptionController extends Controller
                     $query->where('exemption_category_master_pk', $request->exemption_category);
                 }
 
-                /* 📅 Date Filter */
-                if ($request->filled('from_date') && $request->filled('to_date')) {
-                    $query->whereBetween('from_date', [
-                        $request->from_date,
-                        $request->to_date
-                    ]);
-                } elseif ($request->filled('from_date')) {
-                    $query->whereDate('from_date', '>=', $request->from_date);
-                } elseif ($request->filled('to_date')) {
-                    $query->whereDate('from_date', '<=', $request->to_date);
-                }
+                /* 📅 Date Filter: exemptions in effect at any time in the period,
+                   the same rule the export applies. */
+                $query->overlapping(
+                    is_string($request->from_date) && $request->from_date !== '' ? $request->from_date : null,
+                    is_string($request->to_date) && $request->to_date !== '' ? $request->to_date : null
+                );
 
                 /* 📌 Active / Archive Filter */
                 $currentDate = now()->format('Y-m-d');
                 $status = $request->get('status', 'active');
 
                 if ($status === 'active') {
-                    $query->whereHas('course', function ($q) use ($currentDate) {
-                        $q->whereDate('end_date', '>=', $currentDate);
-                    });
+                    $query->onRunningCourse();
                 } else {
                     $query->whereHas('course', function ($q) use ($currentDate) {
                         $q->whereDate('end_date', '<', $currentDate);
@@ -947,12 +941,17 @@ class StudentMedicalExemptionController extends Controller
                 ->setOptions([
                     'defaultFont' => 'DejaVu Sans',
                     'isHtml5ParserEnabled' => true,
-                    'isRemoteEnabled' => true,
-                    'isPhpEnabled' => true,
+                    'isRemoteEnabled' => false,
+                    // Never true: isPhpEnabled makes the renderer a PHP
+                    // execution context for the whole view, so any raw
+                    // block that later appears in an export blade would
+                    // execute. Page numbers are stamped on the canvas
+                    // after render instead - see PdfPageNumbers.
+                    'isPhpEnabled' => false,
                     'dpi' => 96,
                 ]);
 
-            return $pdf->download($fileName . '.pdf');
+            return PdfPageNumbers::stamp($pdf, 18, 20, [0.4, 0.4, 0.4])->download($fileName . '.pdf');
         }
 
         // Styled workbook (logos, blue header band, bordered zebra rows) so the

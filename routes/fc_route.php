@@ -17,6 +17,7 @@ use App\Http\Controllers\Admin\PeerEventController;
 use App\Http\Controllers\Admin\PeerReflectionFieldController;
 use App\Http\Controllers\Admin\PeerEvaluationReportController;
 use App\Http\Controllers\Admin\PeerEvaluationColumnController;
+use App\Http\Middleware\EnsureMenuPermission;
 
 
 
@@ -243,25 +244,31 @@ Route::get('/admin/fc/joining-documents/{formId}', [FcJoiningDocumentController:
 Route::post('/admin/fc/joining-documents/upload', [FcJoiningDocumentController::class, 'store'])->name('fc.joining.upload');
 
 //joining document list
-Route::get('/admin/reports/joining-documents/{formId}', [FcJoiningDocumentController::class, 'fc_report_index'])->name('admin.joining-documents.index');
-Route::get('/admin/reports/joining-documents/download-all/{userId}', [FcJoiningDocumentController::class, 'downloadAll'])->name('admin.joining-documents.download-all');
+Route::get('/admin/reports/joining-documents/{formId}', [FcJoiningDocumentController::class, 'fc_report_index'])->middleware('menu.permission:joining_documents_admin')->name('admin.joining-documents.index');
+Route::get('/admin/reports/joining-documents/download-all/{userId}', [FcJoiningDocumentController::class, 'downloadAll'])->middleware('menu.permission:joining_documents_admin')->name('admin.joining-documents.download-all');
 
 //remark
-Route::post('/admin/joining-documents/save-remark/{user_id}', [FcJoiningDocumentController::class, 'saveRemark'])->name('admin.joining-documents.save-remark');
+Route::post('/admin/joining-documents/save-remark/{user_id}', [FcJoiningDocumentController::class, 'saveRemark'])->middleware('menu.permission:joining_documents_admin')->name('admin.joining-documents.save-remark');
 
 //student page status
 
 Route::redirect('/foundation-course/status', '/fc/status', 301)->name('foundation.course.status');
 
 //admin migration route
-Route::get('/admin/migrate-students', [StudentImportController::class, 'index'])->name('students.index'); // index page
-Route::get('/admin/migrate-students/counts', [StudentImportController::class, 'tabCounts'])->name('students.tab.counts');
-Route::get('/admin/migrate-students/migrated', [StudentImportController::class, 'migratedIndex'])->name('students.migrated.index');
-Route::get('/admin/migrate-students/imported', [StudentImportController::class, 'migratedIndex'])->name('students.imported.index');
-Route::get('/admin/migrate-students/export/{list}/print', [StudentImportController::class, 'exportPrint'])->name('students.export.print');
-Route::get('/admin/migrate-students/export/{list}/pdf', [StudentImportController::class, 'exportPdf'])->name('students.export.pdf');
-Route::get('/admin/migrate-students/export/{list}/excel', [StudentImportController::class, 'exportExcel'])->name('students.export.excel');
-Route::post('/admin/migrate-fc-registration', [StudentImportController::class, 'migrate'])->name('admin.migrate.fc');
+// Signed-in holders of the "Data Migration Students" menu permission only (PR #309
+// review F-082). These routes used to carry `web` alone and the controller checks
+// nothing, so a guest could download the officer-trainee roster (names, emails,
+// mobiles) and post to the migrate endpoint. Super Admin passes EnsureMenuPermission.
+Route::middleware(['auth', EnsureMenuPermission::class.':data_migration_students'])->group(function () {
+    Route::get('/admin/migrate-students', [StudentImportController::class, 'index'])->name('students.index'); // index page
+    Route::get('/admin/migrate-students/counts', [StudentImportController::class, 'tabCounts'])->name('students.tab.counts');
+    Route::get('/admin/migrate-students/migrated', [StudentImportController::class, 'migratedIndex'])->name('students.migrated.index');
+    Route::get('/admin/migrate-students/imported', [StudentImportController::class, 'migratedIndex'])->name('students.imported.index');
+    Route::get('/admin/migrate-students/export/{list}/print', [StudentImportController::class, 'exportPrint'])->name('students.export.print');
+    Route::get('/admin/migrate-students/export/{list}/pdf', [StudentImportController::class, 'exportPdf'])->name('students.export.pdf');
+    Route::get('/admin/migrate-students/export/{list}/excel', [StudentImportController::class, 'exportExcel'])->name('students.export.excel');
+    Route::post('/admin/migrate-fc-registration', [StudentImportController::class, 'migrate'])->name('admin.migrate.fc');
+});
 
 // course enrollment route
 // routes/web.php

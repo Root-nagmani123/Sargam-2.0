@@ -22,7 +22,7 @@
     </div>
 
     {{-- Page header --}}
-    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4 no-print p-4 rounded-3 shadow-sm" style="background: #004a93; color: white;">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4 no-print p-4 rounded-3 shadow-sm" style="background: #004384; color: white;">
         <div>
             <h4 class="mb-2 fw-bold d-flex align-items-center gap-2">
                 <i class="material-symbols-rounded" style="font-size: 2rem;">receipt_long</i>
@@ -153,21 +153,21 @@
                 <input type="hidden" name="refresh" value="1">
                 <div class="row g-3 align-items-end">
                     <div class="col-md-3">
-                        <label class="form-label small fw-semibold text-dark mb-2"><i class="material-symbols-rounded align-middle me-1" style="font-size: 1.1rem;">event</i>Date From <span class="text-danger">*</span></label>
+                        <label for="date_from" class="form-label small fw-semibold text-dark mb-2"><i class="material-symbols-rounded align-middle me-1" style="font-size: 1.1rem;">event</i>Date From <span class="text-danger">*</span></label>
                         <input type="text" name="date_from" id="date_from" class="form-select"
                                value="{{ $effectiveDateFrom ?? request('date_from', now()->startOfMonth()->format('d-m-Y')) }}"
                                data-default-ymd="{{ $effectiveDateFromYmd ?? now()->startOfMonth()->format('Y-m-d') }}"
                                placeholder="dd-mm-yyyy" autocomplete="off">
                     </div>
                     <div class="col-md-3">
-                        <label class="form-label small fw-semibold text-dark mb-2"><i class="material-symbols-rounded align-middle me-1" style="font-size: 1.1rem;">event</i>Date To <span class="text-danger">*</span></label>
+                        <label for="date_to" class="form-label small fw-semibold text-dark mb-2"><i class="material-symbols-rounded align-middle me-1" style="font-size: 1.1rem;">event</i>Date To <span class="text-danger">*</span></label>
                         <input type="text" name="date_to" id="date_to" class="form-select"
                                value="{{ $effectiveDateTo ?? request('date_to', now()->endOfMonth()->format('d-m-Y')) }}"
                                data-default-ymd="{{ $effectiveDateToYmd ?? now()->endOfMonth()->format('Y-m-d') }}"
                                placeholder="dd-mm-yyyy" autocomplete="off">
                     </div>
                     <div class="col-md-3">
-                        <label class="form-label small fw-semibold text-dark mb-2"><i class="material-symbols-rounded align-middle me-1" style="font-size: 1.1rem;">person</i>Employee / OT / Course</label>
+                        <label for="filterClientTypeSlug" class="form-label small fw-semibold text-dark mb-2"><i class="material-symbols-rounded align-middle me-1" style="font-size: 1.1rem;">person</i>Employee / OT / Course</label>
                         @php
                             $selectedClientTypes = request('client_type', []);
                             if (!is_array($selectedClientTypes)) {
@@ -181,7 +181,7 @@
                         </select>
                     </div>
                     <div class="col-md-3">
-                        <label class="form-label small fw-semibold text-dark mb-2"><i class="material-symbols-rounded align-middle me-1" style="font-size: 1.1rem;">category</i>Client Type</label>
+                        <label for="filterClientTypePk" class="form-label small fw-semibold text-dark mb-2"><i class="material-symbols-rounded align-middle me-1" style="font-size: 1.1rem;">category</i>Client Type</label>
                         @php
                             $selectedClientTypePks = request('client_type_pk', []);
                             if (!is_array($selectedClientTypePks)) {
@@ -195,7 +195,7 @@
                         $selectedBuyerNames = (array) ($buyerName ?? request('buyer_name', []));
                     @endphp
                     <div class="col-md-3">
-                        <label class="form-label small fw-semibold text-dark mb-2"><i class="material-symbols-rounded align-middle me-1" style="font-size: 1.1rem;">badge</i>Buyer Name</label>
+                        <label for="filterBuyerName" class="form-label small fw-semibold text-dark mb-2"><i class="material-symbols-rounded align-middle me-1" style="font-size: 1.1rem;">badge</i>Buyer Name</label>
                         <select name="buyer_name[]" id="filterBuyerName" class="form-select shadow-sm border-0 choices-select" multiple data-placeholder="All Buyers">
                             @if(($clientType ?? request('client_type')) === 'ot' && isset($otBuyerNames) && $otBuyerNames->isNotEmpty())
                                 @foreach($otBuyerNames as $buyer)
@@ -217,7 +217,7 @@
                         </select>
                     </div>
                     <div class="col-md-3">
-                        <label class="form-label small fw-semibold">Status</label>
+                        <label for="filterStatus" class="form-label small fw-semibold">Status</label>
                         @php $currentStatus = $statusFilter ?? request('status', ''); @endphp
                         <select name="status" id="filterStatus" class="form-select">
                             <option value="">All Status</option>
@@ -227,7 +227,7 @@
                         </select>
                     </div>
                     <div class="col-md-3">
-                        <label class="form-label small fw-semibold text-dark mb-2"><i class="material-symbols-rounded align-middle me-1" style="font-size: 1.1rem;">mail</i>Invoice Sent</label>
+                        <label for="filterInvoiceSent" class="form-label small fw-semibold text-dark mb-2"><i class="material-symbols-rounded align-middle me-1" style="font-size: 1.1rem;">mail</i>Invoice Sent</label>
                         @php $currentInvoiceSent = $invoiceSentFilter ?? (request()->has('invoice_sent') ? request('invoice_sent') : 'sent'); @endphp
                         <select name="invoice_sent" id="filterInvoiceSent" class="form-select">
                             <option value="">All</option>
@@ -578,7 +578,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     @csrf
                     <div class="payment-detail-grid">
                         <div class="payment-detail-row">
-                            <label class="payment-detail-label">Payment Mode</label>
+                            <label for="payNowPaymentMode" class="payment-detail-label">Payment Mode</label>
                             <select name="payment_mode" id="payNowPaymentMode" class="payment-detail-input form-select  choices-select" data-placeholder="Select mode">
                                 <option value="cash">Cash</option>
                                 <option value="cheque">Cheque</option>
@@ -586,14 +586,14 @@ document.addEventListener('DOMContentLoaded', function () {
                                 <option value="online">Online</option>
                             </select>
                             <div class="payment-detail-bank-wrap">
-                                <label class="payment-detail-label">Bank Name</label>
+                                <label for="payNowBankName" class="payment-detail-label">Bank Name</label>
                                 <input type="text" name="bank_name" id="payNowBankName" class="payment-detail-input form-control " placeholder="Bank Name" autocomplete="off">
                             </div>
                         </div>
                         <div class="payment-detail-row payment-detail-cheque-row" id="payNowChequeRow">
-                            <label class="payment-detail-label">Cheque Number</label>
+                            <label for="payNowChequeNumber" class="payment-detail-label">Cheque Number</label>
                             <input type="text" name="cheque_number" id="payNowChequeNumber" class="payment-detail-input form-control " placeholder="Cheque Number" autocomplete="off">
-                            <label class="payment-detail-label">Cheque Date</label>
+                            <label for="payNowChequeDate" class="payment-detail-label">Cheque Date</label>
                             <input type="text" name="cheque_date" id="payNowChequeDate" class="payment-detail-input form-control " value="{{ now()->format('d-m-Y') }}" placeholder="dd-mm-yyyy" autocomplete="off">
                         </div>
                         <div class="payment-detail-row payment-detail-total-due-row">
@@ -601,9 +601,9 @@ document.addEventListener('DOMContentLoaded', function () {
                             <span id="payNowTotalDueAmount" class="payment-detail-total-due-value">—</span>
                         </div>
                         <div class="payment-detail-row">
-                            <label class="payment-detail-label">Amount</label>
+                            <label for="payNowAmount" class="payment-detail-label">Amount</label>
                             <input type="number" name="amount" id="payNowAmount" class="payment-detail-input form-control " step="0.01" min="0" required placeholder="0.00">
-                            <label class="payment-detail-label">Payment Date</label>
+                            <label for="payNowPaymentDate" class="payment-detail-label">Payment Date</label>
                             <input type="text" name="payment_date" id="payNowPaymentDate" class="payment-detail-input form-control " value="{{ now()->format('d-m-Y') }}" placeholder="dd-mm-yyyy" autocomplete="off">
                         </div>
                     </div>
@@ -709,7 +709,7 @@ document.addEventListener('DOMContentLoaded', function () {
     opacity: 1 !important;
 }
 #modalBillsTable thead {
-    background: #004a93;
+    background: #004384;
     color: #fff;
 }
 #modalBillsTable thead th {
@@ -976,17 +976,17 @@ document.addEventListener('DOMContentLoaded', function () {
                     @csrf
                     <div class="row g-3 mb-3">
                         <div class="col-md-3">
-                            <label class="form-label small fw-semibold text-dark mb-2"><i class="material-symbols-rounded align-middle me-1" style="font-size: 1rem;">event</i>Date From <span class="text-danger">*</span></label>
+                            <label for="modal_date_from" class="form-label small fw-semibold text-dark mb-2"><i class="material-symbols-rounded align-middle me-1" style="font-size: 1rem;">event</i>Date From <span class="text-danger">*</span></label>
                             <input type="text" name="modal_date_from" id="modal_date_from" class="form-control "
                                    value="{{ now()->startOfMonth()->format('d-m-Y') }}" placeholder="dd-mm-yyyy" autocomplete="off" required>
                         </div>
                         <div class="col-md-3">
-                            <label class="form-label small fw-semibold text-dark mb-2"><i class="material-symbols-rounded align-middle me-1" style="font-size: 1rem;">event</i>Date To <span class="text-danger">*</span></label>
+                            <label for="modal_date_to" class="form-label small fw-semibold text-dark mb-2"><i class="material-symbols-rounded align-middle me-1" style="font-size: 1rem;">event</i>Date To <span class="text-danger">*</span></label>
                             <input type="text" name="modal_date_to" id="modal_date_to" class="form-control "
                                    value="{{ now()->endOfMonth()->format('d-m-Y') }}" placeholder="dd-mm-yyyy" autocomplete="off" required>
                         </div>
                         <div class="col-md-3">
-                            <label class="form-label small fw-semibold text-dark mb-2"><i class="material-symbols-rounded align-middle me-1" style="font-size: 1rem;">person</i>Employee / OT / Course</label>
+                            <label for="modal_client_type" class="form-label small fw-semibold text-dark mb-2"><i class="material-symbols-rounded align-middle me-1" style="font-size: 1rem;">person</i>Employee / OT / Course</label>
                             <select name="modal_client_type[]" id="modal_client_type" class="form-select shadow-sm border-0 choices-select" multiple data-placeholder="Select Client Types">
                                 @foreach($clientTypes ?? [] as $key => $label)
                                     <option value="{{ $key }}">{{ $label }}</option>
@@ -994,7 +994,7 @@ document.addEventListener('DOMContentLoaded', function () {
                             </select>
                         </div>
                         <div class="col-md-3">
-                            <label class="form-label small fw-semibold text-dark mb-2"><i class="material-symbols-rounded align-middle me-1" style="font-size: 1rem;">category</i>Client Type</label>
+                            <label for="modal_client_type_pk" class="form-label small fw-semibold text-dark mb-2"><i class="material-symbols-rounded align-middle me-1" style="font-size: 1rem;">category</i>Client Type</label>
                             <select name="modal_client_type_pk[]" id="modal_client_type_pk" class="form-select choices-select" multiple data-placeholder="Select Client Types">
                             </select>
                         </div>
@@ -1002,7 +1002,7 @@ document.addEventListener('DOMContentLoaded', function () {
                             $selectedModalBuyerNames = (array) ($buyerName ?? request('buyer_name', []));
                         @endphp
                         <div class="col-md-3">
-                        <label class="form-label small fw-semibold text-dark mb-2"><i class="material-symbols-rounded align-middle me-1" style="font-size: 1.1rem;">badge</i>Buyer Name</label>
+                        <label for="modal_buyer_name" class="form-label small fw-semibold text-dark mb-2"><i class="material-symbols-rounded align-middle me-1" style="font-size: 1.1rem;">badge</i>Buyer Name</label>
                         <select name="modal_buyer_name[]" id="modal_buyer_name" class="form-select choices-select" multiple data-placeholder="Select Buyers">
                             @if(($clientType ?? request('client_type')) === 'course' && isset($courseBuyerNames) && $courseBuyerNames->isNotEmpty())
                                 @foreach($courseBuyerNames as $buyer)
@@ -1020,12 +1020,12 @@ document.addEventListener('DOMContentLoaded', function () {
                         </select>
                     </div>
                         <div class="col-md-3">
-                            <label class="form-label small fw-semibold text-dark mb-2"><i class="material-symbols-rounded align-middle me-1" style="font-size: 1rem;">receipt</i>Invoice Date</label>
+                            <label for="modal_invoice_date" class="form-label small fw-semibold text-dark mb-2"><i class="material-symbols-rounded align-middle me-1" style="font-size: 1rem;">receipt</i>Invoice Date</label>
                             <input type="text" name="modal_invoice_date" id="modal_invoice_date" class="form-control"
                                    value="{{ now()->format('d-m-Y') }}" placeholder="dd-mm-yyyy" autocomplete="off">
                         </div>
                         <div class="col-md-3">
-                            <label class="form-label small fw-semibold text-dark mb-2"><i class="material-symbols-rounded align-middle me-1" style="font-size: 1rem;">payments</i>Mode of Payment</label>
+                            <label for="modal_mode_of_payment" class="form-label small fw-semibold text-dark mb-2"><i class="material-symbols-rounded align-middle me-1" style="font-size: 1rem;">payments</i>Mode of Payment</label>
                             <select name="mode_of_payment" id="modal_mode_of_payment" class="form-select choices-select" data-placeholder="Select mode">
                                 <option value="deduct_from_salary" selected>Deduct From Salary</option>
                                 <option value="cash">Cash</option>
@@ -1345,6 +1345,11 @@ document.addEventListener('DOMContentLoaded', function() {
     var modalBillsTo = 0;
     var modalBillsSortCol = 'buyer_name';
     var modalBillsSortDir = 'asc';
+    // True while the deferred lifetime-due request is in flight, so the Total Due cell
+    // shows a placeholder instead of the interim period-due value.
+    var modalBillsLifetimeDuePending = false;
+    // Incremented per deferred due request so out-of-order responses can be discarded.
+    var modalBillsLifetimeDueToken = 0;
     var modalAllBuyerNames = {!! json_encode(($allBuyerNames ?? collect())->values()->all(), JSON_UNESCAPED_UNICODE) !!};
     var paymentDetailsBillId = null;
     var paymentDetailsDateFrom = null;
@@ -1444,7 +1449,10 @@ document.addEventListener('DOMContentLoaded', function() {
     window.buildModalBillsDataUrl = buildModalBillsDataUrl;
 
     function applyModalLifetimeDuePatch(dues) {
+        modalBillsLifetimeDuePending = false;
         if (!dues || !dues.length) {
+            // Nothing came back: drop the spinners so the cells are not stuck loading.
+            renderModalTable();
             return;
         }
         var byId = {};
@@ -1476,12 +1484,25 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function fetchModalLifetimeDueForCurrentPage() {
         var url = buildModalBillsDataUrl({ page: modalBillsCurrentPage }) + '&lifetime_due_only=1';
+        // Stamp the request: if the user pages/filters again while this is in flight,
+        // the stale response must not patch dues onto the newer table.
+        var token = ++modalBillsLifetimeDueToken;
         return fetch(url)
             .then(function (r) { return r.json(); })
             .then(function (data) {
+                if (token !== modalBillsLifetimeDueToken) {
+                    return;
+                }
                 applyModalLifetimeDuePatch(data.dues || []);
             })
-            .catch(function () {});
+            .catch(function () {
+                if (token !== modalBillsLifetimeDueToken) {
+                    return;
+                }
+                // Keep the row usable: clear the spinners and fall back to period due.
+                modalBillsLifetimeDuePending = false;
+                renderModalTable();
+            });
     }
 
     function prefetchDefaultModalBillsCache() {
@@ -1562,9 +1583,16 @@ document.addEventListener('DOMContentLoaded', function() {
         var clientTypes = getChoicesMultiValues(ct);
         var modalSearch = (document.getElementById('modalSearch') || {}).value || '';
         var url = buildModalBillsDataUrl({ page: modalBillsCurrentPage, forPrint: !!options.forPrint });
-        // Always request lifetime due in the primary payload so the table
-        // does not flash interim period due values before async patching.
-        var deferLifetimeDue = false;
+        // Lifetime due needs every bill a buyer ever had, so computing it inline blocks the
+        // whole payload. Defer it: render the table first, then patch the due column in.
+        // Print stays synchronous because the PDF/Excel needs final values in one pass.
+        var deferLifetimeDue = !options.forPrint;
+        if (deferLifetimeDue) {
+            url += '&skip_lifetime_due=1';
+        }
+        modalBillsLifetimeDuePending = deferLifetimeDue;
+        // Invalidate any in-flight due request from a previous page/filter.
+        modalBillsLifetimeDueToken++;
         renderModalBillsSkeleton();
         fetch(url)
             .then(function(r) { return r.json(); })
@@ -1577,6 +1605,10 @@ document.addEventListener('DOMContentLoaded', function() {
                 modalBillsCurrentPage = parseInt(pagination.page || modalBillsCurrentPage || 1, 10);
                 updateModalBillsSortHeaderIcons();
                 renderModalTable();
+
+                if (deferLifetimeDue) {
+                    fetchModalLifetimeDueForCurrentPage();
+                }
 
                 // Also refresh Buyer Name dropdown in modal based on loaded bills.
                 // IMPORTANT: Only do this when no client type is selected, otherwise it
@@ -1619,6 +1651,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 modalBillsTotal = 0;
                 modalBillsFrom = 0;
                 modalBillsTo = 0;
+                modalBillsLifetimeDuePending = false;
                 renderModalTable();
                 showToast('Failed to load bills.', 'error');
             });
@@ -1630,7 +1663,8 @@ document.addEventListener('DOMContentLoaded', function() {
         var wasVisible = addModalEl.classList.contains('show');
         var addInst = bootstrap.Modal.getOrCreateInstance(addModalEl);
         addInst.show();
-        if (wasVisible) loadModalBills();
+        // Stay on the page the user was viewing; loadModalBills() with no argument resets to 1.
+        if (wasVisible) loadModalBills(modalBillsCurrentPage);
     }
 
     function getFilteredModalBills() {
@@ -1788,7 +1822,9 @@ document.addEventListener('DOMContentLoaded', function() {
                     '<td>' + (b.invoice_no || '—') + '</td>' +
                     '<td>' + (b.payment_type || '—') + '</td>' +
                     '<td class="text-end">' + (b.total || '0') + '</td>' +
-                    '<td class="text-end fw-semibold">' + (b.total_due_amount || '0.00') + '</td>' +
+                    '<td class="text-end fw-semibold">' + (modalBillsLifetimeDuePending
+                        ? '<span class="spinner-border spinner-border-sm text-secondary" role="status" aria-label="Loading total due"></span>'
+                        : (b.total_due_amount || '0.00')) + '</td>' +
                     '<td class="text-center">' + statusCell + '</td>' +
                     '<td class="text-center"><div class="btn-group btn-group-sm">' +
                     '<button type="button" class="' + invoiceBtnClass + '" ' + invoiceBtnAttrs + '>Invoice</button>' +
@@ -1987,7 +2023,12 @@ document.addEventListener('DOMContentLoaded', function() {
 
         function fillModalClientTypePk() {
             var selectedSlugs = getChoicesMultiValues(modalClientType);
-            
+
+            // Rebuilding wipes the <option> nodes, so remember what was picked and re-apply it
+            // below. Without this, anything that re-runs this fill (e.g. the Add modal firing
+            // shown.bs.modal again after a payment) silently clears the user's Client Type filter.
+            var previouslySelectedPks = getChoicesMultiValues(modalClientTypePk) || [];
+
             modalClientTypePk.innerHTML = '';
 
             var choicesPk = modalClientTypePk.choicesInstance || null;
@@ -2023,12 +2064,21 @@ document.addEventListener('DOMContentLoaded', function() {
                 }
             });
             
+            var previouslySelectedSet = {};
+            previouslySelectedPks.forEach(function (pk) {
+                previouslySelectedSet[String(pk)] = true;
+            });
+
             uniqueOptions.forEach(function (o) {
                 var opt = document.createElement('option');
                 opt.value = o.value;
                 opt.textContent = o.text;
                 if (o.dataClientName) {
                     opt.dataset.clientName = o.dataClientName;
+                }
+                // Keep a still-valid previous selection (its slug is still selected above).
+                if (previouslySelectedSet[String(o.value)]) {
+                    opt.selected = true;
                 }
                 modalClientTypePk.appendChild(opt);
             });
@@ -2046,7 +2096,11 @@ document.addEventListener('DOMContentLoaded', function() {
         function fillModalBuyerNames() {
             var selectedSlugs = getChoicesMultiValues(modalClientType);
             var selectedPks = getChoicesMultiValues(modalClientTypePk);
-            
+
+            // Same reason as in fillModalClientTypePk(): the rebuild below drops the <option>
+            // nodes, so a re-fill would otherwise clear an existing Buyer Name selection.
+            var previouslySelectedBuyers = getChoicesMultiValues(modalBuyerName) || [];
+
             modalBuyerName.innerHTML = '';
 
             var choicesBuyer = modalBuyerName.choicesInstance || null;
@@ -2064,11 +2118,19 @@ document.addEventListener('DOMContentLoaded', function() {
                 choicesBuyer.setChoices(newChoices, 'value', 'label', true);
             }
 
+            var previouslySelectedBuyerSet = {};
+            previouslySelectedBuyers.forEach(function (name) {
+                previouslySelectedBuyerSet[String(name)] = true;
+            });
+
             function addBuyerOptions(list) {
                 (list || []).forEach(function (o) {
                     var opt = document.createElement('option');
                     opt.value = o.value;
                     opt.textContent = o.text;
+                    if (previouslySelectedBuyerSet[String(o.value)]) {
+                        opt.selected = true;
+                    }
                     modalBuyerName.appendChild(opt);
                 });
             }
@@ -3436,11 +3498,11 @@ function printProcessMessBillsTable() {
       print-color-adjust: exact;
     }
     .lbsnaa-header {
-      border-bottom: 2px solid #004a93;
+      border-bottom: 2px solid #004384;
       padding-bottom: .75rem;
       margin-bottom: 1rem;
     }
-    .brand-line-1 { font-size: .85rem; text-transform: uppercase; letter-spacing: .06em; color: #004a93; }
+    .brand-line-1 { font-size: .85rem; text-transform: uppercase; letter-spacing: .06em; color: #004384; }
     .brand-line-2 { font-size: 1.1rem; font-weight: 700; text-transform: uppercase; color: #222; }
     .brand-line-3 { font-size: .8rem; color: #555; }
     .report-meta { font-size: .8rem; margin-bottom: .75rem; }

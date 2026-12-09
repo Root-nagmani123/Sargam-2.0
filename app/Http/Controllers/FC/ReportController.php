@@ -1510,11 +1510,17 @@ class ReportController extends Controller
                     ->where('sm.form_id', $scopedForm->id)
                     ->select(
                         'sm.user_id',
+                        // Name from the trainee's own records only. The dynamic form leaves
+                        // full_name empty and stores first/middle/last on s1, so those parts
+                        // come before any fallback. user_credentials is NOT used: uc is joined
+                        // on uc.pk = sm.user_id, and for a trainee still on a roster id that pk
+                        // belongs to a different person, which printed a stranger's name here.
+                        // The last resort is the login username, resolved roster-safe below.
                         DB::raw("COALESCE(
                             NULLIF(TRIM(sm.full_name),''),
                             NULLIF(TRIM(s1.full_name),''),
-                            NULLIF(TRIM(CONCAT(uc.first_name,' ',uc.last_name)),''),
-                            NULLIF(TRIM(uc.user_name),''),
+                            NULLIF(TRIM(CONCAT_WS(' ', NULLIF(TRIM(s1.first_name),''), NULLIF(TRIM(s1.middle_name),''), NULLIF(TRIM(s1.last_name),''))),''),
+                            NULLIF(TRIM(".fc_report_login_username_sql('student_masters', 'sm')."),''),
                             '—'
                         ) as full_name"),
                         DB::raw("{$serviceExpr} as service_code"),
@@ -1527,12 +1533,9 @@ class ReportController extends Controller
 
                 $userIds = $students->pluck('user_id')->filter()->unique()->values();
 
-                $uploadRows = $userIds->isEmpty()
-                    ? collect()
-                    : DB::table('fc_joining_documents_user_uploads')
-                        ->whereIn('user_id', $userIds)
-                        ->get()
-                        ->keyBy('user_id');
+                // One combined row per trainee: the table can hold duplicate rows for a user,
+                // and keyBy() showed whichever came last (see FcJoiningUploads).
+                $uploadRows = \App\Support\FC\FcJoiningUploads::mergedByUser($userIds);
 
                 // Build allUploaded keyed by user_id with items carrying document_master_id = field id
                 $allUploaded = collect();
@@ -1547,16 +1550,7 @@ class ReportController extends Controller
                     $allUploaded[(string) $row->user_id] = collect($items);
                 }
 
-                // Apply doc_status filter in PHP after loading uploads
-                if ($request->filled('doc_status')) {
-                    $mandatoryIds = $docFields->filter(fn ($f) => $f->is_required)->pluck('id')->all();
-                    $students = $students->filter(function ($s) use ($allUploaded, $mandatoryIds, $request) {
-                        $uploadedIds = ($allUploaded[(string) $s->user_id] ?? collect())
-                            ->pluck('document_master_id')->values()->all();
-                        $pendingCount = count(array_diff($mandatoryIds, $uploadedIds));
-                        return $request->doc_status === 'complete' ? $pendingCount === 0 : $pendingCount > 0;
-                    })->values();
-                }
+                $students = $this->fcFilterByDocStatus($students, $allUploaded, $docMasters, (string) $request->input('doc_status', ''));
 
                 return view('fc.report.documents', compact(
                     'students', 'docMasters', 'allUploaded', 'forms', 'scopedForm'
@@ -1566,8 +1560,6 @@ class ReportController extends Controller
 
         // ── Legacy path: use fc_joining_related_documents_masters ────
         $docMasters     = FcJoiningRelatedDocumentsMaster::where('is_active', 1)->orderBy('display_order')->get();
-        $mandatoryIds   = FcJoiningRelatedDocumentsMaster::where('is_active', 1)->where('is_mandatory', 1)->pluck('id');
-        $docUploadedSql = "(d.is_uploaded = 1 OR (d.file_path IS NOT NULL AND d.file_path != ''))";
 
         // Resolve login username + service like the main form report so the ID column
         // shows the login name (not the raw user_id) and Service resolves instead of '—'.
@@ -1588,19 +1580,6 @@ class ReportController extends Controller
 
         $students = $studentsQuery
             ->when($scopedForm, fn ($q) => $q->where('sm.form_id', $scopedForm->id))
-            ->when($request->filled('doc_status') && $mandatoryIds->isNotEmpty(), function ($q) use ($request, $mandatoryIds, $docUploadedSql) {
-                $total = $mandatoryIds->count();
-                $ids   = $mandatoryIds->implode(',');
-                if ($request->doc_status === 'complete') {
-                    $q->whereRaw("(SELECT COUNT(*) FROM fc_joining_related_documents_details_masters d
-                                   WHERE d.user_id=s1.user_id AND {$docUploadedSql}
-                                   AND d.document_master_id IN ({$ids})) = {$total}");
-                } else {
-                    $q->whereRaw("(SELECT COUNT(*) FROM fc_joining_related_documents_details_masters d
-                                   WHERE d.user_id=s1.user_id AND {$docUploadedSql}
-                                   AND d.document_master_id IN ({$ids})) < {$total}");
-                }
-            })
             ->select('s1.user_id', 's1.full_name', DB::raw("{$serviceExpr} as service_code"), 's1.cadre')
             ->addSelect(DB::raw(fc_report_login_username_sql('student_master_firsts', 's1').' as login_username'))
             ->addSelect(DB::raw(fc_report_route_user_id_sql('student_master_firsts', 's1').' as route_user_id'))
@@ -1620,9 +1599,57 @@ class ReportController extends Controller
                 ->get()
                 ->groupBy(fn ($row) => (string) $row->user_id);
 
+        $students = $this->fcFilterByDocStatus($students, $allUploaded, $docMasters, (string) $request->input('doc_status', ''));
+
         return view('fc.report.documents', compact(
             'students', 'docMasters', 'allUploaded', 'forms', 'scopedForm'
         ));
+    }
+
+    /**
+     * The Document Checklist "Doc Status" filter. One rule for both the dynamic and the legacy
+     * path, applied to what the page already loaded (each trainee's uploaded document ids), so
+     * the filter and the ticks in the table can never disagree.
+     *
+     *   complete           every listed document uploaded (mandatory AND optional)
+     *   optional_pending   every mandatory uploaded, at least one optional missing
+     *   mandatory_pending  at least one mandatory missing   (old value "incomplete")
+     *   nothing            no document uploaded at all
+     *   partial            something uploaded, but at least one mandatory still missing
+     *   mandatory_done     every mandatory uploaded, optional ignored (= complete + optional_pending)
+     *
+     * Anything else (including empty) leaves the list unfiltered. Export Docs does not read this.
+     */
+    private function fcFilterByDocStatus($students, $allUploaded, $docMasters, string $status)
+    {
+        if ($status === 'incomplete') {
+            $status = 'mandatory_pending';   // the old "Pending Documents" link
+        }
+        $known = ['complete', 'optional_pending', 'mandatory_pending', 'nothing', 'partial', 'mandatory_done'];
+        if (! in_array($status, $known, true)) {
+            return $students;
+        }
+
+        $allIds       = $docMasters->pluck('id')->map(fn ($id) => (string) $id)->all();
+        $mandatoryIds = $docMasters->filter(fn ($d) => (bool) $d->is_mandatory)->pluck('id')->map(fn ($id) => (string) $id)->all();
+
+        return $students->filter(function ($s) use ($allUploaded, $allIds, $mandatoryIds, $status) {
+            $uploaded = array_intersect(
+                $allIds,
+                ($allUploaded[(string) $s->user_id] ?? collect())->pluck('document_master_id')->map(fn ($id) => (string) $id)->all()
+            );
+            $mandatoryMissing = array_diff($mandatoryIds, $uploaded) !== [];
+            $anyMissing       = array_diff($allIds, $uploaded) !== [];
+
+            return match ($status) {
+                'complete'          => ! $anyMissing,
+                'optional_pending'  => ! $mandatoryMissing && $anyMissing,
+                'mandatory_pending' => $mandatoryMissing,
+                'nothing'           => $uploaded === [],
+                'partial'           => $uploaded !== [] && $mandatoryMissing,
+                'mandatory_done'    => ! $mandatoryMissing,
+            };
+        })->values();
     }
 
     // ── 6. Bank Details Report ────────────────────────────────────────
@@ -2090,7 +2117,7 @@ class ReportController extends Controller
                 ->setOptions([
                     'defaultFont' => 'sans-serif',
                     'isHtml5ParserEnabled' => true,
-                    'isRemoteEnabled' => true,
+                    'isRemoteEnabled' => false,
                     'dpi' => 96,
                 ]);
             return $pdf->download('health_risk_' . date('Y-m-d_His') . '.pdf');
@@ -2295,10 +2322,190 @@ class ReportController extends Controller
     {
         @set_time_limit(0);
 
+        $plan = $this->fcDescriptiveRollZipPlan($request);
+        if (isset($plan['error'])) {
+            return back()->with('error', $plan['error']);
+        }
+
+        @ini_set('memory_limit', '1024M');
+
+        $tmpPath = tempnam(sys_get_temp_dir(), 'fc_dr_zip_');
+        $zip     = new \ZipArchive();
+        if ($zip->open($tmpPath, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) !== true) {
+            return back()->with('error', 'Could not create ZIP archive.');
+        }
+
+        // Rendered in chunks with the ZIP closed (flushed to disk) after each, so a
+        // 1000+ file export does not accumulate every PDF in memory at once.
+        $added = 0;
+        foreach (array_chunk($plan['students'], 100) as $chunk) {
+            $added += $this->fcDescriptiveRollAddToZip($zip, $chunk, $plan['form']);
+            $zip->close();
+            $zip->open($tmpPath);
+        }
+        $zip->close();
+
+        if ($added === 0) {
+            @unlink($tmpPath);
+            return back()->with('error', 'Could not generate any PDFs. Nothing to export.');
+        }
+
+        return response()->download($tmpPath, $plan['filename'], [
+            'Content-Type' => 'application/zip',
+        ])->deleteFileAfterSend(true);
+    }
+
+    /**
+     * Step-wise ZIP export, so a large course never runs as one long request.
+     *
+     * Rendering is ~1s per PDF (mPDF), so 500 trainees in one request ran ~9 minutes and
+     * was cut off by the server / proxy timeouts before anything was sent. The page now
+     * calls start, then step repeatedly (each request renders one small batch into the
+     * same ZIP on disk and reports progress), then download.
+     */
+    private const DR_ZIP_BATCH = 20;
+
+    private const DR_ZIP_TTL_SECONDS = 3 * 3600;
+
+    public function firstTwoStepsZipStart(Request $request)
+    {
+        $plan = $this->fcDescriptiveRollZipPlan($request);
+        if (isset($plan['error'])) {
+            return response()->json(['message' => $plan['error']], 422);
+        }
+
+        $dir = $this->fcDescriptiveRollZipDir();
+        // Remove archives abandoned by earlier runs (closed tab, never downloaded).
+        foreach (glob($dir . '/*.zip') ?: [] as $old) {
+            if (@filemtime($old) < time() - self::DR_ZIP_TTL_SECONDS) {
+                @unlink($old);
+            }
+        }
+
+        $token = \Illuminate\Support\Str::random(40);
+        Cache::put($this->fcDescriptiveRollZipKey($token), [
+            'user'     => Auth::id(),
+            'form_id'  => $plan['form']->id,
+            'filename' => $plan['filename'],
+            'students' => $plan['students'],
+            'pos'      => 0,
+            'added'    => 0,
+        ], self::DR_ZIP_TTL_SECONDS);
+
+        return response()->json(['export_id' => $token, 'total' => count($plan['students'])]);
+    }
+
+    public function firstTwoStepsZipStep(Request $request)
+    {
+        @set_time_limit(0);
+
+        $token = (string) $request->input('export_id', '');
+        $key   = $this->fcDescriptiveRollZipKey($token);
+
+        // One batch at a time per export: a double-fired request must not write the same
+        // ZIP concurrently.
+        $lock = Cache::lock($key . ':lock', 300);
+        if (! $lock->get()) {
+            return response()->json(['message' => 'Busy, retrying.'], 409);
+        }
+
+        try {
+            $state = $this->fcDescriptiveRollZipState($token);
+            if ($state === null) {
+                return response()->json(['message' => 'This export has expired. Please start the download again.'], 410);
+            }
+
+            $form  = FcForm::find($state['form_id']);
+            $total = count($state['students']);
+            $batch = array_slice($state['students'], $state['pos'], self::DR_ZIP_BATCH);
+
+            if ($form && $batch !== []) {
+                $path = $this->fcDescriptiveRollZipDir() . '/' . $token . '.zip';
+                $zip  = new \ZipArchive();
+                if ($zip->open($path, \ZipArchive::CREATE) !== true) {
+                    return response()->json(['message' => 'Could not create ZIP archive.'], 500);
+                }
+                $state['added'] += $this->fcDescriptiveRollAddToZip($zip, $batch, $form);
+                $zip->close();
+            }
+
+            $state['pos'] = min($total, $state['pos'] + count($batch));
+            Cache::put($key, $state, self::DR_ZIP_TTL_SECONDS);
+
+            return response()->json([
+                'processed' => $state['pos'],
+                'total'     => $total,
+                'added'     => $state['added'],
+                'done'      => $state['pos'] >= $total,
+            ]);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    public function firstTwoStepsZipDownload(Request $request)
+    {
+        $token = (string) $request->query('export_id', '');
+        $state = $this->fcDescriptiveRollZipState($token);
+        $path  = $this->fcDescriptiveRollZipDir() . '/' . $token . '.zip';
+
+        if ($state === null || $state['pos'] < count($state['students'])) {
+            return back()->with('error', 'This export is not ready or has expired. Please start the download again.');
+        }
+
+        if ($state['added'] === 0 || ! is_file($path)) {
+            return back()->with('error', 'Could not generate any PDFs. Nothing to export.');
+        }
+
+        // Repeatable until the export expires: the state and the file are NOT dropped here.
+        // When they were, any second request for this URL — Chrome resuming or retrying an
+        // interrupted download, or a double trigger — was redirected back to the report and
+        // Chrome saved that page as "descriptive-roll.htm" instead of the ZIP. Archives older
+        // than DR_ZIP_TTL_SECONDS are removed by the next start().
+        return response()->download($path, $state['filename'], [
+            'Content-Type' => 'application/zip',
+        ]);
+    }
+
+    /** The export's state, or null when unknown, expired, or started by another user. */
+    private function fcDescriptiveRollZipState(string $token): ?array
+    {
+        if (! preg_match('/^[A-Za-z0-9]{40}$/', $token)) {
+            return null;
+        }
+
+        $state = Cache::get($this->fcDescriptiveRollZipKey($token));
+
+        return is_array($state) && ($state['user'] ?? null) === Auth::id() ? $state : null;
+    }
+
+    private function fcDescriptiveRollZipKey(string $token): string
+    {
+        return 'fc_dr_zip:' . $token;
+    }
+
+    private function fcDescriptiveRollZipDir(): string
+    {
+        $dir = storage_path('app/temp/fc-dr-zip');
+        if (! is_dir($dir)) {
+            @mkdir($dir, 0755, true);
+        }
+
+        return $dir;
+    }
+
+    /**
+     * The students to export (de-duplicated, each with its ZIP entry name) for the
+     * selected course and filters, or ['error' => message].
+     *
+     * @return array{form: FcForm, filename: string, students: list<array{uid: string, entry: string}>}|array{error: string}
+     */
+    private function fcDescriptiveRollZipPlan(Request $request): array
+    {
         $selectedFormId = (int) $request->input('form_id', 0);
         $form = $selectedFormId > 0 ? FcForm::find($selectedFormId) : null;
         if (! $form) {
-            return back()->with('error', 'Please select a course first.');
+            return ['error' => 'Please select a course first.'];
         }
 
         $dataTable = new FcFormOverviewDataTable($form);
@@ -2319,10 +2526,8 @@ class ReportController extends Controller
         $rows = $query->orderBy('s1.full_name')->get();
 
         if ($rows->isEmpty()) {
-            return back()->with('error', 'No students match the current filters. Nothing to export.');
+            return ['error' => 'No students match the current filters. Nothing to export.'];
         }
-
-        @ini_set('memory_limit', '1024M');
 
         $folder = $this->safeZipName($form->form_name) ?: ('course_' . $form->id);
 
@@ -2349,118 +2554,89 @@ class ReportController extends Controller
             $students[] = ['uid' => (string) $uid, 'entry' => $folder . '/' . $name];
         }
 
+        // "Download Selected": keep only the ticked students (ids as the table sends them).
+        $selected = $request->input('uids');
+        if (is_array($selected) && $selected !== []) {
+            $wanted   = array_flip(array_map('strval', $selected));
+            $students = array_values(array_filter($students, fn ($s) => isset($wanted[$s['uid']])));
+        }
+
         if ($students === []) {
-            return back()->with('error', 'No students to export.');
+            return ['error' => 'No students to export.'];
         }
 
-        $tmpPath = tempnam(sys_get_temp_dir(), 'fc_dr_zip_');
-        $zip     = new \ZipArchive();
-        if ($zip->open($tmpPath, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) !== true) {
-            return back()->with('error', 'Could not create ZIP archive.');
-        }
+        return [
+            'form'     => $form,
+            'filename' => $folder . '_descriptive_roll_' . now()->format('Ymd_His') . '.zip',
+            'students' => $students,
+        ];
+    }
 
-        // Reference the font by file:// (once) rather than embedding ~200KB of base64 in
-        // every page — 16× smaller HTML and far less per-Chrome memory, so many renders
-        // can run concurrently. The Dompdf fallback builds its own embedded font.
-        $fontFaceCss   = $this->fcRegistrationChromeFontFaceCss();
-        $fontFamilyCss = $fontFaceCss !== ''
-            ? "'FcRegPdf', 'DejaVu Sans', sans-serif"
-            : "'DejaVu Sans', sans-serif";
+    /**
+     * Render each student's Descriptive Roll PDF into the open ZIP. Returns how many were added.
+     *
+     * Only the 'chrome' engine uses the parallel pool. Under the mPDF default every trainee
+     * goes through fcStudentRegistrationPdfBytes(), so the ZIP holds the same document the
+     * trainee downloads.
+     *
+     * @param  list<array{uid: string, entry: string}>  $students
+     */
+    private function fcDescriptiveRollAddToZip(\ZipArchive $zip, array $students, FcForm $form): int
+    {
+        $added  = 0;
+        $failed = $students;
 
-        // Only the 'chrome' engine uses the parallel pool. Under the mPDF default every
-        // trainee goes through fcStudentRegistrationPdfBytes() below, so the ZIP holds the
-        // same document the trainee downloads — a pool that rendered a visibly different
-        // PDF from the single download is exactly the drift this change removes.
-        $useChrome = $this->fcRegistrationWillUseChrome();
+        if ($this->fcRegistrationWillUseChrome()) {
+            // Reference the font by file:// (once) rather than embedding ~200KB of base64 in
+            // every page, so many renders can run concurrently.
+            $fontFaceCss   = $this->fcRegistrationChromeFontFaceCss();
+            $fontFamilyCss = $fontFaceCss !== ''
+                ? "'FcRegPdf', 'DejaVu Sans', sans-serif"
+                : "'DejaVu Sans', sans-serif";
 
-        $added = 0;
-        // Flush the in-memory ZIP buffer to disk periodically so a 1000+ file export
-        // does not accumulate every PDF in memory at once.
-        $flush = function () use (&$zip, $tmpPath) {
-            $zip->close();
-            $zip->open($tmpPath);
-        };
-
-        if ($useChrome) {
-            // Render PDFs with a pool of parallel headless-Chrome processes instead of
-            // spawning (and waiting for) one at a time — the dominant cost for large runs.
-            // How many Chrome renders run at once. Each Chrome uses ~200-300MB, so raise
-            // this on beefy servers (faster) and lower it on memory-constrained ones via
-            // FC_PDF_ZIP_CONCURRENCY. Failures are retried sequentially, so an over-high
-            // value degrades gracefully rather than dropping PDFs.
+            // Each Chrome uses ~200-300MB; tune with FC_PDF_ZIP_CONCURRENCY. Failures are
+            // retried sequentially below, so an over-high value degrades gracefully.
             $concurrency = max(1, min(16, (int) env('FC_PDF_ZIP_CONCURRENCY', 4)));
             $work = storage_path('app/temp/fc-pdf');
             if (! is_dir($work)) {
                 @mkdir($work, 0755, true);
             }
 
-            $failed = [];
-            foreach (array_chunk($students, 200) as $chunk) {
-                $pdfPaths = $this->fcRenderPdfFilesBatchChrome(
-                    array_keys($chunk),
-                    function ($i) use ($chunk, $form, $fontFaceCss, $fontFamilyCss) {
-                        return $this->fcBuildFirstTwoHtml($chunk[$i]['uid'], $form, $fontFaceCss, $fontFamilyCss);
-                    },
-                    $concurrency,
-                    $work
-                );
+            $failed   = [];
+            $pdfPaths = $this->fcRenderPdfFilesBatchChrome(
+                array_keys($students),
+                function ($i) use ($students, $form, $fontFaceCss, $fontFamilyCss) {
+                    return $this->fcBuildFirstTwoHtml($students[$i]['uid'], $form, $fontFaceCss, $fontFamilyCss);
+                },
+                $concurrency,
+                $work
+            );
 
-                foreach ($pdfPaths as $i => $pdfPath) {
-                    if ($pdfPath !== null && is_file($pdfPath) && @filesize($pdfPath) > 0) {
-                        $zip->addFromString($chunk[$i]['entry'], (string) file_get_contents($pdfPath));
-                        $added++;
-                        if ($added % 100 === 0) {
-                            $flush();
-                        }
-                    } else {
-                        // Parallel render failed (e.g. Chrome killed under load) → retry later.
-                        $failed[] = $chunk[$i];
-                    }
-                    if ($pdfPath !== null) {
-                        @unlink($pdfPath);
-                    }
+            foreach ($pdfPaths as $i => $pdfPath) {
+                if ($pdfPath !== null && is_file($pdfPath) && @filesize($pdfPath) > 0) {
+                    $zip->addFromString($students[$i]['entry'], (string) file_get_contents($pdfPath));
+                    $added++;
+                } else {
+                    // Parallel render failed (e.g. Chrome killed under load) → retry below.
+                    $failed[] = $students[$i];
                 }
-            }
-
-            // Sequential retry for any parallel failures so the ZIP is always complete.
-            foreach ($failed as $stu) {
-                $bytes = $this->fcStudentRegistrationPdfBytes($stu['uid'], self::FIRST_TWO_STEP_LIMIT);
-                if ($bytes === null) {
-                    continue;
-                }
-                $zip->addFromString($stu['entry'], $bytes);
-                $added++;
-                if ($added % 100 === 0) {
-                    $flush();
-                }
-            }
-        } else {
-            // Fallback (no Chrome): sequential Dompdf render.
-            foreach ($students as $stu) {
-                $bytes = $this->fcStudentRegistrationPdfBytes($stu['uid'], self::FIRST_TWO_STEP_LIMIT);
-                if ($bytes === null) {
-                    continue;
-                }
-                $zip->addFromString($stu['entry'], $bytes);
-                $added++;
-                if ($added % 100 === 0) {
-                    $flush();
+                if ($pdfPath !== null) {
+                    @unlink($pdfPath);
                 }
             }
         }
 
-        $zip->close();
-
-        if ($added === 0) {
-            @unlink($tmpPath);
-            return back()->with('error', 'Could not generate any PDFs. Nothing to export.');
+        // mPDF default, and the sequential retry for any parallel failures.
+        foreach ($failed as $stu) {
+            $bytes = $this->fcStudentRegistrationPdfBytes($stu['uid'], self::FIRST_TWO_STEP_LIMIT);
+            if ($bytes === null) {
+                continue;
+            }
+            $zip->addFromString($stu['entry'], $bytes);
+            $added++;
         }
 
-        $filename = $folder . '_descriptive_roll_' . now()->format('Ymd_His') . '.zip';
-
-        return response()->download($tmpPath, $filename, [
-            'Content-Type' => 'application/zip',
-        ])->deleteFileAfterSend(true);
+        return $added;
     }
 
     private function fcBuildFirstTwoHtml(string $username, ?FcForm $form, string $fontFaceCss, string $fontFamilyCss): ?string
@@ -2785,7 +2961,7 @@ class ReportController extends Controller
         $this->fcEnsureDompdfFontCacheDir();
 
         return Pdf::loadHTML($build('dompdf'))
-            ->setOption('isRemoteEnabled', true)
+            ->setOption('isRemoteEnabled', false)
             ->setOption('isFontSubsettingEnabled', false)
             ->setPaper('a4', 'portrait')
             ->addInfo(['Title' => $titleInfo])
@@ -2925,19 +3101,159 @@ class ReportController extends Controller
         return $css;
     }
 
+    /** Target size of one part of the documents archive (see documentsExportParts()). */
+    private const DOCS_PART_BYTES = 200 * 1048576;
+
+    /**
+     * The plan for "Export Docs": the course's trainees split into parts of about
+     * DOCS_PART_BYTES of documents each, as JSON for the page's progress panel.
+     *
+     * The whole course as ONE archive timed out on production (504 from Azure Front Door):
+     * the old export compressed every file into a temp ZIP before sending a single byte, which
+     * took longer than the gateway waits for a response. Each part is now streamed as it is
+     * produced (documentsExportZip() with after/upto), so bytes start at once and no single
+     * download is long. Ranges are on sm.user_id, open-ended at both outer edges.
+     */
+    public function documentsExportParts(Request $request)
+    {
+        $plan = $this->fcDocsExportPlan($request);
+        if (isset($plan['error'])) {
+            return response()->json(['message' => $plan['error']], 422);
+        }
+
+        $parts = [];
+        $cur = ['students' => 0, 'files' => 0, 'bytes' => 0];
+        $lastKey = null;
+        $totalFiles = 0;
+        $usedFolders = [];
+        $this->fcDocsWalk($plan, null, null, $usedFolders, $totalFiles,
+            function (object $student, array $files) use (&$parts, &$cur, &$lastKey) {
+                if ($files === []) {
+                    return;
+                }
+                $cur['students']++;
+                $cur['files'] += count($files);
+                $cur['bytes'] += array_sum(array_column($files, 'size'));
+                $lastKey = (string) $student->user_id;
+                if ($cur['bytes'] >= self::DOCS_PART_BYTES) {
+                    $parts[] = $cur + ['upto' => $lastKey];
+                    $cur = ['students' => 0, 'files' => 0, 'bytes' => 0];
+                }
+            });
+        if ($cur['files'] > 0) {
+            $parts[] = $cur + ['upto' => $lastKey];
+        }
+
+        if ($parts === []) {
+            return response()->json(['message' => 'No uploaded documents found. Nothing to export.'], 422);
+        }
+
+        $total = count($parts);
+        $out = [];
+        foreach ($parts as $i => $part) {
+            $out[] = [
+                'part' => $i + 1,
+                'students' => $part['students'],
+                'files' => $part['files'],
+                'bytes' => $part['bytes'],
+                'after' => $i === 0 ? null : $parts[$i - 1]['upto'],
+                'upto' => $i === $total - 1 ? null : $part['upto'],
+            ];
+        }
+
+        return response()->json([
+            'students' => array_sum(array_column($out, 'students')),
+            'files' => array_sum(array_column($out, 'files')),
+            'bytes' => array_sum(array_column($out, 'bytes')),
+            'parts' => $out,
+        ]);
+    }
+
+    /**
+     * Every uploaded joining document of the course, one folder per trainee — the whole course,
+     * or one part of it when `after` / `upto` are given (see documentsExportParts()).
+     *
+     * Same trainees, same folder names (<username>_<rank>_<exam year>, with the collision
+     * ledger replayed over the earlier parts), same file names, same skip of files missing on
+     * disk and same messages as before. What changed is HOW it is sent: streamed with an exact
+     * Content-Length instead of built in a temp file first, and STORED instead of deflated —
+     * PDFs and images are already compressed, and a known size per entry is what lets the
+     * length be computed before streaming. Read-only.
+     */
     public function documentsExportZip(Request $request)
+    {
+        @set_time_limit(0);
+
+        $plan = $this->fcDocsExportPlan($request);
+        if (isset($plan['error'])) {
+            return $this->fcDocsRefusal($request, $plan['error']);
+        }
+
+        $after = $request->filled('after') ? (string) $request->query('after') : null;
+        $upto  = $request->filled('upto') ? (string) $request->query('upto') : null;
+
+        // Replay the folder-name ledger over every trainee BEFORE this part, so the names come
+        // out exactly as in a single whole-course archive. Stats files only; reads none.
+        $usedFolders = [];
+        $totalFiles  = 0;
+        if ($after !== null) {
+            $this->fcDocsWalk($plan, null, $after, $usedFolders, $totalFiles, fn () => null);
+        }
+
+        $entries = [];
+        $this->fcDocsWalk($plan, $after, $upto, $usedFolders, $totalFiles,
+            function (object $student, array $files) use (&$entries) {
+                foreach ($files as $file) {
+                    $entries[] = $file;
+                }
+            });
+
+        if ($entries === []) {
+            return $this->fcDocsRefusal($request, 'No uploaded documents found. Nothing to export.');
+        }
+
+        $partNo = max(0, (int) $request->query('part', 0));
+        $partOf = max(0, (int) $request->query('parts', 0));
+        $filename = $this->safeZipName($plan['form']->form_name)
+            . '_docs' . (($partNo > 0 && $partOf > 1) ? '_Part' . $partNo . 'of' . $partOf : '')
+            . '_' . now()->format('Ymd_His') . '.zip';
+
+        // Pass 1 — exact archive size, without opening a file.
+        $zip = $this->fcDocsZip(\ZipStream\OperationMode::SIMULATE_STRICT);
+        foreach ($entries as $entry) {
+            $this->fcDocsZipAdd($zip, $entry);
+        }
+        $length = $zip->finish();
+
+        // Pass 2 — the archive itself, written to the client one file at a time.
+        return response()->streamDownload(function () use ($entries) {
+            $zip = $this->fcDocsZip(\ZipStream\OperationMode::NORMAL);
+            foreach ($entries as $entry) {
+                $this->fcDocsZipAdd($zip, $entry);
+            }
+            $zip->finish();
+        }, $filename, [
+            'Content-Type'      => 'application/zip',
+            'Content-Length'    => (string) $length,
+            'X-Accel-Buffering' => 'no',
+            'X-Docs-Count'      => (string) count($entries),
+        ]);
+    }
+
+    /** @return array{form: FcForm, docFields: \Illuminate\Support\Collection, query: \Illuminate\Database\Query\Builder}|array{error: string} */
+    private function fcDocsExportPlan(Request $request): array
     {
         $scopedForm = $request->filled('form_id')
             ? FcForm::with('activeSteps.activeFields')->find($request->form_id)
             : null;
 
         if (! $scopedForm) {
-            return back()->with('error', 'Please select a form to export.');
+            return ['error' => 'Please select a form to export.'];
         }
 
         $docsStep = $scopedForm->activeSteps->first(fn ($s) => $s->isDocumentsStep());
         if (! $docsStep) {
-            return back()->with('error', 'No document step configured for this form.');
+            return ['error' => 'No document step configured for this form.'];
         }
 
         $docFields = $docsStep->activeFields
@@ -2945,7 +3261,7 @@ class ReportController extends Controller
             ->values();
 
         if ($docFields->isEmpty()) {
-            return back()->with('error', 'No document fields found.');
+            return ['error' => 'No document fields found.'];
         }
 
         // Resolve login username + registration rank/exam year the same way the report does,
@@ -2954,6 +3270,9 @@ class ReportController extends Controller
 
         $studentsQuery = DB::table('student_masters as sm');
         fc_report_apply_tracker_user_resolution($studentsQuery, 'student_masters', 'sm');
+        // fc_report_login_username_sql() checks s1.mobile_no / s1.email against the roster,
+        // so s1 must be joined — without it this query failed with "Unknown column s1.mobile_no".
+        fc_report_join_student_master_firsts($studentsQuery, 'student_masters', 'sm');
 
         $studentsQuery->where('sm.form_id', $scopedForm->id)
             ->select('sm.user_id')
@@ -2966,29 +3285,37 @@ class ReportController extends Controller
             ]);
         }
 
-        // Build ZIP in a temp file
-        $tmpPath = tempnam(sys_get_temp_dir(), 'docs_zip_');
-        $zip     = new \ZipArchive();
+        return ['form' => $scopedForm, 'docFields' => $docFields, 'query' => $studentsQuery];
+    }
 
-        if ($zip->open($tmpPath, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) !== true) {
-            return back()->with('error', 'Could not create ZIP archive.');
+    /**
+     * Walk the course's trainees in sm.user_id order (optionally only those in (after, upto]),
+     * naming folders and resolving files exactly as the original single-archive export did,
+     * and hand each trainee's usable files to $onStudent.
+     *
+     * $usedFolders / $totalFiles are passed by reference so a part can continue the ledger of
+     * the parts before it.
+     *
+     * @param  callable(object, list<array{name:string,path:string,size:int,mtime:int}>): void  $onStudent
+     */
+    private function fcDocsWalk(array $plan, ?string $after, ?string $upto, array &$usedFolders, int &$totalFiles, callable $onStudent): void
+    {
+        $query = clone $plan['query'];
+        if ($after !== null) {
+            $query->where('sm.user_id', '>', $after);
         }
-
-        $totalFiles = 0;
+        if ($upto !== null) {
+            $query->where('sm.user_id', '<=', $upto);
+        }
+        $docFields = $plan['docFields'];
 
         // Stream the roster in batches so a large course doesn't load every student and
-        // every upload row into memory at once. Archive contents are identical — ZipArchive
-        // only reads each file at close(), so adding paths across chunks is transparent.
-        // The collision ledger must outlive the chunk closure: two trainees whose folder name
-        // collides can land in different chunks, and a per-chunk ledger would silently merge
-        // them into one folder instead of suffixing the second.
-        $usedFolders = [];
-
-        $studentsQuery->orderBy('sm.user_id')->chunk(500, function ($students) use ($zip, $docFields, &$totalFiles, &$usedFolders) {
-            $uploadRows = DB::table('fc_joining_documents_user_uploads')
-                ->whereIn('user_id', $students->pluck('user_id')->all())
-                ->get()
-                ->keyBy('user_id');
+        // every upload row into memory at once. The collision ledger outlives the chunk
+        // closure: two trainees whose folder name collides can land in different chunks.
+        $query->orderBy('sm.user_id')->chunk(500, function ($students) use ($docFields, &$totalFiles, &$usedFolders, $onStudent) {
+            // One combined row per trainee — a user can have duplicate rows, and the last one
+            // lacked the fill-in-form PDFs (see FcJoiningUploads).
+            $uploadRows = \App\Support\FC\FcJoiningUploads::mergedByUser($students->pluck('user_id')->all());
 
             foreach ($students as $student) {
                 $upload = $uploadRows->get($student->user_id);
@@ -3005,6 +3332,7 @@ class ReportController extends Controller
                     $usedFolders
                 );
 
+                $files = [];
                 foreach ($docFields as $field) {
                     $col      = $field->target_column ?: $field->field_name;
                     $filePath = $upload->{$col} ?? null;
@@ -3017,28 +3345,60 @@ class ReportController extends Controller
                     if (! is_file($fullPath)) {
                         continue;
                     }
+                    // Unreadable counts as missing: it must be skipped before streaming starts,
+                    // not discovered half-way through the download.
+                    $size = is_readable($fullPath) ? @filesize($fullPath) : false;
+                    if ($size === false) {
+                        continue;
+                    }
 
-                    $ext      = pathinfo($filePath, PATHINFO_EXTENSION);
-                    $docName  = $this->safeZipName($field->label) . ($ext ? '.' . strtolower($ext) : '');
-                    $zip->addFile($fullPath, $folder . '/' . $docName);
+                    $ext     = pathinfo($filePath, PATHINFO_EXTENSION);
+                    $docName = $this->safeZipName($field->label) . ($ext ? '.' . strtolower($ext) : '');
+                    $files[] = [
+                        'name'  => $folder . '/' . $docName,
+                        'path'  => $fullPath,
+                        'size'  => (int) $size,
+                        'mtime' => (int) (@filemtime($fullPath) ?: time()),
+                    ];
                     $totalFiles++;
                 }
+
+                $onStudent($student, $files);
             }
         });
+    }
 
-        $zip->close();
+    /** JSON for the page's fetch() download; the original redirect-with-flash for a plain link. */
+    private function fcDocsRefusal(Request $request, string $message)
+    {
+        return $request->ajax()
+            ? response()->json(['message' => $message], 422)
+            : back()->with('error', $message);
+    }
 
-        if ($totalFiles === 0) {
-            @unlink($tmpPath);
-            return back()->with('error', 'No uploaded documents found. Nothing to export.');
-        }
+    /** STORED, no Zip64, no data descriptors — the same archive settings as the photo export. */
+    private function fcDocsZip(\ZipStream\OperationMode $mode): \ZipStream\ZipStream
+    {
+        return new \ZipStream\ZipStream(
+            operationMode: $mode,
+            defaultCompressionMethod: \ZipStream\CompressionMethod::STORE,
+            enableZip64: false,
+            defaultEnableZeroHeader: false,
+            sendHttpHeaders: false,
+            flushOutput: true,
+        );
+    }
 
-        $filename = $this->safeZipName($scopedForm->form_name)
-            . '_docs_' . now()->format('Ymd_His') . '.zip';
-
-        return response()->download($tmpPath, $filename, [
-            'Content-Type' => 'application/zip',
-        ])->deleteFileAfterSend(true);
+    /** @param array{name:string,path:string,size:int,mtime:int} $entry */
+    private function fcDocsZipAdd(\ZipStream\ZipStream $zip, array $entry): void
+    {
+        $zip->addFileFromPath(
+            fileName: $entry['name'],
+            path: $entry['path'],
+            compressionMethod: \ZipStream\CompressionMethod::STORE,
+            lastModificationDateTime: (new \DateTimeImmutable())->setTimestamp($entry['mtime']),
+            exactSize: $entry['size'],
+        );
     }
 
     private function safeZipName(string $name): string

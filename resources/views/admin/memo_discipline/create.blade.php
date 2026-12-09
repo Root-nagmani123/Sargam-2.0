@@ -1,126 +1,99 @@
 @extends('admin.layouts.master')
 
-@section('title', 'Discipline mark record - Sargam | Lal Bahadur Shastri National Academy of Administration')
+@section('title', 'Discipline mark record')
 
 @section('setup_content')
 <link rel="stylesheet" href="{{asset('admin_assets/css/dual-listbox.css')}}">
 <style>
-    .dual-listbox .dual-listbox__button {
-        background-color: #dc3545;
-        border-color: #dc3545;
-        color: #fff;
+    /* Dual list "Move" buttons: brand colour instead of the library's white-on-grey. */
+    .memo-form-page .dual-listbox .dual-listbox__button {
+        background-color: var(--ds-primary);
+        border-radius: var(--ds-radius-1);
     }
 </style>
-<div class="container-fluid">
+<div class="container-fluid memo-form-page">
     <x-breadcrum title="Discipline mark record" />
     <x-session_message />
-    <!-- start Vertical Steps Example -->
-    <div class="card">
-        <div class="card-body">
-            <h4 class="card-title mb-3">Discipline mark record</h4>
-            <hr>
-            <form action="{{ route('memo.discipline.discipline_generate_memo_store') }}" method="POST">
-                @csrf
-                <div class="row">
-                    <div class="col-6">
-                        <div class="mb-3">
-                            <label for="course_master_pk" class="form-label">Course</label>
-                            <select name="course_master_pk" class="form-control" id="courseSelectTogetStudent" required>
-                                <option value="">Select Course</option>
-                                @foreach ($activeCourses as $course)
-                                <option value="{{ $course->pk }}"
-                                    {{ old('course_master_pk') == $course->pk ? 'selected' : '' }}>
-                                    {{ $course->course_name }}</option>
-                                @endforeach
-                            </select>
-                            @error('course_master_pk')
-                            <span class="text-danger">{{ $message }}</span>
-                            @enderror
-
-                        </div>
-                    </div>
-                    <div class="col-6">
-                        <div class="mb-3">
-                            <label for="date_memo_notice" class="form-label">Date</label>
-                            <input type="date" class="form-control" id="date_of_memo" name="date_of_memo" required
-                                value="{{ old('date_of_memo') }}">
-                            @error('date_of_memo')
-                            <span class="text-danger">{{ $message }}</span>
-                            @enderror
-                        </div>
-                    </div>
-                    <div class="col-6">
-                        <div class="mb-3">
-                            <label for="" class="form-label">Discipline</label>
-                            <select name="discipline_master_pk" class="form-control" id="discipline_pk" required>
-                                <option value="">Select Discipline</option>
-                               
-                            </select>
-                            @error('discipline_master_pk')
-                            <span class="text-danger">{{ $message }}</span>
-                            @enderror
-
-                        </div>
-                    </div>
-                    <div class="col-6">
-                        <div class="mb-3">
-                            <label for="" class="form-label">Discipline marks</label>
-                            <input type="number" class="form-control" name="discipline_marks" id="discipline_marks"
-                                required>
-                            @error('discipline_marks')
-                            <span class="text-danger">{{ $message }}</span>
-                            @enderror
-
-                        </div>
-                    </div>
-
-
-
-
-                    <div class="col-12">
-                        <label for="selected_student_list" class="form-label">Select Students</label>
-                        <select id="select_memo_student" class="select1 form-control" name="selected_student_list[]"
-                            multiple>
-
-                        </select>
-                        @error('selected_student_list')
-                        <span class="text-danger">{{ $message }}</span>
-                        @enderror
-                    </div>
-                    <div class="col-12">
-                        <label for="textarea" class="form-label">Message (If Any) </label>
-                        <textarea class="form-control" id="textarea" rows="3" placeholder="Enter remarks..."
-                            name="Remark"></textarea>
-                        @error('Remark')
-                        <span class="text-danger">{{ $message }}</span>
-                        @enderror
-                    </div>
-
-
+    <form action="{{ route('memo.discipline.discipline_generate_memo_store') }}" method="POST">
+        @csrf
+        <section class="ds-form-section">
+            <h2 class="ds-form-section-title">Discipline details</h2>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label for="courseSelectTogetStudent" class="ds-form-label">Course <span class="ds-req" aria-hidden="true">*</span></label>
+                    <select name="course_master_pk" class="form-select ds-control @error('course_master_pk') is-invalid @enderror" id="courseSelectTogetStudent"
+                        required aria-required="true" @error('course_master_pk') aria-describedby="course_master_pk_error" @enderror>
+                        <option value="">Select Course</option>
+                        @foreach ($activeCourses as $course)
+                        <option value="{{ $course->pk }}"
+                            {{ old('course_master_pk') == $course->pk ? 'selected' : '' }}>
+                            {{ $course->course_name }}</option>
+                        @endforeach
+                    </select>
+                    @error('course_master_pk')
+                    <div id="course_master_pk_error" class="ds-field-error" role="alert">{{ $message }}</div>
+                    @enderror
                 </div>
-
-                <hr>
-
-                <div class="row">
-                    <div class="col-10">
-                        <div class="text-center gap-3">
-
-
-                        </div>
-                    </div>
-                    <div class="col-2">
-                        <div class="text-end gap-3">
-                            <button type="submit" class="btn btn-outline-danger" name="submission_type" value="1">Save</button>
-                            <a href="{{ route('memo.discipline.index') }}" class="btn btn-secondary">Back</a>
-                        </div>
-                    </div>
+                <div class="col-md-6">
+                    <label for="date_of_memo" class="ds-form-label">Date <span class="ds-req" aria-hidden="true">*</span></label>
+                    <input type="date" class="form-control ds-control @error('date_of_memo') is-invalid @enderror" id="date_of_memo" name="date_of_memo"
+                        value="{{ old('date_of_memo') }}"
+                        required aria-required="true" @error('date_of_memo') aria-describedby="date_of_memo_error" @enderror>
+                    @error('date_of_memo')
+                    <div id="date_of_memo_error" class="ds-field-error" role="alert">{{ $message }}</div>
+                    @enderror
                 </div>
-            </form>
+                <div class="col-md-6">
+                    <label for="discipline_pk" class="ds-form-label">Discipline <span class="ds-req" aria-hidden="true">*</span></label>
+                    <select name="discipline_master_pk" class="form-select ds-control @error('discipline_master_pk') is-invalid @enderror" id="discipline_pk"
+                        required aria-required="true" @error('discipline_master_pk') aria-describedby="discipline_master_pk_error" @enderror>
+                        <option value="">Select Discipline</option>
 
+                    </select>
+                    @error('discipline_master_pk')
+                    <div id="discipline_master_pk_error" class="ds-field-error" role="alert">{{ $message }}</div>
+                    @enderror
+                </div>
+                <div class="col-md-6">
+                    <label for="discipline_marks" class="ds-form-label">Discipline marks <span class="ds-req" aria-hidden="true">*</span></label>
+                    <input type="number" class="form-control ds-control @error('discipline_marks') is-invalid @enderror" name="discipline_marks" id="discipline_marks"
+                        required aria-required="true" @error('discipline_marks') aria-describedby="discipline_marks_error" @enderror>
+                    @error('discipline_marks')
+                    <div id="discipline_marks_error" class="ds-field-error" role="alert">{{ $message }}</div>
+                    @enderror
+                </div>
+            </div>
+        </section>
+
+        <section class="ds-form-section">
+            <h2 class="ds-form-section-title">Students</h2>
+            <div class="row g-3">
+                <div class="col-12">
+                    <label for="select_memo_student" class="ds-form-label">Select Students <span class="ds-req" aria-hidden="true">*</span></label>
+                    <select id="select_memo_student" class="select1 form-control" name="selected_student_list[]"
+                        multiple>
+
+                    </select>
+                    @error('selected_student_list')
+                    <div class="ds-field-error" role="alert">{{ $message }}</div>
+                    @enderror
+                </div>
+                <div class="col-12">
+                    <label for="textarea" class="ds-form-label">Message (If Any)</label>
+                    <textarea class="form-control ds-control @error('Remark') is-invalid @enderror" id="textarea" rows="3" placeholder="Enter remarks..."
+                        name="Remark" @error('Remark') aria-describedby="Remark_error" @enderror></textarea>
+                    @error('Remark')
+                    <div id="Remark_error" class="ds-field-error" role="alert">{{ $message }}</div>
+                    @enderror
+                </div>
+            </div>
+        </section>
+
+        <div class="ds-form-footer">
+            <a href="{{ route('memo.discipline.index') }}" class="btn ds-btn-cancel">Cancel</a>
+            <button type="submit" class="btn ds-btn-submit" name="submission_type" value="1">Save</button>
         </div>
-    </div>
-
-    <!-- end Vertical Steps Example -->
+    </form>
 </div>
 
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>

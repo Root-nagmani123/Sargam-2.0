@@ -24,7 +24,7 @@
     <meta name="description" content="Login to Sargam - LBSNAA Portal. Secure access for students, faculty, and staff.">
     <meta name="keywords" content="LBSNAA, Sargam, Login, Government of India">
     <meta name="author" content="LBSNAA">
-    <meta name="theme-color" content="#004a93">
+    <meta name="theme-color" content="#004384">
     <meta name="color-scheme" content="light">
     
     <meta property="og:title" content="Login - Sargam | LBSNAA">
@@ -69,7 +69,7 @@
 
     :root {
         /* ── Brand palette — aligned with app design system (sargam-app.css --ds-*) ── */
-        --primary: #004a93;          /* --ds-primary / --bs-primary */
+        --primary: #004384;          /* --ds-primary / --bs-primary */
         --primary-hover: #003d7a;    /* brand hover used across breadcrumb/course/calendar */
         --primary-light: #e6eff8;
         --primary-subtle: #f0f6fc;
@@ -85,14 +85,14 @@
         --surface: #ffffff;
         --surface-hover: #f8fafc;
         --border: #e2e8f0;
-        --border-focus: #004a93;
+        --border-focus: #004384;
         --success: #059669;
         --error: #dc2626;
         --shadow-card: 0 20px 60px -12px rgba(0,0,0,0.25), 0 0 0 1px rgba(255,255,255,0.1);
         --shadow-input: 0 1px 2px rgba(0,0,0,0.05);
-        --shadow-input-focus: 0 0 0 4px rgba(0,74,147,0.12);
-        --shadow-btn: 0 4px 14px rgba(0,74,147,0.35);
-        --shadow-btn-hover: 0 8px 24px rgba(0,74,147,0.45);
+        --shadow-input-focus: 0 0 0 4px rgba(0,67,132,0.12);
+        --shadow-btn: 0 4px 14px rgba(0,67,132,0.35);
+        --shadow-btn-hover: 0 8px 24px rgba(0,67,132,0.45);
         /* Radius — aligned to DS: inputs/buttons ~8px, card 16px (softened for auth surface) */
         --radius-sm: 0.25rem;   /* --ds-radius-1 */
         --radius-md: 0.5rem;    /* --ds-radius-2 */
@@ -110,9 +110,12 @@
         box-sizing: border-box;
     }
 
+    /* Grow past one screen when needed (short phones, landscape, an open keyboard
+       used to push Sign In out of reach). Only sideways overflow stays clipped:
+       the decorative shapes spill horizontally on purpose. */
     html, body {
-        height: 100%;
-        overflow: hidden;
+        min-height: 100%;
+        overflow-x: clip; /* clip, not hidden: hidden would turn the other axis into a scroll box */
     }
 
     body {
@@ -156,11 +159,12 @@
 
     /* ===== Main Layout ===== */
     .login-wrapper {
-        height: 100vh;
+        min-height: 100vh;
+        min-height: 100dvh;
         display: flex;
         flex-direction: column;
         position: relative;
-        overflow: hidden;
+        overflow-x: clip;
     }
 
     /* ===== Background Carousel ===== */
@@ -201,7 +205,7 @@
         background: linear-gradient(
             160deg,
             rgba(0, 30, 61, 0.88) 0%,
-            rgba(0, 74, 147, 0.72) 40%,
+            rgba(0, 67, 132, 0.72) 40%,
             rgba(0, 61, 122, 0.82) 100%
         );
         z-index: 1;
@@ -217,7 +221,7 @@
         background-image: 
             radial-gradient(ellipse at 20% 50%, rgba(255,153,51,0.08) 0%, transparent 50%),
             radial-gradient(ellipse at 80% 20%, rgba(19,136,8,0.06) 0%, transparent 50%),
-            radial-gradient(ellipse at 50% 80%, rgba(0,74,147,0.1) 0%, transparent 50%);
+            radial-gradient(ellipse at 50% 80%, rgba(0,67,132,0.1) 0%, transparent 50%);
         z-index: 2;
         pointer-events: none;
     }
@@ -992,6 +996,7 @@
         .gigw-toolbar-left { display: none; }
         .footer-links .container { gap: 0.25rem 0.75rem; }
         .national-emblem { height: 28px; }
+        .header-lbsnaa { width: 120px !important; }
     }
 
     @media (min-width: 576px) and (max-width: 768px) {
@@ -1072,9 +1077,9 @@
                 <div class="gigw-toolbar-right">
                     <div class="font-size-controls" role="group" aria-label="Text Size Controls">
                         <span>Text Size:</span>
-                        <button type="button" class="font-size-btn" data-size="small" aria-label="Decrease text size" title="Decrease Text Size">A-</button>
+                        <button type="button" class="font-size-btn" data-size="small" aria-label="A- decrease text size" title="Decrease Text Size">A-</button>
                         <button type="button" class="font-size-btn active" data-size="normal" aria-label="Normal text size" title="Normal Text Size">A</button>
-                        <button type="button" class="font-size-btn" data-size="large" aria-label="Increase text size" title="Increase Text Size">A+</button>
+                        <button type="button" class="font-size-btn" data-size="large" aria-label="A+ increase text size" title="Increase Text Size">A+</button>
                     </div>
                     <button type="button" class="contrast-btn" id="contrastToggle" aria-label="Toggle high contrast" title="High Contrast Mode">
                         <i class="bi bi-circle-half" aria-hidden="true"></i> Contrast
@@ -1139,7 +1144,7 @@
                                 <span lang="hi">भारत सरकार</span>
                                 <span class="d-none d-sm-inline">| Government of India</span>
                             </div>
-                            <a href="{{ url('/') }}" class="d-none d-lg-inline-flex align-items-center text-decoration-none" aria-label="LBSNAA Home">
+                            <a href="{{ url('/') }}" class="d-inline-flex align-items-center text-decoration-none" aria-label="LBSNAA Home">
                                 {{-- Right-sized web variants (400px) instead of the 1193px shared logo.png,
                                      which stays in place for PDF/print exports. WebP with PNG fallback. --}}
                                 <picture>
@@ -1248,11 +1253,13 @@
                         Sign In
                     </button>
 
-                    <!-- Security -->
+                    <!-- Security: shown only when true - the site is also served over plain HTTP. -->
+                    @if (request()->secure())
                     <div class="security-badge">
                         <i class="bi bi-shield-lock-fill" aria-hidden="true"></i>
                         <span>Secure & Encrypted Connection</span>
                     </div>
+                    @endif
                 </form>
 
                 <!-- Word of Day -->
@@ -1290,7 +1297,7 @@
                 <div class="container">
                     <a href="#" title="Website Policies">Web Information Manager</a>
                     <span class="link-separator" aria-hidden="true">|</span>
-                    <a href="#" title="Privacy Policy">Privacy Policy</a>
+                    <a href="{{ route('privacy-policy') }}" title="Privacy Policy">Privacy Policy</a>
                     <span class="link-separator" aria-hidden="true">|</span>
                     <a href="#" title="Terms and Conditions">Terms & Conditions</a>
                     <span class="link-separator" aria-hidden="true">|</span>
@@ -1312,7 +1319,7 @@
             </div>
             <div class="footer-negd">
                 <div class="container text-center">
-                    <a href="https://negd.gov.in/" target="_blank" rel="noopener noreferrer" aria-label="Powered by National e-Governance Division">
+                    <a href="https://negd.gov.in/" target="_blank" rel="noopener noreferrer">
                         <img src="https://cdn.digitalindiacorporation.in/wp-content/themes/di-child/assets/images/dilogonew.svg.gzip" alt="NeGD Logo" loading="lazy" onerror="this.style.display='none'">
                         <span>Powered by <strong>National e-Governance Division</strong>, MeitY</span>
                     </a>

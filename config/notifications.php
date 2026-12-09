@@ -15,6 +15,18 @@
  */
 
 return [
+    // Account deletion: open the stage's queue filtered to the requests waiting on it.
+    'account_deletion' => [
+        'Review' => [
+            'route' => 'admin.account-deletion-review.index',
+            'params' => ['status' => 'pending'],
+        ],
+        'Approval' => [
+            'route' => 'admin.account-deletion-requests.index',
+            'params' => ['status' => 'verified'],
+        ],
+    ],
+
     // Course/Programme Notifications
     'course_create' => [
         'course' => [
@@ -29,15 +41,16 @@ return [
 
     // Notice Notifications
     // Open the dashboard feed on its Notices tab (not the notice master list),
-    // so the user lands on the same notice cards shown on the dashboard.
+    // so the user lands on the same notice cards shown on the dashboard. `notice`
+    // makes the feed open the page holding that notice and expand its card.
     'notice' => [
         'Notice' => [
             'route' => 'admin.dashboard.feed',
-            'params' => ['tab' => 'notices'],
+            'params' => ['tab' => 'notices', 'notice' => 'reference_pk'],
         ],
         'NoticeNotification' => [
             'route' => 'admin.dashboard.feed',
-            'params' => ['tab' => 'notices'],
+            'params' => ['tab' => 'notices', 'notice' => 'reference_pk'],
         ],
     ],
 
@@ -203,33 +216,11 @@ return [
         ],
     ],
 
-    // Peer Evaluation Notifications — "you can fill your peer evaluation".
-    // group_id is not a segment of the peer.index URI, so route() appends it as
-    // a query string: /peer-evaluation?group_id=<reference_pk>. That lands the
-    // OT on the very group the notification was raised for, rather than on
-    // whichever group the page would otherwise default to.
-    'peer_evaluation' => [
-        'PeerEvaluation' => [
-            'route' => 'peer.index',
-            'params' => ['group_id' => 'reference_pk'],
-        ],
-    ],
-
-    // "You have been added to this evaluation" and "it has been closed" land on
-    // the same page as the open notice. Both are about a form the OT cannot fill
-    // yet (or any more), and peer.index says which of the two it is, in the
-    // group's own words - see PeerEvaluationForm::closedReason.
-    'peer_evaluation_assigned' => [
-        'PeerEvaluation' => [
-            'route' => 'peer.index',
-            'params' => ['group_id' => 'reference_pk'],
-        ],
-    ],
-
-    'peer_evaluation_closed' => [
-        'PeerEvaluation' => [
-            'route' => 'peer.index',
-            'params' => ['group_id' => 'reference_pk'],
+    // Club/ Society Election: OT nomination requests open the OT's Nominations screen
+    'club_society' => [
+        'ElectionNomination' => [
+            'route'  => 'club.society.nominations.index',
+            'params' => [],
         ],
     ],
 

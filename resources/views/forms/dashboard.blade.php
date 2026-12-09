@@ -60,26 +60,31 @@
             : config('fc.joining_letter');
         $fcLetterPath = is_string($fcLetterPath) ? trim($fcLetterPath) : '';
         $fcLetterExists = $fcLetterPath !== '' && is_file(public_path($fcLetterPath));
+        // ?v=<file modified time>: replacing the PDF under the same name changes the link,
+        // so browsers and the proxy fetch the new letter instead of a cached old copy.
+        $fcLetterUrl = $fcLetterExists
+            ? asset($fcLetterPath).'?v='.filemtime(public_path($fcLetterPath))
+            : asset($fcLetterPath);
     @endphp
     @if($fcLetterPath)
-    <div class="card border-0 shadow-sm mb-4" style="border-radius:10px; border-left:4px solid #004a93 !important;">
+    <div class="card border-0 shadow-sm mb-4" style="border-radius:10px; border-left:4px solid #004384 !important;">
         <div class="card-body p-4">
             <div class="d-flex flex-wrap align-items-start gap-3">
                 <div class="flex-shrink-0 d-flex align-items-center justify-content-center"
-                     style="width:52px; height:52px; border-radius:10px; background:#e7edf6; color:#004a93;">
+                     style="width:52px; height:52px; border-radius:10px; background:#e7edf6; color:#004384;">
                     <i class="bi bi-envelope-paper fs-3" aria-hidden="true"></i>
                 </div>
                 <div class="flex-grow-1" style="min-width:16rem;">
-                    <h5 class="fw-bold mb-1" style="color:#004a93;">Read this first</h5>
+                    <h5 class="fw-bold mb-1" style="color:#004384;">Read this first</h5>
                     <p class="small fw-bold mb-3">Please read this joining document before you begin.</p>
 
                     @if($fcLetterExists)
                         <div class="d-flex flex-wrap gap-2">
-                            <a href="{{ asset($fcLetterPath) }}" target="_blank" rel="noopener"
-                               class="btn btn-sm btn-primary" style="background-color:#004a93; border-color:#004a93;">
+                            <a href="{{ $fcLetterUrl }}" target="_blank" rel="noopener"
+                               class="btn btn-sm btn-primary" style="background-color:#004384; border-color:#004384;">
                                 <i class="bi bi-file-earmark-pdf me-1"></i>Read the Joining Document (PDF)
                             </a>
-                            <a href="{{ asset($fcLetterPath) }}" download
+                            <a href="{{ $fcLetterUrl }}" download
                                class="btn btn-sm btn-outline-secondary">
                                 <i class="bi bi-download me-1"></i>Download
                             </a>
@@ -243,9 +248,10 @@
             @endforeach
 
             {{-- Travel Plan is not an admin-configurable step; render it once, LAST, after every
-                 step, for any form that has a Bank Details step (tracker_column = bank_done). --}}
+                 step. It unlocks on Bank Details, or on the last active step when Bank Details
+                 is switched off (FcRegistrationFlowService::travelAnchorStep). --}}
             @php
-                $bankStep = $steps->firstWhere('tracker_column', 'bank_done');
+                $bankStep = app(\App\Services\FC\FcRegistrationFlowService::class)->travelAnchorStep($form, $steps);
             @endphp
             @if($bankStep)
                 @php
@@ -270,14 +276,14 @@
                                     @endif
                                 </div>
                                 <div>
-                                    <h6 class="mb-0">Travel Plan</h6>
+                                    <h6 class="mb-0 fw-bold">Travel Plan</h6>
                                     <small class="text-muted">Joining journey and pickup</small>
                                 </div>
                                 @if($travelDone)
                                     <span class="badge bg-success ms-auto">Completed</span>
                                 @endif
                             </div>
-                            <p class="text-muted small mb-3">Journey to Mussoorie and pickup preferences (same as main registration flow).</p>
+                            <p class="small fw-bold mb-3">Share your arrival date, mode of journey and flight/train details, and request Academy pickup from Dehradun.</p>
                             @if($travelAccessible)
                                 <a href="{{ route('fc-reg.registration.travel') }}"
                                    class="btn btn-sm {{ $travelDone ? 'btn-outline-success' : 'btn-primary' }} w-100">
@@ -289,7 +295,7 @@
                                 </a>
                             @else
                                 <button type="button" class="btn btn-sm btn-outline-secondary w-100" disabled>
-                                    <i class="bi bi-lock me-1"></i>Complete bank details first
+                                    <i class="bi bi-lock me-1"></i>Complete {{ $bankStep->step_name }} first
                                 </button>
                             @endif
                         </div>
