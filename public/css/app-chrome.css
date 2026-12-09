@@ -41,6 +41,17 @@ body.sargam-app-chrome { padding-bottom: calc(var(--app-chrome-tab-h) + var(--ap
 .app-topbar__brand { display: flex; align-items: center; min-width: 0; padding: 0 6px; text-decoration: none; }
 .app-topbar__brand img { display: block; width: auto; object-fit: contain; }
 .app-topbar__emblem { height: 38px; }
+/* Large text (Android's font size; the WebView scales every font with it, not boxes sized in px).
+   Measured at 1.3x and 2x on 412 and 360 px wide screens. */
+/* min-w-0 is a Tailwind class Bootstrap does not have: views use it so a flex child can shrink
+   (Profile's name and roles pushed the whole page wider than the screen at 2x). */
+body.sargam-app-chrome .min-w-0 { min-width: 0; }
+/* The dashboard clock (time | date) was one unbreakable line, cut off at 1.3x: the date wraps. */
+body.sargam-app-chrome .dashboard-hero-clock { white-space: normal; flex-wrap: wrap; max-width: 100%; padding-block: .25rem; }
+/* The Report a Problem disc was a fixed 96px around text that grows: it grows with the text
+   (--app-text-zoom, set by app-native.js; em does not follow Android's font size). */
+body.sargam-app-chrome .dash-report-fab { --dash-report-size: calc(96px * var(--app-text-zoom, 1)); }
+
 /* Standalone pages (no admin layout: FC layout, joining documents): their own web header and
    footer give way to the app's bars. */
 body.app-standalone > .top-header,

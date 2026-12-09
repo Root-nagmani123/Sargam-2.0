@@ -32,6 +32,17 @@
         return url.origin === new URL(BASE).origin ? url.href : null;
     }
 
+    // Android's font size: the WebView scales every font by it, but not boxes sized in px or em
+    // (em resolves against the unscaled size). CSS reads the factor as var(--app-text-zoom).
+    (function () {
+        var probe = document.createElement('span');
+        probe.style.cssText = 'position:absolute;visibility:hidden;font-size:100px';
+        document.documentElement.appendChild(probe);
+        var zoom = parseFloat(window.getComputedStyle(probe).fontSize) / 100;
+        probe.remove();
+        document.documentElement.style.setProperty('--app-text-zoom', zoom > 0 ? String(zoom) : '1');
+    })();
+
     var api = window.SargamNative = {
         isNative: isNative,
         home: HOME,
