@@ -17,6 +17,9 @@
         display: inline-flex; align-items: center; justify-content: center; color: var(--bs-secondary-color); flex: none; }
     .nd-page tr.nd-out td { color: var(--bs-secondary-color); }
     .nd-page tr.nd-chief td { background: var(--bs-success-bg-subtle); }
+    /* Stage 1 result: selected women light pink, selected men light blue */
+    .nd-page tr.nd-sel-f > td { background-color: #fde4ef; }
+    .nd-page tr.nd-sel-m > td { background-color: #e3f0ff; }
     .nd-page .select2-container { width: 100% !important; }
 </style>
 @endpush
@@ -345,7 +348,7 @@
                                                 $r->seatRemark,
                                             ]);
                                         @endphp
-                                        <tr class="{{ $holds ? '' : 'nd-out' }}">
+                                        <tr class="{{ $holds ? (['F' => 'nd-sel-f', 'M' => 'nd-sel-m'][$r->gender ?? ''] ?? '') : 'nd-out' }}">
                                             <td>{{ $r->rank }}</td>
                                             <td>{!! $who($r->person) !!}</td>
                                             <td>{{ $r->person->code ?? '—' }}</td>
