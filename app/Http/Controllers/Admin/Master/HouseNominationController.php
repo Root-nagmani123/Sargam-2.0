@@ -57,8 +57,9 @@ class HouseNominationController extends Controller
     }
 
     /**
-     * One House's nominations, every post, as on screen: Excel, PDF (download) or print
-     * (the PDF inline). Decline reasons are not exported.
+     * Nominations as on screen, every post, for one House or (house=all) every House of
+     * the course in one file: Excel, PDF (download) or print (the PDF inline). Decline
+     * reasons are not exported.
      */
     public function export(Request $request, $course, string $format)
     {
@@ -67,31 +68,37 @@ class HouseNominationController extends Controller
         }
         $coursePk = $this->courseOrFail($course);
         $houses   = Setup::houseGroups($coursePk);
-        $housePk  = $this->pick($houses->pluck('pk')->map(fn ($p) => (int) $p), $request->query('house'));
-        if (! $housePk) {
+        $all      = $request->query('house') === 'all';
+        if (! $all) {
+            $housePk = $this->pick($houses->pluck('pk')->map(fn ($p) => (int) $p), $request->query('house'));
+            $houses  = $houses->filter(fn ($h) => (int) $h->pk === $housePk);
+        }
+        if ($houses->isEmpty()) {
             abort(404);
         }
 
-        $house  = $houses->first(fn ($h) => (int) $h->pk === $housePk);
-        $info   = (object) [
+        $sections = $houses->map(fn ($h) => (object) [
+            'house' => (string) $h->group_name,
+            'posts' => NominationBoard::forHouse($coursePk, (int) $h->pk, false)->posts,
+        ])->values();
+        $info = (object) [
             'course' => NominationBoard::courseLabel($coursePk),
-            'house'  => (string) $house->group_name,
+            'house'  => $all ? 'All Houses' : $sections->first()->house,
         ];
-        $board  = NominationBoard::forHouse($coursePk, $housePk, false);
-        $base   = 'house-nominations-' . trim(preg_replace('/[^A-Za-z0-9-]+/', '-', "{$info->course}-{$info->house}"), '-');
+        $base = 'house-nominations-' . trim(preg_replace('/[^A-Za-z0-9-]+/', '-', "{$info->course}-{$info->house}"), '-');
 
         $this->auditClubSociety('nomination.house_exported', [
             'course_master_pk' => $coursePk,
-            'house_group_pk'   => $housePk,
+            'house_group_pk'   => $all ? 'all' : (int) $houses->first()->pk,
             'format'           => $format,
         ]);
 
         if ($format === 'xlsx') {
-            return Excel::download(new HouseNominationExport($board->posts, $info), $base . '.xlsx');
+            return Excel::download(new HouseNominationExport($sections, $info), $base . '.xlsx');
         }
 
         $html = view('admin.master.house_nominations.pdf', [
-            'info' => $info, 'posts' => $board->posts, 'exportDate' => now()->format('d/m/Y, h:i A'),
+            'info' => $info, 'sections' => $sections, 'exportDate' => now()->format('d/m/Y, h:i A'),
         ])->render();
 
         return response(Orders::renderPdf($html, "House Nominations – {$info->house}", false, 'L'), 200, [

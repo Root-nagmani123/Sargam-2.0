@@ -95,13 +95,22 @@
                 @endforeach
             </ul>
             @if ($housePk)
-                @php $exportUrl = fn ($f) => route('master.house.nominations.export', ['course' => $coursePk, 'format' => $f, 'house' => $housePk]); @endphp
+                @php
+                    $exportUrl = fn ($f, $h = null) => route('master.house.nominations.export', ['course' => $coursePk, 'format' => $f, 'house' => $h ?? $housePk]);
+                    $houseName = optional($houses->firstWhere('pk', $housePk))->group_name;
+                @endphp
                 <div class="d-flex gap-2">
                     <div class="dropdown">
                         <button type="button" class="btn btn-light hn-tool dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-download" aria-hidden="true"></i> Download</button>
                         <ul class="dropdown-menu dropdown-menu-end">
+                            <li><h3 class="dropdown-header">{{ $houseName }}</h3></li>
                             <li><a class="dropdown-item" href="{{ $exportUrl('pdf') }}">PDF</a></li>
                             <li><a class="dropdown-item" href="{{ $exportUrl('xlsx') }}">Excel</a></li>
+                            <li><hr class="dropdown-divider"></li>
+                            <li><h3 class="dropdown-header">All Houses</h3></li>
+                            <li><a class="dropdown-item" href="{{ $exportUrl('pdf', 'all') }}">All Houses – PDF</a></li>
+                            <li><a class="dropdown-item" href="{{ $exportUrl('xlsx', 'all') }}">All Houses – Excel</a></li>
+                            <li><a class="dropdown-item" href="{{ $exportUrl('print', 'all') }}" target="_blank" rel="noopener">All Houses – Print</a></li>
                         </ul>
                     </div>
                     <a class="btn btn-light hn-tool" href="{{ $exportUrl('print') }}" target="_blank" rel="noopener"><i class="bi bi-printer" aria-hidden="true"></i> Print</a>

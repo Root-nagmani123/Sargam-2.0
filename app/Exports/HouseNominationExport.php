@@ -19,21 +19,22 @@ use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 /**
- * House Nominations of one House, every post, one row per nomination in the order
- * shown on screen. Built from NominationBoard::forHouse()->posts.
+ * House Nominations of one House or of every House, every post, one row per nomination
+ * in the order shown on screen. $sections: [house name, NominationBoard::forHouse()->posts].
  */
 class HouseNominationExport extends DefaultValueBinder implements FromCollection, WithHeadings, ShouldAutoSize, WithStyles, WithMapping, WithCustomValueBinder, WithTitle
 {
     // Names are typed by users; bind as text so "=..." never becomes a formula.
     use BindsExportCellsAsText;
 
-    public function __construct(private Collection $posts, private object $info)
+    public function __construct(private Collection $sections, private object $info)
     {
     }
 
     public function collection()
     {
-        return $this->posts->flatMap(fn ($p) => $p->rows->values()->map(fn ($r, $i) => (object) ['post' => $p, 'row' => $r, 'serial' => $i + 1]));
+        return $this->sections->flatMap(fn ($s) => $s->posts->flatMap(fn ($p) => $p->rows->values()
+            ->map(fn ($r, $i) => (object) ['house' => $s->house, 'post' => $p, 'row' => $r, 'serial' => $i + 1])));
     }
 
     public function title(): string
@@ -43,12 +44,12 @@ class HouseNominationExport extends DefaultValueBinder implements FromCollection
 
     public function headings(): array
     {
-        return ['Post', 'S No.', 'Officer Trainee', 'OT Code', 'Gender', 'Also nominated for', 'Source', 'Submitted on', 'Status'];
+        return ['House', 'Post', 'S No.', 'Officer Trainee', 'OT Code', 'Gender', 'Also nominated for', 'Source', 'Submitted on', 'Status'];
     }
 
     public function map($item): array
     {
-        return self::cells($item->post, $item->row, $item->serial);
+        return [$item->house, ...self::cells($item->post, $item->row, $item->serial)];
     }
 
     /** One nomination as the export shows it; shared with the PDF. */
