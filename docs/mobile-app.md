@@ -65,8 +65,11 @@ Every list handles loading (skeletons), empty, error with Retry, offline (banner
 mobile/
   capacitor.config.js    app id, name, server URL, plugins (reads environments.js)
   environments.js        SARGAM_ENV -> server URL, with checks (https outside development)
-  scripts/write-env.js   writes www/env.js (the offline page's Retry target)
-  www/                   bundled: offline.html, index.html, sargam-mark.png
+  scripts/write-env.js   writes the build's server into www/env.js and www/offline.html
+  scripts/offline.html   the offline page's source: write-env.js builds www/offline.html from it with
+                         the server and logo inline (Capacitor fetches the error page's other files
+                         from the unreachable server)
+  www/                   bundled: offline.html (generated), env.js (generated), index.html, sargam-mark.png
   assets/                icon and splash sources (from the Sargam mark in public/admin_assets/images/logos/logo.svg)
   android/               the Android Studio project (committed; generated files are gitignored)
 ```

@@ -2,6 +2,8 @@ node_modules/
 .env.*
 !.env.example
 www/env.js
+# Generated from scripts/offline.html by scripts/write-env.js.
+www/offline.html
 # Release signing: never commit keystores or their passwords.
 *.jks
 *.keystore
