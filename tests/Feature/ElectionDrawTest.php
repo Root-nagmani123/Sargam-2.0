@@ -476,6 +476,37 @@ class ElectionDrawTest extends TestCase
             ->assertSee('Next eligible woman (⅓ rule): takes the seat Tanvi Rao released');
     }
 
+    public function test_the_drives_list_and_the_draw_results_download(): void
+    {
+        $this->nominateAll();
+        $this->runStage1();
+        $read = fn ($response) => \PhpOffice\PhpSpreadsheet\IOFactory::load($response->baseResponse->getFile()->getPathname())->getActiveSheet()->toArray();
+        $url  = fn ($format, $query) => route('master.election.draw.result.export', ['course' => self::FC, 'format' => $format] + $query);
+
+        $this->get(route('master.election.draw.index', ['course' => self::FC, 'house' => $this->kj]))
+            ->assertOk()
+            ->assertSee($url('excel', ['house' => $this->kj]), false)
+            ->assertSee($url('pdf', ['house' => 'all']), false)
+            ->assertSee($url('excel', ['stage' => 2]), false);
+
+        // Stage 1 of the House, as on screen: rank order, result and remarks.
+        $rows   = $read($this->get($url('excel', ['house' => $this->kj]))->assertOk());
+        $header = array_search('House', array_column($rows, 0), true);
+        $this->assertNotFalse($header);
+        $this->assertSame(['House', 'Run ID', 'Post', 'Rank', 'Nominee', 'OT Code', 'Gender', 'Result', 'Remarks'], array_slice($rows[$header], 0, 9));
+        $neha = collect($rows)->first(fn ($r) => $r[2] === 'Steward' && str_starts_with((string) $r[4], 'Neha'));
+        $this->assertSame(['RND-FC101-KJ-01', 'Selected', 'Moved up to meet the ⅓ rule (4th woman)'], [$neha[1], $neha[7], $neha[8]]);
+
+        $this->assertStringContainsString('RND-FC101-KJ-01', $this->get($url('csv', ['house' => 'all']))->assertOk()->streamedContent());
+        $this->get($url('print', ['stage' => 2]))->assertOk()->assertSee('Stage 2 result');
+        $this->get($url('excel', ['house' => 999999]))->assertNotFound();
+        $this->get($url('word', ['house' => $this->kj]))->assertNotFound();
+
+        $this->get(route('master.election.draw.index'))->assertOk()
+            ->assertSee(route('master.election.draw.drives.export', ['format' => 'excel', 'status' => 'active']), false);
+        $this->assertStringContainsString('Office Bearers', $this->get(route('master.election.draw.drives.export', ['format' => 'csv']))->assertOk()->streamedContent());
+    }
+
     public function test_the_super_admin_sees_each_form_in_turn(): void
     {
         $admin = (new \App\Models\User())->forceFill(['pk' => 1, 'user_id' => 1, 'user_category' => 'E']);

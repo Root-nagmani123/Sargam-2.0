@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\ClubSociety;
 
+use App\Exports\OfficeBearerListExport;
 use App\Http\Controllers\Controller;
 use App\Services\ClubSociety\AppointmentOrderService as Orders;
 use App\Services\ClubSociety\NominationService as Nominations;
@@ -11,6 +12,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use Maatwebsite\Excel\Facades\Excel;
 
 /**
  * OT panel -> Club/ Society -> Office Bearers (BRD §3: "View Office Bearers list – OT Yes
@@ -45,6 +47,23 @@ class OtOfficeBearerController extends Controller
             'base'       => $base,
             'original'   => $base->order ?? null,
             'corrigenda' => Changes::corrigenda($coursePk),
+        ]);
+    }
+
+    /** The same list as a file: PDF (with photos) or Excel. */
+    public function download($course, string $format)
+    {
+        abort_unless(in_array($format, ['pdf', 'xlsx'], true), 404);
+        $coursePk = $this->courseOrFail($course);
+        $name     = Changes::listFileName($coursePk);
+
+        if ($format === 'xlsx') {
+            return Excel::download(new OfficeBearerListExport(Changes::current($coursePk), Orders::course($coursePk)), $name . '.xlsx');
+        }
+
+        return response(Changes::listPdf($coursePk), 200, [
+            'Content-Type'        => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="' . $name . '.pdf"',
         ]);
     }
 

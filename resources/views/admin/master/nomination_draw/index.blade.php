@@ -67,7 +67,30 @@
                 </select>
             </div>
             <div class="col-auto"><noscript><button type="submit" class="btn btn-outline-primary">Open</button></noscript></div>
-            <div class="col-auto ms-auto"><a class="btn btn-outline-secondary" href="{{ route('master.election.draw.index') }}"><i class="bi bi-arrow-left" aria-hidden="true"></i> All drives</a></div>
+            <div class="col-auto ms-auto d-flex gap-2">
+                @if ($coursePk)
+                    @php
+                        $resultUrl = fn ($format, $query) => route('master.election.draw.result.export', ['course' => $coursePk, 'format' => $format] + $query);
+                        $exports   = array_filter([
+                            $housePk ? [optional($houses->firstWhere('pk', $housePk))->group_name . ' – Stage 1 result', ['house' => $housePk]] : null,
+                            ['All Houses – Stage 1 result', ['house' => 'all']],
+                            ['All societies – Stage 2 result', ['stage' => 2]],
+                        ]);
+                    @endphp
+                    <div class="dropdown">
+                        <button type="button" class="btn btn-outline-primary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-download" aria-hidden="true"></i> Download</button>
+                        <ul class="dropdown-menu dropdown-menu-end">
+                            @foreach ($exports as [$title, $query])
+                                @unless ($loop->first)<li><hr class="dropdown-divider"></li>@endunless
+                                <li><h3 class="dropdown-header">{{ $title }}</h3></li>
+                                <li><a class="dropdown-item" href="{{ $resultUrl('pdf', $query) }}"><i class="bi bi-file-earmark-pdf me-1" aria-hidden="true"></i> PDF</a></li>
+                                <li><a class="dropdown-item" href="{{ $resultUrl('excel', $query) }}"><i class="bi bi-file-earmark-excel me-1" aria-hidden="true"></i> Excel (.xlsx)</a></li>
+                            @endforeach
+                        </ul>
+                    </div>
+                @endif
+                <a class="btn btn-outline-secondary" href="{{ route('master.election.draw.index') }}"><i class="bi bi-arrow-left" aria-hidden="true"></i> All drives</a>
+            </div>
         </form>
         <p class="nd-sub mt-3 mb-0">
             Stage 1 is run once per House in its house meeting and is locked with a Run ID. An OT selected for two posts keeps one;

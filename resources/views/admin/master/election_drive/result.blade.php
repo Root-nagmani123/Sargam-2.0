@@ -20,6 +20,18 @@
 
     <x-session_message />
 
+    <div class="d-flex flex-wrap justify-content-end gap-2 mb-3">
+        @include('admin.master.partials.download_menu', [
+            'excelHref' => route('master.election.drive.result.export', ['id' => $driveId, 'format' => 'excel']),
+            'pdfHref'   => route('master.election.drive.result.export', ['id' => $driveId, 'format' => 'pdf']),
+        ])
+        <a href="{{ route('master.election.drive.result.export', ['id' => $driveId, 'format' => 'print']) }}"
+           target="_blank" rel="noopener" class="btn programme-dt-btn-columns" title="Print">
+            <i class="bi bi-printer" aria-hidden="true"></i>
+            <span>Print</span>
+        </a>
+    </div>
+
     {{-- No design was supplied for View Result. This is the plainest defensible
          reading: per society and post, accepted nominees ranked by how many
          people nominated them, with the top N (N = posts available) elected. --}}

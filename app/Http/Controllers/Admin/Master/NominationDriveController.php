@@ -6,6 +6,7 @@ use App\DataTables\Master\NominationDriveDataTable;
 use App\Exports\NominationDriveExport;
 use App\Exports\NominationDriveNomineeExport;
 use App\Http\Controllers\Concerns\AuditsClubSocietyActions;
+use App\Http\Controllers\Concerns\PrintViewAsPdf;
 use App\Http\Controllers\Controller;
 use App\Models\ClubSocietyMaster;
 use App\Models\ClubSocietyRoleMaster;
@@ -28,6 +29,7 @@ use Maatwebsite\Excel\Facades\Excel;
 class NominationDriveController extends Controller
 {
     use AuditsClubSocietyActions;
+    use PrintViewAsPdf;
 
     public function index(NominationDriveDataTable $dataTable)
     {
@@ -601,11 +603,11 @@ class NominationDriveController extends Controller
             }
         }
 
-        return view('admin.master.nomination_drive.export_print', [
+        return $this->printOrPdf($request, view('admin.master.nomination_drive.export_print', [
             'rows'       => self::driveRows($status, $coursePk),
             'exportDate' => now()->format('d/m/Y, h:i A'),
             'filterLine' => implode(' &nbsp;|&nbsp; ', $filterBits),
-        ]);
+        ]), 'NominationDrive');
     }
 
     /** Excel for one drive's nominee list (the View screen's Download). */
@@ -634,11 +636,11 @@ class NominationDriveController extends Controller
             return redirect()->route('master.nomination.drive.index')->with('error', 'Nomination drive not found.');
         }
 
-        return view('admin.master.nomination_drive.nominee_export_print', [
+        return $this->printOrPdf($request, view('admin.master.nomination_drive.nominee_export_print', [
             'drive'      => $drive,
             'rows'       => self::nomineeRows($drive->pk),
             'exportDate' => now()->format('d/m/Y, h:i A'),
-        ]);
+        ]), 'NominationDriveNominees');
     }
 
     private function courseOptions(string $status)

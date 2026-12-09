@@ -57,7 +57,7 @@ class ClubSocietyRouteGateTest extends TestCase
     {
         $routes = $this->moduleRoutes();
 
-        $this->assertCount(83, $routes, 'Route count changed: update this test and the gate together.');
+        $this->assertCount(86, $routes, 'Route count changed: update this test and the gate together.');
 
         foreach ($routes as $name => [$route, $permission]) {
             $this->assertContains(

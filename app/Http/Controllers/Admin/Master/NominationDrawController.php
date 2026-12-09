@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin\Master;
 
 use App\Http\Controllers\Concerns\AuditsClubSocietyActions;
+use App\Http\Controllers\Concerns\ExportsMasterGrid;
 use App\Http\Controllers\Controller;
 use App\Services\ClubSociety\DrawService as Draw;
 use App\Services\ClubSociety\ElectionSetupService as Setup;
@@ -23,6 +24,7 @@ use Illuminate\Validation\ValidationException;
 class NominationDrawController extends Controller
 {
     use AuditsClubSocietyActions;
+    use ExportsMasterGrid;
 
     public function index(Request $request)
     {
@@ -69,6 +71,133 @@ class NominationDrawController extends Controller
     }
 
     /** Select2 source for "Run by": active employees. */
+    /** The drives list (one row per course): CSV, Excel, PDF or print; ?status=, ?course=. */
+    public function drivesExport(Request $request, string $format)
+    {
+        abort_unless(in_array($format, self::$exportFormats, true), 404);
+
+        $status = $request->query('status') === 'archive' ? 'archive' : 'active';
+        $rows   = Draw::drives($status)->values();
+        $course = $request->query('course');
+        $filter = ['Status: ' . ($status === 'archive' ? 'Archived' : 'Active')];
+        if (is_scalar($course) && ctype_digit((string) $course) && $rows->contains('coursePk', (int) $course)) {
+            $rows     = $rows->where('coursePk', (int) $course)->values();
+            $filter[] = 'Course: ' . $rows->first()->course;
+        }
+
+        $columns = $this->resolveExportColumns($request, [
+            'sno'         => ['heading' => 'S.No.', 'width' => '6%', 'align' => 'center', 'value' => fn ($r, $i) => $i + 1],
+            'drive'       => ['heading' => 'Election Drive', 'width' => '22%', 'value' => fn ($r) => $r->drive],
+            'course'      => ['heading' => 'Course', 'width' => '14%', 'value' => fn ($r) => trim("{$r->course} {$r->year}")],
+            'schedule'    => ['heading' => 'Schedule Status', 'width' => '13%', 'value' => fn ($r) => $r->schedule],
+            'bodies'      => ['heading' => 'Houses / Societies', 'width' => '18%', 'value' => fn ($r) => $r->bodies],
+            'nominations' => ['heading' => 'Nominations', 'width' => '11%', 'align' => 'center', 'value' => fn ($r) => $r->nominations ?? '—'],
+            'state'       => ['heading' => 'Randomisation', 'width' => '16%', 'value' => fn ($r) => $r->label],
+        ]);
+
+        return $this->renderMasterExport($format, $rows, $columns, 'Nomination Randomisation', 'NominationRandomisation',
+            implode(' | ', $filter), 'No election drives', 'landscape');
+    }
+
+    /**
+     * A course's draw results: Stage 1 of one House or of every House (?house=<pk>|all),
+     * or Stage 2 of every society (?stage=2). CSV, Excel, PDF or print.
+     */
+    public function resultExport(Request $request, $course, string $format)
+    {
+        abort_unless(in_array($format, self::$exportFormats, true), 404);
+        if (! is_scalar($course) || ! ctype_digit((string) $course) || ! Setup::rule((int) $course)) {
+            abort(404);
+        }
+        $coursePk = (int) $course;
+        $label    = $this->coursesWithRules()->firstWhere('pk', $coursePk)->label ?? '';
+
+        if ($request->query('stage') === '2') {
+            $rows = Draw::societies($coursePk)->flatMap(function ($body) use ($coursePk) {
+                return Draw::bodyBoard($coursePk, (int) $body->pk)->rows
+                    ->map(fn ($r) => (object) (['body' => $body->name] + (array) $r));
+            })->values();
+
+            $columns = $this->resolveExportColumns($request, [
+                'body'     => ['heading' => 'Club / Society', 'width' => '18%', 'value' => fn ($r) => $r->body],
+                'rank'     => ['heading' => 'Draw', 'width' => '6%', 'align' => 'center', 'value' => fn ($r) => $r->rank],
+                'member'   => ['heading' => 'Member', 'width' => '20%', 'value' => fn ($r) => $r->person->name ?? '—'],
+                'code'     => ['heading' => 'OT Code', 'width' => '8%', 'value' => fn ($r) => $r->person->code ?? '—'],
+                'house'    => ['heading' => 'House', 'width' => '14%', 'value' => fn ($r) => $r->house],
+                'gender'   => ['heading' => 'Gender', 'width' => '8%', 'value' => fn ($r) => self::genderText($r->gender)],
+                'position' => ['heading' => 'Position allocated', 'width' => '16%', 'value' => fn ($r) => $r->position],
+                'run'      => ['heading' => 'Stage 1 Run ID', 'width' => '10%', 'value' => fn ($r) => $r->runCode],
+            ]);
+
+            return $this->renderMasterExport($format, $rows, $columns, "Stage 2 result – {$label}", 'Stage2Result',
+                "Course: {$label}", 'Stage 2 has not been run for any society', 'landscape');
+        }
+
+        $houses = Setup::houseGroups($coursePk);
+        $house  = $request->query('house');
+        if ($house !== 'all') {
+            $housePk = $this->pickOptional($houses->pluck('pk')->map(fn ($p) => (int) $p), $house);
+            abort_unless($housePk, 404);
+            $houses = $houses->filter(fn ($h) => (int) $h->pk === $housePk);
+        }
+
+        $rows = $houses->flatMap(function ($h) use ($coursePk) {
+            $board = Draw::houseBoard($coursePk, (int) $h->pk);
+
+            return $board->results->flatMap(fn ($post) => $post->rows->map(fn ($r) => (object) [
+                'house' => (string) $h->group_name, 'run' => $board->stage1->run_code ?? '', 'post' => $post->title, 'r' => $r,
+            ]));
+        })->values();
+
+        $columns = $this->resolveExportColumns($request, [
+            'house'   => ['heading' => 'House', 'width' => '13%', 'value' => fn ($x) => $x->house],
+            'run'     => ['heading' => 'Run ID', 'width' => '11%', 'value' => fn ($x) => $x->run],
+            'post'    => ['heading' => 'Post', 'width' => '16%', 'value' => fn ($x) => $x->post],
+            'rank'    => ['heading' => 'Rank', 'width' => '5%', 'align' => 'center', 'value' => fn ($x) => $x->r->rank],
+            'nominee' => ['heading' => 'Nominee', 'width' => '16%', 'value' => fn ($x) => $x->r->person->name ?? '—'],
+            'code'    => ['heading' => 'OT Code', 'width' => '7%', 'value' => fn ($x) => $x->r->person->code ?? '—'],
+            'gender'  => ['heading' => 'Gender', 'width' => '7%', 'value' => fn ($x) => self::genderText($x->r->gender)],
+            'result'  => ['heading' => 'Result', 'width' => '11%', 'value' => fn ($x) => self::stage1Result($x->r)],
+            'remarks' => ['heading' => 'Remarks', 'width' => '14%', 'value' => fn ($x) => self::stage1Remarks($x->r) ?: '—'],
+        ]);
+        $scope = $house === 'all' ? 'All Houses' : (string) $houses->first()->group_name;
+
+        return $this->renderMasterExport($format, $rows, $columns, "Stage 1 result – {$scope} – {$label}", 'Stage1Result',
+            "Course: {$label} | House: {$scope}", 'Stage 1 has not been run', 'landscape');
+    }
+
+    /** Stage 1 result of one draw row, worded as on screen. */
+    private static function stage1Result(object $r): string
+    {
+        if ($r->seat === 'RELEASED') {
+            return 'Released';
+        }
+        if ($r->seat === 'FILLED' && $r->outcome !== 'ADDED') {
+            return 'Selected (replacement)';
+        }
+
+        return [
+            'SELECTED' => 'Selected', 'MOVED_UP' => 'Selected', 'SKIPPED_GENDER' => 'Skipped',
+            'BELOW_LIMIT' => 'Not selected', 'ADDED' => 'Selected (DN/ADN)',
+        ][$r->outcome] ?? (string) $r->outcome;
+    }
+
+    private static function stage1Remarks(object $r): string
+    {
+        $holds = in_array($r->seat, ['HELD', 'FILLED'], true);
+
+        return implode(' · ', array_filter([
+            $r->remark,
+            $holds && $r->alsoHolding ? 'Also selected as ' . implode(', ', $r->alsoHolding) : null,
+            $r->seatRemark,
+        ]));
+    }
+
+    private static function genderText(?string $g): string
+    {
+        return ['F' => 'Female', 'M' => 'Male'][$g ?? ''] ?? '—';
+    }
+
     public function employees(Request $request)
     {
         $term  = trim((string) $request->query('q', ''));
