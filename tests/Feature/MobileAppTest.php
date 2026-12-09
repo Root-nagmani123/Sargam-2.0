@@ -101,6 +101,21 @@ class MobileAppTest extends TestCase
         $this->getJson(route('app.api.notifications'))->assertOk()->assertJsonStructure(['unread', 'items']);
     }
 
+    public function test_the_hidden_web_sidebar_is_not_fetched_in_the_app_only(): void
+    {
+        $user = $this->anyUser();
+        $this->actingAs($user)->withSession(['user_roles' => $user->sessionRoles()]);
+
+        $this->asApp()->get(route('admin.dashboard'))->assertOk()->assertSee('var sidebarHiddenInApp = true;', false);
+
+        // A browser has its own session (the first one is bound to the app's User-Agent).
+        Auth::forgetGuards();
+        $this->flushSession();
+        $this->actingAs($user)->withSession(['user_roles' => $user->sessionRoles()])
+            ->withHeader('User-Agent', 'Mozilla/5.0 (Windows NT 10.0) Chrome/140')
+            ->get(route('admin.dashboard'))->assertOk()->assertSee('var sidebarHiddenInApp = false;', false);
+    }
+
     public function test_notifications_are_only_the_users_own(): void
     {
         $user = $this->anyUser([['user_id', '!=', null]]);

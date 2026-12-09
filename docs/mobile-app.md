@@ -91,7 +91,13 @@ cp .env.example .env.development        # then set SARGAM_SERVER_URL
 
 Set the variable in `mobile/.env.<env>` (gitignored) or in the environment or CI. Nothing is hard-coded.
 
-Laravel side, for local development: `php artisan serve --host=0.0.0.0 --port=8000`.
+Laravel side, for local development, on the PC's Wi-Fi address (the phone on the same network; Windows Firewall must allow port 8000):
+
+```bash
+php -d zend_extension=opcache -d opcache.enable_cli=1 -S <PC LAN IP>:8000 -t public mobile/scripts/dev-router.php
+```
+
+Not `php artisan serve`: it sends no caching headers, so the phone downloaded every script, stylesheet and font again on every page (about 90 files, 7.5 MB, 10 s for the dashboard). `mobile/scripts/dev-router.php` adds cache headers and gzip, and OPcache stops PHP recompiling the framework on every request. Measured on the emulator: dashboard usable in about 3 s instead of 10 s, 9 KB downloaded on a repeat visit instead of 7.5 MB. Without Redis, also set `APP_REDIS_CACHE_STORE=file` for that process, or every dashboard panel waits about 2 s per cache call.
 
 ## 4. Build
 
@@ -164,6 +170,25 @@ Use Play App Signing: Google holds the app signing key, and this key only upload
 - Optional, for push: `FCM_CREDENTIALS` in `.env` (section 3, Push), then `php artisan config:clear` (or `config:cache`).
 - The new routes are `/app`, `/app/login`, `/app/api/modules`, `/app/api/notifications` and `POST /app/api/push-token`.
 - Clear caches after deploying: `php artisan route:clear && php artisan view:clear` (or `route:cache`).
+- **Speed on phones** depends on the web server, not the app: every page is loaded from it.
+  - Cache static files. Versioned URLs (`?v=<filemtime>`) can be kept for a year; the rest for at least a day. Apache (`public/.htaccess` is not in the repository):
+    ```apache
+    <IfModule mod_expires.c>
+        ExpiresActive On
+        ExpiresByType text/css "access plus 1 day"
+        ExpiresByType application/javascript "access plus 1 day"
+        ExpiresByType text/javascript "access plus 1 day"
+        ExpiresByType font/woff2 "access plus 1 year"
+        ExpiresByType image/png "access plus 1 week"
+        ExpiresByType image/jpeg "access plus 1 week"
+        ExpiresByType image/svg+xml "access plus 1 week"
+    </IfModule>
+    <IfModule mod_deflate.c>
+        AddOutputFilterByType DEFLATE text/html text/css text/javascript application/javascript application/json image/svg+xml
+    </IfModule>
+    ```
+  - OPcache on, `APP_DEBUG=false`, `php artisan config:cache route:cache view:cache`, and a working Redis (or `APP_REDIS_CACHE_STORE=file`).
+  - HTTPS with HTTP/2 lets the phone fetch the page's files in parallel.
 - The remember cookie follows the session cookie's `secure` and `same_site` settings (`SESSION_SECURE_COOKIE=true` in production).
 
 ## 8. Testing

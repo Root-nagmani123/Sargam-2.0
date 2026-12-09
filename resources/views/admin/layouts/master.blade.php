@@ -1177,8 +1177,12 @@
         }
         window.ensureDynamicSidebarNavVisible = ensureDynamicSidebarNavVisible;
 
+        // In the Android app the sidebar is hidden (its Modules tab lists the menus), so its
+        // menus are not fetched: two server requests fewer on every page.
+        var sidebarHiddenInApp = @json($sargamAppChrome);
+
         function loadSidebarMenusForGroup(groupId, groupName) {
-            if (!groupId) return;
+            if (!groupId || sidebarHiddenInApp) return;
             window.SARGAM_ACTIVE_GROUP_ID = groupId;
             selectSidebarGroupVisual(groupId);
             ensureDynamicSidebarNavVisible();
@@ -1213,7 +1217,7 @@
         window.loadSidebarMenusForGroup = loadSidebarMenusForGroup;
 
         function loadSidebarGroupsForCategory(categoryId, done) {
-            if (!categoryId) {
+            if (!categoryId || sidebarHiddenInApp) {
                 if (typeof done === 'function') done();
                 return;
             }
