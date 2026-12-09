@@ -56,6 +56,37 @@ class DrawService
         return in_array($g, ['f', 'female'], true) ? 'F' : (in_array($g, ['m', 'male'], true) ? 'M' : '');
     }
 
+    /**
+     * Select expression for an OT's gender, aliased `gender`: student_master.gender, else
+     * the gender the OT gave on FC registration (student_master_firsts). OTs imported
+     * into a course have no gender on student_master, only on their FC registration.
+     *
+     * @param  string  $alias  the query's alias for student_master
+     */
+    public static function genderSql(string $alias = 's'): \Illuminate\Database\Query\Expression
+    {
+        $own = "NULLIF(TRIM(`{$alias}`.`gender`), '')";
+
+        if (! fc_schema_has_table('student_master_firsts') || ! fc_schema_has_column('student_master_firsts', 'gender')) {
+            return DB::raw("{$own} as gender");
+        }
+
+        // student_master.user_id is the OT's login name (user_credentials.user_name).
+        $col = fc_user_col('student_master_firsts');
+        $fc  = $col === 'username'
+            ? "SELECT f.gender FROM student_master_firsts f WHERE f.username = `{$alias}`.`user_id` LIMIT 1"
+            : "SELECT f.gender FROM user_credentials uc JOIN student_master_firsts f ON f.`{$col}` = uc.pk"
+                . " WHERE uc.user_name = `{$alias}`.`user_id` LIMIT 1";
+
+        return DB::raw("COALESCE({$own}, ({$fc})) as gender");
+    }
+
+    /** One OT's gender code (F, M or ''), with the same FC registration fallback. */
+    public static function genderOf(int $studentPk): string
+    {
+        return self::genderCode(DB::table('student_master as s')->where('s.pk', $studentPk)->value(self::genderSql('s')));
+    }
+
     public static function genderWord(string $code, bool $plural = false): string
     {
         return match ($code) {
@@ -221,7 +252,7 @@ class DrawService
             ->where('n.course_master_pk', $coursePk)
             ->where('n.house_group_pk', $housePk)
             ->where('n.status', 'SUBMITTED')
-            ->get(['n.election_post_pk', 'n.nominee_student_pk', 's.first_name', 's.middle_name', 's.last_name', 's.gender']);
+            ->get(['n.election_post_pk', 'n.nominee_student_pk', 's.first_name', 's.middle_name', 's.last_name', self::genderSql('s')]);
 
         $blocking = [];
         $warnings = [];
@@ -598,7 +629,7 @@ class DrawService
                 ->where('n.course_master_pk', $coursePk)
                 ->where('n.house_group_pk', $housePk)
                 ->where('n.status', 'SUBMITTED')
-                ->get(['n.election_post_pk', 'n.nominee_student_pk', 's.gender']);
+                ->get(['n.election_post_pk', 'n.nominee_student_pk', self::genderSql('s')]);
 
             foreach (ElectionSetupService::posts($coursePk) as $post) {
                 $genders = $nominees->where('election_post_pk', $post->pk)
@@ -707,7 +738,7 @@ class DrawService
                 self::fail('student', "This OT is already in the draw order for {$post->title} and was not eligible for the seat.");
             }
 
-            $gender  = self::genderCode(DB::table('student_master')->where('pk', $studentPk)->value('gender'));
+            $gender  = self::genderOf($studentPk);
             $holders = $ranks->where('election_post_pk', $post->pk)->whereIn('seat', self::HOLDING);
             $min     = self::stage1Minimum($rule, $post);
             if ($min && self::breaksRule((int) $post->seats_per_house - $holders->count(),

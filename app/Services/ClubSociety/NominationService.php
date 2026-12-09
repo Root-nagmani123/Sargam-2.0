@@ -124,7 +124,7 @@ class NominationService
             ->where('m.active_inactive', 1)
             ->orderBy('s.first_name')
             ->orderBy('s.last_name')
-            ->get(['s.pk', 's.first_name', 's.middle_name', 's.last_name', 's.generated_OT_code', 's.photo_path', 's.gender'])
+            ->get(['s.pk', 's.first_name', 's.middle_name', 's.last_name', 's.generated_OT_code', 's.photo_path', DrawService::genderSql('s')])
             ->keyBy(fn ($s) => (int) $s->pk);
     }
 
@@ -135,9 +135,9 @@ class NominationService
             return collect();
         }
 
-        return DB::table('student_master')
-            ->whereIn('pk', array_unique($pks))
-            ->get(['pk', 'first_name', 'middle_name', 'last_name', 'generated_OT_code', 'photo_path', 'gender'])
+        return DB::table('student_master as s')
+            ->whereIn('s.pk', array_unique($pks))
+            ->get(['s.pk', 's.first_name', 's.middle_name', 's.last_name', 's.generated_OT_code', 's.photo_path', DrawService::genderSql('s')])
             ->keyBy(fn ($s) => (int) $s->pk)
             ->map(fn ($s) => self::person($s));
     }
@@ -504,7 +504,7 @@ class NominationService
                 ->where('n.house_group_pk', $housePk)
                 ->where('n.election_post_pk', $postPk)
                 ->where('n.status', 'SUBMITTED')
-                ->pluck('s.gender')
+                ->get([DrawService::genderSql('s')])->pluck('gender')
                 ->map(fn ($g) => DrawService::genderCode($g));
             $filled = $submitted->count();
 
@@ -512,7 +512,7 @@ class NominationService
             // is short of (decision D-2): without it the draw cannot meet the rule.
             if ($filled >= (int) $post->seats_per_house) {
                 $min    = DrawService::stage1Minimum($rule, $post);
-                $gender = DrawService::genderCode(DB::table('student_master')->where('pk', $studentPk)->value('gender'));
+                $gender = DrawService::genderOf($studentPk);
                 $has    = $submitted->filter(fn ($g) => $g === $gender)->count();
 
                 if (! $min || $gender === '' || $has >= $min) {
