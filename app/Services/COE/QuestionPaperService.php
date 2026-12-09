@@ -149,7 +149,14 @@ class QuestionPaperService
     private function facultyEntries(int $facultyPk): Collection
     {
         // TODO: list frozen drives only, once COE freeze is saved on the drive.
-        $maps = ExaminationDriveFacultyMap::with(['drive.course', 'drive.term', 'subject'])
+        // Only the columns toRow() reads; the drive keeps course_master_pk / term_master_pk,
+        // or its course and term would load as null.
+        $maps = ExaminationDriveFacultyMap::with([
+            'drive:id,drive_name,cc_status,academic_session,start_date,created_date,course_master_pk,term_master_pk',
+            'drive.course:pk,course_name,couse_short_name',
+            'drive.term:pk,term_name',
+            'subject:pk,subject_name',
+        ])
             ->where('faculty_master_pk', $facultyPk)
             ->get();
         $driveIds = $maps->pluck('examination_drive_id')->unique()->values();

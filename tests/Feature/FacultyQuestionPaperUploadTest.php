@@ -187,6 +187,32 @@ class FacultyQuestionPaperUploadTest extends TestCase
             ->assertSee('coe-state--pending-faculty">Pending at Faculty', false);
     }
 
+    /**
+     * Optimization report #7: the drive, its course and term and the subject load with only
+     * the columns a row reads; the row still names them all (a missing key would load null).
+     */
+    public function test_a_row_names_its_drive_course_term_batch_and_subject(): void
+    {
+        $drive = ExaminationDrive::findOrFail($this->map->examination_drive_id);
+        $course = CourseMaster::findOrFail($drive->course_master_pk);
+
+        $row = app(\App\Services\COE\QuestionPaperService::class)
+            ->papersForFaculty((int) $this->map->faculty_master_pk)
+            ->firstWhere('id', $this->paperId);
+
+        $this->assertSame('Test Question Paper Drive', $row['drive']);
+        $this->assertSame('Test Question Paper Examination', $row['examination']);
+        $this->assertSame($course->course_name ?? '-', $row['course']);
+        $this->assertSame(trim((string) $course->couse_short_name), $row['course_short']);
+        $this->assertSame(TermMaster::findOrFail($drive->term_master_pk)->term_name ?? '-', $row['term']);
+        $this->assertNotSame('-', $row['course']);
+        $this->assertNotSame('-', $row['term']);
+        $this->assertSame('2026', $row['batch']);
+        $this->assertSame(trim(SubjectMaster::findOrFail($this->map->subject_master_pk)->subject_name), $row['name']);
+        $this->assertTrue($row['drive_approved']);   // cc_status is read
+        $this->assertSame('02/12/2026', $row['exam_date']->format('d/m/Y'));
+    }
+
     public function test_nothing_is_uploaded_until_the_course_coordinator_approves_the_drive(): void
     {
         foreach ([null, ExaminationDrive::CC_PENDING, ExaminationDrive::CC_REJECTED] as $ccStatus) {

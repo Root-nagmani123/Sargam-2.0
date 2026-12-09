@@ -8,6 +8,14 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-09: Faculty question paper list reads only what it shows.** Optimization report #7.
+  `QuestionPaperService::facultyEntries()` (every faculty question-paper request) loads the drive,
+  its course and term and the subject with only the columns `toRow()` reads (drive keeps
+  `course_master_pk` / `term_master_pk`, else course and term load as null). Same rows and pages
+  (157-request old / new comparison on dev). The "frozen drives only" TODO is left (it would change
+  what the faculty sees). Tests:
+  `FacultyQuestionPaperUploadTest::test_a_row_names_its_drive_course_term_batch_and_subject`.
+
 - **2026-12-09: COE Question Paper list reads only what it shows.** Optimization report #6, option A
   (decided: no hiding of Closed drives, no server-side grid for now). `AdminPaperService::papers()`
   loads the maps' drive / faculty / subject with only the columns a row uses (`DRIVE_COLUMNS`,
