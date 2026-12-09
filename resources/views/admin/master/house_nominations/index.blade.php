@@ -16,6 +16,7 @@
     .hn-page .hn-avatar { width: 28px; height: 35px; border-radius: .25rem; object-fit: cover; background: var(--bs-secondary-bg);
         display: inline-flex; align-items: center; justify-content: center; color: var(--bs-secondary-color); flex: none; }
     .hn-page tr.hn-withdrawn td { opacity: .55; }
+    .hn-page .hn-tool { background: #fff; border: 1px solid var(--bs-border-color); color: var(--bs-primary); }
 </style>
 @endpush
 
@@ -84,14 +85,29 @@
     @elseif ($houses->isEmpty())
         <div class="hn-card p-4 text-center hn-sub">This course has no House Groups.</div>
     @else
-        <ul class="nav nav-pills gap-2 mb-3">
-            @foreach ($houses as $house)
-                <li class="nav-item">
-                    <a class="nav-link @if ($housePk === (int) $house->pk) active @endif" @if ($housePk === (int) $house->pk) aria-current="page" @endif
-                       href="{{ route('master.house.nominations.index', ['course' => $coursePk, 'house' => $house->pk]) }}">{{ $house->group_name }}</a>
-                </li>
-            @endforeach
-        </ul>
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <ul class="nav nav-pills gap-2 mb-0">
+                @foreach ($houses as $house)
+                    <li class="nav-item">
+                        <a class="nav-link @if ($housePk === (int) $house->pk) active @endif" @if ($housePk === (int) $house->pk) aria-current="page" @endif
+                           href="{{ route('master.house.nominations.index', ['course' => $coursePk, 'house' => $house->pk]) }}">{{ $house->group_name }}</a>
+                    </li>
+                @endforeach
+            </ul>
+            @if ($housePk)
+                @php $exportUrl = fn ($f) => route('master.house.nominations.export', ['course' => $coursePk, 'format' => $f, 'house' => $housePk]); @endphp
+                <div class="d-flex gap-2">
+                    <div class="dropdown">
+                        <button type="button" class="btn btn-light hn-tool dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-download" aria-hidden="true"></i> Download</button>
+                        <ul class="dropdown-menu dropdown-menu-end">
+                            <li><a class="dropdown-item" href="{{ $exportUrl('pdf') }}">PDF</a></li>
+                            <li><a class="dropdown-item" href="{{ $exportUrl('xlsx') }}">Excel</a></li>
+                        </ul>
+                    </div>
+                    <a class="btn btn-light hn-tool" href="{{ $exportUrl('print') }}" target="_blank" rel="noopener"><i class="bi bi-printer" aria-hidden="true"></i> Print</a>
+                </div>
+            @endif
+        </div>
 
         @php $showAdd = $canEdit && $state === 'CLOSED' && ! $stage1; @endphp
         @if ($stage1)

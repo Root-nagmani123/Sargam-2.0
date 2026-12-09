@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers\Admin\Master;
 
+use App\Exports\HouseNominationExport;
 use App\Http\Controllers\Concerns\AuditsClubSocietyActions;
 use App\Http\Controllers\Controller;
+use App\Services\ClubSociety\AppointmentOrderService as Orders;
 use App\Services\ClubSociety\DrawService as Draw;
 use App\Services\ClubSociety\ElectionSetupService as Setup;
 use App\Services\ClubSociety\NominationBoard;
@@ -12,6 +14,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Maatwebsite\Excel\Facades\Excel;
 
 /**
  * Communications -> Club/ Society -> House Nominations (Club/ Society Election, Phase 1).
@@ -51,6 +54,50 @@ class HouseNominationController extends Controller
         }
 
         return view('admin.master.house_nominations.index', $data);
+    }
+
+    /**
+     * One House's nominations, every post, as on screen: Excel, PDF (download) or print
+     * (the PDF inline). Decline reasons are not exported.
+     */
+    public function export(Request $request, $course, string $format)
+    {
+        if (! in_array($format, ['pdf', 'print', 'xlsx'], true)) {
+            abort(404);
+        }
+        $coursePk = $this->courseOrFail($course);
+        $houses   = Setup::houseGroups($coursePk);
+        $housePk  = $this->pick($houses->pluck('pk')->map(fn ($p) => (int) $p), $request->query('house'));
+        if (! $housePk) {
+            abort(404);
+        }
+
+        $house  = $houses->first(fn ($h) => (int) $h->pk === $housePk);
+        $info   = (object) [
+            'course' => NominationBoard::courseLabel($coursePk),
+            'house'  => (string) $house->group_name,
+        ];
+        $board  = NominationBoard::forHouse($coursePk, $housePk, false);
+        $base   = 'house-nominations-' . trim(preg_replace('/[^A-Za-z0-9-]+/', '-', "{$info->course}-{$info->house}"), '-');
+
+        $this->auditClubSociety('nomination.house_exported', [
+            'course_master_pk' => $coursePk,
+            'house_group_pk'   => $housePk,
+            'format'           => $format,
+        ]);
+
+        if ($format === 'xlsx') {
+            return Excel::download(new HouseNominationExport($board->posts, $info), $base . '.xlsx');
+        }
+
+        $html = view('admin.master.house_nominations.pdf', [
+            'info' => $info, 'posts' => $board->posts, 'exportDate' => now()->format('d/m/Y, h:i A'),
+        ])->render();
+
+        return response(Orders::renderPdf($html, "House Nominations – {$info->house}", false, 'L'), 200, [
+            'Content-Type'        => 'application/pdf',
+            'Content-Disposition' => ($format === 'print' ? 'inline' : 'attachment') . '; filename="' . $base . '.pdf"',
+        ]);
     }
 
     /** "Add DN/ADN Nomination" for a short post (Super Admin only, after the window closes). */

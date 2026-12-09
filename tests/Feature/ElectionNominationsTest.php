@@ -617,6 +617,27 @@ class ElectionNominationsTest extends TestCase
             ->assertSee('Peer nomination requests');
     }
 
+    public function test_the_admin_screen_downloads_a_house_as_excel_and_pdf(): void
+    {
+        Nominations::nominateSelf(self::ROHAN, self::FC, $this->postPk('Steward'));
+        $url = fn ($f) => route('master.house.nominations.export', ['course' => self::FC, 'format' => $f, 'house' => $this->kj]);
+
+        $this->get(route('master.house.nominations.index', ['course' => self::FC, 'house' => $this->kj]))
+            ->assertSee($url('xlsx'), false)->assertSee($url('pdf'), false);
+
+        $xlsx = $this->get($url('xlsx'))->assertOk();
+        $rows = \PhpOffice\PhpSpreadsheet\IOFactory::load($xlsx->baseResponse->getFile()->getPathname())->getActiveSheet()->toArray();
+        $this->assertSame(['Post', 'S No.', 'Officer Trainee', 'OT Code', 'Gender', 'Also nominated for', 'Source', 'Submitted on', 'Status'], $rows[0]);
+        $this->assertSame(['Steward', '1', 'Rohan Mehta', 'Self', 'Submitted'], [$rows[1][0], (string) $rows[1][1], $rows[1][2], $rows[1][6], $rows[1][8]]);
+
+        $pdf = $this->get($url('pdf'))->assertOk();
+        $this->assertStringStartsWith('%PDF', $pdf->getContent());
+        $this->assertStringStartsWith('attachment', $pdf->headers->get('content-disposition'));
+        $this->assertStringStartsWith('inline', $this->get($url('print'))->assertOk()->headers->get('content-disposition'));
+
+        $this->get($url('csv'))->assertNotFound();
+    }
+
     public function test_with_peer_nomination_off_an_ot_can_nominate_only_themselves(): void
     {
         config(['club_society.ot_peer_nominations' => false]);

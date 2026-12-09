@@ -371,6 +371,7 @@ Route::prefix('master')->name('master.')->middleware('auth')->group(function () 
         ->middleware(EnsureMenuPermission::class.':house_nominations')
         ->controller(HouseNominationController::class)->group(function () {
             Route::get('/', 'index')->name('index');
+            Route::get('/{course}/export/{format}', 'export')->name('export');
             Route::post('/{course}/dn-adn', 'storeStaffNomination')
                 ->middleware(EnsureClubSocietySuperAdmin::class)
                 ->name('dn_adn.store');
