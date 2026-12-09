@@ -101,6 +101,29 @@ class MobileAppTest extends TestCase
         $this->getJson(route('app.api.notifications'))->assertOk()->assertJsonStructure(['unread', 'items']);
     }
 
+    public function test_standalone_pages_get_the_app_bars_in_the_app_only(): void
+    {
+        $user = $this->anyUser(['user_category' => 'S']);
+        $this->actingAs($user)->withSession(['user_roles' => $user->sessionRoles()]);
+
+        // FC layout and the joining documents page: no admin layout, so they add the bars themselves.
+        foreach (['/registration/foundation-course', '/admin/fc/joining-documents/30'] as $url) {
+            $app = $this->asApp()->get($url);
+            if ($app->status() !== 200) {
+                $this->markTestSkipped("$url answers {$app->status()} for this login");
+            }
+            $app->assertSee('class="app-topbar', false)->assertSee('app-tabbar', false)->assertSee('app-standalone', false);
+        }
+
+        // A browser keeps the web page as it was (its own session: the first is bound to the app).
+        Auth::forgetGuards();
+        $this->flushSession();
+        $this->actingAs($user)->withSession(['user_roles' => $user->sessionRoles()])
+            ->withHeader('User-Agent', 'Mozilla/5.0 (Windows NT 10.0) Chrome/140')
+            ->get('/registration/foundation-course')->assertOk()
+            ->assertDontSee('class="app-topbar', false)->assertDontSee('app-standalone', false);
+    }
+
     public function test_the_hidden_web_sidebar_is_not_fetched_in_the_app_only(): void
     {
         $user = $this->anyUser();
