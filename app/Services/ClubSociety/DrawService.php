@@ -127,10 +127,16 @@ class DrawService
      */
     public static function breaksRule(int $remaining, int $women, int $men, int $min, string $gender): bool
     {
+        return self::breaksNeeds($remaining, $women, $men, $min, $min, $gender);
+    }
+
+    /** As breaksRule, with the women and men needed given apart (capped to who was nominated). */
+    public static function breaksNeeds(int $remaining, int $women, int $men, int $needWomen, int $needMen, string $gender): bool
+    {
         $women += $gender === 'F' ? 1 : 0;
         $men   += $gender === 'M' ? 1 : 0;
 
-        return max(0, $min - $women) + max(0, $min - $men) > $remaining - 1;
+        return max(0, $needWomen - $women) + max(0, $needMen - $men) > $remaining - 1;
     }
 
     /**
@@ -144,14 +150,20 @@ class DrawService
         $taken = $women = $men = 0;
         $out = [];
 
+        // The rule asks only for as many of a gender as were nominated: short of women
+        // (or men) among the nominees, the seats go on in draw order (a readiness warning).
+        $nominated = array_count_values(array_map(fn ($o) => (string) $o[1], array_values($order)));
+        $needWomen = $min ? min($min, $nominated['F'] ?? 0) : 0;
+        $needMen   = $min ? min($min, $nominated['M'] ?? 0) : 0;
+
         foreach (array_values($order) as $i => [, $gender]) {
             if ($taken >= $seats) {
                 $out[] = ['BELOW_LIMIT', 'Below the seat limit'];
                 continue;
             }
 
-            if ($min && self::breaksRule($seats - $taken, $women, $men, $min, $gender)) {
-                $needed = $gender === 'F' ? 'M' : ($gender === 'M' ? 'F' : ($women < $min ? 'F' : 'M'));
+            if ($min && self::breaksNeeds($seats - $taken, $women, $men, $needWomen, $needMen, $gender)) {
+                $needed = $gender === 'F' ? 'M' : ($gender === 'M' ? 'F' : ($women < $needWomen ? 'F' : 'M'));
                 $out[]  = ['SKIPPED_GENDER', 'Skipped: a ' . self::genderWord($needed) . " is needed to meet the {$label}"];
                 continue;
             }
@@ -261,7 +273,7 @@ class DrawService
             $blocking[] = 'The draw runs after the nomination window closes.';
         }
         if ($rule->dn_must_attend && self::houseNominees($coursePk, $housePk)->isEmpty()) {
-            $blocking[] = 'The DN/ADN must be present, and none is set for this House. Set them in Election Rules first.';
+            $warnings[] = 'Election Rules ask for the DN/ADN to be present, and none is set for this House. The draw can still run.';
         }
 
         $posts = ElectionSetupService::posts($coursePk)->map(function ($post) use ($rule, $label, $nominees, &$blocking, &$warnings) {
@@ -273,7 +285,8 @@ class DrawService
             $short  = max(0, $seats - $rows->count());
 
             if ($short > 0 && $rule->shortfall_mode === 'DN_ADN') {
-                $blocking[] = "{$post->title}: short by {$short}. Add DN/ADN nominations on House Nominations.";
+                $warnings[] = "{$post->title}: short by {$short}. The draw can still run and " . ($short > 1 ? 'those seats stay' : 'that seat stays')
+                    . ' vacant; to fill them, add DN/ADN nominations on House Nominations first.';
             } elseif ($short > 0) {
                 $warnings[] = "{$post->title}: {$short} seat" . ($short > 1 ? 's' : '') . ' will stay vacant.';
             }
@@ -281,13 +294,13 @@ class DrawService
             if ($min) {
                 $unknown = $rows->filter(fn ($r) => self::genderCode($r->gender) === '')->map(fn ($r) => NominationService::fullName($r));
                 if ($unknown->isNotEmpty()) {
-                    $blocking[] = "{$post->title}: gender is not recorded for " . $unknown->implode(', ') . '. Update the OT record first.';
+                    $warnings[] = "{$post->title}: gender is not recorded for " . $unknown->implode(', ') . '. The draw can still run; the ' . $label . ' cannot count them.';
                 }
                 foreach (['F' => $women, 'M' => $men] as $g => $has) {
                     if ($has < $min) {
-                        $blocking[] = "{$post->title}: the {$label} needs at least {$min} " . self::genderWord($g, $min !== 1)
-                            . " among the nominees; there " . ($has === 1 ? 'is' : 'are') . " {$has}. Add a DN/ADN nomination of a "
-                            . self::genderWord($g) . ' on House Nominations.';
+                        $warnings[] = "{$post->title}: the {$label} asks for at least {$min} " . self::genderWord($g, $min !== 1)
+                            . " among the nominees; there " . ($has === 1 ? 'is' : 'are') . " {$has}. Stage 1 can still run and the seats go in draw order; "
+                            . 'to meet the rule, add a DN/ADN nomination of a ' . self::genderWord($g) . ' on House Nominations first.';
                     }
                 }
             }
@@ -374,7 +387,8 @@ class DrawService
             if ($row->seat !== null || $holdingElsewhere->has((int) $row->student_pk)) {
                 continue;
             }
-            if ($min && self::breaksRule($remaining, $women, $men, $min, (string) $row->gender)) {
+            if ($min && self::breaksNeeds($remaining, $women, $men, min($min, $rows->where('gender', 'F')->count()),
+                min($min, $rows->where('gender', 'M')->count()), (string) $row->gender)) {
                 $skippedForGender = true;
                 continue;
             }
@@ -640,7 +654,7 @@ class DrawService
                 self::fail('draw', implode(' ', $ready->blocking));
             }
 
-            $meta  = self::checkMeta($rule, self::houseNominees($coursePk, $housePk), 'this House', $meta);
+            $meta  = self::checkMeta($rule, self::houseNominees($coursePk, $housePk), 'this House', $meta, true);
             $runPk = self::insertRun($coursePk, $house, null, self::STAGE1, $meta, $userPk);
             $label = self::ruleLabel($rule);
 
@@ -846,7 +860,6 @@ class DrawService
                 self::fail('draw', "{$house->group_name} has no {$post->title}s to draw from.");
             }
 
-            // Every field of the Chief Steward draw is optional; a blank date and time means now.
             $meta  = self::checkMeta($rule, self::houseNominees($coursePk, $housePk), 'this House', $meta, true);
             $runPk = self::insertRun($coursePk, $house, null, self::CHIEF, $meta, $userPk);
 
@@ -1137,7 +1150,7 @@ class DrawService
                 self::fail('draw', "{$body->name} has no members to allocate positions to.");
             }
 
-            $meta    = self::checkMeta($rule, self::bodyNominees($coursePk, $bodyPk), $body->name, $meta);
+            $meta    = self::checkMeta($rule, self::bodyNominees($coursePk, $bodyPk), $body->name, $meta, true);
             $runPk   = self::insertRun($coursePk, null, $body, self::STAGE2, $meta, $userPk);
             $members = $ready->members->keyBy('pk');
 

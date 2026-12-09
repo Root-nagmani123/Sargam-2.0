@@ -218,15 +218,15 @@ class ElectionDrawTest extends TestCase
         $this->assertSame([$this->pk('Tanvi')], $board->conflicts->map(fn ($c) => $c->student->pk)->all());
     }
 
-    public function test_stage1_runs_once_after_the_close_and_needs_the_meeting_details(): void
+    public function test_stage1_runs_once_after_the_close_and_checks_the_meeting_details_given(): void
     {
         $this->nominateAll();
         $this->atIst('2026-08-27 22:00');
         $this->refused(fn () => $this->runStage1(), 'after the nomination window closes');
 
         $this->atIst('2026-08-28 10:00');
-        $this->refused(fn () => Draw::runStage1(self::FC, $this->kj, ['venue' => ''] + $this->meta(), 1), 'venue');
-        $this->refused(fn () => Draw::runStage1(self::FC, $this->kj, ['witness' => null] + $this->meta(), 1), 'DN/ADN present');
+        // Every meeting detail is optional; one that is given must be right.
+        $this->refused(fn () => Draw::runStage1(self::FC, $this->kj, ['run_by' => 999999] + $this->meta(), 1), 'Choose who runs the draw');
         $this->refused(fn () => Draw::runStage1(self::FC, $this->kj, ['witness' => self::IT_TA] + $this->meta(), 1), 'DN or ADN of this House');
 
         $run = $this->runStage1();
@@ -249,21 +249,34 @@ class ElectionDrawTest extends TestCase
 
     // ---- D-2: gender pre-check --------------------------------------------------------
 
-    public function test_D2_stage1_waits_for_a_dn_adn_gender_top_up_on_stage1_posts(): void
+    public function test_D2_a_gender_short_of_nominees_is_a_warning_and_the_draw_still_runs(): void
     {
         $this->orders['Steward'] = array_values(array_diff($this->orders['Steward'], ['Neha', 'Ishita']));
         $this->nominateAll();
 
         $ready = Draw::readiness(self::FC, $this->kj);
-        $this->assertStringContainsString('Steward: the ⅓ rule needs at least 4 women among the nominees; there are 3', implode(' ', $ready->blocking));
-        $this->refused(fn () => $this->runStage1(), 'needs at least 4 women');
+        $this->assertSame([], $ready->blocking);
+        $this->assertStringContainsString('Steward: the ⅓ rule asks for at least 4 women among the nominees; there are 3. Stage 1 can still run', implode(' ', $ready->warnings));
+
+        // Run now: the 3 women all hold a seat, nobody is skipped for a woman who is not there.
+        $run = $this->runStage1();
+        $stewards = DB::table('election_draw_rank')->where('election_draw_run_pk', $run->pk)->where('election_post_pk', $this->postPk('Steward'))->get();
+        $this->assertCount(10, $stewards->whereIn('seat', ['HELD']));
+        $this->assertSame(3, $stewards->whereIn('seat', ['HELD'])->where('gender', 'F')->count());
+        $this->assertSame(0, $stewards->where('outcome', 'SKIPPED_GENDER')->where('gender', 'M')->count());
+    }
+
+    public function test_D2_a_dn_adn_woman_tops_up_the_steward_nominees(): void
+    {
+        $this->orders['Steward'] = array_values(array_diff($this->orders['Steward'], ['Neha', 'Ishita']));
+        $this->nominateAll();
 
         // 12 nominations for 10 seats: no seat shortfall, but a woman can still be added; a man cannot.
         $this->refused(fn () => Nominations::addStaffNomination(self::FC, $this->kj, $this->postPk('Steward'), $this->pk('Arjun'), self::DN, 1),
             'no shortfall and 9 men already meet the ⅓ rule');
         Nominations::addStaffNomination(self::FC, $this->kj, $this->postPk('Steward'), $this->pk('Sana'), self::DN, 1);
 
-        $this->assertSame([], Draw::readiness(self::FC, $this->kj)->blocking);
+        $this->assertSame([], Draw::readiness(self::FC, $this->kj)->warnings);
         $this->runStage1();
     }
 
@@ -279,12 +292,14 @@ class ElectionDrawTest extends TestCase
         $this->assertSame('At least 4 women and 4 men (⅓ rule)', $ready->posts->firstWhere('title', 'Steward')->applied);
     }
 
-    public function test_a_seat_shortfall_blocks_stage1_when_dn_adn_fill_it(): void
+    public function test_a_seat_shortfall_is_a_warning_and_never_stops_stage1(): void
     {
         $this->orders['Alumni Association Representative'] = [];
         $this->nominateAll();
 
-        $this->refused(fn () => $this->runStage1(), 'Alumni Association Representative: short by 1');
+        $ready = Draw::readiness(self::FC, $this->kj);
+        $this->assertSame([], $ready->blocking);
+        $this->assertStringContainsString('Alumni Association Representative: short by 1. The draw can still run', implode(' ', $ready->warnings));
 
         DB::table('election_rule')->update(['shortfall_mode' => 'VACANT']);
         $this->assertSame(['Alumni Association Representative: 1 seat will stay vacant.'], Draw::readiness(self::FC, $this->kj)->warnings);
@@ -555,7 +570,7 @@ class ElectionDrawTest extends TestCase
 
     // ---- optional fields and re-runs --------------------------------------------------
 
-    public function test_the_chief_steward_draw_and_the_two_post_choice_need_no_details(): void
+    public function test_the_draws_and_the_two_post_choice_need_no_details(): void
     {
         $this->nominateAll();
         $run = $this->runStage1();
@@ -574,8 +589,9 @@ class ElectionDrawTest extends TestCase
         $this->assertSame([null, null, null, '2026-08-29 15:30:00'],
             [$chief->venue, $chief->run_by_employee_pk, $chief->witness_employee_pk, Carbon::parse($chief->run_at)->format('Y-m-d H:i:s')]);
 
-        // Stage 1 still needs them.
-        $this->refused(fn () => Draw::runStage1(self::FC, $this->kj, [], 1, true), 'Enter the venue');
+        // So does Stage 1 (here run again with no details at all).
+        $again = Draw::runStage1(self::FC, $this->kj, [], 1, true);
+        $this->assertSame([null, null, null], [$again->venue, $again->run_by_employee_pk, $again->witness_employee_pk]);
     }
 
     public function test_stage1_and_the_chief_steward_can_be_run_again(): void

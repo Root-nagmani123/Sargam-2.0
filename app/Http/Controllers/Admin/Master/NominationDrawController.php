@@ -318,7 +318,7 @@ class NominationDrawController extends Controller
         [$coursePk, $housePk] = $this->courseAndHouse($course, $house);
 
         $rerun = $request->boolean('rerun');
-        $run   = Draw::runChief($coursePk, $housePk, $this->meta($request, true), Auth::id(), $rerun);
+        $run   = Draw::runChief($coursePk, $housePk, $this->meta($request), Auth::id(), $rerun);
 
         $this->auditClubSociety($rerun ? 'draw.chief_rerun' : 'draw.chief_run', [
             'run_pk' => (int) $run->pk, 'run_code' => $run->run_code,
@@ -330,10 +330,10 @@ class NominationDrawController extends Controller
 
     // ---------------------------------------------------------------- helpers
 
-    /** @param  bool  $optional  the Chief Steward draw: every field may be left blank */
-    private function meta(Request $request, bool $optional = false): array
+    /** Venue, date and time, run by and the DN/ADN present: all optional (a blank date and time is now). */
+    private function meta(Request $request): array
     {
-        $need = $optional ? 'nullable' : 'required';
+        $need = 'nullable';
         $request->validate([
             'venue'   => [$need, 'string', 'max:255'],
             'run_at'  => [$need, 'date'],

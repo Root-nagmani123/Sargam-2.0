@@ -5,8 +5,8 @@
     $runPk  = old('run_by', $board->stage1->run_by_employee_pk ?? ($runBy->pk ?? null));
     $runTxt = $runPk ? ($board->employees[(int) $runPk] ?? ($runBy && (int) $runBy->pk === (int) $runPk ? \App\Services\ClubSociety\NominationService::fullName($runBy) : 'Employee #' . $runPk)) : null;
     $chosen = old('witness', $board->stage1->witness_employee_pk ?? null);
-    // $optional: every field may be left blank (Chief Steward draw). $rerun: run the draw again.
-    $optional = $optional ?? false;
+    // $optional: every field may be left blank (the default for every draw). $rerun: run the draw again.
+    $optional = $optional ?? true;
     $rerun    = $rerun ?? false;
     $req      = $optional ? '' : 'required';
     $star     = $optional ? '' : ' <span class="text-danger">*</span>';
