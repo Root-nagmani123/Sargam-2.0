@@ -22,7 +22,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Modules\Protocol\Entities\GuestHouseRequest;
-use Modules\Protocol\Services\{ApprovalService,ProtocolBillCalculator,ProtocolDirectory};
+use Modules\Protocol\Services\{ApprovalService,ProtocolBillCalculator,ProtocolDirectory,ProtocolSmsNotificationService};
 
 class ApprovalController extends Controller
 {
@@ -32,10 +32,12 @@ class ApprovalController extends Controller
 
     private ApprovalService $service;
     private ProtocolBillCalculator $billCalculator;
+    private ProtocolSmsNotificationService $smsNotifications;
 
-    public function __construct(ApprovalService $service, ProtocolBillCalculator $billCalculator) {
+    public function __construct(ApprovalService $service, ProtocolBillCalculator $billCalculator, ProtocolSmsNotificationService $smsNotifications) {
         $this->service = $service;
         $this->billCalculator = $billCalculator;
+        $this->smsNotifications = $smsNotifications;
     }
 
     public function allRequests(Request $request)
@@ -141,6 +143,8 @@ class ApprovalController extends Controller
 
             $this->saveResourceAssignment($lockedRequest, $data, $staffEmployeeId);
         });
+
+        $this->smsNotifications->assigned($protocolRequest->refresh());
 
         return redirect()
             ->route('protocol.approval.review', $protocolRequest)
@@ -462,6 +466,12 @@ class ApprovalController extends Controller
             return "Request {$protocolRequest->request_number} recommended for further approval.";
         });
 
+        if ($data['decision'] === 'reject') {
+            $this->smsNotifications->rejected($protocolRequest->refresh());
+        } elseif ($requiresResourceAssignment) {
+            $this->smsNotifications->assigned($protocolRequest->refresh());
+        }
+
         if ($requiresResourceAssignment) {
             return redirect()
                 ->route('protocol.approval.review', $protocolRequest)
@@ -561,6 +571,8 @@ class ApprovalController extends Controller
 
     public function storeTicketFiles(StoreProtocolTicketFilesRequest $request, ProtocolRequest $protocolRequest)
     {
+        abort_unless($protocolRequest->request_type === 'ticket', 404);
+
         $storedFiles = [];
         $files = $request->validated()['ticket_files'];
 
@@ -597,6 +609,8 @@ class ApprovalController extends Controller
 
             throw $exception;
         }
+
+        $this->smsNotifications->ticketsUploaded($protocolRequest->refresh(), count($storedFiles));
 
         return redirect()
             ->route('protocol.requests.all')

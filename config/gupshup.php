@@ -137,6 +137,43 @@ return [
             ],
         ],
 
+        'protocol_vehicle_assigned' => [
+            'dlt_name' => 'Protocol vehicle assignment',
+            'dlt_template_id' => env('GUPSHUP_DLT_PROTOCOL_VEHICLE_ASSIGNED'),
+            'body' => 'Dear {Recipient_Name}, vehicle for protocol request {Request_Number} assigned. Vehicle: {Vehicle_Number}, Driver: {Driver_Name}, Mobile: {Driver_Mobile}. - LBSNAA',
+            'max_lengths' => [
+                'Recipient_Name' => 40, 'Request_Number' => 40, 'Vehicle_Number' => 40,
+                'Driver_Name' => 40, 'Driver_Mobile' => 40,
+            ],
+        ],
+
+        'protocol_guesthouse_assigned' => [
+            'dlt_name' => 'Protocol guest house assignment',
+            'dlt_template_id' => env('GUPSHUP_DLT_PROTOCOL_GUESTHOUSE_ASSIGNED'),
+            'body' => 'Dear {Recipient_Name}, guest house for protocol request {Request_Number} assigned. Guest House: {Guest_House}, Rooms: {Room_Numbers}. - LBSNAA',
+            'max_lengths' => [
+                'Recipient_Name' => 40, 'Request_Number' => 40, 'Guest_House' => 40, 'Room_Numbers' => 40,
+            ],
+        ],
+
+        'protocol_request_rejected' => [
+            'dlt_name' => 'Protocol request rejection',
+            'dlt_template_id' => env('GUPSHUP_DLT_PROTOCOL_REJECTED'),
+            'body' => 'Dear {Recipient_Name}, protocol request {Request_Number} ({Request_Type}) has been rejected. Please contact Protocol Office for details. - LBSNAA',
+            'max_lengths' => [
+                'Recipient_Name' => 40, 'Request_Number' => 40, 'Request_Type' => 40,
+            ],
+        ],
+
+        'protocol_tickets_uploaded' => [
+            'dlt_name' => 'Protocol tickets uploaded',
+            'dlt_template_id' => env('GUPSHUP_DLT_PROTOCOL_TICKETS_UPLOADED'),
+            'body' => 'Dear {Recipient_Name}, {Ticket_Count} ticket file(s) for protocol request {Request_Number} have been uploaded. Please log in to Sargam to view them. - LBSNAA',
+            'max_lengths' => [
+                'Recipient_Name' => 40, 'Ticket_Count' => 40, 'Request_Number' => 40,
+            ],
+        ],
+
         // PC-FB — D6 (skipped for now — not used from Admin or auto flows)
         // 'feedback_request' => [
         //     'dlt_name' => 'PC-FB',

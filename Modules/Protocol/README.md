@@ -108,6 +108,14 @@ Ticket file uploads use the private filesystem disk. Create their metadata table
 [`Database/protocol_ticket_files.sql`](./Database/protocol_ticket_files.sql) before enabling uploads.
 Only users with the configured Protocol Staff role may upload those files.
 
+Protocol assignment, rejection, and ticket-upload SMS notifications use the Gupshup
+template service. Set `SMS_DRIVER=gupshup` and configure these environment variables
+with the approved DLT template IDs before production use:
+`GUPSHUP_DLT_PROTOCOL_VEHICLE_ASSIGNED`, `GUPSHUP_DLT_PROTOCOL_GUESTHOUSE_ASSIGNED`,
+`GUPSHUP_DLT_PROTOCOL_REJECTED`, and `GUPSHUP_DLT_PROTOCOL_TICKETS_UPLOADED`.
+Notifications go to the requester (`employee_master.mobile_no`) and the batch's
+`is_main_guest = 1` mobile number. Missing numbers and gateway failures are logged.
+
 Permission rows are not tables. Run this once on each environment as a deploy step
 (it creates rows only, grants nothing, and is safe to re-run):
 

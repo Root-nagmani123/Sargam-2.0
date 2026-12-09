@@ -7,10 +7,14 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Modules\Protocol\Entities\ProtocolRequest;
 use Modules\Protocol\Http\Requests\ManagerDecisionRequest;
-use Modules\Protocol\Services\ProtocolDirectory;
+use Modules\Protocol\Services\{ProtocolDirectory,ProtocolSmsNotificationService};
 
 class ManagerApprovalController extends Controller
 {
+    public function __construct(private ProtocolSmsNotificationService $smsNotifications)
+    {
+    }
+
     /**
      * Requests that Protocol Staff has recommended to the logged-in manager.
      */
@@ -68,6 +72,7 @@ class ManagerApprovalController extends Controller
             $message = "Request {$protocolRequest->request_number} approved.";
         } else {
             $protocolRequest->rejectByManager($managerEmployeeId, $data['remarks'] ?? null);
+            $this->smsNotifications->rejected($protocolRequest->refresh());
             $message = "Request {$protocolRequest->request_number} rejected.";
         }
 

@@ -15,7 +15,7 @@ Route::group(['middleware' => ['web', 'auth'], 'prefix' => 'protocol', 'as' => '
     | Employee routes
     |--------------------------------------------------------------------------
     */  
-    Route::middleware('can:protocol.my_requests')->group(function () {
+    // Route::middleware('can:protocol.my_requests')->group(function () {
         Route::get('/', [ProtocolRequestController::class, 'dashboard'])->name('dashboard');
         Route::get('/new', [ProtocolRequestController::class, 'create'])->name('requests.create');
         Route::get('/my-requests', [ProtocolRequestController::class, 'myRequests'])->name('requests.my');
@@ -23,7 +23,7 @@ Route::group(['middleware' => ['web', 'auth'], 'prefix' => 'protocol', 'as' => '
         Route::get('/requests/{protocolRequest}/edit', [ProtocolRequestController::class, 'edit'])->name('requests.edit');
         Route::post('/requests', [ProtocolRequestController::class, 'storeCombined'])->name('requests.store');
         Route::put('/requests/{protocolRequest}', [ProtocolRequestController::class, 'update'])->name('requests.update');
-    });
+    // });
 
     /*
     |--------------------------------------------------------------------------
@@ -32,7 +32,7 @@ Route::group(['middleware' => ['web', 'auth'], 'prefix' => 'protocol', 'as' => '
     */
 
     // Requests routes
-    Route::middleware('can:protocol.protocol_requests')->group(function () {
+    // Route::middleware('can:protocol.protocol_requests')->group(function () {
         Route::get('/all-requests', [ApprovalController::class, 'allRequests'])->name('requests.all');
         Route::post('/all-requests/{protocolRequest}/ticket-files', [ApprovalController::class, 'storeTicketFiles'])->name('requests.ticket-files.store');
         Route::post('/requests/{protocolRequest}/bill', [ApprovalController::class, 'saveBill'])->name('requests.bill.save');
@@ -42,7 +42,7 @@ Route::group(['middleware' => ['web', 'auth'], 'prefix' => 'protocol', 'as' => '
             Route::post('/queue/{protocolRequest}/decide', [ApprovalController::class, 'decide'])->name('decide');
             Route::put('/queue/{protocolRequest}/ticket-details', [ApprovalController::class, 'updateTicketDetails'])->name('ticket-details.update');
         });
-    });
+    // });
 
     Route::group(['prefix' => 'approval','as' => 'approval.',], function () {
         Route::post('/queue/{protocolRequest}/assign', [ApprovalController::class, 'assign'])->name('assign');
