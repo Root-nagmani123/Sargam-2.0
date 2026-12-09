@@ -41,6 +41,13 @@ body.sargam-app-chrome { padding-bottom: calc(var(--app-chrome-tab-h) + var(--ap
 .app-topbar__brand { display: flex; align-items: center; min-width: 0; padding: 0 6px; text-decoration: none; }
 .app-topbar__brand img { display: block; width: auto; object-fit: contain; }
 .app-topbar__emblem { height: 38px; }
+/* Dark mode (the phone's; MainActivity lets the WebView darken the pages, which leaves images
+   alone): the emblem is black line art on solid white, a white square on the dark bar. Show
+   it as white lines with the background blended away. The WebView reports dark only where it
+   also darkens the page, so a light page never gets the inverted emblem. */
+@media (prefers-color-scheme: dark) {
+    .app-topbar__emblem { filter: invert(1); mix-blend-mode: screen; }
+}
 .app-topbar__divider { width: 1px; height: 32px; margin: 0 10px; background: #d1d5db; flex: none; }
 .app-topbar__logo { height: 30px; max-width: 150px; }
 .app-topbar .app-topbar__title {
