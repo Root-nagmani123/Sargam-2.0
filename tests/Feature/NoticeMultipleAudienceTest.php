@@ -2,9 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\Admin\UserController;
 use App\Models\NoticeNotification;
 use App\Models\User;
 use App\Services\NoticeBellNotifier;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Concerns\RollsBackAgainstAppDatabase;
 use Tests\TestCase;
@@ -124,6 +127,7 @@ class NoticeMultipleAudienceTest extends TestCase
         $bell = app(NoticeBellNotifier::class)->receiverUserIds(NoticeNotification::findOrFail($notice));
         $this->assertContains((int) $staff->user_id, $bell);
         $this->assertContains((int) $trainee->user_id, $bell);
+        $this->assertNotContains((int) $classmate->user_id, $bell, 'the bell skips an unnamed classmate');
     }
 
     public function test_named_staff_member_and_every_trainee_of_a_course(): void
@@ -146,6 +150,61 @@ class NoticeMultipleAudienceTest extends TestCase
         $bell = app(NoticeBellNotifier::class)->receiverUserIds(NoticeNotification::findOrFail($notice));
         $this->assertContains((int) $named->user_id, $bell);
         $this->assertContains((int) $trainee->user_id, $bell);
+        $this->assertNotContains((int) $colleague->user_id, $bell, 'the bell skips an unnamed colleague');
+
+        // The admin list describes each side: trainees by course, staff by name.
+        $this->admin()->get(route('admin.notice.index'))->assertOk()->assertSee('Staff: Individual · 1 selected');
+    }
+
+    public function test_dashboard_audience_filter_lists_a_combined_notice_under_each_audience(): void
+    {
+        [$course, $trainee] = $this->twoTrainees();
+        [, $staff] = $this->twoColleagues();
+
+        $notice = $this->store(['course_master_pks' => [(string) $course], 'ot_scope' => 'all', 'staff_scope' => 'all']);
+        $title = DB::table('notices_notification')->where('pk', $notice)->value('notice_title');
+
+        $feed = function (User $user, array $roles, string $audience) use ($title) {
+            $this->actingAs($user);
+            session(['user_roles' => $roles]);
+            $build = new \ReflectionMethod(UserController::class, 'buildNoticeFeed');
+            $build->setAccessible(true);
+
+            return $build->invoke(app(UserController::class), Request::create('/', 'GET', ['notice_audience' => $audience, 'q' => $title]));
+        };
+        $pks = fn ($notices) => collect($notices->items())->pluck('pk')->map(fn ($pk) => (int) $pk)->all();
+
+        [$notices, $options] = $feed($staff, [], 'Staff/Faculty');
+        $this->assertContains($notice, $pks($notices), 'staff filtering Staff/Faculty see it');
+        $this->assertNotContains('Office trainee, Staff/Faculty', $options['audiences']->all(), 'the joined string is not an option');
+
+        [$notices] = $feed($trainee, ['Student-OT'], 'Office trainee');
+        $this->assertContains($notice, $pks($notices), 'a trainee filtering Office trainee sees it');
+    }
+
+    public function test_a_courseless_legacy_ot_notice_cannot_also_go_to_staff(): void
+    {
+        $row = (array) DB::table('notices_notification')->orderByDesc('pk')->first();
+        unset($row['pk']);
+        $legacy = (int) DB::table('notices_notification')->insertGetId(array_merge($row, [
+            'notice_title' => 'Legacy probe', 'target_audience' => 'Office trainee', 'audience_mode' => null,
+            'course_master_pk' => null, 'group_type_map_pk' => null, 'department_master_pk' => null,
+        ]));
+
+        $this->admin()->put(route('admin.notice.update', Crypt::encrypt($legacy)), [
+            'notice_title' => 'Legacy probe renamed',
+            'description' => 'legacy probe',
+            'notice_type' => 'Office notice',
+            'display_date' => now()->toDateString(),
+            'expiry_date' => now()->addDays(10)->toDateString(),
+            'target_audience' => ['Office trainee', 'Staff/Faculty'],
+            'staff_scope' => 'all',
+        ])->assertSessionHasErrors('course_master_pks');
+
+        $stored = DB::table('notices_notification')->where('pk', $legacy)->first();
+        $this->assertSame('Legacy probe', $stored->notice_title, 'nothing was saved');
+        $this->assertSame('Office trainee', $stored->target_audience);
+        $this->assertNull($stored->audience_mode);
     }
 
     public function test_all_cannot_be_combined_with_another_audience(): void

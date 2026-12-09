@@ -94,8 +94,12 @@ class NoticeNotificationController extends Controller
         $query = $this->manageableNotices()
             ->with(['user', 'courses', 'departments', 'groupTypeMaps.courseGroupType'])
             ->withCount([
-                'audienceMaps as individual_count' => function ($q) {
-                    $q->whereIn('audience_type', [NoticeAudienceMap::TYPE_STUDENT, NoticeAudienceMap::TYPE_EMPLOYEE]);
+                // Counted per side: a combined notice can name trainees, staff, or both.
+                'audienceMaps as student_count' => function ($q) {
+                    $q->where('audience_type', NoticeAudienceMap::TYPE_STUDENT);
+                },
+                'audienceMaps as employee_count' => function ($q) {
+                    $q->where('audience_type', NoticeAudienceMap::TYPE_EMPLOYEE);
                 },
             ])
             ->orderBy('pk', 'DESC');

@@ -1463,7 +1463,11 @@ class UserController extends Controller
         $filterOptions = [
             'types'        => $distinctOf('notices_notification.notice_type'),
             'depts'        => $distinctOf('notice_author_dept.department_name'),
-            'audiences'    => $distinctOf('notices_notification.target_audience'),
+            // A combined notice stores "Office trainee, Staff/Faculty"; offer its
+            // parts, not the joined string, so each audience is one option.
+            'audiences'    => $distinctOf('notices_notification.target_audience')
+                ->flatMap(fn ($v) => array_map('trim', explode(',', $v)))
+                ->filter()->unique()->sort()->values(),
             'years'        => $years,
             'archiveCount' => $archiveCount,
         ];
@@ -1477,7 +1481,11 @@ class UserController extends Controller
         }
 
         if ($filters['audience'] !== '') {
-            $base->where('notices_notification.target_audience', $filters['audience']);
+            // Inclusive: a combined notice is listed under each audience it names.
+            // "All" never combines, so it stays an exact match.
+            $filters['audience'] === 'All'
+                ? $base->where('notices_notification.target_audience', 'All')
+                : $base->where('notices_notification.target_audience', 'like', '%'.addcslashes($filters['audience'], '%_\\').'%');
         }
 
         if ($filters['dept'] !== '') {
