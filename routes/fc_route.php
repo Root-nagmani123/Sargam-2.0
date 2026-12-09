@@ -361,7 +361,11 @@ Route::middleware($peerAdmin)->prefix('admin')->group(function () {
 // registration of the name peer.store - unauthenticated, and reachable directly
 // even though route('peer.store') resolved to the guarded peer/store below. It
 // is gone; the guarded one in the peer prefix group is the only submit endpoint.
-Route::middleware('auth')->group(function () {
+//
+// Gated on my_peer_evaluation (the "My Peer Evaluation" menu's permission, held
+// by the Officer Trainee role). `can:` has no super-admin bypass here, and a
+// login with no role is refused even when it is a member of the group.
+Route::middleware(['auth', 'can:my_peer_evaluation'])->group(function () {
     Route::get('/peer-evaluation', [PeerEvaluationController::class, 'user_index'])->name('peer.index');
     Route::get('/peer-evaluation/group/{groupId}/members', [PeerEvaluationController::class, 'getGroupMembers'])->name('peer.group.members');
 });
@@ -385,7 +389,7 @@ Route::middleware($peerAdmin)->group(function () {
 // Route::post('/peer-evaluation', [PeerEvaluationController::class, 'store'])->name('peer.store');
 
 // User-facing routes
-Route::prefix('peer')->middleware('auth')->group(function () {
+Route::prefix('peer')->middleware(['auth', 'can:my_peer_evaluation'])->group(function () {
     Route::get('my-groups', [PeerEvaluationController::class, 'user_groups'])->name('peer.user_groups');
     // The OT's own report: what their peers scored them, once the evaluation has
     // closed. Reached from the My Peer Evaluation list, not from a menu of its

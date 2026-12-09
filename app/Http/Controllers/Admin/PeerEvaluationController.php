@@ -264,6 +264,11 @@ class PeerEvaluationController extends Controller
      */
     public function getGroupMembers($groupId)
     {
+        // Names and logins of a group are for that group's own members only.
+        if (! PeerEvaluationForm::membershipOf((int) $groupId, (int) auth()->user()->pk)) {
+            return response()->json(['message' => 'You are not a member of this group.'], 403);
+        }
+
         $members = DB::table('peer_group_members')
             ->where('group_id', $groupId)
             ->select('member_pk', 'user_name as first_name', 'user_id')
