@@ -67,9 +67,21 @@
         @if ($verifying && ! $m['published'])
             <button type="button" class="btn coe-btn-header" id="msPublish"><span>Verify &amp; Publish</span></button>
         @endif
-        <button type="button" class="btn coe-btn-header" onclick="window.print()">
-            <i class="bi bi-download" aria-hidden="true"></i><span>Download</span>
-        </button>
+        @isset($pdfUrl)
+            {{-- Download = the PDF file (MarksheetDocument); Print = the browser print of the sheet. My Marksheet (no $pdfUrl) keeps print-only Download. --}}
+            <div class="d-flex align-items-center gap-2 ms-2">
+                <a href="{{ $pdfUrl }}" class="btn coe-btn-header" id="msDownloadPdf" title="Download PDF">
+                    <i class="bi bi-download" aria-hidden="true"></i><span>Download</span>
+                </a>
+                <button type="button" class="btn coe-btn-header" onclick="window.print()" title="Print">
+                    <i class="bi bi-printer" aria-hidden="true"></i><span>Print</span>
+                </button>
+            </div>
+        @else
+            <button type="button" class="btn coe-btn-header" onclick="window.print()">
+                <i class="bi bi-download" aria-hidden="true"></i><span>Download</span>
+            </button>
+        @endisset
     </x-breadcrum>
 
     <div class="ms-sheet">

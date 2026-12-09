@@ -6,7 +6,7 @@
         <div class="mt-sign">
             <div class="mt-sign-cap">{{ $designation === 'COE' ? '' : $caption.':' }}&nbsp;</div>
             @if ($sig)
-                <img src="{{ route('admin.coe.signature-master.file', ['signature' => $sig->pk]) }}" alt="Signature of {{ $sig->person_name }}">
+                <img src="{{ isset($sigSrc) ? $sigSrc($sig) : route('admin.coe.signature-master.file', ['signature' => $sig->pk]) }}" alt="Signature of {{ $sig->person_name }}">
                 <div>[{{ $sig->person_name }}]</div>
             @elseif (! $m['published'])
                 <div class="ms-sign-empty"></div>

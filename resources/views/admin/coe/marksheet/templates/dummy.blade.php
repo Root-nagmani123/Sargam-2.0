@@ -6,7 +6,7 @@
     $grandMax = 0;
 @endphp
 <div class="ms-head">
-    <img src="{{ asset('images/lbsnaa_logo.jpg') }}" alt="LBSNAA emblem">
+    <img src="{{ $logoSrc ?? asset('images/lbsnaa_logo.jpg') }}" alt="LBSNAA emblem">
     <div class="ms-hi">लाल बहादुर शास्त्री राष्ट्रीय प्रशासन अकादमी<br>(भारत सरकार)<br>मसूरी- 248179</div>
     <div class="ms-en">Lal Bahadur Shastri National Academy of Administration<br>(Government of India)<br>Mussoorie-248 179</div>
     <div class="ms-sub">Performance during the period of Training (Institutional as well as practical)<br>({{ $m['course'] }})</div>
@@ -54,7 +54,7 @@
 <div class="d-flex justify-content-between mt-2">
     {{-- Remarks are written by hand on the printed sheet (the number still shows in the lists). --}}
     <div class="flex-grow-1 me-4">Remarks: <span class="d-inline-block border-bottom border-dark" style="width: 70%;">&nbsp;</span></div>
-    <div>Result: <strong>{{ $m['result'] }}</strong></div>
+    <div class="ms-right">Result: <strong>{{ $m['result'] }}</strong></div>
 </div>
 
 <div class="ms-signs">
@@ -63,7 +63,7 @@
         <div class="ms-sign">
             <div class="ms-sign-cap">{{ $caption === 'Controller of Examination' ? '' : $caption.':' }}&nbsp;</div>
             @if ($sig)
-                <img src="{{ route('admin.coe.signature-master.file', ['signature' => $sig->pk]) }}" alt="Signature of {{ $sig->person_name }}">
+                <img src="{{ isset($sigSrc) ? $sigSrc($sig) : route('admin.coe.signature-master.file', ['signature' => $sig->pk]) }}" alt="Signature of {{ $sig->person_name }}">
                 <div>({{ $sig->person_name }})</div>
             @elseif (! $m['published'])
                 {{-- Blank until the UDC / AAO / COE verifies (MarksheetService::verify()). --}}

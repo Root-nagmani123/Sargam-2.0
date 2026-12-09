@@ -5,7 +5,7 @@
     $day = fn ($d) => e($d->format('d')).'<sup>'.e($d->format('S')).'</sup> '.e($d->format('F'));
 @endphp
 <div class="ms-head">
-    <img src="{{ asset('images/lbsnaa_logo.jpg') }}" alt="LBSNAA emblem">
+    <img src="{{ $logoSrc ?? asset('images/lbsnaa_logo.jpg') }}" alt="LBSNAA emblem">
     <div class="mt-name">Lal Bahadur Shastri<br>National Academy of Administration<br>Mussoorie-248179</div>
     <div class="mt-course">{{ $m['course'] }}</div>
     @if ($from && $to)

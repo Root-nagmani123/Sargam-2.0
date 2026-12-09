@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin\COE;
 
 use App\Http\Controllers\Concerns\ExportsMasterGrid;
 use App\Http\Controllers\Controller;
+use App\Services\COE\MarksheetDocument;
 use App\Services\COE\MarksheetService;
 use App\Services\COE\ReexamMarksheetService;
 use Illuminate\Http\JsonResponse;
@@ -136,7 +137,17 @@ class MarksheetController extends Controller
             'signatories' => MarksheetService::SIGNATORIES,
             'signatures' => $this->marksheets->signaturesFor($marksheet),
             'verifying' => $request->boolean('verify'),
+            'pdfUrl' => route('admin.coe.marksheet.download', ['sheet' => $sheet, 'ot' => $ot]),
         ]);
+    }
+
+    /** View Marksheet → Download: this marksheet as a PDF in its own LBSNAA layout (MarksheetDocument). */
+    public function download(string $sheet, string $ot, MarksheetDocument $document)
+    {
+        $marksheet = $this->marksheets->find($sheet, $ot);
+        abort_if($marksheet === null, 404);
+
+        return $document->pdf($marksheet, $this->marksheets->signaturesFor($marksheet));
     }
 
     /**

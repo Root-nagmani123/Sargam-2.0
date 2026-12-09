@@ -149,6 +149,25 @@ class CoeMarksheetTemplateFlowTest extends TestCase
             ->assertSee('Blank cells are not held in Sargam');
     }
 
+    /** View Marksheet → Download is the PDF of the marksheet; Print is its own button (2026-12-09). */
+    public function test_view_marksheet_downloads_the_marksheet_as_a_pdf(): void
+    {
+        $this->fixture('ZZ 999th Foundation Course');
+        $row = $this->rows()->where('sheet_key', (string) $this->drive->id)->first();
+        $params = ['sheet' => $this->drive->id, 'ot' => $row['code']];
+        $pdfUrl = route('admin.coe.marksheet.download', $params);
+
+        $this->actingAs($this->admin)->get(route('admin.coe.marksheet.show', $params))->assertOk()
+            ->assertSee($pdfUrl, false)->assertSee('bi-printer', false);
+
+        $pdf = $this->get($pdfUrl)->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertStringStartsWith('%PDF', $pdf->getContent());
+        $this->assertStringContainsString('attachment; filename="Marksheet_', $pdf->headers->get('Content-Disposition'));
+
+        // A marksheet that does not exist gives nothing.
+        $this->get(route('admin.coe.marksheet.download', ['sheet' => $this->drive->id, 'ot' => 999999999]))->assertNotFound();
+    }
+
     /* ───────────── Fixture ───────────── */
 
     /** The marksheet rows of both tabs, from a fresh service. */

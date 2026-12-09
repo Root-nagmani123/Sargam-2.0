@@ -30,7 +30,7 @@
 @endphp
 <div class="mt-sheet mt-phase2">
     <div class="ms-head">
-        <img src="{{ asset('images/lbsnaa_logo.jpg') }}" alt="LBSNAA emblem">
+        <img src="{{ $logoSrc ?? asset('images/lbsnaa_logo.jpg') }}" alt="LBSNAA emblem">
         <div class="ms-hi">लाल बहादुर शास्त्री राष्ट्रीय प्रशासन अकादमी<br>(भारत सरकार)<br>मसूरी-248 179</div>
         <div class="ms-en">Lal Bahadur Shastri National Academy of Administration<br>(Government of India)<br>Mussoorie-248 179</div>
         <div class="ms-sub">Performance during the period of Training (Institutional as well as practical)</div>

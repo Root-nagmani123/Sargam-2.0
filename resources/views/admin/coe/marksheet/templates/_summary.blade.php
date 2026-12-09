@@ -68,7 +68,7 @@
 
 <div class="mt-note">
     <div>Note: Pass marks {{ $percent }}% in each subject.</div>
-    <div>Result: <strong>{{ $m['result'] }}</strong></div>
+    <div class="ms-right">Result: <strong>{{ $m['result'] }}</strong></div>
 </div>
 
 @include('admin.coe.marksheet.templates._signatures')

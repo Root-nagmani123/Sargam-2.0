@@ -2439,6 +2439,10 @@ Route::middleware(['auth'])->prefix('admin/coe')->name('admin.coe.')->group(func
     // {sheet}: the examination drive id, or c<course pk> for a legacy course-wise marksheet.
     Route::get('marksheet-generation/view/{sheet}/{ot}', [\App\Http\Controllers\Admin\COE\MarksheetController::class, 'show'])
         ->middleware('menu.permission:coe_marksheet_generation,coe_verified_marksheet')->name('marksheet.show');
+    // View Marksheet → Download: the marksheet as a PDF in its own LBSNAA layout (MarksheetDocument).
+    Route::get('marksheet-generation/view/{sheet}/{ot}/pdf', [\App\Http\Controllers\Admin\COE\MarksheetController::class, 'download'])
+        ->where('sheet', 'c?\d+')->whereNumber('ot')
+        ->middleware('menu.permission:coe_marksheet_generation,coe_verified_marksheet')->name('marksheet.download');
     // Re-exam marksheets (Pass / Fail only), the Re-exam tab of the two pages above: ReexamMarksheetController.
     Route::get('marksheet-generation/reexam', [\App\Http\Controllers\Admin\COE\ReexamMarksheetController::class, 'generation'])
         ->middleware('menu.permission:coe_marksheet_generation')->name('reexam-marksheet.index');

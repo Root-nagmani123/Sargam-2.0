@@ -8,6 +8,18 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-09: View Marksheet: Download gives the PDF; Print is its own button.** Download used to
+  be `window.print()`. On View Marksheet (Marksheet Generation / Verified Marksheet) **Download**
+  now downloads `Marksheet_<RollNo>.pdf` (`GET marksheet-generation/view/{sheet}/{ot}/pdf`,
+  `marksheet.download`, same permissions as the view, `MarksheetController::download`) and
+  **Print** prints the sheet as before. PDF only (decided; no Excel). `MarksheetDocument::pdf()`:
+  mPDF (Hindi headings) renders the **same template** (fc / phase1 / phase2 / dummy) through
+  `marksheet/pdf` (float CSS for the screen's flex / grid rows; images as local paths via
+  `$logoSrc` / `$sigSrc`, which the templates now take; logo as a 12% watermark); audit-logged
+  (`Marksheet download`). Only on View Marksheet (decided): View Re-exam Marksheet and My Marksheet
+  keep their print-only Download (`show.blade.php` shows the new buttons only with `$pdfUrl`).
+  Tests: `CoeMarksheetTemplateFlowTest::test_view_marksheet_downloads_the_marksheet_as_a_pdf`.
+
 - **2026-12-09: Faculty question paper: the paper is looked up once per action.** Optimization report
   #1 / #2. Each faculty action built the faculty's whole paper list 2–4 times (findForFaculty, then
   ownPaper again, then a second QuestionPaper query). Now `QuestionPaperService::lookup($faculty, $id)`
@@ -1199,11 +1211,12 @@ All rules in `ResultMarksService` (RMS) and `MarksModeration`.
 - **Layout per course** (2026-12-08): `templateFor()` → `fc` / `phase1` / `phase2` / `dummy`, views
   under `marksheet/templates/`; FC / Phase-I / Phase-II fold the course's Director Assessment drive
   into the subject drive's marksheet (see New functionality). Dummy courses are drive-wise as above.
-- No server PDF: `marksheet/show.blade.php` prints A4 via `window.print()` with `@page { margin: 0 }`, so the browser adds no date / title / URL (the sheet pads 12mm itself). The sheet
+- Print: `marksheet/show.blade.php` prints A4 via `window.print()` with `@page { margin: 0 }`, so the browser adds no date / title / URL (the sheet pads 12mm itself). The sheet
   itself doesn't print the marksheet number; under the table it has a blank
   "Remarks: ____" line (handwritten) next to Result. The LBSNAA logo
   (`images/lbsnaa_logo.jpg`) sits centred behind the sheet as a 12% opacity watermark
-  (`.ms-watermark`, also printed).
+  (`.ms-watermark`, also printed). View Marksheet's Download is a server PDF
+  (`MarksheetDocument`, 2026-12-09) from the same templates, so a template change shows in both.
 
 ## Notifications
 
