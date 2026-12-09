@@ -133,6 +133,111 @@
     .member-index-page .mbr-download-btn {
         text-decoration: none;
     }
+
+    /* ---- Filter toolbar layout ------------------------------------------------
+       Layout only — the chip styling stays in custom.css (.programme-dt-*).
+
+       Wide:    Filters [Type][Group][Dept][Status] [Reset]   [Columns][Search]
+       Medium:  Filters [Type][Group][Dept][Status] [Reset]
+                                                    [Columns][Search]
+       Narrow:  Filters [Type ][Group ]                (2 × 2)
+                        [Dept ][Status]
+                                                    [Columns][Search]
+       Phone:   Filters / one select per line / Columns + Search full width
+
+       The steps follow the toolbar's own width (container queries), not the
+       viewport's: the left sidebar open or closed changes the space by ~300px
+       at the same screen size. Without container-query support it degrades to
+       the wide/medium flex-wrap layout, which still works. */
+    .member-index-page .mbr-toolbar {
+        container: mbr-toolbar / inline-size;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.75rem 1rem;
+    }
+
+    .member-index-page .mbr-filter-row {
+        container: mbr-filters / inline-size;
+        flex: 1 1 620px;
+        min-width: 0;
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+    }
+
+    .member-index-page .mbr-filter-grid {
+        flex: 1 1 auto;
+        min-width: 0;
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 0.75rem;
+    }
+
+    /* custom.css fixes the chip at 180px; inside the grid the column sets it. */
+    .member-index-page .mbr-filter-grid .programme-dt-filter-select {
+        width: auto;
+        min-width: 0;
+    }
+
+    /* custom.css makes Reset 100% wide under 768px; here it sizes to its label. */
+    .member-index-page .mbr-filter-row .programme-dt-btn-reset {
+        flex: 0 0 auto;
+        width: auto;
+    }
+
+    .member-index-page .mbr-tools-row {
+        flex: 0 0 auto;
+        margin-left: auto;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    .member-index-page .mbr-tools-row .programme-dt-btn-columns {
+        flex: 0 0 auto;
+    }
+
+    /* custom.css makes the search 100% wide under 992px, which would push it
+       below Columns; it stays a fixed width beside it instead. */
+    .member-index-page .mbr-tools-row .programme-dt-search {
+        flex: 0 0 260px;
+        width: 260px;
+    }
+
+    @container mbr-filters (max-width: 640px) {
+        .member-index-page .mbr-filter-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+
+    @container mbr-filters (max-width: 400px) {
+        .member-index-page .mbr-filter-grid {
+            grid-template-columns: minmax(0, 1fr);
+        }
+    }
+
+    @container mbr-toolbar (max-width: 560px) {
+        .member-index-page .mbr-filter-row {
+            flex-basis: 100%;
+            flex-direction: column;
+            align-items: stretch;
+        }
+
+        .member-index-page .mbr-filter-row .programme-dt-btn-reset {
+            align-self: flex-start;
+        }
+
+        .member-index-page .mbr-tools-row {
+            flex: 1 1 100%;
+            margin-left: 0;
+        }
+
+        .member-index-page .mbr-tools-row .programme-dt-search {
+            flex: 1 1 auto;
+            width: auto;
+        }
+    }
 </style>
 @endpush
 
@@ -239,18 +344,19 @@
 
     <div class="card border-0 shadow-sm rounded-1 overflow-hidden">
         <div class="card-body p-3 p-md-4">
-            <div class="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3 mb-4 programme-dt-toolbar">
+            <div class="programme-dt-toolbar mbr-toolbar mb-4">
                 {{-- Type / Group / Department. Server-side filters, not DataTables
                      column search: they change the query the grid, the exports and
                      the print sheet all run, so the three can never disagree.
                      Classes are the shared programme-dt chrome (custom.css), same
                      as the Attendance toolbar. --}}
-                {{-- The selects sit in their own wrapping box beside the label, so a
-                     select that wraps lines up under "All Types", not under "Filters". --}}
-                <div class="d-flex align-items-start gap-3">
-                    <span class="programme-dt-filters-label" style="line-height: 40px;">Filters</span>
+                {{-- Row 1: label + the four selects in an equal-width grid (4 / 2 / 1
+                     columns by breakpoint, see .mbr-filter-grid above), so no select
+                     is ever left alone on a line. Row 2: Columns + Search. --}}
+                <div class="mbr-filter-row">
+                    <span class="programme-dt-filters-label">Filters</span>
 
-                    <div class="d-flex flex-wrap align-items-center gap-3 flex-grow-1" style="min-width: 0;">
+                    <div class="mbr-filter-grid">
                     <div class="programme-dt-filter-select">
                         <select id="memberFilterType" class="form-select member-filter" data-filter-key="type_filter"
                             aria-label="Filter by employee type">
@@ -296,14 +402,14 @@
                             @endforeach
                         </select>
                     </div>
+                    </div>
 
                     <button type="button" class="btn programme-dt-btn-reset d-none" id="memberResetFilters">
                         Reset Filters
                     </button>
-                    </div>
                 </div>
 
-                <div class="d-flex flex-wrap align-items-center gap-2 ms-lg-auto">
+                <div class="mbr-tools-row">
                     <button type="button" class="btn programme-dt-btn-columns" id="memberBtnColumns"
                         data-bs-toggle="modal" data-bs-target="#memberColumnVisibilityModal"
                         title="Show / hide columns">
@@ -544,6 +650,16 @@ $(function () {
             });
         });
     })();
+
+    // Select2 copies the selected text into a native `title`, which pops a stray
+    // "All Types" box on hover. Drop it only when the text fits — a truncated
+    // long department name keeps its tooltip so the full name is still readable.
+    // Delegated, because Select2 rewrites the title on every change.
+    $(document).on('mouseenter', '.member-index-page .programme-dt-filter-select .select2-selection__rendered', function () {
+        if (this.scrollWidth <= this.clientWidth) {
+            this.removeAttribute('title');
+        }
+    });
 
     window.memberSyncExportLinks = function () {
         var hidden = memberGetHiddenCols();
