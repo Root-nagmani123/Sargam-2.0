@@ -563,8 +563,11 @@ Route::middleware(['auth'])->prefix('admin/peer/reports')->group(function () {
 | Three nested levels: events -> groups -> columns. The two nested levels are
 | fetched on demand and return rendered HTML, so the markup stays in blades.
 | Two-segment paths throughout, matching the other peer routes.
+|
+| Gated on the menu's permission: `can:` has no super-admin bypass here, so a
+| role (Super Admin included) must be granted peer_evaluation_columns on /roles.
 */
-Route::middleware(['auth'])->prefix('admin/peer/columns')->group(function () {
+Route::middleware(['auth', 'can:peer_evaluation_columns'])->prefix('admin/peer/columns')->group(function () {
     Route::get('/', [PeerEvaluationColumnController::class, 'index'])
         ->name('admin.peer.columns.index');
     Route::get('/options/scope', [PeerEvaluationColumnController::class, 'options'])
