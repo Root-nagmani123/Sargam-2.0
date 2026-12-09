@@ -182,9 +182,12 @@
                 var rows = '';
                 group.menus.forEach(function (menu) {
                     var children = (menu.children || []).filter(function (c) { return isLink(c.url) && (groupHit || matches(menu.name) || matches(c.name)); });
-                    var self = isLink(menu.url) && (groupHit || matches(menu.name));
+                    // As the web sidebar (SidebarController::sidebarMenus): a menu with sub-menus only
+                    // groups them. Its own address is a placeholder (/master_data, /purchase_order, ...)
+                    // that opens "not found", so it is a heading, never a link.
+                    var self = !(menu.children || []).length && isLink(menu.url) && (groupHit || matches(menu.name));
                     if (children.length) {
-                        rows += self ? menuRow(menu, false) : '<div class="app-row__heading">' + esc(menu.name) + '</div>';
+                        rows += '<div class="app-row__heading">' + esc(menu.name) + '</div>';
                         rows += children.map(function (c) { return menuRow(c, true); }).join('');
                     } else if (self) {
                         rows += menuRow(menu, false);
