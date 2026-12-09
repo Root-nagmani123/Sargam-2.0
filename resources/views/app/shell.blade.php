@@ -99,6 +99,10 @@
                 <a class="list-group-item list-group-item-action app-row" href="{{ route('admin.password.change_password') }}">
                     <i class="bi bi-key app-row__icon" aria-hidden="true"></i><span class="app-row__title">Change password</span><i class="bi bi-chevron-right app-row__chevron" aria-hidden="true"></i>
                 </a>
+                {{-- Shown by app-shell.js only in an app build with push notifications. --}}
+                <button type="button" class="list-group-item list-group-item-action app-row" id="pushRow" hidden>
+                    <i class="bi bi-bell app-row__icon" aria-hidden="true"></i><span class="app-row__title">Notifications</span><span class="app-row__value" id="pushState"></span><i class="bi bi-chevron-right app-row__chevron" aria-hidden="true"></i>
+                </button>
                 <a class="list-group-item list-group-item-action app-row" href="{{ route('account-deletion.index') }}">
                     <i class="bi bi-person-dash app-row__icon" aria-hidden="true"></i><span class="app-row__title">Account deletion</span><i class="bi bi-chevron-right app-row__chevron" aria-hidden="true"></i>
                 </a>

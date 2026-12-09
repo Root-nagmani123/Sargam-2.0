@@ -392,6 +392,25 @@
         if (e.persisted) { load(state.tab, true); if (state.tab !== 'alerts') loadAlerts(true); }
     });
 
+    // Profile → Notifications: On/Off, and a way back after refusing the permission prompt.
+    function showPushState() {
+        if (!native.pushStatus) return;
+        native.pushStatus().then(function (status) {
+            $('pushRow').hidden = status === null;
+            if (status === null) return;
+            var state = $('pushState');
+            state.textContent = status === 'on' ? 'On' : 'Off · turn on';
+            state.classList.toggle('app-row__value--off', status === 'off');
+        });
+    }
+    $('pushRow').addEventListener('click', function () {
+        native.turnOnPush().then(function () { window.setTimeout(showPushState, 500); }, function () {
+            toast('Open Android Settings → Apps → Sargam → Notifications', 'error');
+        });
+    });
+    window.addEventListener('sargam:resume', showPushState);   // back from Android's settings
+    showPushState();
+
     native.appInfo().then(function (info) {
         if (info && info.version) $('appVersion').textContent = 'Sargam 2.0 · app ' + info.version + ' (' + info.build + ') · LBSNAA';
     });

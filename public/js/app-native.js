@@ -170,31 +170,61 @@
                 window.dispatchEvent(new CustomEvent('sargam:resume'));
             });
 
-            if (PUSH_ENDPOINT) registerPush();
+            if (PUSH_ENDPOINT) {
+                registerPush(false);
+                // Notifications turned on in Android's settings while away: register on return.
+                if (P.App) P.App.addListener('resume', function () { registerPush(false); });
+            }
         }).catch(function () {});
     }
 
-    /** Ask once (Android 13+ shows the permission prompt), then hand this phone's token to the server. */
-    function registerPush() {
-        var meta = document.querySelector('meta[name="csrf-token"]');
-        var csrf = meta ? meta.content : '';
-        // Once per sign-in: the CSRF token changes when the session does.
-        var key = 'sargam.push:' + csrf;
+    // Profile's Notifications row (app-shell.js). Null: this build has no push.
+    api.pushStatus = function () {
+        if (!PUSH_ENDPOINT || !P.PushNotifications || !P.Sargam || !P.Sargam.notificationsEnabled) return Promise.resolve(null);
+        return P.Sargam.pushAvailable().then(function (r) {
+            if (!r || !r.available) return null;
+            return P.Sargam.notificationsEnabled().then(function (s) { return s.enabled ? 'on' : 'off'; });
+        }).catch(function () { return null; });
+    };
+    // Off: Android's prompt while it may still be shown, else the app's notification settings.
+    // On: the settings, to change them.
+    api.turnOnPush = function () {
+        return P.PushNotifications.checkPermissions().then(function (s) {
+            if (/^prompt/.test(s.receive)) return registerPush(true);
+            return P.Sargam.openNotificationSettings();
+        });
+    };
+
+    var tokenSent = 'sargam.pushSent:' + ((document.querySelector('meta[name="csrf-token"]') || {}).content || '');
+    var listening = false;
+
+    /**
+     * Hand this phone's token to the server once per sign-in (the CSRF token changes with the
+     * session). Android 13+ shows its permission prompt by itself only the first time; after
+     * a refusal only the user's tap on Notifications (askAgain) asks again.
+     */
+    function registerPush(askAgain) {
         try {
-            if (window.sessionStorage.getItem(key)) return;
-            window.sessionStorage.setItem(key, '1');
+            if (!askAgain && window.sessionStorage.getItem(tokenSent)) return Promise.resolve();
         } catch (e) { /* storage unavailable: register on every page, which is harmless */ }
 
-        P.PushNotifications.addListener('registration', function (t) {
-            fetch(PUSH_ENDPOINT, {
-                method: 'POST',
-                credentials: 'same-origin',
-                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf, 'X-Requested-With': 'XMLHttpRequest' },
-                body: JSON.stringify({ push_token: t && t.value }),
-            }).catch(function () {});
-        });
-        P.PushNotifications.checkPermissions().then(function (status) {
-            return /^prompt/.test(status.receive) ? P.PushNotifications.requestPermissions() : status;
+        if (!listening) {
+            listening = true;
+            P.PushNotifications.addListener('registration', function (t) {
+                var meta = document.querySelector('meta[name="csrf-token"]');
+                fetch(PUSH_ENDPOINT, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': meta ? meta.content : '', 'X-Requested-With': 'XMLHttpRequest' },
+                    body: JSON.stringify({ push_token: t && t.value }),
+                }).then(function (r) {
+                    if (r.ok) { try { window.sessionStorage.setItem(tokenSent, '1'); } catch (e) { /* see above */ } }
+                }).catch(function () {});
+            });
+        }
+        return P.PushNotifications.checkPermissions().then(function (status) {
+            var ask = status.receive === 'prompt' || (askAgain && status.receive === 'prompt-with-rationale');
+            return ask ? P.PushNotifications.requestPermissions() : status;
         }).then(function (status) {
             if (status.receive === 'granted') return P.PushNotifications.register();
         }).catch(function () {});

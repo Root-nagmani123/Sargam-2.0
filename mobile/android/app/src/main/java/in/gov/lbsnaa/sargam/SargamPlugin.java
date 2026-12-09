@@ -7,6 +7,8 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.MediaStore;
+import android.provider.Settings;
+import androidx.core.app.NotificationManagerCompat;
 import android.webkit.CookieManager;
 import android.webkit.URLUtil;
 import com.getcapacitor.JSObject;
@@ -47,6 +49,28 @@ public class SargamPlugin extends Plugin {
         JSObject result = new JSObject();
         result.put("available", id != 0);
         call.resolve(result);
+    }
+
+    /** Whether Android will show this app's notifications (permission and the app's switch in Settings). */
+    @PluginMethod
+    public void notificationsEnabled(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("enabled", NotificationManagerCompat.from(getContext()).areNotificationsEnabled());
+        call.resolve(result);
+    }
+
+    /** The app's notification settings, where a user who refused the prompt can turn them on. */
+    @PluginMethod
+    public void openNotificationSettings(PluginCall call) {
+        Intent intent = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+            ? new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getContext().getPackageName())
+            : new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getContext().getPackageName()));
+        try {
+            getActivity().startActivity(intent);
+            call.resolve();
+        } catch (ActivityNotFoundException e) {
+            call.reject("Settings are not available.");
+        }
     }
 
     @PluginMethod

@@ -50,6 +50,8 @@ body.app-shell { background: var(--app-canvas); color: var(--app-ink); overflow-
 .app-row__icon { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--ds-radius-card, .5rem); background: #eef3f9; color: var(--app-primary); font-size: 18px; }
 .app-row__title { flex: 1; min-width: 0; font-weight: 500; }
 .app-row__chevron { flex: none; color: var(--app-muted); font-size: 14px; }
+.app-row__value { flex: none; color: var(--app-muted); font-size: .875rem; }
+.app-row__value--off { color: #b42318; font-weight: 600; }
 .app-row--child { padding-left: 3.75rem !important; }
 .app-row__heading { padding: .75rem 1rem .25rem 3.75rem; color: var(--app-muted); font-size: .8125rem; font-weight: 600; }
 
