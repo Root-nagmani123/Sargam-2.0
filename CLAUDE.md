@@ -8,6 +8,16 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-09: Faculty question paper: the paper is looked up once per action.** Optimization report
+  #1 / #2. Each faculty action built the faculty's whole paper list 2–4 times (findForFaculty, then
+  ownPaper again, then a second QuestionPaper query). Now `QuestionPaperService::lookup($faculty, $id)`
+  gives the row **and** its paper from one build (`facultyEntries()`; `papersForFaculty()` = its
+  rows, unchanged), and `ownPaper` / `paperFor` / `selfEditable` / `editorHtmlFor` /
+  `translationHtmlFor` take it as `$found`; `addNextVersion()` takes the `QuestionPaper`. The
+  controller's create / selfEdit / editTranslation / hidden pass it on. Rules unchanged (who owns a
+  paper is still "the row is in the faculty's list"); no screen change. Dev: Edit & Self-Translate
+  27 → 9 queries, Paper Hidden beacon 18 → 9.
+
 - **2026-12-08: Marksheet templates: FC, Phase-I, Phase-II and dummy, picked by course name.** The
   printed marksheet follows the LBSNAA formats the client sent (FC 2025, Phase-I 2024, Final Ph.-II).
   `MarksheetService::templateFor()`: full name (else short name) with "Phase-I" → `phase1`,
@@ -973,6 +983,9 @@ system row excluded); the subject's faculty writes them all.
   in the Reopened bell) or **delete** (route only, no button, any status).
 - Faculty routes use the **`examination_drive_component_maps.id`** as `{paper}` (the faculty map
   id until 2026-12-07); Rajbhasha and admin routes use `question_papers.id`.
+- A faculty owns a paper when its row is in `papersForFaculty()`. Look it up **once** per action
+  with `QuestionPaperService::lookup()` (row + paper) and pass it as `$found`; don't call
+  `findForFaculty()` / `paperFor()` again in the same action (each builds the whole list).
 - **OTP** (`FreezeOtpService`): hashed in cache 10 min, 5 sends / 5 wrong tries per 10 min,
   sent via `GupshupSmsService` using `COE_FREEZE_OTP_DLT_TEMPLATE_ID` /
   `COE_FREEZE_OTP_MESSAGE`. If unset, local/testing/staging **write the OTP to

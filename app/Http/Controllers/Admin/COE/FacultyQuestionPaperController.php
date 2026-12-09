@@ -135,8 +135,10 @@ class FacultyQuestionPaperController extends Controller
     public function create(Request $request, int $paper)
     {
         $facultyPk = $this->facultyPk();
-        $row = $this->papers->findForFaculty($facultyPk, $paper);
-        abort_if($row === null, 404);
+        // Looked up once and handed on, so the faculty's list is built once per request.
+        $found = $this->papers->lookup($facultyPk, $paper);
+        abort_if($found === null, 404);
+        $row = $found['row'];
 
         if (! $row['editable']) {
             return redirect()->route('admin.coe.faculty-question-paper.index')
@@ -146,7 +148,7 @@ class FacultyQuestionPaperController extends Controller
         return view('admin.coe.question_paper_editor', [
             'pageTitle' => 'Add Question Paper',
             'paper' => $row,
-            'editorHtml' => $this->papers->editorHtmlFor($facultyPk, $paper),
+            'editorHtml' => $this->papers->editorHtmlFor($facultyPk, $paper, $found),
             'templates' => self::TEMPLATES,
             'listUrl' => route('admin.coe.faculty-question-paper.index'),
             'saveUrl' => route('admin.coe.faculty-question-paper.upload', $paper),
@@ -234,11 +236,11 @@ class FacultyQuestionPaperController extends Controller
     public function hidden(Request $request, int $paper): Response
     {
         $reason = $request->validate(['reason' => 'required|in:'.implode(',', array_keys(QuestionPaperLogger::HIDDEN_REASONS))])['reason'];
-        $facultyPk = $this->facultyPk();
-        $row = $this->papers->findForFaculty($facultyPk, $paper);
-        abort_if($row === null, 404);
+        // Fired on every blur / PrintScreen: one lookup gives the row and its paper.
+        $found = $this->papers->lookup($this->facultyPk(), $paper);
+        abort_if($found === null, 404);
+        ['row' => $row, 'paper' => $qp] = $found;
 
-        $qp = $this->papers->paperFor($facultyPk, $paper);
         $detail = QuestionPaperLogger::HIDDEN_REASONS[$reason];
         $this->log->record(QuestionPaperLogger::ROLE_FACULTY, QuestionPaperLogger::MODULE_PAPER, QuestionPaperLogger::HIDDEN,
             $qp, $qp ? $detail : $row['code'].' · '.$detail);
@@ -286,17 +288,17 @@ class FacultyQuestionPaperController extends Controller
     public function selfEdit(Request $request, int $paper)
     {
         $facultyPk = $this->facultyPk();
-        $row = $this->papers->findForFaculty($facultyPk, $paper);
-        abort_if($row === null, 404);
-        if (! $this->papers->selfEditable($facultyPk, $paper)) {
+        $found = $this->papers->lookup($facultyPk, $paper);
+        abort_if($found === null, 404);
+        if (! $this->papers->selfEditable($facultyPk, $paper, $found)) {
             return redirect()->route('admin.coe.faculty-question-paper.index')
                 ->with('error', QuestionPaperService::TRANSLATION_LOCKED_MESSAGE);
         }
 
         return view('admin.coe.question_paper_editor', [
             'pageTitle' => 'Edit & Self-Translate',
-            'paper' => $row,
-            'editorHtml' => $this->papers->editorHtmlFor($facultyPk, $paper),
+            'paper' => $found['row'],
+            'editorHtml' => $this->papers->editorHtmlFor($facultyPk, $paper, $found),
             'templates' => self::TEMPLATES,
             'listUrl' => route('admin.coe.faculty-question-paper.index'),
             'saveUrl' => route('admin.coe.faculty-question-paper.self.store', $paper),
@@ -329,18 +331,19 @@ class FacultyQuestionPaperController extends Controller
     public function editTranslation(Request $request, int $paper)
     {
         $facultyPk = $this->facultyPk();
-        $row = $this->papers->findForFaculty($facultyPk, $paper);
-        abort_if($row === null, 404);
+        $found = $this->papers->lookup($facultyPk, $paper);
+        abort_if($found === null, 404);
+        $row = $found['row'];
 
         try {
-            $html = $this->papers->translationHtmlFor($facultyPk, $paper);
+            $html = $this->papers->translationHtmlFor($facultyPk, $paper, $found);
         } catch (ValidationException $e) {
             return redirect()->route('admin.coe.faculty-question-paper.index')
                 ->with('error', collect($e->errors())->flatten()->first());
         }
 
         // The page holds the translation: logged like a view.
-        $qp = $this->papers->paperFor($facultyPk, $paper);
+        $qp = $found['paper'];
         $this->log->record(QuestionPaperLogger::ROLE_FACULTY, QuestionPaperLogger::MODULE_TRANSLATION, QuestionPaperLogger::OPENED, $qp, 'of V'.$qp->version);
 
         return view('admin.coe.question_paper_editor', [

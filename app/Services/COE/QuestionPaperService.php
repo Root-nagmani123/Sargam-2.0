@@ -124,6 +124,30 @@ class QuestionPaperService
      */
     public function papersForFaculty(int $facultyPk): Collection
     {
+        return $this->facultyEntries($facultyPk)->pluck('row')->values();
+    }
+
+    /**
+     * One of the faculty's papers by its list id (a component row id), with its QuestionPaper
+     * (null until added): ['row' => papersForFaculty()'s row, 'paper' => ?QuestionPaper], or null
+     * when it is not theirs. Built from the same list, so the rules are papersForFaculty()'s. Look
+     * it up once per action and hand it to the methods below (their $found), so the list is not
+     * built again for each.
+     *
+     * @return array{row: array, paper: ?QuestionPaper}|null
+     */
+    public function lookup(int $facultyPk, int $paperId): ?array
+    {
+        return $this->facultyEntries($facultyPk)->first(fn (array $entry) => $entry['row']['id'] === $paperId);
+    }
+
+    /**
+     * papersForFaculty()'s rows, each with the QuestionPaper behind it.
+     *
+     * @return Collection<int, array{row: array, paper: ?QuestionPaper}>
+     */
+    private function facultyEntries(int $facultyPk): Collection
+    {
         // TODO: list frozen drives only, once COE freeze is saved on the drive.
         $maps = ExaminationDriveFacultyMap::with(['drive.course', 'drive.term', 'subject'])
             ->where('faculty_master_pk', $facultyPk)
@@ -143,8 +167,12 @@ class QuestionPaperService
                 $own = $components->get(self::key($map->examination_drive_id, $map->subject_master_pk), collect());
 
                 return $own->isEmpty()
-                    ? [$this->toRow($map, null, null)]
-                    : $own->map(fn (ExaminationDriveComponentMap $c) => $this->toRow($map, $c, $added->get((int) $c->id)))->all();
+                    ? [['row' => $this->toRow($map, null, null), 'paper' => null]]
+                    : $own->map(function (ExaminationDriveComponentMap $c) use ($map, $added) {
+                        $paper = $added->get((int) $c->id);
+
+                        return ['row' => $this->toRow($map, $c, $paper), 'paper' => $paper];
+                    })->all();
             })
             ->values();
     }
@@ -200,7 +228,7 @@ class QuestionPaperService
     /** One of the faculty's papers by its list id (a component row id), or null when it is not theirs. */
     public function findForFaculty(int $facultyPk, int $paperId): ?array
     {
-        return $this->papersForFaculty($facultyPk)->first(fn (array $row) => $row['id'] === $paperId);
+        return $this->lookup($facultyPk, $paperId)['row'] ?? null;
     }
 
     /**
@@ -251,10 +279,11 @@ class QuestionPaperService
      */
     public function saveOriginalPaper(int $facultyPk, int $paperId, string $html): QuestionPaper
     {
-        $row = $this->findForFaculty($facultyPk, $paperId);
-        if ($row === null) {
+        $found = $this->lookup($facultyPk, $paperId);
+        if ($found === null) {
             throw (new ModelNotFoundException())->setModel(ExaminationDriveComponentMap::class, [$paperId]);
         }
+        $row = $found['row'];
         if (! $row['editable']) {
             throw ValidationException::withMessages(['paper' => $this->lockedMessage($row)]);
         }
@@ -267,7 +296,7 @@ class QuestionPaperService
 
         return $row['status'] === QuestionPaper::STATUS_PENDING_FACULTY
             ? $this->addFirstVersion($facultyPk, $paperId, $row, $contents)
-            : $this->addNextVersion($facultyPk, $paperId, $contents);
+            : $this->addNextVersion($this->ownPaper($facultyPk, $paperId, $found), $contents);
     }
 
     /** Why a paper cannot be added or edited now, for one of papersForFaculty()'s rows. */
@@ -287,14 +316,15 @@ class QuestionPaperService
      * The paper written in the editor, cleaned again, to start "Edit Original
      * Paper" from - or null when it has none (not added yet, or an older .docx upload).
      */
-    public function editorHtmlFor(int $facultyPk, int $paperId): ?string
+    public function editorHtmlFor(int $facultyPk, int $paperId, ?array $found = null): ?string
     {
-        $row = $this->findForFaculty($facultyPk, $paperId);
+        $found ??= $this->lookup($facultyPk, $paperId);
+        $row = $found['row'] ?? null;
         if ($row === null || in_array($row['status'], [QuestionPaper::STATUS_PENDING_FACULTY, self::STATUS_PENDING_CC], true)) {
             return null;
         }
 
-        $paper = $this->ownPaper($facultyPk, $paperId);
+        $paper = $this->ownPaper($facultyPk, $paperId, $found);
         if (! str_ends_with(strtolower((string) $paper->original_file_name), '.html')) {
             return null;
         }
@@ -310,9 +340,9 @@ class QuestionPaperService
      * @throws ModelNotFoundException when the paper is not this faculty's
      * @throws ValidationException when its translation cannot be edited now
      */
-    public function translationHtmlFor(int $facultyPk, int $paperId): string
+    public function translationHtmlFor(int $facultyPk, int $paperId, ?array $found = null): string
     {
-        $paper = $this->ownPaper($facultyPk, $paperId);
+        $paper = $this->ownPaper($facultyPk, $paperId, $found);
         if (! $this->translationEditable($paper)) {
             throw ValidationException::withMessages(['paper' => self::TRANSLATION_LOCKED_MESSAGE]);
         }
@@ -356,11 +386,12 @@ class QuestionPaperService
      */
     public function saveOriginalSelf(int $facultyPk, int $paperId, string $html): QuestionPaper
     {
-        $row = $this->findForFaculty($facultyPk, $paperId);
-        if ($row === null) {
+        $found = $this->lookup($facultyPk, $paperId);
+        if ($found === null) {
             throw (new ModelNotFoundException())->setModel(ExaminationDriveComponentMap::class, [$paperId]);
         }
-        if (! $this->translationEditable($this->ownPaper($facultyPk, $paperId))) {
+        $paper = $this->ownPaper($facultyPk, $paperId, $found);
+        if (! $this->translationEditable($paper)) {
             throw ValidationException::withMessages(['paper' => self::TRANSLATION_LOCKED_MESSAGE]);
         }
 
@@ -369,7 +400,7 @@ class QuestionPaperService
             throw ValidationException::withMessages(['paper_html' => 'Write the question paper before uploading it.']);
         }
 
-        return $this->addNextVersion($facultyPk, $paperId, $this->sanitizer->toDocument($row['name'], $clean), false);
+        return $this->addNextVersion($paper, $this->sanitizer->toDocument($found['row']['name'], $clean), false);
     }
 
     /**
@@ -405,9 +436,9 @@ class QuestionPaperService
     }
 
     /** Whether "Edit & Self-Translate" is open on the faculty's paper (as Edit Translated Paper). */
-    public function selfEditable(int $facultyPk, int $paperId): bool
+    public function selfEditable(int $facultyPk, int $paperId, ?array $found = null): bool
     {
-        return $this->translationEditable($this->paperFor($facultyPk, $paperId));
+        return $this->translationEditable($this->paperFor($facultyPk, $paperId, $found));
     }
 
     private function addFirstVersion(int $facultyPk, int $paperId, array $row, string $contents): QuestionPaper
@@ -466,9 +497,9 @@ class QuestionPaperService
      * With $toRajbhasha false (Edit & Self-Translate) it stays Pending Verification with
      * the faculty instead. The previous version's file is removed once the new one is recorded.
      */
-    private function addNextVersion(int $facultyPk, int $paperId, string $contents, bool $toRajbhasha = true): QuestionPaper
+    private function addNextVersion(QuestionPaper $paper, string $contents, bool $toRajbhasha = true): QuestionPaper
     {
-        $paper = $this->ownPaper($facultyPk, $paperId);
+        // $paper is the faculty's own (ownPaper()); its state is checked again on the locked row below.
         $version = (int) $paper->version + 1;
         $path = $this->files->store($paper->examination_drive_id, $paper->paper_code.'_v'.$version, 'html', null, $contents);
 
@@ -569,29 +600,31 @@ class QuestionPaperService
     }
 
     /** The faculty's paper once they have added it, or null (a new paper has no row yet). */
-    public function paperFor(int $facultyPk, int $paperId): ?QuestionPaper
+    public function paperFor(int $facultyPk, int $paperId, ?array $found = null): ?QuestionPaper
     {
         try {
-            return $this->ownPaper($facultyPk, $paperId);
+            return $this->ownPaper($facultyPk, $paperId, $found);
         } catch (ModelNotFoundException) {
             return null;
         }
     }
 
     /**
-     * The faculty's added paper behind a list id.
+     * The faculty's added paper behind a list id: the one papersForFaculty() loaded for that row
+     * (this component's paper of this faculty), from $found when the caller already looked it up.
+     *
+     * @param  array{row: array, paper: ?QuestionPaper}|null  $found  lookup($facultyPk, $paperId), when already done
      *
      * @throws ModelNotFoundException when it is not theirs, or not added yet
      */
-    private function ownPaper(int $facultyPk, int $paperId): QuestionPaper
+    private function ownPaper(int $facultyPk, int $paperId, ?array $found = null): QuestionPaper
     {
-        if ($this->findForFaculty($facultyPk, $paperId) === null) {
+        $found ??= $this->lookup($facultyPk, $paperId);
+        if ($found === null) {
             throw (new ModelNotFoundException())->setModel(ExaminationDriveComponentMap::class, [$paperId]);
         }
 
-        return QuestionPaper::where('examination_drive_component_map_id', $paperId)
-            ->where('faculty_master_pk', $facultyPk)
-            ->firstOrFail();
+        return $found['paper'] ?? throw (new ModelNotFoundException())->setModel(QuestionPaper::class);
     }
 
     /** @throws ValidationException */
