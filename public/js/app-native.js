@@ -146,9 +146,33 @@
         } catch (e) { /* storage unavailable: skip cold-start links */ }
 
         // Pages refresh what they show when the app comes back to the foreground.
+        // After the CSRF token is current (renewCsrf), so the page's own requests reuse that session.
         P.App.addListener('resume', function () {
-            window.dispatchEvent(new CustomEvent('sargam:resume'));
+            renewCsrf().then(function () { window.dispatchEvent(new CustomEvent('sargam:resume')); });
         });
+    }
+
+    // A page kept open while its session ended (the remembered sign-in then starts a new one)
+    // still holds the old CSRF token: its next form or AJAX post would fail with 419 Page
+    // Expired. Back in the foreground, take the session's current token everywhere a page keeps
+    // it. It runs before the page's own resume requests: run together, each would start its own
+    // session and the token could belong to one the cookie no longer names. At most 3 s.
+    function renewCsrf() {
+        var meta = document.querySelector('meta[name="csrf-token"]');
+        if (!meta) return Promise.resolve();
+        var renew = fetch(new URL('app/api/csrf', BASE).href, { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (d) {
+                if (!d || !d.token || d.token === meta.content) return;
+                meta.content = d.token;
+                document.querySelectorAll('input[name="_token"]').forEach(function (input) { input.value = d.token; });
+                var jq = window.jQuery;
+                if (jq && jq.ajaxSettings && jq.ajaxSettings.headers && jq.ajaxSettings.headers['X-CSRF-TOKEN']) {
+                    jq.ajaxSettings.headers['X-CSRF-TOKEN'] = d.token;
+                }
+            })
+            .catch(function () {});
+        return Promise.race([renew, new Promise(function (done) { window.setTimeout(done, 3000); })]);
     }
 
     // Push notifications (App\Services\PushService). Only in a build with a Firebase

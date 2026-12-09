@@ -107,7 +107,8 @@
             headers: {
                 'Content-Type': 'application/json',
                 'Accept': 'application/json',
-                'X-CSRF-TOKEN': CSRF,
+                // The page's current token (renewed by app-native.js after a session change), else the one rendered.
+                'X-CSRF-TOKEN': ((document.querySelector('meta[name="csrf-token"]') || {}).content) || CSRF,
                 'X-Requested-With': 'XMLHttpRequest'
             },
             body: JSON.stringify({ url: url })

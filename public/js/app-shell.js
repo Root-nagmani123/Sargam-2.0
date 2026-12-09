@@ -41,7 +41,9 @@
         var controller = window.AbortController ? new AbortController() : null;
         var timer = controller && window.setTimeout(function () { controller.abort(); }, TIMEOUT_MS);
         var headers = { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' };
-        if (options.method && options.method !== 'GET') headers['X-CSRF-TOKEN'] = cfg.csrf;
+        // The page's current token: app-native.js renews it when the session was replaced while away.
+        var meta = document.querySelector('meta[name="csrf-token"]');
+        if (options.method && options.method !== 'GET') headers['X-CSRF-TOKEN'] = (meta && meta.content) || cfg.csrf;
 
         return fetch(url, {
             method: options.method || 'GET',

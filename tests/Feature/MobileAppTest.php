@@ -101,6 +101,16 @@ class MobileAppTest extends TestCase
         $this->getJson(route('app.api.notifications'))->assertOk()->assertJsonStructure(['unread', 'items']);
     }
 
+    public function test_the_app_can_renew_a_pages_csrf_token(): void
+    {
+        // A page kept open while its session was replaced asks for the current token (app-native.js).
+        $response = $this->asApp()->getJson(route('app.api.csrf'))->assertOk();
+
+        $this->assertSame(session()->token(), $response->json('token'));
+        $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
+        $this->assertNull($response->headers->get('Access-Control-Allow-Origin'), 'no CORS: other sites cannot read it');
+    }
+
     public function test_standalone_pages_get_the_app_bars_in_the_app_only(): void
     {
         $user = $this->anyUser(['user_category' => 'S']);

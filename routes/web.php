@@ -163,6 +163,7 @@ Route::get('/logout', function () {
 
 // Android app (docs/mobile-app.md): its login page posts to post_login like the web's.
 Route::get('/app/login', [MobileAppController::class, 'login'])->name('app.login');
+Route::get('/app/api/csrf', [MobileAppController::class, 'csrf'])->middleware('throttle:60,1')->name('app.api.csrf');
 Route::middleware('auth')->prefix('app')->name('app.')->group(function () {
     Route::get('/', [MobileAppController::class, 'shell'])->name('home');
     Route::get('/api/modules', [MobileAppController::class, 'modules'])->name('api.modules');

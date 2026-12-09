@@ -36,6 +36,17 @@ class MobileAppController extends Controller
         return view('app.login');
     }
 
+    /**
+     * The session's CSRF token, for a page the app kept open while its session ended: the
+     * remembered sign-in starts a new session with a new token, so the page's next form or
+     * AJAX post would fail with 419 Page Expired (public/js/app-native.js, on resume).
+     * Same-origin only: no CORS for this path, so another site cannot read it.
+     */
+    public function csrf(Request $request): JsonResponse
+    {
+        return response()->json(['token' => $request->session()->token()])->header('Cache-Control', 'no-store, private');
+    }
+
     public function shell()
     {
         return view('app.shell');
