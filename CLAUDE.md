@@ -8,6 +8,14 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-09: COE Question Paper list reads only what it shows.** Optimization report #6, option A
+  (decided: no hiding of Closed drives, no server-side grid for now). `AdminPaperService::papers()`
+  loads the maps' drive / faculty / subject with only the columns a row uses (`DRIVE_COLUMNS`,
+  `pk,full_name`, `pk,subject_name`; translator `pk,first_name,last_name`), and a paper's own drive
+  and component only for the orphan rows (component / subject left the drive, or none), the only
+  rows that read them. Same rows (checked against the old list on dev); every drive is still
+  listed. Tests: `AdminQuestionPaperTest::test_a_paper_without_a_component_is_still_listed`.
+
 - **2026-12-09: Question Paper Logs is server-side.** Optimization report #5. The page loaded the
   whole append-only `question_paper_logs` (with paper / drive / faculty / component) and rendered
   every row. Now the page holds only the filters and the DataTable asks

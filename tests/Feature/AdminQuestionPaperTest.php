@@ -145,6 +145,20 @@ class AdminQuestionPaperTest extends TestCase
         $this->assertStringContainsString('coe-state--pending-rajbhasha', $legacy);
         // Its component's row is owed again, as a new paper.
         $this->assertSame('pending-faculty', $this->statusOf($html, 1));
+
+        // Optimization report #6: an orphan's own drive and component load only for orphans;
+        // the row still names its drive and batch, and a paper whose component left the
+        // subject's list still names that component.
+        $moved = $this->paperFor(2);
+        $componentName = (string) \App\Models\ExaminationDriveComponentMap::with('component')->find($this->components[2])?->component?->component_name;
+        ExaminationDriveComponentMap::whereKey($this->components[2])->update(['subject_master_pk' => null]);   // no longer the subject's
+
+        $rows = app(\App\Services\COE\AdminPaperService::class)->papers()->keyBy('code');
+        $this->assertSame('Test Admin Drive', $rows['QP-LEGACY-'.$paper->id]['drive']);
+        $this->assertSame('2026', $rows['QP-LEGACY-'.$paper->id]['batch']);
+        $this->assertSame('-', $rows['QP-LEGACY-'.$paper->id]['component']);
+        $this->assertSame('Test Admin Drive', $rows[$moved->paper_code]['drive']);
+        $this->assertSame(trim($componentName) !== '' ? trim($componentName) : '-', $rows[$moved->paper_code]['component']);
     }
 
     public function test_translated_tab_lists_only_papers_with_a_sent_translation(): void

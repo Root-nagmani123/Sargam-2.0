@@ -6,6 +6,7 @@ use App\Models\ExaminationDriveComponentMap;
 use App\Models\ExaminationDriveFacultyMap;
 use App\Models\QuestionPaper;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -42,6 +43,9 @@ class AdminPaperService
         QuestionPaper::STATUS_PUBLISHED,
     ];
 
+    /** The drive's columns a list row reads (toRow: name, batch, deadline fallbacks). */
+    private const DRIVE_COLUMNS = ['id', 'drive_name', 'academic_session', 'start_date', 'created_date'];
+
     public function __construct(private QuestionPaperStorage $files)
     {
     }
@@ -57,9 +61,16 @@ class AdminPaperService
      */
     public function papers(): Collection
     {
-        $maps = ExaminationDriveFacultyMap::with(['drive', 'faculty', 'subject'])->get();
+        // Only the columns a row shows (toRow, the code, the subject): the list spans every drive.
+        $maps = ExaminationDriveFacultyMap::with([
+            'drive:'.implode(',', self::DRIVE_COLUMNS),
+            'faculty:pk,full_name',
+            'subject:pk,subject_name',
+        ])->get(['id', 'examination_drive_id', 'faculty_master_pk', 'subject_master_pk']);
         $components = QuestionPaperService::paperComponents($maps->pluck('examination_drive_id')->unique()->values());
-        $all = QuestionPaper::with(['drive', 'faculty', 'translator', 'component.component'])->get();
+        // A paper's own drive and component are read only for the orphans below (the
+        // others take them from their map / component row), so they load only there.
+        $all = QuestionPaper::with(['faculty:pk,full_name', 'translator:pk,first_name,last_name'])->get();
         $papers = $all->whereNotNull('examination_drive_component_map_id')
             ->keyBy(fn (QuestionPaper $p) => (int) $p->examination_drive_component_map_id);
 
@@ -93,8 +104,8 @@ class AdminPaperService
 
         // What is left: papers whose component / subject is no longer on the drive, and
         // papers without a component. Still shown.
-        $orphans = $papers->values()
-            ->concat($all->whereNull('examination_drive_component_map_id')->values())
+        $orphans = (new EloquentCollection($papers->values()->concat($all->whereNull('examination_drive_component_map_id')->values())))
+            ->load(['drive:'.implode(',', self::DRIVE_COLUMNS), 'component.component'])
             ->map(fn (QuestionPaper $p) => $this->toRow(
                 $p, $p->drive, $p->faculty->full_name ?? '-', $p->paper_code, $p->paper_name,
                 $p->componentName() ?? '-', null
