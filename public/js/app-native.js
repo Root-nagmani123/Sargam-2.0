@@ -137,10 +137,13 @@
 
         // A cold start from a link: handled once per app run, not on every page load.
         try {
-            if (!window.sessionStorage.getItem('sargam.launchHandled')) {
+            // Not on a page that is already redirecting (the /app entry sends Home on): the start-up
+            // would be marked handled there and lost when that page is replaced.
+            if (!window.SARGAM_REDIRECTING && !window.sessionStorage.getItem('sargam.launchHandled')) {
                 window.sessionStorage.setItem('sargam.launchHandled', '1');
                 P.App.getLaunchUrl().then(function (result) {
                     if (result && result.url) openDeepLink(result.url);
+                    else restoreLastPage();
                 }).catch(function () {});
             }
         } catch (e) { /* storage unavailable: skip cold-start links */ }
@@ -150,6 +153,46 @@
         P.App.addListener('resume', function () {
             renewCsrf().then(function () { window.dispatchEvent(new CustomEvent('sargam:resume')); });
         });
+    }
+
+    // Android often closes an app in the background (the camera, another app, low memory); the
+    // next start then begins at Home. Within an hour it reopens the page the user was on instead.
+    // Only signed-in pages (data-push is rendered @auth), not error pages or the file viewer's
+    // frame; the sign-in page forgets it, so the next person never lands on someone else's page.
+    var LAST_PAGE = 'sargam.lastPage';
+    var RESTORE_MINUTES = 60;
+    var pushTapped = false;
+    var signedIn = !!(script && script.hasAttribute('data-push'));
+    var lastPage = null;   // read before this page records itself: on a cold start this page is Home
+    try {
+        lastPage = JSON.parse(window.localStorage.getItem(LAST_PAGE) || 'null');
+        if (window.top === window && !window.SARGAM_NO_RESTORE) {
+            if (!signedIn) window.localStorage.removeItem(LAST_PAGE);
+            else {
+                var remember = function () {
+                    window.localStorage.setItem(LAST_PAGE, JSON.stringify({ url: window.location.href, at: Date.now() }));
+                };
+                remember();
+                // The time it was left, not opened: the clock starts when the app goes to the background.
+                document.addEventListener('visibilitychange', function () { if (document.hidden) remember(); });
+            }
+        }
+    } catch (e) { /* storage unavailable: always start at Home */ }
+
+    /** A cold start landed on Home (the dashboard): go back to the last page if it is recent. */
+    function restoreLastPage() {
+        // A tapped notification also starts the app, and wins (its listener may run a moment later).
+        window.setTimeout(function () {
+            if (pushTapped || !signedIn) return;
+            var last = lastPage;
+            var home = new URL(HOME, BASE);
+            var here = new URL(window.location.href);
+            if (!last || !last.url || Date.now() - last.at > RESTORE_MINUTES * 60000) return;
+            if (here.pathname !== home.pathname || here.search) return;   // not Home: the user is already somewhere
+            var saved = new URL(last.url, BASE);
+            var url = siteUrl(saved.pathname + saved.search + saved.hash);   // same site only
+            if (url && url !== here.href) window.location.replace(url);
+        }, 500);
     }
 
     // A page kept open while its session ended (the remembered sign-in then starts a new one)
@@ -185,6 +228,7 @@
             // A tapped push opens the notification's page and marks it read, as the bell does;
             // else its route (the Alerts tab). A cold start delivers the tap here too.
             P.PushNotifications.addListener('pushNotificationActionPerformed', function (action) {
+                pushTapped = true;
                 var data = (action && action.notification && action.notification.data) || {};
                 var fallback = function () { if (!api.open(data.route)) window.location.assign(HOME); };
                 var meta = document.querySelector('meta[name="csrf-token"]');

@@ -6,7 +6,7 @@
       $title   the error's name, for the top bar
 --}}
 @if (\App\Support\SargamApp::isApp())
-<script>document.body.classList.add('sargam-app-chrome');</script>
+<script>document.body.classList.add('sargam-app-chrome'); window.SARGAM_NO_RESTORE = true; /* never reopen an error page (app-native.js) */</script>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
 @include('partials.app-chrome')
 <style>

@@ -4,6 +4,8 @@
     <script>
         // Home is the web dashboard (admin.dashboard): /app without one of the tabs below goes there.
         if (!/^#(modules|alerts|profile|search)$/.test(window.location.hash)) {
+            // Leaving at once: the app's start-up (deep link, reopening the last page) belongs to Home.
+            window.SARGAM_REDIRECTING = true;
             window.location.replace(@json(route('admin.dashboard')));
         }
     </script>
