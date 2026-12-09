@@ -26,24 +26,36 @@ class PushService
 {
     private const SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
 
-    /** Where a tapped push opens: the app's Alerts tab (public/js/app-native.js). */
+    /**
+     * Where a tapped push opens (public/js/app-native.js): the notification's own page, which
+     * the app asks the bell's mark-read-redirect for with data.notification_id; this route,
+     * the app's Alerts tab, when there is no id or no page.
+     */
     public const ROUTE = '/app#alerts';
+
+    public function enabled(): bool
+    {
+        return $this->credentials() !== null;
+    }
 
     /**
      * Pushes after the response is sent, so the page that created the notification does
      * not wait for FCM, and only once the notification's transaction (if any) commits.
      */
-    public function notifyAfterResponse(array $userIds, string $title, string $message): void
+    public function notifyAfterResponse(array $userIds, string $title, string $message, array $notificationPks = []): void
     {
-        if ($userIds === [] || $this->credentials() === null) {
+        if ($userIds === [] || ! $this->enabled()) {
             return;
         }
 
-        DB::afterCommit(fn () => app()->terminating(fn () => $this->send($userIds, $title, $message)));
+        DB::afterCommit(fn () => app()->terminating(fn () => $this->send($userIds, $title, $message, $notificationPks)));
     }
 
-    /** @param  array<int>  $userIds  user_credentials.user_id, as notifications.receiver_user_id */
-    public function send(array $userIds, string $title, string $message): void
+    /**
+     * @param  array<int>  $userIds  user_credentials.user_id, as notifications.receiver_user_id
+     * @param  array<int, int>  $notificationPks  each receiver's notifications.pk, by user_id: a tap opens it
+     */
+    public function send(array $userIds, string $title, string $message, array $notificationPks = []): void
     {
         $credentials = $this->credentials();
         if ($credentials === null) {
@@ -56,8 +68,7 @@ class PushService
                 ->whereIn('uc.user_id', $userIds)
                 ->whereNotNull('rt.push_token')
                 ->where('rt.last_used_at', '>=', now()->subMinutes(SargamApp::REMEMBER_MINUTES))
-                ->distinct()
-                ->pluck('rt.push_token')
+                ->pluck('uc.user_id', 'rt.push_token')   // token => receiver
                 ->all();
             if ($tokens === []) {
                 return;
@@ -71,15 +82,17 @@ class PushService
                 'body' => Str::limit(trim(strip_tags(Str::before($message, "\u{2060}"))), 200),
             ];
 
-            foreach (array_chunk($tokens, 50) as $chunk) {
+            foreach (array_chunk($tokens, 50, true) as $chunk) {
                 $responses = Http::pool(fn (Pool $pool) => array_map(
-                    fn ($token) => $pool->as($token)->withToken($accessToken)->timeout(10)->post($url, ['message' => [
+                    fn ($token, $userId) => $pool->as($token)->withToken($accessToken)->timeout(10)->post($url, ['message' => [
                         'token' => $token,
                         'notification' => $notification,
-                        'data' => ['route' => self::ROUTE],
+                        // FCM data values must be strings.
+                        'data' => ['route' => self::ROUTE] + (isset($notificationPks[$userId]) ? ['notification_id' => (string) $notificationPks[$userId]] : []),
                         // PRIVATE: a locked phone shows that a notification came, not what it says.
                         'android' => ['priority' => 'high', 'notification' => ['visibility' => 'PRIVATE']],
                     ]]),
+                    array_keys($chunk),
                     $chunk
                 ));
 

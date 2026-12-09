@@ -32,7 +32,7 @@ Android (mobile/)                         Laravel (this repo)
 - **Native behaviour** (`public/js/app-native.js`, loaded on every page in the app) uses the plugins Android injects into each page (`window.Capacitor.Plugins`). It covers the splash screen, the Back button, deep links and app resume.
 - **Files, PDFs and print views** open in the in-app viewer that already existed (`partials/app-file-links`).
 - **Downloads.** The viewer's Download button saves the file to the phone's Downloads folder through the app's own plugin (`mobile/android/.../SargamPlugin.java`, `SargamNative.download`), then offers Open. The plugin requests the file with the WebView's cookies and User-Agent, keeps the server's file name (`Content-Disposition`), refuses other hosts, and treats a redirect (signed out, refused) as a failure. Android 9 and below, and APKs built before the plugin, fall back to the short-lived link in the phone's browser (`App\Support\FileLink`).
-- **Push notifications.** Every bell notification (`NotificationService::create` / `createMultiple`) is also pushed to the receiver's signed-in phones by `App\Services\PushService` (FCM HTTP v1), after the response and only once the notification's transaction commits. Tapping one opens Alerts. On the first signed-in page of a session the app asks for the notification permission (Android 13+) and posts its FCM token to `POST /app/api/push-token`, which stores it on that phone's remembered sign-in (`remember_tokens.push_token`): signing out, or a password change that ends the sign-in, ends its pushes. Off until both halves are configured (section 3, Push).
+- **Push notifications.** Every bell notification (`NotificationService::create` / `createMultiple`) is also pushed to the receiver's signed-in phones by `App\Services\PushService` (FCM HTTP v1), after the response and only once the notification's transaction commits. Each push carries its receiver's notification id: tapping it, even with the app closed, marks it read and opens its page through the bell's own `mark-read-redirect` (resolved for whoever is signed in, so the page and its permissions are the web's); with no id or no page it opens Alerts. Pushes also show while the app is open (`presentationOptions` in `capacitor.config.js`). On the first signed-in page of a session the app asks for the notification permission (Android 13+) and posts its FCM token to `POST /app/api/push-token`, which stores it on that phone's remembered sign-in (`remember_tokens.push_token`): signing out, or a password change that ends the sign-in, ends its pushes. Off until both halves are configured (section 3, Push).
 - **Dark mode** follows the phone's setting, also when it changes with the app open. The pages have no dark theme of their own, so the WebView darkens them (algorithmic darkening, `MainActivity`; WebView 105+). Photos and logos are kept as they are, so logos with a white background show as white boxes.
 
 ### Screens
@@ -120,7 +120,7 @@ Install the debug build: `adb install -r android/app/build/outputs/apk/debug/app
 1. Create a Firebase project and add an Android app with the package `in.gov.lbsnaa.sargam`.
 2. Download its `google-services.json` into `mobile/android/app/` and rebuild. Without the file the build still works and the app simply never asks for push (`SargamPlugin.pushAvailable`).
 3. Server: in Firebase, Project settings → Service accounts → Generate new private key. Store the JSON on the server outside the web root, readable by the PHP user only, and set `FCM_CREDENTIALS=/absolute/path/to/it.json` in `.env`. Unset means nothing is sent.
-4. Test: sign in on the phone, allow notifications, then create any bell notification for that user (for example a notice). The push arrives within seconds; tapping it opens Alerts.
+4. Test: sign in on the phone, allow notifications, then create any bell notification for that user (for example a notice). The push arrives within seconds; tapping it opens that notification's page.
 
 ### Versions
 
@@ -190,7 +190,6 @@ Use Play App Signing: Google holds the app signing key, and this key only upload
 
 - **Mobile-specific forms.** Existing forms get the app's sizing and layout (app-pages.css), not a redesign. Rebuild the most-used ones as app screens over time.
 - **Lazy loading for Laravel-paged lists** (about 35 pages using `->links()`): needs each page's row buttons wired by delegation (or the page to use DataTables) first.
-- **Pushes open Alerts, not the notification's own page.** The web bell resolves that page when it is tapped (`mark-read-redirect`); a push could carry the notification id for the same.
 - **Dark mode is the WebView's, not designed.** No in-app light/dark switch, and logos keep their white backgrounds. A designed dark theme needs the pages to stop forcing `color-scheme: light`.
 - **Push on Android 13+ is asked once.** A user who refuses must allow it in Android's app settings; the app does not ask again.
 - **Settings screen.** Not added: there are no app settings with a backend behind them yet.

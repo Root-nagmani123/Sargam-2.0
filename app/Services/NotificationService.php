@@ -72,7 +72,7 @@ class NotificationService
             'is_read' => 0,
             'created_at' => now(),
         ]);
-        app(PushService::class)->notifyAfterResponse([$receiverUserId], $title, $message);
+        app(PushService::class)->notifyAfterResponse([$receiverUserId], $title, $message, [$receiverUserId => $notification->pk]);
 
         return $notification;
     }
@@ -119,7 +119,16 @@ class NotificationService
         if (! DB::table('notifications')->insert($notifications)) {
             return 0;
         }
-        app(PushService::class)->notifyAfterResponse(array_values($receiverUserIds), $title, $message);
+        $push = app(PushService::class);
+        if ($push->enabled()) {
+            // A bulk insert returns no ids: read back each receiver's row, so a tapped push opens it.
+            $pks = DB::table('notifications')
+                ->whereIn('receiver_user_id', $receiverUserIds)
+                ->where(['type' => $type, 'module_name' => $moduleName, 'reference_pk' => $referencePk, 'title' => $title, 'created_at' => $now])
+                ->pluck('pk', 'receiver_user_id')
+                ->all();
+            $push->notifyAfterResponse(array_values($receiverUserIds), $title, $message, $pks);
+        }
 
         return count($notifications);
     }

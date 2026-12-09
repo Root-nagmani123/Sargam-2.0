@@ -212,9 +212,10 @@ class PushNotificationTest extends TestCase
 
     public function test_creating_a_notification_pushes_it_after_the_response(): void
     {
-        [$receiver] = $this->users();
+        [$receiver, $other] = $this->users();
         $this->configureFcm();
         $this->phone($receiver, 0, 'receiverPhone_1234567890');
+        $this->phone($other, 0, 'otherPhone_1234567890');
         Http::fake([
             'oauth2.googleapis.com/*' => Http::response(['access_token' => 'access-1']),
             'fcm.googleapis.com/*' => Http::response(['name' => 'm/1']),
@@ -225,11 +226,38 @@ class PushNotificationTest extends TestCase
         $transactions = $this->app->make('db.transactions');
         $transactions->callbacksShouldIgnore($transactions->getTransactions()->first());
 
-        app(NotificationService::class)->createMultiple([(int) $receiver->user_id], 'notice', 'Notice', 1, 'Title', 'Body');
+        $title = 'Title '.Str::random(8);
+        app(NotificationService::class)->createMultiple([(int) $receiver->user_id, (int) $other->user_id], 'notice', 'Notice', 1, $title, 'Body');
         Http::assertNothingSent();   // not while the page is still being built
 
         app()->terminate();
-        Http::assertSent(fn (Request $r) => str_contains($r->url(), 'fcm.googleapis.com') && $r['message']['token'] === 'receiverPhone_1234567890');
+
+        // Each phone gets its own receiver's notification, so a tap opens that one.
+        $pkOf = fn (User $u) => (string) DB::table('notifications')->where('title', $title)->where('receiver_user_id', $u->user_id)->value('pk');
+        $sent = Http::recorded()->map(fn ($pair) => $pair[0])->filter(fn (Request $r) => str_contains($r->url(), 'fcm.googleapis.com'))
+            ->mapWithKeys(fn (Request $r) => [$r['message']['token'] => $r['message']['data']])->all();
+        $this->assertSame(['route' => '/app#alerts', 'notification_id' => $pkOf($receiver)], $sent['receiverPhone_1234567890']);
+        $this->assertSame(['route' => '/app#alerts', 'notification_id' => $pkOf($other)], $sent['otherPhone_1234567890']);
+        $this->assertNotSame($sent['receiverPhone_1234567890']['notification_id'], $sent['otherPhone_1234567890']['notification_id']);
+    }
+
+    public function test_a_single_notification_carries_its_id(): void
+    {
+        [$receiver] = $this->users();
+        $this->configureFcm();
+        $this->phone($receiver, 0, 'receiverPhone_1234567890');
+        Http::fake([
+            'oauth2.googleapis.com/*' => Http::response(['access_token' => 'access-1']),
+            'fcm.googleapis.com/*' => Http::response(['name' => 'm/1']),
+        ]);
+        $transactions = $this->app->make('db.transactions');
+        $transactions->callbacksShouldIgnore($transactions->getTransactions()->first());
+
+        $notification = app(NotificationService::class)->create((int) $receiver->user_id, 'notice', 'Notice', 1, 'Title', 'Body');
+        app()->terminate();
+
+        Http::assertSent(fn (Request $r) => str_contains($r->url(), 'fcm.googleapis.com')
+            && $r['message']['data'] === ['route' => '/app#alerts', 'notification_id' => (string) $notification->pk]);
     }
 
     public function test_a_notification_rolled_back_with_its_transaction_is_not_pushed(): void

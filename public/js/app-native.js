@@ -147,10 +147,23 @@
         P.Sargam.pushAvailable().then(function (result) {
             if (!result || !result.available) return;
 
-            // A tapped push opens its route (the Alerts tab); a cold start delivers it here too.
+            // A tapped push opens the notification's page and marks it read, as the bell does;
+            // else its route (the Alerts tab). A cold start delivers the tap here too.
             P.PushNotifications.addListener('pushNotificationActionPerformed', function (action) {
                 var data = (action && action.notification && action.notification.data) || {};
-                if (!api.open(data.route)) window.location.assign(HOME);
+                var fallback = function () { if (!api.open(data.route)) window.location.assign(HOME); };
+                var meta = document.querySelector('meta[name="csrf-token"]');
+                if (!/^\d+$/.test(data.notification_id || '') || !meta) { fallback(); return; }
+
+                fetch(new URL('admin/notifications/mark-read-redirect/' + data.notification_id, BASE).href, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': meta.content, 'X-Requested-With': 'XMLHttpRequest' },
+                })
+                    .then(function (r) { return r.json(); })
+                    // Not this user's notification (404) still answers with a page: the dashboard.
+                    .then(function (d) { if (d && d.redirect_url) window.location.assign(d.redirect_url); else fallback(); })
+                    .catch(fallback);
             });
             // In the foreground Android shows nothing: pages refresh as on resume.
             P.PushNotifications.addListener('pushNotificationReceived', function () {
