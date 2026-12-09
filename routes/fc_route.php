@@ -329,7 +329,14 @@ Route::post('registration/deactivate-filtered', [RegistrationImportController::c
 
 
 // Admin Routes
-Route::prefix('admin')->group(function () {
+//
+// Peer Evaluation -> Manage Groups and its member/import/submission screens.
+// Gated on the menu's permission; `can:` has no super-admin bypass here, so Super
+// Admin holds it by grant. Several of these URIs are registered twice in this
+// file and the later one wins, so every copy carries the gate.
+$peerAdmin = ['auth', 'can:peer_evaluation_admin'];
+
+Route::middleware($peerAdmin)->prefix('admin')->group(function () {
     Route::get('/peer-evaluation', [PeerEvaluationController::class, 'index'])->name('admin.peer.index');
     Route::post('/peer/group/store', [PeerEvaluationController::class, 'storeGroup'])->name('admin.peer.group.store');
     Route::post('/peer/group/delete/{id}', [PeerEvaluationController::class, 'deleteGroup'])->name('admin.peer.group.delete');
@@ -353,18 +360,18 @@ Route::middleware('auth')->group(function () {
 });
 
 
-// Group Members Routes
-Route::get('/peer/group/{id}/members', [PeerEvaluationController::class, 'showGroupMembers'])->name('admin.peer.group.members');
-Route::get('/peer/group/{id}/import', [PeerEvaluationController::class, 'importMembersView'])->name('admin.peer.group.import');
-Route::post('/peer/group/{id}/add-members', [PeerEvaluationController::class, 'addMembersToGroup'])->name('admin.peer.group.add-members');
-Route::post('/admin/peer/group/{groupId}/remove-member/{memberPk}', [PeerEvaluationController::class, 'removeMemberFromGroup'])->name('admin.peer.group.remove-member');
-// Make sure you have this route defined
-// Route::post('/admin/peer/group/{groupId}/remove-member/{memberPk}', [PeerEvaluationAdminController::class, 'removeMemberFromGroup'])->name('admin.peer.group.remove-member');
+Route::middleware($peerAdmin)->group(function () {
+    // Group Members Routes
+    Route::get('/peer/group/{id}/members', [PeerEvaluationController::class, 'showGroupMembers'])->name('admin.peer.group.members');
+    Route::get('/peer/group/{id}/import', [PeerEvaluationController::class, 'importMembersView'])->name('admin.peer.group.import');
+    Route::post('/peer/group/{id}/add-members', [PeerEvaluationController::class, 'addMembersToGroup'])->name('admin.peer.group.add-members');
+    Route::post('/admin/peer/group/{groupId}/remove-member/{memberPk}', [PeerEvaluationController::class, 'removeMemberFromGroup'])->name('admin.peer.group.remove-member');
 
-// Excel Import Routes
-Route::get('/peer/group/{id}/import', [PeerEvaluationController::class, 'importMembersView'])->name('admin.peer.group.import');
-Route::post('/peer/group/{id}/import-excel', [PeerEvaluationController::class, 'importExcel'])->name('admin.peer.group.import-excel');
-Route::get('/peer/download-template', [PeerEvaluationController::class, 'PeerDownloadTemplate'])->name('admin.peer.download-template');
+    // Excel Import Routes
+    Route::get('/peer/group/{id}/import', [PeerEvaluationController::class, 'importMembersView'])->name('admin.peer.group.import');
+    Route::post('/peer/group/{id}/import-excel', [PeerEvaluationController::class, 'importExcel'])->name('admin.peer.group.import-excel');
+    Route::get('/peer/download-template', [PeerEvaluationController::class, 'PeerDownloadTemplate'])->name('admin.peer.download-template');
+});
 
 // User Routes
 // Route::get('/peer-evaluation', [PeerEvaluationController::class, 'index'])->name('peer.index');
@@ -381,13 +388,15 @@ Route::prefix('peer')->middleware('auth')->group(function () {
     Route::post('store', [PeerEvaluationController::class, 'store'])->name('peer.store');
 });
 
-// View submissions for a specific peer group
-Route::get('admin/peer/group/{group}/submissions', [PeerEvaluationController::class, 'viewSubmissions'])
-    ->name('admin.peer.group.submissions');
+Route::middleware($peerAdmin)->group(function () {
+    // View submissions for a specific peer group
+    Route::get('admin/peer/group/{group}/submissions', [PeerEvaluationController::class, 'viewSubmissions'])
+        ->name('admin.peer.group.submissions');
 
-// Export submissions for a specific peer group
-Route::get('admin/peer/export/{groupId}', [PeerEvaluationController::class, 'exportSubmissions'])
-    ->name('admin.peer.export');
+    // Export submissions for a specific peer group
+    Route::get('admin/peer/export/{groupId}', [PeerEvaluationController::class, 'exportSubmissions'])
+        ->name('admin.peer.export');
+});
 
 // admin.peer.group.toggleForm was declared here pointing at a @toggleForm that
 // has never existed on the controller. It only ever resolved because the real
@@ -401,8 +410,10 @@ Route::get('admin/peer/export/{groupId}', [PeerEvaluationController::class, 'exp
 // (admin/peer/reflection-fields) is the only writer now.
 
 // Additional Admin Routes for Peer Evaluation Groups max marks
-Route::post('/admin/peer/groups/add', [PeerEvaluationController::class, 'addGroup'])->name('admin.peer.groups.add');
-Route::post('/admin/peer/groups/update-marks', [PeerEvaluationController::class, 'updateMaxMarks'])->name('admin.peer.groups.update-marks');
+Route::middleware($peerAdmin)->group(function () {
+    Route::post('/admin/peer/groups/add', [PeerEvaluationController::class, 'addGroup'])->name('admin.peer.groups.add');
+    Route::post('/admin/peer/groups/update-marks', [PeerEvaluationController::class, 'updateMaxMarks'])->name('admin.peer.groups.update-marks');
+});
 
 // // Events and Courses
 // Route::post('/admin/peer/event/add', [PeerEvaluationController::class, 'addEvent'])->name('admin.peer.event.add');
@@ -434,20 +445,25 @@ Route::post('/admin/peer/groups/update-marks', [PeerEvaluationController::class,
 // courses are created in Course Master (admin/programme). See
 // 2026_08_24_000002_point_peer_evaluation_at_course_master.
 
-// Events (now belong to courses)
-Route::post('/admin/peer/event/add', [PeerEvaluationController::class, 'addEvent'])->name('admin.peer.event.add');
-Route::get('/admin/peer/events/{courseId}', [PeerEvaluationController::class, 'getEventsByCourse']); // Changed from getCoursesByEvent
+Route::middleware($peerAdmin)->group(function () {
+    // Events (now belong to courses)
+    Route::post('/admin/peer/event/add', [PeerEvaluationController::class, 'addEvent'])->name('admin.peer.event.add');
+    Route::get('/admin/peer/events/{courseId}', [PeerEvaluationController::class, 'getEventsByCourse']); // Changed from getCoursesByEvent
 
-// Groups with course/event (updated hierarchy)
-Route::post('/admin/peer/group/add', [PeerEvaluationController::class, 'addGroup'])->name('admin.peer.group.add');
+    // Groups with course/event (updated hierarchy)
+    Route::post('/admin/peer/group/add', [PeerEvaluationController::class, 'addGroup'])->name('admin.peer.group.add');
+    Route::post('/admin/peer/group/delete/{id}', [PeerEvaluationController::class, 'deleteGroup']);
+
+    // Max marks
+    Route::post('/admin/peer/groups/update-marks', [PeerEvaluationController::class, 'updateMaxMarks'])->name('admin.peer.groups.update-marks');
+});
+
 // The admin's master switch over an OT-facing form: the group row on Manage
-// Evaluation Columns and the Status switch on Manage Groups both post here.
+// Evaluation Columns and the Status switch on Manage Groups both post here, so
+// either screen's permission admits it (`can:` takes only one ability).
 Route::post('/admin/peer/group/toggle-form/{id}', [PeerEvaluationController::class, 'toggleFormStatus'])
+    ->middleware(['auth', \Spatie\Permission\Middleware\PermissionMiddleware::class . ':peer_evaluation_admin|peer_evaluation_columns'])
     ->name('admin.peer.group.toggleForm');
-Route::post('/admin/peer/group/delete/{id}', [PeerEvaluationController::class, 'deleteGroup']);
-
-// Max marks
-Route::post('/admin/peer/groups/update-marks', [PeerEvaluationController::class, 'updateMaxMarks'])->name('admin.peer.groups.update-marks');
 
 // GET /admin/peer/courses/{eventId} used to live here, pointing at
 // PeerEvaluationController::getCoursesByEvent. That method does not exist - it
@@ -474,11 +490,10 @@ Route::post('/student-enrollment/import-to-ot-list', [EnrollementController::cla
 | belong to PeerEventController and are the ones the "Manage Events" screen and
 | its exports use.
 |
-| Guarded with 'auth' only. `can:` middleware has NO super-admin bypass in this
-| app, so gating these would 403 everyone until a matching permission row plus a
-| grantable menus row exists -- the sidebar/menu layer already scopes access.
+| Gated on the menu's permission: `can:` has no super-admin bypass here, so a
+| role (Super Admin included) must be granted peer_manage_events on /roles.
 */
-Route::middleware(['auth'])->prefix('admin/peer/events')->group(function () {
+Route::middleware(['auth', 'can:peer_manage_events'])->prefix('admin/peer/events')->group(function () {
     Route::get('/', [PeerEventController::class, 'index'])->name('admin.peer.events.index');
     // Two segments deliberately. A single-segment path here would be swallowed by
     // the legacy `GET /admin/peer/events/{courseId}` route (getEventsByCourse),
@@ -508,11 +523,10 @@ Route::middleware(['auth'])->prefix('admin/peer/events')->group(function () {
 | admin/peer/events, not admin/peer/reflection-fields), but keeping the same
 | shape as the events routes means one less thing to get wrong later.
 |
-| 'auth' only: `can:` middleware has NO super-admin bypass in this app, so
-| gating these would 403 everyone until a permission row plus a grantable menus
-| row exists. The sidebar/menu layer already scopes access.
+| Gated on the menu's permission: `can:` has no super-admin bypass here, so a
+| role (Super Admin included) must be granted peer_manage_reflection_fields.
 */
-Route::middleware(['auth'])->prefix('admin/peer/reflection-fields')->group(function () {
+Route::middleware(['auth', 'can:peer_manage_reflection_fields'])->prefix('admin/peer/reflection-fields')->group(function () {
     Route::get('/', [PeerReflectionFieldController::class, 'index'])
         ->name('admin.peer.reflection-fields.index');
     Route::get('/options/scope', [PeerReflectionFieldController::class, 'options'])
@@ -538,8 +552,11 @@ Route::middleware(['auth'])->prefix('admin/peer/reflection-fields')->group(funct
 | Read-only reporting over peer_scores. Two-segment paths for /options,
 | /export and /export-detail keep the same shape as the other peer routes.
 | The {member} segment is a peer_group_members.id.
+|
+| Gated on the menu's permission: `can:` has no super-admin bypass here, so a
+| role (Super Admin included) must be granted peer_evaluation_reports.
 */
-Route::middleware(['auth'])->prefix('admin/peer/reports')->group(function () {
+Route::middleware(['auth', 'can:peer_evaluation_reports'])->prefix('admin/peer/reports')->group(function () {
     Route::get('/', [PeerEvaluationReportController::class, 'index'])
         ->name('admin.peer.reports.index');
     Route::get('/options/scope', [PeerEvaluationReportController::class, 'options'])
