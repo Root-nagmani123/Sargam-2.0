@@ -17,6 +17,7 @@ class EcmMasterController extends Controller
     {
         return $dataTable->render('ecm::ecm-master.index', [
             'statuses' => EcmMaster::STATUSES,
+            'groupTypes' => $this->repository->groupTypeOptions(),
         ]);
     }
 
@@ -24,13 +25,13 @@ class EcmMasterController extends Controller
     {
         $this->repository->create($request->validated());
 
-        return response()->json(['message' => 'ECM added successfully.']);
+        return response()->json(['message' => 'Activity added successfully.']);
     }
 
     public function update(EcmMasterRequest $request, EcmMaster $ecmMaster): JsonResponse
     {
         $this->repository->update($ecmMaster, $request->validated());
 
-        return response()->json(['message' => 'ECM updated successfully.']);
+        return response()->json(['message' => 'Activity updated successfully.']);
     }
 }

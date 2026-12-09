@@ -9,6 +9,7 @@ use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Session;
+use Modules\ECM\Entities\EcmChoiceLink;
 use Modules\ECM\Http\Requests\EcmChoiceRequest;
 use Modules\ECM\Repositories\EcmSelectionRepository;
 use Modules\ECM\Services\EcmSelectionService;
@@ -30,7 +31,7 @@ class EcmChoiceController extends Controller
 
     public function index(Request $request, string $slug)
     {
-        $groupType = $this->resolveGroupType($slug);
+        $link = $this->resolveLink($slug);
 
         // Entry link: log the student in, then drop user_name from the URL.
         if ($request->has('user_name')) {
@@ -41,37 +42,78 @@ class EcmChoiceController extends Controller
 
         return view('ecm::ecm-choice.index', [
             'slug' => $slug,
-            'groupType' => $groupType,
-            'courses' => $this->service->coursesFor($this->studentPk(), (int) $groupType->pk),
+            'groupType' => $link,
+            // An inactive link (or group type) closes the drive: choices are shown read-only.
+            'isOpen' => $link->is_open,
+            'canUpdate' => $link->is_open && (bool) $link->can_update,
+            'multiple' => $link->selection_mode === EcmChoiceLink::MODE_MULTIPLE,
+            'title' => $link->title ?: EcmChoiceLink::DEFAULT_TITLE,
+            'subtitle' => $link->subtitle,
+            'iconUrl' => EcmChoiceLink::iconUrlFor($link->icon),
+            'courses' => $this->coursesForLink($link),
         ]);
     }
 
     public function store(EcmChoiceRequest $request, string $slug)
     {
-        $groupType = $this->resolveGroupType($slug);
+        $groupType = $this->resolveLink($slug);
         $studentPk = $this->studentPk();
 
+        if (! $groupType->is_open) {
+            return redirect()->route('ecm.choice.index', ['slug' => $slug])
+                ->with('error', 'This activity drive is closed. Your choice was not saved.');
+        }
+
+        // A link set to one course accepts choices for that course only.
+        if ($groupType->course_pk && (int) $groupType->course_pk !== (int) $request->validated()['course_master_pk']) {
+            return back()->with('error', 'This activity link is not open for that course.');
+        }
+
         try {
-            $this->service->choose(
+            $this->service->save(
                 $studentPk,
-                (int) $groupType->pk,
+                $groupType,
                 (int) $request->validated()['course_master_pk'],
-                (int) $request->validated()['ecm_master_id'],
+                $request->validated()['ecm_master_ids'],
+                Auth::id(),
             );
         } catch (DomainException $e) {
             return back()->with('error', $e->getMessage());
         }
 
-        return redirect()->route('ecm.choice.index', ['slug' => $slug])->with('success', 'Your ECM has been saved.');
+        return redirect()->route('ecm.choice.index', ['slug' => $slug])->with('success', 'Your activity choice has been saved.');
     }
 
-    /** The active group type this link slug points to, or 404. */
-    private function resolveGroupType(string $slug): object
+    /**
+     * The student's courses for this link's group type, narrowed to the link's course if it has one.
+     * When the drive is closed, no options are worked out (nothing can be chosen).
+     */
+    private function coursesForLink(object $link)
     {
-        $groupType = $this->repository->groupTypeBySlug($slug);
-        abort_if($groupType === null, 404, 'This ECM link is invalid or no longer active.');
+        $courses = $this->service->coursesFor(
+            $this->studentPk(),
+            (int) $link->pk,
+            (int) $link->id,
+            $link->is_open && (bool) $link->can_update,
+            (bool) $link->allow_repeat,
+        );
 
-        return $groupType;
+        if (! $link->is_open) {
+            $courses = $courses->map(fn (array $c) => ['options' => []] + $c);
+        }
+
+        return $link->course_pk
+            ? $courses->where('course_pk', (int) $link->course_pk)->values()
+            : $courses;
+    }
+
+    /** The choice link for this slug, open or closed; 404 when the slug is unknown. */
+    private function resolveLink(string $slug): object
+    {
+        $link = $this->repository->linkBySlug($slug);
+        abort_if($link === null, 404, 'This activity link is invalid.');
+
+        return $link;
     }
 
     /** Logs in the student login that owns this user_name. */
@@ -80,8 +122,8 @@ class EcmChoiceController extends Controller
         abort_if($userName === '', 400, 'A user name is required.');
 
         $user = User::where('user_name', $userName)->where('user_category', 'S')->first();
-        abort_if($user === null, 404, 'No student login was found for this user name.');
-        abort_if((int) $user->user_id === 0, 403, 'This login is not linked to a student record.');
+        abort_if($user === null, 404, 'No OT login was found for this user name.');
+        abort_if((int) $user->user_id === 0, 403, 'This login is not linked to an OT record.');
 
         // Rotate the session id before login to prevent session fixation (CWE-384).
         $request->session()->regenerate();
@@ -93,10 +135,10 @@ class EcmChoiceController extends Controller
     /** The student_master.pk of the logged-in user. */
     private function studentPk(): int
     {
-        abort_unless(Auth::check(), 403, 'Please open your personal ECM link to continue.');
+        abort_unless(Auth::check(), 403, 'Please open your personal activity link to continue.');
 
         $studentPk = (int) Auth::user()->user_id;
-        abort_if($studentPk === 0, 403, 'Your login is not linked to a student record.');
+        abort_if($studentPk === 0, 403, 'Your login is not linked to an OT record.');
 
         return $studentPk;
     }

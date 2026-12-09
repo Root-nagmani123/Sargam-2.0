@@ -8854,7 +8854,14 @@ class UserController extends Controller
             $isAdministrator = $actor !== null
                 && $actor->roles()->whereIn('name', ['Admin', 'Super Admin', 'SuperAdmin'])->exists();
 
-            if (($allowed['admin_only'] ?? false) && ! $isAdministrator) {
+            // A notice author may flip their own notice: the list shows them only
+            // their own, and delete needs it inactive first.
+            $ownsNotice = $table === 'notices_notification'
+                && $actor !== null
+                && canAuthorNotices()
+                && (int) DB::table($table)->where('pk', $id)->value('created_by') === (int) $actor->getKey();
+
+            if (($allowed['admin_only'] ?? false) && ! $isAdministrator && ! $ownsNotice) {
                 \Log::warning('Refused a toggle-status request on a privileged table', LogSafe::context([
                     'user' => optional(auth()->user())->getKey(),
                     'table' => $table,

@@ -7,9 +7,12 @@
       $storeUrl   route for POST (add)
       $tableId    DataTable id to reload after save
       $statuses   [value => label] from the model's STATUSES
+    Optional:
+      $groupTypes [pk => type_name]: adds a required Group Type field (group_type_pk)
     Rows open it in edit mode through partials.edit-button (.js-ecm-edit).
 --}}
 @php($defaultStatus = array_key_first($statuses))
+@php($groupTypes = $groupTypes ?? null)
 
 <div class="modal fade" id="ecmModal" tabindex="-1" aria-labelledby="ecmModalTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -23,6 +26,21 @@
             </div>
 
             <div class="modal-body">
+                @if ($groupTypes !== null)
+                    <div class="mb-3">
+                        <label for="ecmGroupType" class="form-label fw-semibold">
+                            Group Type <span class="text-danger" aria-hidden="true">*</span>
+                        </label>
+                        <select name="group_type_pk" id="ecmGroupType" class="form-select" required>
+                            <option value="">Select group type</option>
+                            @foreach ($groupTypes as $pk => $typeName)
+                                <option value="{{ $pk }}">{{ $typeName }}</option>
+                            @endforeach
+                        </select>
+                        <div class="invalid-feedback" data-error-for="group_type_pk"></div>
+                    </div>
+                @endif
+
                 <div class="mb-3">
                     <label for="ecmName" class="form-label fw-semibold">
                         {{ $nameLabel }} <span class="text-danger" aria-hidden="true">*</span>
@@ -79,6 +97,7 @@
             $form.attr('action', isEdit ? data.url : config.storeUrl);
             $form.find('[name="_method"]').val(isEdit ? 'PUT' : 'POST');
             $name.val(isEdit ? data.name : '');
+            $('#ecmGroupType').val(isEdit && data.groupType ? String(data.groupType) : '');
             $('#ecmStatus').val(isEdit ? String(data.status) : config.defaultStatus);
             $('#ecmModalTitle').text((isEdit ? 'Edit ' : 'Add ') + config.entity);
             $submit.text(isEdit ? 'Update' : 'Save');
@@ -96,7 +115,7 @@
 
         $(document).on('click', '.js-ecm-edit', function () {
             const $btn = $(this);
-            openModal({ url: $btn.data('url'), name: $btn.data('name'), status: $btn.data('status') });
+            openModal({ url: $btn.data('url'), name: $btn.attr('data-name'), groupType: $btn.attr('data-group-type'), status: $btn.data('status') });
         });
 
         $modal.on('shown.bs.modal', () => $name.trigger('focus'));
