@@ -296,8 +296,8 @@ class NoticeNotificationController extends Controller
             'notice_type',
             'display_date',
             'expiry_date',
-            'target_audience',
         ]);
+        $data['target_audience'] = $this->targetString($request);
         $data['created_by'] = Auth::id();
         $data['description'] = notice_safe_html($data['description'] ?? '');
         $data = array_merge($data, $this->audienceColumns($request));
@@ -439,14 +439,22 @@ class NoticeNotificationController extends Controller
             ]);
         }
 
+        // The legacy path below writes no audience, so it cannot also add Staff/Faculty.
+        if ($this->keepsLegacyCourselessAudience($notice, $request) && $this->isStaffFaculty($this->targetString($request))) {
+            throw ValidationException::withMessages([
+                'course_master_pks' => 'This older notice has no course. Select its courses, or tick "Send this notice '
+                    .'to every Officer Trainee in every course", before also sending it to Staff/Faculty.',
+            ]);
+        }
+
         $data = $request->only([
             'notice_title',
             'description',
             'notice_type',
             'display_date',
             'expiry_date',
-            'target_audience',
         ]);
+        $data['target_audience'] = $this->targetString($request);
         $data['description'] = notice_safe_html($data['description'] ?? '');
 
         $previousDocument = $notice->document;
@@ -584,7 +592,13 @@ class NoticeNotificationController extends Controller
             'display_date'    => 'required|date',
             'expiry_date'     => 'required|date|after_or_equal:display_date',
             'document'        => 'nullable|file|mimetypes:image/jpeg,image/png,application/pdf|max:5048',
-            'target_audience' => ['required', 'string', Rule::in(self::TARGETS)],
+            // One or more of TARGETS (checkboxes); "All" already covers the other two.
+            'target_audience'   => ['required', 'array', function ($attribute, $value, $fail) {
+                if (is_array($value) && in_array('All', $value, true) && count($value) > 1) {
+                    $fail('"All" already includes everyone; select it on its own.');
+                }
+            }],
+            'target_audience.*' => ['string', Rule::in(self::TARGETS)],
         ];
 
         $messages = [
@@ -598,12 +612,14 @@ class NoticeNotificationController extends Controller
             'document.mimetypes'         => 'Unsupported file format. Only JPG, PNG and PDF files are allowed.',
             'document.max'               => 'File size must not exceed 5 MB.',
             'target_audience.required'   => 'Please select target audience.',
-            'target_audience.in'         => 'Please select a valid target audience.',
+            'target_audience.array'      => 'Please select a valid target audience.',
+            'target_audience.*.string'   => 'Please select a valid target audience.',
+            'target_audience.*.in'       => 'Please select a valid target audience.',
         ];
 
-        // Read before validation runs, so an array (target_audience[]=) must not reach
-        // a string cast; it is left to the 'string' rule above to reject (PR #334 F-041).
-        $target = is_string($request->input('target_audience')) ? $request->input('target_audience') : '';
+        // Read before validation runs, so a nested array (target_audience[][]=) must not
+        // reach a string cast; it is left to the rules above to reject (PR #334 F-041).
+        $target = $this->targetString($request);
 
         if ($this->isOfficerTrainee($target)) {
             // Empty = "Select All" courses, so the courses themselves stay optional.
@@ -633,7 +649,9 @@ class NoticeNotificationController extends Controller
                     $messages['student_pks.*.exists'] = 'One of the selected Officer Trainees does not belong to the selected courses.';
                 }
             }
-        } elseif ($this->isStaffFaculty($target)) {
+        }
+
+        if ($this->isStaffFaculty($target)) {
             $rules['department_master_pks']   = 'nullable|array';
             $rules['department_master_pks.*'] = 'integer|exists:department_master,pk';
             $messages['department_master_pks.*.exists'] = 'One of the selected departments does not exist.';
@@ -652,7 +670,13 @@ class NoticeNotificationController extends Controller
             }
         }
 
-        $validator = validator($request->all(), $rules, $messages);
+        // A single string is still accepted, as one target.
+        $input = $request->all();
+        if (is_string($input['target_audience'] ?? null)) {
+            $input['target_audience'] = [$input['target_audience']];
+        }
+
+        $validator = validator($input, $rules, $messages);
 
         if ($validator->fails()) {
             // Collapse duplicates before throwing. A `.*` rule fails once per bad
@@ -692,7 +716,7 @@ class NoticeNotificationController extends Controller
             'audience_mode'        => Notice::MODE_ALL,
         ];
 
-        $target = is_string($request->input('target_audience')) ? $request->input('target_audience') : '';
+        $target = $this->targetString($request);
 
         if ($this->isOfficerTrainee($target)) {
             $courses = $this->idsFrom($request, 'course_master_pks');
@@ -709,11 +733,15 @@ class NoticeNotificationController extends Controller
                     $columns['group_type_map_pk'] = count($groups) === 1 ? $groups[0] : null;
                 }
             }
-        } elseif ($this->isStaffFaculty($target)) {
+        }
+
+        if ($this->isStaffFaculty($target)) {
             $departments = $this->idsFrom($request, 'department_master_pks');
             $columns['department_master_pk'] = count($departments) === 1 ? $departments[0] : null;
 
-            if ($departments && $request->input('staff_scope') === Notice::MODE_INDIVIDUAL) {
+            // With both audiences, audience_mode is the Officer Trainee scope; the staff
+            // side reads "named staff" from its E rows, never from this column.
+            if (! $this->isOfficerTrainee($target) && $departments && $request->input('staff_scope') === Notice::MODE_INDIVIDUAL) {
                 $columns['audience_mode'] = Notice::MODE_INDIVIDUAL;
             }
         }
@@ -757,11 +785,13 @@ class NoticeNotificationController extends Controller
                     $add(NoticeAudienceMap::TYPE_STUDENT, $this->idsFrom($request, 'student_pks'));
                 }
             }
-        } elseif ($this->isStaffFaculty($target)) {
+        }
+
+        if ($this->isStaffFaculty($target)) {
             $departments = $this->idsFrom($request, 'department_master_pks');
             $add(NoticeAudienceMap::TYPE_DEPARTMENT, $departments);
 
-            if ($departments && $notice->audience_mode === Notice::MODE_INDIVIDUAL) {
+            if ($departments && $request->input('staff_scope') === Notice::MODE_INDIVIDUAL) {
                 $add(NoticeAudienceMap::TYPE_EMPLOYEE, $this->idsFrom($request, 'employee_pks'));
             }
         }
@@ -785,7 +815,7 @@ class NoticeNotificationController extends Controller
      */
     private function keepsLegacyCourselessAudience(Notice $notice, Request $request): bool
     {
-        $target = is_string($request->input('target_audience')) ? $request->input('target_audience') : '';
+        $target = $this->targetString($request);
 
         return $notice->audience_mode === null
             && $notice->isOfficerTraineeAudience()
@@ -805,7 +835,7 @@ class NoticeNotificationController extends Controller
      */
     private function dropsStoredCourseTargeting(Notice $notice, Request $request): bool
     {
-        $target = is_string($request->input('target_audience')) ? $request->input('target_audience') : '';
+        $target = $this->targetString($request);
 
         return $notice->isOfficerTraineeAudience()
             && $this->isOfficerTrainee($target)
@@ -824,7 +854,7 @@ class NoticeNotificationController extends Controller
      */
     private function dropsStoredStaffTargeting(Notice $notice, Request $request): bool
     {
-        $target = is_string($request->input('target_audience')) ? $request->input('target_audience') : '';
+        $target = $this->targetString($request);
 
         return $notice->isStaffFacultyAudience()
             && $this->isStaffFaculty($target)
@@ -843,7 +873,7 @@ class NoticeNotificationController extends Controller
      */
     private function widensStoredIndividualStaff(Notice $notice, Request $request): bool
     {
-        $target = is_string($request->input('target_audience')) ? $request->input('target_audience') : '';
+        $target = $this->targetString($request);
 
         return $notice->isStaffFacultyAudience()
             && $this->isStaffFaculty($target)
@@ -860,7 +890,7 @@ class NoticeNotificationController extends Controller
      */
     private function widensStoredTargetedTrainees(Notice $notice, Request $request): bool
     {
-        $target = is_string($request->input('target_audience')) ? $request->input('target_audience') : '';
+        $target = $this->targetString($request);
 
         return $notice->isOfficerTraineeAudience()
             && $this->isOfficerTrainee($target)
@@ -870,6 +900,19 @@ class NoticeNotificationController extends Controller
             && $notice->audienceMaps()->whereIn('audience_type', [
                 NoticeAudienceMap::TYPE_STUDENT, NoticeAudienceMap::TYPE_GROUP,
             ])->exists();
+    }
+
+    /**
+     * The posted target audiences as the stored string, e.g. "Office trainee, Staff/Faculty",
+     * in TARGETS order. Accepts the checkbox list (target_audience[]) or a single string;
+     * anything that is not one of TARGETS is dropped here and refused by validateNotice().
+     */
+    private function targetString(Request $request): string
+    {
+        $posted = $request->input('target_audience');
+        $posted = is_array($posted) ? array_filter($posted, 'is_string') : (is_string($posted) ? [$posted] : []);
+
+        return implode(', ', array_intersect(self::TARGETS, $posted));
     }
 
     private function isOfficerTrainee(string $target): bool

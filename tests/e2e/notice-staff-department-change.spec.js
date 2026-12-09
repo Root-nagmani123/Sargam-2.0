@@ -42,11 +42,11 @@ function moduleSource(preset) {
 
 const PAGE = `<!doctype html><html><body>
   <form id="noticeForm" method="POST" action="${ORIGIN}/save">
-    <select name="target_audience" id="targetAudience">
-      <option value="All">All</option>
-      <option value="Office trainee">Office trainee</option>
-      <option value="Staff/Faculty">Staff/Faculty</option>
-    </select>
+    <fieldset id="targetAudience">
+      <input type="checkbox" name="target_audience[]" value="Office trainee">
+      <input type="checkbox" name="target_audience[]" value="Staff/Faculty">
+      <input type="checkbox" name="target_audience[]" value="All">
+    </fieldset>
     <div id="audienceLoadStatus" class="d-none"></div>
     <div id="otAudienceBox" class="d-none">
       <span id="courseCount"></span>
@@ -188,7 +188,8 @@ test.describe("Notice - removing and re-adding the department keeps Individual (
     await mount(page, { ...STAFF, department_master_pks: ["5"], staff_scope: "individual", employee_pks: ["901"] });
     await expect(page.locator("#employeeSelect option:checked")).toHaveCount(1);
 
-    await page.selectOption("#targetAudience", "Office trainee");
+    await page.uncheck('#targetAudience [value="Staff/Faculty"]');
+    await page.check('#targetAudience [value="Office trainee"]');
 
     expect(await page.locator("#staffScopeSelect").inputValue()).toBe("all");
     await expect(page.locator("#employeeSelect option")).toHaveCount(0);

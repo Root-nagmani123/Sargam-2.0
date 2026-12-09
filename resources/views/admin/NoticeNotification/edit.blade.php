@@ -154,20 +154,7 @@
         <section class="ds-form-section">
             <h2 class="ds-form-section-title">Target audience</h2>
             <div class="row g-3">
-                <div class="col-md-6">
-                    <label class="ds-form-label" for="targetAudience">Target Audience <span class="ds-req" aria-hidden="true">*</span></label>
-                    <select name="target_audience" id="targetAudience"
-                        class="form-select ds-control @error('target_audience') is-invalid @enderror"
-                        required aria-required="true" @error('target_audience') aria-describedby="target_audience_error" @enderror>
-                        <option value="">Select the target audience</option>
-                        @foreach($target as $t)
-                        <option value="{{ $t }}" {{ old('target_audience', $notice->target_audience) == $t ? 'selected' : '' }}>{{ $t }}</option>
-                        @endforeach
-                    </select>
-                    @error('target_audience')
-                    <div id="target_audience_error" class="ds-field-error" role="alert">{{ $message }}</div>
-                    @enderror
-                </div>
+                @include('admin.NoticeNotification.partials.target_audience_field')
 
                 {{-- Conditional: hierarchical audience cascade --}}
                 @include('admin.NoticeNotification.partials.audience_fields')
@@ -284,7 +271,8 @@ $audiencePreset = [
     'group_type_map_pks'    => old('group_type_map_pks', $selectedGroups),
     'student_pks'           => old('student_pks', $selectedStudents),
     'department_master_pks' => old('department_master_pks', $selectedDepartments),
-    'staff_scope'           => old('staff_scope', $savedMode === \App\Models\NoticeNotification::MODE_INDIVIDUAL
+    // From the employee rows: with both audiences audience_mode is the OT scope.
+    'staff_scope'           => old('staff_scope', $selectedEmployees !== []
         ? \App\Models\NoticeNotification::MODE_INDIVIDUAL
         : \App\Models\NoticeNotification::MODE_ALL),
     'employee_pks'          => old('employee_pks', $selectedEmployees),

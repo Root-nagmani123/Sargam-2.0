@@ -118,7 +118,8 @@ class NoticeBellNotifier
     {
         $validTill = $notice->expiry_date ? date('d M Y', strtotime($notice->expiry_date)) : null;
 
-        if ($notice->audience_mode === Notice::MODE_INDIVIDUAL) {
+        // Rows, not audience_mode: on a notice for both audiences the column holds only the OT scope.
+        if ($notice->individualMaps()->exists()) {
             $title = $updated ? 'A notice addressed to you was updated' : 'You have a new notice';
             $message = 'Open the Notices tab to read it.';
         } else {
@@ -147,14 +148,21 @@ class NoticeBellNotifier
             ->whereNotNull('uc.user_id')
             ->when($excludeCredentialPk, fn ($q) => $q->where('uc.pk', '!=', $excludeCredentialPk));
 
+        $queries = [];
+
         if ((string) $notice->target_audience === 'All') {
             $queries = [$base];
-        } elseif ($notice->isStaffFacultyAudience()) {
-            $queries = $this->staffQueries($base, $notice->audience_mode, $ids);
-        } elseif ($notice->isOfficerTraineeAudience()) {
-            $queries = $this->traineeQueries($base, $notice->audience_mode, $ids);
         } else {
-            $queries = [];
+            // A notice may target both groups. Named staff are read from the E rows,
+            // as the feed does: with both, audience_mode is the Officer Trainee scope.
+            if ($notice->isStaffFacultyAudience()) {
+                $staffMode = $ids(NoticeAudienceMap::TYPE_EMPLOYEE) !== [] ? Notice::MODE_INDIVIDUAL : Notice::MODE_ALL;
+                $queries = $this->staffQueries($base, $staffMode, $ids);
+            }
+
+            if ($notice->isOfficerTraineeAudience()) {
+                $queries = array_merge($queries, $this->traineeQueries($base, $notice->audience_mode, $ids));
+            }
         }
 
         $userIds = [];

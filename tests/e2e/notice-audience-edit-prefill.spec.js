@@ -56,11 +56,11 @@ function moduleSource() {
 // Every element audience_scripts reads or writes, as audience_fields renders them.
 const PAGE = `<!doctype html><html><body>
   <form id="noticeForm" method="POST" action="${ORIGIN}/save">
-    <select name="target_audience" id="targetAudience">
-      <option value="All">All</option>
-      <option value="Office trainee">Office trainee</option>
-      <option value="Staff/Faculty">Staff/Faculty</option>
-    </select>
+    <fieldset id="targetAudience">
+      <input type="checkbox" name="target_audience[]" value="Office trainee">
+      <input type="checkbox" name="target_audience[]" value="Staff/Faculty">
+      <input type="checkbox" name="target_audience[]" value="All">
+    </fieldset>
     <div id="audienceLoadStatus" class="d-none"></div>
     <div id="otAudienceBox" class="d-none">
       <span id="courseCount"></span>
