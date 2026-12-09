@@ -61,7 +61,7 @@ class NotificationService
     ): Notification {
         $senderUserId = $senderUserId ?? (Auth::user() ? Auth::user()->user_id : null);
 
-        return Notification::create([
+        $notification = Notification::create([
             'sender_user_id' => $senderUserId,
             'receiver_user_id' => $receiverUserId,
             'type' => $type,
@@ -72,6 +72,9 @@ class NotificationService
             'is_read' => 0,
             'created_at' => now(),
         ]);
+        app(PushService::class)->notifyAfterResponse([$receiverUserId], $title, $message);
+
+        return $notification;
     }
 
     /**
@@ -113,7 +116,12 @@ class NotificationService
             ];
         }
 
-        return DB::table('notifications')->insert($notifications) ? count($notifications) : 0;
+        if (! DB::table('notifications')->insert($notifications)) {
+            return 0;
+        }
+        app(PushService::class)->notifyAfterResponse(array_values($receiverUserIds), $title, $message);
+
+        return count($notifications);
     }
 
     /**

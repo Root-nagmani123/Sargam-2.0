@@ -37,12 +37,16 @@ module.exports = {
       backgroundColor: '#ffffff',
       showSpinner: false,
     },
+    PushNotifications: {
+      // Android shows nothing for a push that arrives while the app is open unless "alert" is set.
+      presentationOptions: ['sound', 'alert'],
+    },
     SystemBars: {
       // Pages with viewport-fit=cover (the app shell) draw edge to edge and read the
       // injected --safe-area-inset-* variables; other pages are padded natively.
       insetsHandling: 'css',
-      // Dark icons: the app's header is white, like the web header.
-      style: 'LIGHT',
+      // Follows the phone's dark mode, as the pages do (MainActivity darkens them).
+      style: 'DEFAULT',
     },
   },
 };

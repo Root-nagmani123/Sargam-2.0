@@ -167,6 +167,7 @@ Route::middleware('auth')->prefix('app')->name('app.')->group(function () {
     Route::get('/', [MobileAppController::class, 'shell'])->name('home');
     Route::get('/api/modules', [MobileAppController::class, 'modules'])->name('api.modules');
     Route::get('/api/notifications', [MobileAppController::class, 'notifications'])->name('api.notifications');
+    Route::post('/api/push-token', [MobileAppController::class, 'pushToken'])->middleware('throttle:30,1')->name('api.push-token');
 });
 
 // Public Routes

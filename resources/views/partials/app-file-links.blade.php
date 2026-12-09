@@ -8,9 +8,10 @@
       - image      shown as is
       - web page   (print views) loaded in a frame
       - other      (Excel, CSV, ZIP) no preview; the Download button is offered
-    The viewer's Download button saves the file through a short-lived link opened in
-    the phone's browser (App\Support\FileLink): without its own download support in
-    the app, that is the only way to put a file in the phone's Downloads.
+    The viewer's Download button saves the file to the phone's Downloads through the
+    app (SargamNative.download, MainActivity's Sargam plugin) and offers to open it.
+    Older app builds and Android 9 and below hand it to the phone's browser through a
+    short-lived link instead (App\Support\FileLink).
 
     The phone's Back button closes the viewer. Include in <head> of every layout
     that shows authenticated pages.
@@ -34,6 +35,10 @@
     .app-fv__msg { max-width: 420px; margin: 48px auto; padding: 0 24px; text-align: center; }
     .app-fv__msg p { margin: 0 0 16px; }
     .app-fv__msg .app-fv__btn--solid { background: #004a93; color: #fff; }
+    .app-fv__toast { flex: none; display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 4px 8px 4px 16px; background: #212529; color: #fff; }
+    .app-fv__toast[hidden] { display: none; }
+    .app-fv__toast span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .app-fv__toast .app-fv__btn { color: #8ab4f8; }
     .app-fv__spinner { width: 36px; height: 36px; margin: 0 auto 12px; border: 4px solid #ced4da; border-top-color: #004a93; border-radius: 50%; animation: app-fv-spin .8s linear infinite; }
     @keyframes app-fv-spin { to { transform: rotate(360deg); } }
     @media (prefers-reduced-motion: reduce) { .app-fv__spinner { animation-duration: 2.4s; } }
@@ -58,11 +63,44 @@
         return u.href;
     }
 
-    /* ---------- Download: through a short-lived link in the phone's browser ---------- */
+    /* ---------- Download: into the phone's Downloads, by the app itself ---------- */
 
-    // Runs from a tap, and the request finishes well inside the few seconds Chrome
-    // keeps that tap's permission to open a window, so it is not blocked as a popup.
+    var saving = false;
+
     function saveToPhone(url) {
+        var native = window.SargamNative;
+        var job = native && native.download ? native.download(url) : null;
+        if (!job) { saveInBrowser(url); return; }   // an older app build
+        if (saving) return;
+        saving = true;
+        toast('Downloading…');
+        job.then(function (file) {
+            toast('Saved to Downloads: ' + file.name, function () {
+                native.openDownload(file).catch(function () { toast('No app on this phone opens this file.'); });
+            });
+        }, function (err) {
+            if (err && err.code === 'UNAVAILABLE') { toast(null); saveInBrowser(url); return; }   // below Android 10
+            toast('The file could not be downloaded. Check your connection and try again.');
+        }).then(function () { saving = false; });
+    }
+
+    /** A status line at the foot of the viewer, with an optional Open button. null hides it. */
+    function toast(text, onOpen) {
+        if (!viewer) return;
+        var el = viewer.toast;
+        window.clearTimeout(el._timer);
+        el.hidden = !text;
+        if (!text) return;
+        el.innerHTML = '<span></span>' + (onOpen ? '<button type="button" class="app-fv__btn">Open</button>' : '');
+        el.firstChild.textContent = text;
+        if (onOpen) el.lastChild.addEventListener('click', onOpen);
+        if (text !== 'Downloading…') el._timer = window.setTimeout(function () { el.hidden = true; }, 8000);
+    }
+
+    /* Older app builds and Android 9 and below: a short-lived link in the phone's browser.
+       Runs from a tap, and the request finishes well inside the few seconds Chrome
+       keeps that tap's permission to open a window, so it is not blocked as a popup. */
+    function saveInBrowser(url) {
         fetch(LINK_ENDPOINT, {
             method: 'POST',
             credentials: 'same-origin',
@@ -102,7 +140,8 @@
                 '<h2 class="app-fv__title" id="app-fv-title"></h2>' +
                 '<button type="button" class="app-fv__btn app-fv__btn--solid" data-fv="save">' + ICON_SAVE + '<span>Download</span></button>' +
             '</div>' +
-            '<div class="app-fv__body"></div>';
+            '<div class="app-fv__body"></div>' +
+            '<div class="app-fv__toast" role="status" aria-live="polite" hidden></div>';
         document.body.appendChild(root);
 
         root.addEventListener('click', function (e) {
@@ -119,7 +158,8 @@
             root: root,
             title: root.querySelector('.app-fv__title'),
             body: root.querySelector('.app-fv__body'),
-            save: root.querySelector('[data-fv="save"]')
+            save: root.querySelector('[data-fv="save"]'),
+            toast: root.querySelector('.app-fv__toast')
         };
     }
 

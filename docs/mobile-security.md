@@ -32,7 +32,8 @@ Unchanged. `VerifyCsrfToken` has no exceptions. The shell sends the page's token
 
 - Only the WebView's cookie store holds the session and remember cookies, in the app's private storage.
 - `android:allowBackup="false"`, so neither cloud backup nor `adb backup` copies them.
-- The app stores no tokens, passwords or personal data in `localStorage` or files. `sessionStorage` holds a single flag (cold-start deep link handled).
+- The app stores no tokens, passwords or personal data in `localStorage` or files. `sessionStorage` holds two flags (cold-start deep link handled; push token sent for this session).
+- **Downloads** (`SargamPlugin.download`) go to the phone's shared Downloads folder through MediaStore, where the user and other apps can open them: that is the point of a download. The plugin only fetches URLs on the configured server, with the WebView's own cookies and User-Agent, and does not follow redirects, so a signed-out request saves nothing instead of saving the login page.
 
 ## 5. Network
 
@@ -46,15 +47,19 @@ Unchanged. `VerifyCsrfToken` has no exceptions. The shell sends the page's token
 | Permission | Why |
 |---|---|
 | `INTERNET` | Load Sargam |
+| `POST_NOTIFICATIONS` | Push notifications (Android 13+ asks the user once, after the first signed-in page; refusing only means no pushes) |
 | `in.gov.lbsnaa.sargam.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` | Added by AndroidX, signature-level: only this app holds it. Not shown to users |
 
-Those are the only permissions. File inputs open the system file picker, which needs no permission. Camera capture, notifications and storage permissions are **not** requested; add them only with the feature that needs them (for example `POST_NOTIFICATIONS` with FCM).
+Firebase Messaging adds its own (`WAKE_LOCK`, `RECEIVE` for C2DM, `ACCESS_NETWORK_STATE`), none shown to users. File inputs open the system file picker, and downloads go through MediaStore on Android 10+, so no storage permission is requested; Android 9 and below hand downloads to the phone's browser instead. Camera capture is not requested.
 
-For the Play data safety form, the app itself collects nothing. Everything is entered into, and stored by, the Sargam server under its existing privacy policy (`/privacy-policy`). Account deletion: `/deletion-account`.
+**Push notifications.** The phone's FCM token is stored on its remembered sign-in (`remember_tokens.push_token`), so signing out, or a password change that ends that sign-in, also ends its pushes; a token reported dead by FCM (404) is cleared. A browser sign-in is never remembered and cannot register one. Pushes carry the notification's title and the start of its text, marked `visibility: PRIVATE`: a locked phone shows only that a Sargam notification came. Payloads pass through Google's FCM.
+
+For the Play data safety form: the app collects a **device identifier** (the FCM token), for app functionality (notifications), linked to the user, not shared with third parties beyond Google's FCM as a service provider, deleted on sign-out. Everything else is entered into, and stored by, the Sargam server under its existing privacy policy (`/privacy-policy`). Account deletion: `/deletion-account`.
 
 ## 7. Logging and secrets
 
-- The app bundle holds no secrets: the offline page and the server URL only.
+- The app bundle holds no secrets: the offline page, the server URL and `google-services.json` (Firebase's client config, which identifies the project and grants nothing).
+- The Firebase **service-account** JSON (`FCM_CREDENTIALS`) can send pushes to every installed app: it lives on the server only, outside the repository and the web root, readable by the PHP user alone.
 - Signing keys come from environment variables (`docs/mobile-app.md` §5). Keystores are gitignored.
 - The shell shows its own error messages, never server responses or stack traces.
 

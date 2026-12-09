@@ -50,6 +50,18 @@
         appInfo: function () {
             return P.App && P.App.getInfo ? P.App.getInfo().catch(function () { return null; }) : Promise.resolve(null);
         },
+        /**
+         * Save a same-site file to the phone's Downloads (MainActivity's Sargam plugin):
+         * resolves {uri, name, mimeType}. Null when this app build cannot (an older APK);
+         * the promise rejects with code UNAVAILABLE below Android 10.
+         */
+        download: function (url) {
+            return P.Sargam && P.Sargam.download ? P.Sargam.download({ url: url }) : null;
+        },
+        /** Open a file download() saved, in the phone's app for its type. */
+        openDownload: function (file) {
+            return P.Sargam.open({ uri: file.uri, mimeType: file.mimeType || '*/*' });
+        },
     };
 
     // Icons (Material Symbols): shown once the font has loaded, so names never flash as text.
@@ -126,5 +138,52 @@
         P.App.addListener('resume', function () {
             window.dispatchEvent(new CustomEvent('sargam:resume'));
         });
+    }
+
+    // Push notifications (App\Services\PushService). Only in a build with a Firebase
+    // config: without one, registering would fail natively.
+    var PUSH_ENDPOINT = script && script.getAttribute('data-push');
+    if (P.PushNotifications && P.Sargam && P.Sargam.pushAvailable) {
+        P.Sargam.pushAvailable().then(function (result) {
+            if (!result || !result.available) return;
+
+            // A tapped push opens its route (the Alerts tab); a cold start delivers it here too.
+            P.PushNotifications.addListener('pushNotificationActionPerformed', function (action) {
+                var data = (action && action.notification && action.notification.data) || {};
+                if (!api.open(data.route)) window.location.assign(HOME);
+            });
+            // In the foreground Android shows nothing: pages refresh as on resume.
+            P.PushNotifications.addListener('pushNotificationReceived', function () {
+                window.dispatchEvent(new CustomEvent('sargam:resume'));
+            });
+
+            if (PUSH_ENDPOINT) registerPush();
+        }).catch(function () {});
+    }
+
+    /** Ask once (Android 13+ shows the permission prompt), then hand this phone's token to the server. */
+    function registerPush() {
+        var meta = document.querySelector('meta[name="csrf-token"]');
+        var csrf = meta ? meta.content : '';
+        // Once per sign-in: the CSRF token changes when the session does.
+        var key = 'sargam.push:' + csrf;
+        try {
+            if (window.sessionStorage.getItem(key)) return;
+            window.sessionStorage.setItem(key, '1');
+        } catch (e) { /* storage unavailable: register on every page, which is harmless */ }
+
+        P.PushNotifications.addListener('registration', function (t) {
+            fetch(PUSH_ENDPOINT, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf, 'X-Requested-With': 'XMLHttpRequest' },
+                body: JSON.stringify({ push_token: t && t.value }),
+            }).catch(function () {});
+        });
+        P.PushNotifications.checkPermissions().then(function (status) {
+            return /^prompt/.test(status.receive) ? P.PushNotifications.requestPermissions() : status;
+        }).then(function (status) {
+            if (status.receive === 'granted') return P.PushNotifications.register();
+        }).catch(function () {});
     }
 })();

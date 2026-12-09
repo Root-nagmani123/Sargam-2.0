@@ -31,6 +31,9 @@ Android (mobile/)                         Laravel (this repo)
 - **Error pages** (`resources/views/errors/*`) get the same bars in the app (`app/partials/error-chrome.blade.php`), so a 403 or 404 always has Back and Home.
 - **Native behaviour** (`public/js/app-native.js`, loaded on every page in the app) uses the plugins Android injects into each page (`window.Capacitor.Plugins`). It covers the splash screen, the Back button, deep links and app resume.
 - **Files, PDFs and print views** open in the in-app viewer that already existed (`partials/app-file-links`).
+- **Downloads.** The viewer's Download button saves the file to the phone's Downloads folder through the app's own plugin (`mobile/android/.../SargamPlugin.java`, `SargamNative.download`), then offers Open. The plugin requests the file with the WebView's cookies and User-Agent, keeps the server's file name (`Content-Disposition`), refuses other hosts, and treats a redirect (signed out, refused) as a failure. Android 9 and below, and APKs built before the plugin, fall back to the short-lived link in the phone's browser (`App\Support\FileLink`).
+- **Push notifications.** Every bell notification (`NotificationService::create` / `createMultiple`) is also pushed to the receiver's signed-in phones by `App\Services\PushService` (FCM HTTP v1), after the response and only once the notification's transaction commits. Tapping one opens Alerts. On the first signed-in page of a session the app asks for the notification permission (Android 13+) and posts its FCM token to `POST /app/api/push-token`, which stores it on that phone's remembered sign-in (`remember_tokens.push_token`): signing out, or a password change that ends the sign-in, ends its pushes. Off until both halves are configured (section 3, Push).
+- **Dark mode** follows the phone's setting, also when it changes with the app open. The pages have no dark theme of their own, so the WebView darkens them (algorithmic darkening, `MainActivity`; WebView 105+). Photos and logos are kept as they are, so logos with a white background show as white boxes.
 
 ### Screens
 
@@ -112,6 +115,13 @@ On Windows PowerShell: `$env:SARGAM_ENV='production'; npm run aab:release`.
 
 Install the debug build: `adb install -r android/app/build/outputs/apk/debug/app-debug.apk`.
 
+### Push notifications (Firebase)
+
+1. Create a Firebase project and add an Android app with the package `in.gov.lbsnaa.sargam`.
+2. Download its `google-services.json` into `mobile/android/app/` and rebuild. Without the file the build still works and the app simply never asks for push (`SargamPlugin.pushAvailable`).
+3. Server: in Firebase, Project settings → Service accounts → Generate new private key. Store the JSON on the server outside the web root, readable by the PHP user only, and set `FCM_CREDENTIALS=/absolute/path/to/it.json` in `.env`. Unset means nothing is sent.
+4. Test: sign in on the phone, allow notifications, then create any bell notification for that user (for example a notice). The push arrives within seconds; tapping it opens Alerts.
+
 ### Versions
 
 `android/app/build.gradle`: raise `versionCode` (an integer) and `versionName` for every Play upload. The app id `in.gov.lbsnaa.sargam` cannot change after the first Play release.
@@ -150,14 +160,15 @@ Use Play App Signing: Google holds the app signing key, and this key only upload
 
 ## 7. Server deployment
 
-- One migration, `2026_12_08_100000_create_remember_tokens_table` (per-device remember tokens). Run it before the new code goes live: app sign-ins read and write `remember_tokens`, and fail without it. The table has a foreign key to `user_credentials.pk`.
-- The new routes are `/app`, `/app/login`, `/app/api/modules` and `/app/api/notifications`.
+- Two migrations, in order: `2026_12_08_100000_create_remember_tokens_table` (per-device remember tokens) and `2026_12_08_110000_add_push_token_to_remember_tokens_table`. Run them before the new code goes live: app sign-ins read and write `remember_tokens`, and fail without it. The table has a foreign key to `user_credentials.pk`.
+- Optional, for push: `FCM_CREDENTIALS` in `.env` (section 3, Push), then `php artisan config:clear` (or `config:cache`).
+- The new routes are `/app`, `/app/login`, `/app/api/modules`, `/app/api/notifications` and `POST /app/api/push-token`.
 - Clear caches after deploying: `php artisan route:clear && php artisan view:clear` (or `route:cache`).
 - The remember cookie follows the session cookie's `secure` and `same_site` settings (`SESSION_SECURE_COOKIE=true` in production).
 
 ## 8. Testing
 
-- PHP: `php artisan test --filter=MobileAppTest`. It runs against the `.env` database inside a rolled-back transaction, like the rest of the suite.
+- PHP: `php artisan test --filter=MobileAppTest` and `--filter=PushNotificationTest` (FCM faked; needs no Firebase project). It runs against the `.env` database inside a rolled-back transaction, like the rest of the suite.
 - Acceptance flow on a device: install, open, splash, login, dashboard (every panel the web shows for that role), change module (Dashboard Preview), Open full page, Back, Modules, open a page and submit a form, Alerts, open a notification, Home, Back, then "Exit Sargam?".
 - Widths: 360, 375, 390, 412, 430 and 768. Android 10 and later.
 
@@ -170,15 +181,16 @@ Use Play App Signing: Google holds the app signing key, and this key only upload
 | Signed out after a WebView or Chrome update | Expected. The session is bound to the User-Agent (`BindSessionToUserAgent`), which includes the WebView version |
 | Web header shows inside the app | The page uses a layout other than `admin.layouts.master` or `timetable` (module layouts: ECM, GuestTaClaim, Protocol; FC pages). Add `@includeWhen(...'partials.app-chrome')` to that layout |
 | Inspect the WebView | Debug build, then `chrome://inspect` on the PC |
+| No push arrives | In order: the APK was built with `mobile/android/app/google-services.json`; the user allowed notifications (Android settings → Apps → Sargam); the phone's row in `remember_tokens` has a `push_token` (it signed in in the app, not a browser); `FCM_CREDENTIALS` is set and readable on the server; `storage/logs` has no "Push notification not sent" warning |
 | Gradle `Connect timed out` while downloading, although the browser and curl work | Java prefers IPv6 on some networks. Set `JAVA_TOOL_OPTIONS=-Djava.net.preferIPv4Stack=true` for the build |
 | `The string "--" is not permitted within comments` | An XML comment in `android/` contains `--`. Reword it |
 | `The Capacitor CLI requires NodeJS >=...` | Use Node 22+ (Capacitor 8). Capacitor 9 needs Node 24 |
 
 ## 10. Not done yet
 
-- **Push notifications (FCM).** Needs a Firebase project, `google-services.json`, `@capacitor/push-notifications`, a device-token table and server-side sending. The shell already opens same-site routes from links (`SargamNative.open(path)`), so a notification payload `{ "route": "/app#alerts" }` can reuse it.
 - **Mobile-specific forms.** Existing forms get the app's sizing and layout (app-pages.css), not a redesign. Rebuild the most-used ones as app screens over time.
 - **Lazy loading for Laravel-paged lists** (about 35 pages using `->links()`): needs each page's row buttons wired by delegation (or the page to use DataTables) first.
-- **Downloads.** The viewer's Download button still hands the file to the phone's browser through a short-lived link. There is no in-app download manager.
-- **Dark mode.** Not implemented. The existing pages have no reliable dark theme, so a partial one is not shipped.
+- **Pushes open Alerts, not the notification's own page.** The web bell resolves that page when it is tapped (`mark-read-redirect`); a push could carry the notification id for the same.
+- **Dark mode is the WebView's, not designed.** No in-app light/dark switch, and logos keep their white backgrounds. A designed dark theme needs the pages to stop forcing `color-scheme: light`.
+- **Push on Android 13+ is asked once.** A user who refuses must allow it in Android's app settings; the app does not ask again.
 - **Settings screen.** Not added: there are no app settings with a backend behind them yet.

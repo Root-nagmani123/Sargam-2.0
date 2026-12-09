@@ -9,7 +9,8 @@
 --}}
 <link rel="stylesheet" href="{{ asset('css/app-chrome.css') }}?v={{ filemtime(public_path('css/app-chrome.css')) }}">
 <script src="{{ asset('js/app-native.js') }}?v={{ filemtime(public_path('js/app-native.js')) }}"
-    data-base="{{ url('/') }}/" data-home="{{ route('admin.dashboard') }}"></script>
+    data-base="{{ url('/') }}/" data-home="{{ route('admin.dashboard') }}"
+    @auth data-push="{{ route('app.api.push-token') }}" @endauth></script>
 <script>
     // List tables the app shows as labelled cards (table-stack.js reads this; the web stacks
     // .programme-dt-table only). Calendars and DataTables' header clones are excluded there.

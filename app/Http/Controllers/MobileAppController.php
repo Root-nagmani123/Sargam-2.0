@@ -4,9 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Services\NotificationService;
 use App\Services\SidebarMenu\MenuService;
+use App\Support\DeviceSessionGuard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The Android app's own screens (docs/mobile-app.md): its login page and the app
@@ -86,5 +88,32 @@ class MobileAppController extends Controller
             'unread' => $notifications->getUnreadCount($userId, $days),
             'items' => $items,
         ])->header('Cache-Control', 'no-store, private');
+    }
+
+    /**
+     * This phone's push token (Firebase Cloud Messaging, App\Services\PushService), kept on
+     * the phone's remembered sign-in: deleting that row (sign-out, password change) ends its pushes.
+     */
+    public function pushToken(Request $request): JsonResponse
+    {
+        // Not "token": Authenticate reads a token field as a Moodle sign-in and signs the user out.
+        $token = $request->validate([
+            'push_token' => ['required', 'string', 'between:20,255', 'regex:/^[A-Za-z0-9_:\-]+$/'],
+        ])['push_token'];
+
+        $guard = Auth::guard();
+        $remember = $guard instanceof DeviceSessionGuard ? $guard->currentRememberToken() : null;
+        if ($remember === null) {
+            // Only app sign-ins are remembered (LoginController): a browser gets no pushes.
+            return response()->json(['registered' => false], 409);
+        }
+
+        DB::transaction(function () use ($token, $remember) {
+            // A token belongs to one phone: whoever signed in there before no longer gets its pushes.
+            DB::table(DeviceSessionGuard::TABLE)->where('push_token', $token)->update(['push_token' => null]);
+            DB::table(DeviceSessionGuard::TABLE)->where('token', DeviceSessionGuard::hashToken($remember))->update(['push_token' => $token]);
+        });
+
+        return response()->json(['registered' => true]);
     }
 }
