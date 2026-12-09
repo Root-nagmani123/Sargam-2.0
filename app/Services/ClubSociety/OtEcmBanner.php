@@ -2,10 +2,12 @@
 
 namespace App\Services\ClubSociety;
 
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
+use Modules\ECM\Repositories\EcmSelectionRepository;
 use Modules\ECM\Services\EcmSelectionService;
 
 /**
@@ -48,61 +50,111 @@ class OtEcmBanner
 
     private static function build(int $studentPk): ?object
     {
-        $links = DB::table('ecm_choice_links as link')
+        // alert_title is read here: linkBySlug() does not select it.
+        $alertTitles = DB::table('ecm_choice_links as link')
             ->join('course_group_type_master as t', 't.pk', '=', 'link.group_type_pk')
             ->where('link.status', 1)
             ->where('t.active_inactive', 1)
             ->orderBy('link.id')
-            ->get(['link.slug', 't.pk as group_type_pk', 't.type_name']);
+            ->pluck('link.alert_title', 'link.slug');
 
-        $service = app(EcmSelectionService::class);
+        $service    = app(EcmSelectionService::class);
+        $repository = app(EcmSelectionRepository::class);
 
-        foreach ($links as $link) {
-            $courses = $service->coursesFor($studentPk, (int) $link->group_type_pk);
+        foreach ($alertTitles as $slug => $alertTitle) {
+            // Read the link the same way the ECM choice page does, so the banner and the
+            // page agree on the group type, course, and choice rules of the drive.
+            $link = $repository->linkBySlug((string) $slug);
+            if (! $link || ! $link->is_open) {
+                continue;
+            }
+            $link->alert_title = $alertTitle;
+
+            $canUpdate = (bool) ($link->can_update ?? false);
+            $courses   = $service->coursesFor(
+                $studentPk,
+                (int) $link->pk,
+                (int) $link->id,
+                $canUpdate,
+                (bool) ($link->allow_repeat ?? true),
+            );
+
+            // A link set to one course is for that course only.
+            if (! empty($link->course_pk)) {
+                $courses = $courses->where('course_pk', (int) $link->course_pk)->values();
+            }
             if ($courses->isEmpty()) {
                 continue;
             }
 
             // A course still to choose for comes first; else the one already chosen.
-            $course = $courses->first(fn ($c) => $c['selection'] === null) ?? $courses->first();
+            $course = $courses->first(fn ($c) => collect($c['selections'])->isEmpty()) ?? $courses->first();
 
-            return self::card($link, $course);
+            return self::card((string) $slug, $link, $course, $canUpdate);
         }
 
         return null;
     }
 
-    private static function card(object $link, array $course): object
+    private static function card(string $slug, object $link, array $course, bool $canUpdate): object
     {
-        $chosen = $course['selection'];
-        $url    = Route::has('ecm.choice.index') ? route('ecm.choice.index', ['slug' => $link->slug]) : null;
+        $selections = collect($course['selections']);
+        $chosen     = $selections->isNotEmpty();
+        $url        = Route::has('ecm.choice.index') ? route('ecm.choice.index', ['slug' => $slug]) : null;
+
+        // Display-only drive details from config/.env (ECM_DRIVE_ENDS_AT, ECM_MAX_PER_HOUSE).
+        $limit   = max(0, (int) config('ecm.max_per_house'));
+        $closeAt = self::configDate(config('ecm.drive_ends_at'));
 
         $card = (object) [
             'state'      => $chosen ? self::STATE_CHOSEN : self::STATE_OPEN,
-            'badge'      => $chosen ? 'ECM Drive · Chosen' : 'ECM Drive · Choices Open',
-            'courseName' => (string) $course['course_name'],
-            'groupName'  => $course['group_name'] ? $link->type_name . ': ' . $course['group_name'] : '',
+            'badge'      => $chosen ? 'ECM Drive · Chosen' : (trim((string) ($link->alert_title ?? '')) ?: 'ECM Drive · Choices Open'),
+            'title'      => trim((string) ($link->title ?? '')) ?: 'ECM – Choose Your Activities',
+            'iconUrl'    => ! empty($link->icon) && Route::has('ecm.icon') ? route('ecm.icon', ['file' => basename($link->icon)]) : null,
+            // Course / group line beside the badge: left out, as in the design.
+            'courseName' => '',
+            'groupName'  => '',
             'text'       => '',
-            'limit'      => 0,
+            'limit'      => $limit,
             'chosen'     => null,
             'openAt'     => null,
-            'closeAt'    => null,
-            'action'     => $chosen ? 'View My ECM' : 'Choose Activities',
+            'closeAt'    => $closeAt,
+            'action'     => $chosen ? ($canUpdate ? 'Change My ECM' : 'View My ECM') : 'Choose Activities',
             'url'        => $url,
             'note'       => null,
         ];
 
+        $defaultText = 'Choose your ECM list released by the Academy.'
+            . ($limit > 0 ? " Each {$link->type_name} can pick up to {$limit} in this drive." : '');
+
         if ($chosen) {
-            $name       = $chosen->ecmMaster?->ecm_name ?? 'your ECM';
-            $card->text = "You have chosen {$name}. Only the administrator can change it.";
+            $names = $selections->map(fn ($s) => $s->ecmMaster?->ecm_name)->filter()->unique()->implode(', ');
+            $name  = $names !== '' ? $names : 'your ECM';
+            $card->text = $canUpdate
+                ? "You have chosen {$name}. You can change it while the drive is open."
+                : "You have chosen {$name}. Only the administrator can change it.";
         } elseif ($course['error']) {
             $card->text = $course['error'];
         } elseif (! collect($course['options'])->contains('available', true)) {
             $card->text = 'No ECM has a seat left right now. Please contact the administrator.';
         } else {
-            $card->text = 'Choose your ECM from the list released by the Academy. You can choose only once.';
+            $card->text = trim((string) ($link->subtitle ?? '')) ?: $defaultText;
         }
 
         return $card;
+    }
+
+    /** A configured date and time ("2026-12-09 23:59"), or null when empty or unreadable. */
+    private static function configDate($value): ?Carbon
+    {
+        if (blank($value)) {
+            return null;
+        }
+
+        try {
+            return Carbon::parse((string) $value);
+        } catch (\Throwable) {
+            return null;
+        }
     }
 }
