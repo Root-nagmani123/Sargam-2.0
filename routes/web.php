@@ -2052,6 +2052,8 @@ Route::middleware(['auth'])->prefix('admin/coe')->name('admin.coe.')->group(func
     Route::middleware('menu.permission:coe_question_paper_logs')->group(function () {
         Route::get('question-paper-logs', [\App\Http\Controllers\Admin\COE\QuestionPaperLogController::class, 'index'])
             ->name('question-paper-logs.index');
+        Route::post('question-paper-logs/export/{format}', [\App\Http\Controllers\Admin\COE\QuestionPaperLogController::class, 'export'])
+            ->whereIn('format', ['csv', 'excel', 'pdf', 'print'])->name('question-paper-logs.export');
     });
 
     // My Question Paper (faculty)

@@ -8,6 +8,22 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-09: Question Paper Logs is server-side.** Optimization report #5. The page loaded the
+  whole append-only `question_paper_logs` (with paper / drive / faculty / component) and rendered
+  every row. Now the page holds only the filters and the DataTable asks
+  `question-paper-logs.index` (ajax / JSON) for one page (≤ 200 rows): Drive Name / Batch /
+  Faculty / Status, search (every word in date as shown, user, role, module, paper code, detail,
+  action or IP; **Location is not searched**, it comes from the IP) and sort run in SQL
+  (`QuestionPaperLogger::query()`, `filterOptions()` from the logged papers, `shape()` for the rows;
+  `entries()` is gone). Download (CSV / Excel / PDF) and **Print** are now the server's
+  (`POST question-paper-logs/export/{format}`, `QuestionPaperLogController::export`, Sargam master
+  format, every row the filters leave, visible columns). `CoeGrid` gained `serverFilters` and
+  `serverExport.query` / `.print` (opt-in; other grids unchanged). Same rows, columns, filters and
+  badges (checked against the old page on dev: 118 / 41 rows, every filter value).
+  `QuestionPaperLogTest` no longer skips (it picked an outsider who held the permission; its
+  unfreeze now sends remarks). Tests:
+  `QuestionPaperLogTest::test_logs_come_a_page_at_a_time_filtered_searched_and_sorted_on_the_server`.
+
 - **2026-12-09: Send to Rajbhasha remarks: at most 100 characters, and always logged.** Optimization
   report #4. The log row was lost for long remarks: the remarks were cut to 100 and then "V1 · " put in
   front, over `question_paper_logs.detail` (100) in strict mode, and `QuestionPaperLogger::record()`
@@ -1042,7 +1058,8 @@ system row excluded); the subject's faculty writes them all.
 - Viewer: JSON only (`ShowsPaperInViewer`), no-store headers, name·ID·IP·time watermark;
   the editor reports "Paper Hidden" (window left / PrintScreen). These guards only deter.
 - Logs: every view/edit/freeze/print is logged with role, module, IP; failures never
-  block the action.
+  block the action. The Logs screen is server-side (2026-12-09): never load the whole log;
+  go through `QuestionPaperLogger::query()` and page it.
 
 ## Roll numbers, UPC, mapping
 

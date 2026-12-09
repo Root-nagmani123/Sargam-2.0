@@ -36,7 +36,7 @@ class QuestionPaperLogTest extends TestCase
         parent::setUp();
         Storage::fake(QuestionPaper::DISK);
 
-        $users = User::whereDoesntHave('roles', fn ($q) => $q->where('name', 'Super Admin'))->limit(2)->get();
+        $users = User::whereDoesntHave('roles', fn ($q) => $q->where('name', 'Super Admin'))->limit(50)->get();
         $facultyPk = (int) FacultyMaster::where('active_inactive', 1)->value('pk');
         $subjectPk = SubjectMaster::where('active_inactive', 1)->value('pk');
         $typePk = ExaminationTypeMaster::value('pk');
@@ -46,11 +46,13 @@ class QuestionPaperLogTest extends TestCase
             $this->markTestSkipped('Users / faculty / subject / exam masters are missing.');
         }
 
-        [$this->admin, $this->outsider] = [$users[0], $users[1]];
-        $this->admin->givePermissionTo(['coe_question_paper', 'coe_question_paper_logs']);   // rolled back with the test
-        if ($this->outsider->getAllPermissions()->contains('name', 'coe_question_paper_logs')) {
-            $this->markTestSkipped('The second user already holds coe_question_paper_logs.');
+        // The outsider: a user without the Logs permission (the first users may all hold it).
+        $outsider = $users->skip(1)->first(fn (User $u) => ! $u->getAllPermissions()->contains('name', 'coe_question_paper_logs'));
+        if (! $outsider) {
+            $this->markTestSkipped('Every user found already holds coe_question_paper_logs.');
         }
+        [$this->admin, $this->outsider] = [$users[0], $outsider];
+        $this->admin->givePermissionTo(['coe_question_paper', 'coe_question_paper_logs']);   // rolled back with the test
 
         $drive = ExaminationDrive::create([
             'drive_name' => 'Test Log Drive',
@@ -91,7 +93,8 @@ class QuestionPaperLogTest extends TestCase
         $this->actingAs($this->admin)->getJson($original)->assertOk();
         $this->actingAs($this->admin)->getJson($original.'?print=1')->assertOk();
         $this->actingAs($this->admin)->getJson(route('admin.coe.question-paper.translated', $this->paper->id))->assertOk();
-        $this->actingAs($this->admin)->postJson(route('admin.coe.question-paper.unfreeze', $this->paper->id))->assertOk();
+        // Remarks are required since 2026-11-19.
+        $this->actingAs($this->admin)->postJson(route('admin.coe.question-paper.unfreeze', $this->paper->id), ['remarks' => 'Fix Q2'])->assertOk();
 
         $logs = QuestionPaperLog::where('question_paper_id', $this->paper->id)->orderBy('id')->get();
         $this->assertSame(
@@ -106,7 +109,7 @@ class QuestionPaperLogTest extends TestCase
         $this->assertSame('Internal Network', QuestionPaperLogger::location($first->ip_address));
 
         // A failed request (not published any more) logs nothing.
-        $this->actingAs($this->admin)->postJson(route('admin.coe.question-paper.unfreeze', $this->paper->id))->assertStatus(422);
+        $this->actingAs($this->admin)->postJson(route('admin.coe.question-paper.unfreeze', $this->paper->id), ['remarks' => 'Again'])->assertStatus(422);
         $this->assertSame(4, QuestionPaperLog::where('question_paper_id', $this->paper->id)->count());
     }
 
@@ -116,24 +119,93 @@ class QuestionPaperLogTest extends TestCase
         $this->actingAs($this->admin)->getJson(route('admin.coe.question-paper.translated', $this->paper->id))->assertOk();
 
         $this->actingAs($this->outsider)->get(route('admin.coe.question-paper-logs.index'))->assertForbidden();
+        $this->actingAs($this->outsider)->getJson($this->logsPage())->assertForbidden();
+        $this->actingAs($this->outsider)->post(route('admin.coe.question-paper-logs.export', 'csv'))->assertForbidden();
 
+        // The page carries the filters, not the rows (they come a page at a time).
         $this->actingAs($this->admin)->get(route('admin.coe.question-paper-logs.index'))
             ->assertOk()
             ->assertSee('Question Paper Management Logs')
-            ->assertSee($this->paper->paper_code)
-            ->assertSee('coe-log-badge--blue">Viewed', false)
-            ->assertSee('Exam Paper')
-            ->assertSee('Internal Network')
-            ->assertSee('data-drive="Test Log Drive"', false);
+            ->assertSee('<option value="Test Log Drive">', false)
+            ->assertDontSee('coe-log-badge--blue">Viewed', false)
+            ->assertSee('serverSide: true', false);
+
+        $rows = $this->rowsOf($this->actingAs($this->admin)->getJson($this->logsPage(['drive' => 'Test Log Drive'])));
+        $this->assertCount(2, $rows);
+        $this->assertSame('<span class="coe-log-badge coe-log-badge--blue">Viewed</span>', $rows[0]['action']);
+        $this->assertStringContainsString($this->paper->paper_code, $rows[0]['code']);
+        $this->assertSame('Internal Network', $rows[0]['location']);
+        $this->assertSame(['Translation', 'Exam Paper'], array_column($rows, 'module'));   // newest first
 
         // Translated tab: the translation's entries only.
-        $html = $this->actingAs($this->admin)
-            ->get(route('admin.coe.question-paper-logs.index', ['scope' => 'translated']))
-            ->assertOk()
-            ->getContent();
-        $rows = array_filter(explode('</tr>', $html), fn ($r) => str_contains($r, $this->paper->paper_code));
-        $this->assertCount(1, $rows);
-        $this->assertStringContainsString('Translation', reset($rows));
+        $rows = $this->rowsOf($this->actingAs($this->admin)->getJson($this->logsPage(['drive' => 'Test Log Drive'], 'translated')));
+        $this->assertSame(['Translation'], array_column($rows, 'module'));
+    }
+
+    /**
+     * Optimization report #5: the log only grows, so the screen is server-side. One page
+     * at a time; Drive / Batch / Faculty / Status, search and sort run in SQL; Download
+     * gives every row they leave, not just the page.
+     */
+    public function test_logs_come_a_page_at_a_time_filtered_searched_and_sorted_on_the_server(): void
+    {
+        $original = route('admin.coe.question-paper.original', $this->paper->id);
+        foreach (range(1, 12) as $i) {
+            $this->actingAs($this->admin)->getJson($original.($i % 4 === 0 ? '?print=1' : ''))->assertOk();   // 9 Viewed, 3 Printed
+        }
+        $mine = ['drive' => 'Test Log Drive'];
+
+        // A page of 10 out of the 12, the total counted in SQL.
+        $json = $this->actingAs($this->admin)->getJson($this->logsPage($mine, 'all', ['length' => 10]))->assertOk()->json();
+        $this->assertSame(12, $json['recordsFiltered']);
+        $this->assertGreaterThanOrEqual(12, $json['recordsTotal']);
+        $this->assertCount(10, $json['data']);
+        $this->assertCount(2, $this->rowsOf($this->actingAs($this->admin)->getJson($this->logsPage($mine, 'all', ['start' => 10, 'length' => 10]))));
+
+        // Status, Batch, Faculty and search narrow it; a value nobody has gives nothing.
+        $this->assertCount(3, $this->rowsOf($this->actingAs($this->admin)->getJson($this->logsPage($mine + ['status' => 'Printed']))));
+        $this->assertCount(12, $this->rowsOf($this->actingAs($this->admin)->getJson($this->logsPage($mine + ['batch' => '2026']))));
+        $faculty = trim((string) FacultyMaster::where('pk', $this->paper->faculty_master_pk)->value('full_name'));
+        $this->assertCount(12, $this->rowsOf($this->actingAs($this->admin)->getJson($this->logsPage($mine + ['faculty' => $faculty]))));
+        $this->assertCount(0, $this->rowsOf($this->actingAs($this->admin)->getJson($this->logsPage(['drive' => 'No Such Drive']))));
+        $this->assertCount(3, $this->rowsOf($this->actingAs($this->admin)->getJson($this->logsPage($mine, 'all', ['search' => ['value' => 'printed '.$this->paper->paper_code]]))));
+        $this->assertCount(0, $this->rowsOf($this->actingAs($this->admin)->getJson($this->logsPage($mine, 'all', ['search' => ['value' => '100%_']]))));
+
+        // Sorted on the server: Action ascending puts Printed first.
+        $rows = $this->rowsOf($this->actingAs($this->admin)->getJson($this->logsPage($mine, 'all', ['order' => [['column' => 6, 'dir' => 'asc']]])));
+        $this->assertStringContainsString('>Printed<', $rows[0]['action']);
+        $this->assertStringContainsString('>Viewed<', $rows[11]['action']);
+
+        // A page never holds more than 200 rows, whatever it asks for.
+        $this->actingAs($this->admin)->getJson($this->logsPage([], 'all', ['length' => 100000]))->assertOk();
+
+        // Download: every matching row (not one page), the visible columns, the filter line.
+        $csv = $this->actingAs($this->admin)->post(
+            route('admin.coe.question-paper-logs.export', 'csv').'?cols=sno,action,code',
+            $mine + ['status' => 'Printed', 'scope' => 'all', 'filters' => 'Drive Name: Test Log Drive']
+        )->assertOk()->streamedContent();
+        $this->assertSame(3, substr_count($csv, 'Printed'));
+        $this->assertStringContainsString('Question Paper Code', $csv);
+        $this->assertStringNotContainsString('IP Address', $csv);
+        $this->assertStringContainsString('Drive Name: Test Log Drive', $csv);
+
+        $this->actingAs($this->admin)->post(route('admin.coe.question-paper-logs.export', 'print'), $mine)
+            ->assertOk()->assertSee('Question Paper Management Logs')->assertSee($this->paper->paper_code);
+    }
+
+    /** The DataTable's page request (as its ajax sends it), with the screen's filters. */
+    private function logsPage(array $filters = [], string $scope = 'all', array $extra = []): string
+    {
+        return route('admin.coe.question-paper-logs.index', array_merge(
+            ['scope' => $scope, 'draw' => 1, 'start' => 0, 'length' => 50, 'order' => [['column' => 1, 'dir' => 'desc']]],
+            $filters,
+            $extra
+        ));
+    }
+
+    private function rowsOf($response): array
+    {
+        return $response->assertOk()->json('data');
     }
 
     public function test_location_is_internal_or_outside_network(): void

@@ -85,9 +85,20 @@
         // its own ajax/columns/serverSide/processing/createdRow instead of
         // reading rows already in the DOM.
         var serverOpts = {};
-        ['ajax', 'columns', 'serverSide', 'processing', 'createdRow'].forEach(function (k) {
+        ['ajax', 'columns', 'serverSide', 'processing', 'createdRow', 'searchDelay'].forEach(function (k) {
             if (o[k] !== undefined) { serverOpts[k] = o[k]; }
         });
+
+        /* serverFilters: { '#select': 'param' } — filters a server-side grid sends with
+           each page request (and a query export), e.g. a Drive Name with no column. */
+        var serverFilters = o.serverFilters || {};
+        if (Object.keys(serverFilters).length && serverOpts.ajax) {
+            var pageData = serverOpts.ajax.data;
+            serverOpts.ajax = $.extend({}, serverOpts.ajax, { data: function (d) {
+                if (typeof pageData === 'function') { pageData(d); } else if (pageData) { $.extend(d, pageData); }
+                Object.keys(serverFilters).forEach(function (sel) { d[serverFilters[sel]] = $(sel).val() || ''; });
+            } });
+        }
 
         var dt = $table.DataTable($.extend({
             order: o.order || [],
@@ -208,7 +219,7 @@
                 p(d.getHours() % 12 || 12) + ':' + p(d.getMinutes()) + ' ' + (d.getHours() < 12 ? 'AM' : 'PM');
         }
         function filterLine() {
-            var parts = Object.keys(filters).concat(Object.keys(rowFilters)).map(function (sel) {
+            var parts = Object.keys(filters).concat(Object.keys(rowFilters), Object.keys(serverFilters)).map(function (sel) {
                 var $s = $(sel);
                 return $s.val() ? ($s.attr('aria-label') || 'Filter') + ': ' + $s.find('option:selected').text().trim() : null;
             });
@@ -258,13 +269,20 @@
            numbers, audit log). The page posts the rows it shows, in order (each <tr
            data-key>; only the ticked ones when any are), the visible columns and its
            filter line; the server builds every value itself from its own rows. */
+        /* serverExport.query (a server-side grid, which holds one page only): posts the
+           query instead of row keys (params, serverFilters, search, order), and the
+           server exports every row it leaves. serverExport.print: Print is the server's
+           too (a new tab that prints itself). */
         function serverExport(format) {
             var se = o.serverExport;
-            var $rows = dt.rows({ search: 'applied', order: 'applied' }).nodes().to$();
-            if (o.rowCheck && $rows.find(o.rowCheck + ':checked').length) {
-                $rows = $rows.filter(function () { return $(this).find(o.rowCheck).prop('checked'); });
+            var keys = [];
+            if (!se.query) {
+                var $rows = dt.rows({ search: 'applied', order: 'applied' }).nodes().to$();
+                if (o.rowCheck && $rows.find(o.rowCheck + ':checked').length) {
+                    $rows = $rows.filter(function () { return $(this).find(o.rowCheck).prop('checked'); });
+                }
+                keys = $rows.map(function () { return $(this).attr('data-key'); }).get().filter(Boolean);
             }
-            var keys = $rows.map(function () { return $(this).attr('data-key'); }).get().filter(Boolean);
             var cols = (se.always || []).slice();   // e.g. ['sno'] on a grid without an S. No. column
             dt.columns().every(function () {
                 var key = se.cols[this.index()];
@@ -273,15 +291,27 @@
             var url = se.url.replace('__FORMAT__', format);
             url += (url.indexOf('?') === -1 ? '?' : '&') + 'cols=' + encodeURIComponent(cols.join(','));
             var $form = $('<form method="POST" class="d-none">').attr('action', url)
+                .attr('target', format === 'print' ? '_blank' : '_self')
                 .append($('<input type="hidden" name="_token">').val($('meta[name="csrf-token"]').attr('content')))
-                // No rows on screen: an empty export, not the whole list.
-                .append($('<input type="hidden" name="keys">').val(keys.length ? keys.join(',') : '-'))
                 .append($('<input type="hidden" name="filters">').val(filterLine()));
+            if (se.query) {
+                var params = $.extend({}, se.params || {});
+                Object.keys(serverFilters).forEach(function (sel) { params[serverFilters[sel]] = $(sel).val() || ''; });
+                params['search[value]'] = dt.search();
+                var ord = dt.order()[0];
+                if (ord) { params['order[0][column]'] = ord[0]; params['order[0][dir]'] = ord[1]; }
+                Object.keys(params).forEach(function (k) {
+                    $form.append($('<input type="hidden">').attr('name', k).val(params[k]));
+                });
+            } else {
+                // No rows on screen: an empty export, not the whole list.
+                $form.append($('<input type="hidden" name="keys">').val(keys.length ? keys.join(',') : '-'));
+            }
             $form.appendTo(document.body).trigger('submit').remove();
         }
         var exportBy = o.serverExport ? serverExport : null;
         $(o.download).on('click', function () { exportBy ? exportBy('excel') : exportWith(0); });
-        $(o.print).on('click', function () { exportWith(1); });
+        $(o.print).on('click', function () { exportBy && o.serverExport.print ? exportBy('print') : exportWith(1); });
         $(o.pdf).on('click', function () { exportBy ? exportBy('pdf') : exportWith(2); });
         $(o.csv).on('click', function () { exportBy ? exportBy('csv') : exportWith(3); });
 
@@ -322,8 +352,16 @@
             });
         }
 
+        /* Server filters: a change asks the server for the first page again. */
+        Object.keys(serverFilters).forEach(function (sel) {
+            var $sel = $(sel);
+            if (!$sel.length) { return; }
+            filterSelect($sel);
+            $sel.on('change', function () { dt.ajax.reload(); });
+        });
+
         $(o.reset).on('click', function () {
-            $(Object.keys(filters).concat(Object.keys(rowFilters)).join(',')).val('').trigger('change.select2');
+            $(Object.keys(filters).concat(Object.keys(rowFilters), Object.keys(serverFilters)).join(',')).val('').trigger('change.select2');
             dt.search('').columns().search('').draw();
             $(o.searchSlot).find('input').val('');
         });

@@ -5,7 +5,10 @@ namespace App\Services\COE;
 use App\Models\QuestionPaper;
 use App\Models\QuestionPaperLog;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -109,20 +112,116 @@ class QuestionPaperLogger
     }
 
     /**
-     * The log, newest first, shaped for the Logs screen. $module narrows it
+     * The Logs screen's rows as one SQL query, so the screen asks for a page (or an
+     * export) and never loads the whole log, which only grows. $module narrows it
      * (the Translated tab).
+     *
+     * $filters: the screen's filters, each an exact match as on the old client grid:
+     * drive (drive name), batch (academic session), faculty (trimmed full name),
+     * action (Status). $search: every word must appear in one of the columns shown
+     * (date as shown, user, role, module, paper code, detail, action, IP); the
+     * Location column is worked out from the IP, so it is not searched.
+     * $sort: a key of SORTS, newest first when none (ties newest first too).
+     */
+    public function query(?string $module, array $filters = [], ?string $search = null, ?string $sort = null, string $dir = 'desc'): Builder
+    {
+        $q = QuestionPaperLog::query()
+            ->from('question_paper_logs as l')
+            ->leftJoin('question_papers as qp', 'qp.id', '=', 'l.question_paper_id')   // deleted papers too, as paper()
+            ->leftJoin('examination_drives as d', 'd.id', '=', 'qp.examination_drive_id')
+            ->leftJoin('faculty_master as f', 'f.pk', '=', 'qp.faculty_master_pk')
+            ->select('l.*')
+            ->when($module, fn ($q) => $q->where('l.module', $module));
+
+        foreach (self::FILTERS as $key => $column) {
+            $value = trim((string) ($filters[$key] ?? ''));
+            if ($value !== '') {
+                $q->where(DB::raw($column), $value);
+            }
+        }
+
+        foreach (preg_split('/\s+/u', trim((string) $search), -1, PREG_SPLIT_NO_EMPTY) as $word) {
+            $like = '%'.addcslashes($word, '\\%_').'%';
+            $q->where(function ($w) use ($like) {
+                foreach (self::SEARCHED as $column) {
+                    $w->orWhere(DB::raw($column), 'like', $like);
+                }
+            });
+        }
+
+        $dir = $dir === 'asc' ? 'asc' : 'desc';
+        if ($sort !== null && isset(self::SORTS[$sort])) {
+            $q->orderBy(DB::raw(self::SORTS[$sort]), $dir);
+        }
+        $newest = $sort === 'at' ? $dir : 'desc';
+
+        return $q->orderBy('l.created_at', $newest)->orderBy('l.id', $newest);
+    }
+
+    /** Screen filter → the SQL it matches exactly (the old grid matched the row's text). */
+    public const FILTERS = [
+        'drive' => 'd.drive_name',
+        'batch' => 'd.academic_session',
+        'faculty' => 'TRIM(f.full_name)',
+        'action' => 'l.action',
+    ];
+
+    /** The columns a search word may match: the cells' text (Date & Time as shown). */
+    private const SEARCHED = [
+        "DATE_FORMAT(l.created_at, '%d/%m/%Y, %h:%i %p')",
+        'l.user_name', 'l.role', 'l.module', 'qp.paper_code', 'l.detail', 'l.action', 'l.ip_address',
+    ];
+
+    /** Column key → what it sorts on (Location: by IP). */
+    public const SORTS = [
+        'at' => 'l.created_at',
+        'user' => 'l.user_name',
+        'role' => 'l.role',
+        'module' => 'l.module',
+        'code' => 'qp.paper_code',
+        'action' => 'l.action',
+        'ip' => 'l.ip_address',
+        'location' => 'l.ip_address',
+    ];
+
+    /**
+     * The Drive Name / Batch / Faculty filters' options: the values the logged
+     * papers have (of $module), sorted, without blanks. Read from the papers that
+     * have a log entry (the log's question_paper_id index), not from the log itself.
+     *
+     * @return array{drives: Collection<int, string>, batches: Collection<int, string>, faculties: Collection<int, string>}
+     */
+    public function filterOptions(?string $module): array
+    {
+        $logged = fn () => DB::table('question_papers as qp')->whereExists(fn ($e) => $e
+            ->select(DB::raw(1))->from('question_paper_logs as l')
+            ->whereColumn('l.question_paper_id', 'qp.id')
+            ->when($module, fn ($e) => $e->where('l.module', $module)));
+        $tidy = fn (Collection $values) => $values->reject(fn ($v) => $v === null)
+            ->map(fn ($v) => (string) $v)->unique()->sort()->values();
+
+        return [
+            'drives' => $tidy($logged()->join('examination_drives as d', 'd.id', '=', 'qp.examination_drive_id')
+                ->distinct()->pluck('d.drive_name')),
+            'batches' => $tidy($logged()->join('examination_drives as d', 'd.id', '=', 'qp.examination_drive_id')
+                ->distinct()->pluck('d.academic_session')),
+            'faculties' => $tidy($logged()->join('faculty_master as f', 'f.pk', '=', 'qp.faculty_master_pk')
+                ->distinct()->pluck('f.full_name')->map(fn ($v) => $v === null ? null : trim($v))),
+        ];
+    }
+
+    /**
+     * Logs (one page, or an export) shaped for the Logs screen.
      *
      * @return Collection<int, array{at:Carbon, user_name:string, role:string, module:string, action:string,
      *     detail:?string, paper_code:string, paper_name:string, drive:string, batch:string, faculty:string,
      *     ip_address:string, location:string}>
      */
-    public function entries(?string $module = null): Collection
+    public function shape(EloquentCollection $logs): Collection
     {
-        return QuestionPaperLog::with(['paper.drive', 'paper.faculty', 'paper.component.component'])
-            ->when($module, fn ($q) => $q->where('module', $module))
-            ->orderByDesc('created_at')
-            ->orderByDesc('id')
-            ->get()
+        // Only the rows asked for (one page, or one export) load their papers.
+        return $logs->load(['paper.drive', 'paper.faculty', 'paper.component.component'])
+            ->toBase()
             ->map(fn (QuestionPaperLog $log) => [
                 'at' => $log->created_at,
                 'user_name' => $log->user_name,

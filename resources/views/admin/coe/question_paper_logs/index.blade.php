@@ -100,37 +100,10 @@
                                 <th scope="col">Location</th>
                             </tr>
                         </thead>
-                        {{-- @foreach, not @forelse: an @empty colspan row breaks DataTables'
-                             column count. DataTables renders its own empty state.
-                             Drive / Batch / Faculty filter on the row's data-*: not columns. --}}
-                        <tbody>
-                            @foreach ($entries as $entry)
-                                <tr data-drive="{{ $entry['drive'] }}"
-                                    data-batch="{{ $entry['batch'] }}"
-                                    data-faculty="{{ $entry['faculty'] }}">
-                                    <td></td>
-                                    <td data-order="{{ $entry['at']->timestamp }}" class="coe-col-wrap">
-                                        {{ $entry['at']->format('d/m/Y, h:i A') }}
-                                    </td>
-                                    <td>{{ $entry['user_name'] }}</td>
-                                    <td>
-                                        <span class="coe-log-badge coe-log-badge--{{ $roles[$entry['role']] ?? 'grey' }}">{{ $entry['role'] }}</span>
-                                    </td>
-                                    <td>{{ $entry['module'] }}</td>
-                                    <td title="{{ $entry['paper_name'] }}">
-                                        {{ $entry['paper_code'] }}
-                                        @if ($entry['detail'])
-                                            <span class="coe-muted">({{ $entry['detail'] }})</span>
-                                        @endif
-                                    </td>
-                                    <td>
-                                        <span class="coe-log-badge coe-log-badge--{{ $actions[$entry['action']] ?? 'grey' }}">{{ $entry['action'] }}</span>
-                                    </td>
-                                    <td>{{ $entry['ip_address'] }}</td>
-                                    <td>{{ $entry['location'] }}</td>
-                                </tr>
-                            @endforeach
-                        </tbody>
+                        {{-- Server-side: the log only grows, so the rows come a page at a time from
+                             QuestionPaperLogController (cells built there, escaped). Drive / Batch /
+                             Faculty / Status are sent with each request. --}}
+                        <tbody></tbody>
                     </table>
                 </div>
 
@@ -175,15 +148,27 @@ $(function () {
     'use strict';
 
     /* Column indexes — keep in step with the <thead>. */
-    var COL = { sno: 0, at: 1, action: 6 };
+    var COL = { sno: 0, at: 1 };
+
+    /* The log only grows: one page at a time from the server (filters, search and
+       sort in SQL); Download / Print are built there too, from every matching row. */
+    var COLUMNS = @json(\App\Http\Controllers\Admin\COE\QuestionPaperLogController::COLUMNS);
 
     CoeGrid.init({
         table: '#qplgTable',
         title: @json($gridTitle),
         order: [[COL.at, 'desc']],                          // newest first
         noSort: [COL.sno],
-        filters: { '#qplgFilterStatus': COL.action },
-        rowFilters: { '#qplgFilterDrive': 'drive', '#qplgFilterBatch': 'batch', '#qplgFilterFaculty': 'faculty' },
+        serverSide: true,
+        processing: true,
+        searchDelay: 400,
+        ajax: { url: @json(route('admin.coe.question-paper-logs.index')), data: function (d) { d.scope = @json($scope); } },
+        columns: COLUMNS.map(function (key) { return { data: key, className: key === 'at' ? 'coe-col-wrap' : '' }; }),
+        serverFilters: { '#qplgFilterDrive': 'drive', '#qplgFilterBatch': 'batch', '#qplgFilterFaculty': 'faculty', '#qplgFilterStatus': 'status' },
+        serverExport: {
+            url: @json(route('admin.coe.question-paper-logs.export', ['format' => '__FORMAT__'])),
+            cols: COLUMNS, query: true, print: true, params: { scope: @json($scope) }
+        },
         reset: '#qplgResetFilters',
         download: '#qplgDownloadExcel', pdf: '#qplgDownloadPdf', csv: '#qplgDownloadCsv',
         print: '#qplgPrintBtn',
