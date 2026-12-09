@@ -626,6 +626,38 @@ class FacultyQuestionPaperUploadTest extends TestCase
         $this->assertSame(2, $bells()->count());
     }
 
+    /** Send to Rajbhasha remarks: at most 100 characters (more is refused with an error); a full 100 is still logged. */
+    public function test_send_to_rajbhasha_remarks_are_at_most_100_characters_and_always_logged(): void
+    {
+        $sendUrl = route('admin.coe.faculty-question-paper.send-back', $this->paperId);
+        $this->write()->assertOk();
+        $this->sentBackTranslated();
+        $logs = fn () => QuestionPaperLog::where('question_paper_id', $this->paper()->id)->where('action', 'Sent back to Rajbhasha');
+
+        // The popup says the limit and checks it before sending.
+        $this->actingAs($this->faculty)->get(route('admin.coe.faculty-question-paper.index'))->assertOk()
+            ->assertSee('Remarks for Rajbhasha (optional, max 100 characters)', false)
+            ->assertSee('if (n > 100)', false);
+
+        // 101 characters: refused with the error, nothing sent or logged.
+        $this->actingAs($this->faculty)->postJson($sendUrl, ['remarks' => str_repeat('a', 101)])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['remarks' => 'Remarks can be at most 100 characters.']);
+        $this->assertSame(QuestionPaper::STATUS_SENT_FOR_APPROVAL, $this->paper()->status);
+        $this->assertSame(0, $logs()->count());
+
+        // Exactly 100 (in Hindi): sent, kept whole on the paper, and its log row written within the log's 100 characters.
+        $remarks = mb_substr(str_repeat('प्रश्न २ की हिंदी ठीक करें। ', 10), 0, 100);
+        $this->assertSame(100, mb_strlen($remarks));
+        $this->actingAs($this->faculty)->postJson($sendUrl, ['remarks' => $remarks])->assertOk();
+        $this->assertSame(QuestionPaper::STATUS_PENDING_RAJBHASHA, $this->paper()->status);
+        $this->assertSame($remarks, $this->paper()->comments);
+        $this->assertSame(1, $logs()->count());
+        $detail = (string) $logs()->value('detail');
+        $this->assertStringStartsWith('V1 · प्रश्न २', $detail);
+        $this->assertLessThanOrEqual(100, mb_strlen($detail));
+    }
+
     public function test_the_unfreeze_remarks_show_on_both_lists_until_the_faculty_acts(): void
     {
         $admin = User::role('Super Admin')->first() ?? $this->markTestSkipped('Needs a Super Admin.');

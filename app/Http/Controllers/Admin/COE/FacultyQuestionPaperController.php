@@ -62,6 +62,9 @@ class FacultyQuestionPaperController extends Controller
         ],
     ];
 
+    /** Send to Rajbhasha: the most characters the faculty's remarks may have (the popup checks it too). */
+    public const SEND_BACK_REMARKS_MAX = 100;
+
     public function __construct(
         private QuestionPaperService $papers,
         private QuestionPaperLogger $log,
@@ -80,6 +83,7 @@ class FacultyQuestionPaperController extends Controller
             'batches' => $papers->pluck('batch')->unique()->sort()->values(),
             'statusLabels' => QuestionPaperService::FACULTY_STATUS_LABELS,
             'otpPhoneMasked' => $facultyPk ? $this->papers->otpPhoneMasked($facultyPk) : '',
+            'remarksMax' => self::SEND_BACK_REMARKS_MAX,
         ]);
     }
 
@@ -271,10 +275,16 @@ class FacultyQuestionPaperController extends Controller
      */
     public function sendBack(Request $request, int $paper): JsonResponse
     {
-        $data = $request->validate(['remarks' => ['nullable', 'string', 'max:500']]);
+        $data = $request->validate(
+            ['remarks' => ['nullable', 'string', 'max:'.self::SEND_BACK_REMARKS_MAX]],
+            ['remarks.max' => 'Remarks can be at most '.self::SEND_BACK_REMARKS_MAX.' characters.']
+        );
         $qp = $this->papers->sendBackToRajbhasha($this->facultyPk(), $paper, $data['remarks'] ?? null);
+        // The log's detail column holds 100 characters and "V1 · " comes first, so cut the whole text
+        // (as unfreeze does), or a long remark makes the insert fail and the log row is lost.
+        // The full remarks stay on the paper.
         $this->log->record(QuestionPaperLogger::ROLE_FACULTY, QuestionPaperLogger::MODULE_PAPER, QuestionPaperLogger::SENT_BACK, $qp,
-            'V'.$qp->version.($qp->comments ? ' · '.mb_strimwidth($qp->comments, 0, 100, '…') : ''));
+            mb_strimwidth('V'.$qp->version.($qp->comments ? ' · '.$qp->comments : ''), 0, 100, '…'));
         $this->notify->sentBackForTranslation($qp, $qp->comments);
 
         return response()->json(['message' => 'Question paper sent to Rajbhasha for translation.']);

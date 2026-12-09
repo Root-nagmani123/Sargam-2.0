@@ -8,6 +8,15 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-09: Send to Rajbhasha remarks: at most 100 characters, and always logged.** Optimization
+  report #4. The log row was lost for long remarks: the remarks were cut to 100 and then "V1 · " put in
+  front, over `question_paper_logs.detail` (100) in strict mode, and `QuestionPaperLogger::record()`
+  only warns. Decided: remarks are **max 100** (`FacultyQuestionPaperController::SEND_BACK_REMARKS_MAX`,
+  was 500); more → 422 "Remarks can be at most 100 characters." and the popup says it before sending
+  (label "max 100 characters", `inputValidator`). The log detail is now cut as a whole (as unfreeze),
+  so a full 100 still logs ("V1 · …" ending in "…"); the remarks stay whole on the paper. Tests:
+  `FacultyQuestionPaperUploadTest::test_send_to_rajbhasha_remarks_are_at_most_100_characters_and_always_logged`.
+
 - **2026-12-09: View Marksheet: Download gives the PDF; Print is its own button.** Download used to
   be `window.print()`. On View Marksheet (Marksheet Generation / Verified Marksheet) **Download**
   now downloads `Marksheet_<RollNo>.pdf` (`GET marksheet-generation/view/{sheet}/{ot}/pdf`,
@@ -987,7 +996,7 @@ system row excluded); the subject's faculty writes them all.
   kept, **no Rajbhasha bell**, logged "V<n> · self-translate"; the save goes on to Edit Translated
   Paper), or **Send to Rajbhasha** (2026-12-03: same version back to `pending-rajbhasha`, any
   number of times, also after a reopen; translation kept for Rajbhasha to correct; optional remarks
-  → `comments`, shown on both lists and in the "Question Paper Sent for Re-translation" bell;
+  (**max 100 characters**, 2026-12-09) → `comments`, shown on both lists and in the "Question Paper Sent for Re-translation" bell;
   `sendBackToRajbhasha()`, log "Sent back to Rajbhasha"), then **freezes with a 5-digit SMS OTP** → `published`. COE can **unfreeze** (back to
   `sent-for-approval`, same choices again; **remarks required**,
   `QuestionPaperListController::unfreeze` validates `remarks` required|max:500, the popup

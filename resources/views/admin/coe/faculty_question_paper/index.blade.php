@@ -383,9 +383,16 @@ $(function () {
             title: 'Send to Rajbhasha?',
             text: $row.attr('data-coe-code') + ' goes back to Rajbhasha to translate again. You can freeze it once the translation is sent to you.',
             input: 'textarea',
-            inputLabel: 'Remarks for Rajbhasha (optional)',
+            inputLabel: 'Remarks for Rajbhasha (optional, max {{ $remarksMax }} characters)',
             inputPlaceholder: 'What should be corrected in the translation?',
             inputAttributes: { maxlength: 500 },
+            // More than the limit: say so and keep the popup open (the server refuses it too).
+            inputValidator: function (remarks) {
+                var n = Array.from((remarks || '').trim()).length;
+                if (n > {{ $remarksMax }}) {
+                    return 'Remarks can be at most {{ $remarksMax }} characters (you typed ' + n + ').';
+                }
+            },
             showCancelButton: true,
             confirmButtonText: 'Send',
             cancelButtonText: 'Cancel',
