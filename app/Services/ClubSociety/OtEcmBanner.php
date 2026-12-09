@@ -108,8 +108,9 @@ class OtEcmBanner
 
         $card = (object) [
             'state'      => $chosen ? self::STATE_CHOSEN : self::STATE_OPEN,
-            'badge'      => $chosen ? 'ECM Drive · Chosen' : (trim((string) ($link->alert_title ?? '')) ?: 'ECM Drive · Choices Open'),
-            'title'      => trim((string) ($link->title ?? '')) ?: 'ECM – Choose Your Activities',
+            // Fixed wording from the design; the link's alert title / title / subtitle are not used.
+            'badge'      => $chosen ? 'ECM Drive · Chosen' : 'ECM Drive · Choices Open',
+            'title'      => 'ECM – Choose Your Activities',
             'iconUrl'    => ! empty($link->icon) && Route::has('ecm.icon') ? route('ecm.icon', ['file' => basename($link->icon)]) : null,
             // Course / group line beside the badge: left out, as in the design.
             'courseName' => '',
@@ -124,8 +125,10 @@ class OtEcmBanner
             'note'       => null,
         ];
 
+        // e.g. "Each Tutor group can pick up to 5 in this drive." (group type name in sentence case)
+        $groupLabel  = ucfirst(mb_strtolower(trim((string) ($link->type_name ?? '')))) ?: 'Group';
         $defaultText = 'Choose your ECM list released by the Academy.'
-            . ($limit > 0 ? " Each {$link->type_name} can pick up to {$limit} in this drive." : '');
+            . ($limit > 0 ? " Each {$groupLabel} can pick up to {$limit} in this drive." : '');
 
         if ($chosen) {
             $names = $selections->map(fn ($s) => $s->ecmMaster?->ecm_name)->filter()->unique()->implode(', ');
@@ -138,7 +141,7 @@ class OtEcmBanner
         } elseif (! collect($course['options'])->contains('available', true)) {
             $card->text = 'No ECM has a seat left right now. Please contact the administrator.';
         } else {
-            $card->text = trim((string) ($link->subtitle ?? '')) ?: $defaultText;
+            $card->text = $defaultText;
         }
 
         return $card;
