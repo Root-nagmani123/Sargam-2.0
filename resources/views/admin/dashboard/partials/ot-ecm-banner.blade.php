@@ -25,7 +25,7 @@
     $meta   = collect([$ecm->courseName ?? '', $ecm->groupName ?? ''])->filter()->implode(' · ');
 @endphp
 <div class="ot-drive-slide is-ecm">
-    <span class="ot-drive-slide__icon" aria-hidden="true"><img src="{{ asset('images/dashboard/drive/ecm-trophy.svg') }}" alt="" width="28" height="28"></span>
+    <span class="ot-drive-slide__icon" aria-hidden="true"><img src="{{ $ecm->iconUrl ?? asset('images/dashboard/drive/ecm-trophy.svg') }}" alt="" width="28" height="28" style="object-fit: contain;"></span>
 
     <div class="ot-drive-slide__info">
         <div class="ot-drive-slide__top">
@@ -37,7 +37,7 @@
                 <span class="ot-drive-slide__course">{{ $meta }}</span>
             @endif
         </div>
-        <h2 class="ot-drive-slide__title" id="otEcmBannerTitle">ECM – Choose Your Activities</h2>
+        <h2 class="ot-drive-slide__title" id="otEcmBannerTitle">{{ $ecm->title ?? 'ECM – Choose Your Activities' }}</h2>
         <p class="ot-drive-slide__text">{{ $ecm->text }}</p>
     </div>
 
