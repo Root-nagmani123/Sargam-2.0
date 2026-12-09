@@ -440,10 +440,17 @@ class ElectionDrawTest extends TestCase
     {
         $this->nominateAll();
 
-        $this->get(route('master.election.draw.index', ['course' => self::FC, 'house' => $this->kj]))
+        $this->get(route('master.election.draw.index', ['course' => self::FC]))
             ->assertOk()
             ->assertSee('Drive overview')
             ->assertSee('Ready for Stage 1')
+            ->assertSee(route('master.election.draw.index', ['course' => self::FC, 'house' => $this->kj]));
+
+        // "Open" shows the House on its own page, without the overview tables.
+        $this->get(route('master.election.draw.index', ['course' => self::FC, 'house' => $this->kj]))
+            ->assertOk()
+            ->assertSee('Back to Drive overview')
+            ->assertDontSee('Stage 2 – positions in clubs and societies')
             ->assertSee('At least 4 women and 4 men (⅓ rule)');
 
         $this->get(route('master.house.nominations.index', ['course' => self::FC, 'house' => $this->kj]))
@@ -456,10 +463,12 @@ class ElectionDrawTest extends TestCase
             ->assertSessionHasNoErrors()
             ->assertRedirect(route('master.election.draw.index', ['course' => self::FC, 'house' => $this->kj]));
 
+        $this->get(route('master.election.draw.index', ['course' => self::FC]))
+            ->assertOk()
+            ->assertSee('Two-post choices pending (1)');
         $this->get(route('master.election.draw.index', ['course' => self::FC, 'house' => $this->kj]))
             ->assertOk()
             ->assertSee('RND-FC101-KJ-01')
-            ->assertSee('Two-post choices pending (1)')
             ->assertSee('Moved up to meet the ⅓ rule (4th woman)')
             ->assertSee('Also selected as Mess Representative')
             ->assertSee('Resolve two-post selections')
@@ -470,9 +479,11 @@ class ElectionDrawTest extends TestCase
             'student' => $this->pk('Tanvi'), 'keep' => $this->postPk('Mess Representative'), 'employee' => self::DN,
         ])->assertSessionHasNoErrors();
 
+        $this->get(route('master.election.draw.index', ['course' => self::FC]))
+            ->assertOk()
+            ->assertSee('Ready for Chief Steward draw');
         $this->get(route('master.election.draw.index', ['course' => self::FC, 'house' => $this->kj]))
             ->assertOk()
-            ->assertSee('Ready for Chief Steward draw')
             ->assertSee('Next eligible woman (⅓ rule): takes the seat Tanvi Rao released');
     }
 
@@ -536,7 +547,84 @@ class ElectionDrawTest extends TestCase
         $this->get($url)->assertOk()->assertSee('Run Chief Steward Draw')->assertSee('Mohan Lal');
 
         Draw::runChief(self::FC, $this->kj, $this->meta(), 1);
-        $this->get($url)->assertOk()->assertSee('RND-FC101-KJ-02')->assertDontSee('Run Chief Steward Draw');
+        $this->get($url)->assertOk()->assertSee('RND-FC101-KJ-02')
+            ->assertSee('Run Chief Steward Draw again')
+            ->assertSee('Run Stage 1 again')
+            ->assertSee('name="rerun" value="1"', false);
+    }
+
+    // ---- optional fields and re-runs --------------------------------------------------
+
+    public function test_the_chief_steward_draw_and_the_two_post_choice_need_no_details(): void
+    {
+        $this->nominateAll();
+        $run = $this->runStage1();
+
+        // "Choice confirmed by" may be left blank.
+        $this->post(route('master.election.draw.two_post', ['run' => $run->pk]), [
+            'student' => $this->pk('Tanvi'), 'keep' => $this->postPk('Mess Representative'),
+        ])->assertSessionHasNoErrors();
+        $this->assertNull(DB::table('election_two_post_choice')->value('confirmed_by_employee_pk'));
+
+        // Every field of the Chief Steward draw may be left blank; the date and time is now.
+        $this->atIst('2026-08-29 15:30');
+        $this->post(route('master.election.draw.chief', ['course' => self::FC, 'house' => $this->kj]), [])
+            ->assertSessionHasNoErrors();
+        $chief = Draw::run(self::FC, $this->kj, Draw::CHIEF);
+        $this->assertSame([null, null, null, '2026-08-29 15:30:00'],
+            [$chief->venue, $chief->run_by_employee_pk, $chief->witness_employee_pk, Carbon::parse($chief->run_at)->format('Y-m-d H:i:s')]);
+
+        // Stage 1 still needs them.
+        $this->refused(fn () => Draw::runStage1(self::FC, $this->kj, [], 1, true), 'Enter the venue');
+    }
+
+    public function test_stage1_and_the_chief_steward_can_be_run_again(): void
+    {
+        $this->orders['Steward'] = array_values(array_diff($this->orders['Steward'], ['Ishita']));
+        $this->nominateAll();
+        $first = $this->runStage1();
+        Draw::confirmChoice($first->pk, $this->pk('Tanvi'), $this->postPk('Mess Representative'), self::DN, null, 1);
+        Draw::fillOpenSeat((int) Draw::openSeats($first->pk)->first()->pk, $this->pk('Sana'), self::DN, 1);
+        $chief = Draw::runChief(self::FC, $this->kj, $this->meta(), 1);
+        $this->assertSame('RND-FC101-KJ-02', $chief->run_code);
+
+        $this->refused(fn () => $this->runStage1(), 'already been run');
+
+        // The Chief Steward again: a new Run ID, the earlier run kept as XCHIEF.
+        $again = Draw::runChief(self::FC, $this->kj, $this->meta(), 1, true);
+        $this->assertSame('RND-FC101-KJ-03', $again->run_code);
+        $this->assertSame('XCHIEF', DB::table('election_draw_run')->where('pk', $chief->pk)->value('stage'));
+
+        // Stage 1 again: the old run, its Chief Steward draw and the DN/ADN seat nomination are set aside.
+        $this->post(route('master.election.draw.stage1', ['course' => self::FC, 'house' => $this->kj]), $this->meta() + ['rerun' => 1])
+            ->assertSessionHasNoErrors();
+        $second = Draw::run(self::FC, $this->kj, Draw::STAGE1);
+        $this->assertSame('RND-FC101-KJ-04', $second->run_code);
+        $this->assertNull(Draw::run(self::FC, $this->kj, Draw::CHIEF));
+        $this->assertSame(['XSTAGE1', 'XCHIEF'], DB::table('election_draw_run')->whereIn('pk', [$first->pk, $again->pk])->orderBy('pk')->pluck('stage')->all());
+        $this->assertSame('WITHDRAWN', DB::table('election_nomination')->where('nominee_student_pk', $this->pk('Sana'))->where('source', 'DN_ADN')->value('status'));
+        $this->assertCount(1, Draw::conflicts($second->pk), 'the two-post choice is made again');
+        $kj = Draw::overview(self::FC)->houses->firstWhere('pk', $this->kj);
+        $this->assertSame(['Two-post choices pending (1)', 'RND-FC101-KJ-04'], [$kj->status, $kj->stage1->run_code]);
+    }
+
+    public function test_a_draw_is_not_run_again_after_stage2_or_the_published_order(): void
+    {
+        $this->nominateAll();
+        $this->runStage1();
+        DB::table('election_draw_run')->insert([
+            'course_master_pk' => self::FC, 'election_body_pk' => 1, 'stage' => Draw::STAGE2, 'scope_key' => 'B1:STAGE2',
+            'run_code' => 'RND-FC101-X-01', 'venue' => 'Hall', 'run_at' => '2026-08-29 10:00:00', 'run_by_employee_pk' => self::IT_TA,
+            'locked_at' => '2026-08-29 10:00:00',
+        ]);
+        $this->refused(fn () => Draw::runStage1(self::FC, $this->kj, $this->meta(), 1, true), 'Stage 2 has been run');
+
+        DB::table('election_draw_run')->where('stage', Draw::STAGE2)->delete();
+        DB::table('appointment_order')->insert([
+            'course_master_pk' => self::FC, 'type' => 'ORIGINAL', 'status' => 'PUBLISHED', 'order_no' => '1',
+            'order_date' => '2026-09-01', 'signed_by_employee_pk' => self::DN, 'signer_designation' => 'Director', 'intro' => '-',
+        ]);
+        $this->refused(fn () => Draw::runStage1(self::FC, $this->kj, $this->meta(), 1, true), 'appointment order of this course is published');
     }
 
     // ---- fixture ------------------------------------------------------------------------

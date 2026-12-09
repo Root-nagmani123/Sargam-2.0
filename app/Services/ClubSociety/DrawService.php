@@ -605,14 +605,34 @@ class DrawService
      *
      * @param  array{venue?: ?string, run_at?: ?string, run_by?: mixed, witness?: mixed, remarks?: ?string}  $meta
      */
-    public static function runStage1(int $coursePk, int $housePk, array $meta, ?int $userPk): object
+    public static function runStage1(int $coursePk, int $housePk, array $meta, ?int $userPk, bool $rerun = false): object
     {
-        return DB::transaction(function () use ($coursePk, $housePk, $meta, $userPk) {
+        return DB::transaction(function () use ($coursePk, $housePk, $meta, $userPk, $rerun) {
             $rule  = self::lockRule($coursePk);
             $house = self::requireHouse($coursePk, $housePk);
 
             if ($done = self::run($coursePk, $housePk, self::STAGE1)) {
-                self::fail('draw', "Stage 1 has already been run for {$house->group_name} (Run ID {$done->run_code}). The order is locked.");
+                if (! $rerun) {
+                    self::fail('draw', "Stage 1 has already been run for {$house->group_name} (Run ID {$done->run_code}). The order is locked.");
+                }
+                self::refuseRerunAfterOrder($coursePk);
+                if (DB::table('election_draw_run')->where('course_master_pk', $coursePk)->where('stage', self::STAGE2)->exists()) {
+                    self::fail('draw', 'Stage 2 has been run for this course from these Stage 1 results; Stage 1 can no longer be run again.');
+                }
+                // Seats the DN/ADN filled after the old draw came from its two-post choices: withdraw them.
+                $added = DB::table('election_two_post_choice')->where('election_draw_run_pk', $done->pk)
+                    ->where('replacement_via', 'DN_ADN')->get(['released_post_pk', 'replacement_student_pk']);
+                foreach ($added as $a) {
+                    DB::table('election_nomination')
+                        ->where('course_master_pk', $coursePk)->where('house_group_pk', $housePk)
+                        ->where('election_post_pk', $a->released_post_pk)->where('nominee_student_pk', $a->replacement_student_pk)
+                        ->where('source', 'DN_ADN')->where('status', 'SUBMITTED')
+                        ->update(['status' => 'WITHDRAWN', 'live_key' => null, 'withdrawn_at' => NominationService::now()]);
+                }
+                if ($chief = self::run($coursePk, $housePk, self::CHIEF)) {
+                    self::supersede($chief);
+                }
+                self::supersede($done);
             }
 
             $ready = self::readiness($coursePk, $housePk);
@@ -678,7 +698,7 @@ class DrawService
      *
      * @return Collection<int, object> the choices written
      */
-    public static function confirmChoice(int $runPk, int $studentPk, int $keepPostPk, int $employeePk, ?string $remarks, ?int $userPk): Collection
+    public static function confirmChoice(int $runPk, int $studentPk, int $keepPostPk, ?int $employeePk, ?string $remarks, ?int $userPk): Collection
     {
         $remarks = self::text($remarks, 500, 'remarks', 'Remarks');
 
@@ -692,7 +712,9 @@ class DrawService
             if (self::run((int) $run->course_master_pk, (int) $run->house_group_pk, self::CHIEF)) {
                 self::fail('keep', 'The Chief Steward has been drawn; the Stage 1 result is final.');
             }
-            self::requireHouseNominee($run, $employeePk, 'employee', 'Choose the DN or ADN who confirms the choice.');
+            if ($employeePk !== null) {
+                self::requireHouseNominee($run, $employeePk, 'employee', 'Choose the DN or ADN who confirms the choice.');
+            }
 
             return self::release($run, $rule, $studentPk, $keepPostPk, 'OT_CHOOSES', $employeePk, $remarks, $userPk);
         });
@@ -785,9 +807,9 @@ class DrawService
     }
 
     /** Figma 09: draw the Chief Steward from the House's final Stewards. */
-    public static function runChief(int $coursePk, int $housePk, array $meta, ?int $userPk): object
+    public static function runChief(int $coursePk, int $housePk, array $meta, ?int $userPk, bool $rerun = false): object
     {
-        return DB::transaction(function () use ($coursePk, $housePk, $meta, $userPk) {
+        return DB::transaction(function () use ($coursePk, $housePk, $meta, $userPk, $rerun) {
             $rule  = self::lockRule($coursePk);
             $house = self::requireHouse($coursePk, $housePk);
             $title = self::chiefTitle($coursePk, $housePk);
@@ -797,7 +819,11 @@ class DrawService
                 self::fail('draw', "Run Stage 1 for {$house->group_name} first.");
             }
             if ($done = self::run($coursePk, $housePk, self::CHIEF)) {
-                self::fail('draw', "The {$title} of {$house->group_name} has already been drawn (Run ID {$done->run_code}).");
+                if (! $rerun) {
+                    self::fail('draw', "The {$title} of {$house->group_name} has already been drawn (Run ID {$done->run_code}).");
+                }
+                self::refuseRerunAfterOrder($coursePk);
+                self::supersede($done);
             }
             if (self::conflicts((int) $stage1->pk)->isNotEmpty()) {
                 self::fail('draw', 'Confirm every two-post choice first.');
@@ -820,7 +846,8 @@ class DrawService
                 self::fail('draw', "{$house->group_name} has no {$post->title}s to draw from.");
             }
 
-            $meta  = self::checkMeta($rule, self::houseNominees($coursePk, $housePk), 'this House', $meta);
+            // Every field of the Chief Steward draw is optional; a blank date and time means now.
+            $meta  = self::checkMeta($rule, self::houseNominees($coursePk, $housePk), 'this House', $meta, true);
             $runPk = self::insertRun($coursePk, $house, null, self::CHIEF, $meta, $userPk);
 
             // The House's OT positions in rank order: Chief Steward ×1, then Steward ×9.
@@ -1086,16 +1113,20 @@ class DrawService
     }
 
     /** Figma 10: allocate a society's positions by draw order among its members. */
-    public static function runStage2(int $coursePk, int $bodyPk, array $meta, ?int $userPk): object
+    public static function runStage2(int $coursePk, int $bodyPk, array $meta, ?int $userPk, bool $rerun = false): object
     {
-        return DB::transaction(function () use ($coursePk, $bodyPk, $meta, $userPk) {
+        return DB::transaction(function () use ($coursePk, $bodyPk, $meta, $userPk, $rerun) {
             $rule = self::lockRule($coursePk);
             $body = self::societies($coursePk)->firstWhere('pk', $bodyPk);
             if (! $body) {
                 self::fail('body', 'Choose a society of this course.');
             }
             if ($done = self::bodyRun($coursePk, $bodyPk)) {
-                self::fail('draw', "Stage 2 has already been run for {$body->name} (Run ID {$done->run_code}). The positions are locked.");
+                if (! $rerun) {
+                    self::fail('draw', "Stage 2 has already been run for {$body->name} (Run ID {$done->run_code}). The positions are locked.");
+                }
+                self::refuseRerunAfterOrder($coursePk);
+                self::supersede($done);
             }
 
             $ready = self::stage2Readiness($coursePk, $bodyPk);
@@ -1359,31 +1390,62 @@ class DrawService
         ], 'pk');
     }
 
-    /** Venue, date and time, run by, and the DN/ADN present (Figma 05). */
-    private static function checkMeta(object $rule, Collection $nominees, string $whose, array $meta): array
+    /**
+     * Run it again: the earlier run stays on record under a superseded stage ("X" + stage)
+     * with its ranks and choices, and no longer counts as the run of its House or society.
+     */
+    private static function supersede(object $run): void
+    {
+        DB::table('election_draw_run')->where('pk', $run->pk)->update([
+            'stage'     => 'X' . $run->stage,
+            'scope_key' => $run->scope_key . '#' . $run->pk,
+        ]);
+    }
+
+    /** Office bearers are appointed from the draws once the order is published. */
+    private static function refuseRerunAfterOrder(int $coursePk): void
+    {
+        if (AppointmentOrderService::isPublished($coursePk)) {
+            self::fail('draw', 'The appointment order of this course is published; the draw can no longer be run again.');
+        }
+    }
+
+    /**
+     * Venue, date and time, run by, and the DN/ADN present (Figma 05). With $optional
+     * every field may be left blank; a blank date and time is taken as now.
+     */
+    private static function checkMeta(object $rule, Collection $nominees, string $whose, array $meta, bool $optional = false): array
     {
         $venue = self::text($meta['venue'] ?? null, 255, 'venue', 'Venue');
-        if ($venue === null) {
+        if ($venue === null && ! $optional) {
             self::fail('venue', 'Enter the venue of the meeting.');
         }
 
+        $atText = trim((string) ($meta['run_at'] ?? ''));
         try {
-            $at = Carbon::parse((string) ($meta['run_at'] ?? ''), 'Asia/Kolkata');
+            $at = $atText === '' ? null : Carbon::parse($atText, 'Asia/Kolkata');
         } catch (\Throwable) {
-            $at = null;
+            self::fail('run_at', 'Enter a valid date and time of the draw.');
         }
-        if (! $at || trim((string) ($meta['run_at'] ?? '')) === '') {
-            self::fail('run_at', 'Enter the date and time of the draw.');
+        if (! $at) {
+            if (! $optional) {
+                self::fail('run_at', 'Enter the date and time of the draw.');
+            }
+            $at = NominationService::now();
         }
 
         $runBy = $meta['run_by'] ?? null;
-        if (! is_numeric($runBy) || ! DB::table('employee_master')->where('pk', (int) $runBy)->exists()) {
+        $runBy = ($runBy === null || $runBy === '') ? null : $runBy;
+        if ($runBy === null && ! $optional) {
+            self::fail('run_by', 'Choose who runs the draw (IT Technical Assistant).');
+        }
+        if ($runBy !== null && (! is_numeric($runBy) || ! DB::table('employee_master')->where('pk', (int) $runBy)->exists())) {
             self::fail('run_by', 'Choose who runs the draw (IT Technical Assistant).');
         }
 
         $witness = $meta['witness'] ?? null;
         $witness = is_numeric($witness) ? (int) $witness : null;
-        if ($witness === null && $rule->dn_must_attend) {
+        if ($witness === null && $rule->dn_must_attend && ! $optional) {
             self::fail('witness', 'Election Rules need the DN/ADN present. Choose who is present.');
         }
         if ($witness !== null && ! $nominees->contains('pk', $witness)) {
@@ -1393,7 +1455,7 @@ class DrawService
         return [
             'venue'   => $venue,
             'run_at'  => $at->format('Y-m-d H:i:s'),
-            'run_by'  => (int) $runBy,
+            'run_by'  => $runBy === null ? null : (int) $runBy,
             'witness' => $witness,
             'remarks' => self::text($meta['remarks'] ?? null, 500, 'remarks', 'Remarks'),
         ];

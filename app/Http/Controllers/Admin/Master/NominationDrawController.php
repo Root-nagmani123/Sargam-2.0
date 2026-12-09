@@ -219,14 +219,15 @@ class NominationDrawController extends Controller
     {
         [$coursePk, $housePk] = $this->courseAndHouse($course, $house);
 
-        $run = Draw::runStage1($coursePk, $housePk, $this->meta($request), Auth::id());
+        $rerun = $request->boolean('rerun');
+        $run   = Draw::runStage1($coursePk, $housePk, $this->meta($request), Auth::id(), $rerun);
 
-        $this->auditClubSociety('draw.stage1_run', [
+        $this->auditClubSociety($rerun ? 'draw.stage1_rerun' : 'draw.stage1_run', [
             'run_pk' => (int) $run->pk, 'run_code' => $run->run_code,
             'course_master_pk' => $coursePk, 'house_group_pk' => $housePk,
         ]);
 
-        return $this->back($coursePk, $housePk, "Stage 1 run and locked. Run ID {$run->run_code}.");
+        return $this->back($coursePk, $housePk, ($rerun ? 'Stage 1 run again and locked.' : 'Stage 1 run and locked.') . " Run ID {$run->run_code}.");
     }
 
     /** Figma 08 / E2: confirm which post an OT keeps. */
@@ -235,22 +236,22 @@ class NominationDrawController extends Controller
         $validated = $request->validate([
             'student'  => ['required', 'integer'],
             'keep'     => ['required', 'integer'],
-            'employee' => ['required', 'integer'],
+            'employee' => ['nullable', 'integer'],
             'remarks'  => ['nullable', 'string', 'max:500'],
         ], [
             'keep.required'     => 'Choose the post the OT keeps.',
-            'employee.required' => 'Choose who confirmed the choice.',
         ]);
 
-        $runRow = $this->stage1Run($run);
-        $choices = Draw::confirmChoice((int) $runRow->pk, (int) $validated['student'], (int) $validated['keep'],
-            (int) $validated['employee'], $validated['remarks'] ?? null, Auth::id());
+        $employee = isset($validated['employee']) ? (int) $validated['employee'] : null;
+        $runRow   = $this->stage1Run($run);
+        $choices  = Draw::confirmChoice((int) $runRow->pk, (int) $validated['student'], (int) $validated['keep'],
+            $employee, $validated['remarks'] ?? null, Auth::id());
 
         $this->auditClubSociety('draw.two_post_confirmed', [
             'run_pk'      => (int) $runRow->pk,
             'student_pk'  => (int) $validated['student'],
             'kept_post_pk' => (int) $validated['keep'],
-            'employee_pk' => (int) $validated['employee'],
+            'employee_pk' => $employee,
             'choice_pks'  => $choices->pluck('pk')->map(fn ($p) => (int) $p)->all(),
             'replacements' => $choices->pluck('replacement_student_pk')->all(),
         ]);
@@ -298,16 +299,17 @@ class NominationDrawController extends Controller
         }
         $coursePk = (int) $course;
 
-        $run = Draw::runStage2($coursePk, (int) $body, $this->meta($request), Auth::id());
+        $rerun = $request->boolean('rerun');
+        $run   = Draw::runStage2($coursePk, (int) $body, $this->meta($request), Auth::id(), $rerun);
 
-        $this->auditClubSociety('draw.stage2_run', [
+        $this->auditClubSociety($rerun ? 'draw.stage2_rerun' : 'draw.stage2_run', [
             'run_pk' => (int) $run->pk, 'run_code' => $run->run_code,
             'course_master_pk' => $coursePk, 'election_body_pk' => (int) $body,
         ]);
 
         return redirect()
             ->route('master.election.draw.index', ['course' => $coursePk, 'body' => (int) $body])
-            ->with('success', "Positions allocated and locked. Run ID {$run->run_code}.");
+            ->with('success', ($rerun ? 'Positions allocated again and locked.' : 'Positions allocated and locked.') . " Run ID {$run->run_code}.");
     }
 
     /** Figma 09: draw the Chief Steward. */
@@ -315,24 +317,27 @@ class NominationDrawController extends Controller
     {
         [$coursePk, $housePk] = $this->courseAndHouse($course, $house);
 
-        $run = Draw::runChief($coursePk, $housePk, $this->meta($request), Auth::id());
+        $rerun = $request->boolean('rerun');
+        $run   = Draw::runChief($coursePk, $housePk, $this->meta($request, true), Auth::id(), $rerun);
 
-        $this->auditClubSociety('draw.chief_run', [
+        $this->auditClubSociety($rerun ? 'draw.chief_rerun' : 'draw.chief_run', [
             'run_pk' => (int) $run->pk, 'run_code' => $run->run_code,
             'course_master_pk' => $coursePk, 'house_group_pk' => $housePk,
         ]);
 
-        return $this->back($coursePk, $housePk, "Chief Steward drawn. Run ID {$run->run_code}.");
+        return $this->back($coursePk, $housePk, ($rerun ? 'Chief Steward drawn again.' : 'Chief Steward drawn.') . " Run ID {$run->run_code}.");
     }
 
     // ---------------------------------------------------------------- helpers
 
-    private function meta(Request $request): array
+    /** @param  bool  $optional  the Chief Steward draw: every field may be left blank */
+    private function meta(Request $request, bool $optional = false): array
     {
+        $need = $optional ? 'nullable' : 'required';
         $request->validate([
-            'venue'   => ['required', 'string', 'max:255'],
-            'run_at'  => ['required', 'date'],
-            'run_by'  => ['required', 'integer'],
+            'venue'   => [$need, 'string', 'max:255'],
+            'run_at'  => [$need, 'date'],
+            'run_by'  => [$need, 'integer'],
             'witness' => ['nullable', 'integer'],
             'remarks' => ['nullable', 'string', 'max:500'],
         ], [

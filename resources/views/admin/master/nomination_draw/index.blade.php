@@ -101,6 +101,17 @@
     @if (! $coursePk)
         <div class="nd-card p-4 text-center nd-sub">Set up Election Rules for a course first.</div>
     @else
+        @php
+            // A re-run is allowed until the appointment order is published; Stage 1 also stops once Stage 2 has run.
+            $orderOpen  = ($order->status ?? null) !== 'PUBLISHED';
+            $stage2Done = $societies->contains(fn ($s) => (bool) $s->run);
+        @endphp
+        @if ($board || $bodyBoard)
+            {{-- "Open" shows one House or society on its own page. --}}
+            <div class="mb-3">
+                <a class="btn btn-outline-secondary" href="{{ route('master.election.draw.index', ['course' => $coursePk]) }}"><i class="bi bi-arrow-left" aria-hidden="true"></i> Back to Drive overview</a>
+            </div>
+        @else
         {{-- Figma 02: Drive Overview --}}
         <div class="nd-card p-3 p-md-4 mb-3">
             <h2 class="h6 fw-bold">Drive overview</h2>
@@ -173,10 +184,12 @@
                 </table>
             </div>
         </div>
+        @endif
 
         @if ($bodyBoard)
             {{-- Figma 10: Stage 2 role allocation --}}
             @php $bb = $bodyBoard; $rd = $bb->readiness; @endphp
+            @php $canStage2 = $canEdit && ! $rd->blocking && $rd->members->isNotEmpty() && (! $bb->run || $orderOpen); @endphp
             <h2 class="h5 fw-bold mt-4 mb-3">{{ $bb->body->name }} – Stage 2</h2>
             <div class="nd-card p-3 p-md-4 mb-3">
                 <div class="d-flex flex-wrap justify-content-between gap-2 mb-2">
@@ -185,14 +198,16 @@
                         <span class="nd-chip {{ $rd->ruleMet ? '' : 'nd-chip-warn' }}">Women {{ $rd->women }} · Men {{ $rd->men }}</span>
                         <span class="nd-chip">{{ $rd->applies ? ($rd->ruleMet ? "{$rd->label} met" : "{$rd->label} not met: recorded as a warning") : 'Gender rule not specified' }}</span>
                     </div>
-                    @if ($canEdit && ! $bb->run && ! $rd->blocking && $rd->members->isNotEmpty())
-                        <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#ndStage2Modal">Run Stage 2</button>
+                    @if ($canStage2)
+                        <button type="button" class="btn {{ $bb->run ? 'btn-outline-primary' : 'btn-primary' }}" data-bs-toggle="modal" data-bs-target="#ndStage2Modal">
+                            @if ($bb->run)<i class="bi bi-arrow-repeat" aria-hidden="true"></i> Run Stage 2 again @else Run Stage 2 @endif
+                        </button>
                     @endif
                 </div>
                 <p class="nd-sub">Draw order sets the position: {{ collect($rd->slots)->map(fn ($s, $i) => ($i + 1) . ' ' . $s->title)->implode(' · ') }}</p>
 
                 @if ($bb->run)
-                    <div class="nd-sub mb-2">Run ID <span class="fw-semibold">{{ $bb->run->run_code }}</span> · {{ $dt($bb->run->run_at) }} · {{ $bb->run->venue }}
+                    <div class="nd-sub mb-2">Run ID <span class="fw-semibold">{{ $bb->run->run_code }}</span> · {{ $dt($bb->run->run_at) }} · {{ $bb->run->venue ?: '—' }}
                         · Run by {{ $bb->employees[(int) $bb->run->run_by_employee_pk] ?? '—' }}
                         @if ($bb->run->witness_employee_pk) · In presence of {{ $bb->employees[(int) $bb->run->witness_employee_pk] ?? '—' }}@endif
                     </div>
@@ -228,9 +243,10 @@
                 @endif
             </div>
 
-            @if ($canEdit && ! $bb->run && ! $rd->blocking && $rd->members->isNotEmpty())
+            @if ($canStage2)
                 @include('admin.master.nomination_draw._run_modal', [
-                    'id' => 'ndStage2Modal', 'title' => "Run Stage 2 – {$bb->body->name}", 'button' => 'Run and lock',
+                    'id' => 'ndStage2Modal', 'title' => ($bb->run ? 'Run Stage 2 again – ' : 'Run Stage 2 – ') . $bb->body->name, 'button' => 'Run and lock',
+                    'rerun' => (bool) $bb->run,
                     'action' => route('master.election.draw.stage2', ['course' => $coursePk, 'body' => $bb->body->pk]),
                     'board' => (object) ['stage1' => null, 'venue' => $bb->venue, 'employees' => [], 'rule' => $bb->rule, 'staff' => $bb->staff],
                 ])
@@ -241,6 +257,8 @@
             @php
                 $houseName = optional($houses->firstWhere('pk', $housePk))->group_name;
                 $s1 = $board->stage1;
+                $canStage1Again = $canEdit && $s1 && $orderOpen && ! $stage2Done;
+                $canChief = $canEdit && $s1 && $board->conflicts->isEmpty() && $board->open->isEmpty() && (! $board->chief || $orderOpen);
             @endphp
             <h2 class="h5 fw-bold mt-4 mb-3">{{ $houseName }}</h2>
 
@@ -292,7 +310,7 @@
                         <div>
                             <h3 class="h6 fw-bold mb-1">Stage 1 result</h3>
                             <div class="nd-sub">
-                                Run ID <span class="fw-semibold">{{ $s1->run_code }}</span> · {{ $dt($s1->run_at) }} · {{ $s1->venue }}
+                                Run ID <span class="fw-semibold">{{ $s1->run_code }}</span> · {{ $dt($s1->run_at) }} · {{ $s1->venue ?: '—' }}
                                 · Run by {{ $board->employees[(int) $s1->run_by_employee_pk] ?? '—' }}
                                 @if ($s1->witness_employee_pk) · In presence of {{ $board->employees[(int) $s1->witness_employee_pk] ?? '—' }}@endif
                             </div>
@@ -301,6 +319,9 @@
                             <span class="nd-chip">Seats filled {{ $board->summary->filled }} of {{ $board->summary->seats }}</span>
                             <span class="nd-chip">Women {{ $board->summary->women }} · Men {{ $board->summary->men }}</span>
                             <span class="nd-chip {{ $board->summary->twoPost ? 'nd-chip-warn' : '' }}">Selected for two posts: {{ $board->summary->twoPost }}</span>
+                            @if ($canStage1Again)
+                                <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#ndStage1Modal"><i class="bi bi-arrow-repeat" aria-hidden="true"></i> Run Stage 1 again</button>
+                            @endif
                         </div>
                     </div>
                     @if ($s1->remarks)<p class="nd-sub mb-2">Remarks: {{ $s1->remarks }}</p>@endif
@@ -366,8 +387,8 @@
                                 @if ($canEdit)
                                     <div class="row g-3 align-items-end">
                                         <div class="col-12 col-md-5">
-                                            <label for="ndConfirmBy{{ $i }}" class="form-label fw-semibold">Choice confirmed by <span class="text-danger">*</span></label>
-                                            <select id="ndConfirmBy{{ $i }}" name="employee" class="form-select" required>
+                                            <label for="ndConfirmBy{{ $i }}" class="form-label fw-semibold">Choice confirmed by</label>
+                                            <select id="ndConfirmBy{{ $i }}" name="employee" class="form-select">
                                                 <option value="">Choose the DN or ADN</option>
                                                 @foreach ($board->staff as $s)<option value="{{ $s->pk }}">{{ $s->label }}</option>@endforeach
                                             </select>
@@ -462,14 +483,16 @@
                 <div class="nd-card p-3 p-md-4 mb-3">
                     <div class="d-flex flex-wrap justify-content-between gap-2 mb-2">
                         <h3 class="h6 fw-bold mb-0">{{ $board->chiefTitle }} draw</h3>
-                        @if ($canEdit && ! $board->chief && $board->conflicts->isEmpty() && $board->open->isEmpty())
-                            <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#ndChiefModal">Run {{ $board->chiefTitle }} Draw</button>
+                        @if ($canChief)
+                            <button type="button" class="btn {{ $board->chief ? 'btn-outline-primary' : 'btn-primary' }}" data-bs-toggle="modal" data-bs-target="#ndChiefModal">
+                                @if ($board->chief)<i class="bi bi-arrow-repeat" aria-hidden="true"></i> Run {{ $board->chiefTitle }} Draw again @else Run {{ $board->chiefTitle }} Draw @endif
+                            </button>
                         @endif
                     </div>
                     @if ($board->chief)
                         @php $ch = $board->chief; @endphp
-                        <div class="nd-sub mb-2">Run ID <span class="fw-semibold">{{ $ch->run_code }}</span> · {{ $dt($ch->run_at) }} · {{ $ch->venue }}
-                            · Run by {{ $board->employees[(int) $ch->run_by_employee_pk] ?? '—' }}
+                        <div class="nd-sub mb-2">Run ID <span class="fw-semibold">{{ $ch->run_code }}</span> · {{ $dt($ch->run_at) }} · {{ $ch->venue ?: '—' }}
+                            · Run by {{ $ch->run_by_employee_pk ? ($board->employees[(int) $ch->run_by_employee_pk] ?? '—') : '—' }}
                             @if ($ch->witness_employee_pk) · In presence of {{ $board->employees[(int) $ch->witness_employee_pk] ?? '—' }}@endif
                         </div>
                         <div class="table-responsive">
@@ -492,10 +515,21 @@
                     @endif
                 </div>
 
-                @if ($canEdit && ! $board->chief && $board->conflicts->isEmpty() && $board->open->isEmpty())
+                @if ($canChief)
                     @include('admin.master.nomination_draw._run_modal', [
-                        'id' => 'ndChiefModal', 'title' => "{$board->chiefTitle} Draw – {$houseName}", 'button' => 'Run and lock',
+                        'id' => 'ndChiefModal', 'title' => "{$board->chiefTitle} Draw" . ($board->chief ? ' again' : '') . " – {$houseName}", 'button' => 'Run and lock',
                         'action' => route('master.election.draw.chief', ['course' => $coursePk, 'house' => $housePk]),
+                        'optional' => true, 'rerun' => (bool) $board->chief,
+                    ])
+                @endif
+
+                @if ($canStage1Again)
+                    @include('admin.master.nomination_draw._run_modal', [
+                        'id' => 'ndStage1Modal', 'title' => "Run Stage 1 again – {$houseName}", 'button' => 'Run and lock',
+                        'action' => route('master.election.draw.stage1', ['course' => $coursePk, 'house' => $housePk]),
+                        'rerun' => true,
+                        'rerunNote' => "The current Stage 1 result is replaced by a new draw with a new Run ID. Its two-post choices, DN/ADN seat nominations"
+                            . ($board->chief ? " and the {$board->chiefTitle} draw" : '') . ' are cleared and must be done again. The earlier run stays on record.',
                     ])
                 @endif
             @endif
