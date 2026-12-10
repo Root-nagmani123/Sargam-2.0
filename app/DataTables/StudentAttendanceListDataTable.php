@@ -214,7 +214,11 @@ class StudentAttendanceListDataTable extends DataTable
     protected function statusLock(int $studentId): ?array
     {
         if (($leave = $this->exemptions()->leaveLock($studentId)) !== null) {
-            return [3, $leave['type']];
+            // The lock note names PT leave "Medical PT Exemption"; the Leave column
+            // keeps "General Exemption from PT" (client's wording for each place).
+            return [3, $leave['type'] === OtExemptionResolver::LEAVE_PT
+                ? OtExemptionResolver::LEAVE_PT_LOCK
+                : $leave['type']];
         }
 
         $reason = $this->exemptions()->reasonFor($studentId);

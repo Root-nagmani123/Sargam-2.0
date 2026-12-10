@@ -34,6 +34,8 @@ class OtExemptionResolver
 
     /** Approved leave_application types that make an OT Absent for a session. */
     public const LEAVE_PT = 'General Exemption from PT';
+    /** The same PT leave as named in the mark sheet's status lock note (under the radios). */
+    public const LEAVE_PT_LOCK = 'Medical PT Exemption';
     public const LEAVE_GENERAL = 'General Leave';
 
     private const LEAVE_LABELS = [
