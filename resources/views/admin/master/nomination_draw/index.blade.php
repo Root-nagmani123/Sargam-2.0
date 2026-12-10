@@ -412,9 +412,6 @@
 
                 {{-- Decision D-1: open seats --}}
                 @if ($board->open->isNotEmpty())
-                    @php
-                        $holding = $board->results->flatMap(fn ($p) => $p->rows->filter(fn ($r) => in_array($r->seat, ['HELD', 'FILLED'], true))->map(fn ($r) => $r->person->pk ?? 0))->flip();
-                    @endphp
                     <div class="nd-card p-3 p-md-4 mb-3">
                         <h3 class="h6 fw-bold">Open seats</h3>
                         <p class="nd-sub">No eligible nominee was left for these released seats. The DN/ADN adds a nomination and that OT takes the seat directly; the Run ID does not change.</p>
@@ -424,16 +421,17 @@
                                 <p class="mb-2"><span class="fw-semibold">{{ $o->released }}</span> · released by {{ $o->student->name ?? '—' }} (kept {{ $o->kept }})
                                     @if ($o->openReason === 'GENDER')<span class="nd-chip nd-chip-warn ms-1">Gender shortfall after two-post choice</span>@endif
                                 </p>
-                                @if ($o->gender)<p class="nd-sub">Choose a {{ $o->gender === 'F' ? 'woman' : 'man' }} to meet the {{ $board->label }}.</p>@endif
+                                @if ($o->gender)<p class="nd-sub">Choose a {{ $o->gender === 'F' ? 'woman' : 'man' }} to meet the {{ $board->label }}.</p>
+                                @elseif ($o->relaxed)<p class="nd-sub">No {{ $o->needed === 'F' ? 'woman' : 'man' }} of this House is free to take the seat, so the {{ $board->label }} cannot be met here; any free OT of the House may take it.</p>
+                                @endif
+                                @if ($o->candidates->isEmpty())<p class="nd-sub text-danger">No OT of this House is free to take this seat: every OT already holds a seat or is in the draw order for {{ $o->released }}.</p>@endif
                                 @if ($canEdit && $board->rule->shortfall_mode === 'DN_ADN')
                                     <div class="row g-3 align-items-end">
                                         <div class="col-12 col-md-5">
                                             <label for="ndOpenStudent{{ $o->pk }}" class="form-label fw-semibold">Officer Trainee <span class="text-danger">*</span></label>
                                             <select id="ndOpenStudent{{ $o->pk }}" name="student" class="form-select" required>
                                                 <option value="">Choose an OT of this House</option>
-                                                @foreach ($members as $m)
-                                                    @continue($holding->has($m->pk))
-                                                    @continue($o->gender && $m->gender !== $o->gender)
+                                                @foreach ($o->candidates as $m)
                                                     <option value="{{ $m->pk }}">{{ $m->name }}{{ $m->code ? ' · ' . $m->code : '' }}</option>
                                                 @endforeach
                                             </select>

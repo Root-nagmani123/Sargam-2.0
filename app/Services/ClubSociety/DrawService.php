@@ -520,7 +520,11 @@ class DrawService
         ));
         $board->employees = $employeeNames;
 
-        $board->choices = $choices->map(fn ($c) => (object) [
+        $members = $choices->whereNull('replacement_via')->isNotEmpty()
+            ? NominationService::houseMembers($housePk)->map(fn ($s) => NominationService::person($s))
+            : collect();
+
+        $board->choices = $choices->map(fn ($c) => (object) array_merge([
             'pk'          => (int) $c->pk,
             'student'     => $people->get((int) $c->student_pk),
             'kept'        => $posts[(int) $c->kept_post_pk]->title ?? '',
@@ -533,8 +537,7 @@ class DrawService
             'confirmedAt' => $c->confirmed_at,
             'filledBy'    => $employeeNames[(int) $c->filled_by_employee_pk] ?? null,
             'remarks'     => $c->remarks,
-            'gender'      => self::openSeatGender($stage1, $rule, $posts[(int) $c->released_post_pk] ?? null, $c),
-        ]);
+        ], self::openSeatOptions($stage1, $rule, $posts[(int) $c->released_post_pk] ?? null, $c, $members, $ranks)));
         $board->open = $board->choices->whereNull('via')->values();
 
         $board->chiefOrder = $chiefRanks->map(fn ($r) => (object) [
@@ -774,13 +777,12 @@ class DrawService
                 self::fail('student', "This OT is already in the draw order for {$post->title} and was not eligible for the seat.");
             }
 
+            // The gender rule holds only while the House still has a free OT of the gender
+            // it asks for (openSeatOptions); with none left, any free OT may take the seat.
             $gender  = self::genderOf($studentPk);
-            $holders = $ranks->where('election_post_pk', $post->pk)->whereIn('seat', self::HOLDING);
-            $min     = self::stage1Minimum($rule, $post);
-            if ($min && self::breaksRule((int) $post->seats_per_house - $holders->count(),
-                $holders->where('gender', 'F')->count(), $holders->where('gender', 'M')->count(), $min, $gender)) {
-                $needed = $holders->where('gender', 'F')->count() < $min ? 'F' : 'M';
-                self::fail('student', 'A ' . self::genderWord($needed) . ' is needed to meet the ' . self::ruleLabel($rule) . " for {$post->title}.");
+            $options = self::openSeatOptions($run, $rule, $post, $choice, null, $ranks);
+            if ($options['gender'] !== '' && $gender !== $options['gender']) {
+                self::fail('student', 'A ' . self::genderWord($options['gender']) . ' is needed to meet the ' . self::ruleLabel($rule) . " for {$post->title}.");
             }
 
             $now = NominationService::now();
@@ -1282,6 +1284,41 @@ class DrawService
         $manOk   = ! self::breaksRule($remaining, $women, $men, $min, 'M');
 
         return $womanOk && ! $manOk ? 'F' : ($manOk && ! $womanOk ? 'M' : '');
+    }
+
+    /**
+     * Who may take an open seat (decision D-1): OTs of the House who hold no seat in the
+     * run, are not in the post's draw order and did not give the seat up. When the gender
+     * rule asks for a woman (or a man), only they are offered, but only while the House
+     * has one free: with none left the rule cannot be met, so any free OT may take it
+     * rather than the seat staying open for good.
+     *
+     * @return array{gender: string, needed: string, relaxed: bool, candidates: Collection}
+     */
+    public static function openSeatOptions(object $run, object $rule, ?object $post, object $choice, ?Collection $members = null, ?Collection $ranks = null): array
+    {
+        $none = ['gender' => '', 'needed' => '', 'relaxed' => false, 'candidates' => collect()];
+        if (! $post || $choice->replacement_via !== null) {
+            return $none;
+        }
+
+        $members ??= NominationService::houseMembers((int) $run->house_group_pk)->map(fn ($s) => NominationService::person($s));
+        $ranks   ??= DB::table('election_draw_rank')->where('election_draw_run_pk', $run->pk)->get();
+
+        $taken = $ranks->filter(fn ($r) => in_array($r->seat, self::HOLDING, true) || (int) $r->election_post_pk === (int) $post->pk)
+            ->pluck('student_pk')->map(fn ($p) => (int) $p)->push((int) $choice->student_pk)->flip();
+        $free = collect($members)->reject(fn ($m) => $taken->has((int) $m->pk))->values();
+
+        $needed = self::openSeatGender($run, $rule, $post, $choice);
+        $match  = $needed !== '' ? $free->where('gender', $needed)->values() : $free;
+        $relaxed = $needed !== '' && $match->isEmpty();
+
+        return [
+            'gender'     => $relaxed ? '' : $needed,
+            'needed'     => $needed,
+            'relaxed'    => $relaxed,
+            'candidates' => $relaxed ? $free : $match,
+        ];
     }
 
     /** The post that fills the House itself (Steward), first in display order. */

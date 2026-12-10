@@ -376,7 +376,13 @@ class ElectionDrawTest extends TestCase
         $open = Draw::openSeats($run->pk);
         $this->assertCount(1, $open);
         $this->assertSame([null, 'GENDER'], [$open->first()->replacement_via, $open->first()->open_reason]);
-        $this->assertSame('F', Draw::houseBoard(self::FC, $this->kj)->open->first()->gender);
+        $seat = Draw::houseBoard(self::FC, $this->kj)->open->first();
+        $this->assertSame(['F', false], [$seat->gender, $seat->relaxed]);
+        $offered = $seat->candidates->pluck('pk')->all();
+        $this->assertContains($this->pk('Sana'), $offered, 'a free woman of the House is offered');
+        $this->assertNotContains($this->pk('Arjun'), $offered, 'a man is not offered while a woman is free');
+        $this->assertNotContains($this->pk('Ira'), $offered, 'an OT holding a seat is not offered');
+        $this->assertNotContains($this->pk('Tanvi'), $offered, 'the OT who gave the seat up is not offered');
         $this->refused(fn () => Draw::runChief(self::FC, $this->kj, $this->meta(), 1), 'Fill the open seats first');
 
         $choicePk = (int) $open->first()->pk;
@@ -396,6 +402,34 @@ class ElectionDrawTest extends TestCase
         $this->assertSame(['RND-FC101-KJ-01'], DB::table('election_draw_run')->pluck('run_code')->all(), 'the Run ID is unchanged');
         $this->assertTrue(Draw::openSeats($run->pk)->isEmpty());
         $this->refused(fn () => Draw::fillOpenSeat($choicePk, $this->pk('Pooja'), self::DN, 1), 'no longer open');
+    }
+
+    public function test_D1_with_no_woman_of_the_house_free_any_free_ot_may_take_the_seat(): void
+    {
+        $this->orders['Steward'] = array_values(array_diff($this->orders['Steward'], ['Ishita']));
+        $this->nominateAll();
+        $run = $this->runStage1();
+        Draw::confirmChoice($run->pk, $this->pk('Tanvi'), $this->postPk('Mess Representative'), self::DN, null, 1);
+
+        // Every woman of the House who could take the seat leaves it.
+        $free = Draw::houseBoard(self::FC, $this->kj)->open->first()->candidates->pluck('pk')->all();
+        $this->assertNotEmpty($free);
+        DB::table('student_course_group_map')->whereIn('student_master_pk', $free)->update(['active_inactive' => 0]);
+
+        $seat = Draw::houseBoard(self::FC, $this->kj)->open->first();
+        $this->assertSame(['', 'F', true], [$seat->gender, $seat->needed, $seat->relaxed]);
+        $this->assertContains($this->pk('Arjun'), $seat->candidates->pluck('pk')->all(), 'a man is offered once no woman is free');
+
+        $admin = (new \App\Models\User())->forceFill(['pk' => 1, 'user_id' => 1, 'user_category' => 'E']);
+        $this->actingAs($admin)->withSession(['user_roles' => ['Super Admin']]);
+        $this->get(route('master.election.draw.index', ['course' => self::FC, 'house' => $this->kj]))
+            ->assertOk()
+            ->assertSee('No woman of this House is free to take the seat')
+            ->assertSee('value="' . $this->pk('Arjun') . '"', false);
+
+        Draw::fillOpenSeat((int) $seat->pk, $this->pk('Arjun'), self::DN, 1);
+        $this->assertSame(['ADDED', 'Gender shortfall after two-post choice', 'FILLED'], $this->result($run, 'Steward')['Arjun']);
+        $this->assertTrue(Draw::openSeats($run->pk)->isEmpty());
     }
 
     public function test_D1_in_vacant_mode_the_seat_stays_vacant(): void
