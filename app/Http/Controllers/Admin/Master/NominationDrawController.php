@@ -288,6 +288,25 @@ class NominationDrawController extends Controller
         return $this->back((int) $run->course_master_pk, (int) $run->house_group_pk, 'Seat filled by DN/ADN nomination. The Run ID is unchanged.');
     }
 
+    /** An open seat the next eligible nominee of the draw order can take after all. */
+    public function passOpenSeat($choice)
+    {
+        if (! is_scalar($choice) || ! ctype_digit((string) $choice)) {
+            throw ValidationException::withMessages(['choice' => 'Choose an open seat.']);
+        }
+
+        $row = Draw::passOpenSeat((int) $choice, Auth::id());
+        $run = DB::table('election_draw_run')->where('pk', $row->election_draw_run_pk)->first();
+
+        $this->auditClubSociety('draw.open_seat_passed', [
+            'choice_pk'  => (int) $row->pk,
+            'run_pk'     => (int) $run->pk,
+            'student_pk' => (int) $row->replacement_student_pk,
+        ]);
+
+        return $this->back((int) $run->course_master_pk, (int) $run->house_group_pk, 'The seat went to the next eligible nominee in the draw order. The Run ID is unchanged.');
+    }
+
     /** Figma 10: allocate a society's positions (Stage 2). */
     public function runStage2(Request $request, $course, $body)
     {
