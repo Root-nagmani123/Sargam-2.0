@@ -22,6 +22,7 @@
         <div class="d-flex flex-wrap gap-2 align-items-center">
             <span class="sa-body">{{ $a->body }}</span>
             <span class="sa-tag {{ $a->tag }}">{{ $a->stateLabel }}</span>
+            @if ($full && $a->locked)<span class="sa-tag done"><i class="bi bi-lock-fill me-1" aria-hidden="true"></i>Locked · edits by the Super Admin only</span>@endif
             @if ($a->publishedAt)<span class="sa-tag done">Published {{ $a->publishedAt->format('d/m/Y') }}</span>@endif
             @if ($a->hidden)<span class="sa-tag hid">Hidden from Explore</span>@endif
             @if ($admin)

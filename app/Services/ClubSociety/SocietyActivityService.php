@@ -207,6 +207,17 @@ class SocietyActivityService
         return $a->status === 'PUBLISHED' && $a->end_at ? NominationService::at($a->end_at)->addHours(self::EDIT_HOURS) : null;
     }
 
+    /**
+     * §9 "Completed -> Locked (24 h after end)": the creator's edit window has closed;
+     * only the Super Admin can change it now.
+     */
+    public static function locked(object $a, ?Carbon $now = null): bool
+    {
+        $until = self::editableUntil($a);
+
+        return $until !== null && ($now ?? NominationService::now())->gte($until);
+    }
+
     public static function creatorCanEdit(object $a, int $studentPk): bool
     {
         if ((int) $a->created_by_student_pk !== $studentPk) {
@@ -734,6 +745,7 @@ class SocietyActivityService
                 'state'       => $state,
                 'stateLabel'  => self::STATE_LABELS[$state],
                 'tag'         => self::STATE_TAGS[$state],
+                'locked'      => self::locked($r, $now),
                 'icon'        => self::ICONS[$r->category] ?? 'bi-stars',
                 'publishedAt' => $r->published_at ? NominationService::at($r->published_at) : null,
                 'hidden'      => (bool) $r->hidden_at,

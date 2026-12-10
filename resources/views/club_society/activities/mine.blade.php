@@ -90,7 +90,7 @@
                                 </div>
                             </td>
                             <td>@if ($a->status !== 'PUBLISHED') — @elseif ($a->allowJoin && $a->state !== 'COMPLETED') {{ ($joined[$a->pk] ?? 0) }}{{ $a->maxParticipants !== null ? ' of ' . $a->maxParticipants : '' }} <span class="sa-sub">joined</span> @else {{ $a->tookPart }} @endif</td>
-                            <td><span class="sa-tag {{ $a->status === 'DRAFT' ? 'draft' : ($a->state === 'COMPLETED' ? 'pub' : $a->tag) }}">{{ $a->state === 'COMPLETED' ? 'Published' : $a->stateLabel }}</span></td>
+                            <td>@if ($a->locked)<span class="sa-tag done" title="The creator's edit window closed {{ \App\Services\ClubSociety\SocietyActivityService::EDIT_HOURS }} hours after the end"><i class="bi bi-lock-fill me-1" aria-hidden="true"></i>Locked</span>@else<span class="sa-tag {{ $a->status === 'DRAFT' ? 'draft' : ($a->state === 'COMPLETED' ? 'pub' : $a->tag) }}">{{ $a->state === 'COMPLETED' ? 'Published' : $a->stateLabel }}</span>@endif</td>
                             <td class="text-nowrap">
                                 @php $edit = \App\Services\ClubSociety\SocietyActivityService::creatorCanEdit((object) ['status' => $a->status, 'end_at' => $a->end?->format('Y-m-d H:i:s'), 'created_by_student_pk' => $a->creatorPk], $studentPk); @endphp
                                 @if ($a->status === 'DRAFT')

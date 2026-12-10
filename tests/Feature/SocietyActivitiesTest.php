@@ -259,10 +259,20 @@ class SocietyActivitiesTest extends TestCase
         $this->assertSame(['LBSNAA Dispensary', 'Karmashila'], [$log[0]->old_value, $log[0]->new_value]);
         $this->assertNotNull(DB::table('society_activity_participant')->where('student_pk', 3204)->value('removed_at'), 'removed, never deleted');
         $this->asAdmin()->get(route('master.society.activities.show', $a->pk))->assertSee('Changes after publishing')->assertSee('Outcome reported: 53 units collected (goal 40)');
+        // Still in the creator's window: Published, not Locked.
+        $this->asOt($sec->student)->get(route('club.society.my_activities.index', ['body' => $sec->body]))->assertSee('Published')->assertDontSee('Locked');
 
         $this->travelTo(Carbon::parse('2026-10-16 13:31', 'Asia/Kolkata'));
         $this->asOt($sec->student)->get(route('club.society.my_activities.edit', $a->pk))->assertForbidden();
         $this->asOt($sec->student)->put(route('club.society.my_activities.update', $a->pk), $this->full($sec->body, ['venue' => 'Elsewhere']))->assertForbidden();
+
+        // §9: 24 h after the end it shows as Locked to the creator and the Super Admin, not in Explore.
+        $this->asOt($sec->student)->get(route('club.society.my_activities.index', ['body' => $sec->body]))->assertSee('Locked');
+        $this->asOt($sec->student)->get(route('club.society.my_activities.show', $a->pk))->assertSee('Locked · edits by the Super Admin only');
+        $this->asAdmin()->get(route('master.society.activities.index', ['course' => $a->course_master_pk]))->assertSee('Locked');
+        $this->asAdmin()->get(route('master.society.activities.show', $a->pk))->assertSee('Locked · edits by the Super Admin only');
+        $this->asOt(3104)->get(route('club.society.activities.index'))->assertSee('Completed')->assertDontSee('Locked');
+        $this->asOt(3104)->get(route('club.society.activities.show', $a->pk))->assertDontSee('Locked');
     }
     public function test_a_change_after_publishing_tells_the_ots_taking_part_by_bell_and_email(): void
     {

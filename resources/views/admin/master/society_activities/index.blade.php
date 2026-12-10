@@ -131,6 +131,8 @@
                                     <td>
                                         @if ($a->hidden)
                                             <span class="sa-tag hid">Hidden</span>
+                                        @elseif ($a->locked)
+                                            <span class="sa-tag done" title="The creator's edit window closed {{ \App\Services\ClubSociety\SocietyActivityService::EDIT_HOURS }} hours after the end"><i class="bi bi-lock-fill me-1" aria-hidden="true"></i>Locked</span>
                                         @else
                                             <span class="sa-tag {{ $a->state === 'COMPLETED' ? 'pub' : $a->tag }}">{{ $a->state === 'COMPLETED' ? 'Published' : $a->stateLabel }}</span>
                                         @endif
