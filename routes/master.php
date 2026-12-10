@@ -392,6 +392,7 @@ Route::prefix('master')->name('master.')->middleware('auth')->group(function () 
                 Route::post('/{course}/{house}/stage1', 'runStage1')->name('stage1');
                 Route::post('/runs/{run}/two-post', 'confirmChoice')->name('two_post');
                 Route::post('/choices/{choice}/fill', 'fillOpenSeat')->name('open_seat');
+                Route::post('/choices/{choice}/pass', 'passOpenSeat')->name('open_seat.pass');
                 Route::post('/{course}/{house}/chief', 'runChief')->name('chief');
                 Route::post('/{course}/bodies/{body}/stage2', 'runStage2')->name('stage2');
             });

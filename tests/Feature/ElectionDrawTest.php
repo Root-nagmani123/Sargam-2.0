@@ -376,7 +376,13 @@ class ElectionDrawTest extends TestCase
         $open = Draw::openSeats($run->pk);
         $this->assertCount(1, $open);
         $this->assertSame([null, 'GENDER'], [$open->first()->replacement_via, $open->first()->open_reason]);
-        $this->assertSame('F', Draw::houseBoard(self::FC, $this->kj)->open->first()->gender);
+        $seat = Draw::houseBoard(self::FC, $this->kj)->open->first();
+        $this->assertSame(['F', false], [$seat->gender, $seat->relaxed]);
+        $offered = $seat->candidates->pluck('pk')->all();
+        $this->assertContains($this->pk('Sana'), $offered, 'a free woman of the House is offered');
+        $this->assertNotContains($this->pk('Arjun'), $offered, 'a man is not offered while a woman is free');
+        $this->assertNotContains($this->pk('Ira'), $offered, 'an OT holding a seat is not offered');
+        $this->assertNotContains($this->pk('Tanvi'), $offered, 'the OT who gave the seat up is not offered');
         $this->refused(fn () => Draw::runChief(self::FC, $this->kj, $this->meta(), 1), 'Fill the open seats first');
 
         $choicePk = (int) $open->first()->pk;
@@ -398,6 +404,89 @@ class ElectionDrawTest extends TestCase
         $this->refused(fn () => Draw::fillOpenSeat($choicePk, $this->pk('Pooja'), self::DN, 1), 'no longer open');
     }
 
+    public function test_D1_with_no_woman_of_the_house_able_to_take_it_the_seat_follows_the_draw_order(): void
+    {
+        $this->orders['Steward'] = array_values(array_diff($this->orders['Steward'], ['Ishita']));
+        $this->nominateAll();
+        $run = $this->runStage1();
+        Draw::confirmChoice($run->pk, $this->pk('Tanvi'), $this->postPk('Mess Representative'), self::DN, null, 1);
+
+        // A seat left open for a woman: every woman of the House who could take it leaves.
+        $seat = Draw::houseBoard(self::FC, $this->kj)->open->first();
+        $this->assertNull($seat->next, 'a free woman of the House is still there for the DN/ADN to add');
+        DB::table('student_course_group_map')->whereIn('student_master_pk', $seat->candidates->pluck('pk')->all())->update(['active_inactive' => 0]);
+
+        // Now nobody can meet the rule, so the next nominee of the Steward order takes it.
+        $seat = Draw::houseBoard(self::FC, $this->kj)->open->first();
+        $this->assertNotNull($seat->next);
+        $nextPk = (int) $seat->next->pk;
+        $this->assertSame('M', Draw::genderOf($nextPk));
+
+        $admin = (new \App\Models\User())->forceFill(['pk' => 1, 'user_id' => 1, 'user_category' => 'E']);
+        $this->actingAs($admin)->withSession(['user_roles' => ['Super Admin']]);
+        $this->get(route('master.election.draw.index', ['course' => self::FC, 'house' => $this->kj]))
+            ->assertOk()
+            ->assertSee('Give the seat to ' . $seat->next->name)
+            ->assertSee(route('master.election.draw.open_seat.pass', ['choice' => $seat->pk]), false);
+
+        $choice = Draw::passOpenSeat((int) $seat->pk, 1);
+        $this->assertSame(['NEXT_IN_ORDER', $nextPk, null], [$choice->replacement_via, (int) $choice->replacement_student_pk, $choice->open_reason]);
+        $this->assertSame('FILLED', DB::table('election_draw_rank')->where('election_draw_run_pk', $run->pk)->where('student_pk', $nextPk)->where('election_post_pk', $this->postPk('Steward'))->value('seat'));
+        $this->assertTrue(Draw::openSeats($run->pk)->isEmpty());
+        $this->refused(fn () => Draw::passOpenSeat((int) $seat->pk, 1), 'no longer open');
+    }
+
+    public function test_D1_the_dn_adn_may_pick_a_free_nominee_of_the_order_instead_of_the_next_one(): void
+    {
+        $this->orders['Steward'] = array_values(array_diff($this->orders['Steward'], ['Ishita']));
+        $this->nominateAll();
+        $run = $this->runStage1();
+        Draw::confirmChoice($run->pk, $this->pk('Tanvi'), $this->postPk('Mess Representative'), self::DN, null, 1);
+        $seat = Draw::houseBoard(self::FC, $this->kj)->open->first();
+        DB::table('student_course_group_map')->whereIn('student_master_pk', $seat->candidates->pluck('pk')->all())->update(['active_inactive' => 0]);
+
+        $seat = Draw::houseBoard(self::FC, $this->kj)->open->first();
+        $steward = $this->postPk('Steward');
+        $freeInOrder = DB::table('election_draw_rank')->where('election_draw_run_pk', $run->pk)->where('election_post_pk', $steward)->whereNull('seat')
+            ->pluck('student_pk')->map(fn ($p) => (int) $p)->all();
+        $offered = $seat->candidates->pluck('pk')->all();
+        $this->assertNotEmpty($freeInOrder);
+        foreach ($freeInOrder as $pk) {
+            if (DB::table('election_draw_rank')->where('election_draw_run_pk', $run->pk)->where('student_pk', $pk)->whereIn('seat', ['HELD', 'FILLED'])->doesntExist()) {
+                $this->assertContains($pk, $offered, 'a free nominee of the Steward order is offered in the dropdown');
+            }
+        }
+
+        // The DN/ADN picks the last free nominee rather than the next one.
+        $pick = (int) collect($offered)->filter(fn ($p) => in_array($p, $freeInOrder, true))->last();
+        $this->assertNotSame((int) $seat->next->pk, $pick);
+        $choice = Draw::fillOpenSeat((int) $seat->pk, $pick, self::ADN, 1);
+
+        $this->assertSame(['DN_ADN', $pick, self::ADN], [$choice->replacement_via, (int) $choice->replacement_student_pk, (int) $choice->filled_by_employee_pk]);
+        $rows = DB::table('election_draw_rank')->where('election_draw_run_pk', $run->pk)->where('election_post_pk', $steward)->where('student_pk', $pick)->get();
+        $this->assertCount(1, $rows, 'the nominee takes their own row; no second nomination');
+        $this->assertSame('FILLED', $rows[0]->seat);
+        $this->assertTrue(Draw::openSeats($run->pk)->isEmpty());
+    }
+
+    public function test_D1_a_release_with_no_woman_left_anywhere_passes_straight_down_the_order(): void
+    {
+        $this->orders['Steward'] = array_values(array_diff($this->orders['Steward'], ['Ishita']));
+        $this->nominateAll();
+        $run = $this->runStage1();
+
+        // As in a House with few women: no woman outside the Steward order is free to be added.
+        $ranks = DB::table('election_draw_rank')->where('election_draw_run_pk', $run->pk)->get();
+        $keep = $ranks->where('election_post_pk', $this->postPk('Steward'))->pluck('student_pk')
+            ->merge($ranks->whereIn('seat', ['HELD', 'FILLED'])->pluck('student_pk'))->map(fn ($p) => (int) $p)->unique()->all();
+        $women = DB::table('student_master')->where('gender', 'Female')->whereNotIn('pk', $keep)->pluck('pk')->all();
+        DB::table('student_course_group_map')->whereIn('student_master_pk', $women)->update(['active_inactive' => 0]);
+
+        Draw::confirmChoice($run->pk, $this->pk('Tanvi'), $this->postPk('Mess Representative'), self::DN, null, 1);
+
+        $this->assertTrue(Draw::openSeats($run->pk)->isEmpty(), 'the seat is not left open for a woman nobody can supply');
+        $this->assertSame('NEXT_IN_ORDER', DB::table('election_two_post_choice')->value('replacement_via'));
+    }
     public function test_D1_in_vacant_mode_the_seat_stays_vacant(): void
     {
         DB::table('election_rule')->update(['shortfall_mode' => 'VACANT']);
