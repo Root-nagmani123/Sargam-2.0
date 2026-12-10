@@ -56,7 +56,6 @@
                     </select>
                 @endif
                 <span class="oto-chip"><i class="bi bi-eye" aria-hidden="true"></i> View only</span>
-                <a class="btn btn-outline-primary" href="{{ route('club.society.office.bearers.print', ['course' => $coursePk]) }}" target="_blank" rel="noopener"><i class="bi bi-printer" aria-hidden="true"></i> Print</a>
             </div>
         </div>
 

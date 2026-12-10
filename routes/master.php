@@ -542,13 +542,13 @@ Route::prefix('club-society/other-nominations')->name('club.society.other_nomina
         Route::get('/', 'others')->name('index');
     });
 
-// OT panel -> Club/ Society -> Office Bearers (BRD §3: OTs see the list read-only). The
-// controller takes the OT from the session and shows only the courses the OT belongs to.
+// OT panel -> Club/ Society -> Office Bearers (BRD §3: OTs see the list read-only; BRD v1.2
+// L-05: no download or print of the list for OTs). The controller takes the OT from the
+// session and shows only the courses the OT belongs to.
 Route::prefix('club-society/office-bearers')->name('club.society.office.bearers.')
     ->middleware(['auth', EnsureMenuPermission::class.':ot_club_society_office_bearers'])
     ->controller(OtOfficeBearerController::class)->group(function () {
         Route::get('/', 'index')->name('index');
-        Route::get('/{course}/print', 'print')->name('print');
         Route::get('/{course}/orders/{order}/pdf', 'orderPdf')->name('order.pdf');
     });
 

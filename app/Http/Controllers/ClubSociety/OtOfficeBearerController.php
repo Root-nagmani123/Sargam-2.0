@@ -19,7 +19,8 @@ use Illuminate\Support\Facades\Storage;
  * The OT is taken from the session, never the request, and sees only the courses they
  * belong to (active enrolment or an active House) whose office bearers are live: a
  * published order or a copy from another course. There is no edit, copy or history here:
- * the change history carries reasons and remarks meant for administrators.
+ * the change history carries reasons and remarks meant for administrators. L-05 (BRD v1.2):
+ * no download or print of the list, which carries contacts; the published orders stay.
  */
 class OtOfficeBearerController extends Controller
 {
@@ -46,17 +47,6 @@ class OtOfficeBearerController extends Controller
             'base'       => $base,
             'original'   => $base->order ?? null,
             'corrigenda' => Changes::corrigenda($coursePk),
-        ]);
-    }
-
-    /** B-05 for OTs: the current list with photos and contacts, as an inline PDF. */
-    public function print($course)
-    {
-        $coursePk = $this->courseOrFail($course);
-
-        return response(Changes::listPdf($coursePk), 200, [
-            'Content-Type'        => 'application/pdf',
-            'Content-Disposition' => 'inline; filename="' . Changes::listFileName($coursePk) . '.pdf"',
         ]);
     }
 
