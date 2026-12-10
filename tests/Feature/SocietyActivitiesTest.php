@@ -168,9 +168,15 @@ class SocietyActivitiesTest extends TestCase
         $this->asOt($sec->student)->post(route('club.society.my_activities.store'), $this->full($sec->body, [
             'co_organisers' => [$other->student],
             'photos'        => [UploadedFile::fake()->image('camp.jpg', 800, 600), UploadedFile::fake()->image('beds.png', 800, 600)],
-        ]))->assertSessionHasNoErrors()->assertSessionHas('success');
+        ]))->assertSessionHasNoErrors()->assertSessionMissing('success');
 
         $a = DB::table('society_activity')->where('title', 'Blood Donation Camp')->first();
+        // S4: publishing opens "Activity Published" with the participant count the Super Admin gets.
+        $this->assertSame(['title' => 'Blood Donation Camp', 'participants' => 4, 'url' => route('club.society.activities.show', $a->pk)], session('sa_published'));
+        $this->asOt($sec->student)->get(route('club.society.my_activities.index', ['body' => $sec->body]))
+            ->assertSee('Activity Published')->assertSee('Blood Donation Camp is live')->assertSee('the 4 participants were sent to the Super Admin only', false)->assertSee('View in Explore');
+        $this->flushSession();
+        $this->asOt($sec->student)->get(route('club.society.my_activities.index', ['body' => $sec->body]))->assertDontSee('Activity Published');
         $this->assertSame(['PUBLISHED', '2026-10-15 09:30:00', '2026-10-15 13:30:00'], [$a->status, (string) $a->start_at, (string) $a->end_at]);
         $photos = DB::table('society_activity_photo')->where('society_activity_pk', $a->pk)->orderBy('sort_order')->pluck('path');
         $this->assertCount(2, $photos);

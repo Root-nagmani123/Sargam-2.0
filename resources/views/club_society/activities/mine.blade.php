@@ -124,5 +124,34 @@
         </div>
         <p class="sa-sub mb-0">Any of the {{ $bearers->count() }} office bearers can post. The office bearer who created an activity can edit it until {{ \App\Services\ClubSociety\SocietyActivityService::EDIT_HOURS }} hours after it ends; after that, ask the Super Admin.</p>
     </div>
+
+    @if (session('sa_published'))
+        @php $pub = session('sa_published'); $n = (int) $pub['participants']; @endphp
+        <div class="modal fade" id="saPublished" tabindex="-1" aria-labelledby="saPublishedTitle" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content">
+                    <div class="modal-header"><h2 class="modal-title h5" id="saPublishedTitle">Activity Published</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+                    <div class="modal-body text-center">
+                        <div class="mb-2"><i class="bi bi-check-circle-fill text-success" style="font-size:2.2rem" aria-hidden="true"></i></div>
+                        <div class="fw-bold mb-2">{{ $pub['title'] }} is live</div>
+                        <p class="sa-sub mb-0">All OTs can now see it in Explore Activities. The main goal, set-up{{ $n ? ' and the ' . $n . ' ' . ($n === 1 ? 'participant was' : 'participants were') : ' were' }} sent to the Super Admin only. You can add photos after the activity.</p>
+                    </div>
+                    <div class="modal-footer justify-content-center">
+                        <button type="button" class="btn btn-outline-primary" data-bs-dismiss="modal">Close</button>
+                        <a class="btn btn-primary" href="{{ $pub['url'] }}">View in Explore</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    @endif
 </div>
 @endsection
+
+@push('scripts')
+<script>
+(function () {
+    const published = document.getElementById('saPublished');
+    if (published && window.bootstrap) { new bootstrap.Modal(published).show(); }
+})();
+</script>
+@endpush

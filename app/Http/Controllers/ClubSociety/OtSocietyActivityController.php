@@ -360,9 +360,18 @@ class OtSocietyActivityController extends Controller
             default                          => 'Draft saved. Only the office bearers of ' . $mine->name . ' can see it.',
         };
 
-        return redirect()->route('club.society.my_activities.index', ['body' => $mine->body])
-            ->with('success', $message)
-            ->with('sa_saved', (int) $saved->pk);
+        $back = redirect()->route('club.society.my_activities.index', ['body' => $mine->body])->with('sa_saved', (int) $saved->pk);
+
+        // S4: publishing (a new activity or a draft) opens "Activity Published" in place of the flash.
+        if ($saved->status === 'PUBLISHED' && ! ($a && $a->status === 'PUBLISHED')) {
+            return $back->with('sa_published', [
+                'title'        => $saved->title,
+                'participants' => Activities::detail((int) $saved->pk, true)->participants->count(),
+                'url'          => route('club.society.activities.show', $saved->pk),
+            ]);
+        }
+
+        return $back->with('success', $message);
     }
 
     private function studentPk(): int
