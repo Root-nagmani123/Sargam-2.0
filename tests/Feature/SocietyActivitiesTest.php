@@ -35,6 +35,7 @@ class SocietyActivitiesTest extends TestCase
         $this->bootElection();
         (include database_path('migrations/society/2026_12_08_000029_create_society_activity_tables.php'))->up();
         (include database_path('migrations/society/2026_12_10_000032_add_organising_house_to_society_activity.php'))->up();
+        (include database_path('migrations/society/2026_12_10_000034_add_announced_at_to_society_activity.php'))->up();
         Schema::table('user_credentials', function ($t) {
             $t->string('user_id')->nullable();
             $t->string('user_category')->nullable();
@@ -314,6 +315,52 @@ class SocietyActivitiesTest extends TestCase
         ]))->assertSessionHasNoErrors();
         $this->assertCount(2, $this->bells(3104, 'SocietyActivity'));
     }
+    public function test_a_published_activity_is_announced_to_the_course_once_or_in_the_daily_digest(): void
+    {
+        [$sec, $other] = $this->pair();
+        $body = (string) DB::table('election_body')->where('pk', $sec->body)->value('name');
+        $news = fn (int $ot, string $module = 'SocietyActivityNew') => $this->bells($ot, $module);
+        $ots  = \App\Services\ClubSociety\SocietyActivityService::courseStudents(self::FC, '', 0)->count();
+
+        // A draft tells nobody.
+        $this->asOt($sec->student)->post(route('club.society.my_activities.store'), $this->full($sec->body, ['action' => 'draft', 'co_organisers' => [$other->student]]))->assertSessionHasNoErrors();
+        $a = DB::table('society_activity')->first();
+        $this->assertSame(0, DB::table('notifications')->where('module_name', 'SocietyActivityNew')->count());
+
+        // Published: every OT of the course but the creator and the co-organiser, once.
+        $this->asOt($sec->student)->put(route('club.society.my_activities.update', $a->pk), $this->full($sec->body, ['action' => 'publish', 'co_organisers' => [$other->student]]))->assertSessionHasNoErrors();
+        $this->assertSame(['New activity'], $news(3105));
+        $this->assertSame("New activity by {$body}: Blood Donation Camp.",
+            DB::table('notifications')->where('receiver_user_id', 3105)->where('module_name', 'SocietyActivityNew')->value('message'));
+        $this->assertSame([], $news($sec->student));
+        $this->assertSame([], $news($other->student));
+        $this->assertSame($ots - 2, DB::table('notifications')->where('module_name', 'SocietyActivityNew')->count());
+        $this->assertNotNull(DB::table('society_activity')->where('pk', $a->pk)->value('announced_at'));
+        $this->asOt($sec->student)->put(route('club.society.my_activities.update', $a->pk), $this->full($sec->body, ['venue' => 'Karmashila', 'co_organisers' => [$other->student]]))->assertSessionHasNoErrors();
+        $this->assertCount(1, $news(3105));
+
+        // The digest: nothing at publish, one bell a day for all of them.
+        config(['club_society.activity_digest' => true]);
+        foreach (['Tree Plantation', 'Literacy Drive', 'Hidden One'] as $title) {
+            $this->asOt($sec->student)->post(route('club.society.my_activities.store'), $this->full($sec->body, ['title' => $title]))->assertSessionHasNoErrors();
+        }
+        $this->assertCount(1, $news(3105));
+        DB::table('society_activity')->where('title', 'Hidden One')->update(['hidden_at' => now()]);
+
+        $this->artisan('club-society:activity-digest')->assertExitCode(0);
+        $this->assertSame(['2 new activities'], $news(3105, 'SocietyActivities'));
+        $this->assertSame("2 new activities: \"Tree Plantation\" by {$body}; \"Literacy Drive\" by {$body}.",
+            DB::table('notifications')->where('receiver_user_id', 3105)->where('module_name', 'SocietyActivities')->value('message'));
+        $this->assertSame([], $news($sec->student, 'SocietyActivities'));
+        $this->assertNull(DB::table('society_activity')->where('title', 'Hidden One')->value('announced_at'));
+
+        // Run again: nothing new to tell.
+        $this->artisan('club-society:activity-digest')->assertExitCode(0);
+        $this->assertCount(1, $news(3105, 'SocietyActivities'));
+        $this->assertSame(route('club.society.activities.index'), app(\App\Services\NotificationService::class)->getRedirectUrl(
+            (int) DB::table('notifications')->where('receiver_user_id', 3105)->where('module_name', 'SocietyActivities')->value('pk')));
+    }
+
     // ---- Feature F: join requests and auto-approval -------------------------------------
 
     private function joinable(int $bodyPk, array $over = []): array

@@ -215,6 +215,15 @@ return [
             'route'  => 'club.society.activities.show',
             'params' => ['activity' => 'reference_pk'],
         ],
+        // A new activity published opens it; the daily digest of several opens Explore Activities
+        'SocietyActivityNew' => [
+            'route'  => 'club.society.activities.show',
+            'params' => ['activity' => 'reference_pk'],
+        ],
+        'SocietyActivities' => [
+            'route'  => 'club.society.activities.index',
+            'params' => [],
+        ],
         'SocietyActivityRequests' => [
             'route'  => 'club.society.my_activities.requests',
             'params' => ['activity' => 'reference_pk'],

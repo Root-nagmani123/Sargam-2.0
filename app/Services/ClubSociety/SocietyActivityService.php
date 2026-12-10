@@ -564,13 +564,15 @@ class SocietyActivityService
 
         $stored  = [];
         $changed = [];
+        $justPublished = false;
         try {
-            $activityPk = DB::transaction(function () use ($existing, $row, $coursePk, $bodyPk, $studentPk, $publish, $now, $userPk, $organisers, $participants, $removePhotos, $photos, $spot, $creatorPk, &$stored, &$changed) {
+            $activityPk = DB::transaction(function () use ($existing, $row, $coursePk, $bodyPk, $studentPk, $publish, $now, $userPk, $organisers, $participants, $removePhotos, $photos, $spot, $creatorPk, &$stored, &$changed, &$justPublished) {
                 if ($existing) {
                     $locked = DB::table('society_activity')->where('pk', $existing->pk)->lockForUpdate()->first();
                     $update = $row;
                     if ($publish && $locked->status !== 'PUBLISHED') {
                         // BR-M3: the organising house is the creator's House when it is published.
+                        $justPublished = true;
                         $update += ['status' => 'PUBLISHED', 'published_at' => $now,
                             'organising_house_group_pk' => self::houseGroupOf((int) $locked->created_by_student_pk, (int) $locked->course_master_pk)];
                     }
@@ -580,6 +582,7 @@ class SocietyActivityService
                     DB::table('society_activity')->where('pk', $locked->pk)->update($update);
                     $activityPk = (int) $locked->pk;
                 } else {
+                    $justPublished = $publish;
                     $activityPk = (int) DB::table('society_activity')->insertGetId($row + [
                         'course_master_pk'      => $coursePk,
                         'election_body_pk'      => $bodyPk,
@@ -635,6 +638,9 @@ class SocietyActivityService
 
         if ($spot->isNotEmpty()) {
             SocietyActivityJoinService::notifyAddedOnTheSpot($activityPk, $spot->all());
+        }
+        if ($justPublished) {
+            SocietyActivityAnnouncer::published($activityPk);
         }
         if ($changed) {
             // The OTs just added on the spot were told above.
