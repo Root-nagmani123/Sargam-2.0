@@ -2,6 +2,7 @@
 
 namespace App\Services\ClubSociety;
 
+use App\Services\Messaging\EmailService;
 use App\Services\NotificationService;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -241,7 +242,7 @@ class SocietyActivityJoinService
         });
 
         if (! $result->auto) {
-            self::notify((int) $result->activity->created_by_student_pk, 'Join request', self::name($studentPk) . " asked to join \"{$result->activity->title}\".", (int) $result->activity->pk, self::MODULE_REQUESTS);
+            self::notify((int) $result->activity->created_by_student_pk, 'Join request', self::name($studentPk) . " asked to join \"{$result->activity->title}\".", (int) $result->activity->pk, self::MODULE_REQUESTS, true);
         }
 
         return $result;
@@ -332,7 +333,7 @@ class SocietyActivityJoinService
         });
 
         foreach ($approved->rows as $r) {
-            self::notify((int) $r->student_pk, 'Join request approved', "You're in: your request to join \"{$approved->activity->title}\" was approved.", (int) $approved->activity->pk, self::MODULE);
+            self::notify((int) $r->student_pk, 'Join request approved', "You're in: your request to join \"{$approved->activity->title}\" was approved.", (int) $approved->activity->pk, self::MODULE, true);
         }
 
         return $approved->rows->count();
@@ -354,7 +355,7 @@ class SocietyActivityJoinService
             return $r;
         });
 
-        self::notify((int) $r->student_pk, 'Join request not approved', "Your request to join \"{$r->title}\" was not approved.", (int) $activityPk, self::MODULE);
+        self::notify((int) $r->student_pk, 'Join request not approved', "Your request to join \"{$r->title}\" was not approved.", (int) $activityPk, self::MODULE, true);
     }
 
     /** F-05: switch auto-approval for new requests. Pending ones stay for the creator. */
@@ -408,7 +409,7 @@ class SocietyActivityJoinService
             $done = DB::table('society_activity_join_request')->whereIn('pk', $rows->pluck('pk'))->where('status', 'PENDING')
                 ->update(['status' => 'AUTO_DECLINED', 'decided_at' => $now, 'active_key' => null]);
             foreach ($rows as $r) {
-                self::notify((int) $r->student_pk, 'Join request closed', "Join requests for \"{$r->title}\" closed before your request was approved.", (int) $r->activity, self::MODULE);
+                self::notify((int) $r->student_pk, 'Join request closed', "Join requests for \"{$r->title}\" closed before your request was approved.", (int) $r->activity, self::MODULE, true);
             }
 
             return $done;
@@ -496,13 +497,45 @@ class SocietyActivityJoinService
         return NominationService::students([$studentPk])->first()->name ?? 'An OT';
     }
 
-    /** Bell for an OT (receiver is the student pk, as for nominations). Never throws. */
-    private static function notify(int $studentPk, string $title, string $message, int $activityPk, string $module): void
+    /**
+     * Bell for an OT (receiver is the student pk, as for nominations), and with $email an
+     * email to the OT's address after the response (BRD v1.2 §15: join request sent, and
+     * approved / declined / auto-declined, go "In-app, email"). Never throws.
+     */
+    private static function notify(int $studentPk, string $title, string $message, int $activityPk, string $module, bool $email = false): void
     {
         try {
             app(NotificationService::class)->create($studentPk, NominationNotifier::TYPE, $module, $activityPk, $title, $message);
         } catch (\Throwable $e) {
             Log::warning('club_society.activity_bell_failed', ['student' => $studentPk, 'error' => class_basename($e)]);
+        }
+
+        if (! $email) {
+            return;
+        }
+        try {
+            $address = DB::table('student_master')->where('pk', $studentPk)->value('email');
+        } catch (\Throwable $e) {
+            $address = null;
+        }
+        if (! $address) {
+            return;
+        }
+
+        $where = $module === self::MODULE_REQUESTS
+            ? 'Open Sargam > Club/ Society > My Society Activities to approve or decline it.'
+            : 'Open Sargam > Club/ Society > Explore Activities to see the activity.';
+        $send = function () use ($address, $title, $message, $where) {
+            (new EmailService("Sargam: {$title}"))->sendBulk(collect([$address]), $message . "
+
+" . $where);
+        };
+        // A web request sends after the response, so the OT does not wait on the mail server;
+        // the 15-minute sweep (console) has no response to wait for and sends at once.
+        if (app()->runningInConsole()) {
+            $send();
+        } else {
+            dispatch($send)->afterResponse();
         }
     }
 

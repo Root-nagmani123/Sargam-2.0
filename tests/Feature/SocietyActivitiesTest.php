@@ -30,6 +30,8 @@ class SocietyActivitiesTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // Mail needs a sender; the array mailer keeps what was sent (see mails()).
+        config(['mail.from.address' => 'sargam@example.test']);
         $this->bootElection();
         (include database_path('migrations/society/2026_12_08_000029_create_society_activity_tables.php'))->up();
         (include database_path('migrations/society/2026_12_10_000032_add_organising_house_to_society_activity.php'))->up();
@@ -276,6 +278,16 @@ class SocietyActivitiesTest extends TestCase
         ], $over));
     }
 
+    /** Subjects of the emails sent to an OT (the test mailer is the array transport). */
+    private function mails(int $studentPk): array
+    {
+        $to = "ot{$studentPk}@example.test";
+
+        return app('mail.manager')->mailer('array')->getSymfonyTransport()->messages()
+            ->filter(fn ($m) => collect($m->getOriginalMessage()->getTo())->contains(fn ($a) => $a->getAddress() === $to))
+            ->map(fn ($m) => $m->getOriginalMessage()->getSubject())->values()->all();
+    }
+
     private function bells(int $studentPk, string $module): array
     {
         return DB::table('notifications')->where('receiver_user_id', $studentPk)->where('module_name', $module)->orderBy('pk')->pluck('title')->all();
@@ -329,6 +341,8 @@ class SocietyActivitiesTest extends TestCase
         $this->asOt(3105)->post(route('club.society.activities.join', $a->pk), ['message' => 'I can help at the registration desk.'])
             ->assertSessionHas('success', fn ($m) => str_contains($m, 'was sent to ' . \App\Services\ClubSociety\NominationService::students([$sec->student])->first()->name));
         $this->assertSame(['Join request'], $this->bells($sec->student, 'SocietyActivityRequests'));
+        // §15: the creator also gets an email.
+        $this->assertSame(['Sargam: Join request'], $this->mails($sec->student));
         $this->asOt(3105)->get(route('club.society.activities.index'))->assertSee('Requested · awaiting approval')->assertSee('Cancel request');
 
         // BR-F5: cancel, then ask again.
@@ -363,6 +377,8 @@ class SocietyActivitiesTest extends TestCase
         $this->assertSame('JOIN_REQUEST', DB::table('society_activity_participant')->where('student_pk', 3105)->value('source'));
         $this->assertSame(['Join request approved'], $this->bells(3105, 'SocietyActivity'));
         $this->assertSame(['Join request not approved'], $this->bells(3206, 'SocietyActivity'));
+        $this->assertSame(['Sargam: Join request approved'], $this->mails(3105));
+        $this->assertSame(['Sargam: Join request not approved'], $this->mails(3206));
         $this->assertStringNotContainsString('because', (string) DB::table('notifications')->where('receiver_user_id', 3206)->value('message'));
         $this->asOt(3105)->get(route('club.society.activities.index'))->assertSee('You’re in · approved');
         $this->asOt(3206)->get(route('club.society.activities.index'))->assertSee('Request declined');
@@ -396,6 +412,7 @@ class SocietyActivitiesTest extends TestCase
         $this->artisan('club-society:nomination-sweep')->assertExitCode(0);
         $this->assertSame('AUTO_DECLINED', DB::table('society_activity_join_request')->where('student_pk', $sameHouse)->value('status'));
         $this->assertSame(['Join request closed'], $this->bells($sameHouse, 'SocietyActivity'));
+        $this->assertSame(['Sargam: Join request closed'], $this->mails($sameHouse));
         $this->asOt($sameHouse)->get(route('club.society.activities.index'))->assertSee('Request declined');
         $this->asOt($sameHouse + 1)->get(route('club.society.activities.index'))->assertSee('Join requests closed');
         $this->asOt($sameHouse + 1)->post(route('club.society.activities.join', $a->pk))->assertSessionHasErrors(['activity' => 'Join requests for this activity have closed.']);
