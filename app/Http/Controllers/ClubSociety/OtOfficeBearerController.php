@@ -41,7 +41,8 @@ class OtOfficeBearerController extends Controller
             'coursePk'   => $coursePk,
             'course'     => Orders::course($coursePk),
             'bodies'     => $bodies,
-            'body'       => $bodies->firstWhere('pk', $bodyPk) ?? $bodies->first(),
+            // L-01: the OT's own House opens unless they picked a tab.
+            'body'       => $bodies->firstWhere('pk', $bodyPk) ?? $this->ownHouse($bodies, $coursePk) ?? $bodies->first(),
             'base'       => $base,
             'original'   => $base->order ?? null,
             'corrigenda' => Changes::corrigenda($coursePk),
@@ -88,6 +89,20 @@ class OtOfficeBearerController extends Controller
         $mine = $mine->map(fn ($p) => (int) $p)->unique()->all();
 
         return Changes::courses()->filter(fn ($c) => in_array($c->pk, $mine, true))->values();
+    }
+
+    /** The tab of the OT's House in the course, by its House Group, else by name; null when none. */
+    private function ownHouse(Collection $bodies, int $coursePk): ?object
+    {
+        $house = Nominations::coursesFor($this->studentPk())->firstWhere('course_master_pk', $coursePk);
+        if (! $house) {
+            return null;
+        }
+        $houses = $bodies->where('kind', 'HOUSE');
+        $name   = fn (string $n) => preg_replace('/\s+house$/', '', strtolower(trim($n)));
+
+        return $houses->firstWhere('house_group_pk', $house->house_group_pk)
+            ?? $houses->first(fn ($b) => $name($b->name) === $name($house->house_name));
     }
 
     private function chosen(Collection $courses, $requested): ?int

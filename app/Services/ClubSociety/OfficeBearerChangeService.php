@@ -132,6 +132,7 @@ class OfficeBearerChangeService
             'pk'   => (int) $b->pk,
             'name' => $b->name,
             'kind' => $b->kind,
+            'house_group_pk' => $b->house_group_pk ? (int) $b->house_group_pk : null,
             'rows' => $rows->where('election_body_pk', $b->pk)->values()
                 ->map(fn ($a) => tap(self::seatRow($a, $people), fn ($r) => $r->former = $former[(int) $a->pk] ?? null))->all(),
         ]);

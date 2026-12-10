@@ -73,6 +73,28 @@ class OfficeBearerViewAndExportTest extends TestCase
         $this->get(route('club.society.office.bearers.print', ['course' => self::FC]))->assertOk()->assertHeader('Content-Type', 'application/pdf');
     }
 
+    public function test_l01_the_ots_own_house_opens_by_default(): void
+    {
+        $this->publish();
+        $kj = $this->body('Kangchendjunga');
+        $nd = $this->body('Nanda Devi');
+        $this->assertNotSame($kj->pk, DB::table('election_body')->where('course_master_pk', self::FC)->orderBy('display_order')->orderBy('pk')->value('pk'));
+
+        // Dev is in Kangchendjunga: that tab opens, not the first one.
+        $this->actAsOt(self::DEV);
+        $this->get(route('club.society.office.bearers.index'))->assertOk()
+            ->assertSee('<h3 class="h6 fw-bold">Kangchendjunga</h3>', false);
+
+        // A tab the OT picks still opens.
+        $this->get(route('club.society.office.bearers.index', ['body' => $nd->pk]))->assertOk()
+            ->assertSee('<h3 class="h6 fw-bold">Nanda Devi</h3>', false);
+
+        // A body with no House Group is matched by name.
+        DB::table('election_body')->where('pk', $kj->pk)->update(['house_group_pk' => null]);
+        $this->get(route('club.society.office.bearers.index'))->assertOk()
+            ->assertSee('<h3 class="h6 fw-bold">Kangchendjunga</h3>', false);
+    }
+
     public function test_an_ot_cannot_open_another_course_and_a_non_ot_is_refused(): void
     {
         $order = $this->publish();
