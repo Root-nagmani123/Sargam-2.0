@@ -219,6 +219,15 @@ return [
             'route'  => 'club.society.my_activities.requests',
             'params' => ['activity' => 'reference_pk'],
         ],
+        // House meeting schedule published or cancelled: the OT's Nominations, the DN/ADN's House Nominations (reference_pk = course)
+        'ElectionSchedule' => [
+            'route'  => 'club.society.nominations.index',
+            'params' => [],
+        ],
+        'ElectionScheduleStaff' => [
+            'route'  => 'master.house.nominations.index',
+            'params' => ['course' => 'reference_pk'],
+        ],
     ],
 
     // Default fallback route

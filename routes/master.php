@@ -390,6 +390,10 @@ Route::prefix('master')->name('master.')->middleware('auth')->group(function () 
                 Route::post('/choices/{choice}/fill', 'fillOpenSeat')->name('open_seat');
                 Route::post('/{course}/{house}/chief', 'runChief')->name('chief');
                 Route::post('/{course}/bodies/{body}/stage2', 'runStage2')->name('stage2');
+                // House meeting schedule: save the draft, publish it, cancel a House's published meeting
+                Route::post('/{course}/schedule', 'saveSchedule')->name('schedule.save');
+                Route::post('/{course}/schedule/publish', 'publishSchedule')->name('schedule.publish');
+                Route::post('/{course}/schedule/{house}/cancel', 'cancelSchedule')->name('schedule.cancel');
             });
         });
 

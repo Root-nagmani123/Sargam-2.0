@@ -78,6 +78,8 @@
     @if (! $coursePk)
         <div class="nd-card p-4 text-center nd-sub">Set up Election Rules for a course first.</div>
     @else
+        @include('admin.master.nomination_draw._schedule')
+
         {{-- Figma 02: Drive Overview --}}
         <div class="nd-card p-3 p-md-4 mb-3">
             <h2 class="h6 fw-bold">Drive overview</h2>

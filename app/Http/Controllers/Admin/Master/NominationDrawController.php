@@ -6,6 +6,7 @@ use App\Http\Controllers\Concerns\AuditsClubSocietyActions;
 use App\Http\Controllers\Controller;
 use App\Services\ClubSociety\DrawService as Draw;
 use App\Services\ClubSociety\ElectionSetupService as Setup;
+use App\Services\ClubSociety\MeetingScheduleService as Schedule;
 use App\Services\ClubSociety\NominationService as Nominations;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -47,12 +48,26 @@ class NominationDrawController extends Controller
             $bodyPk  = $housePk ? null : $this->pickOptional(Draw::societies($coursePk)->pluck('pk')->map(fn ($p) => (int) $p), $request->query('body'));
             $rule    = Setup::rule($coursePk);
 
+            $overview = Draw::overview($coursePk);
+            $schedule = Schedule::rows($coursePk);
+            // The Drive Overview shows the scheduled venue where there is one.
+            $overview->houses->each(function ($h) use ($schedule) {
+                $h->venue = $schedule->firstWhere('housePk', $h->pk)->venue ?? $h->venue;
+            });
+            $board = $housePk ? Draw::houseBoard($coursePk, $housePk) : null;
+            // Run Stage 1 starts from the published meeting.
+            if ($board && ($meeting = $schedule->first(fn ($r) => $r->housePk === $housePk && $r->status === Schedule::PUBLISHED))) {
+                $board->venue = $meeting->venue;
+                $board->scheduledAt = $meeting->date . 'T' . $meeting->start;
+            }
+
             $data = array_merge($data, [
+                'schedule' => $schedule,
                 'rule'     => $rule,
                 'houses'   => $houses,
                 'housePk'  => $housePk,
-                'overview' => Draw::overview($coursePk),
-                'board'    => $housePk ? Draw::houseBoard($coursePk, $housePk) : null,
+                'overview' => $overview,
+                'board'    => $board,
                 'bodyPk'   => $bodyPk,
                 'bodyBoard' => $bodyPk ? Draw::bodyBoard($coursePk, $bodyPk) : null,
                 'societies' => Draw::stage2Overview($coursePk),
@@ -196,7 +211,58 @@ class NominationDrawController extends Controller
         return $this->back($coursePk, $housePk, "Chief Steward drawn. Run ID {$run->run_code}.");
     }
 
+    // ---------------------------------------------------------- meeting schedule
+
+    /** Save the draft schedule of the Houses still open to change. */
+    public function saveSchedule(Request $request, $course)
+    {
+        $coursePk = $this->course($course);
+        $request->validate(['schedule' => ['required', 'array']]);
+
+        $saved = Schedule::save($coursePk, (array) $request->input('schedule'), Auth::id());
+        $this->auditClubSociety('draw.schedule_saved', ['course_master_pk' => $coursePk, 'houses' => array_keys((array) $request->input('schedule'))]);
+
+        return $this->toCourse($coursePk, $saved
+            ? 'Schedule saved as a draft. Publish it to send it to the OTs of each House and its DN/ADN.'
+            : 'Schedule saved. No House has a meeting set.');
+    }
+
+    /** Figma "Publish Randomisation Schedule": publish every draft and tell each House. */
+    public function publishSchedule(Request $request, $course)
+    {
+        $coursePk = $this->course($course);
+        $houses   = Schedule::publish($coursePk, Auth::id());
+        $this->auditClubSociety('draw.schedule_published', ['course_master_pk' => $coursePk, 'houses' => $houses->pluck('housePk')->all()]);
+
+        return $this->toCourse($coursePk, 'Schedule published for ' . $houses->pluck('house')->join(', ', ' and ')
+            . '. The OTs of ' . ($houses->count() === 1 ? 'the House' : 'each House') . ' and the DN/ADN have been notified.');
+    }
+
+    /** Cancel a House's published meeting so it can be changed and published again. */
+    public function cancelSchedule(Request $request, $course, $house)
+    {
+        [$coursePk, $housePk] = $this->courseAndHouse($course, $house);
+        $row = Schedule::cancel($coursePk, $housePk, Auth::id());
+        $this->auditClubSociety('draw.schedule_cancelled', ['course_master_pk' => $coursePk, 'house_group_pk' => $housePk]);
+
+        return $this->toCourse($coursePk, "{$row->house}: meeting cancelled and the OTs and DN/ADN told. Change it and publish again.");
+    }
+
     // ---------------------------------------------------------------- helpers
+
+    private function course($course): int
+    {
+        if (! is_scalar($course) || ! ctype_digit((string) $course) || ! Setup::rule((int) $course)) {
+            throw ValidationException::withMessages(['course' => 'Choose a course with Election Rules.']);
+        }
+
+        return (int) $course;
+    }
+
+    private function toCourse(int $coursePk, string $message)
+    {
+        return redirect()->to(route('master.election.draw.index', ['course' => $coursePk]) . '#ndSchedule')->with('success', $message);
+    }
 
     private function meta(Request $request): array
     {

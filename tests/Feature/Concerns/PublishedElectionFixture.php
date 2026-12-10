@@ -72,6 +72,7 @@ trait PublishedElectionFixture
             '2026_12_04_000022_create_appointment_order_tables.php',
             '2026_12_04_000023_add_change_details_to_office_bearer_change.php',
             '2026_12_04_000024_add_source_course_to_office_bearer_change.php',
+            '2026_12_10_000031_create_election_meeting_schedule_table.php',
         ] as $file) {
             (include database_path('migrations/society/'.$file))->up();
         }
