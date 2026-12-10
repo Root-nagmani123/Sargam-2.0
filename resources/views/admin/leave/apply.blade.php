@@ -14,6 +14,8 @@
         : route('leave.store');
     $pageTitle = ($readOnly ?? false) ? 'View Leave Application' : (($application ?? null) ? 'Edit Leave Application' : 'Apply Leave');
     $isReadOnly = $readOnly ?? false;
+    // Super Admin opening the page by URL: the form with no officer trainee behind it.
+    $isPreview = $previewOnly ?? false;
     $isEditing = (bool) ($application ?? null);
     $typeLocked = $isReadOnly || $isEditing;
     $stationedReady = $stationedLeaveConfigured ?? false;
@@ -40,6 +42,13 @@
 <div class="container-fluid leave-module">
     <x-breadcrum :title="$pageTitle" />
     <x-session_message />
+
+    @if($isPreview)
+        <div class="alert alert-info py-2 small mb-3">
+            Preview — this is the Apply Leave page officer trainees see. Super Admin has no course
+            or PT balance, so nothing can be submitted from here.
+        </div>
+    @endif
 
     @if(empty($course_is_running))
         <div class="alert alert-warning py-2 small mb-3">
@@ -68,7 +77,7 @@
         @endif
     @endif
 
-    @if(! $isReadOnly)
+    @if(! $isReadOnly && ! $isPreview)
         @if($isPt && ! $ptReady && $upcomingPt)
             <div class="alert alert-warning py-2 small mb-3">
                 PT exemption for <strong>{{ $course->course_name }}</strong> will be available from
@@ -358,7 +367,7 @@
                     </div>
                 </div>
 
-                @if(! $isReadOnly)
+                @if(! $isReadOnly && ! $isPreview)
                 <div class="leave-actions-end">
                     <a href="{{ route('leave.my-leave') }}" class="btn btn-cancel-outline">Cancel</a>
                     <button type="submit" name="submit_action" value="submit" class="btn btn-apply">Apply Exemption</button>
