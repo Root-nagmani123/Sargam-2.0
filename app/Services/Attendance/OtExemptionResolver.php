@@ -3,15 +3,18 @@
 namespace App\Services\Attendance;
 
 use App\Models\ClassSessionMaster;
+use App\Models\LeaveApplication;
 use App\Models\MDOEscotDutyMap;
 use App\Models\StudentMedicalExemption;
 use App\Models\Timetable;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Resolves whether an Officer Trainee is on duty or exempt for one timetabled
  * session, and which duty/exemption it is.
  *
- * An OT carrying any of the four is never marked absent: the mark-attendance
+ * An OT carrying any of the four is never marked absent — unless an approved
+ * leave covers the same session, which wins (leaveLock()): the mark-attendance
  * screen defaults them to Present and locks the status, and
  * AttendanceController::save enforces the same rule server-side. The page's JS
  * only mirrors that — it is not what makes the rule hold.
@@ -27,6 +30,19 @@ class OtExemptionResolver
     public const ESCORT = 'Escort/Moderator Duty';
     public const MEDICAL = 'Medical Exemption';
     public const OTHER = 'Other Duty';
+
+    /** Approved leave_application types that make an OT Absent for a session. */
+    public const LEAVE_PT = 'PT Exemption';
+    public const LEAVE_GENERAL = 'General Leave';
+
+    private const LEAVE_LABELS = [
+        LeaveApplication::TYPE_PT_EXEMPTION => self::LEAVE_PT,
+        LeaveApplication::TYPE_STATIONED_LEAVE => self::LEAVE_GENERAL,
+    ];
+
+    /** Course PT window ['start' => 'H:i:s', 'end' => 'H:i:s'], or null when the course has none. */
+    private bool $ptTimesLoaded = false;
+    private ?array $ptTimes = null;
 
     /** Checked in this order, so reasonFor() names the most specific duty first. */
     private const DUTY_LABELS = [
@@ -92,6 +108,45 @@ class OtExemptionResolver
     }
 
     /**
+     * The approved PT Exemption / General Leave (leave_application) covering this
+     * session, or null: ['type' => 'PT Exemption'|'General Leave', 'period' => text].
+     * Shown in the mark sheet's Leave column whether or not it decides the status.
+     */
+    public function leaveFor(int $studentId): ?array
+    {
+        if (!isset($this->cache[$studentId]) || !array_key_exists('leave', $this->cache[$studentId])) {
+            $this->loadLeaves([$studentId]);
+        }
+
+        return $this->cache[$studentId]['leave'] ?? null;
+    }
+
+    /**
+     * The leave that locks this OT to Absent, or null.
+     *
+     * Leave wins: with an MDO / Escort / Other duty or a medical exemption on the
+     * same session the OT is still on leave, so Absent (client's rule). save(),
+     * the mark sheet and the exports all decide through this method; callers
+     * check it BEFORE isExempt().
+     */
+    public function leaveLock(int $studentId): ?array
+    {
+        return $this->leaveFor($studentId);
+    }
+
+    /**
+     * Load the leave verdict for many OTs of this session in one query, without
+     * the duty / medical lookups preload() also runs (the absent-notice list
+     * needs only the leave).
+     *
+     * @param  iterable<int>  $studentIds
+     */
+    public function preloadLeaves(iterable $studentIds): void
+    {
+        $this->loadLeaves(is_array($studentIds) ? $studentIds : iterator_to_array($studentIds, false));
+    }
+
+    /**
      * Resolve the duty and medical verdicts for many OTs of this session at once.
      *
      * Without this, every OT costs four queries (three duty types + medical) the
@@ -104,6 +159,9 @@ class OtExemptionResolver
      */
     public function preload(iterable $studentIds): void
     {
+        $studentIds = is_array($studentIds) ? $studentIds : iterator_to_array($studentIds, false);
+        $this->loadLeaves($studentIds);
+
         $ids = [];
         foreach ($studentIds as $id) {
             $id = (int) $id;
@@ -418,6 +476,188 @@ class OtExemptionResolver
         $end = strtotime($day . ' ' . $parsed['end']);
 
         return ($start !== false && $end !== false) ? ['start' => $start, 'end' => $end] : null;
+    }
+
+    /**
+     * Fill the 'leave' cache for the given OTs: one query for all of them (plus one
+     * for the course's PT time), so a 641-OT sheet does not query per row.
+     *
+     * @param  iterable<int>  $studentIds
+     */
+    private function loadLeaves(iterable $studentIds): void
+    {
+        $ids = [];
+        foreach ($studentIds as $id) {
+            $id = (int) $id;
+            if ($id > 0 && !(isset($this->cache[$id]) && array_key_exists('leave', $this->cache[$id]))) {
+                $ids[$id] = $id;
+            }
+        }
+        if (empty($ids)) {
+            return;
+        }
+
+        $timetable = $this->timetable();
+        $rows = collect();
+        if ($timetable && !empty($timetable->START_DATE)) {
+            foreach (array_chunk(array_values($ids), 1000) as $chunk) {
+                $rows = $rows->concat(
+                    self::approvedLeaveQuery($chunk, [$this->coursePk], (string) $timetable->START_DATE)
+                );
+            }
+        }
+        $byStudent = $rows->groupBy(fn ($r) => (int) $r->student_master_pk);
+
+        foreach ($ids as $id) {
+            $this->cache[$id]['leave'] = $timetable
+                ? self::coveringLeave($byStudent->get($id, collect()), $timetable->START_DATE, $timetable->class_session, $this->ptTimes())
+                : null;
+        }
+    }
+
+    private function ptTimes(): ?array
+    {
+        if (!$this->ptTimesLoaded) {
+            $this->ptTimes = self::coursePtTimes([$this->coursePk])[$this->coursePk] ?? null;
+            $this->ptTimesLoaded = true;
+        }
+
+        return $this->ptTimes;
+    }
+
+    /**
+     * Approved, active PT Exemption / General Leave rows of these OTs on these
+     * courses, optionally only those spanning one date.
+     *
+     * @param  array<int>  $studentPks
+     * @param  array<int>  $coursePks
+     */
+    private static function approvedLeaveQuery(array $studentPks, array $coursePks, ?string $onDate = null): \Illuminate\Support\Collection
+    {
+        $date = $onDate !== null ? substr($onDate, 0, 10) : null;
+
+        return DB::table('leave_application')
+            ->whereIn('student_master_pk', $studentPks)
+            ->whereIn('course_master_pk', $coursePks)
+            ->whereIn('leave_type', array_keys(self::LEAVE_LABELS))
+            ->where('status', LeaveApplication::STATUS_APPROVED)
+            ->where('active_inactive', 1)
+            // Full-day bounds, so the datetime columns are compared without a cast.
+            ->when($date !== null, fn ($q) => $q
+                ->where('from_date', '<=', $date . ' 23:59:59')
+                ->where('to_date', '>=', $date . ' 00:00:00'))
+            ->orderBy('pk')
+            ->get(['pk', 'student_master_pk', 'course_master_pk', 'leave_type', 'from_date', 'to_date', 'time_from', 'time_to'])
+            ->toBase();
+    }
+
+    /**
+     * PT time of each course (course_master.pt_start_time / pt_end_time).
+     *
+     * @param  array<int>  $coursePks
+     * @return array<int, array{start: string, end: string}>  courses with both times only
+     */
+    private static function coursePtTimes(array $coursePks): array
+    {
+        $out = [];
+        foreach (DB::table('course_master')->whereIn('pk', $coursePks)->get(['pk', 'pt_start_time', 'pt_end_time']) as $c) {
+            if (!empty($c->pt_start_time) && !empty($c->pt_end_time)) {
+                $out[(int) $c->pk] = ['start' => (string) $c->pt_start_time, 'end' => (string) $c->pt_end_time];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Leave lookup for one OT across many sessions (the OT's own attendance page and
+     * its export): two queries, then fn(?date, coursePk, ?classSession): ?array.
+     *
+     * @param  array<int>  $coursePks
+     */
+    public static function leaveLookup(int $studentPk, array $coursePks): \Closure
+    {
+        $coursePks = array_values(array_unique(array_map('intval', array_filter($coursePks))));
+        $leaves = empty($coursePks) ? collect() : self::approvedLeaveQuery([$studentPk], $coursePks)
+            ->groupBy(fn ($r) => (int) $r->course_master_pk);
+        $ptTimes = empty($coursePks) ? [] : self::coursePtTimes($coursePks);
+
+        return function (?string $date, $coursePk, ?string $classSession = null) use ($leaves, $ptTimes): ?array {
+            if (empty($date)) {
+                return null;
+            }
+
+            return self::coveringLeave($leaves->get((int) $coursePk, collect()), $date, $classSession, $ptTimes[(int) $coursePk] ?? null);
+        };
+    }
+
+    /**
+     * THE leave rule: the first approved leave of $leaves covering one session.
+     *
+     *  - PT Exemption is for PT only: it covers a session on its dates only when the
+     *    session overlaps the course's PT time. A course with no PT time set, or a
+     *    session whose time can't be read, gets nothing (never a whole day Absent).
+     *  - General Leave (stored as STATIONED_LEAVE, also what "Apply Leave on Behalf
+     *    of OT" saves) runs from from_date + time_from to to_date + time_to; a
+     *    missing time means the whole day. A session touching only its edge (ends
+     *    as the leave starts) is not covered.
+     *
+     * @param  iterable<object>  $leaves  approved rows of one OT on the session's course
+     * @param  array{start: string, end: string}|null  $ptTimes
+     * @return array{type: string, period: string}|null
+     */
+    public static function coveringLeave(iterable $leaves, $startDate, ?string $classSession, ?array $ptTimes): ?array
+    {
+        if (empty($startDate)) {
+            return null;
+        }
+
+        $day = substr((string) $startDate, 0, 10);
+        $session = self::windowFor((string) $startDate, $classSession);
+
+        foreach ($leaves as $leave) {
+            $from = substr((string) $leave->from_date, 0, 10);
+            $to = !empty($leave->to_date) ? substr((string) $leave->to_date, 0, 10) : $from;
+            if ($from > $day || $to < $day) {
+                continue;
+            }
+
+            if ($leave->leave_type === LeaveApplication::TYPE_PT_EXEMPTION) {
+                if ($session === null || $ptTimes === null) {
+                    continue;
+                }
+                $ptStart = strtotime($day . ' ' . $ptTimes['start']);
+                $ptEnd = strtotime($day . ' ' . $ptTimes['end']);
+                if ($ptStart === false || $ptEnd === false || !($session['start'] < $ptEnd && $session['end'] > $ptStart)) {
+                    continue;
+                }
+
+                return [
+                    'type' => self::LEAVE_PT,
+                    'period' => date('d-m-Y', strtotime($day)) . ' (PT ' . date('h:i A', $ptStart) . ' – ' . date('h:i A', $ptEnd) . ')',
+                ];
+            }
+
+            $leaveStart = strtotime($from . ' ' . (!empty($leave->time_from) ? $leave->time_from : '00:00:00'));
+            $leaveEnd = strtotime($to . ' ' . (!empty($leave->time_to) ? $leave->time_to : '23:59:59'));
+            if ($leaveStart === false || $leaveEnd === false) {
+                continue;
+            }
+            // Session times unreadable: honour the leave rather than drop it (as medical does).
+            if ($session !== null && !($session['start'] < $leaveEnd && $session['end'] > $leaveStart)) {
+                continue;
+            }
+
+            $edge = fn (string $d, $time) => date('d-m-Y', strtotime($d))
+                . (!empty($time) ? ' ' . date('h:i A', strtotime($d . ' ' . $time)) : '');
+
+            return [
+                'type' => self::LEAVE_LABELS[$leave->leave_type] ?? self::LEAVE_GENERAL,
+                'period' => $edge($from, $leave->time_from) . ' to ' . $edge($to, $leave->time_to),
+            ];
+        }
+
+        return null;
     }
 
     private function remember(int $studentId, string $key, callable $resolve)

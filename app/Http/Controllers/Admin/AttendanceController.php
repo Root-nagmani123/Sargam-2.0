@@ -921,8 +921,9 @@ $currentPath = $segments[1] ?? null;
             $otherFlags = (array) $request->input('other_exemption', []);
             $otherComments = (array) $request->input('other_exemption_comments', []);
 
-            // An OT on MDO / Escort-Moderator / Other duty, or carrying a medical
-            // exemption for this session, is always Present and cannot be changed.
+            // An OT on approved leave for this session is always Absent; otherwise an
+            // OT on MDO / Escort-Moderator / Other duty, or carrying a medical
+            // exemption for this session, is always Present. Neither can be changed.
             // Enforced here, not just on the page: the mark-attendance screen only
             // reverts the radio, which a crafted POST would walk straight past.
             $exemptions = new OtExemptionResolver((int) $course_pk, (int) $request->timetable_pk);
@@ -935,7 +936,10 @@ $currentPath = $segments[1] ?? null;
                 // If any row fails (e.g. Other Exemption missing reason) we return early
                 // with zero records written — consistent state is guaranteed.
                 foreach ($request->student as $studentPk => $attendanceStatus) {
-                    if (!$exemptions->isExempt((int) $studentPk) && !empty($otherFlags[$studentPk])) {
+                    // An OT on approved leave is saved Absent below; no reason is asked.
+                    if (!$exemptions->isExempt((int) $studentPk)
+                        && $exemptions->leaveLock((int) $studentPk) === null
+                        && !empty($otherFlags[$studentPk])) {
                         $comment = isset($otherComments[$studentPk]) ? trim((string) $otherComments[$studentPk]) : '';
                         if ($comment === '') {
                             $message = 'Please enter the Other Exemption reason before saving.';
@@ -954,10 +958,16 @@ $currentPath = $segments[1] ?? null;
                         // Reason column is cleared unless this OT is an Other Exemption.
                         $otherComment = null;
 
-                        if ($exemptions->isExempt((int) $studentPk)) {
-                            // '1' as a STRING, not 1. status is ENUM('0','1',...) and MySQL
-                            // reads an integer as a 1-based index into the member list, so
-                            // int 1 silently stores '0' — Not Marked.
+                        if ($exemptions->leaveLock((int) $studentPk) !== null) {
+                            // Approved PT Exemption / General Leave on this session:
+                            // always Absent, even with a duty / medical exemption on the
+                            // same session — leave wins (client's rule).
+                            // '3' as a STRING, not 3. status is ENUM('0','1',...) and MySQL
+                            // reads an integer as a 1-based index into the member list.
+                            $attendanceStatus = '3';
+                        } elseif ($exemptions->isExempt((int) $studentPk)) {
+                            // '1' as a STRING, not 1 (same ENUM reason as above): int 1
+                            // silently stores '0' — Not Marked.
                             $attendanceStatus = '1'; // Present
                         } elseif (!empty($otherFlags[$studentPk])) {
                             // Reason already validated in the pre-validation pass above.
@@ -1161,7 +1171,7 @@ $currentPath = $segments[1] ?? null;
             $mdoDutyTypes = MDOEscotDutyMap::getMdoDutyTypes();
             // Medical and duty coverage for the whole set in two queries — the same
             // lookups the Excel export uses (PR #334 F-035).
-            [$findMedical, $findDuty] = $this->otAttendanceCoverageLookups($courseGroups, $course_pk, $student_pk, $mdoDutyTypes);
+            [$findMedical, $findDuty, $findLeave] = $this->otAttendanceCoverageLookups($courseGroups, $course_pk, $student_pk, $mdoDutyTypes);
 
             foreach ($courseGroups as $courseGroup) {
                 $timetableDate = optional($courseGroup->timetable)->START_DATE;
@@ -1269,6 +1279,9 @@ $currentPath = $segments[1] ?? null;
                     }
                 }
 
+                // Approved leave → Absent, even over a duty / exemption found above (leave wins).
+                $this->applyOtLeave($record, $findLeave, $timetableDate, $currentCoursePk, optional($courseGroup->timetable)->class_session);
+
                 // The saved status applies only when no duty or exemption covers the session.
                 if ($attendance && $record['duty_type'] === null && $record['exemption_type'] === null) {
                     $status = $attendance->status;
@@ -1370,7 +1383,7 @@ $currentPath = $segments[1] ?? null;
      * F-035). Shared by OTmarkAttendanceView() and buildOtStudentAttendanceData()
      * so the page and the export cannot drift.
      *
-     * @return array{0: \Closure, 1: \Closure} [findMedical(date, coursePk, classSession), findDuty(dutyKey, date, coursePk)]
+     * @return array{0: \Closure, 1: \Closure, 2: \Closure} [findMedical(date, coursePk, classSession), findDuty(dutyKey, date, coursePk), findLeave(date, coursePk, classSession)]
      */
     private function otAttendanceCoverageLookups($courseGroups, $course_pk, $student_pk, array $mdoDutyTypes): array
     {
@@ -1434,7 +1447,31 @@ $currentPath = $segments[1] ?? null;
                 ?? $group->first();
         };
 
-        return [$findMedical, $findDuty];
+        // Approved PT Exemption / General Leave (one query), the same rule the
+        // admin mark sheet and save() use.
+        $findLeave = OtExemptionResolver::leaveLookup((int) $student_pk, $batchCoursePks);
+
+        return [$findMedical, $findDuty, $findLeave];
+    }
+
+    /**
+     * Approved leave covering this session marks the OT Absent, with the leave
+     * named in the Exemption / Comment columns. Leave wins over a duty or medical
+     * exemption found above (client's rule, as on the mark sheet): the Duty column
+     * still names the duty, but the status is Absent and the medical document no
+     * longer applies.
+     */
+    private function applyOtLeave(array &$record, \Closure $findLeave, ?string $date, $coursePk, ?string $classSession): void
+    {
+        $leave = $findLeave($date, $coursePk, $classSession);
+        if ($leave !== null) {
+            $record['attendance_status'] = 'Absent';
+            $record['exemption_type'] = $leave['type'];
+            $record['exemption_comment'] = $leave['period'];
+            if (array_key_exists('exemption_document', $record)) {
+                $record['exemption_document'] = null;
+            }
+        }
     }
 
     /**
@@ -1507,7 +1544,7 @@ $currentPath = $segments[1] ?? null;
                 ->keyBy('timetable_pk');
 
         // 2–3. Medical exemptions and duties — shared with OTmarkAttendanceView().
-        [$findMedical, $findDuty] = $this->otAttendanceCoverageLookups($courseGroups, $course_pk, $student_pk, $mdoDutyTypes);
+        [$findMedical, $findDuty, $findLeave] = $this->otAttendanceCoverageLookups($courseGroups, $course_pk, $student_pk, $mdoDutyTypes);
         // -----------------------------------------------------------------------------------------
 
         foreach ($courseGroups as $courseGroup) {
@@ -1575,6 +1612,9 @@ $currentPath = $segments[1] ?? null;
                     }
                 }
             }
+
+            // Approved leave → Absent, even over a duty / exemption found above (leave wins).
+            $this->applyOtLeave($record, $findLeave, $timetableDate, $currentCoursePk, optional($courseGroup->timetable)->class_session);
 
             // The saved status applies only when no duty or exemption covers the session.
             if ($attendance && $record['duty_type'] === null && $record['exemption_type'] === null) {
@@ -1748,6 +1788,11 @@ $currentPath = $segments[1] ?? null;
       $courseGroups = $query->orderBy('timetable_pk', 'desc')->get();
       $attendanceRecords = [];
       $mdoDutyTypes = MDOEscotDutyMap::getMdoDutyTypes();
+      // Approved PT Exemption / General Leave, one query for every session listed.
+      $findLeave = OtExemptionResolver::leaveLookup(
+          (int) $student_pk,
+          $courseGroups->pluck('Programme_pk')->filter()->push($course_pk)->unique()->values()->all()
+      );
       foreach ($courseGroups as $courseGroup) {
                 $timetableDate = optional($courseGroup->timetable)->START_DATE;
                 $timetablePk = $courseGroup->timetable_pk;
@@ -1889,6 +1934,9 @@ $currentPath = $segments[1] ?? null;
                         }
                     }
                 }
+
+                // Approved leave → Absent, even over a duty / exemption found above (leave wins).
+                $this->applyOtLeave($record, $findLeave, $timetableDate, $currentCoursePk, optional($courseGroup->timetable)->class_session);
 
                 // The saved status applies only when no duty or exemption covers the session.
                 if ($attendance && $record['duty_type'] === null && $record['exemption_type'] === null) {
