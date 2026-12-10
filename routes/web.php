@@ -38,6 +38,7 @@ use App\Http\Controllers\Admin\IssueReportController;
 use App\Http\Controllers\Admin\LeaveApplicationController;
 use App\Http\Controllers\Admin\LeaveApplicationAttachmentController;
 use App\Http\Controllers\Admin\LeaveOnBehalfController;
+use App\Http\Controllers\Admin\PtExemptionListController;
 use App\Http\Controllers\Admin\Master\AppellationMasterController;
 use App\Http\Controllers\Admin\Master\DisciplineMasterController;
 use App\Http\Controllers\Admin\Master\LeaveNatureMasterController;
@@ -1117,6 +1118,12 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/store', 'store')->name('store');
         Route::get('/students', 'students')->name('students');
         Route::get('/context', 'context')->name('context');
+    });
+
+    // Leave Managment — PT Exemption List: every OT's PT exemption, read-only (menu route: admin/pt-exemption-list)
+    Route::prefix('admin/pt-exemption-list')->name('admin.pt-exemption-list.')->controller(PtExemptionListController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/export', 'export')->name('export');
     });
 
     // Faculty — Leave Approval (menu route: faculty-leave-approval)
