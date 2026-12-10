@@ -19,7 +19,7 @@
     .ao-doc .ao-section { text-align: center; font-weight: bold; text-decoration: underline; font-size: 13pt; margin-bottom: 8pt; }
     .ao-doc .ao-intro { text-align: justify; text-indent: 36pt; margin: 12pt 0 14pt; }
     .ao-doc table.ao-body { width: 100%; border-collapse: collapse; margin-bottom: 8pt; page-break-inside: avoid; }
-    .ao-doc table.ao-body th, .ao-doc table.ao-body td { border: 0.8pt solid #000; padding: 1.5pt 5pt; font-family: freeserif, "Times New Roman", serif; font-size: 11.5pt; }
+    .ao-doc table.ao-body th, .ao-doc table.ao-body td { border: 0.8pt solid #000; padding: 1pt 5pt; font-family: freeserif, "Times New Roman", serif; font-size: 11.5pt; line-height: 1.2; }
     .ao-doc table.ao-body th { font-weight: bold; text-align: center; vertical-align: middle; padding: 3pt 5pt; }
     .ao-doc table.ao-body th.ao-tl { text-align: left; vertical-align: top; }
     .ao-doc table.ao-body td.ao-sl { font-weight: bold; text-align: center; vertical-align: middle; }
