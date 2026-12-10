@@ -4,6 +4,7 @@ namespace App\Services\Attendance;
 
 use App\Models\ClassSessionMaster;
 use App\Models\LeaveApplication;
+use App\Models\LeaveNatureMaster;
 use App\Models\MDOEscotDutyMap;
 use App\Models\StudentMedicalExemption;
 use App\Models\Timetable;
@@ -529,6 +530,13 @@ class OtExemptionResolver
      * Approved, active PT Exemption / General Leave rows of these OTs on these
      * courses, optionally only those spanning one date.
      *
+     * General Leave and the OT's own Stationed Leave are both stored as
+     * STATIONED_LEAVE; only the nature tells them apart. "Apply Leave on Behalf of
+     * OT" accepts only a nature from the LEAVE bucket (Casual / Earned / Medical
+     * Leave…), the OT's own form only one from the STATIONED_LEAVE bucket. Stationed
+     * Leave does not affect attendance (client's rule), so a STATIONED_LEAVE row
+     * counts only when its nature is in the LEAVE bucket.
+     *
      * @param  array<int>  $studentPks
      * @param  array<int>  $coursePks
      */
@@ -539,7 +547,14 @@ class OtExemptionResolver
         return DB::table('leave_application')
             ->whereIn('student_master_pk', $studentPks)
             ->whereIn('course_master_pk', $coursePks)
-            ->whereIn('leave_type', array_keys(self::LEAVE_LABELS))
+            ->where(fn ($q) => $q
+                ->where('leave_type', LeaveApplication::TYPE_PT_EXEMPTION)
+                ->orWhere(fn ($general) => $general
+                    ->where('leave_type', LeaveApplication::TYPE_STATIONED_LEAVE)
+                    ->whereExists(fn ($nature) => $nature
+                        ->from('leave_nature_master')
+                        ->whereColumn('leave_nature_master.pk', 'leave_application.leave_nature_master_pk')
+                        ->where('leave_nature_master.leave_type', LeaveNatureMaster::TYPE_LEAVE))))
             ->where('status', LeaveApplication::STATUS_APPROVED)
             ->where('active_inactive', 1)
             // Full-day bounds, so the datetime columns are compared without a cast.
@@ -597,8 +612,9 @@ class OtExemptionResolver
      *  - PT Exemption is for PT only: it covers a session on its dates only when the
      *    session overlaps the course's PT time. A course with no PT time set, or a
      *    session whose time can't be read, gets nothing (never a whole day Absent).
-     *  - General Leave (stored as STATIONED_LEAVE, also what "Apply Leave on Behalf
-     *    of OT" saves) runs from from_date + time_from to to_date + time_to; a
+     *  - General Leave (what "Apply Leave on Behalf of OT" saves: STATIONED_LEAVE with
+     *    a LEAVE-bucket nature; the OT's own Stationed Leave never reaches here, see
+     *    approvedLeaveQuery()) runs from from_date + time_from to to_date + time_to; a
      *    missing time means the whole day. A session touching only its edge (ends
      *    as the leave starts) is not covered.
      *
