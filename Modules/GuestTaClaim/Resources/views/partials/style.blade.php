@@ -118,9 +118,16 @@
   .gtc-map{grid-template-columns:1fr}
   .gtc-main{padding:14px}
 }
+@media (max-width: 767.98px){
+  .gtc-manual-details{grid-template-columns:minmax(0,1fr)}
+}
 @media (max-width: 575.98px){
   .gtc-claim-actions>*,.gtc-claim-actions form{width:100%}
   .gtc-claim-actions .btn{width:100%}
+  .gtc-manual-claim-form{padding:14px}
+  .gtc-manual-claim-form>.d-flex>div{width:100%;min-width:0}
+  .gtc-manual-claim-form .gtc-travel-item-head{align-items:flex-start;flex-direction:column}
+  .gtc-manual-claim-form .gtc-travel-item-head>div{width:100%;justify-content:space-between;flex-wrap:wrap}
 }
 @media print{
   .gtc-gov,.gtc-header,.gtc-rail,.gtc-side,.no-print,.alert{display:none!important}

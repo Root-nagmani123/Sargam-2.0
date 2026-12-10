@@ -21,7 +21,12 @@
                             @endforeach
                         @endif
                         @if ($editable)
-                           <a href="{{ url('calendar/event/' . encrypt($s['source_session_id']) . '/edit') }}"
+                           <a href="{{ route('calendar.event.edit.page', [
+                               'hash' => encrypt($s['source_session_id']),
+                               'return_course_id' => $returnFilters['course_id'] ?? null,
+                               'return_from' => $returnFilters['from'] ?? null,
+                               'return_to' => $returnFilters['to'] ?? null,
+                           ]) }}"
                             class="btn btn-outline-secondary btn-sm">
                                 <i class="bi bi-pencil"></i> Edit
                             </a>

@@ -18,12 +18,15 @@ class DatabaseTimetableProvider implements TimetableProvider
         return config("guest-ta-claim.timetable.$key");
     }
 
-    public function courses(): Collection
+    public function courses(bool $notEndedOnly = false): Collection
     {
         $c = $this->map('courses');
         $q = DB::table($c['table'])->select([
             "{$c['id']} as id", "{$c['name']} as name", "{$c['coordinator_user_id']} as coordinator_user_id",
         ]);
+        if ($notEndedOnly) {
+            $q->whereDate($c['end_date'] ?? 'end_date', '>=', now()->toDateString());
+        }
         foreach ((array) ($c['active_scope'] ?? []) as $col => $val) {
             $q->where($col, $val);
         }

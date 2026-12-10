@@ -26,6 +26,9 @@
 
     <form id="editEventForm" method="POST" action="{{ route('calendar.event.update', encrypt($event->pk)) }}" novalidate>
         @csrf
+        @foreach (($returnFilters ?? []) as $key => $value)
+            <input type="hidden" name="return_{{ $key }}" value="{{ $value }}">
+        @endforeach
 
         {{-- ============ Basic Information ============ --}}
         <section class="ds-form-section">
@@ -298,7 +301,7 @@
 
         {{-- ============ Footer actions ============ --}}
         <div class="ds-form-footer mb-4">
-            <a href="{{ route('calendar.index') }}" class="btn ds-btn-cancel">Cancel</a>
+            <a href="{{ $returnUrl ?? route('calendar.index') }}" class="btn ds-btn-cancel">Cancel</a>
             <button type="submit" class="btn ds-btn-submit">Update Event</button>
         </div>
     </form>
