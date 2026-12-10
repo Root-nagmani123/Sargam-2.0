@@ -20,6 +20,7 @@
 .mid-act           { display:inline-flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;color:#004384;
                      text-decoration:none;padding:0 4px; }
 .mid-act i         { font-size:16px; }
+.mid-act--cancel   { color:#dc3545;background:none;border:none;cursor:pointer; }
 </style>
 @endpush
 
@@ -107,6 +108,13 @@
                                             <i class="bi bi-eye" aria-hidden="true"></i><span>View Seating</span></a>
                                         <a class="mid-act" href="{{ route('admin.coe.venue-allocation.print', $d['id']) }}" target="_blank" rel="noopener" title="Print the room's seating plan">
                                             <i class="bi bi-printer" aria-hidden="true"></i><span>Print</span></a>
+                                        @if ($d['cancellable'])
+                                            {{-- Until the day before the exam; a reason is required and goes to COE. --}}
+                                            <button type="button" class="mid-act mid-act--cancel" title="Cancel this duty (COE is told)"
+                                                    data-url="{{ route('admin.coe.my-invigilation.cancel', $d['id']) }}"
+                                                    data-what="{{ $d['role'] }} · {{ $d['paper'] }} · {{ $d['date'] }} · {{ $d['room'] }}">
+                                                <i class="bi bi-x-circle" aria-hidden="true"></i><span>Cancel Duty</span></button>
+                                        @endif
                                     </td>
                                 </tr>
                             @endforeach
@@ -142,6 +150,36 @@ $(function () {
         searchToggle: '#midSearchToggle',
         searchSlot: '#midDtSearch',
         empty: { title: 'No Invigilation Duty', text: 'Duties appear here once the Controller of Examinations freezes a seating plan you invigilate.' }
+    });
+
+    // Cancel Duty: a reason is required; COE gets it in a bell and assigns someone else.
+    $('#midTable').on('click', '.mid-act--cancel', function () {
+        var $btn = $(this);
+        Swal.fire({
+            icon: 'warning',
+            title: 'Cancel invigilation duty?',
+            text: $btn.attr('data-what'),
+            input: 'textarea',
+            inputLabel: 'Reason (required)',
+            inputPlaceholder: 'Why can you not take this duty?',
+            inputAttributes: { maxlength: 500 },
+            showCancelButton: true,
+            confirmButtonText: 'Cancel Duty',
+            cancelButtonText: 'Keep Duty',
+            inputValidator: function (v) { return $.trim(v || '') ? null : 'Please give the reason.'; }
+        }).then(function (res) {
+            if (!res.isConfirmed) { return; }
+            $.ajax({ url: $btn.attr('data-url'), method: 'POST', data: { reason: $.trim(res.value) },
+                     headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') } })
+                .done(function (r) {
+                    Swal.fire({ icon: 'success', title: 'Duty cancelled', text: r.message }).then(function () { location.reload(); });
+                })
+                .fail(function (xhr) {
+                    var r = xhr.responseJSON || {};
+                    var msg = r.errors ? Object.keys(r.errors).map(function (k) { return r.errors[k][0]; }).join('\n') : (r.message || 'The duty could not be cancelled.');
+                    Swal.fire({ icon: 'error', title: 'Not cancelled', text: msg });
+                });
+        });
     });
 });
 </script>

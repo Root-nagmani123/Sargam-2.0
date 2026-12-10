@@ -172,6 +172,40 @@ Each COE change gets a line here; the details live in its section below.
   server's message only. Test fixtures open their course dates wide (rolled back). Tests:
   `CoeReexamFlowTest::test_reexam_dates_sit_inside_the_course_after_the_main_drive`.
 
+- **2026-12-07: Invigilators can cancel their duty; COE fills the empty role on a frozen plan.**
+  My Invigilation Duty has **Cancel Duty** (faculty in any of the three roles, MTS; the Assistant
+  Invigilator is the clerk, no separate role, decided) until the day before the exam (exam date =
+  `COALESCE(dcm.exam_date, sp.exam_date)`; none set = allowed). A reason is required (max 500):
+  `POST my-invigilation-duty/{room}/cancel` (`cancelDuty`, `throttle:10,1`) empties the user's
+  role(s) in that room, the plan stays frozen, and COE + Super Admin get a `coe_invigilation` bell
+  (module `InvigilationCancelled`, opens Venue Allocation) naming who, role, paper, date, room and
+  the reason. The reason is kept only in the bell and `laravel.log` (no column). On a frozen plan,
+  Edit Invigilators now opens for a room with an empty role (`hasEmptyRole()`): who is assigned
+  stays locked (`storeInvigilators` 422 on a change), an empty role can be filled, and the new
+  person gets "Invigilation duty assigned" (`notifyFilled()`). Replaces 2026-11-20 "Freezing a
+  seating plan locks its invigilators". Tests:
+  `CoeVenueAllocationFlowTest::test_an_invigilator_cancels_their_duty_with_a_reason_before_the_exam`,
+  `test_a_frozen_plan_keeps_its_invigilators_and_fills_only_an_empty_role`.
+
+- **2026-12-07: Venue Allocation: COE can Unfreeze a seating plan.** A frozen row shows
+  **Unfreeze** to COE / Super Admin only (`VenueAllocationController::canUnfreeze()`, the route
+  answers 403 to anyone else): `POST venue-allocation/{id}/unfreeze` puts the whole plan back to
+  Allocated (`published_at` / `published_by` cleared), so Edit Seating, Change Room, Delete and
+  Add / Edit Invigilators open again, and Freeze works again (bells again). No remarks (decided).
+  Each seated OT gets "Examination seat reopened" (`coe_seat_allocation`) and each invigilator
+  "Seating plan reopened" (`coe_invigilation`); the plan leaves My Exam Seat / My Invigilation Duty
+  until frozen again. Logged in `laravel.log`. Tests:
+  `CoeVenueAllocationFlowTest::test_coe_unfreezes_a_frozen_plan_and_its_ots_are_told`.
+
+- **2026-12-07: Venue Allocation has no re-exam flow.** Decided: the venue stays the same
+  throughout the course, so a re-exam is not seated again. Map Seating Plan no longer offers a
+  re-exam drive ("(Re-open)" gone; `mappableDrives()` and `resolveValidated()` leave re-exams out,
+  so `drive/{id}` and Map answer 422), and a plan made for a re-exam earlier is not listed
+  (`allocationRows()`; dev: plan 721, not frozen, stays in the DB). The "(Re-exam)" subject tag / filter
+  is gone. The re-exam OT narrowing (`ReexamService::seatingStudents`, `only`) is left in place,
+  unreachable. Replaces 2026-11-29 "Venue Allocation marks re-exams". Tests:
+  `CoeReexamSeatingFlowTest`.
+
 - **2026-12-07: Select Unique Codes shows what Generate Unique Code chose for the faculty.**
   Tester: the faculty setup's Assign Faculty (Multi Faculty → Select codes) listed bare codes. Each
   code now carries the fields ticked under "What information would show to the Faculty?" for its
@@ -612,7 +646,7 @@ Each COE change gets a line here; the details live in its section below.
   numbered separately). Generate / Add Single Record (Roll Numbers) and UPC Generate now say
   "Service Batch" with a hint. Views only.
 
-- **2026-11-29: Venue Allocation marks re-exams (design).** Map Seating Plan's Drive Name list
+- **2026-11-29: Venue Allocation marks re-exams (design).** *(Removed 2026-12-07: re-exams are not seated.)* Map Seating Plan's Drive Name list
   reads "Law (Re-open)" for a re-exam drive (tag in blue, select2 template; `mappableDrives()`
   `reexam`). The list's Subject cell reads "Law (Re-exam)" for a re-exam plan, the tag a link to
   the re-exam drive's Coordinates & Components (`allocationRows()` `reexam_drive_id`); the Subject
@@ -758,7 +792,7 @@ Each COE change gets a line here; the details live in its section below.
   auth only, own duties on frozen plans only) lists date, Today/Upcoming/Completed, role, drive,
   course, paper, room, OTs, with View Seating / Print. Sidebar entry: since 2026-11-25 (`coe_my_invigilation_duty`).
   Tests: `CoeVenueAllocationFlowTest::test_freeze_notifies_invigilators_and_lists_their_duty`.
-- **2026-11-20: Freezing a seating plan locks its invigilators.** Frozen rows lose Add / Edit
+- **2026-11-20: Freezing a seating plan locks its invigilators.** *(Since 2026-12-07 an empty role on a frozen plan can be filled; who is assigned stays locked.)* Frozen rows lose Add / Edit
   Invigilators; the dialog refuses to open from one (422) and shows a drive's frozen rooms
   read-only (`frozen`, not sent on save); `storeInvigilators` refuses a frozen room. Assign
   invigilators before freezing. Tests: `CoeVenueAllocationFlowTest::test_a_frozen_plan_locks_its_invigilators`.
@@ -1148,7 +1182,8 @@ system row excluded); the subject's faculty writes them all.
   Seat labels: blocks A=4, B=13, C=6 per row (`B-A05`). **`VenueAllocationController::SEAT_BLOCKS`
   and `public/js/coe-seat-map.js` must match.**
 - Only drives that are not Closed **and** `cc_status = approved` (and whose course has roll
-  numbers) can be seated; pending / rejected drives are neither listed nor accepted.
+  numbers) can be seated; pending / rejected drives are neither listed nor accepted. **Re-exam
+  drives are never seated** (2026-12-07: the course keeps its venue).
 - **Change Room** (`VenueAllocationController::move`, `POST venue-allocation/{id}/move`, Edit
   Seating Plan only, not on a frozen plan): moves the ticked OTs of one room to a room from
   `moveRooms()` (the plan's other rooms with a free desk, then exam rooms no other plan holds
@@ -1158,7 +1193,7 @@ system row excluded); the subject's faculty writes them all.
   `coe_seat_plan_venue_ots` listing follows them. Other OTs are not re-seated.
 - Saving is **blocked if any OT is left without a seat**; freeze (publish) also needs
   zero unseated. Manual rows hide OTs/rooms already picked in other rows (client-side,
-  re-checked on the server). No unpublish.
+  re-checked on the server). **Unfreeze** (COE / Super Admin, 2026-12-07) reopens a frozen plan.
 
 ## Results
 
@@ -1274,7 +1309,7 @@ dashboard; `coe_seat_allocation` opens My Exam Seat.
 
 - Statuses are small ints with model constants (question papers use strings).
 - Frozen / approved / published records can't be undone in the UI (roll numbers, UPC,
-  seat plans, approved and moderated marks). Only question papers have Unfreeze.
+  seat plans, approved and moderated marks). Only question papers and seating plans (COE, 2026-12-07) have Unfreeze.
 - Course / subject names: some were HTML-encoded twice on import (`&amp;quot;`); the three
   roll/code pages show them through `CourseParticipants::plainName()`.
 - Some features check for columns at runtime (`Schema::hasColumn`) and quietly switch off

@@ -18,6 +18,7 @@
 .va-act--edit i    { color:#004384; }
 .va-act--del  i    { color:#dc3545; }
 .va-act--freeze i  { color:#17a2b8; }
+.va-act--unfreeze i { color:#fd7e14; }
 .va-act:disabled   { opacity:.4;cursor:not-allowed; }
 .va-act--invig     { color:#28a745;line-height:1.15; }
 .va-act--invig i   { color:#28a745; }
@@ -77,10 +78,6 @@
 .va-subject        { border:1px solid var(--ds-line);border-radius:12px;padding:16px 16px 18px; }
 .va-subject + .va-subject { margin-top:16px; }
 .va-subject__title { color:#004384;font-weight:600;font-size:18px;margin:0 0 12px; }
-/* Re-exam: "(Re-open)" after a drive's name, "(Re-exam)" link after a plan's subject (design) */
-.va-reopen         { color:#004384; }
-.select2-results__option--highlighted .va-reopen { color:inherit; }
-.va-reexam-link    { color:#004384;text-decoration:underline;white-space:nowrap; }
 .va-comp + .va-comp { margin-top:14px;padding-top:14px;border-top:1px dashed var(--ds-line); }
 .va-comp-row + .va-comp-row { margin-top:4px; }
 .va-comp--frozen   { opacity:.7; }
@@ -216,6 +213,7 @@
                                 data-va-view-url="{{ route('admin.coe.venue-allocation.show', $row['id']) }}"
                                 data-va-edit-url="{{ route('admin.coe.venue-allocation.edit', $row['id']) }}"
                                 data-va-freeze-url="{{ route('admin.coe.venue-allocation.freeze', $row['id']) }}"
+                                @if ($canUnfreeze && $isFrozen) data-va-unfreeze-url="{{ route('admin.coe.venue-allocation.unfreeze', $row['id']) }}" @endif
                                 data-va-delete-url="{{ route('admin.coe.venue-allocation.destroy', $row['id']) }}"
                                 @if ($row['invigilators']) data-va-invig-url="{{ route('admin.coe.venue-allocation.invigilators', $row['id']) }}" @endif
                                 data-va-invig-has="{{ $row['has_invigilators'] ? 1 : 0 }}"
@@ -224,8 +222,7 @@
                                 <td>{{ $row['drive'] }}</td>
                                 <td>{{ $row['course'] }} <span class="text-muted small">({{ $row['batch'] }})</span></td>
                                 <td>{{ $row['category'] }}</td>
-                                {{-- Re-exam plan: "Law (Re-exam)", the tag links to the re-exam drive (its candidates). One line: the Subject filter matches this text. --}}
-                                <td>{{ $row['subject'] }}@if ($row['reexam_drive_id']) <a href="{{ route('admin.coe.examination-drive.coordinates', $row['reexam_drive_id']) }}" class="va-reexam-link" title="Open the re-exam drive">{{ \App\Http\Controllers\Admin\COE\VenueAllocationController::REEXAM_TAG }}</a>@endif</td>
+                                <td>{{ $row['subject'] }}</td>
                                 <td>{{ $row['component'] }}</td>
                                 <td>{{ $row['ot_count'] }}</td>
                                 <td>{{ $row['laptop_req'] }}</td>
@@ -274,7 +271,7 @@
                         <label class="coe-form-label" for="vaMapDrive">Drive Name<span class="coe-req">*</span></label>
                         <select id="vaMapDrive" name="drive_id" class="form-select coe-control">
                             <option value="">Select Drive</option>
-                            @foreach ($drives as $d)<option value="{{ $d['id'] }}" @if ($d['reexam']) data-reexam="1" @endif>{{ $d['label'] }}{{ $d['reexam'] ? ' (Re-open)' : '' }}</option>@endforeach
+                            @foreach ($drives as $d)<option value="{{ $d['id'] }}">{{ $d['label'] }}</option>@endforeach
                         </select>
                         @if ($drives->isEmpty())
                             <div class="small text-muted mt-1">No examination drive can be mapped yet — create a drive, and generate roll numbers for its course.</div>
@@ -423,6 +420,9 @@ $(function () {
             html += blocked
                 ? '<button type="button" class="va-act va-act--freeze" disabled title="' + $('<div>').text('Add invigilators first: ' + blocked).html() + '"><i class="bi bi-snow2"></i><span>Freeze</span></button>'
                 : '<button type="button" class="va-act va-act--freeze"><i class="bi bi-snow2"></i><span>Freeze</span></button>';
+        } else if ($row.attr('data-va-unfreeze-url')) {
+            // COE / Super Admin only: reopens the whole plan.
+            html += '<button type="button" class="va-act va-act--unfreeze"><i class="bi bi-unlock"></i><span>Unfreeze</span></button>';
         }
         html += '</div>';
         $row.find('.va-cell-actions').html(html);
@@ -578,15 +578,17 @@ $(function () {
                 [r.component, r.exam_date, r.exam_time, r.building, r.floor, r.room, r.ot].forEach(function (v) {
                     $('<td></td>').text(v).appendTo($tr);
                 });
-                // Frozen seating plan: shown for reference, locked, and not sent on save.
+                // Frozen seating plan: whoever is assigned stays (locked); an empty role (e.g. a
+                // cancelled duty) can be filled. A room with nothing to fill is not sent on save.
                 if (r.frozen) { $tr.children().first().append(' <span class="va-inv-frozen">Frozen</span>'); }
                 // A role the paper's exam type does not take (Online Objective: no Assistant
                 // Invigilator) is disabled and sent empty.
                 ROLES.forEach(function (role) {
                     var locked = (r.locked || []).indexOf(role.key) !== -1;
                     var $s = invSelect(role, locked ? '' : r[role.key], 'Select').addClass('va-inv-one')
-                        .prop('disabled', !!r.frozen || locked);
+                        .prop('disabled', locked || (!!r.frozen && !!r[role.key]));
                     if (locked) { $s.attr('title', 'Not needed for this exam type'); }
+                    else if (r.frozen && r[role.key]) { $s.attr('title', 'Frozen: only an empty role can be filled'); }
                     $('<td class="va-inv-pick"></td>').append($s).appendTo($tr);
                 });
                 $table.find('tbody').append($tr);
@@ -596,7 +598,14 @@ $(function () {
         invSync();
         $invBody.find('select').each(function () { invSelect2($(this)); });
         invFlagClashes();
-        $('#vaInvSubmit').prop('disabled', !$invBody.find('tbody tr:not(.is-frozen)').length);
+        $('#vaInvSubmit').prop('disabled', !invSendRows().length);
+    }
+
+    // Rooms sent on save: every room of a plan not frozen; a frozen room only with an empty role to fill.
+    function invSendRows() {
+        return $invBody.find('tbody tr').filter(function () {
+            return !$(this).hasClass('is-frozen') || $(this).find('.va-inv-one:not(:disabled)').length > 0;
+        });
     }
 
     // Saved before the one-room-a-day rule: a person already in two rooms of a date (or busy in
@@ -669,7 +678,7 @@ $(function () {
 
     $('#vaInvForm').on('submit', function (e) {
         e.preventDefault();
-        var $rows = $invBody.find('tbody tr:not(.is-frozen)');
+        var $rows = invSendRows();
         var rows = $rows.map(function () {
             var $tr = $(this), row = { id: $tr.attr('data-id') };
             ROLES.forEach(function (role) { row[role.key] = $tr.find('.va-inv-one[data-role="' + role.key + '"]').val() || ''; });
@@ -707,7 +716,7 @@ $(function () {
         Swal.fire({
             icon: 'question',
             title: 'Freeze seating plan?',
-            text: 'Every room of this plan is frozen and each seated OT is notified of their seat. A frozen plan cannot be changed.',
+            text: 'Every room of this plan is frozen and each seated OT is notified of their seat. A frozen plan cannot be changed until COE unfreezes it.',
             showCancelButton: true,
             confirmButtonText: 'Yes, Freeze'
         }).then(function (res) {
@@ -717,6 +726,25 @@ $(function () {
                     Swal.fire({ icon: 'success', title: 'Frozen', text: r.message }).then(function () { location.reload(); });
                 })
                 .fail(function (xhr) { fail(xhr, 'The plan could not be frozen.'); });
+        });
+    });
+
+    /* ── Unfreeze (COE / Super Admin: reopens the whole plan, tells its OTs and invigilators) ── */
+    $table.on('click', '.va-act--unfreeze', function () {
+        var $row = $(this).closest('tr');
+        Swal.fire({
+            icon: 'warning',
+            title: 'Unfreeze seating plan?',
+            text: 'Every room of this plan is reopened: seats, rooms and invigilators can be changed again. Its OTs and invigilators are notified. Freeze it again when done.',
+            showCancelButton: true,
+            confirmButtonText: 'Yes, Unfreeze'
+        }).then(function (res) {
+            if (!res.isConfirmed) { return; }
+            $.ajax({ url: $row.attr('data-va-unfreeze-url'), method: 'POST', headers: { 'X-CSRF-TOKEN': CSRF } })
+                .done(function (r) {
+                    Swal.fire({ icon: 'success', title: 'Unfrozen', text: r.message }).then(function () { location.reload(); });
+                })
+                .fail(function (xhr) { fail(xhr, 'The plan could not be unfrozen.'); });
         });
     });
 
@@ -741,13 +769,8 @@ $(function () {
         // On the modal itself, not the scrolling body, so a list near the bottom is never clipped.
         $s.select2($.extend({ width: '100%', dropdownParent: $mapModal, placeholder: $s.data('placeholder') || '' }, extra || {}));
     }
-    // A re-exam drive reads "Law (Re-open)", the tag in blue (design), in the list and once picked.
-    function driveOption(o) {
-        if (!o.element || !$(o.element).data('reexam')) { return o.text; }
-        var name = String(o.text).replace(/\s*\(Re-open\)$/, '');
-        return $('<span></span>').text(name + ' ').append($('<span class="va-reopen"></span>').text('(Re-open)'));
-    }
-    select2On($drive, { templateResult: driveOption, templateSelection: driveOption });
+    // Re-exam drives are not offered: a re-exam keeps the course's venue (2026-12-07).
+    select2On($drive);
 
     function resetSelect($sel, placeholder, disabled) {
         $sel.empty().append(new Option(placeholder, '', true, true)).prop('disabled', disabled).trigger('change.select2');

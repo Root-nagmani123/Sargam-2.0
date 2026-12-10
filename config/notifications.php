@@ -238,6 +238,12 @@ return [
             'route' => 'admin.coe.my-invigilation.index',
             'params' => [],
         ],
+        // VenueAllocationController::cancelDuty(): COE / Super Admin hear of a cancelled duty
+        // and fill the role from Venue Allocation.
+        'InvigilationCancelled' => [
+            'route' => 'admin.coe.venue-allocation.index',
+            'params' => [],
+        ],
     ],
 
     'coe_result_entry' => [

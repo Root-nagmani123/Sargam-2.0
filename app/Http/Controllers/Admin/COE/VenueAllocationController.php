@@ -58,8 +58,6 @@ class VenueAllocationController extends Controller
     /** examination_drive_component_maps.exam_type that takes no invigilators. */
     private const OFFLINE_OBJECTIVE = 'Offline Objective';
 
-    /** Shown after the subject of a re-exam plan on the list ("Law (Re-exam)"), per the design. */
-    public const REEXAM_TAG = '(Re-exam)';
 
     /** Component exam type => the invigilator roles its rooms do not take (disabled in Add Invigilators). */
     private const ROLES_NOT_TAKEN = [
@@ -92,14 +90,14 @@ class VenueAllocationController extends Controller
                 'course' => $rows->pluck('course')->unique()->sort()->values(),
                 'batch' => $rows->pluck('batch')->unique()->sortDesc()->values(),
                 'category' => $rows->pluck('category')->unique()->sort()->values(),
-                // A re-exam row reads "Law (Re-exam)" in the Subject cell; the filter matches that text.
-                'subject' => $rows->map(fn ($r) => $r['subject'] . ($r['reexam_drive_id'] ? ' ' . self::REEXAM_TAG : ''))->unique()->sort()->values(),
+                'subject' => $rows->pluck('subject')->unique()->sort()->values(),
                 'component' => $rows->pluck('component')->unique()->sort()->values(),
             ],
-            'drives' => $this->mappableDrives()->map(fn ($d) => ['id' => $d['id'], 'label' => $d['label'], 'reexam' => $d['reexam']])->values(),
+            'drives' => $this->mappableDrives()->map(fn ($d) => ['id' => $d['id'], 'label' => $d['label']])->values(),
             'buildings' => $rooms->unique('building_pk')->sortBy('building')
                 ->map(fn ($r) => ['id' => $r->building_pk, 'name' => $r->building])->values(),
             'roomsByBuildingFloor' => $this->roomTree($rooms),
+            'canUnfreeze' => self::canUnfreeze(),
         ]);
     }
 
@@ -435,8 +433,9 @@ class VenueAllocationController extends Controller
             ->get(['course_master_pk', 'batch'])
             ->groupBy('course_master_pk');
 
-        // Re-exam drives too: their papers seat only the re-exam OTs (drive(), allocationInput()).
-        $drives = DB::table('examination_drives as ed')
+        // No re-exam drives (decided 2026-12-07): the venue stays the same throughout the course,
+        // so a re-exam is not seated again.
+        $drives = ReexamService::excludeFrom(DB::table('examination_drives as ed'), 'ed.id')
             ->join('course_master as cm', 'cm.pk', '=', 'ed.course_master_pk')
             ->where('ed.status', '!=', ExaminationDrive::STATUS_CLOSED)
             ->where('ed.cc_status', ExaminationDrive::CC_APPROVED)
@@ -444,11 +443,8 @@ class VenueAllocationController extends Controller
             ->orderByDesc('ed.start_date')
             ->orderByDesc('ed.id')
             ->get(['ed.id', 'ed.drive_name', 'ed.phase', 'ed.academic_session', 'ed.course_master_pk', 'cm.course_name']);
-        // Re-exam drives show "(Re-open)" after their name in the Drive Name list (design).
-        $reexams = ReexamService::linksFor($drives->pluck('id')->map(fn ($id) => (int) $id)->all());
-
         return $drives
-            ->map(function ($d) use ($batches, $reexams) {
+            ->map(function ($d) use ($batches) {
                 $courseBatches = $batches[$d->course_master_pk]->pluck('batch')->map(fn ($b) => (int) $b);
                 $batch = $courseBatches->contains((int) $d->academic_session) ? (int) $d->academic_session : $courseBatches->max();
                 $name = CourseParticipants::plainName($d->drive_name);
@@ -459,7 +455,6 @@ class VenueAllocationController extends Controller
                     'label' => $name !== '' ? $name . ' — ' . $course : trim($course . ' ' . $d->phase),
                     'course_id' => (int) $d->course_master_pk,
                     'batch' => (int) $batch,
-                    'reexam' => isset($reexams[(int) $d->id]),
                 ];
             });
     }
@@ -550,15 +545,15 @@ class VenueAllocationController extends Controller
             throw ValidationException::withMessages(['course_batch' => 'This course has no roll numbers yet. Generate roll numbers first.']);
         }
 
-        // A re-exam component too (Map Seating by drive); it seats only its re-exam OTs ($only).
-        $component = DB::table('examination_drive_component_maps as dcm')
+        // Never a re-exam component: a re-exam is not seated (the course keeps its venue).
+        $component = ReexamService::excludeFrom(DB::table('examination_drive_component_maps as dcm')
             ->join('examination_drives as ed', 'ed.id', '=', 'dcm.examination_drive_id')
             ->join('component_master as comp', 'comp.pk', '=', 'dcm.component_master_pk')
             ->leftJoin('subject_master as sub', 'sub.pk', '=', 'dcm.subject_master_pk')
             ->where('dcm.id', $validated['component_map_id'])
             ->where('dcm.source', '!=', ExaminationDriveComponentMap::DIRECTOR_SOURCE)
             ->where('ed.course_master_pk', $courseId)
-            ->where('ed.cc_status', ExaminationDrive::CC_APPROVED)
+            ->where('ed.cc_status', ExaminationDrive::CC_APPROVED), 'ed.id')
             ->first(['dcm.id', DB::raw('COALESCE(DATE(dcm.proposed_start_at), DATE(dcm.exam_start_at), dcm.exam_date) as exam_date'), 'sub.subject_name', 'comp.component_name']);
         if ($component === null) {
             throw ValidationException::withMessages(['component_map_id' => 'That component is not scheduled for this course, or its examination drive is not approved by the Course Coordinator yet.']);
@@ -858,6 +853,60 @@ class VenueAllocationController extends Controller
         return response()->json(['status' => 'success', 'message' => $message]);
     }
 
+    /** Unfreeze: COE and Super Admin only (2026-12-07); other users see no button. */
+    public static function canUnfreeze(): bool
+    {
+        return (bool) Auth::user()?->hasAnyRole(['COE', 'Super Admin']);
+    }
+
+    /**
+     * Unfreeze (COE / Super Admin): the whole plan goes back to Allocated, so seats, rooms and
+     * invigilators can be changed again and it can be frozen again. No remarks. Its seated OTs and
+     * invigilators get a "reopened" bell (it leaves My Exam Seat / My Invigilation Duty until the
+     * next freeze, which tells them again).
+     */
+    public function unfreeze(int $id, NotificationService $notifications): JsonResponse
+    {
+        if (! self::canUnfreeze()) {
+            return response()->json(['status' => 'error', 'message' => 'Only COE can unfreeze a seating plan.'], 403);
+        }
+        [, $plan] = $this->findPlanVenue($id);
+
+        $done = DB::transaction(function () use ($plan) {
+            $locked = SeatPlan::lockForUpdate()->find($plan->pk);
+            if (! $locked || ! $locked->isPublished()) {
+                return false;
+            }
+            $locked->forceFill([
+                'status' => SeatPlan::STATUS_ALLOCATED,
+                'published_at' => null,
+                'published_by' => null,
+                'modified_by' => Auth::id(),
+                'modified_date' => now(),
+            ])->save();
+
+            return true;
+        });
+        if (! $done) {
+            return response()->json(['status' => 'error', 'message' => 'This seating plan is not frozen.'], 422);
+        }
+        Log::info('COE seating plan unfrozen', ['plan' => $plan->pk, 'user' => Auth::id()]);
+
+        [$sent, $noAccount] = $this->notifySeats($plan, $notifications, true);
+        [$invSent, $invNoAccount] = $this->notifyInvigilators($plan, $notifications, true);
+
+        $message = "Seating plan unfrozen. {$sent} OT(s) notified.";
+        if ($noAccount > 0) {
+            $message .= " {$noAccount} OT(s) have no login account and were not notified.";
+        }
+        if ($invSent + $invNoAccount > 0) {
+            $message .= " {$invSent} invigilator(s) notified."
+                . ($invNoAccount > 0 ? " {$invNoAccount} have no login account and were not notified." : '');
+        }
+
+        return response()->json(['status' => 'success', 'message' => $message]);
+    }
+
     /**
      * Rooms of these plans that have no invigilator at all, by plan: plan pk => [room names].
      * A plan whose paper is Offline Objective takes no invigilators and is never listed.
@@ -932,9 +981,7 @@ class VenueAllocationController extends Controller
         if ($component && $component->exam_type === self::OFFLINE_OBJECTIVE) {
             return response()->json(['status' => 'error', 'message' => 'An Offline Objective paper takes no invigilators.'], 422);
         }
-        if ($plan->isPublished()) {
-            return response()->json(['status' => 'error', 'message' => 'This seating plan is frozen; its invigilators can no longer be changed.'], 422);
-        }
+        // A frozen plan opens too: only its empty roles can be filled (a duty cancelled, 2026-12-07).
 
         $rooms = $this->invigilatorRooms()
             ->when($component, fn ($q) => $q->where('dcm.examination_drive_id', $component->examination_drive_id)
@@ -987,7 +1034,7 @@ class VenueAllocationController extends Controller
             'mts' => $r->mts_employee_pk ? (int) $r->mts_employee_pk : null,
             // Roles this paper's exam type does not take: shown disabled.
             'locked' => self::ROLES_NOT_TAKEN[$r->exam_type] ?? [],
-            // A frozen plan's room is shown read-only and is not saved.
+            // A frozen plan's room keeps who it has; only its empty roles can be filled.
             'frozen' => (int) $r->plan_status === SeatPlan::STATUS_PUBLISHED,
         ])
             ->groupBy('subject')
@@ -1060,9 +1107,15 @@ class VenueAllocationController extends Controller
                 $errors["rows.{$i}.id"] = 'An Offline Objective paper takes no invigilators.';
                 continue;
             }
+            // Frozen plan: whoever is assigned stays; an empty role (e.g. a cancelled duty) may be filled.
             if ((int) $room->plan_status === SeatPlan::STATUS_PUBLISHED) {
-                $errors["rows.{$i}.id"] = "The seating plan of {$room->venue_name} is frozen; its invigilators can no longer be changed.";
-                continue;
+                foreach (self::INVIGILATOR_ROLES as $role => $def) {
+                    $held = $room->{$def['column']} ? (int) $room->{$def['column']} : null;
+                    $want = isset($row[$role]) ? (int) $row[$role] : null;
+                    if ($held !== null && $want !== $held) {
+                        $errors["rows.{$i}.{$role}"] = "The seating plan of {$room->venue_name} is frozen: only an empty role can be filled.";
+                    }
+                }
             }
             $inRoom = [];
             foreach (self::INVIGILATOR_ROLES as $role => $def) {
@@ -1124,6 +1177,19 @@ class VenueAllocationController extends Controller
         }
 
         $now = now();
+        // Roles filled on a frozen plan: those people are told at once (the freeze bell went out already).
+        $filled = [];
+        foreach ($rows as $row) {
+            $room = $rooms[(int) $row['id']];
+            if ((int) $room->plan_status !== SeatPlan::STATUS_PUBLISHED) {
+                continue;
+            }
+            foreach (self::INVIGILATOR_ROLES as $role => $def) {
+                if (! $room->{$def['column']} && ! empty($row[$role])) {
+                    $filled[(int) $row['id']][$role] = (int) $row[$role];
+                }
+            }
+        }
         DB::transaction(function () use ($rows, $now) {
             foreach ($rows as $row) {
                 $values = [];
@@ -1143,7 +1209,153 @@ class VenueAllocationController extends Controller
             }
         });
 
-        return response()->json(['status' => 'success', 'message' => 'Invigilators saved for ' . count($rows) . ' room(s).']);
+        $message = 'Invigilators saved for ' . count($rows) . ' room(s).';
+        if ($filled !== []) {
+            [$sent, $missing] = $this->notifyFilled($filled, app(NotificationService::class));
+            $message .= " {$sent} newly assigned invigilator(s) of a frozen plan notified."
+                . ($missing > 0 ? " {$missing} have no login account and were not notified." : '');
+        }
+
+        return response()->json(['status' => 'success', 'message' => $message]);
+    }
+
+    /**
+     * The login (user_credentials.user_id) of an invigilator: a faculty member's
+     * employee_master_pk, an MTS member's own employee pk; null without a login.
+     */
+    private function invigilatorLogin(bool $faculty, int $pk): ?int
+    {
+        $userId = $faculty ? DB::table('faculty_master')->where('pk', $pk)->value('employee_master_pk') : $pk;
+
+        return $userId && DB::table('user_credentials')->where('user_id', $userId)->exists() ? (int) $userId : null;
+    }
+
+    /** ["Agriculture – Written on 12 Dec 2026", "Building, Floor, Room"] of a seat-plan room. */
+    private function dutyWhat(object $room): array
+    {
+        $paper = trim(($room->subject_name ? CourseParticipants::plainName($room->subject_name) . ' – ' : '') . CourseParticipants::plainName($room->exam_name));
+        $date = $room->day ? ' on ' . date('d M Y', strtotime($room->day)) : '';
+
+        return [$paper . $date, implode(', ', array_filter([$room->building_name, $room->floor_name, $room->venue_name]))];
+    }
+
+    /** One seat-plan room with what a duty message names. */
+    private function dutyRoom(int $roomPk): ?object
+    {
+        return $this->invigilatorRooms()->where('spv.pk', $roomPk)
+            ->first(['spv.pk', 'sp.pk as plan_pk', 'sp.status as plan_status', 'sp.subject_name', 'sp.exam_name', 'vm.venue_name',
+                DB::raw('DATE(COALESCE(dcm.exam_date, sp.exam_date)) as day'),
+                DB::raw('COALESCE(rp.building_name, eb.building_name) as building_name'),
+                DB::raw('COALESCE(rp.floor_name, ef.floor_name) as floor_name'),
+                'inv.chief_faculty_pk', 'inv.invigilator_faculty_pk', 'inv.assistant_faculty_pk', 'inv.mts_employee_pk']);
+    }
+
+    /**
+     * Roles filled on a frozen plan (room pk => [role => person pk]): each person gets the
+     * "Invigilation duty assigned" bell the freeze would have sent.
+     *
+     * @return array{0: int, 1: int} [notified, without a login]
+     */
+    private function notifyFilled(array $filled, NotificationService $notifications): array
+    {
+        $sent = $missing = 0;
+        foreach ($filled as $roomPk => $roles) {
+            $room = $this->dutyRoom((int) $roomPk);
+            if ($room === null) {
+                continue;
+            }
+            [$what, $where] = $this->dutyWhat($room);
+            foreach ($roles as $role => $pk) {
+                $def = self::INVIGILATOR_ROLES[$role];
+                $userId = $this->invigilatorLogin($def['faculty'], (int) $pk);
+                if ($userId === null) {
+                    $missing++;
+                    continue;
+                }
+                try {
+                    $notifications->create($userId, 'coe_invigilation', 'Invigilation', (int) $roomPk,
+                        'Invigilation duty assigned', "You are {$def['label']} for {$what}: {$where}.");
+                    $sent++;
+                } catch (\Throwable $e) {
+                    Log::warning('COE invigilator notification failed', ['room' => $roomPk, 'role' => $role, 'exception' => $e->getMessage()]);
+                }
+            }
+        }
+
+        return [$sent, $missing];
+    }
+
+    /** Who hears of a cancelled duty: role COE and Super Admin logins (user_credentials.user_id). */
+    private function coeRecipients(): array
+    {
+        return \App\Models\User::role(['COE', 'Super Admin'])->pluck('user_id')
+            ->map(fn ($id) => (int) $id)->filter()->unique()->values()->all();
+    }
+
+    /**
+     * My Invigilation Duty → Cancel (2026-12-07): the logged-in faculty / MTS member gives up
+     * their duty in a room, with a reason, until the day before the exam. Their role(s) in that
+     * room become empty (the plan stays frozen); COE and Super Admin get a bell with the reason
+     * and fill the role from Venue Allocation (Edit Invigilators opens a frozen plan's empty roles).
+     * The reason is kept in the bell and laravel.log only.
+     */
+    public function cancelDuty(Request $request, int $id, NotificationService $notifications): JsonResponse
+    {
+        $reason = trim((string) $request->validate(['reason' => ['required', 'string', 'max:500']])['reason']);
+        if ($reason === '') {
+            throw ValidationException::withMessages(['reason' => 'Give the reason for cancelling.']);
+        }
+        $userId = (int) Auth::user()?->user_id;
+        $facultyPks = DB::table('faculty_master')->where('employee_master_pk', $userId)->pluck('pk')->map(fn ($pk) => (int) $pk)->all();
+
+        $result = DB::transaction(function () use ($id, $userId, $facultyPks) {
+            if (! DB::table('coe_seat_plan_venue_invigilators')->where('seat_plan_venue_pk', $id)->lockForUpdate()->exists()) {
+                return ['error' => 'You have no invigilation duty in this room.', 'code' => 404];
+            }
+            $room = $this->dutyRoom($id);
+            $mine = [];
+            foreach (self::INVIGILATOR_ROLES as $role => $def) {
+                $pk = (int) ($room->{$def['column']} ?? 0);
+                if ($pk && ($def['faculty'] ? in_array($pk, $facultyPks, true) : $pk === $userId)) {
+                    $mine[$role] = $def;
+                }
+            }
+            if ($room === null || $mine === [] || (int) $room->plan_status !== SeatPlan::STATUS_PUBLISHED) {
+                return ['error' => 'You have no invigilation duty in this room.', 'code' => 404];
+            }
+            if ($room->day !== null && $room->day <= now()->toDateString()) {
+                return ['error' => 'A duty can be cancelled only before the exam date.', 'code' => 422];
+            }
+
+            $table = DB::table('coe_seat_plan_venue_invigilators')->where('seat_plan_venue_pk', $id);
+            (clone $table)->update(array_fill_keys(array_column($mine, 'column'), null)
+                + ['modified_by' => Auth::id(), 'modified_date' => now()]);
+            $left = (clone $table)->first(array_column(self::INVIGILATOR_ROLES, 'column'));
+            if ($left && array_filter((array) $left) === []) {
+                $table->delete();
+            }
+
+            return ['room' => $room, 'roles' => array_column($mine, 'label')];
+        });
+        if (isset($result['error'])) {
+            return response()->json(['status' => 'error', 'message' => $result['error']], $result['code']);
+        }
+
+        [$what, $where] = $this->dutyWhat($result['room']);
+        $roles = implode(', ', $result['roles']);
+        $name = trim((string) DB::table('employee_master')->where('pk', $userId)
+            ->selectRaw("TRIM(CONCAT_WS(' ', first_name, middle_name, last_name)) as n")->value('n'))
+            ?: (string) Auth::user()?->user_name;
+        Log::info('COE invigilation duty cancelled', ['room' => $id, 'user' => $userId, 'roles' => $roles, 'reason' => $reason]);
+        try {
+            $notifications->createMultiple($this->coeRecipients(), 'coe_invigilation', 'InvigilationCancelled', $id,
+                'Invigilation duty cancelled',
+                "{$name} cancelled their duty as {$roles} for {$what}: {$where}. Reason: {$reason}. Assign someone else from Venue Allocation (Edit Invigilators).");
+        } catch (\Throwable $e) {
+            Log::warning('COE invigilation cancel notification failed', ['room' => $id, 'exception' => $e->getMessage()]);
+        }
+
+        return response()->json(['status' => 'success', 'message' => "Your duty as {$roles} for {$what} has been cancelled. COE has been informed."]);
     }
 
     /** Key of an invigilation day: "d2026-11-11"; a room with no exam date is its own plan's day. */
@@ -1913,7 +2125,7 @@ class VenueAllocationController extends Controller
      *
      * @return array{0: int, 1: int} [notified, without a login]
      */
-    private function notifyInvigilators(SeatPlan $plan, NotificationService $notifications): array
+    private function notifyInvigilators(SeatPlan $plan, NotificationService $notifications, bool $reopened = false): array
     {
         $rooms = $this->invigilatorRooms()
             ->where('sp.pk', $plan->pk)
@@ -1950,8 +2162,10 @@ class VenueAllocationController extends Controller
                 }
                 try {
                     $notifications->create((int) $userId, 'coe_invigilation', 'Invigilation', (int) $room->pk,
-                        'Invigilation duty assigned',
-                        "You are {$def['label']} for {$paper}{$date}: {$where}.");
+                        $reopened ? 'Seating plan reopened' : 'Invigilation duty assigned',
+                        $reopened
+                            ? "The seating plan for {$paper}{$date} ({$where}, {$def['label']}) has been reopened by COE and may change. You will be told again once it is frozen."
+                            : "You are {$def['label']} for {$paper}{$date}: {$where}.");
                     $sent++;
                 } catch (\Throwable $e) {
                     Log::warning('COE invigilator notification failed', ['plan' => $plan->pk, 'room' => $room->pk, 'role' => $role, 'exception' => $e->getMessage()]);
@@ -2021,6 +2235,8 @@ class VenueAllocationController extends Controller
                 'room' => $r->venue_name,
                 'role' => implode(', ', $roles),
                 'ots' => (int) ($seated[$r->seat_plan_pk . ':' . $r->venue_id]->n ?? 0),
+                // Cancel (with a reason) until the day before the exam.
+                'cancellable' => $r->day === null || $r->day > $today,
             ];
         });
 
@@ -2102,7 +2318,7 @@ class VenueAllocationController extends Controller
         ]);
     }
 
-    private function notifySeats(SeatPlan $plan, NotificationService $notifications): array
+    private function notifySeats(SeatPlan $plan, NotificationService $notifications, bool $reopened = false): array
     {
         $seats = DB::table('coe_seat_allocations as sa')
             ->join('venue_master as vm', 'vm.venue_id', '=', 'sa.venue_id')
@@ -2136,8 +2352,11 @@ class VenueAllocationController extends Controller
                     'coe_seat_allocation',
                     'COE',
                     (int) $plan->pk,
-                    'Examination seat allotted',
-                    "Your seat for {$paper}{$date}: {$where}, Seat " . self::seatLabel((int) $seat->seat_number) . '.'
+                    $reopened ? 'Examination seat reopened' : 'Examination seat allotted',
+                    $reopened
+                        ? "The seating plan for {$paper}{$date} has been reopened by COE and your seat ({$where}, Seat "
+                            . self::seatLabel((int) $seat->seat_number) . ') may change. You will be told again once it is frozen.'
+                        : "Your seat for {$paper}{$date}: {$where}, Seat " . self::seatLabel((int) $seat->seat_number) . '.'
                 );
                 $sent++;
             } catch (\Throwable $e) {
@@ -2174,6 +2393,9 @@ class VenueAllocationController extends Controller
             ->leftJoin('examination_drive_component_maps as dcm', 'dcm.id', '=', 'sp.examination_drive_component_map_id')
             ->leftJoin('examination_drives as ed', 'ed.id', '=', 'dcm.examination_drive_id')
             ->leftJoin('coe_seat_plan_venue_invigilators as inv', 'inv.seat_plan_venue_pk', '=', 'spv.pk')
+            // A re-exam is not seated (the course keeps its venue): a plan made for one earlier is not listed.
+            ->when(ReexamService::enabled(), fn ($q) => $q->where(fn ($w) => $w->whereNull('dcm.examination_drive_id')
+                ->orWhereNotIn('dcm.examination_drive_id', DB::table('coe_reexams')->select('reexam_drive_id'))))
             ->when($scope === 'active', fn ($q) => $q->where('cm.active_inactive', 1)->where('cm.end_date', '>=', $today))
             ->when($scope === 'archived', fn ($q) => $q->where(fn ($w) => $w->where('cm.active_inactive', '!=', 1)
                 ->orWhereNull('cm.active_inactive')->orWhere('cm.end_date', '<', $today)))
@@ -2188,7 +2410,8 @@ class VenueAllocationController extends Controller
                 DB::raw('COALESCE(rp.building_name, eb.building_name) as building_name'),
                 DB::raw('COALESCE(rp.floor_name, ef.floor_name) as floor_name'),
                 'vsl.laptop_seats', 'vsl.scriber_seats', 'dcm.exam_type', 'ed.drive_name', 'dcm.examination_drive_id',
-                DB::raw('(inv.chief_faculty_pk IS NOT NULL OR inv.invigilator_faculty_pk IS NOT NULL OR inv.assistant_faculty_pk IS NOT NULL OR inv.mts_employee_pk IS NOT NULL) as has_invigilators')]);
+                DB::raw('(inv.chief_faculty_pk IS NOT NULL OR inv.invigilator_faculty_pk IS NOT NULL OR inv.assistant_faculty_pk IS NOT NULL OR inv.mts_employee_pk IS NOT NULL) as has_invigilators'),
+                'inv.chief_faculty_pk', 'inv.invigilator_faculty_pk', 'inv.assistant_faculty_pk', 'inv.mts_employee_pk']);
 
         $counts = DB::table('coe_seat_allocations')
             ->whereIn('seat_plan_pk', $rows->pluck('seat_plan_pk')->unique()->all())
@@ -2205,10 +2428,7 @@ class VenueAllocationController extends Controller
         $noInvigilator = $this->roomsWithoutInvigilators($rows->where('status', '!=', SeatPlan::STATUS_PUBLISHED)
             ->pluck('seat_plan_pk')->unique()->map(fn ($pk) => (int) $pk)->values()->all());
 
-        // Plans of a re-exam drive: the Subject cell gets a "(Re-exam)" link to that drive.
-        $reexams = ReexamService::linksFor($rows->pluck('examination_drive_id')->filter()->unique()->map(fn ($id) => (int) $id)->values()->all());
-
-        return $rows->map(function ($r) use ($counts, $noInvigilator, $reexams) {
+        return $rows->map(function ($r) use ($counts, $noInvigilator) {
             $c = $counts[$r->seat_plan_pk . ':' . $r->venue_id] ?? null;
             $laptopSeats = VenueSeatLayout::normalise(json_decode((string) $r->laptop_seats, true));
             $availLaptop = $laptopSeats !== [] ? count($laptopSeats) : (int) $r->laptop_capacity;
@@ -2223,8 +2443,6 @@ class VenueAllocationController extends Controller
                 'batch' => (int) $r->batch,
                 'category' => SeatPlan::categoryLabel((int) $r->candidate_category),
                 'subject' => CourseParticipants::plainName($r->subject_name) ?: 'General',
-                // The re-exam drive's id when this plan seats a re-exam paper, else null.
-                'reexam_drive_id' => $r->examination_drive_id && isset($reexams[(int) $r->examination_drive_id]) ? (int) $r->examination_drive_id : null,
                 'component' => CourseParticipants::plainName($r->exam_name) ?: '—',
                 'ot_count' => (int) ($c->seated ?? 0),
                 'laptop_req' => $laptopReq,
@@ -2239,14 +2457,28 @@ class VenueAllocationController extends Controller
                 'status' => (int) $r->status === SeatPlan::STATUS_PUBLISHED ? 'Frozen' : 'Pending',
                 'unallocated' => (int) $r->unallocated_count,
                 // An Offline Objective paper takes no invigilators.
-                // Not for an Offline Objective paper, and locked once the seating plan is frozen.
-                'invigilators' => $r->exam_type !== self::OFFLINE_OBJECTIVE && (int) $r->status !== SeatPlan::STATUS_PUBLISHED,
+                // Not for an Offline Objective paper. A frozen plan keeps who it has: only a room
+                // with an empty role (e.g. a cancelled duty) opens it, to fill that role.
+                'invigilators' => $r->exam_type !== self::OFFLINE_OBJECTIVE && ((int) $r->status !== SeatPlan::STATUS_PUBLISHED
+                    || $this->hasEmptyRole($r)),
                 // Add Invigilators becomes Edit Invigilators once someone is assigned.
                 'has_invigilators' => (bool) $r->has_invigilators,
                 // Rooms of this plan still without an invigilator: Freeze stays disabled until none.
                 'freeze_blocked' => implode(', ', $noInvigilator[(int) $r->seat_plan_pk] ?? []),
             ];
         });
+    }
+
+    /** A room with a role its exam type takes and nobody holds. */
+    private function hasEmptyRole(object $r): bool
+    {
+        foreach (self::INVIGILATOR_ROLES as $role => $def) {
+            if (! $r->{$def['column']} && ! in_array($role, self::ROLES_NOT_TAKEN[$r->exam_type] ?? [], true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** Course + batch pairs that have roll numbers — the only ones a plan can seat. */
