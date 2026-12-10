@@ -29,7 +29,7 @@ class ProtocolServiceProvider extends ServiceProvider
         $this->registerConfig();
         $this->registerViews();
         $this->registerTranslations();
-        // No migrations: the DBA creates and maintains the Protocol tables (PR #348 F-001)
+        $this->loadMigrationsFrom($this->modulePath('Database/Migrations'));
         $this->registerRoutes();
     }
 

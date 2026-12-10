@@ -10,73 +10,12 @@
     #usersTableContainer.users-loading { opacity: .55; pointer-events: none; }
     /* Column Visibility modal items */
     #usersColumnToggleGrid .colvis-item { cursor: pointer; transition: border-color .15s ease, background-color .15s ease; }
-    #usersColumnToggleGrid .colvis-item:hover { border-color: #004a93 !important; background-color: rgba(0,74,147,.04); }
+    #usersColumnToggleGrid .colvis-item:hover { border-color: #004384 !important; background-color: rgba(0,67,132,.04); }
     #usersColumnToggleGrid .colvis-item .form-check-input { cursor: pointer; flex-shrink: 0; }
 
-    /* ===== Reference-matched polish (presentation only) ===== */
-    /* The export row uses the shared programme-dt-btn-columns chrome from
-       custom.css, like every other new-design index page — the bespoke
-       .users-util-btn that used to live here made this one screen's Print and
-       Download taller and a different colour from the rest of the app. */
-
-    /* The Download dropdown is styled by .programme-dt-download-menu in
-       custom.css, alongside the .programme-dt-btn-columns chrome its toggle
-       wears — four index pages use it, so it lives in the shared layer rather
-       than being copied per page. */
-
-    /* Filter toolbar */
-    .users-page .users-filters-label { font-weight: 600; color: #1f2937; font-size: 0.9rem; }
-    .users-page .users-filter-select {
-        height: 42px; min-width: 150px; border: 1px solid #d0d5dd; border-radius: 8px;
-        font-size: 0.875rem; color: #1f2937;
-    }
-    .users-page .users-reset-btn {
-        height: 42px; border: 1px solid var(--bs-danger); color: var(--bs-danger);
-        border-radius: 8px; font-weight: 600; font-size: 0.875rem; padding: 0 16px; background: #fff;
-    }
-    .users-page .users-reset-btn:hover { background: var(--bs-danger); color: #fff; }
-    .users-page .users-tool-btn {
-        height: 42px; display: inline-flex; align-items: center; gap: 8px; padding: 0 14px;
-        font-size: 0.875rem; font-weight: 600; color: #344054; background: #fff;
-        border: 1px solid #d0d5dd; border-radius: 8px;
-    }
-    .users-page .users-tool-btn:hover { border-color: #b6c0cc; }
-    .users-page .users-search-icon-btn {
-        height: 42px; width: 42px; display: inline-flex; align-items: center; justify-content: center;
-        border: 1px solid #d0d5dd; border-radius: 8px; background: #f3f4f6; color: #475467;
-    }
-    .users-page .users-search-icon-btn:hover { background: #e9eaee; }
-    .users-page .users-search-box { position: relative; display: inline-flex; align-items: center; }
-    .users-page .users-search-box .users-search-input {
-        height: 42px; width: 240px; max-width: 100%; padding-left: 38px; border: 1px solid #d0d5dd; border-radius: 8px; font-size: 0.875rem;
-    }
-    .users-page .users-search-box .users-search-input:focus { border-color: #86b7fe; box-shadow: 0 0 0 0.2rem rgba(13,110,253,0.18); outline: none; }
-    @media (max-width: 575.98px) { .users-page .users-search-box .users-search-input { width: 160px; } }
-    .users-page .users-search-box .users-search-ico {
-        position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: #667085; font-size: 18px; pointer-events: none;
-    }
-
-    /* Table */
-    .users-page .users-table thead th {
-        background: #f3f4f6; color: #667085; text-transform: none;
-        font-weight: 600; font-size: 0.8125rem; padding: 14px; border-bottom: 1px solid #e5e7eb; white-space: nowrap;
-    }
-    .users-page .users-table tbody td { padding: 14px; vertical-align: middle; font-size: 0.9rem; color: #1f2937; border-bottom: 1px solid #f0f1f3; }
-    .users-page .users-usertype { color: #475467; }
-    .users-page .users-assign-link {
-        display: inline-flex; align-items: center; gap: 6px; color: var(--bs-primary);
-        font-weight: 600; font-size: 0.9rem; text-decoration: none;
-    }
-    .users-page .users-assign-link:hover { text-decoration: underline; }
-
-    /* Footer pagination */
-    .users-page .pagination { gap: 4px; margin: 0; flex-wrap: wrap; }
-    .users-page .pagination .page-link {
-        border: 1px solid #e2e8f0; border-radius: 8px; min-width: 36px; height: 36px;
-        display: inline-flex; align-items: center; justify-content: center; color: #1f2937; margin-left: 0;
-    }
-    .users-page .pagination .page-item.active .page-link { background: var(--bs-primary); border-color: var(--bs-primary); color: #fff; }
-    .users-page .pagination .page-item.disabled .page-link { color: #98a2b3; background: #f8fafc; }
+    /* Narrower search slot so filters + Columns + search share one row. */
+    @media (min-width: 992px) { .users-page .programme-dt-search { width: 240px; } }
+    /* Footer rows-per-page select (Select2-backed). */
     .users-page .users-per-page-select { width: auto; min-width: 72px; border-radius: 6px; }
 </style>
 @endpush
@@ -141,45 +80,51 @@
     <div class="card users-dt-card shadow-sm rounded-3 overflow-hidden border-0">
         <div class="card-body p-3 p-md-4">
 
-            {{-- Filters (reference layout) --}}
-            <form method="GET" id="usersFilterForm" class="mb-3 mb-md-4">
+            {{-- Toolbar: filters left, columns + search right (docs/new-design-index-page.md §2) --}}
+            <form method="GET" id="usersFilterForm" class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4 programme-dt-toolbar">
                 <input type="hidden" name="per_page" value="{{ $perPage }}" id="usersFilterPerPage">
 
-                <div class="d-flex flex-wrap align-items-center gap-2 gap-md-3">
-                    <span class="users-filters-label me-1">Filters</span>
+                <div class="d-flex flex-wrap align-items-center gap-3">
+                    <span class="programme-dt-filters-label">Filters</span>
 
-                    <label for="User_type" class="visually-hidden">User type</label>
-                    <select name="User_type" id="User_type"
-                            class="form-select users-filter-select select2"
-                            data-placeholder="User Type"
-                            aria-label="Filter by user type">
-                        <option value="">User Type</option>
-                        <option value="S" {{ $user_type === 'S' ? 'selected' : '' }}>Student</option>
-                        <option value="E" {{ $user_type === 'E' ? 'selected' : '' }}>Employee</option>
-                    </select>
+                    <div class="programme-dt-filter-select">
+                        <label for="User_type" class="visually-hidden">User type</label>
+                        <select name="User_type" id="User_type"
+                                class="form-select select2"
+                                data-placeholder="User Type"
+                                aria-label="Filter by user type">
+                            <option value="">User Type</option>
+                            <option value="S" {{ $user_type === 'S' ? 'selected' : '' }}>Student</option>
+                            <option value="E" {{ $user_type === 'E' ? 'selected' : '' }}>Employee</option>
+                        </select>
+                    </div>
 
-                    <button type="button" class="users-reset-btn" id="resetUsersFilters">
+                    <button type="button" class="btn programme-dt-btn-reset" id="resetUsersFilters">
                         Reset Filters
                     </button>
+                </div>
 
-                    <div class="ms-md-auto d-flex align-items-center gap-2">
-                        <button type="button" class="users-tool-btn"
-                            id="btnUsersColumns" data-bs-toggle="modal" data-bs-target="#usersColumnVisibilityModal"
-                            title="Show / hide columns">
-                            <span>Columns</span>
-                            <i class="material-icons material-symbols-rounded" style="font-size:18px;" aria-hidden="true">view_column</i>
-                        </button>
+                <div class="d-flex flex-wrap align-items-center gap-2 ms-auto">
+                    <button type="button" class="btn programme-dt-btn-columns"
+                        id="btnUsersColumns" data-bs-toggle="modal" data-bs-target="#usersColumnVisibilityModal"
+                        title="Show / hide columns">
+                        <span>Columns</span>
+                        <i class="bi bi-layout-three-columns" aria-hidden="true"></i>
+                    </button>
 
-                        <div class="users-search-box" id="usersSearchWrap">
-                            <i class="material-icons material-symbols-rounded users-search-ico" aria-hidden="true">search</i>
-                            <label for="usersSearch" class="visually-hidden">Search users</label>
-                            <input type="text"
-                                name="search"
-                                id="usersSearch"
-                                class="form-control users-search-input"
-                                placeholder="Search..."
-                                value="{{ $search }}"
-                                autocomplete="off">
+                    {{-- Live AJAX search (script below), dressed as the shared search slot. --}}
+                    <div class="programme-dt-search" id="usersSearchWrap">
+                        <div class="dataTables_filter">
+                            <label for="usersSearch" class="mb-0">
+                                <span class="visually-hidden">Search users</span>
+                                <input type="text"
+                                    name="search"
+                                    id="usersSearch"
+                                    class="form-control users-search-input"
+                                    placeholder="Search..."
+                                    value="{{ $search }}"
+                                    autocomplete="off">
+                            </label>
                         </div>
                     </div>
                 </div>
@@ -196,17 +141,16 @@
     <!-- Column Visibility Modal -->
     <div class="modal fade" id="usersColumnVisibilityModal" tabindex="-1" aria-labelledby="usersColumnVisibilityLabel" aria-hidden="true">
         <div class="modal-dialog modal-lg modal-dialog-centered">
-            <div class="modal-content rounded-4 border-0 shadow">
-                <div class="modal-header border-0 pb-2">
+            <div class="modal-content ds-modal border-0 shadow">
+                <div class="modal-header">
                     <h5 class="modal-title fw-bold" id="usersColumnVisibilityLabel">Column Visibility</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
-                <div class="modal-body pt-0">
-                    <hr class="mt-0">
+                <div class="modal-body">
                     <div class="row g-3" id="usersColumnToggleGrid"></div>
                 </div>
-                <div class="modal-footer border-0">
-                    <button type="button" class="btn btn-outline-primary rounded-3 px-4" data-bs-dismiss="modal">Close</button>
+                <div class="modal-footer">
+                    <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Close</button>
                 </div>
             </div>
         </div>

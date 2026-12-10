@@ -1969,7 +1969,9 @@ class CourseRepositoryController extends Controller
                 },
                 'documents'
             ])->findOrFail($pk);
-            
+
+            $repository->setRelation('children', $this->orderUserRepositoryChildren($repository->children));
+
             $documents_count_array = [];
             
             foreach ($repository->children as $child) {
@@ -2058,6 +2060,96 @@ class CourseRepositoryController extends Controller
             Log::error('Error in course repository user show: ' . $e->getMessage());
             return redirect()->route('admin.course-repository.user.index')->with('error', 'Repository not found');
         }
+    }
+
+    /**
+     * Order a category's sub-categories for the user view:
+     *  1. A numbered series (every name ends in a number: FC-89 … FC-101, JCM-24 … JCM-31)
+     *     is listed latest first, using a natural sort so FC-101 ranks above FC-99.
+     *     Anything else keeps its normal (creation / pk) order.
+     *  2. The folder(s) leading to the logged-in Officer Trainee's own course are moved
+     *     to the top, keeping the order above for everything else.
+     */
+    private function orderUserRepositoryChildren($children)
+    {
+        $children = $children->sortBy('pk')->values();
+
+        $isNumberedSeries = $children->isNotEmpty() && $children->every(
+            fn ($child) => preg_match('/\d+\s*$/', (string) $child->course_repository_name) === 1
+        );
+        if ($isNumberedSeries) {
+            $children = $children
+                ->sortByDesc('course_repository_name', SORT_NATURAL | SORT_FLAG_CASE)
+                ->values();
+        }
+
+        $myCourseNames = $this->currentStudentCourseNames();
+        if (empty($myCourseNames)) {
+            return $children;
+        }
+
+        [$mine, $others] = $children->partition(
+            fn ($child) => $this->repositoryLeadsToCourse($child, $myCourseNames)
+        );
+
+        return $mine->concat($others)->values();
+    }
+
+    /**
+     * Names (full and short) of the courses the logged-in Officer Trainee is enrolled in.
+     * Empty for every other user, so their ordering is unchanged.
+     */
+    private function currentStudentCourseNames(): array
+    {
+        static $cache = null;
+        if ($cache !== null) {
+            return $cache;
+        }
+
+        if (! auth()->check() || ! hasRole('Student-OT')) {
+            return $cache = [];
+        }
+
+        return $cache = DB::table('student_master_course__map as smcm')
+            ->join('course_master as cm', 'cm.pk', '=', 'smcm.course_master_pk')
+            ->where('smcm.student_master_pk', auth()->user()->user_id)
+            ->where('smcm.active_inactive', 1)
+            ->get(['cm.course_name', 'cm.couse_short_name'])
+            ->flatMap(fn ($c) => [(string) $c->course_name, (string) $c->couse_short_name])
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    /**
+     * True when this folder, or any already-loaded descendant folder, is named after
+     * one of the given courses (e.g. folder "FC-101" ↔ course "FC-101 2026"; so the
+     * parent "Foundation Course" also counts).
+     */
+    private function repositoryLeadsToCourse($folder, array $courseNames): bool
+    {
+        $tokens = preg_split('/[^a-z0-9]+/i', (string) $folder->course_repository_name, -1, PREG_SPLIT_NO_EMPTY);
+        if (! empty($tokens)) {
+            $pattern = '/(?<![a-z0-9])'
+                . implode('[^a-z0-9]*', array_map(fn ($t) => preg_quote($t, '/'), $tokens))
+                . '(?![a-z0-9])/i';
+            foreach ($courseNames as $name) {
+                if (preg_match($pattern, $name) === 1) {
+                    return true;
+                }
+            }
+        }
+
+        if ($folder->relationLoaded('children')) {
+            foreach ($folder->children as $child) {
+                if ($this->repositoryLeadsToCourse($child, $courseNames)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     /**

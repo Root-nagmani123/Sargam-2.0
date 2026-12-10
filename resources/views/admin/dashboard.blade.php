@@ -26,6 +26,11 @@ $noticeWidgetLimit = 5;
 $noticeFeedQuery = notice_feed_query_by_role();
 $noticeTotalCount = $noticeFeedQuery ? (clone $noticeFeedQuery)->count() : 0;
 $notices = $noticeFeedQuery ? $noticeFeedQuery->limit($noticeWidgetLimit)->get() : collect();
+$readNoticePks = $notices->isEmpty() ? collect() : DB::table('notice_reads')
+->where('user_id', Auth::id())
+->whereIn('notice_pk', $notices->pluck('pk'))
+->pluck('notice_pk')
+->flip();
 $hour = (int) date('G');
 $greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good evening' ); $userName=$user ?
     (trim(($user->first_name ?? '') . ' ' . ($user->last_name ?? '')) ?: ($user->name ?? 'User')) : 'User';
@@ -125,7 +130,7 @@ $greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good
                         <ellipse cx="80" cy="114" rx="60" ry="6" fill="#e5e7eb" />
 
                         {{-- Bottom tier --}}
-                        <rect x="28" y="78" width="104" height="34" rx="6" fill="#004a93" />
+                        <rect x="28" y="78" width="104" height="34" rx="6" fill="#004384" />
                         <rect x="28" y="98" width="104" height="4" fill="#f5b301" />
                         <g fill="#ffffff" opacity="0.85">
                             <circle cx="40" cy="90" r="2.2" /><circle cx="56" cy="90" r="2.2" /><circle cx="72" cy="90" r="2.2" />
@@ -201,39 +206,36 @@ $greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good
         </div>
         @endif
 
-        <div class="card dashboard-hero-card shadow-sm rounded-3 border-0 mb-3">
-            <div class="card-body py-3 px-4">
-                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
-                    <div class="min-w-0">
-                        <p class="text-body-secondary mb-1 small">
-                            {{ $greeting }},
-                            <span class="text-primary fw-semibold">{{ $userName }}</span>
-                        </p>
-                        @php
-                            $dashboardTitle = $dashboardModule && $dashboardModule->slug !== 'home'
-                                ? $dashboardModule->name.' Dashboard' : 'Dashboard';
-                        @endphp
-                        <h1 class="h3 fw-bold text-dark mb-0">{{ $dashboardTitle }}</h1>
-                        <div id="dashboard-hero-action" aria-live="polite">
-                            @include('admin.dashboard.partials.hero-action')
-                        </div>
+        {{-- Same shell as the new-design page header (x-breadcrum): white, hairline
+             border, 1.25rem title, 2.5rem action controls on one centre line. --}}
+        <div class="dashboard-hero-card rounded-1 px-3 px-md-4 py-3 mb-3">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+                <div class="min-w-0">
+                    <p class="dashboard-hero-greeting mb-1">
+                        {{ $greeting }},
+                        <span class="text-primary fw-semibold">{{ $userName }}</span>
+                    </p>
+                    @php
+                        $dashboardTitle = $dashboardModule && $dashboardModule->slug !== 'home'
+                            ? $dashboardModule->name.' Dashboard' : 'Dashboard';
+                    @endphp
+                    <h1 class="dashboard-hero-title mb-0">{{ $dashboardTitle }}</h1>
+                    <div id="dashboard-hero-action" aria-live="polite">
+                        @include('admin.dashboard.partials.hero-action')
                     </div>
-                    <div class="ms-auto d-flex align-items-center gap-2 gap-md-3">
-                        @if($customiseCards->isNotEmpty() || $customisePanels->isNotEmpty())
-                        <button type="button" class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1"
-                            data-bs-toggle="modal" data-bs-target="#dashboardCustomiseModal">
-                            <i class="bi bi-sliders" aria-hidden="true"></i> Customise
-                        </button>
-                        @endif
-                        <i class="bi bi-clock text-primary lh-1 fs-5" aria-hidden="true"></i>
-                        <div class="lh-sm text-end">
-                            <div class="text-primary fw-bold tabular-nums lh-1 fs-5">
-                                <span id="dashboard-live-time">{{ now()->format('H:i') }}</span>
-                            </div>
-                            <p class="text-body-secondary small mb-0 mt-1">
-                                {{ now()->format('l, d F Y') }}
-                            </p>
-                        </div>
+                </div>
+                <div class="dashboard-hero-tools ms-auto d-flex flex-wrap align-items-center gap-2">
+                    @if($customiseCards->isNotEmpty() || $customisePanels->isNotEmpty())
+                    <button type="button" class="btn btn-outline-primary dashboard-hero-btn d-inline-flex align-items-center gap-2"
+                        data-bs-toggle="modal" data-bs-target="#dashboardCustomiseModal">
+                        <i class="bi bi-sliders" aria-hidden="true"></i> Customise
+                    </button>
+                    @endif
+                    <div class="dashboard-hero-clock d-inline-flex align-items-center gap-2">
+                        <i class="bi bi-clock" aria-hidden="true"></i>
+                        <span class="dashboard-hero-clock__time" id="dashboard-live-time">{{ now()->format('H:i') }}</span>
+                        <span class="dashboard-hero-clock__sep" aria-hidden="true"></span>
+                        <span class="dashboard-hero-clock__date">{{ now()->format('l, d F Y') }}</span>
                     </div>
                 </div>
             </div>
@@ -334,7 +336,7 @@ $greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good
             })();
         </script>
 
-        @include('admin.dashboard.partials.ot-election-banner', ['driveSlides' => $driveSlides ?? []])
+        @include('admin.dashboard.partials.ot-drive-banner-slider', ['driveSlides' => $driveSlides ?? []])
 
         @if($cardsToRender->isEmpty() && empty($enabledWidgetKeys))
         <div class="ds-empty-state mb-4">
@@ -348,7 +350,7 @@ $greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good
         </div>
         @endif
 
-        <div class="row g-3 g-lg-4">
+        <div class="row g-3 g-lg-4 dashboard-widget-row">
             <div class="col-12 col-xl">
                 {{-- Level with the right-hand panels (House wise Performance, ...). --}}
                 @include('admin.dashboard.partials.module-preview')
@@ -422,16 +424,17 @@ $greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good
                             );
                             @endphp
                             <li class="dashboard-notice-row">
-                                <div class="dashboard-notice-item"
+                                <div class="dashboard-notice-item {{ $readNoticePks->has($notice->pk) ? 'dashboard-notice-item--read' : '' }}"
                                     data-notice-pk="{{ $notice->pk }}"
+                                    data-notice-read-url="{{ route('admin.notice.read', $notice->pk) }}"
                                     data-notice-title="{{ $notice->notice_title ?? '' }}"
                                     data-notice-desc='@json(notice_safe_html($notice->description ?? ""))'
                                     data-notice-badge="{{ $noticeCategory }}"
                                     data-notice-meta="{{ $noticeMeta }}"
                                     data-notice-doc="{{ $notice->document ? route('admin.notice.attachment', $notice->pk) : '' }}"
-                                    role="button" tabindex="0"
-                                    aria-label="View notice: {{ $notice->notice_title ?? 'Notice' }}">
-                                    <span class="dashboard-notice-title">{{ $notice->notice_title }}</span>
+                                    >
+                                    {{-- The title is the keyboard control: the item also holds the attachment link, and a button may not contain a link. --}}
+                                    <span class="dashboard-notice-title" role="button" tabindex="0" aria-label="View notice: {{ $notice->notice_title ?? 'Notice' }}">{{ $notice->notice_title }}</span>
                                     <div class="dashboard-notice-meta">
                                         <small class="dashboard-notice-byline">
                                             @if($noticeAuthor !== '')
@@ -1481,7 +1484,7 @@ $greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good
         var ctx = canvas.getContext('2d');
         var BURST_EVERY = 2500;
         var GRAVITY = 0.15;
-        var colors = ['#004a93', '#3498db', '#b12923', '#e74c3c', '#f5b301', '#ffd666', '#2ecc71', '#9b59b6', '#ff7aa2'];
+        var colors = ['#004384', '#3498db', '#b12923', '#e74c3c', '#f5b301', '#ffd666', '#2ecc71', '#9b59b6', '#ff7aa2'];
         var W = 0, H = 0, pieces = [], lastBurst = -Infinity, animFrame;
 
         function resize() {
@@ -1559,7 +1562,7 @@ $greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good
         var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         var canvas = document.getElementById('bday-celebration-canvas');
         var ctx = canvas.getContext('2d');
-        var colors = ['#f5b301', '#ffd666', '#b12923', '#e74c3c', '#004a93', '#3498db', '#2ecc71', '#9b59b6', '#ff7aa2', '#ffffff'];
+        var colors = ['#f5b301', '#ffd666', '#b12923', '#e74c3c', '#004384', '#3498db', '#2ecc71', '#9b59b6', '#ff7aa2', '#ffffff'];
         var pieces = [], raf = null, closed = false, W = 0, H = 0;
 
         function resize() {
@@ -1733,7 +1736,25 @@ $greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good
         var modalEl = document.getElementById('dashboard-notice-modal');
         if (!modalEl) return;
 
+        // Read state is stored server-side (notice_reads), so it follows the user across devices.
+        function markNoticeRead(card) {
+            if (card.classList.contains('dashboard-notice-item--read')) return;
+            card.classList.add('dashboard-notice-item--read');
+            fetch(card.dataset.noticeReadUrl, {
+                method: 'POST',
+                headers: {
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '{{ csrf_token() }}',
+                    'Accept': 'application/json'
+                }
+            }).then(function (r) {
+                if (!r.ok) card.classList.remove('dashboard-notice-item--read');
+            }).catch(function () {
+                card.classList.remove('dashboard-notice-item--read');
+            });
+        }
+
         function openNoticeModal(card) {
+            markNoticeRead(card);
             document.getElementById('dashboard-notice-modal-label').textContent = card.dataset.noticeTitle || '';
             document.getElementById('dashboard-notice-modal-meta').textContent = card.dataset.noticeMeta || '';
 
@@ -1770,6 +1791,8 @@ $greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good
 
         document.addEventListener('keydown', function (e) {
             if (e.key !== 'Enter' && e.key !== ' ') return;
+            // Enter on the attachment link must follow the link, as a click does.
+            if (e.target.closest && e.target.closest('.dashboard-notice-attachment')) return;
             var card = e.target.closest ? e.target.closest('.dashboard-notice-item[data-notice-pk]') : null;
             if (!card) return;
             e.preventDefault();

@@ -60,7 +60,7 @@
 .fc-sms-option:has(.fc-sms-template-radio:checked) {
     border-color: var(--ds-primary);
     box-shadow: var(--ds-focus-ring);
-    background: rgba(var(--bs-primary-rgb, 0 74 147), 0.03);
+    background: rgba(var(--bs-primary-rgb, 0 67 132), 0.03);
 }
 .fc-sms-option .form-check-label { cursor: pointer; }
 .fc-sms-option-title { font-weight: 600; color: var(--ds-ink); }

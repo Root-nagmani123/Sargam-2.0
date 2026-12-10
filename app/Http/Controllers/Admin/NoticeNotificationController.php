@@ -22,6 +22,7 @@ class NoticeNotificationController extends Controller
 {
     private const TYPES = ['Course notice', 'Office order', 'Personal', 'Office notice', 'Service related'];
     private const TARGETS = ['Office trainee', 'Staff/Faculty', 'All'];
+    public const PER_PAGE_OPTIONS = [10, 25, 50, 100];
 
     /**
      * The menus that link to this screen (menus 17 "Notice Notifications" and 198
@@ -43,7 +44,29 @@ class NoticeNotificationController extends Controller
             }
 
             return $next($request);
-        })->except(['attachment']);
+        })->except(['attachment', 'markRead']);
+    }
+
+    /**
+     * Record that the signed-in user opened this notice (dashboard read state).
+     * Only a notice in the user's own feed can be marked, as for attachment().
+     */
+    public function markRead(int $id)
+    {
+        $visible = notice_feed_query_by_role('all')
+            ?->where('notices_notification.pk', $id)
+            ->exists();
+
+        if (! $visible) {
+            abort(404);
+        }
+
+        DB::table('notice_reads')->insertOrIgnore([
+            'user_id' => Auth::id(),
+            'notice_pk' => $id,
+        ]);
+
+        return response()->json(['success' => true]);
     }
 
     /**
@@ -140,8 +163,12 @@ class NoticeNotificationController extends Controller
             });
         }
 
+        // Rows per page from the footer picker; (int) not (string) so ?per_page[]= can't 500.
+        $perPage = (int) $request->input('per_page');
+        $perPage = in_array($perPage, self::PER_PAGE_OPTIONS, true) ? $perPage : self::PER_PAGE_OPTIONS[0];
+
         // Pagination with filters
-        $notices = $query->paginate(10)->appends($request->all());
+        $notices = $query->paginate($perPage)->appends($request->all());
 
         // Courses dropdown
         $courses = CourseMaster::select('pk', 'course_name')->where('active_inactive', 1)->where('end_date', '>=', now()->toDateString())->get();

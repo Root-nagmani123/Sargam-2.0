@@ -345,10 +345,32 @@ class UserController extends Controller
             ->values();
         $hiddenCardCount = count(array_intersect($layout['hidden'], $allCards->pluck('key')->all()));
 
-        // An OT's Drive Banner Slider (one slide per open drive), on Home only.
-        $driveSlides = (! $dashboardModule || $dashboardModule->slug === 'home') && isTraineeLogin()
-            ? \App\Services\ClubSociety\OtElectionBanner::slides(auth_student_master_pk() ? (int) auth_student_master_pk() : null)
-            : [];
+        // An OT's drive cards (Club/ Society election, ECM), on Home only.
+        $otHome      = (! $dashboardModule || $dashboardModule->slug === 'home') && isTraineeLogin();
+        $otStudentPk = $otHome && auth_student_master_pk() ? (int) auth_student_master_pk() : null;
+        $electionBanner = $otHome ? \App\Services\ClubSociety\OtElectionBanner::forStudent($otStudentPk) : null;
+        $ecmBanner      = $otHome ? \App\Services\ClubSociety\OtEcmBanner::forStudent($otStudentPk) : null;
+
+        // The drive banner slider: one slide per drive that has something to show the OT.
+        $driveSlides = [];
+        if ($electionBanner) {
+            $driveSlides[] = [
+                'key'        => 'election',
+                'tab'        => 'Election Drive',
+                'view'       => 'admin.dashboard.partials.ot-election-banner',
+                'data'       => ['electionBanner' => $electionBanner],
+                'labelledby' => 'otElectionBannerTitle',
+            ];
+        }
+        if ($ecmBanner) {
+            $driveSlides[] = [
+                'key'        => 'ecm',
+                'tab'        => 'ECM Drive',
+                'view'       => 'admin.dashboard.partials.ot-ecm-banner',
+                'data'       => ['ecmBanner' => $ecmBanner],
+                'labelledby' => 'otEcmBannerTitle',
+            ];
+        }
 
         return view('admin.dashboard', compact(
             'driveSlides',
@@ -8816,7 +8838,14 @@ class UserController extends Controller
             $isAdministrator = $actor !== null
                 && $actor->roles()->whereIn('name', ['Admin', 'Super Admin', 'SuperAdmin'])->exists();
 
-            if (($allowed['admin_only'] ?? false) && ! $isAdministrator) {
+            // A notice author may flip their own notice: the list shows them only
+            // their own, and delete needs it inactive first.
+            $ownsNotice = $table === 'notices_notification'
+                && $actor !== null
+                && canAuthorNotices()
+                && (int) DB::table($table)->where('pk', $id)->value('created_by') === (int) $actor->getKey();
+
+            if (($allowed['admin_only'] ?? false) && ! $isAdministrator && ! $ownsNotice) {
                 \Log::warning('Refused a toggle-status request on a privileged table', LogSafe::context([
                     'user' => optional(auth()->user())->getKey(),
                     'table' => $table,

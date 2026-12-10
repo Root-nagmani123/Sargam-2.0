@@ -91,6 +91,89 @@ class OtExemptionResolver
         return $this->reasonFor($studentId) !== null;
     }
 
+    /**
+     * Resolve the duty and medical verdicts for many OTs of this session at once.
+     *
+     * Without this, every OT costs four queries (three duty types + medical) the
+     * first time it is asked about, so a 641-OT mark sheet ran ~2,600 queries.
+     * This runs the same filters with whereIn — two queries in total — and fills
+     * the same cache the per-student methods read, so their answers are unchanged.
+     * OTs not in $studentIds still resolve one by one as before.
+     *
+     * @param  iterable<int>  $studentIds
+     */
+    public function preload(iterable $studentIds): void
+    {
+        $ids = [];
+        foreach ($studentIds as $id) {
+            $id = (int) $id;
+            if ($id > 0 && !isset($this->cache[$id]['reason'])) {
+                $ids[$id] = $id;
+            }
+        }
+        if (empty($ids)) {
+            return;
+        }
+        $ids = array_values($ids);
+
+        $timetable = $this->timetable();
+        if (!$timetable) {
+            // Same verdict hasDuty()/resolveMedical() give when the session is missing.
+            foreach ($ids as $id) {
+                foreach (array_keys(self::DUTY_LABELS) as $key) {
+                    $this->cache[$id]['duty:' . $key] = false;
+                }
+                $this->cache[$id]['medical'] = false;
+            }
+            return;
+        }
+
+        $typePks = array_filter($this->dutyTypes());
+        $duties = collect();
+        if (!empty($typePks)) {
+            foreach (array_chunk($ids, 1000) as $chunk) {
+                $duties = $duties->concat(
+                    MDOEscotDutyMap::where('course_master_pk', $this->coursePk)
+                        ->whereIn('mdo_duty_type_master_pk', array_values($typePks))
+                        ->whereIn('selected_student_list', $chunk)
+                        ->whereDate('mdo_date', '=', $timetable->START_DATE)
+                        ->get()
+                );
+            }
+        }
+        $dutiesBy = $duties->groupBy(fn ($d) => (int) $d->selected_student_list . '|' . (int) $d->mdo_duty_type_master_pk);
+
+        $date = $timetable->START_DATE;
+        $medicals = collect();
+        foreach (array_chunk($ids, 1000) as $chunk) {
+            $medicals = $medicals->concat(
+                StudentMedicalExemption::where('course_master_pk', $this->coursePk)
+                    ->whereIn('student_master_pk', $chunk)
+                    ->where('active_inactive', 1)
+                    ->whereDate('from_date', '<=', $date)
+                    ->where(function ($q) use ($date) {
+                        $q->whereNull('to_date')->orWhereDate('to_date', '>=', $date);
+                    })
+                    ->get()
+            );
+        }
+        $medicalsBy = $medicals->groupBy(fn ($m) => (int) $m->student_master_pk);
+
+        foreach ($ids as $id) {
+            foreach (array_keys(self::DUTY_LABELS) as $key) {
+                $typePk = $this->dutyTypes()[$key] ?? null;
+                $this->cache[$id]['duty:' . $key] = !empty($typePk)
+                    && $dutiesBy->get($id . '|' . (int) $typePk, collect())
+                        ->contains(fn ($duty) => self::overlapsSession($timetable->class_session, $duty->Time_from, $duty->Time_to));
+            }
+            $this->cache[$id]['medical'] = self::coveringMedicalExemption(
+                $medicalsBy->get($id, collect()),
+                $date,
+                $timetable->class_session
+            ) !== null;
+        }
+    }
+
     /** The key {@see coveredSessions()} answers under. */
     public static function sessionKey(int $studentId, int $coursePk, int $timetablePk): string
     {

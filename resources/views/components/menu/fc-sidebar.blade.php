@@ -283,12 +283,14 @@
                     </a>
                 </li>
                 @endif
+                @if (hasMenuPermission('travel_plan_report'))
                 <li class="sidebar-item {{ request()->routeIs('admin.travel.*') ? 'active' : '' }}">
                     <a class="sidebar-link {{ request()->routeIs('admin.travel.*') ? 'active' : '' }}"
                         href="{{ route('admin.travel.index') }}">
                         <span class="hide-menu small small-sm-normal text-nowrap">Travel Plans (Admin)</span>
                     </a>
                 </li>
+                @endif
                 <li class="sidebar-item {{ request()->routeIs('admin.reports.*') && !request()->routeIs('admin.reports.descriptive-roll*') ? 'active' : '' }}">
                     <a class="sidebar-link {{ request()->routeIs('admin.reports.*') && !request()->routeIs('admin.reports.descriptive-roll*') ? 'active' : '' }}"
                         href="{{ route('admin.reports.overview') }}">
