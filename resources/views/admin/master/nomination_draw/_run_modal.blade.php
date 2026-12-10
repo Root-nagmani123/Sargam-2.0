@@ -5,11 +5,17 @@
     $runPk  = old('run_by', $board->stage1->run_by_employee_pk ?? ($runBy->pk ?? null));
     $runTxt = $runPk ? ($board->employees[(int) $runPk] ?? ($runBy && (int) $runBy->pk === (int) $runPk ? \App\Services\ClubSociety\NominationService::fullName($runBy) : 'Employee #' . $runPk)) : null;
     $chosen = old('witness', $board->stage1->witness_employee_pk ?? null);
+    // $optional: every field may be left blank (the default for every draw). $rerun: run the draw again.
+    $optional = $optional ?? true;
+    $rerun    = $rerun ?? false;
+    $req      = $optional ? '' : 'required';
+    $star     = $optional ? '' : ' <span class="text-danger">*</span>';
 @endphp
 <div class="modal fade" id="{{ $id }}" tabindex="-1" aria-labelledby="{{ $id }}Title" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-lg">
         <form method="POST" action="{{ $action }}" class="modal-content">
             @csrf
+            @if ($rerun)<input type="hidden" name="rerun" value="1">@endif
             <div class="modal-header">
                 <h2 class="modal-title h5" id="{{ $id }}Title">{{ $title }}</h2>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
@@ -17,16 +23,16 @@
             <div class="modal-body">
                 <div class="row g-3">
                     <div class="col-12 col-md-6">
-                        <label for="{{ $id }}Venue" class="form-label fw-semibold">Venue (house meeting) <span class="text-danger">*</span></label>
-                        <input type="text" id="{{ $id }}Venue" name="venue" class="form-control" maxlength="255" required value="{{ $venue }}">
+                        <label for="{{ $id }}Venue" class="form-label fw-semibold">Venue (house meeting){!! $star !!}</label>
+                        <input type="text" id="{{ $id }}Venue" name="venue" class="form-control" maxlength="255" {{ $req }} value="{{ $venue }}">
                     </div>
                     <div class="col-12 col-md-6">
-                        <label for="{{ $id }}At" class="form-label fw-semibold">Date &amp; Time <span class="text-danger">*</span></label>
-                        <input type="datetime-local" id="{{ $id }}At" name="run_at" class="form-control" required value="{{ $runAt }}">
+                        <label for="{{ $id }}At" class="form-label fw-semibold">Date &amp; Time{!! $star !!}</label>
+                        <input type="datetime-local" id="{{ $id }}At" name="run_at" class="form-control" {{ $req }} value="{{ $runAt }}">
                     </div>
                     <div class="col-12 col-md-6">
-                        <label for="{{ $id }}RunBy" class="form-label fw-semibold">Run by (IT Technical Assistant) <span class="text-danger">*</span></label>
-                        <select id="{{ $id }}RunBy" name="run_by" class="form-select nd-employee" required data-placeholder="Search an employee">
+                        <label for="{{ $id }}RunBy" class="form-label fw-semibold">Run by (IT Technical Assistant){!! $star !!}</label>
+                        <select id="{{ $id }}RunBy" name="run_by" class="form-select nd-employee" {{ $req }} data-placeholder="Search an employee">
                             <option value=""></option>
                             @if ($runPk)
                                 <option value="{{ $runPk }}" selected>{{ $runTxt }}</option>
@@ -34,8 +40,8 @@
                         </select>
                     </div>
                     <div class="col-12 col-md-6">
-                        <label for="{{ $id }}Witness" class="form-label fw-semibold">In presence of (DN/ADN)@if ($board->rule->dn_must_attend) <span class="text-danger">*</span>@endif</label>
-                        <select id="{{ $id }}Witness" name="witness" class="form-select" @if ($board->rule->dn_must_attend) required @endif>
+                        <label for="{{ $id }}Witness" class="form-label fw-semibold">In presence of (DN/ADN)@if ($board->rule->dn_must_attend && ! $optional) <span class="text-danger">*</span>@endif</label>
+                        <select id="{{ $id }}Witness" name="witness" class="form-select" @if ($board->rule->dn_must_attend && ! $optional) required @endif>
                             <option value="">Choose the DN or ADN</option>
                             @foreach ($board->staff as $s)
                                 <option value="{{ $s->pk }}" @selected((int) $chosen === $s->pk)>{{ $s->label }}</option>
@@ -58,6 +64,9 @@
                             </tbody>
                         </table>
                     </div>
+                @endif
+                @if ($rerun)
+                    <div class="alert alert-warning mt-3 mb-0" role="alert"><i class="bi bi-arrow-repeat" aria-hidden="true"></i> {{ $rerunNote ?? 'The current result is replaced by a new draw with a new Run ID. The earlier run stays on record.' }}</div>
                 @endif
                 <p class="nd-sub mt-3 mb-0"><i class="bi bi-lock" aria-hidden="true"></i> Once run, the shuffled order is locked and saved with a Run ID.</p>
             </div>

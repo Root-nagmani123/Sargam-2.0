@@ -1,4 +1,4 @@
-{{-- Download (CSV / Excel / PDF) and Print for a Club/ Society master grid.
+{{-- Download (Excel / PDF) and Print for a Club/ Society master grid.
      Props: $exportRoute (takes {format}), $printRoute.
      Every link carries data-grid-export; the page's script adds ?cols= to it. --}}
 <div class="d-flex flex-wrap justify-content-end gap-2 mb-3">
@@ -8,11 +8,6 @@
             <i class="bi bi-download" aria-hidden="true"></i><span>Download</span>
         </button>
         <ul class="dropdown-menu dropdown-menu-end">
-            <li>
-                <a class="dropdown-item" data-grid-export href="{{ route($exportRoute, ['format' => 'csv']) }}">
-                    <i class="bi bi-filetype-csv me-1" aria-hidden="true"></i> CSV
-                </a>
-            </li>
             <li>
                 <a class="dropdown-item" data-grid-export href="{{ route($exportRoute, ['format' => 'excel']) }}">
                     <i class="bi bi-file-earmark-excel me-1" aria-hidden="true"></i> Excel (.xlsx)

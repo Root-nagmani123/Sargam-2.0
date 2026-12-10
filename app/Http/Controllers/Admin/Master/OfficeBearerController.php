@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin\Master;
 
 use App\DataTables\Master\OfficeBearerDataTable;
 use App\Exports\OfficeBearerExport;
+use App\Http\Controllers\Concerns\PrintViewAsPdf;
 use App\Http\Controllers\Controller;
 use App\Models\ClubSocietyMaster;
 use App\Services\ClubSociety\OfficeBearerChangeService;
@@ -23,6 +24,8 @@ use Maatwebsite\Excel\Facades\Excel;
  */
 class OfficeBearerController extends Controller
 {
+    use PrintViewAsPdf;
+
     public function index(OfficeBearerDataTable $dataTable)
     {
         return $dataTable->render('admin.master.office_bearer.index', [
@@ -94,11 +97,11 @@ class OfficeBearerController extends Controller
             }
         }
 
-        return view('admin.master.office_bearer.export_print', [
+        return $this->printOrPdf($request, view('admin.master.office_bearer.export_print', [
             'rows'       => self::rows($status, $coursePk, $clubPk),
             'exportDate' => now()->format('d M Y, h:i A'),
             'filterLine' => implode(' &nbsp;|&nbsp; ', $filterBits),
-        ]);
+        ]), 'OfficeBearers');
     }
 
     private function courseOptions(string $status)

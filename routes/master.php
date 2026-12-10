@@ -345,6 +345,7 @@ Route::prefix('master')->name('master.')->middleware('auth')->group(function () 
             Route::get('/nominations/{id}/export', 'exportNominations')->name('nominations.export');
             Route::get('/nominations/{id}/print', 'printNominations')->name('nominations.print');
             Route::get('/result/{id}', 'showResult')->name('result');
+            Route::get('/result/{id}/export/{format}', 'exportResult')->name('result.export');
             Route::post('/result/{id}/draw-tie', 'drawTie')->name('result.draw.tie');
         });
 
@@ -371,6 +372,7 @@ Route::prefix('master')->name('master.')->middleware('auth')->group(function () 
         ->middleware(EnsureMenuPermission::class.':house_nominations')
         ->controller(HouseNominationController::class)->group(function () {
             Route::get('/', 'index')->name('index');
+            Route::get('/{course}/export/{format}', 'export')->name('export');
             Route::post('/{course}/dn-adn', 'storeStaffNomination')
                 ->middleware(EnsureClubSocietySuperAdmin::class)
                 ->name('dn_adn.store');
@@ -384,6 +386,8 @@ Route::prefix('master')->name('master.')->middleware('auth')->group(function () 
         ->controller(NominationDrawController::class)->group(function () {
             Route::get('/', 'index')->name('index');
             Route::get('/employees', 'employees')->name('employees');
+            Route::get('/export/{format}', 'drivesExport')->name('drives.export');
+            Route::get('/{course}/result/{format}', 'resultExport')->name('result.export');
             Route::middleware(EnsureClubSocietySuperAdmin::class)->group(function () {
                 Route::post('/{course}/{house}/stage1', 'runStage1')->name('stage1');
                 Route::post('/runs/{run}/two-post', 'confirmChoice')->name('two_post');
@@ -506,5 +510,6 @@ Route::prefix('club-society/office-bearers')->name('club.society.office.bearers.
     ->controller(OtOfficeBearerController::class)->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/{course}/print', 'print')->name('print');
+        Route::get('/{course}/download/{format}', 'download')->name('download');
         Route::get('/{course}/orders/{order}/pdf', 'orderPdf')->name('order.pdf');
     });
