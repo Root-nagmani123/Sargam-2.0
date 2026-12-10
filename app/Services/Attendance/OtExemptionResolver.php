@@ -33,7 +33,7 @@ class OtExemptionResolver
     public const OTHER = 'Other Duty';
 
     /** Approved leave_application types that make an OT Absent for a session. */
-    public const LEAVE_PT = 'PT Exemption';
+    public const LEAVE_PT = 'General Exemption from PT';
     public const LEAVE_GENERAL = 'General Leave';
 
     private const LEAVE_LABELS = [
@@ -110,7 +110,7 @@ class OtExemptionResolver
 
     /**
      * The approved PT Exemption / General Leave (leave_application) covering this
-     * session, or null: ['type' => 'PT Exemption'|'General Leave', 'period' => text].
+     * session, or null: ['type' => 'General Exemption from PT'|'General Leave', 'period' => text].
      * Shown in the mark sheet's Leave column whether or not it decides the status.
      */
     public function leaveFor(int $studentId): ?array
