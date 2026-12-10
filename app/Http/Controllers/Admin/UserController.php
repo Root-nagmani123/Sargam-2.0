@@ -1464,10 +1464,11 @@ class UserController extends Controller
             'types'        => $distinctOf('notices_notification.notice_type'),
             'depts'        => $distinctOf('notice_author_dept.department_name'),
             // A combined notice stores "Office trainee, Staff/Faculty"; offer its
-            // parts, not the joined string, so each audience is one option.
+            // parts, not the joined string, so each audience is one option. Case-blind,
+            // like the column's collation: legacy rows say "Office Trainee".
             'audiences'    => $distinctOf('notices_notification.target_audience')
                 ->flatMap(fn ($v) => array_map('trim', explode(',', $v)))
-                ->filter()->unique()->sort()->values(),
+                ->filter()->unique(fn ($v) => mb_strtolower($v))->sort()->values(),
             'years'        => $years,
             'archiveCount' => $archiveCount,
         ];

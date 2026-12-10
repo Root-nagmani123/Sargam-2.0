@@ -182,6 +182,30 @@ class NoticeMultipleAudienceTest extends TestCase
         $this->assertContains($notice, $pks($notices), 'a trainee filtering Office trainee sees it');
     }
 
+    public function test_dashboard_audience_options_list_each_audience_once_whatever_its_case(): void
+    {
+        [$course, $trainee] = $this->twoTrainees();
+
+        // A combined notice ("Office trainee, ...") and a legacy one spelled "Office Trainee", same course.
+        $this->store(['course_master_pks' => [(string) $course], 'ot_scope' => 'all', 'staff_scope' => 'all']);
+        $row = (array) DB::table('notices_notification')->orderByDesc('pk')->first();
+        unset($row['pk']);
+        $legacy = (int) DB::table('notices_notification')->insertGetId(array_merge($row, [
+            'notice_title' => 'Legacy spelling probe', 'target_audience' => 'Office Trainee',
+        ]));
+        DB::table('notice_audience_map')->insert(['notices_notification_pk' => $legacy, 'audience_type' => 'C', 'reference_pk' => $course]);
+
+        $this->actingAs($trainee);
+        session(['user_roles' => ['Student-OT']]);
+        $build = new \ReflectionMethod(UserController::class, 'buildNoticeFeed');
+        $build->setAccessible(true);
+        [$notices, $options] = $build->invoke(app(UserController::class), Request::create('/', 'GET', ['notice_audience' => 'Office trainee', 'q' => 'Legacy spelling probe']));
+
+        $this->assertContains($legacy, collect($notices->items())->pluck('pk')->map(fn ($pk) => (int) $pk)->all(), 'the trainee sees the legacy notice');
+        $ot = $options['audiences']->filter(fn ($a) => strtolower($a) === 'office trainee');
+        $this->assertCount(1, $ot, 'one Officer Trainee option, not one per spelling: '.$options['audiences']->implode(' | '));
+    }
+
     public function test_a_courseless_legacy_ot_notice_cannot_also_go_to_staff(): void
     {
         $row = (array) DB::table('notices_notification')->orderByDesc('pk')->first();
