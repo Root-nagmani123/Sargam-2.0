@@ -15,11 +15,11 @@
     .ao-doc .ao-center { text-align: center; }
     .ao-doc .ao-lh { text-align: center; font-size: 13pt; }
     .ao-doc .ao-meta { width: 100%; margin: 10pt 0 2pt; border-collapse: collapse; }
-    .ao-doc .ao-meta td { font-size: 12pt; padding: 0; border: 0; }
+    .ao-doc .ao-meta td { font-family: freeserif, "Times New Roman", serif; font-size: 12pt; padding: 0; border: 0; }
     .ao-doc .ao-section { text-align: center; font-weight: bold; text-decoration: underline; font-size: 13pt; margin-bottom: 8pt; }
     .ao-doc .ao-intro { text-align: justify; text-indent: 36pt; margin: 12pt 0 14pt; }
     .ao-doc table.ao-body { width: 100%; border-collapse: collapse; margin-bottom: 16pt; page-break-inside: avoid; }
-    .ao-doc table.ao-body th, .ao-doc table.ao-body td { border: 0.8pt solid #000; padding: 1.5pt 5pt; font-size: 11.5pt; }
+    .ao-doc table.ao-body th, .ao-doc table.ao-body td { border: 0.8pt solid #000; padding: 1.5pt 5pt; font-family: freeserif, "Times New Roman", serif; font-size: 11.5pt; }
     .ao-doc table.ao-body th { font-weight: bold; text-align: center; vertical-align: middle; padding: 3pt 5pt; }
     .ao-doc table.ao-body th.ao-tl { text-align: left; vertical-align: top; }
     .ao-doc table.ao-body td.ao-sl { font-weight: bold; text-align: center; vertical-align: middle; }
@@ -68,7 +68,8 @@
                 }
             }
         @endphp
-        <table class="ao-body">
+        {{-- autosize="1": mPDF must not shrink a table to fit the page, so every table keeps the same type size. --}}
+        <table class="ao-body" autosize="1">
             <thead>
                 <tr>
                     <th class="ao-tl" style="width:7%;">Sl. No.</th>
