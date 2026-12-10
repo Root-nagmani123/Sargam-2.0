@@ -558,7 +558,9 @@ class SocietyActivityService
                     $locked = DB::table('society_activity')->where('pk', $existing->pk)->lockForUpdate()->first();
                     $update = $row;
                     if ($publish && $locked->status !== 'PUBLISHED') {
-                        $update += ['status' => 'PUBLISHED', 'published_at' => $now];
+                        // BR-M3: the organising house is the creator's House when it is published.
+                        $update += ['status' => 'PUBLISHED', 'published_at' => $now,
+                            'organising_house_group_pk' => self::houseGroupOf((int) $locked->created_by_student_pk, (int) $locked->course_master_pk)];
                     }
                     if ($locked->status === 'PUBLISHED') {
                         self::logChanges($locked, $update, $studentPk, $userPk, $now);
@@ -572,6 +574,7 @@ class SocietyActivityService
                         'created_by_student_pk' => $creatorPk,
                         'status'                => $publish ? 'PUBLISHED' : 'DRAFT',
                         'published_at'          => $publish ? $now : null,
+                        'organising_house_group_pk' => $publish ? self::houseGroupOf($creatorPk, $coursePk) : null,
                         'created_by'            => $userPk,
                     ], 'pk');
                 }
@@ -782,6 +785,19 @@ class SocietyActivityService
             'pk' => $pk, 'name' => $people[$pk]->name, 'code' => $people[$pk]->code, 'photo' => $people[$pk]->photo,
             'position' => $posts[$pk] ?? 'Office bearer', 'creator' => $pk === (int) $row->created_by_student_pk,
         ] : null)->filter()->values();
+    }
+
+    /** The OT's House (group pk) in a course, or null. */
+    public static function houseGroupOf(int $studentPk, int $coursePk): ?int
+    {
+        $pk = DB::table('student_course_group_map as m')
+            ->join('group_type_master_course_master_map as g', 'g.pk', '=', 'm.group_type_master_course_master_map_pk')
+            ->join('course_group_type_master as t', 't.pk', '=', 'g.type_name')
+            ->where('g.course_name', $coursePk)->where('m.active_inactive', 1)->where('m.student_master_pk', $studentPk)
+            ->whereRaw('LOWER(t.type_name) LIKE ?', ['%house%'])
+            ->value('g.pk');
+
+        return $pk ? (int) $pk : null;
     }
 
     /** @return array<int, string> student pk => House name in the course */

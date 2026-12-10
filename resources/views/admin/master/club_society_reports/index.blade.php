@@ -32,7 +32,8 @@
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3 rp-noprint">
         <div class="rp-segment" role="group" aria-label="Report">
             <a class="active" aria-current="page" href="{{ route('master.club.society.reports.index', ['course' => $coursePk]) }}">Nomination Summary</a>
-            <span title="To be specified (BRD Addendum Q-11)" aria-disabled="true">Result Summary</span>
+            <span title="To be specified (BRD Q-11)" aria-disabled="true">Result Summary</span>
+            <a href="{{ route('master.club.society.reports.activity', ['course' => $coursePk]) }}">Activity Participation</a>
         </div>
         @if ($report)
             <div class="d-flex gap-2">

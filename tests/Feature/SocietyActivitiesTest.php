@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Services\ClubSociety\ActivityParticipationReport as Participation;
 use App\Services\ClubSociety\AppointmentOrderService as Orders;
 use App\Services\ClubSociety\SocietyActivityService as Activities;
 use Illuminate\Http\UploadedFile;
@@ -31,6 +32,7 @@ class SocietyActivitiesTest extends TestCase
         parent::setUp();
         $this->bootElection();
         (include database_path('migrations/society/2026_12_08_000029_create_society_activity_tables.php'))->up();
+        (include database_path('migrations/society/2026_12_10_000032_add_organising_house_to_society_activity.php'))->up();
         Schema::table('user_credentials', function ($t) {
             $t->string('user_id')->nullable();
             $t->string('user_category')->nullable();
@@ -442,6 +444,71 @@ class SocietyActivitiesTest extends TestCase
         $this->asAdmin()->get(route('master.society.activities.show', $a->pk))
             ->assertSee('Added on the spot · 15/10/2026, 10:00 AM')->assertSee('OT added on the spot');
         $this->asOt(3408)->get(route('club.society.activities.index'))->assertSee('Live now');
+    }
+
+    public function test_activity_participation_counts_completed_activities_once_per_ot_and_marks_other_houses(): void
+    {
+        [$sec, $other] = $this->pair();
+        $house = fn (string $name) => (int) DB::table('group_type_master_course_master_map')->where('group_name', $name)->value('pk');
+        $post  = fn (array $over) => $this->asOt($sec->student)->post(route('club.society.my_activities.store'), $this->full($sec->body, $over))->assertSessionHasNoErrors();
+
+        $post(['title' => 'Blood Donation Camp', 'co_organisers' => [$other->student], 'participants' => [3104, 3204]]);
+        $post(['title' => 'Cleanliness Drive', 'date' => '2026-10-20', 'participants' => [3104, 3301]]);
+        $post(['title' => 'Hidden Talk', 'date' => '2026-10-21', 'participants' => [3104]]);
+        $post(['title' => 'Diwali Dinner', 'date' => '2026-11-08', 'participants' => [3104]]);
+        $ids = DB::table('society_activity')->pluck('pk', 'title');
+        DB::table('society_activity')->where('pk', $ids['Hidden Talk'])->update(['hidden_at' => '2026-10-22 10:00:00']);
+
+        // BR-M3: publishing records the creator's House as the organising house.
+        $this->assertSame(Activities::houseGroupOf($sec->student, self::FC), (int) DB::table('society_activity')->where('pk', $ids['Blood Donation Camp'])->value('organising_house_group_pk'));
+        DB::table('society_activity')->where('pk', $ids['Blood Donation Camp'])->update(['organising_house_group_pk' => $house('Kangchendjunga')]);
+        DB::table('society_activity')->where('pk', $ids['Cleanliness Drive'])->update(['organising_house_group_pk' => $house('Namcha Barwa')]);
+
+        $this->travelTo(Carbon::parse('2026-11-01 10:00', 'Asia/Kolkata'));
+
+        // BR-M1/M2: the two completed, visible activities; each OT once per activity, organisers included.
+        $r = Participation::summary(self::FC);
+        $a = array_unique([$sec->student, $other->student, 3104, 3204]);
+        $b = array_unique([$sec->student, 3104, 3301]);
+        $this->assertSame(2, $r->cards->activities);
+        $this->assertSame(count($a) + count($b), $r->cards->participations);
+        $this->assertSame(count(array_unique(array_merge($a, $b))), $r->cards->ots);
+        $this->assertSame(72, $r->cards->totalOts);
+        $this->assertSame('15/10/2026', $r->cards->since->format('d/m/Y'));
+
+        // BR-M4: 3104 (Nanda Devi) joined two activities, both organised by other Houses.
+        $ot = $r->rows->firstWhere('pk', 3104);
+        $this->assertSame([2, 0, 2, 'Nanda Devi'], [$ot->joined, $ot->own, $ot->other, $ot->house]);
+        $this->assertStringContainsString('Kangchendjunga 1', $ot->otherBy);
+        $this->assertStringContainsString('Namcha Barwa 1', $ot->otherBy);
+        $this->assertSame([1, 1, 0], [$r->rows->firstWhere('pk', 3204)->joined, $r->rows->firstWhere('pk', 3204)->own, $r->rows->firstWhere('pk', 3204)->other]);
+        $this->assertSame($sec->name . ' 2', $ot->bodies);
+
+        // Filters: OT's house, only other houses, club / society, period.
+        $this->assertSame(['Nanda Devi'], Participation::summary(self::FC, ['house' => $house('Nanda Devi')])->rows->pluck('house')->unique()->values()->all());
+        $this->assertTrue(Participation::summary(self::FC, ['other' => true])->rows->every(fn ($x) => $x->other > 0));
+        $otherBody = collect($this->bearers())->firstWhere(fn ($x) => $x->body !== $sec->body)->body;
+        $this->assertSame(0, Participation::summary(self::FC, ['body' => $otherBody])->cards->activities);
+        $this->assertSame(1, Participation::summary(self::FC, ['from' => Carbon::parse('2026-10-16'), 'to' => Carbon::parse('2026-10-31')])->cards->activities);
+
+        // RP4: the OT's activities; opened from the other-houses number, other houses only.
+        $list = Participation::forOt(self::FC, 3104);
+        $this->assertSame(['Blood Donation Camp', 'Cleanliness Drive'], $list->rows->pluck('title')->all());
+        $this->assertSame(['Added by the organiser', 'Kangchendjunga', 'Nanda Devi', true], [$list->rows[0]->how, $list->rows[0]->orgHouse, $list->rows[0]->otHouse, $list->rows[0]->other]);
+        $this->assertSame('Organiser', Participation::forOt(self::FC, $sec->student)->rows[0]->how);
+        $this->assertCount(1, Participation::forOt(self::FC, 3104, ['orgHouse' => $house('Namcha Barwa')])->rows);
+
+        $this->asAdmin()->get(route('master.club.society.reports.activity', ['course' => self::FC]))->assertOk()
+            ->assertSee('Activity Participation')->assertSee('Joined another house’s activity')->assertSee('Only OTs who joined other houses')
+            ->assertSee(route('master.club.society.reports.activity.ot', ['student' => 3104, 'other' => 1, 'course' => self::FC]));
+        $this->get(route('master.club.society.reports.activity.ot', ['student' => 3104, 'course' => self::FC, 'other' => 1]))->assertOk()
+            ->assertSee('Activities joined')->assertSee('Cleanliness Drive')->assertSee('Another house’s activity')->assertDontSee('Hidden Talk')->assertDontSee('Diwali Dinner');
+        $this->get(route('master.club.society.reports.index', ['course' => self::FC]))->assertOk()->assertSee(route('master.club.society.reports.activity', ['course' => self::FC]), false);
+
+        \Maatwebsite\Excel\Facades\Excel::fake();
+        $this->get(route('master.club.society.reports.activity.export', ['format' => 'xlsx', 'course' => self::FC]))->assertOk();
+        \Maatwebsite\Excel\Facades\Excel::assertDownloaded('Activity_Participation_101st_FC.xlsx', fn ($e) => $e->collection()->count() === $r->rows->count());
+        $this->get(route('master.club.society.reports.activity.export', ['format' => 'xlsx', 'course' => self::FC, 'student' => 3104]))->assertOk();
     }
 
     public function test_after_the_creators_24_hours_only_the_super_admin_edits_and_the_change_is_logged_against_them(): void

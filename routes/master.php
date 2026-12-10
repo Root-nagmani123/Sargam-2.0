@@ -405,6 +405,10 @@ Route::prefix('master')->name('master.')->middleware('auth')->group(function () 
             Route::get('/', 'index')->name('index');
             Route::get('/nominations', 'nominations')->name('nominations');
             Route::get('/export/{format}', 'export')->name('export');
+            // BRD v1.2 Feature M: Activity Participation (RP3) and one OT's activities (RP4)
+            Route::get('/activity-participation', 'activity')->name('activity');
+            Route::get('/activity-participation/export/{format}', 'activityExport')->name('activity.export');
+            Route::get('/activity-participation/ot/{student}', 'activityOt')->name('activity.ot');
         });
 
     // Society Activities (BRD Addendum v1.1 E-20 to E-22): every published activity of a
