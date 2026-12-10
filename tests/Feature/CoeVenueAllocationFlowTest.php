@@ -722,7 +722,7 @@ class CoeVenueAllocationFlowTest extends TestCase
         $this->saveInvigilators([['id' => $b->pk, 'assistant' => $chief]])->assertOk();
     }
 
-    public function test_a_frozen_plan_locks_its_invigilators(): void
+    public function test_a_frozen_plan_keeps_its_invigilators_and_fills_only_an_empty_role(): void
     {
         [[$chief, $other], ] = $this->people();
         DB::table('examination_drive_component_maps')->where('id', $this->componentMapId)->update(['exam_type' => 'Online Objective']);
@@ -732,11 +732,69 @@ class CoeVenueAllocationFlowTest extends TestCase
 
         $this->actingAs($this->admin)->postJson(route('admin.coe.venue-allocation.freeze', $room))->assertOk();
 
-        $this->actingAs($this->admin)->getJson(route('admin.coe.venue-allocation.invigilators', $room))->assertStatus(422);
-        $this->saveInvigilators([['id' => $room, 'chief' => $other]])->assertStatus(422)->assertJsonValidationErrors('rows.0.id');
-        $this->assertSame($chief, (int) DB::table('coe_seat_plan_venue_invigilators')->where('seat_plan_venue_pk', $room)->value('chief_faculty_pk'));
+        // The dialog opens (a frozen room with an empty role, 2026-12-07) and the list offers it.
+        $this->actingAs($this->admin)->getJson(route('admin.coe.venue-allocation.invigilators', $room))->assertOk();
         $this->actingAs($this->admin)->get(route('admin.coe.venue-allocation.index'))->assertOk()
-            ->assertDontSee(route('admin.coe.venue-allocation.invigilators', $room), false);
+            ->assertSee(route('admin.coe.venue-allocation.invigilators', $room), false);
+
+        // Whoever is assigned stays.
+        $this->saveInvigilators([['id' => $room, 'chief' => $other]])->assertStatus(422)->assertJsonValidationErrors('rows.0.chief');
+        $this->saveInvigilators([['id' => $room]])->assertStatus(422)->assertJsonValidationErrors('rows.0.chief');
+        $this->assertSame($chief, (int) DB::table('coe_seat_plan_venue_invigilators')->where('seat_plan_venue_pk', $room)->value('chief_faculty_pk'));
+
+        // An empty role can be filled.
+        $this->saveInvigilators([['id' => $room, 'chief' => $chief, 'invigilator' => $other]])->assertOk();
+        $this->assertSame($other, (int) DB::table('coe_seat_plan_venue_invigilators')->where('seat_plan_venue_pk', $room)->value('invigilator_faculty_pk'));
+    }
+
+    public function test_an_invigilator_cancels_their_duty_with_a_reason_before_the_exam(): void
+    {
+        $faculty = DB::table('faculty_master as f')->join('user_credentials as uc', 'uc.user_id', '=', 'f.employee_master_pk')
+            ->where('f.active_inactive', 1)->first(['f.pk', 'uc.pk as login', 'uc.user_id']);
+        [$pair, ] = $this->people();
+        $chief = $faculty === null ? null : collect($pair)->first(fn ($pk) => $pk !== (int) $faculty->pk);
+        $coe = User::role(['COE', 'Super Admin'])->first();
+        if ($faculty === null || $coe === null || $chief === null) {
+            $this->markTestSkipped('Needs an active faculty member with a login, another active faculty and a COE / Super Admin.');
+        }
+        DB::table('examination_drive_component_maps')->where('id', $this->componentMapId)
+            ->update(['exam_type' => 'Online Objective', 'exam_date' => now()->addDays(10)->toDateString()]);
+        $this->map()->assertOk();
+        $room = $this->planVenue()->pk;
+        $this->saveInvigilators([['id' => $room, 'chief' => $chief, 'invigilator' => (int) $faculty->pk]])->assertOk();
+        $url = route('admin.coe.my-invigilation.cancel', $room);
+        $me = User::find($faculty->login);
+
+        // Not frozen yet: no duty to cancel.
+        $this->actingAs($me)->postJson($url, ['reason' => 'Unwell'])->assertStatus(404);
+        $this->actingAs($this->admin)->postJson(route('admin.coe.venue-allocation.freeze', $room))->assertOk();
+
+        // Their page offers Cancel Duty; a reason is required; someone else has no duty here.
+        $this->actingAs($me)->get(route('admin.coe.my-invigilation.index'))->assertOk()->assertSee($url, false);
+        $this->actingAs($me)->postJson($url, ['reason' => '  '])->assertStatus(422);
+        $this->actingAs($coe)->postJson($url, ['reason' => 'Not mine'])->assertStatus(404);
+
+        // On the exam date it is too late.
+        DB::table('examination_drive_component_maps')->where('id', $this->componentMapId)->update(['exam_date' => now()->toDateString()]);
+        $this->actingAs($me)->postJson($url, ['reason' => 'Unwell'])->assertStatus(422);
+        DB::table('examination_drive_component_maps')->where('id', $this->componentMapId)->update(['exam_date' => now()->addDays(10)->toDateString()]);
+
+        $this->actingAs($me)->postJson($url, ['reason' => 'Unwell on that day'])->assertOk()->assertJsonPath('status', 'success');
+        $inv = DB::table('coe_seat_plan_venue_invigilators')->where('seat_plan_venue_pk', $room)->first();
+        $this->assertNull($inv->invigilator_faculty_pk);
+        $this->assertSame($chief, (int) $inv->chief_faculty_pk);
+        $this->assertTrue(SeatPlan::find($this->planVenue()->seat_plan_pk)->isPublished());
+
+        // COE hears it, with the reason; the bell opens Venue Allocation.
+        $bell = DB::table('notifications')->where('receiver_user_id', $coe->user_id)->where('type', 'coe_invigilation')
+            ->where('module_name', 'InvigilationCancelled')->where('reference_pk', $room)->latest('pk')->first();
+        $this->assertNotNull($bell);
+        $this->assertStringContainsString('Reason: Unwell on that day', $bell->message);
+        $this->assertSame(route('admin.coe.venue-allocation.index'), app(\App\Services\NotificationService::class)->getRedirectUrl((int) $bell->pk));
+
+        // The duty is gone from their page; COE fills the empty role on the frozen plan.
+        $this->actingAs($me)->get(route('admin.coe.my-invigilation.index'))->assertOk()->assertDontSee($url, false);
+        $this->saveInvigilators([['id' => $room, 'chief' => $chief, 'invigilator' => (int) $faculty->pk]])->assertOk();
     }
 
     public function test_freeze_notifies_invigilators_and_lists_their_duty(): void
@@ -791,6 +849,46 @@ class CoeVenueAllocationFlowTest extends TestCase
             ->assertSee('PHPUnit Exam Hall PHPUNIT')->assertSee($desk);
         // Not an OT: sent back.
         $this->actingAs($this->admin)->get(route('admin.coe.my-exam-seat.index'))->assertRedirect(route('admin.dashboard'));
+    }
+
+    public function test_coe_unfreezes_a_frozen_plan_and_its_ots_are_told(): void
+    {
+        $this->noInvigilatorsNeeded();
+        $this->map()->assertOk();
+        $room = $this->planVenue();
+        $coe = User::role('COE')->first() ?? User::role('Super Admin')->first();
+        $other = User::where('user_category', '!=', 'S')
+            ->whereDoesntHave('roles', fn ($q) => $q->whereIn('name', ['COE', 'Super Admin']))->first();
+        if ($coe === null || $other === null) {
+            $this->markTestSkipped('Needs a COE (or Super Admin) user and a user without either role.');
+        }
+        $url = route('admin.coe.venue-allocation.unfreeze', $room->pk);
+
+        // Not frozen yet: nothing to unfreeze.
+        $this->actingAs($coe)->postJson($url)->assertStatus(422);
+        $this->actingAs($this->admin)->postJson(route('admin.coe.venue-allocation.freeze', $room->pk))->assertOk();
+
+        // Only COE / Super Admin, and only they see the button.
+        $this->actingAs($other)->postJson($url)->assertStatus(403);
+        $this->assertTrue(SeatPlan::find($room->seat_plan_pk)->isPublished());
+        $this->actingAs($other)->get(route('admin.coe.venue-allocation.index'))->assertOk()->assertDontSee($url, false);
+        $this->actingAs($coe)->get(route('admin.coe.venue-allocation.index'))->assertOk()->assertSee($url, false);
+
+        $seated = DB::table('coe_seat_allocations as sa')
+            ->join('user_credentials as uc', fn ($j) => $j->on('uc.user_id', '=', 'sa.student_master_pk')->where('uc.user_category', 'S'))
+            ->where('sa.seat_plan_pk', $room->seat_plan_pk)->value('sa.student_master_pk');
+
+        $this->actingAs($coe)->postJson($url)->assertOk()->assertJsonPath('status', 'success');
+        $plan = SeatPlan::find($room->seat_plan_pk);
+        $this->assertSame(SeatPlan::STATUS_ALLOCATED, (int) $plan->status);
+        $this->assertNull($plan->published_at);
+        if ($seated !== null) {
+            $this->assertTrue(DB::table('notifications')->where('receiver_user_id', $seated)->where('type', 'coe_seat_allocation')
+                ->where('reference_pk', $room->seat_plan_pk)->where('title', 'Examination seat reopened')->exists());
+        }
+
+        // Editable again, and it can be frozen again.
+        $this->actingAs($this->admin)->postJson(route('admin.coe.venue-allocation.freeze', $room->pk))->assertOk();
     }
 
     public function test_an_offline_objective_paper_takes_no_invigilators(): void

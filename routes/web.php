@@ -2255,6 +2255,8 @@ Route::middleware(['auth'])->prefix('admin/coe')->name('admin.coe.')->group(func
         ->name('venue-allocation.store');
     Route::post('venue-allocation/{id}/freeze', [\App\Http\Controllers\Admin\COE\VenueAllocationController::class, 'freeze'])
         ->whereNumber('id')->name('venue-allocation.freeze');
+    Route::post('venue-allocation/{id}/unfreeze', [\App\Http\Controllers\Admin\COE\VenueAllocationController::class, 'unfreeze'])
+        ->whereNumber('id')->name('venue-allocation.unfreeze');
     Route::delete('venue-allocation/{id}', [\App\Http\Controllers\Admin\COE\VenueAllocationController::class, 'destroy'])
         ->whereNumber('id')->name('venue-allocation.destroy');
     Route::post('venue-allocation/{id}/swap', [\App\Http\Controllers\Admin\COE\VenueAllocationController::class, 'swap'])
@@ -2286,6 +2288,8 @@ Route::middleware(['auth'])->prefix('admin/coe')->name('admin.coe.')->group(func
     // Faculty / MTS: their own invigilation duties on frozen seating plans (bell: coe_invigilation).
     Route::get('my-invigilation-duty', [\App\Http\Controllers\Admin\COE\VenueAllocationController::class, 'myDuties'])
         ->name('my-invigilation.index');
+    Route::post('my-invigilation-duty/{id}/cancel', [\App\Http\Controllers\Admin\COE\VenueAllocationController::class, 'cancelDuty'])
+        ->whereNumber('id')->middleware('throttle:10,1')->name('my-invigilation.cancel');
     Route::get('venue-allocation/{id}/print', [\App\Http\Controllers\Admin\COE\VenueAllocationController::class, 'printSheet'])
         ->whereNumber('id')->name('venue-allocation.print');
     Route::get('venue-allocation/{id}/export/{format}', [\App\Http\Controllers\Admin\COE\VenueAllocationController::class, 'seatsExport'])

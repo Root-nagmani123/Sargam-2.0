@@ -17,8 +17,9 @@ use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 /**
- * COE Re-exam, step 4: Venue Allocation (Map Seating by drive) on a re-exam drive seats
- * only its re-exam OTs, per subject; a normal drive is unchanged (whole cohort).
+ * COE Re-exam and Venue Allocation: a re-exam is not seated (decided 2026-12-07: the venue
+ * stays the same throughout the course). A re-exam drive is not offered or accepted, and a
+ * plan made for one earlier is not listed; the main drive is unchanged (whole cohort).
  * Development database, in a transaction.
  *
  * Fixture (as CoeVenueAllocationFlowTest): roll numbers for an unnumbered batch of a course,
@@ -162,76 +163,42 @@ class CoeReexamSeatingFlowTest extends TestCase
         ]);
     }
 
-    public function test_a_reexam_drive_lists_only_its_reexam_ots(): void
+    public function test_a_reexam_drive_is_not_offered_for_seating(): void
     {
-        $data = $this->driveData($this->reexam);
+        $response = $this->actingAs($this->admin)->get(route('admin.coe.venue-allocation.index'))->assertOk();
+        $drives = collect($response->viewData('drives'))->pluck('id')->all();
+        $this->assertContains((int) $this->main->id, $drives);
+        $this->assertNotContains((int) $this->reexam->id, $drives);
+        $response->assertDontSee('(Re-open)', false);
 
-        $this->assertSame(2, $data['ot_count']);
-        $this->assertEqualsCanonicalizing($this->candidates, collect($data['ots'])->pluck('pk')->all());
-        $component = $data['subjects'][0]['components'][0];
-        $this->assertSame($this->reexamMapId, $component['id']);
-        $this->assertEqualsCanonicalizing($this->candidates, $component['only']);
-    }
-
-    public function test_a_normal_drive_is_unchanged(): void
-    {
-        $data = $this->driveData($this->main);
-
-        $this->assertSame(count($this->cohort), $data['ot_count']);
-        $this->assertArrayNotHasKey('only', $data['subjects'][0]['components'][0]);
-    }
-
-    public function test_a_reexam_paper_seats_only_its_reexam_ots(): void
-    {
-        $this->mapDrive($this->reexam, $this->reexamMapId, $this->candidates)->assertOk();
-
-        $plan = SeatPlan::where('examination_drive_component_map_id', $this->reexamMapId)->firstOrFail();
-        $seated = SeatAllocation::where('seat_plan_pk', $plan->pk)->pluck('student_master_pk')->map(fn ($pk) => (int) $pk)->all();
-        $this->assertEqualsCanonicalizing($this->candidates, $seated);
-        $this->assertSame(2, (int) $plan->allocated_count);
-        $this->assertSame(0, (int) $plan->unallocated_count);
-    }
-
-    public function test_an_ot_not_on_the_reexam_cannot_be_seated_on_it(): void
-    {
-        $this->mapDrive($this->reexam, $this->reexamMapId, [$this->candidates[0], $this->cohort[3]])
-            ->assertStatus(422)->assertJsonFragment(['1 selected OT(s) do not sit this re-exam paper, or have no roll number.']);
-    }
-
-    public function test_every_reexam_ot_needs_a_seat(): void
-    {
-        $this->mapDrive($this->reexam, $this->reexamMapId, [$this->candidates[0]])
-            ->assertStatus(422)->assertJsonValidationErrors('rows.0.ots');
+        // Nor by hand: the drive's data and Map Seating Plan are refused.
+        $this->actingAs($this->admin)->getJson(route('admin.coe.venue-allocation.drive', $this->reexam->id))->assertStatus(422);
+        $this->mapDrive($this->reexam, $this->reexamMapId, $this->candidates)->assertStatus(422);
         $this->assertFalse(SeatPlan::where('examination_drive_component_map_id', $this->reexamMapId)->exists());
     }
 
-    public function test_the_main_paper_still_seats_the_whole_cohort(): void
+    public function test_the_main_drive_still_seats_the_whole_cohort(): void
     {
-        $this->mapDrive($this->main, $this->mainMapId, $this->cohort)->assertOk();
+        $data = $this->driveData($this->main);
+        $this->assertSame(count($this->cohort), $data['ot_count']);
+        $this->assertArrayNotHasKey('only', $data['subjects'][0]['components'][0]);
 
+        $this->mapDrive($this->main, $this->mainMapId, $this->cohort)->assertOk();
         $plan = SeatPlan::where('examination_drive_component_map_id', $this->mainMapId)->firstOrFail();
         $this->assertSame(count($this->cohort), SeatAllocation::where('seat_plan_pk', $plan->pk)->count());
     }
 
-    public function test_a_reexam_drive_reads_re_open_and_its_plans_link_re_exam(): void
+    public function test_a_plan_made_earlier_for_a_reexam_is_not_listed(): void
     {
-        $this->mapDrive($this->reexam, $this->reexamMapId, $this->candidates)->assertOk();
         $this->mapDrive($this->main, $this->mainMapId, $this->cohort)->assertOk();
+        $plan = SeatPlan::where('examination_drive_component_map_id', $this->mainMapId)->firstOrFail();
+        $listed = fn () => $this->actingAs($this->admin)->get(route('admin.coe.venue-allocation.index'))
+            ->assertOk()->viewData('rows')->pluck('drive')->all();
+        $this->assertContains('ZZ Seating Main', $listed());
 
-        $response = $this->actingAs($this->admin)->get(route('admin.coe.venue-allocation.index'))->assertOk();
-
-        // Drive Name list: the re-exam drive is flagged and reads "(Re-open)"; the main drive is not.
-        $drives = collect($response->viewData('drives'))->keyBy('id');
-        $this->assertTrue($drives[$this->reexam->id]['reexam']);
-        $this->assertFalse($drives[$this->main->id]['reexam']);
-        $response->assertSee('(Re-open)', false);
-
-        // Listing: the re-exam plan's subject links "(Re-exam)" to the re-exam drive; the main plan's does not.
-        $rows = $response->viewData('rows');
-        $this->assertSame((int) $this->reexam->id, $rows->firstWhere('drive', 'ZZ Seating Main — Re-exam 1')['reexam_drive_id']);
-        $this->assertNull($rows->firstWhere('drive', 'ZZ Seating Main')['reexam_drive_id']);
-        $response->assertSee(route('admin.coe.examination-drive.coordinates', $this->reexam->id) . '" class="va-reexam-link"', false);
-        $subject = $rows->firstWhere('drive', 'ZZ Seating Main')['subject'];
-        $this->assertContains($subject . ' (Re-exam)', $response->viewData('filterOptions')['subject']->all());
+        // The same plan, as if it had been made on the re-exam's paper before 2026-12-07.
+        DB::table('coe_seat_plans')->where('pk', $plan->pk)->update(['examination_drive_component_map_id' => $this->reexamMapId]);
+        $this->assertNotContains('ZZ Seating Main', $listed());
+        $this->assertNotContains('ZZ Seating Main — Re-exam 1', $listed());
     }
 }
