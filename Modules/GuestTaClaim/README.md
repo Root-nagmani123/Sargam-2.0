@@ -2,6 +2,12 @@
 
 A Laravel module (nwidart/laravel-modules layout) with Bootstrap 5 views, matching the clickable prototype.
 
+TA & Training can also create a manual session record for a speaker who is not in Faculty Master; this does not create a faculty. Manual claims use the active-course list, require the speaker's email and a valid 10-digit phone number, and offer to reuse saved speaker details when the phone number already appears on a manual claim. Existing faculty bank details are copied from Faculty Master, while manual speakers' bank details are stored with the claim. Claim detail pages show bank details to all viewers; users with the **Forward to course coordinator** permission can edit bank details in the claim form.
+
+Users with the forward permission can also revert claims that are still pending with the course coordinator or Accounts back to draft for editing. Paid claims cannot be reverted.
+
+Claims support a custom label and honorarium rate for the **Other** faculty category. Each journey can include a per-kilometre rate to calculate paid and admissible fares, which remain editable; a return journey can be added with its origin and destination reversed.
+
 **Workflow:** TA & Training selects course and dates → reviews the faculty-wise guest timetable and edits sessions → fills the claim form → forwards it → the course coordinator approves or returns it with a remark → Accounts opens the request details and marks it paid (remark and amount optional) → TA & Training sees it as *Approved & paid* and generates the claim report. Every list screen has Print and Export CSV.
 
 ## Requirements
@@ -103,13 +109,15 @@ Modules/GuestTaClaim/
 |---|---|---|
 | GET | `/` | dashboard |
 | GET | `claims/create` | claims.create (find timetable) |
+| GET | `claims/manual` | claims.manual (manual guest-speaker session; TA & Training only) |
 | POST | `claims/prepare` | claims.prepare |
 | GET | `claims/form` | claims.form |
 | POST | `claims` | claims.store |
 | GET | `claims` | claims.index |
 | GET | `claims/{claim}` | claims.show |
-| GET, PUT, DELETE | `claims/{claim}/edit`, `claims/{claim}` | claims.edit, claims.update, claims.destroy (drafts only) |
-| POST | `claims/{claim}/forward` | claims.forward |
+| GET, PUT | `claims/{claim}/edit`, `claims/{claim}` | claims.edit, claims.update (drafts/returned; create or forward permission) |
+| DELETE | `claims/{claim}` | claims.destroy (drafts only) |
+| POST | `claims/{claim}/forward`, `claims/{claim}/revert` | claims.forward, claims.revert (forward permission) |
 | GET | `approvals` | approvals.index |
 | POST | `claims/{claim}/approve`, `claims/{claim}/return` | claims.approve, claims.return |
 | GET | `payments` | payments.index |

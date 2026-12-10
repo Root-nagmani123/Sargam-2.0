@@ -29,10 +29,11 @@ class SargamTimetableProvider implements TimetableProvider
     /** @var array<string, array|null> */
     protected array $facultyCache = [];
 
-    public function courses(): Collection
+    public function courses(bool $notEndedOnly = false): Collection
     {
         return CourseMaster::query()
             ->where('active_inactive', 1)
+            ->when($notEndedOnly, fn ($q) => $q->whereDate('end_date', '>=', now()->toDateString()))
             ->orderByDesc('pk')
             ->toBase()
             ->get($this->courseColumns())
@@ -97,7 +98,10 @@ class SargamTimetableProvider implements TimetableProvider
 
         if ($missing) {
             $rows = FacultyMaster::query()->whereIn('pk', $missing)->toBase()
-                ->get(['pk', 'faculty_code', 'faculty_type', 'full_name', 'current_designation', 'current_department', 'city_master_pk']);
+                ->get([
+                    'pk', 'faculty_code', 'faculty_type', 'full_name', 'current_designation',
+                    'current_department', 'city_master_pk', 'bank_name', 'Account_No', 'IFSC_Code', 'PAN_No',
+                ]);
             $cities = $this->cityNames($rows->pluck('city_master_pk')->filter()->unique()->values()->all());
             $guestTypes = array_map('strval', (array) config('guest-ta-claim.sargam.guest_faculty_types', [2]));
 
@@ -111,6 +115,10 @@ class SargamTimetableProvider implements TimetableProvider
                     'category' => null, // chosen on the claim form
                     'city' => $cities[$f->city_master_pk] ?? '',
                     'official_address' => collect([$f->current_department, $cities[$f->city_master_pk] ?? null])->filter()->join(', '),
+                    'bank_name' => $f->bank_name,
+                    'account_no' => $f->Account_No,
+                    'ifsc_code' => $f->IFSC_Code,
+                    'pan_no' => $f->PAN_No,
                     'faculty_type' => (string) $f->faculty_type,
                     'is_guest' => in_array((string) $f->faculty_type, $guestTypes, true),
                 ];

@@ -12,7 +12,15 @@ CREATE TABLE IF NOT EXISTS gtc_claims (
   faculty_name          VARCHAR(255) NOT NULL,
   faculty_designation   VARCHAR(255) NULL,
   faculty_organisation  VARCHAR(255) NULL,
+  faculty_city          VARCHAR(120) NULL,
+  bank_name             VARCHAR(200) NULL,
+  account_no            VARCHAR(100) NULL,
+  ifsc_code             VARCHAR(20) NULL,
+  pan_no                VARCHAR(20) NULL,
+  faculty_email         VARCHAR(254) NULL,
+  faculty_phone         VARCHAR(10) NULL,
   faculty_category      VARCHAR(64)  NOT NULL,
+  faculty_category_other VARCHAR(64) NULL,
   period_from           DATE NOT NULL,
   period_to             DATE NOT NULL,
   honorarium_rate       DECIMAL(12,2) NOT NULL DEFAULT 0,
@@ -60,6 +68,24 @@ CREATE TABLE IF NOT EXISTS gtc_claim_sessions (
   created_at         TIMESTAMP NULL,
   updated_at         TIMESTAMP NULL,
   CONSTRAINT gtc_claim_sessions_claim_id_foreign FOREIGN KEY (claim_id) REFERENCES gtc_claims (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS gtc_claim_travelling_allowances (
+  id                 BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  claim_id           BIGINT UNSIGNED NOT NULL,
+  departure_at       DATETIME NULL,
+  departure_from     VARCHAR(200) NULL,
+  arrival_at         DATETIME NULL,
+  arrival_to         VARCHAR(200) NULL,
+  travel_mode        VARCHAR(64) NULL,
+  distance_km        DECIMAL(10,2) NULL,
+  price_per_km       DECIMAL(12,2) NULL,
+  fare_paid          DECIMAL(12,2) NOT NULL DEFAULT 0,
+  fare_admissible    DECIMAL(12,2) NOT NULL DEFAULT 0,
+  accommodation      DECIMAL(12,2) NOT NULL DEFAULT 0,
+  created_at         TIMESTAMP NULL,
+  updated_at         TIMESTAMP NULL,
+  CONSTRAINT gtc_claim_travelling_allowances_claim_id_foreign FOREIGN KEY (claim_id) REFERENCES gtc_claims (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS gtc_claim_histories (

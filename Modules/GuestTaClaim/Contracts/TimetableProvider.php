@@ -14,7 +14,7 @@ use Illuminate\Support\Collection;
  */
 interface TimetableProvider
 {
-    public function courses(): Collection;
+    public function courses(bool $notEndedOnly = false): Collection;
 
     public function course(string|int $courseId): ?array;
 

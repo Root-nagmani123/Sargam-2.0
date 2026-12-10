@@ -34,8 +34,11 @@
         <div class="gtc-kv gtc-section">
             <div><span>Course</span><b>{{ $claim->course_name }}</b></div>
             <div><span>Period</span><b>{{ $fmt::date($claim->period_from) }} to {{ $fmt::date($claim->period_to) }}</b></div>
-            <div><span>Faculty category</span><b>{{ $claim->faculty_category }}</b></div>
+            <div><span>Faculty category</span><b>{{ $claim->faculty_category === 'Other' && $claim->faculty_category_other ? 'Other - '.$claim->faculty_category_other : $claim->faculty_category }}</b></div>
             <div><span>Designation</span><b>{{ $claim->faculty_designation }}</b></div>
+            <div><span>Home station</span><b>{{ $claim->faculty_city ?: 'Not provided' }}</b></div>
+            @if ($claim->faculty_email)<div><span>Email</span><b>{{ $claim->faculty_email }}</b></div>@endif
+            @if ($claim->faculty_phone)<div><span>Phone number</span><b>{{ $claim->faculty_phone }}</b></div>@endif
             <div><span>Official address</span><b>{{ $claim->faculty_official_address ?: 'Not provided' }}</b></div>
             <div><span>Basic pay</span><b>{{ $claim->basic_pay !== null ? $fmt::money($claim->basic_pay) : 'Not provided' }}</b></div>
             <div><span>Documents</span><b>
@@ -43,6 +46,18 @@
                 @empty None @endforelse
             </b></div>
             @if ($claim->remarks)<div><span>Remarks</span><b>{{ $claim->remarks }}</b></div>@endif
+        </div>
+
+        <div class="gtc-section">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <h2 class="mb-0">Bank details</h2>
+            </div>
+            <div class="gtc-kv mt-3">
+                <div><span>Bank name</span><b>{{ $bankDetails['bank_name'] ?: 'Not provided' }}</b></div>
+                <div><span>Account number</span><b>{{ $bankDetails['account_no'] ?: 'Not provided' }}</b></div>
+                <div><span>IFSC code</span><b>{{ $bankDetails['ifsc_code'] ?: 'Not provided' }}</b></div>
+                <div><span>PAN number</span><b>{{ $bankDetails['pan_no'] ?: 'Not provided' }}</b></div>
+            </div>
         </div>
 
         <div class="gtc-section">
@@ -56,19 +71,19 @@
                 <table class="table table-bordered align-middle">
                     <thead><tr>
                         <th>Departure date &amp; time</th><th>Departure from</th><th>Arrival date &amp; time</th><th>Arrival to</th>
-                        <th>Mode</th><th>Distance (km)</th><th>Fare paid</th><th>Fare admissible</th><th>Accommodation</th>
+                        <th>Mode</th><th>Distance (km)</th><th>Price / km</th><th>Fare paid</th><th>Fare admissible</th><th>Accommodation</th>
                     </tr></thead>
                     <tbody>
                     @forelse ($claim->travellingAllowances as $allowance)
                         <tr>
                             <td>{{ $fmt::dateTime($allowance->departure_at) }}</td><td>{{ $allowance->departure_from }}</td>
                             <td>{{ $fmt::dateTime($allowance->arrival_at) }}</td><td>{{ $allowance->arrival_to }}</td>
-                            <td>{{ $allowance->travel_mode }}</td><td>{{ $allowance->distance_km }}</td>
+                            <td>{{ $allowance->travel_mode }}</td><td>{{ $allowance->distance_km }}</td><td>{{ $allowance->price_per_km !== null ? $fmt::money($allowance->price_per_km) : 'Not provided' }}</td>
                             <td>{{ $fmt::money($allowance->fare_paid) }}</td><td>{{ $fmt::money($allowance->fare_admissible) }}</td>
                             <td>{{ $fmt::money($allowance->accommodation) }}</td>
                         </tr>
                     @empty
-                        <tr><td colspan="9" class="text-center text-muted">
+                        <tr><td colspan="10" class="text-center text-muted">
                             No journey rows recorded{{ (float) $claim->travel_fare > 0 ? ' (legacy admissible fare: '.$fmt::money($claim->travel_fare).')' : '.' }}
                         </td></tr>
                     @endforelse
@@ -137,6 +152,15 @@
         @endif
 
         <div class="gtc-actions gtc-claim-actions no-print">
+            @if ($claim->status->canBeReverted())
+                @can('gtc.claim.forward')
+                    <form method="POST" action="{{ route('guest-ta-claim.claims.revert', $claim) }}"
+                          onsubmit="return confirm('Revert this unprocessed claim to draft so it can be edited?')">
+                        @csrf
+                        <button class="btn btn-outline-warning"><i class="bi bi-arrow-counterclockwise"></i> Revert to draft</button>
+                    </form>
+                @endcan
+            @endif
             @if ($claim->status === \Modules\GuestTaClaim\Enums\ClaimStatus::Draft)
                 @can('gtc.claim.create')
                     <form method="POST" action="{{ route('guest-ta-claim.claims.destroy', $claim) }}" onsubmit="return confirm('Delete this draft?')" class="me-auto">
@@ -145,9 +169,9 @@
                 @endcan
             @endif
             @if ($claim->status->isEditable())
-                @can('gtc.claim.create')
-                    <a class="btn btn-outline-secondary" href="{{ route('guest-ta-claim.claims.edit', $claim) }}"><i class="bi bi-pencil"></i> Edit claim</a>
-                @endcan
+                @if (Gate::any(['gtc.claim.create', 'gtc.claim.forward']))
+                    <a class="btn btn-outline-secondary" href="{{ route('guest-ta-claim.claims.edit', ['claim' => $claim] + request()->only(['return_course_id', 'return_from', 'return_to'])) }}"><i class="bi bi-pencil"></i> Edit claim</a>
+                @endif
                 @can('gtc.claim.forward')
                     <form method="POST" action="{{ route('guest-ta-claim.claims.forward', $claim) }}">@csrf
                         <button class="btn btn-primary"><i class="bi bi-send"></i> Forward to course coordinator</button></form>
