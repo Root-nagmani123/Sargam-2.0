@@ -25,6 +25,7 @@
 @section('setup_content')
 <div class="container-fluid oto-page">
     <x-breadcrum title="Office Bearers" />
+    @include('club_society._your_house', ['yourHouseCourse' => $coursePk ?? null])
 
     @if ($coursePk === null)
         <div class="oto-card p-4 text-center">

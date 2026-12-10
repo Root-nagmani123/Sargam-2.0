@@ -13,6 +13,7 @@
 @section('setup_content')
 <div class="container-fluid sa-page">
     <x-breadcrum :title="$a->title" />
+    @include('club_society._your_house', ['yourHouseCourse' => $a->course_master_pk ?? null])
     <x-session_message />
     @if ($errors->any() && ! $errors->has('reason'))<div class="alert alert-danger" role="alert">{{ $errors->first() }}</div>@endif
 

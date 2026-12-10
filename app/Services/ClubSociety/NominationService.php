@@ -105,6 +105,22 @@ class NominationService
             ]);
     }
 
+    /** K-02: the name of the OT's House in a course (else in their first course), or null. */
+    public static function houseNameFor(?int $studentPk, ?int $coursePk = null): ?string
+    {
+        if (! $studentPk) {
+            return null;
+        }
+        try {
+            $courses = self::coursesFor($studentPk);
+        } catch (\Throwable) {
+            return null; // no election tables on this database
+        }
+        $m = ($coursePk ? $courses->firstWhere('course_master_pk', $coursePk) : null) ?? $courses->first();
+
+        return $m->house_name ?? null;
+    }
+
     /** The OT's active House in a course, or null. */
     public static function houseOf(int $studentPk, int $coursePk): ?object
     {

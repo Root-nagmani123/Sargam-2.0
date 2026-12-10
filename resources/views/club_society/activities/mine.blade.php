@@ -7,6 +7,7 @@
 @section('setup_content')
 <div class="container-fluid sa-page">
     <x-breadcrum title="My Society Activities" />
+    @include('club_society._your_house', ['yourHouseCourse' => $mine->course ?? null])
     <x-session_message />
     @php $waiting = $activities->filter(fn ($a) => ($pending[$a->pk] ?? 0) > 0); @endphp
     @foreach ($dayOf as $d)

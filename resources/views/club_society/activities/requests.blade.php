@@ -15,6 +15,7 @@
 @section('setup_content')
 <div class="container-fluid sa-page">
     <x-breadcrum title="Join Requests" />
+    @include('club_society._your_house')
     <x-session_message />
     @if ($errors->any())<div class="alert alert-danger" role="alert">{{ $errors->first() }}</div>@endif
 

@@ -534,6 +534,14 @@ Route::prefix('club-society/nominations')->name('club.society.nominations.')
         });
     });
 
+// OT panel -> Club/ Society -> Other Nominations (BRD v1.2 Feature K): the OT's own House's
+// submitted nominations, read-only.
+Route::prefix('club-society/other-nominations')->name('club.society.other_nominations.')
+    ->middleware(['auth', EnsureMenuPermission::class.':ot_club_society_other_nominations'])
+    ->controller(OtNominationController::class)->group(function () {
+        Route::get('/', 'others')->name('index');
+    });
+
 // OT panel -> Club/ Society -> Office Bearers (BRD §3: OTs see the list read-only). The
 // controller takes the OT from the session and shows only the courses the OT belongs to.
 Route::prefix('club-society/office-bearers')->name('club.society.office.bearers.')

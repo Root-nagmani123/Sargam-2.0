@@ -606,6 +606,45 @@ class ElectionNominationsTest extends TestCase
         $this->asOt(2000)->get(route('club.society.nominations.index'))->assertOk()->assertSee('No nominations for you right now');
     }
 
+    public function test_other_nominations_lists_the_own_houses_submitted_nominations_by_post(): void
+    {
+        DB::table('student_master')->whereIn('pk', [self::ROHAN, self::VARUN])->update(['gender' => 'Male']);
+        DB::table('student_master')->where('pk', self::ADITI)->update(['gender' => 'Female']);
+        Nominations::nominateSelf(self::ROHAN, self::FC, $this->postPk('Steward'));
+        Nominations::nominateSelf(self::ROHAN, self::FC, $this->postPk('Mess Representative'));
+        Nominations::nominateSelf(self::VARUN, self::FC, $this->postPk('Steward'));
+        Nominations::nominateSelf(self::MEERA, self::FC, $this->postPk('Steward')); // Nanda Devi
+        $requestPk = $this->request(self::ROHAN, self::ADITI, 'House Journal Society Representative');
+        $url = route('club.society.other_nominations.index');
+
+        // K-13: a request still waiting for consent is not a nomination; another House is not shown.
+        $this->asOt(self::ISHITA)->get($url)->assertOk()
+            ->assertSee('Other Nominations')->assertSee('Your house')->assertSee('Kangchendjunga House')
+            ->assertSee('Post : Steward')->assertSee('Chief Steward is chosen later from the 10 selected Stewards')
+            ->assertSee('Seats : 10')->assertSee('Nominations : 2')->assertSee('Women 0 · Men 2')
+            ->assertSee('Rohan Mehta')->assertSee('Varun Ahuja')->assertSee('RM')
+            ->assertSee('Mess Representative')->assertDontSee('Meera Nair')->assertDontSee('Aditi Bhosale');
+
+        Nominations::accept(self::ADITI, $requestPk);
+        $board = \App\Services\ClubSociety\OtherNominations::forHouse(self::FC, $this->kj);
+        $journal = $board->groups->firstWhere('title', 'House Journal Society Representative');
+        $this->assertSame(['Aditi Bhosale', 'By OT', 'A15', 'Female'], [$journal->rows[0]->name, $journal->rows[0]->sourceLabel, $journal->rows[0]->code, $journal->rows[0]->gender]);
+        $this->assertSame('Mess Representative', $board->groups->firstWhere('title', 'Steward')->rows->firstWhere('name', 'Rohan Mehta')->also);
+        $this->assertSame(4, $board->total);
+
+        // K-12 filters: post, source, search.
+        $this->asOt(self::ISHITA)->get($url . '?post=' . $this->postPk('Steward'))->assertOk()->assertSee('Post : Steward')->assertDontSee('Post : Mess Representative');
+        $this->asOt(self::ISHITA)->get($url . '?source=PEER')->assertOk()->assertSee('Aditi Bhosale')->assertDontSee('Varun Ahuja');
+        $this->asOt(self::ISHITA)->get($url . '?q=a08')->assertOk()->assertSee('Varun Ahuja')->assertDontSee('Aditi Bhosale');
+        $this->asOt(self::ISHITA)->get($url . '?from=2026-08-27')->assertOk()->assertDontSee('Varun Ahuja');
+
+        // Withdrawn drops off; an OT without a House sees why.
+        Nominations::withdrawNomination(self::VARUN, (int) DB::table('election_nomination')->where('nominee_student_pk', self::VARUN)->value('pk'));
+        $this->asOt(self::ISHITA)->get($url)->assertOk()->assertDontSee('Varun Ahuja');
+        DB::table('student_master')->insert(['pk' => 2000, 'first_name' => 'No', 'last_name' => 'House']);
+        $this->asOt(2000)->get($url)->assertOk()->assertSee('You are not in a House of a course with a Club/ Society election yet.');
+    }
+
     public function test_the_admin_screen_lists_nominations_by_house_with_source(): void
     {
         Nominations::nominateSelf(self::ROHAN, self::FC, $this->postPk('Steward'));

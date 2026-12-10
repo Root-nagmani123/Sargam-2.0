@@ -23,6 +23,7 @@
 @section('setup_content')
 <div class="container-fluid sa-page">
     <x-breadcrum :title="$title" />
+    @if (! $admin) @include('club_society._your_house', ['yourHouseCourse' => $mine->course ?? null]) @endif
 
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <a href="{{ $routes['back'] }}" class="btn btn-link px-0"><i class="bi bi-arrow-left" aria-hidden="true"></i> {{ $admin ? 'Back to the activity' : 'My Society Activities' }}</a>
