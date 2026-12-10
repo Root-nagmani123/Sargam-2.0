@@ -334,7 +334,7 @@ $greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good
             })();
         </script>
 
-        @include('admin.dashboard.partials.ot-election-banner', ['electionBanner' => $electionBanner ?? null])
+        @include('admin.dashboard.partials.ot-election-banner', ['driveSlides' => $driveSlides ?? []])
 
         @if($cardsToRender->isEmpty() && empty($enabledWidgetKeys))
         <div class="ds-empty-state mb-4">

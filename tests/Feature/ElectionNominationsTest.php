@@ -683,75 +683,72 @@ class ElectionNominationsTest extends TestCase
         $this->assertSame(1, Nominations::liveCount(self::FC, self::ADITI));
     }
 
-    public function test_the_ot_dashboard_card_follows_the_election_flow(): void
+    public function test_the_ot_dashboard_drive_slider_shows_only_open_drives(): void
     {
-        $banner = fn () => \App\Services\ClubSociety\OtElectionBanner::forStudent(self::ADITI);
+        $slides = fn () => \App\Services\ClubSociety\OtElectionBanner::slides(self::ADITI);
 
-        // Without the OT menu permission there is no card.
+        // Without the OT menu permission there is no slide.
         $this->asOt(self::ADITI);
-        $this->assertNull($banner());
+        $this->atIst('2026-08-26 12:00');
+        $this->assertSame([], $slides());
 
         $permission = DB::table('permissions')->insertGetId(['name' => 'ot_club_society_nominations', 'guard_name' => 'web']);
         DB::table('model_has_permissions')->insert(['permission_id' => $permission, 'model_type' => User::class, 'model_id' => 9000 + self::ADITI]);
         app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
         $this->asOt(self::ADITI);
 
-        // Upcoming
+        // J-04: before the drive opens there is no slide, and the slider is hidden.
         $this->atIst('2026-08-24 07:00');
-        $card = $banner();
-        $this->assertSame('UPCOMING', $card->state);
-        $this->assertSame('Election Drive · Upcoming', $card->badge);
-        $this->assertSame('Opens in 1 day', $card->note);
-        $this->assertSame('101st Foundation Course', $card->courseName);
-        $this->assertSame('Kangchendjunga', $card->houseName);
+        $this->assertSame([], $slides());
+        $this->assertSame('', trim(view('admin.dashboard.partials.ot-election-banner', ['driveSlides' => []])->render()));
 
-        // Open: nominate yourself, with the dates and the time left
+        // J-02: open, with the dates from the drive and the time left.
         $this->atIst('2026-08-26 12:00');
-        $card = $banner();
-        $this->assertSame('OPEN', $card->state);
-        $this->assertSame('Nominate Yourself', $card->action);
-        $this->assertSame('Closes in 1 day 10 hrs', $card->note);
-        $html = view('admin.dashboard.partials.ot-election-banner', ['electionBanner' => $card])->render();
-        foreach (['Election Drive · Open', 'Election for Houses, Clubs &amp; Societies', 'Nominations are open.', '25 Aug 2026', '09:00 AM', '27 Aug 2026', '10:30 PM', 'Your nominations: 0 of 2', 'Nominate Yourself', 'Closes in 1 day 10 hrs'] as $text) {
+        $all = $slides();
+        $this->assertCount(1, $all);
+        $slide = $all[0];
+        $this->assertSame('ELECTION', $slide->type);
+        $this->assertSame('Election Drive', $slide->label);
+        $this->assertSame('101st Foundation Course', $slide->courseName);
+        $this->assertSame('Kangchendjunga', $slide->houseName);
+        $this->assertSame('Go to Nominations', $slide->action);
+        $this->assertSame('Closes in 1 day 10 hrs', $slide->note);
+        $html = view('admin.dashboard.partials.ot-election-banner', ['driveSlides' => $all])->render();
+        foreach (['Election Drive · Open', '101st Foundation Course', 'Election for Houses, Clubs &amp; Societies', 'Nominations are open.', '25 Aug 2026', '09:00 AM', '27 Aug 2026', '10:30 PM', 'Your nominations: 0 of 2', 'Go to Nominations', 'Closes in 1 day 10 hrs', 'Election Drive'] as $text) {
             $this->assertStringContainsString($text, $html);
         }
+        // One slide: no previous / next, no auto-slide.
+        $this->assertStringNotContainsString('Next drive', $html);
+        $this->assertStringNotContainsString('Auto-slides every 5 s', $html);
 
-        // Open with a request waiting for her answer
+        // With a request waiting for her answer the button opens it.
         $requestPk = $this->request(self::ROHAN, self::ADITI, 'House Journal Society Representative');
-        $card = $banner();
-        $this->assertSame('Review Requests', $card->action);
-        $this->assertStringContainsString('tab=for-me', $card->url);
+        $this->assertStringContainsString('tab=for-me', $slides()[0]->url);
+        $this->assertStringContainsString('has nominated you', $slides()[0]->text);
 
-        // Open with every nomination used
+        // With every nomination used it opens My Nominations.
         Nominations::accept(self::ADITI, $requestPk);
         Nominations::nominateSelf(self::ADITI, self::FC, $this->postPk('Steward'));
-        $card = $banner();
-        $this->assertSame('My Nominations', $card->action);
-        $this->assertStringContainsString('tab=mine', $card->url);
+        $this->assertStringContainsString('tab=mine', $slides()[0]->url);
+        $this->assertSame('Your nominations: 2 of 2', $slides()[0]->chip);
 
-        // Closed: the draw is next
+        // J-03: two drives are two slides with tabs, n / N, previous / next and the 5-second auto-slide.
+        $two = [$slide, (object) array_merge((array) $slide, ['key' => 'ecm-1', 'type' => 'ECM', 'label' => 'ECM Drive', 'title' => 'ECM – Choose Your Activities'])];
+        $html = view('admin.dashboard.partials.ot-election-banner', ['driveSlides' => $two])->render();
+        foreach (['role="tablist"', 'id="driveTab-election-' . self::FC . '"', 'id="driveTab-ecm-1"', 'ECM – Choose Your Activities', '<span data-current>1</span> / 2', 'Previous drive', 'Next drive', 'Auto-slides every 5 s', 'data-interval="5000"', 'mouseenter', 'focusin'] as $text) {
+            $this->assertStringContainsString($text, $html);
+        }
+        $this->assertMatchesRegularExpression('/id="driveSlide-ecm-1"[^>]*\bhidden\b/s', $html);
+
+        // J-04: gone once the drive closes.
         $this->atIst('2026-08-28 10:00');
-        $card = $banner();
-        $this->assertSame('Election Drive · Closed', $card->badge);
-        $this->assertNull($card->note);
+        $this->assertSame([], $slides());
 
-        // Announced once the appointment order is published
-        DB::table('appointment_order')->insert([
-            'course_master_pk' => self::FC, 'order_no' => 'X/1', 'order_date' => '2026-09-01', 'signed_by_employee_pk' => 501,
-            'signer_designation' => 'Director', 'intro' => '-', 'status' => 'PUBLISHED',
-        ]);
-        $this->assertSame('ANNOUNCED', $banner()->state);
-        $this->assertSame('View Office Bearers', $banner()->action);
-
-        // Gone a month after the close
-        $this->atIst('2026-09-27 10:00');
-        $this->assertNull($banner());
-
-        // An OT of no house, and a course with no window, get nothing
+        // An OT of no house, and a course with no window, get nothing.
         $this->atIst('2026-08-26 12:00');
-        $this->assertNull(\App\Services\ClubSociety\OtElectionBanner::forStudent(2000));
+        $this->assertSame([], \App\Services\ClubSociety\OtElectionBanner::slides(2000));
         DB::table('election_rule')->where('course_master_pk', self::FC)->update(['nomination_open_at' => null, 'nomination_close_at' => null]);
-        $this->assertNull($banner());
+        $this->assertSame([], $slides());
     }
 
     /** The real admin layout needs the sidebar tables; render only the screen. */
