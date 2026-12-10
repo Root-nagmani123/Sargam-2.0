@@ -18,7 +18,7 @@
     .ao-doc .ao-meta td { font-family: freeserif, "Times New Roman", serif; font-size: 12pt; padding: 0; border: 0; }
     .ao-doc .ao-section { text-align: center; font-weight: bold; text-decoration: underline; font-size: 13pt; margin-bottom: 8pt; }
     .ao-doc .ao-intro { text-align: justify; text-indent: 36pt; margin: 12pt 0 14pt; }
-    .ao-doc table.ao-body { width: 100%; border-collapse: collapse; margin-bottom: 16pt; page-break-inside: avoid; }
+    .ao-doc table.ao-body { width: 100%; border-collapse: collapse; margin-bottom: 8pt; page-break-inside: avoid; }
     .ao-doc table.ao-body th, .ao-doc table.ao-body td { border: 0.8pt solid #000; padding: 1.5pt 5pt; font-family: freeserif, "Times New Roman", serif; font-size: 11.5pt; }
     .ao-doc table.ao-body th { font-weight: bold; text-align: center; vertical-align: middle; padding: 3pt 5pt; }
     .ao-doc table.ao-body th.ao-tl { text-align: left; vertical-align: top; }
@@ -28,8 +28,10 @@
     .ao-doc table.ao-body td.ao-name { text-align: left; vertical-align: top; }
     .ao-doc .ao-vacant { color: #666; font-style: italic; }
     .ao-doc .ao-missing { color: #b00020; }
-    .ao-doc .ao-sign { margin-top: 36pt; text-align: right; }
-    .ao-doc .ao-dist { margin-top: 24pt; }
+    /* Signature and distribution: one table, so mPDF never splits them across pages. */
+    .ao-doc table.ao-end { width: 100%; border-collapse: collapse; margin-top: 8pt; page-break-inside: avoid; }
+    .ao-doc table.ao-end td { border: 0; padding: 0; font-family: freeserif, "Times New Roman", serif; font-size: 12pt; }
+    .ao-doc table.ao-end td.ao-sign { text-align: right; padding-bottom: 6pt; }
 </style>
 
 <div class="ao-doc">
@@ -109,13 +111,8 @@
         </table>
     @endforeach
 
-    <div class="ao-sign">
-        <div>({{ $signer->name }})</div>
-        <div>{{ $signer->designation }}</div>
-    </div>
-
-    <div class="ao-dist">
-        <div>All OTs through Sargam</div>
-        <div>All LBSNAA through Sargam</div>
-    </div>
+    <table class="ao-end" autosize="1">
+        <tr><td class="ao-sign">({{ $signer->name }})<br>{{ $signer->designation }}</td></tr>
+        <tr><td>All OTs through Sargam<br>All LBSNAA through Sargam</td></tr>
+    </table>
 </div>
