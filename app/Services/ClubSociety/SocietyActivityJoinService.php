@@ -35,6 +35,12 @@ class SocietyActivityJoinService
     public const MODULE_REQUESTS = 'SocietyActivityRequests';
     public const MESSAGE_MAX     = 250;
 
+    /** What an OT sees of an activity, in the order a change names it (§15). */
+    private const CHANGE_LABELS = [
+        'title' => 'Title', 'category' => 'Category', 'start_at' => 'Start', 'end_at' => 'End',
+        'venue' => 'Venue', 'description' => 'Description',
+    ];
+
     /** Participant sources that count towards Maximum participants (BR-F3). */
     public const JOINED = ['JOIN_REQUEST', 'AUTO_JOINED'];
 
@@ -378,6 +384,40 @@ class SocietyActivityJoinService
         $title = (string) DB::table('society_activity')->where('pk', $activityPk)->value('title');
         foreach ($studentPks as $pk) {
             self::notify((int) $pk, 'Added to an activity', "You were added to \"{$title}\" as a participant on the spot.", $activityPk, self::MODULE);
+        }
+    }
+
+    /**
+     * BRD v1.2 §15 "Activity changed after publishing": the OTs taking part get a bell and
+     * an email naming what changed, e.g. "Blood Donation Camp" has changed: Start, Venue.
+     * Only what an OT sees counts (main goal, set-up and joining settings do not), only
+     * until the activity ends, and not the OT who made the change.
+     *
+     * @param  list<string>  $fields  society_activity columns that changed
+     * @param  list<int>     $skip    OTs not to tell
+     */
+    public static function notifyChanged(int $activityPk, array $fields, ?int $byStudentPk, array $skip = []): void
+    {
+        $labels = array_values(array_intersect_key(self::CHANGE_LABELS, array_flip($fields)));
+        if (! $labels) {
+            return;
+        }
+        try {
+            $a = DB::table('society_activity')->where('pk', $activityPk)->first(['title', 'end_at', 'status']);
+            if (! $a || $a->status !== 'PUBLISHED' || ($a->end_at && NominationService::at((string) $a->end_at)->lte(NominationService::now()))) {
+                return;
+            }
+            $who = DB::table('society_activity_participant')->where('society_activity_pk', $activityPk)->whereNull('removed_at')
+                ->pluck('student_pk')->map(fn ($p) => (int) $p)->unique()->reject(fn ($p) => $p === $byStudentPk || in_array($p, array_map('intval', $skip), true));
+        } catch (\Throwable $e) {
+            Log::warning('club_society.activity_change_notify_failed', ['activity' => $activityPk, 'error' => class_basename($e)]);
+
+            return;
+        }
+
+        $message = "\"{$a->title}\" has changed: " . implode(', ', $labels) . '.';
+        foreach ($who as $pk) {
+            self::notify($pk, 'Activity changed', $message, $activityPk, self::MODULE, true);
         }
     }
 

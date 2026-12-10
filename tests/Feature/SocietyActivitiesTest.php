@@ -264,6 +264,46 @@ class SocietyActivitiesTest extends TestCase
         $this->asOt($sec->student)->get(route('club.society.my_activities.edit', $a->pk))->assertForbidden();
         $this->asOt($sec->student)->put(route('club.society.my_activities.update', $a->pk), $this->full($sec->body, ['venue' => 'Elsewhere']))->assertForbidden();
     }
+    public function test_a_change_after_publishing_tells_the_ots_taking_part_by_bell_and_email(): void
+    {
+        [$sec] = $this->pair();
+        $this->asOt($sec->student)->post(route('club.society.my_activities.store'), $this->full($sec->body))->assertSessionHasNoErrors();
+        $a = DB::table('society_activity')->first();
+
+        // What an OT sees changes: the OTs taking part hear which fields, the creator does not.
+        $this->asOt($sec->student)->put(route('club.society.my_activities.update', $a->pk), $this->full($sec->body, [
+            'start_time' => '10:00', 'venue' => 'Karmashila', 'main_goal' => 'Collect at least 50 units.',
+        ]))->assertSessionHasNoErrors();
+        foreach ([3104, 3204] as $ot) {
+            $this->assertSame(['Activity changed'], $this->bells($ot, 'SocietyActivity'));
+            $this->assertSame(['Sargam: Activity changed'], $this->mails($ot));
+        }
+        $this->assertSame('"Blood Donation Camp" has changed: Start, Venue.',
+            DB::table('notifications')->where('receiver_user_id', 3104)->where('module_name', 'SocietyActivity')->value('message'));
+        $this->assertSame([], $this->bells($sec->student, 'SocietyActivity'));
+
+        // Only the main goal and set-up (Super Admin and creator only): nobody is told.
+        $this->asOt($sec->student)->put(route('club.society.my_activities.update', $a->pk), $this->full($sec->body, [
+            'start_time' => '10:00', 'venue' => 'Karmashila', 'main_goal' => 'Collect 60 units.', 'arrangements' => 'Eight donor beds.',
+        ]))->assertSessionHasNoErrors();
+        $this->assertCount(1, $this->bells(3104, 'SocietyActivity'));
+
+        // An OT removed is not told of later changes.
+        $this->asOt($sec->student)->put(route('club.society.my_activities.update', $a->pk), $this->full($sec->body, [
+            'start_time' => '10:00', 'venue' => 'Karmashila', 'main_goal' => 'Collect 60 units.', 'arrangements' => 'Eight donor beds.',
+            'participants' => [3104], 'description' => 'Bring your ID card.',
+        ]))->assertSessionHasNoErrors();
+        $this->assertCount(2, $this->bells(3104, 'SocietyActivity'));
+        $this->assertCount(1, $this->bells(3204, 'SocietyActivity'));
+
+        // Once the activity has ended, the outcome and corrections tell nobody.
+        $this->travelTo(Carbon::parse('2026-10-15 15:00', 'Asia/Kolkata'));
+        $this->asOt($sec->student)->put(route('club.society.my_activities.update', $a->pk), $this->full($sec->body, [
+            'start_time' => '10:00', 'venue' => 'LBSNAA Dispensary', 'main_goal' => 'Collect 60 units.', 'arrangements' => 'Eight donor beds.',
+            'participants' => [3104], 'description' => 'Bring your ID card.', 'outcome_note' => '53 units',
+        ]))->assertSessionHasNoErrors();
+        $this->assertCount(2, $this->bells(3104, 'SocietyActivity'));
+    }
     // ---- Feature F: join requests and auto-approval -------------------------------------
 
     private function joinable(int $bodyPk, array $over = []): array

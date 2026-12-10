@@ -551,9 +551,10 @@ class SocietyActivityService
             'updated_by'            => $userPk,
         ];
 
-        $stored = [];
+        $stored  = [];
+        $changed = [];
         try {
-            $activityPk = DB::transaction(function () use ($existing, $row, $coursePk, $bodyPk, $studentPk, $publish, $now, $userPk, $organisers, $participants, $removePhotos, $photos, $spot, $creatorPk, &$stored) {
+            $activityPk = DB::transaction(function () use ($existing, $row, $coursePk, $bodyPk, $studentPk, $publish, $now, $userPk, $organisers, $participants, $removePhotos, $photos, $spot, $creatorPk, &$stored, &$changed) {
                 if ($existing) {
                     $locked = DB::table('society_activity')->where('pk', $existing->pk)->lockForUpdate()->first();
                     $update = $row;
@@ -563,7 +564,7 @@ class SocietyActivityService
                             'organising_house_group_pk' => self::houseGroupOf((int) $locked->created_by_student_pk, (int) $locked->course_master_pk)];
                     }
                     if ($locked->status === 'PUBLISHED') {
-                        self::logChanges($locked, $update, $studentPk, $userPk, $now);
+                        $changed = self::logChanges($locked, $update, $studentPk, $userPk, $now);
                     }
                     DB::table('society_activity')->where('pk', $locked->pk)->update($update);
                     $activityPk = (int) $locked->pk;
@@ -623,6 +624,10 @@ class SocietyActivityService
 
         if ($spot->isNotEmpty()) {
             SocietyActivityJoinService::notifyAddedOnTheSpot($activityPk, $spot->all());
+        }
+        if ($changed) {
+            // The OTs just added on the spot were told above.
+            SocietyActivityJoinService::notifyChanged($activityPk, $changed, $studentPk, $spot->all());
         }
         $saved = self::find($activityPk);
         $saved->spotAdded = $spot->all();
@@ -883,9 +888,14 @@ class SocietyActivityService
         }
     }
 
-    /** I-07: one row per field changed on a published activity. */
-    private static function logChanges(object $before, array $after, ?int $studentPk, ?int $userPk, Carbon $now): void
+    /**
+     * I-07: one row per field changed on a published activity.
+     *
+     * @return list<string> the fields that changed
+     */
+    private static function logChanges(object $before, array $after, ?int $studentPk, ?int $userPk, Carbon $now): array
     {
+        $changed = [];
         $fields = ['title', 'category', 'start_at', 'end_at', 'venue', 'description', 'main_goal', 'arrangements', 'expected_participants',
             'staff_volunteers', 'outcome_note', 'allow_join', 'auto_approve', 'max_participants', 'join_close_at', 'who_can_join'];
         foreach ($fields as $f) {
@@ -903,8 +913,11 @@ class SocietyActivityService
                     'society_activity_pk' => $before->pk, 'changed_by' => $userPk, 'changed_by_student_pk' => $studentPk,
                     'changed_at' => $now, 'field' => $f, 'old_value' => $old, 'new_value' => $new,
                 ]);
+                $changed[] = $f;
             }
         }
+
+        return $changed;
     }
 
     /** I-07: the change log, newest first, with names. */
