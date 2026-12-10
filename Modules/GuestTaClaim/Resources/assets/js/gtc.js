@@ -137,6 +137,39 @@
 
   /* ---- Live totals on the claim form ---- */
   const form = document.getElementById('gtcClaimForm');
+  const travelFareFields = ['fare_paid', 'fare_admissible'];
+  const manualName = form && form.querySelector('#manual_faculty_name');
+  const manualDesignation = form && form.querySelector('#manual_faculty_designation');
+  const manualCourse = form && form.querySelector('#manual_course_id');
+  const updateManualSpeakerSummary = () => {
+    const namePreview = form && form.querySelector('[data-manual-preview="speaker-name"]');
+    const designationPreview = form && form.querySelector('[data-manual-preview="designation"]');
+    const coursePreview = form && form.querySelector('[data-manual-preview="course-name"]');
+    if (namePreview && manualName) namePreview.textContent = manualName.value.trim();
+    if (designationPreview && manualDesignation) designationPreview.textContent = manualDesignation.value.trim();
+    if (coursePreview && manualCourse) {
+      const selected = manualCourse.options[manualCourse.selectedIndex];
+      coursePreview.textContent = manualCourse.value && selected ? selected.textContent.trim() : 'Select a course';
+    }
+  };
+  [manualName, manualDesignation].forEach(field => {
+    if (field) field.addEventListener('input', updateManualSpeakerSummary);
+  });
+  if (manualCourse) manualCourse.addEventListener('change', updateManualSpeakerSummary);
+  updateManualSpeakerSummary();
+
+  function autoCalculateJourneyFares(row) {
+    const distance = parseFloat((row.querySelector('[name$="[distance_km]"]') || {}).value);
+    const price = parseFloat((row.querySelector('[name$="[price_per_km]"]') || {}).value);
+    const fare = Number.isFinite(distance) && Number.isFinite(price)
+      ? (distance * price).toFixed(2)
+      : '';
+    travelFareFields.forEach(field => {
+      const input = row.querySelector('[name$="[' + field + ']"]');
+      if (input && input.dataset.userEdited !== '1') input.value = fare;
+    });
+  }
+
   function recalc() {
     if (!form) return;
     const v = n => parseFloat((form.querySelector('[name="' + n + '"]') || {}).value) || 0;
@@ -161,14 +194,252 @@
     set('da', fmtMoney(da)); set('total', fmtMoney(total));
   }
   if (form) {
-    form.addEventListener('input', recalc);
+    form.addEventListener('input', e => {
+      const travelRow = e.target.closest('[data-travel-row]');
+      if (travelRow) {
+        if (travelFareFields.some(field => e.target.matches('[name$="[' + field + ']"]'))) {
+          e.target.dataset.userEdited = '1';
+        } else if (e.target.matches('[name$="[distance_km]"], [name$="[price_per_km]"]')) {
+          autoCalculateJourneyFares(travelRow);
+        }
+      }
+      recalc();
+    });
     form.addEventListener('change', recalc);
+    const manualPhone = form.dataset.manualPhoneLookupUrl
+      ? form.querySelector('#manual_faculty_phone')
+      : null;
+    const phoneError = form.querySelector('[data-manual-phone-error]');
+    const speakerModalEl = document.getElementById('gtcExistingSpeakerModal');
+    let phoneLookupState = 'idle';
+    let lookedUpPhone = '';
+    let existingSpeaker = null;
+    let submitWaitingForPhone = false;
+    let phoneSubmitter = null;
+    let phoneLookupTimer = null;
+    let phoneLookupSequence = 0;
+    const setPhoneError = message => {
+      if (!phoneError) return;
+      phoneError.textContent = message || '';
+      phoneError.classList.toggle('d-none', !message);
+    };
+    const submitAfterPhoneCheck = () => {
+      if (!submitWaitingForPhone) return;
+      submitWaitingForPhone = false;
+      if (form.requestSubmit) form.requestSubmit(phoneSubmitter || undefined);
+      else form.submit();
+    };
+    const fillExistingSpeaker = speaker => {
+      const fields = {
+        manual_faculty_name: speaker.name,
+        manual_faculty_designation: speaker.designation,
+        manual_faculty_organisation: speaker.organisation,
+        manual_faculty_city: speaker.city,
+        manual_faculty_email: speaker.email,
+        faculty_official_address: speaker.official_address,
+        basic_pay: speaker.basic_pay,
+        faculty_category_other: speaker.category_other,
+        bank_name: speaker.bank_name,
+        account_no: speaker.account_no,
+        ifsc_code: speaker.ifsc_code,
+        pan_no: speaker.pan_no
+      };
+      Object.keys(fields).forEach(name => {
+        const field = form.querySelector('[name="' + name + '"]');
+        if (field && fields[name] != null) field.value = fields[name];
+      });
+      updateManualSpeakerSummary();
+      if (speaker.category) {
+        const category = form.querySelector('[name="faculty_category"]');
+        if (category) {
+          category.value = speaker.category;
+          category.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      }
+      const rate = form.querySelector('[name="honorarium_rate"]');
+      if (rate && speaker.honorarium_rate != null) rate.value = speaker.honorarium_rate;
+      recalc();
+    };
+    const chooseExistingSpeaker = useExisting => {
+      if (lookedUpPhone !== manualPhone.value.trim()) {
+        phoneLookupState = 'idle';
+        checkManualPhone();
+        return;
+      }
+      const mode = form.querySelector('[name="manual_speaker_mode"]');
+      if (useExisting && existingSpeaker) {
+        fillExistingSpeaker(existingSpeaker);
+        mode.value = 'existing';
+      } else {
+        mode.value = 'new_entry';
+      }
+      phoneLookupState = 'done';
+      if (window.bootstrap && speakerModalEl) bootstrap.Modal.getOrCreateInstance(speakerModalEl).hide();
+      submitAfterPhoneCheck();
+    };
+    const showExistingSpeakerChoice = () => {
+      if (window.bootstrap && speakerModalEl) {
+        bootstrap.Modal.getOrCreateInstance(speakerModalEl).show();
+        return;
+      }
+      chooseExistingSpeaker(window.confirm('A guest speaker with this phone number already exists. Fetch the saved details?'));
+    };
+    async function checkManualPhone() {
+      if (!manualPhone) return;
+      const phone = manualPhone.value.trim();
+      if (!/^[6-9][0-9]{9}$/.test(phone)) {
+        phoneLookupState = 'invalid';
+        setPhoneError('Enter a valid 10-digit phone number.');
+        return;
+      }
+      if (phoneLookupState === 'checking') return;
+      phoneLookupState = 'checking';
+      lookedUpPhone = phone;
+      const sequence = ++phoneLookupSequence;
+      setPhoneError('');
+      try {
+        const token = form.querySelector('[name="_token"]');
+        const response = await fetch(form.dataset.manualPhoneLookupUrl, {
+          method: 'POST',
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+            'X-CSRF-TOKEN': token ? token.value : ''
+          },
+          body: JSON.stringify({ phone })
+        });
+        if (!response.ok) throw new Error('Could not check the phone number. Try again.');
+        const result = await response.json();
+        if (sequence !== phoneLookupSequence) return;
+        if (manualPhone.value.trim() !== phone) {
+          phoneLookupState = 'idle';
+          return;
+        }
+        if (result.found) {
+          existingSpeaker = result.speaker;
+          phoneLookupState = 'choice';
+          showExistingSpeakerChoice();
+        } else {
+          existingSpeaker = null;
+          phoneLookupState = 'done';
+          form.querySelector('[name="manual_speaker_mode"]').value = 'phone';
+          submitAfterPhoneCheck();
+        }
+      } catch (error) {
+        if (sequence !== phoneLookupSequence) return;
+        phoneLookupState = 'error';
+        setPhoneError(error.message || 'Could not check the phone number. Try again.');
+      }
+    }
+    if (manualPhone) {
+      manualPhone.addEventListener('input', () => {
+        phoneLookupSequence++;
+        phoneLookupState = 'idle';
+        existingSpeaker = null;
+        if (window.bootstrap && speakerModalEl) bootstrap.Modal.getOrCreateInstance(speakerModalEl).hide();
+        form.querySelector('[name="manual_speaker_mode"]').value = 'phone';
+        setPhoneError('');
+        window.clearTimeout(phoneLookupTimer);
+        if (/^[6-9][0-9]{9}$/.test(manualPhone.value.trim())) {
+          phoneLookupTimer = window.setTimeout(checkManualPhone, 300);
+        }
+      });
+      form.addEventListener('submit', e => {
+        if (phoneLookupState === 'done') return;
+        e.preventDefault();
+        phoneSubmitter = e.submitter;
+        submitWaitingForPhone = true;
+        if (phoneLookupState === 'choice') {
+          showExistingSpeakerChoice();
+        } else if (phoneLookupState !== 'checking') {
+          checkManualPhone();
+        }
+      }, true);
+      if (speakerModalEl) {
+        speakerModalEl.querySelector('[data-manual-use-existing]').addEventListener('click', () => chooseExistingSpeaker(true));
+        speakerModalEl.querySelector('[data-manual-add-new]').addEventListener('click', () => chooseExistingSpeaker(false));
+      }
+    }
     const travelRows = document.getElementById('gtcTravelRows');
     const travelTemplate = document.getElementById('gtcTravelRowTemplate');
+    const manualRows = document.getElementById('gtcManualSessions');
+    const manualTemplate = document.getElementById('gtcManualSessionTemplate');
+    let nextTravelIndex = Number(travelRows ? travelRows.dataset.nextIndex || 0 : 0);
+    const addReturnJourney = outbound => {
+      if (!travelRows || !outbound) return;
+      const outboundIndex = outbound.dataset.tripIndex;
+      if (travelRows.querySelector('[data-return-of="' + outboundIndex + '"]')) return;
+      const returnJourney = outbound.cloneNode(true);
+      const returnIndex = nextTravelIndex++;
+      if (travelRows) travelRows.dataset.nextIndex = String(nextTravelIndex);
+      returnJourney.dataset.tripIndex = String(returnIndex);
+      returnJourney.dataset.returnOf = outboundIndex;
+      returnJourney.classList.add('gtc-return-journey');
+      returnJourney.querySelector('h4').textContent = 'Return journey';
+      const returnToggle = returnJourney.querySelector('[data-add-return-journey]');
+      if (returnToggle) {
+        returnToggle.checked = false;
+        returnToggle.closest('label').classList.add('d-none');
+      }
+
+      const values = {};
+      outbound.querySelectorAll('[name^="travelling_allowances["]').forEach(input => {
+        const match = input.name.match(/\]\[([^\]]+)\]$/);
+        if (match) values[match[1]] = input.value;
+      });
+      returnJourney.querySelectorAll('[name^="travelling_allowances["]').forEach(input => {
+        input.name = input.name.replace(/travelling_allowances\[\d+\]/, 'travelling_allowances[' + returnIndex + ']');
+        if (input.id) input.id = input.id.replace(/-\d+$/, '-' + returnIndex);
+      });
+      returnJourney.querySelectorAll('label[for]').forEach(label => {
+        label.htmlFor = label.htmlFor.replace(/-\d+$/, '-' + returnIndex);
+      });
+
+      const reverse = {
+        departure_at: values.arrival_at,
+        arrival_at: values.departure_at,
+        departure_from: values.arrival_to,
+        arrival_to: values.departure_from
+      };
+      returnJourney.querySelectorAll('[name^="travelling_allowances["]').forEach(input => {
+        const match = input.name.match(/\]\[([^\]]+)\]$/);
+        if (!match) return;
+        const field = match[1];
+        input.value = Object.prototype.hasOwnProperty.call(reverse, field) ? (reverse[field] || '') : (values[field] || '');
+        if (travelFareFields.indexOf(field) !== -1) {
+          const original = outbound.querySelector('[name$="[' + field + ']"]');
+          if (original && original.dataset.userEdited === '1') input.dataset.userEdited = '1';
+          else delete input.dataset.userEdited;
+        }
+      });
+      outbound.after(returnJourney);
+      autoCalculateJourneyFares(returnJourney);
+      recalc();
+    };
+    const removeReturnJourney = outbound => {
+      if (!travelRows || !outbound) return;
+      const returnJourney = travelRows.querySelector('[data-return-of="' + outbound.dataset.tripIndex + '"]');
+      if (returnJourney) returnJourney.remove();
+      recalc();
+    };
+    if (travelRows) {
+      travelRows.querySelectorAll('[data-travel-row]').forEach(row => {
+        const distance = parseFloat((row.querySelector('[name$="[distance_km]"]') || {}).value);
+        const price = parseFloat((row.querySelector('[name$="[price_per_km]"]') || {}).value);
+        const calculated = Number.isFinite(distance) && Number.isFinite(price) ? (distance * price).toFixed(2) : null;
+        travelFareFields.forEach(field => {
+          const input = row.querySelector('[name$="[' + field + ']"]');
+          if (input && input.value !== '' && (calculated === null || Math.abs(parseFloat(input.value) - parseFloat(calculated)) > 0.009)) {
+            input.dataset.userEdited = '1';
+          }
+        });
+        autoCalculateJourneyFares(row);
+      });
+    }
     const addTravelRow = () => {
       if (!travelRows || !travelTemplate) return;
-      const index = Number(travelRows.dataset.nextIndex || 0);
-      travelRows.dataset.nextIndex = String(index + 1);
+      const index = nextTravelIndex++;
+      travelRows.dataset.nextIndex = String(nextTravelIndex);
       const html = travelTemplate.innerHTML.replace(/__INDEX__/g, String(index));
       const holder = document.createElement('template');
       holder.innerHTML = html.trim();
@@ -176,23 +447,75 @@
       recalc();
     };
     document.addEventListener('click', e => {
+      if (e.target.closest('[data-add-manual-session]') && manualRows && manualTemplate) {
+        const index = Number(manualRows.dataset.nextIndex || 0);
+        manualRows.dataset.nextIndex = String(index + 1);
+        const holder = document.createElement('template');
+        holder.innerHTML = manualTemplate.innerHTML.replace(/__INDEX__/g, String(index)).trim();
+        manualRows.appendChild(holder.content.firstElementChild);
+        recalc();
+        return;
+      }
+      const removeSession = e.target.closest('[data-remove-manual-session]');
+      if (removeSession && manualRows) {
+        removeSession.closest('[data-manual-session]').remove();
+        if (!manualRows.children.length && manualTemplate) {
+          const index = Number(manualRows.dataset.nextIndex || 0);
+          manualRows.dataset.nextIndex = String(index + 1);
+          const holder = document.createElement('template');
+          holder.innerHTML = manualTemplate.innerHTML.replace(/__INDEX__/g, String(index)).trim();
+          manualRows.appendChild(holder.content.firstElementChild);
+        }
+        recalc();
+        return;
+      }
       if (e.target.closest('[data-gtc-add-travel-row]')) {
         addTravelRow();
         return;
       }
       const remove = e.target.closest('[data-gtc-remove-travel-row]');
       if (remove) {
-        remove.closest('[data-travel-row]').remove();
+        const row = remove.closest('[data-travel-row]');
+        if (row.dataset.returnOf) {
+          const outbound = travelRows.querySelector('[data-trip-index="' + row.dataset.returnOf + '"]');
+          const toggle = outbound && outbound.querySelector('[data-add-return-journey]');
+          if (toggle) toggle.checked = false;
+        } else {
+          removeReturnJourney(row);
+        }
+        row.remove();
         if (travelRows && !travelRows.children.length) addTravelRow();
         recalc();
       }
     });
-    const cat = form.querySelector('[name="faculty_category"]');
-    if (cat) cat.addEventListener('change', () => {
-      const rate = cat.selectedOptions[0].dataset.rate;
-      if (rate) form.querySelector('[name="honorarium_rate"]').value = rate;
-      recalc();
+    document.addEventListener('change', e => {
+      const returnToggle = e.target.closest('[data-add-return-journey]');
+      if (returnToggle) {
+        const outbound = returnToggle.closest('[data-travel-row]');
+        if (returnToggle.checked) addReturnJourney(outbound);
+        else removeReturnJourney(outbound);
+      }
     });
+    const cat = form.querySelector('[name="faculty_category"]');
+    const otherCategory = form.querySelector('[data-category-other]');
+    const otherCategoryWrap = form.querySelector('[data-category-other-wrap]');
+    let previousCategory = cat ? cat.value : '';
+    const updateCategory = clearOtherRate => {
+      if (!cat) return;
+      const isOther = cat.value === 'Other';
+      if (otherCategoryWrap) otherCategoryWrap.classList.toggle('d-none', !isOther);
+      if (otherCategory) otherCategory.required = isOther;
+      const rate = cat.selectedOptions[0].dataset.rate;
+      const rateInput = form.querySelector('[name="honorarium_rate"]');
+      if (isOther && clearOtherRate && previousCategory !== 'Other') rateInput.value = '';
+      else if (!isOther && rate) rateInput.value = rate;
+      previousCategory = cat.value;
+      recalc();
+    };
+    if (cat) {
+      updateCategory(false);
+      cat.addEventListener('change', () => updateCategory(true));
+    }
     form.addEventListener('submit', e => {
       const confirmed = form.querySelector('[name="sessions_confirmed"]');
       if (confirmed && confirmed.value !== '1') {

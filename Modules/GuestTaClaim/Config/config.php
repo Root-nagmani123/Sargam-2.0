@@ -57,6 +57,7 @@ return [
             'id' => 'id',
             'name' => 'name',
             'coordinator_user_id' => 'coordinator_user_id',
+            'end_date' => 'end_date',
             'active_scope' => null, // e.g. ['status' => 'active']
         ],
         'sessions' => [
@@ -85,10 +86,11 @@ return [
 
     // PLACEHOLDER rates: replace with the Academy's notified rates.
     'honorarium_rates' => [
-        'Academic' => 3000,
-        'Retired officer' => 3000,
-        'Non-official expert' => 2500,
-        'Serving officer' => 2000,
+        'Eminent Speakers' => 1800,
+        'Experts(Non Serving)' => 4500,
+        'Serving Officers' => 2250,
+        'Eminent Speakers (Others)' => 8000,
+        'Other' => 0,
     ],
     'da_rate' => 1500,
     'max_da_days' => 30,

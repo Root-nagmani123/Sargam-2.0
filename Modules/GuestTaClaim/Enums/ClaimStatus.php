@@ -37,6 +37,11 @@ enum ClaimStatus: string
         return in_array($this, [self::Draft, self::Returned], true);
     }
 
+    public function canBeReverted(): bool
+    {
+        return in_array($this, [self::PendingCc, self::PendingAccounts], true);
+    }
+
     /**
      * The signed bill can go straight to Accounts until Accounts has it:
      * while the claim is a draft, returned, or still with the course coordinator.

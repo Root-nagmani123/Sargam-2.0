@@ -43,23 +43,23 @@
 
 <table class="kv">
     <tr><td><span>Claim no.</span><b>{{ $claim->claim_no }}</b></td><td><span>Name of the Guest Speaker</span><b>{{ $claim->faculty_name }}</b></td><td><span>Designation</span><b>{{ $claim->faculty_designation }}</b></td></tr>
-    <tr><td><span>Official Address</span><b>{{ $claim->faculty_official_address }}</b></td><td><span>Basic Pay</span><b>{{ $claim->basic_pay !== null ? $fmt::money($claim->basic_pay) : 'Not provided' }}</b></td><td><span>Status</span><b>{{ $claim->status->label() }}</b></td></tr>
+    <tr><td><span>Official Address</span><b>{{ $claim->faculty_official_address }}</b></td><td><span>Faculty category</span><b>{{ $claim->faculty_category === 'Other' && $claim->faculty_category_other ? 'Other - '.$claim->faculty_category_other : $claim->faculty_category }}</b></td><td><span>Status</span><b>{{ $claim->status->label() }}</b></td></tr>
 </table>
 
 <h2>A. Travelling Allowance</h2>
 <table class="t">
-    <thead><tr><th>Departure date &amp; time</th><th>From</th><th>Arrival date &amp; time</th><th>To</th><th>Mode</th><th>Distance (km)</th><th>Fare paid</th><th>Fare admissible</th><th>Accommodation</th></tr></thead>
+    <thead><tr><th>Departure date &amp; time</th><th>From</th><th>Arrival date &amp; time</th><th>To</th><th>Mode</th><th>Distance (km)</th><th>Price / km</th><th>Fare paid</th><th>Fare admissible</th><th>Accommodation</th></tr></thead>
     <tbody>
     @forelse ($claim->travellingAllowances as $allowance)
         <tr>
             <td>{{ $fmt::dateTime($allowance->departure_at) }}</td><td>{{ $allowance->departure_from }}</td>
             <td>{{ $fmt::dateTime($allowance->arrival_at) }}</td><td>{{ $allowance->arrival_to }}</td>
-            <td>{{ $allowance->travel_mode }}</td><td>{{ $allowance->distance_km }}</td>
+            <td>{{ $allowance->travel_mode }}</td><td>{{ $allowance->distance_km }}</td><td>{{ $allowance->price_per_km !== null ? $fmt::money($allowance->price_per_km) : '' }}</td>
             <td class="num">{{ $fmt::money($allowance->fare_paid) }}</td><td class="num">{{ $fmt::money($allowance->fare_admissible) }}</td>
             <td class="num">{{ $fmt::money($allowance->accommodation) }}</td>
         </tr>
     @empty
-        <tr><td colspan="9">No journey rows recorded.</td></tr>
+        <tr><td colspan="10">No journey rows recorded.</td></tr>
     @endforelse
     </tbody>
 </table>

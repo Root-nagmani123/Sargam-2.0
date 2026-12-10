@@ -1,9 +1,15 @@
-<div class="gtc-travel-item border rounded-3 p-3 mb-3" data-travel-row>
+<div class="gtc-travel-item border rounded-3 p-3 mb-3" data-travel-row data-trip-index="{{ $index }}">
     <div class="gtc-travel-item-head">
         <h4 class="h6 mb-0">Journey details</h4>
-        <button type="button" class="btn btn-outline-danger btn-sm" data-gtc-remove-travel-row>
-            <i class="bi bi-trash"></i> Remove journey
-        </button>
+        <div class="d-flex align-items-center gap-3">
+            <label class="form-check-label small mb-0">
+                <input type="checkbox" class="form-check-input me-1" data-add-return-journey>
+                Add return journey
+            </label>
+            <button type="button" class="btn btn-outline-danger btn-sm" data-gtc-remove-travel-row>
+                <i class="bi bi-trash"></i> Remove journey
+            </button>
+        </div>
     </div>
     <div class="row g-3">
         <div class="col-md-6">
@@ -35,6 +41,10 @@
         <div class="col-md-6">
             <label class="form-label" for="distance-km-{{ $index }}">Distance (km)</label>
             <input type="number" min="0" step="0.01" class="form-control" id="distance-km-{{ $index }}" name="travelling_allowances[{{ $index }}][distance_km]" value="{{ $row['distance_km'] ?? '' }}">
+        </div>
+        <div class="col-md-6">
+            <label class="form-label" for="price-per-km-{{ $index }}">Price per km (₹)</label>
+            <input type="number" min="0" step="0.01" class="form-control" id="price-per-km-{{ $index }}" name="travelling_allowances[{{ $index }}][price_per_km]" value="{{ $row['price_per_km'] ?? '' }}" data-price-per-km>
         </div>
         <div class="col-md-4">
             <label class="form-label" for="fare-paid-{{ $index }}">Fare paid (₹)</label>
