@@ -338,13 +338,21 @@
                                     <span class="badge rounded-1 bg-primary-subtle text-primary">
                                         {{ $n->target_audience }}
                                     </span>
+                                    {{-- audience_mode is the trainee scope; named staff are their E rows.
+                                         On a combined notice each line says which side it describes. --}}
+                                    @php $combined = str_contains((string) $n->target_audience, ','); @endphp
                                     @if($n->audience_mode === \App\Models\NoticeNotification::MODE_GROUP)
                                     <span class="d-block small text-muted mt-1">
-                                        {{ $n->group_labels->isEmpty() ? 'Group' : $n->group_labels->implode(', ') }}
+                                        {{ $combined ? 'Trainees: ' : '' }}{{ $n->group_labels->isEmpty() ? 'Group' : $n->group_labels->implode(', ') }}
                                     </span>
-                                    @elseif($n->audience_mode === \App\Models\NoticeNotification::MODE_INDIVIDUAL)
+                                    @elseif($n->audience_mode === \App\Models\NoticeNotification::MODE_INDIVIDUAL && $n->student_count)
                                     <span class="d-block small text-muted mt-1">
-                                        Individual · {{ $n->individual_count }} selected
+                                        {{ $combined ? 'Trainees: ' : '' }}Individual · {{ $n->student_count }} selected
+                                    </span>
+                                    @endif
+                                    @if($n->employee_count)
+                                    <span class="d-block small text-muted mt-1">
+                                        {{ $combined ? 'Staff: ' : '' }}Individual · {{ $n->employee_count }} selected
                                     </span>
                                     @endif
                                 </td>
