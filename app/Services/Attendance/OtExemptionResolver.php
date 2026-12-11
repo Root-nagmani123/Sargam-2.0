@@ -251,6 +251,10 @@ class OtExemptionResolver
      * that per-row cost is not affordable. This answers the whole set with a fixed
      * number of queries and the same rules.
      *
+     * Leave wins, as in AttendanceController::save(): a session under an approved
+     * PT Exemption / General Leave ({@see coveringLeave()}) is never covered, even
+     * with a duty or medical exemption on it, so it stays Absent here too.
+     *
      * @param  array<int, array{student: int, course: int, timetable: int}> $sessions
      * @return array<string, true> {@see sessionKey()} keys, covered sessions only
      */
@@ -299,6 +303,15 @@ class OtExemptionResolver
             ->get()
             ->groupBy(fn ($e) => $e->student_master_pk . '|' . $e->course_master_pk);
 
+        // Approved leaves touching any of the dates, for the leave-wins check below.
+        sort($dates);
+        $leaves = collect();
+        foreach (array_chunk($studentPks, 1000) as $chunk) {
+            $leaves = $leaves->concat(self::approvedLeaveQuery($chunk, $coursePks, $dates[0], $dates[count($dates) - 1]));
+        }
+        $leaves = $leaves->groupBy(fn ($r) => (int) $r->student_master_pk . '|' . (int) $r->course_master_pk);
+        $ptTimes = $leaves->isEmpty() ? [] : self::coursePtTimes($coursePks);
+
         $covered = [];
 
         foreach ($sessions as $session) {
@@ -313,6 +326,16 @@ class OtExemptionResolver
             }
 
             $date = substr((string) $timetable->START_DATE, 0, 10);
+
+            // Leave wins: an OT on approved leave for this session stays Absent.
+            if (self::coveringLeave(
+                $leaves->get((int) $session['student'] . '|' . (int) $session['course'], collect()),
+                $timetable->START_DATE,
+                $timetable->class_session,
+                $ptTimes[(int) $session['course']] ?? null
+            ) !== null) {
+                continue;
+            }
 
             foreach ($dutyTypes as $typePk) {
                 $group = $duties->get($session['student'] . '|' . $typePk . '|' . $session['course'] . '|' . $date, collect());
@@ -541,10 +564,12 @@ class OtExemptionResolver
      *
      * @param  array<int>  $studentPks
      * @param  array<int>  $coursePks
+     * @param  string|null  $onDate  only leaves touching this date (or, with $untilDate, this range)
      */
-    private static function approvedLeaveQuery(array $studentPks, array $coursePks, ?string $onDate = null): \Illuminate\Support\Collection
+    private static function approvedLeaveQuery(array $studentPks, array $coursePks, ?string $onDate = null, ?string $untilDate = null): \Illuminate\Support\Collection
     {
         $date = $onDate !== null ? substr($onDate, 0, 10) : null;
+        $until = $untilDate !== null ? substr($untilDate, 0, 10) : $date;
 
         return DB::table('leave_application')
             ->whereIn('student_master_pk', $studentPks)
@@ -561,7 +586,7 @@ class OtExemptionResolver
             ->where('active_inactive', 1)
             // Full-day bounds, so the datetime columns are compared without a cast.
             ->when($date !== null, fn ($q) => $q
-                ->where('from_date', '<=', $date . ' 23:59:59')
+                ->where('from_date', '<=', $until . ' 23:59:59')
                 ->where('to_date', '>=', $date . ' 00:00:00'))
             ->orderBy('pk')
             ->get(['pk', 'student_master_pk', 'course_master_pk', 'leave_type', 'from_date', 'to_date', 'time_from', 'time_to'])
