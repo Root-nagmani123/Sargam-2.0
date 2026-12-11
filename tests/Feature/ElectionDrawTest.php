@@ -218,15 +218,15 @@ class ElectionDrawTest extends TestCase
         $this->assertSame([$this->pk('Tanvi')], $board->conflicts->map(fn ($c) => $c->student->pk)->all());
     }
 
-    public function test_stage1_runs_once_after_the_close_and_needs_the_meeting_details(): void
+    public function test_stage1_runs_once_after_the_close_and_checks_the_meeting_details_given(): void
     {
         $this->nominateAll();
         $this->atIst('2026-08-27 22:00');
         $this->refused(fn () => $this->runStage1(), 'after the nomination window closes');
 
         $this->atIst('2026-08-28 10:00');
-        $this->refused(fn () => Draw::runStage1(self::FC, $this->kj, ['venue' => ''] + $this->meta(), 1), 'venue');
-        $this->refused(fn () => Draw::runStage1(self::FC, $this->kj, ['witness' => null] + $this->meta(), 1), 'DN/ADN present');
+        // Every meeting detail is optional; one that is given must be right.
+        $this->refused(fn () => Draw::runStage1(self::FC, $this->kj, ['run_by' => 999999] + $this->meta(), 1), 'Choose who runs the draw');
         $this->refused(fn () => Draw::runStage1(self::FC, $this->kj, ['witness' => self::IT_TA] + $this->meta(), 1), 'DN or ADN of this House');
 
         $run = $this->runStage1();
@@ -249,21 +249,34 @@ class ElectionDrawTest extends TestCase
 
     // ---- D-2: gender pre-check --------------------------------------------------------
 
-    public function test_D2_stage1_waits_for_a_dn_adn_gender_top_up_on_stage1_posts(): void
+    public function test_D2_a_gender_short_of_nominees_is_a_warning_and_the_draw_still_runs(): void
     {
         $this->orders['Steward'] = array_values(array_diff($this->orders['Steward'], ['Neha', 'Ishita']));
         $this->nominateAll();
 
         $ready = Draw::readiness(self::FC, $this->kj);
-        $this->assertStringContainsString('Steward: the ⅓ rule needs at least 4 women among the nominees; there are 3', implode(' ', $ready->blocking));
-        $this->refused(fn () => $this->runStage1(), 'needs at least 4 women');
+        $this->assertSame([], $ready->blocking);
+        $this->assertStringContainsString('Steward: the ⅓ rule asks for at least 4 women among the nominees; there are 3. Stage 1 can still run', implode(' ', $ready->warnings));
+
+        // Run now: the 3 women all hold a seat, nobody is skipped for a woman who is not there.
+        $run = $this->runStage1();
+        $stewards = DB::table('election_draw_rank')->where('election_draw_run_pk', $run->pk)->where('election_post_pk', $this->postPk('Steward'))->get();
+        $this->assertCount(10, $stewards->whereIn('seat', ['HELD']));
+        $this->assertSame(3, $stewards->whereIn('seat', ['HELD'])->where('gender', 'F')->count());
+        $this->assertSame(0, $stewards->where('outcome', 'SKIPPED_GENDER')->where('gender', 'M')->count());
+    }
+
+    public function test_D2_a_dn_adn_woman_tops_up_the_steward_nominees(): void
+    {
+        $this->orders['Steward'] = array_values(array_diff($this->orders['Steward'], ['Neha', 'Ishita']));
+        $this->nominateAll();
 
         // 12 nominations for 10 seats: no seat shortfall, but a woman can still be added; a man cannot.
         $this->refused(fn () => Nominations::addStaffNomination(self::FC, $this->kj, $this->postPk('Steward'), $this->pk('Arjun'), self::DN, 1),
             'no shortfall and 9 men already meet the ⅓ rule');
         Nominations::addStaffNomination(self::FC, $this->kj, $this->postPk('Steward'), $this->pk('Sana'), self::DN, 1);
 
-        $this->assertSame([], Draw::readiness(self::FC, $this->kj)->blocking);
+        $this->assertSame([], Draw::readiness(self::FC, $this->kj)->warnings);
         $this->runStage1();
     }
 
@@ -279,12 +292,14 @@ class ElectionDrawTest extends TestCase
         $this->assertSame('At least 4 women and 4 men (⅓ rule)', $ready->posts->firstWhere('title', 'Steward')->applied);
     }
 
-    public function test_a_seat_shortfall_blocks_stage1_when_dn_adn_fill_it(): void
+    public function test_a_seat_shortfall_is_a_warning_and_never_stops_stage1(): void
     {
         $this->orders['Alumni Association Representative'] = [];
         $this->nominateAll();
 
-        $this->refused(fn () => $this->runStage1(), 'Alumni Association Representative: short by 1');
+        $ready = Draw::readiness(self::FC, $this->kj);
+        $this->assertSame([], $ready->blocking);
+        $this->assertStringContainsString('Alumni Association Representative: short by 1. The draw can still run', implode(' ', $ready->warnings));
 
         DB::table('election_rule')->update(['shortfall_mode' => 'VACANT']);
         $this->assertSame(['Alumni Association Representative: 1 seat will stay vacant.'], Draw::readiness(self::FC, $this->kj)->warnings);
@@ -361,7 +376,13 @@ class ElectionDrawTest extends TestCase
         $open = Draw::openSeats($run->pk);
         $this->assertCount(1, $open);
         $this->assertSame([null, 'GENDER'], [$open->first()->replacement_via, $open->first()->open_reason]);
-        $this->assertSame('F', Draw::houseBoard(self::FC, $this->kj)->open->first()->gender);
+        $seat = Draw::houseBoard(self::FC, $this->kj)->open->first();
+        $this->assertSame(['F', false], [$seat->gender, $seat->relaxed]);
+        $offered = $seat->candidates->pluck('pk')->all();
+        $this->assertContains($this->pk('Sana'), $offered, 'a free woman of the House is offered');
+        $this->assertNotContains($this->pk('Arjun'), $offered, 'a man is not offered while a woman is free');
+        $this->assertNotContains($this->pk('Ira'), $offered, 'an OT holding a seat is not offered');
+        $this->assertNotContains($this->pk('Tanvi'), $offered, 'the OT who gave the seat up is not offered');
         $this->refused(fn () => Draw::runChief(self::FC, $this->kj, $this->meta(), 1), 'Fill the open seats first');
 
         $choicePk = (int) $open->first()->pk;
@@ -383,6 +404,89 @@ class ElectionDrawTest extends TestCase
         $this->refused(fn () => Draw::fillOpenSeat($choicePk, $this->pk('Pooja'), self::DN, 1), 'no longer open');
     }
 
+    public function test_D1_with_no_woman_of_the_house_able_to_take_it_the_seat_follows_the_draw_order(): void
+    {
+        $this->orders['Steward'] = array_values(array_diff($this->orders['Steward'], ['Ishita']));
+        $this->nominateAll();
+        $run = $this->runStage1();
+        Draw::confirmChoice($run->pk, $this->pk('Tanvi'), $this->postPk('Mess Representative'), self::DN, null, 1);
+
+        // A seat left open for a woman: every woman of the House who could take it leaves.
+        $seat = Draw::houseBoard(self::FC, $this->kj)->open->first();
+        $this->assertNull($seat->next, 'a free woman of the House is still there for the DN/ADN to add');
+        DB::table('student_course_group_map')->whereIn('student_master_pk', $seat->candidates->pluck('pk')->all())->update(['active_inactive' => 0]);
+
+        // Now nobody can meet the rule, so the next nominee of the Steward order takes it.
+        $seat = Draw::houseBoard(self::FC, $this->kj)->open->first();
+        $this->assertNotNull($seat->next);
+        $nextPk = (int) $seat->next->pk;
+        $this->assertSame('M', Draw::genderOf($nextPk));
+
+        $admin = (new \App\Models\User())->forceFill(['pk' => 1, 'user_id' => 1, 'user_category' => 'E']);
+        $this->actingAs($admin)->withSession(['user_roles' => ['Super Admin']]);
+        $this->get(route('master.election.draw.index', ['course' => self::FC, 'house' => $this->kj]))
+            ->assertOk()
+            ->assertSee('Give the seat to ' . $seat->next->name)
+            ->assertSee(route('master.election.draw.open_seat.pass', ['choice' => $seat->pk]), false);
+
+        $choice = Draw::passOpenSeat((int) $seat->pk, 1);
+        $this->assertSame(['NEXT_IN_ORDER', $nextPk, null], [$choice->replacement_via, (int) $choice->replacement_student_pk, $choice->open_reason]);
+        $this->assertSame('FILLED', DB::table('election_draw_rank')->where('election_draw_run_pk', $run->pk)->where('student_pk', $nextPk)->where('election_post_pk', $this->postPk('Steward'))->value('seat'));
+        $this->assertTrue(Draw::openSeats($run->pk)->isEmpty());
+        $this->refused(fn () => Draw::passOpenSeat((int) $seat->pk, 1), 'no longer open');
+    }
+
+    public function test_D1_the_dn_adn_may_pick_a_free_nominee_of_the_order_instead_of_the_next_one(): void
+    {
+        $this->orders['Steward'] = array_values(array_diff($this->orders['Steward'], ['Ishita']));
+        $this->nominateAll();
+        $run = $this->runStage1();
+        Draw::confirmChoice($run->pk, $this->pk('Tanvi'), $this->postPk('Mess Representative'), self::DN, null, 1);
+        $seat = Draw::houseBoard(self::FC, $this->kj)->open->first();
+        DB::table('student_course_group_map')->whereIn('student_master_pk', $seat->candidates->pluck('pk')->all())->update(['active_inactive' => 0]);
+
+        $seat = Draw::houseBoard(self::FC, $this->kj)->open->first();
+        $steward = $this->postPk('Steward');
+        $freeInOrder = DB::table('election_draw_rank')->where('election_draw_run_pk', $run->pk)->where('election_post_pk', $steward)->whereNull('seat')
+            ->pluck('student_pk')->map(fn ($p) => (int) $p)->all();
+        $offered = $seat->candidates->pluck('pk')->all();
+        $this->assertNotEmpty($freeInOrder);
+        foreach ($freeInOrder as $pk) {
+            if (DB::table('election_draw_rank')->where('election_draw_run_pk', $run->pk)->where('student_pk', $pk)->whereIn('seat', ['HELD', 'FILLED'])->doesntExist()) {
+                $this->assertContains($pk, $offered, 'a free nominee of the Steward order is offered in the dropdown');
+            }
+        }
+
+        // The DN/ADN picks the last free nominee rather than the next one.
+        $pick = (int) collect($offered)->filter(fn ($p) => in_array($p, $freeInOrder, true))->last();
+        $this->assertNotSame((int) $seat->next->pk, $pick);
+        $choice = Draw::fillOpenSeat((int) $seat->pk, $pick, self::ADN, 1);
+
+        $this->assertSame(['DN_ADN', $pick, self::ADN], [$choice->replacement_via, (int) $choice->replacement_student_pk, (int) $choice->filled_by_employee_pk]);
+        $rows = DB::table('election_draw_rank')->where('election_draw_run_pk', $run->pk)->where('election_post_pk', $steward)->where('student_pk', $pick)->get();
+        $this->assertCount(1, $rows, 'the nominee takes their own row; no second nomination');
+        $this->assertSame('FILLED', $rows[0]->seat);
+        $this->assertTrue(Draw::openSeats($run->pk)->isEmpty());
+    }
+
+    public function test_D1_a_release_with_no_woman_left_anywhere_passes_straight_down_the_order(): void
+    {
+        $this->orders['Steward'] = array_values(array_diff($this->orders['Steward'], ['Ishita']));
+        $this->nominateAll();
+        $run = $this->runStage1();
+
+        // As in a House with few women: no woman outside the Steward order is free to be added.
+        $ranks = DB::table('election_draw_rank')->where('election_draw_run_pk', $run->pk)->get();
+        $keep = $ranks->where('election_post_pk', $this->postPk('Steward'))->pluck('student_pk')
+            ->merge($ranks->whereIn('seat', ['HELD', 'FILLED'])->pluck('student_pk'))->map(fn ($p) => (int) $p)->unique()->all();
+        $women = DB::table('student_master')->where('gender', 'Female')->whereNotIn('pk', $keep)->pluck('pk')->all();
+        DB::table('student_course_group_map')->whereIn('student_master_pk', $women)->update(['active_inactive' => 0]);
+
+        Draw::confirmChoice($run->pk, $this->pk('Tanvi'), $this->postPk('Mess Representative'), self::DN, null, 1);
+
+        $this->assertTrue(Draw::openSeats($run->pk)->isEmpty(), 'the seat is not left open for a woman nobody can supply');
+        $this->assertSame('NEXT_IN_ORDER', DB::table('election_two_post_choice')->value('replacement_via'));
+    }
     public function test_D1_in_vacant_mode_the_seat_stays_vacant(): void
     {
         DB::table('election_rule')->update(['shortfall_mode' => 'VACANT']);
@@ -440,10 +544,17 @@ class ElectionDrawTest extends TestCase
     {
         $this->nominateAll();
 
-        $this->get(route('master.election.draw.index', ['course' => self::FC, 'house' => $this->kj]))
+        $this->get(route('master.election.draw.index', ['course' => self::FC]))
             ->assertOk()
             ->assertSee('Drive overview')
             ->assertSee('Ready for Stage 1')
+            ->assertSee(route('master.election.draw.index', ['course' => self::FC, 'house' => $this->kj]));
+
+        // "Open" shows the House on its own page, without the overview tables.
+        $this->get(route('master.election.draw.index', ['course' => self::FC, 'house' => $this->kj]))
+            ->assertOk()
+            ->assertSee('Back to Drive overview')
+            ->assertDontSee('Stage 2 – positions in clubs and societies')
             ->assertSee('At least 4 women and 4 men (⅓ rule)');
 
         $this->get(route('master.house.nominations.index', ['course' => self::FC, 'house' => $this->kj]))
@@ -456,10 +567,12 @@ class ElectionDrawTest extends TestCase
             ->assertSessionHasNoErrors()
             ->assertRedirect(route('master.election.draw.index', ['course' => self::FC, 'house' => $this->kj]));
 
+        $this->get(route('master.election.draw.index', ['course' => self::FC]))
+            ->assertOk()
+            ->assertSee('Two-post choices pending (1)');
         $this->get(route('master.election.draw.index', ['course' => self::FC, 'house' => $this->kj]))
             ->assertOk()
             ->assertSee('RND-FC101-KJ-01')
-            ->assertSee('Two-post choices pending (1)')
             ->assertSee('Moved up to meet the ⅓ rule (4th woman)')
             ->assertSee('Also selected as Mess Representative')
             ->assertSee('Resolve two-post selections')
@@ -470,10 +583,43 @@ class ElectionDrawTest extends TestCase
             'student' => $this->pk('Tanvi'), 'keep' => $this->postPk('Mess Representative'), 'employee' => self::DN,
         ])->assertSessionHasNoErrors();
 
+        $this->get(route('master.election.draw.index', ['course' => self::FC]))
+            ->assertOk()
+            ->assertSee('Ready for Chief Steward draw');
         $this->get(route('master.election.draw.index', ['course' => self::FC, 'house' => $this->kj]))
             ->assertOk()
-            ->assertSee('Ready for Chief Steward draw')
             ->assertSee('Next eligible woman (⅓ rule): takes the seat Tanvi Rao released');
+    }
+
+    public function test_the_drives_list_and_the_draw_results_download(): void
+    {
+        $this->nominateAll();
+        $this->runStage1();
+        $read = fn ($response) => \PhpOffice\PhpSpreadsheet\IOFactory::load($response->baseResponse->getFile()->getPathname())->getActiveSheet()->toArray();
+        $url  = fn ($format, $query) => route('master.election.draw.result.export', ['course' => self::FC, 'format' => $format] + $query);
+
+        $this->get(route('master.election.draw.index', ['course' => self::FC, 'house' => $this->kj]))
+            ->assertOk()
+            ->assertSee($url('excel', ['house' => $this->kj]), false)
+            ->assertSee($url('pdf', ['house' => 'all']), false)
+            ->assertSee($url('excel', ['stage' => 2]), false);
+
+        // Stage 1 of the House, as on screen: rank order, result and remarks.
+        $rows   = $read($this->get($url('excel', ['house' => $this->kj]))->assertOk());
+        $header = array_search('House', array_column($rows, 0), true);
+        $this->assertNotFalse($header);
+        $this->assertSame(['House', 'Run ID', 'Post', 'Rank', 'Nominee', 'OT Code', 'Gender', 'Result', 'Remarks'], array_slice($rows[$header], 0, 9));
+        $neha = collect($rows)->first(fn ($r) => $r[2] === 'Steward' && str_starts_with((string) $r[4], 'Neha'));
+        $this->assertSame(['RND-FC101-KJ-01', 'Selected', 'Moved up to meet the ⅓ rule (4th woman)'], [$neha[1], $neha[7], $neha[8]]);
+
+        $this->assertStringContainsString('RND-FC101-KJ-01', $this->get($url('csv', ['house' => 'all']))->assertOk()->streamedContent());
+        $this->get($url('print', ['stage' => 2]))->assertOk()->assertSee('Stage 2 result');
+        $this->get($url('excel', ['house' => 999999]))->assertNotFound();
+        $this->get($url('word', ['house' => $this->kj]))->assertNotFound();
+
+        $this->get(route('master.election.draw.index'))->assertOk()
+            ->assertSee(route('master.election.draw.drives.export', ['format' => 'excel', 'status' => 'active']), false);
+        $this->assertStringContainsString('Office Bearers', $this->get(route('master.election.draw.drives.export', ['format' => 'csv']))->assertOk()->streamedContent());
     }
 
     public function test_the_super_admin_sees_each_form_in_turn(): void
@@ -505,7 +651,85 @@ class ElectionDrawTest extends TestCase
         $this->get($url)->assertOk()->assertSee('Run Chief Steward Draw')->assertSee('Mohan Lal');
 
         Draw::runChief(self::FC, $this->kj, $this->meta(), 1);
-        $this->get($url)->assertOk()->assertSee('RND-FC101-KJ-02')->assertDontSee('Run Chief Steward Draw');
+        $this->get($url)->assertOk()->assertSee('RND-FC101-KJ-02')
+            ->assertSee('Run Chief Steward Draw again')
+            ->assertSee('Run Stage 1 again')
+            ->assertSee('name="rerun" value="1"', false);
+    }
+
+    // ---- optional fields and re-runs --------------------------------------------------
+
+    public function test_the_draws_and_the_two_post_choice_need_no_details(): void
+    {
+        $this->nominateAll();
+        $run = $this->runStage1();
+
+        // "Choice confirmed by" may be left blank.
+        $this->post(route('master.election.draw.two_post', ['run' => $run->pk]), [
+            'student' => $this->pk('Tanvi'), 'keep' => $this->postPk('Mess Representative'),
+        ])->assertSessionHasNoErrors();
+        $this->assertNull(DB::table('election_two_post_choice')->value('confirmed_by_employee_pk'));
+
+        // Every field of the Chief Steward draw may be left blank; the date and time is now.
+        $this->atIst('2026-08-29 15:30');
+        $this->post(route('master.election.draw.chief', ['course' => self::FC, 'house' => $this->kj]), [])
+            ->assertSessionHasNoErrors();
+        $chief = Draw::run(self::FC, $this->kj, Draw::CHIEF);
+        $this->assertSame([null, null, null, '2026-08-29 15:30:00'],
+            [$chief->venue, $chief->run_by_employee_pk, $chief->witness_employee_pk, Carbon::parse($chief->run_at)->format('Y-m-d H:i:s')]);
+
+        // So does Stage 1 (here run again with no details at all).
+        $again = Draw::runStage1(self::FC, $this->kj, [], 1, true);
+        $this->assertSame([null, null, null], [$again->venue, $again->run_by_employee_pk, $again->witness_employee_pk]);
+    }
+
+    public function test_stage1_and_the_chief_steward_can_be_run_again(): void
+    {
+        $this->orders['Steward'] = array_values(array_diff($this->orders['Steward'], ['Ishita']));
+        $this->nominateAll();
+        $first = $this->runStage1();
+        Draw::confirmChoice($first->pk, $this->pk('Tanvi'), $this->postPk('Mess Representative'), self::DN, null, 1);
+        Draw::fillOpenSeat((int) Draw::openSeats($first->pk)->first()->pk, $this->pk('Sana'), self::DN, 1);
+        $chief = Draw::runChief(self::FC, $this->kj, $this->meta(), 1);
+        $this->assertSame('RND-FC101-KJ-02', $chief->run_code);
+
+        $this->refused(fn () => $this->runStage1(), 'already been run');
+
+        // The Chief Steward again: a new Run ID, the earlier run kept as XCHIEF.
+        $again = Draw::runChief(self::FC, $this->kj, $this->meta(), 1, true);
+        $this->assertSame('RND-FC101-KJ-03', $again->run_code);
+        $this->assertSame('XCHIEF', DB::table('election_draw_run')->where('pk', $chief->pk)->value('stage'));
+
+        // Stage 1 again: the old run, its Chief Steward draw and the DN/ADN seat nomination are set aside.
+        $this->post(route('master.election.draw.stage1', ['course' => self::FC, 'house' => $this->kj]), $this->meta() + ['rerun' => 1])
+            ->assertSessionHasNoErrors();
+        $second = Draw::run(self::FC, $this->kj, Draw::STAGE1);
+        $this->assertSame('RND-FC101-KJ-04', $second->run_code);
+        $this->assertNull(Draw::run(self::FC, $this->kj, Draw::CHIEF));
+        $this->assertSame(['XSTAGE1', 'XCHIEF'], DB::table('election_draw_run')->whereIn('pk', [$first->pk, $again->pk])->orderBy('pk')->pluck('stage')->all());
+        $this->assertSame('WITHDRAWN', DB::table('election_nomination')->where('nominee_student_pk', $this->pk('Sana'))->where('source', 'DN_ADN')->value('status'));
+        $this->assertCount(1, Draw::conflicts($second->pk), 'the two-post choice is made again');
+        $kj = Draw::overview(self::FC)->houses->firstWhere('pk', $this->kj);
+        $this->assertSame(['Two-post choices pending (1)', 'RND-FC101-KJ-04'], [$kj->status, $kj->stage1->run_code]);
+    }
+
+    public function test_a_draw_is_not_run_again_after_stage2_or_the_published_order(): void
+    {
+        $this->nominateAll();
+        $this->runStage1();
+        DB::table('election_draw_run')->insert([
+            'course_master_pk' => self::FC, 'election_body_pk' => 1, 'stage' => Draw::STAGE2, 'scope_key' => 'B1:STAGE2',
+            'run_code' => 'RND-FC101-X-01', 'venue' => 'Hall', 'run_at' => '2026-08-29 10:00:00', 'run_by_employee_pk' => self::IT_TA,
+            'locked_at' => '2026-08-29 10:00:00',
+        ]);
+        $this->refused(fn () => Draw::runStage1(self::FC, $this->kj, $this->meta(), 1, true), 'Stage 2 has been run');
+
+        DB::table('election_draw_run')->where('stage', Draw::STAGE2)->delete();
+        DB::table('appointment_order')->insert([
+            'course_master_pk' => self::FC, 'type' => 'ORIGINAL', 'status' => 'PUBLISHED', 'order_no' => '1',
+            'order_date' => '2026-09-01', 'signed_by_employee_pk' => self::DN, 'signer_designation' => 'Director', 'intro' => '-',
+        ]);
+        $this->refused(fn () => Draw::runStage1(self::FC, $this->kj, $this->meta(), 1, true), 'appointment order of this course is published');
     }
 
     // ---- fixture ------------------------------------------------------------------------

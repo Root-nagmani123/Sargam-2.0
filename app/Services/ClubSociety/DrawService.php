@@ -56,6 +56,37 @@ class DrawService
         return in_array($g, ['f', 'female'], true) ? 'F' : (in_array($g, ['m', 'male'], true) ? 'M' : '');
     }
 
+    /**
+     * Select expression for an OT's gender, aliased `gender`: student_master.gender, else
+     * the gender the OT gave on FC registration (student_master_firsts). OTs imported
+     * into a course have no gender on student_master, only on their FC registration.
+     *
+     * @param  string  $alias  the query's alias for student_master
+     */
+    public static function genderSql(string $alias = 's'): \Illuminate\Database\Query\Expression
+    {
+        $own = "NULLIF(TRIM(`{$alias}`.`gender`), '')";
+
+        if (! fc_schema_has_table('student_master_firsts') || ! fc_schema_has_column('student_master_firsts', 'gender')) {
+            return DB::raw("{$own} as gender");
+        }
+
+        // student_master.user_id is the OT's login name (user_credentials.user_name).
+        $col = fc_user_col('student_master_firsts');
+        $fc  = $col === 'username'
+            ? "SELECT f.gender FROM student_master_firsts f WHERE f.username = `{$alias}`.`user_id` LIMIT 1"
+            : "SELECT f.gender FROM user_credentials uc JOIN student_master_firsts f ON f.`{$col}` = uc.pk"
+                . " WHERE uc.user_name = `{$alias}`.`user_id` LIMIT 1";
+
+        return DB::raw("COALESCE({$own}, ({$fc})) as gender");
+    }
+
+    /** One OT's gender code (F, M or ''), with the same FC registration fallback. */
+    public static function genderOf(int $studentPk): string
+    {
+        return self::genderCode(DB::table('student_master as s')->where('s.pk', $studentPk)->value(self::genderSql('s')));
+    }
+
     public static function genderWord(string $code, bool $plural = false): string
     {
         return match ($code) {
@@ -96,10 +127,16 @@ class DrawService
      */
     public static function breaksRule(int $remaining, int $women, int $men, int $min, string $gender): bool
     {
+        return self::breaksNeeds($remaining, $women, $men, $min, $min, $gender);
+    }
+
+    /** As breaksRule, with the women and men needed given apart (capped to who was nominated). */
+    public static function breaksNeeds(int $remaining, int $women, int $men, int $needWomen, int $needMen, string $gender): bool
+    {
         $women += $gender === 'F' ? 1 : 0;
         $men   += $gender === 'M' ? 1 : 0;
 
-        return max(0, $min - $women) + max(0, $min - $men) > $remaining - 1;
+        return max(0, $needWomen - $women) + max(0, $needMen - $men) > $remaining - 1;
     }
 
     /**
@@ -113,14 +150,20 @@ class DrawService
         $taken = $women = $men = 0;
         $out = [];
 
+        // The rule asks only for as many of a gender as were nominated: short of women
+        // (or men) among the nominees, the seats go on in draw order (a readiness warning).
+        $nominated = array_count_values(array_map(fn ($o) => (string) $o[1], array_values($order)));
+        $needWomen = $min ? min($min, $nominated['F'] ?? 0) : 0;
+        $needMen   = $min ? min($min, $nominated['M'] ?? 0) : 0;
+
         foreach (array_values($order) as $i => [, $gender]) {
             if ($taken >= $seats) {
                 $out[] = ['BELOW_LIMIT', 'Below the seat limit'];
                 continue;
             }
 
-            if ($min && self::breaksRule($seats - $taken, $women, $men, $min, $gender)) {
-                $needed = $gender === 'F' ? 'M' : ($gender === 'M' ? 'F' : ($women < $min ? 'F' : 'M'));
+            if ($min && self::breaksNeeds($seats - $taken, $women, $men, $needWomen, $needMen, $gender)) {
+                $needed = $gender === 'F' ? 'M' : ($gender === 'M' ? 'F' : ($women < $needWomen ? 'F' : 'M'));
                 $out[]  = ['SKIPPED_GENDER', 'Skipped: a ' . self::genderWord($needed) . " is needed to meet the {$label}"];
                 continue;
             }
@@ -221,7 +264,7 @@ class DrawService
             ->where('n.course_master_pk', $coursePk)
             ->where('n.house_group_pk', $housePk)
             ->where('n.status', 'SUBMITTED')
-            ->get(['n.election_post_pk', 'n.nominee_student_pk', 's.first_name', 's.middle_name', 's.last_name', 's.gender']);
+            ->get(['n.election_post_pk', 'n.nominee_student_pk', 's.first_name', 's.middle_name', 's.last_name', self::genderSql('s')]);
 
         $blocking = [];
         $warnings = [];
@@ -230,7 +273,7 @@ class DrawService
             $blocking[] = 'The draw runs after the nomination window closes.';
         }
         if ($rule->dn_must_attend && self::houseNominees($coursePk, $housePk)->isEmpty()) {
-            $blocking[] = 'The DN/ADN must be present, and none is set for this House. Set them in Election Rules first.';
+            $warnings[] = 'Election Rules ask for the DN/ADN to be present, and none is set for this House. The draw can still run.';
         }
 
         $posts = ElectionSetupService::posts($coursePk)->map(function ($post) use ($rule, $label, $nominees, &$blocking, &$warnings) {
@@ -242,7 +285,8 @@ class DrawService
             $short  = max(0, $seats - $rows->count());
 
             if ($short > 0 && $rule->shortfall_mode === 'DN_ADN') {
-                $blocking[] = "{$post->title}: short by {$short}. Add DN/ADN nominations on House Nominations.";
+                $warnings[] = "{$post->title}: short by {$short}. The draw can still run and " . ($short > 1 ? 'those seats stay' : 'that seat stays')
+                    . ' vacant; to fill them, add DN/ADN nominations on House Nominations first.';
             } elseif ($short > 0) {
                 $warnings[] = "{$post->title}: {$short} seat" . ($short > 1 ? 's' : '') . ' will stay vacant.';
             }
@@ -250,13 +294,13 @@ class DrawService
             if ($min) {
                 $unknown = $rows->filter(fn ($r) => self::genderCode($r->gender) === '')->map(fn ($r) => NominationService::fullName($r));
                 if ($unknown->isNotEmpty()) {
-                    $blocking[] = "{$post->title}: gender is not recorded for " . $unknown->implode(', ') . '. Update the OT record first.';
+                    $warnings[] = "{$post->title}: gender is not recorded for " . $unknown->implode(', ') . '. The draw can still run; the ' . $label . ' cannot count them.';
                 }
                 foreach (['F' => $women, 'M' => $men] as $g => $has) {
                     if ($has < $min) {
-                        $blocking[] = "{$post->title}: the {$label} needs at least {$min} " . self::genderWord($g, $min !== 1)
-                            . " among the nominees; there " . ($has === 1 ? 'is' : 'are') . " {$has}. Add a DN/ADN nomination of a "
-                            . self::genderWord($g) . ' on House Nominations.';
+                        $warnings[] = "{$post->title}: the {$label} asks for at least {$min} " . self::genderWord($g, $min !== 1)
+                            . " among the nominees; there " . ($has === 1 ? 'is' : 'are') . " {$has}. Stage 1 can still run and the seats go in draw order; "
+                            . 'to meet the rule, add a DN/ADN nomination of a ' . self::genderWord($g) . ' on House Nominations first.';
                     }
                 }
             }
@@ -338,12 +382,28 @@ class DrawService
             return [null, 'NONE_LEFT', false];
         }
 
+        // The rule asks for no more of a gender than were nominated, and no more than can
+        // still hold the post: those who hold it, those still free in the order and those
+        // of the House outside the order whom the DN/ADN could add (D-1). A nominee who
+        // released the seat or holds another one cannot take it, so with nobody of that
+        // gender left anywhere the seat follows the order instead of staying open.
+        $free    = $rows->filter(fn ($r) => $r->seat === null && ! $holdingElsewhere->has((int) $r->student_pk));
+        $inOrder = $rows->pluck('student_pk')->map(fn ($p) => (int) $p)->flip();
+        $outside = $min
+            ? NominationService::houseMembers((int) $run->house_group_pk)
+                ->reject(fn ($s) => $inOrder->has((int) $s->pk) || $holdingElsewhere->has((int) $s->pk))
+                ->map(fn ($s) => self::genderCode($s->gender ?? null))
+            : collect();
+        $can = fn (string $g, int $holding) => $holding + $free->where('gender', $g)->count() + $outside->filter(fn ($x) => $x === $g)->count();
+        $needWomen = $min ? min($min, $rows->where('gender', 'F')->count(), $can('F', $women)) : 0;
+        $needMen   = $min ? min($min, $rows->where('gender', 'M')->count(), $can('M', $men)) : 0;
+
         $skippedForGender = false;
         foreach ($rows as $row) {
             if ($row->seat !== null || $holdingElsewhere->has((int) $row->student_pk)) {
                 continue;
             }
-            if ($min && self::breaksRule($remaining, $women, $men, $min, (string) $row->gender)) {
+            if ($min && self::breaksNeeds($remaining, $women, $men, $needWomen, $needMen, (string) $row->gender)) {
                 $skippedForGender = true;
                 continue;
             }
@@ -475,7 +535,11 @@ class DrawService
         ));
         $board->employees = $employeeNames;
 
-        $board->choices = $choices->map(fn ($c) => (object) [
+        $members = $choices->whereNull('replacement_via')->isNotEmpty()
+            ? NominationService::houseMembers($housePk)->map(fn ($s) => NominationService::person($s))
+            : collect();
+
+        $board->choices = $choices->map(fn ($c) => (object) array_merge([
             'pk'          => (int) $c->pk,
             'student'     => $people->get((int) $c->student_pk),
             'kept'        => $posts[(int) $c->kept_post_pk]->title ?? '',
@@ -488,8 +552,7 @@ class DrawService
             'confirmedAt' => $c->confirmed_at,
             'filledBy'    => $employeeNames[(int) $c->filled_by_employee_pk] ?? null,
             'remarks'     => $c->remarks,
-            'gender'      => self::openSeatGender($stage1, $rule, $posts[(int) $c->released_post_pk] ?? null, $c),
-        ]);
+        ], self::openSeatOptions($stage1, $rule, $posts[(int) $c->released_post_pk] ?? null, $c, $members, $ranks)));
         $board->open = $board->choices->whereNull('via')->values();
 
         $board->chiefOrder = $chiefRanks->map(fn ($r) => (object) [
@@ -574,14 +637,34 @@ class DrawService
      *
      * @param  array{venue?: ?string, run_at?: ?string, run_by?: mixed, witness?: mixed, remarks?: ?string}  $meta
      */
-    public static function runStage1(int $coursePk, int $housePk, array $meta, ?int $userPk): object
+    public static function runStage1(int $coursePk, int $housePk, array $meta, ?int $userPk, bool $rerun = false): object
     {
-        return DB::transaction(function () use ($coursePk, $housePk, $meta, $userPk) {
+        return DB::transaction(function () use ($coursePk, $housePk, $meta, $userPk, $rerun) {
             $rule  = self::lockRule($coursePk);
             $house = self::requireHouse($coursePk, $housePk);
 
             if ($done = self::run($coursePk, $housePk, self::STAGE1)) {
-                self::fail('draw', "Stage 1 has already been run for {$house->group_name} (Run ID {$done->run_code}). The order is locked.");
+                if (! $rerun) {
+                    self::fail('draw', "Stage 1 has already been run for {$house->group_name} (Run ID {$done->run_code}). The order is locked.");
+                }
+                self::refuseRerunAfterOrder($coursePk);
+                if (DB::table('election_draw_run')->where('course_master_pk', $coursePk)->where('stage', self::STAGE2)->exists()) {
+                    self::fail('draw', 'Stage 2 has been run for this course from these Stage 1 results; Stage 1 can no longer be run again.');
+                }
+                // Seats the DN/ADN filled after the old draw came from its two-post choices: withdraw them.
+                $added = DB::table('election_two_post_choice')->where('election_draw_run_pk', $done->pk)
+                    ->where('replacement_via', 'DN_ADN')->get(['released_post_pk', 'replacement_student_pk']);
+                foreach ($added as $a) {
+                    DB::table('election_nomination')
+                        ->where('course_master_pk', $coursePk)->where('house_group_pk', $housePk)
+                        ->where('election_post_pk', $a->released_post_pk)->where('nominee_student_pk', $a->replacement_student_pk)
+                        ->where('source', 'DN_ADN')->where('status', 'SUBMITTED')
+                        ->update(['status' => 'WITHDRAWN', 'live_key' => null, 'withdrawn_at' => NominationService::now()]);
+                }
+                if ($chief = self::run($coursePk, $housePk, self::CHIEF)) {
+                    self::supersede($chief);
+                }
+                self::supersede($done);
             }
 
             $ready = self::readiness($coursePk, $housePk);
@@ -589,7 +672,7 @@ class DrawService
                 self::fail('draw', implode(' ', $ready->blocking));
             }
 
-            $meta  = self::checkMeta($rule, self::houseNominees($coursePk, $housePk), 'this House', $meta);
+            $meta  = self::checkMeta($rule, self::houseNominees($coursePk, $housePk), 'this House', $meta, true);
             $runPk = self::insertRun($coursePk, $house, null, self::STAGE1, $meta, $userPk);
             $label = self::ruleLabel($rule);
 
@@ -598,7 +681,7 @@ class DrawService
                 ->where('n.course_master_pk', $coursePk)
                 ->where('n.house_group_pk', $housePk)
                 ->where('n.status', 'SUBMITTED')
-                ->get(['n.election_post_pk', 'n.nominee_student_pk', 's.gender']);
+                ->get(['n.election_post_pk', 'n.nominee_student_pk', self::genderSql('s')]);
 
             foreach (ElectionSetupService::posts($coursePk) as $post) {
                 $genders = $nominees->where('election_post_pk', $post->pk)
@@ -647,7 +730,7 @@ class DrawService
      *
      * @return Collection<int, object> the choices written
      */
-    public static function confirmChoice(int $runPk, int $studentPk, int $keepPostPk, int $employeePk, ?string $remarks, ?int $userPk): Collection
+    public static function confirmChoice(int $runPk, int $studentPk, int $keepPostPk, ?int $employeePk, ?string $remarks, ?int $userPk): Collection
     {
         $remarks = self::text($remarks, 500, 'remarks', 'Remarks');
 
@@ -661,7 +744,9 @@ class DrawService
             if (self::run((int) $run->course_master_pk, (int) $run->house_group_pk, self::CHIEF)) {
                 self::fail('keep', 'The Chief Steward has been drawn; the Stage 1 result is final.');
             }
-            self::requireHouseNominee($run, $employeePk, 'employee', 'Choose the DN or ADN who confirms the choice.');
+            if ($employeePk !== null) {
+                self::requireHouseNominee($run, $employeePk, 'employee', 'Choose the DN or ADN who confirms the choice.');
+            }
 
             return self::release($run, $rule, $studentPk, $keepPostPk, 'OT_CHOOSES', $employeePk, $remarks, $userPk);
         });
@@ -703,17 +788,36 @@ class DrawService
             if ($ranks->where('student_pk', $studentPk)->whereIn('seat', self::HOLDING)->isNotEmpty()) {
                 self::fail('student', 'This OT already holds a seat in this House.');
             }
-            if ($ranks->where('student_pk', $studentPk)->where('election_post_pk', $post->pk)->isNotEmpty()) {
+            // The gender rule holds only while the House still has a free OT of the gender
+            // it asks for (openSeatOptions); with none left, any free OT may take the seat.
+            $gender  = self::genderOf($studentPk);
+            $options = self::openSeatOptions($run, $rule, $post, $choice, null, $ranks);
+            $ownRow  = $ranks->where('student_pk', $studentPk)->where('election_post_pk', $post->pk)->first();
+            if ($ownRow && (! $options['next'] || $ownRow->seat !== null)) {
                 self::fail('student', "This OT is already in the draw order for {$post->title} and was not eligible for the seat.");
             }
+            if ($options['gender'] !== '' && $gender !== $options['gender']) {
+                self::fail('student', 'A ' . self::genderWord($options['gender']) . ' is needed to meet the ' . self::ruleLabel($rule) . " for {$post->title}.");
+            }
 
-            $gender  = self::genderCode(DB::table('student_master')->where('pk', $studentPk)->value('gender'));
-            $holders = $ranks->where('election_post_pk', $post->pk)->whereIn('seat', self::HOLDING);
-            $min     = self::stage1Minimum($rule, $post);
-            if ($min && self::breaksRule((int) $post->seats_per_house - $holders->count(),
-                $holders->where('gender', 'F')->count(), $holders->where('gender', 'M')->count(), $min, $gender)) {
-                $needed = $holders->where('gender', 'F')->count() < $min ? 'F' : 'M';
-                self::fail('student', 'A ' . self::genderWord($needed) . ' is needed to meet the ' . self::ruleLabel($rule) . " for {$post->title}.");
+            // A nominee of the post's own order, while the seat could pass down the order
+            // anyway: the DN/ADN may pick them instead of the next one, and they take their
+            // own row in the order (no second nomination).
+            if ($ownRow) {
+                $name = NominationService::students([(int) $choice->student_pk])->first()->name ?? 'The OT';
+                DB::table('election_draw_rank')->where('pk', $ownRow->pk)->update([
+                    'seat'        => 'FILLED',
+                    'seat_remark' => "Chosen by the DN/ADN from the draw order: takes the seat {$name} released",
+                ]);
+                DB::table('election_two_post_choice')->where('pk', $choice->pk)->update([
+                    'replacement_student_pk' => $studentPk,
+                    'replacement_via'        => 'DN_ADN',
+                    'open_reason'            => null,
+                    'filled_by_employee_pk'  => $employeePk,
+                    'filled_at'              => NominationService::now(),
+                ]);
+
+                return DB::table('election_two_post_choice')->where('pk', $choice->pk)->first();
             }
 
             $now = NominationService::now();
@@ -754,9 +858,9 @@ class DrawService
     }
 
     /** Figma 09: draw the Chief Steward from the House's final Stewards. */
-    public static function runChief(int $coursePk, int $housePk, array $meta, ?int $userPk): object
+    public static function runChief(int $coursePk, int $housePk, array $meta, ?int $userPk, bool $rerun = false): object
     {
-        return DB::transaction(function () use ($coursePk, $housePk, $meta, $userPk) {
+        return DB::transaction(function () use ($coursePk, $housePk, $meta, $userPk, $rerun) {
             $rule  = self::lockRule($coursePk);
             $house = self::requireHouse($coursePk, $housePk);
             $title = self::chiefTitle($coursePk, $housePk);
@@ -766,7 +870,11 @@ class DrawService
                 self::fail('draw', "Run Stage 1 for {$house->group_name} first.");
             }
             if ($done = self::run($coursePk, $housePk, self::CHIEF)) {
-                self::fail('draw', "The {$title} of {$house->group_name} has already been drawn (Run ID {$done->run_code}).");
+                if (! $rerun) {
+                    self::fail('draw', "The {$title} of {$house->group_name} has already been drawn (Run ID {$done->run_code}).");
+                }
+                self::refuseRerunAfterOrder($coursePk);
+                self::supersede($done);
             }
             if (self::conflicts((int) $stage1->pk)->isNotEmpty()) {
                 self::fail('draw', 'Confirm every two-post choice first.');
@@ -789,7 +897,7 @@ class DrawService
                 self::fail('draw', "{$house->group_name} has no {$post->title}s to draw from.");
             }
 
-            $meta  = self::checkMeta($rule, self::houseNominees($coursePk, $housePk), 'this House', $meta);
+            $meta  = self::checkMeta($rule, self::houseNominees($coursePk, $housePk), 'this House', $meta, true);
             $runPk = self::insertRun($coursePk, $house, null, self::CHIEF, $meta, $userPk);
 
             // The House's OT positions in rank order: Chief Steward ×1, then Steward ×9.
@@ -1055,16 +1163,20 @@ class DrawService
     }
 
     /** Figma 10: allocate a society's positions by draw order among its members. */
-    public static function runStage2(int $coursePk, int $bodyPk, array $meta, ?int $userPk): object
+    public static function runStage2(int $coursePk, int $bodyPk, array $meta, ?int $userPk, bool $rerun = false): object
     {
-        return DB::transaction(function () use ($coursePk, $bodyPk, $meta, $userPk) {
+        return DB::transaction(function () use ($coursePk, $bodyPk, $meta, $userPk, $rerun) {
             $rule = self::lockRule($coursePk);
             $body = self::societies($coursePk)->firstWhere('pk', $bodyPk);
             if (! $body) {
                 self::fail('body', 'Choose a society of this course.');
             }
             if ($done = self::bodyRun($coursePk, $bodyPk)) {
-                self::fail('draw', "Stage 2 has already been run for {$body->name} (Run ID {$done->run_code}). The positions are locked.");
+                if (! $rerun) {
+                    self::fail('draw', "Stage 2 has already been run for {$body->name} (Run ID {$done->run_code}). The positions are locked.");
+                }
+                self::refuseRerunAfterOrder($coursePk);
+                self::supersede($done);
             }
 
             $ready = self::stage2Readiness($coursePk, $bodyPk);
@@ -1075,7 +1187,7 @@ class DrawService
                 self::fail('draw', "{$body->name} has no members to allocate positions to.");
             }
 
-            $meta    = self::checkMeta($rule, self::bodyNominees($coursePk, $bodyPk), $body->name, $meta);
+            $meta    = self::checkMeta($rule, self::bodyNominees($coursePk, $bodyPk), $body->name, $meta, true);
             $runPk   = self::insertRun($coursePk, null, $body, self::STAGE2, $meta, $userPk);
             $members = $ready->members->keyBy('pk');
 
@@ -1165,6 +1277,52 @@ class DrawService
         return $written;
     }
 
+    /**
+     * An open seat that a nominee of the post's draw order can take after all: the seat
+     * goes to them exactly as it would have at the two-post choice (NEXT_IN_ORDER). For
+     * seats left open while the rule still waited for a gender nobody could supply.
+     */
+    public static function passOpenSeat(int $choicePk, ?int $userPk): object
+    {
+        return DB::transaction(function () use ($choicePk, $userPk) {
+            $choice = DB::table('election_two_post_choice')->where('pk', $choicePk)->lockForUpdate()->first();
+            if (! $choice) {
+                self::fail('choice', 'Choose an open seat.');
+            }
+            $run  = self::lockStage1Run((int) $choice->election_draw_run_pk);
+            $rule = self::lockRule((int) $run->course_master_pk);
+
+            if ($choice->replacement_via !== null) {
+                self::fail('choice', 'This seat is no longer open.');
+            }
+            if (self::run((int) $run->course_master_pk, (int) $run->house_group_pk, self::CHIEF)) {
+                self::fail('choice', 'The Chief Steward has been drawn; the Stage 1 result is final.');
+            }
+
+            $post = DB::table('election_post')->where('pk', $choice->released_post_pk)->first();
+            [$next, , $skipped] = self::nextEligible($run, $rule, $post);
+            if (! $next) {
+                self::fail('choice', "Nobody left in the draw order for {$post->title} can take this seat; the DN/ADN adds a nomination instead.");
+            }
+
+            $name = NominationService::students([(int) $choice->student_pk])->first()->name ?? 'The OT';
+            DB::table('election_draw_rank')->where('pk', $next->pk)->update([
+                'seat'        => 'FILLED',
+                'seat_remark' => ($skipped
+                    ? 'Next eligible ' . self::genderWord((string) $next->gender) . ' (' . self::ruleLabel($rule) . ')'
+                    : 'Next in order')
+                    . ": takes the seat {$name} released",
+            ]);
+            DB::table('election_two_post_choice')->where('pk', $choice->pk)->update([
+                'replacement_student_pk' => (int) $next->student_pk,
+                'replacement_via'        => 'NEXT_IN_ORDER',
+                'open_reason'            => null,
+            ]);
+
+            return DB::table('election_two_post_choice')->where('pk', $choice->pk)->first();
+        });
+    }
+
     private static function effectText(object $post, ?object $next, ?string $reason, bool $skipped, object $rule): string
     {
         if ($next) {
@@ -1207,6 +1365,48 @@ class DrawService
         $manOk   = ! self::breaksRule($remaining, $women, $men, $min, 'M');
 
         return $womanOk && ! $manOk ? 'F' : ($manOk && ! $womanOk ? 'M' : '');
+    }
+
+    /**
+     * Who may take an open seat (decision D-1): OTs of the House who hold no seat in the
+     * run, are not in the post's draw order and did not give the seat up. When the gender
+     * rule asks for a woman (or a man), only they are offered, but only while the House
+     * has one free: with none left the rule cannot be met, so any free OT may take it
+     * rather than the seat staying open for good.
+     *
+     * @return array{gender: string, needed: string, relaxed: bool, candidates: Collection}
+     */
+    public static function openSeatOptions(object $run, object $rule, ?object $post, object $choice, ?Collection $members = null, ?Collection $ranks = null): array
+    {
+        $none = ['gender' => '', 'needed' => '', 'relaxed' => false, 'candidates' => collect(), 'next' => null];
+        if (! $post || $choice->replacement_via !== null) {
+            return $none;
+        }
+
+        // Someone in the post's draw order can take the seat: it goes to them (passOpenSeat).
+        [$nextRow] = self::nextEligible($run, $rule, $post);
+        $next = $nextRow ? NominationService::students([(int) $nextRow->student_pk])->first() : null;
+
+        $members ??= NominationService::houseMembers((int) $run->house_group_pk)->map(fn ($s) => NominationService::person($s));
+        $ranks   ??= DB::table('election_draw_rank')->where('election_draw_run_pk', $run->pk)->get();
+
+        // While the seat could pass down the post's order, its free nominees may be picked too.
+        $taken = $ranks->filter(fn ($r) => in_array($r->seat, self::HOLDING, true)
+                || ((int) $r->election_post_pk === (int) $post->pk && ! ($next && $r->seat === null)))
+            ->pluck('student_pk')->map(fn ($p) => (int) $p)->push((int) $choice->student_pk)->flip();
+        $free = collect($members)->reject(fn ($m) => $taken->has((int) $m->pk))->values();
+
+        $needed = self::openSeatGender($run, $rule, $post, $choice);
+        $match  = $needed !== '' ? $free->where('gender', $needed)->values() : $free;
+        $relaxed = $needed !== '' && $match->isEmpty();
+
+        return [
+            'gender'     => $relaxed ? '' : $needed,
+            'needed'     => $needed,
+            'relaxed'    => $relaxed,
+            'candidates' => $relaxed ? $free : $match,
+            'next'       => $next,
+        ];
     }
 
     /** The post that fills the House itself (Steward), first in display order. */
@@ -1328,31 +1528,62 @@ class DrawService
         ], 'pk');
     }
 
-    /** Venue, date and time, run by, and the DN/ADN present (Figma 05). */
-    private static function checkMeta(object $rule, Collection $nominees, string $whose, array $meta): array
+    /**
+     * Run it again: the earlier run stays on record under a superseded stage ("X" + stage)
+     * with its ranks and choices, and no longer counts as the run of its House or society.
+     */
+    private static function supersede(object $run): void
+    {
+        DB::table('election_draw_run')->where('pk', $run->pk)->update([
+            'stage'     => 'X' . $run->stage,
+            'scope_key' => $run->scope_key . '#' . $run->pk,
+        ]);
+    }
+
+    /** Office bearers are appointed from the draws once the order is published. */
+    private static function refuseRerunAfterOrder(int $coursePk): void
+    {
+        if (AppointmentOrderService::isPublished($coursePk)) {
+            self::fail('draw', 'The appointment order of this course is published; the draw can no longer be run again.');
+        }
+    }
+
+    /**
+     * Venue, date and time, run by, and the DN/ADN present (Figma 05). With $optional
+     * every field may be left blank; a blank date and time is taken as now.
+     */
+    private static function checkMeta(object $rule, Collection $nominees, string $whose, array $meta, bool $optional = false): array
     {
         $venue = self::text($meta['venue'] ?? null, 255, 'venue', 'Venue');
-        if ($venue === null) {
+        if ($venue === null && ! $optional) {
             self::fail('venue', 'Enter the venue of the meeting.');
         }
 
+        $atText = trim((string) ($meta['run_at'] ?? ''));
         try {
-            $at = Carbon::parse((string) ($meta['run_at'] ?? ''), 'Asia/Kolkata');
+            $at = $atText === '' ? null : Carbon::parse($atText, 'Asia/Kolkata');
         } catch (\Throwable) {
-            $at = null;
+            self::fail('run_at', 'Enter a valid date and time of the draw.');
         }
-        if (! $at || trim((string) ($meta['run_at'] ?? '')) === '') {
-            self::fail('run_at', 'Enter the date and time of the draw.');
+        if (! $at) {
+            if (! $optional) {
+                self::fail('run_at', 'Enter the date and time of the draw.');
+            }
+            $at = NominationService::now();
         }
 
         $runBy = $meta['run_by'] ?? null;
-        if (! is_numeric($runBy) || ! DB::table('employee_master')->where('pk', (int) $runBy)->exists()) {
+        $runBy = ($runBy === null || $runBy === '') ? null : $runBy;
+        if ($runBy === null && ! $optional) {
+            self::fail('run_by', 'Choose who runs the draw (IT Technical Assistant).');
+        }
+        if ($runBy !== null && (! is_numeric($runBy) || ! DB::table('employee_master')->where('pk', (int) $runBy)->exists())) {
             self::fail('run_by', 'Choose who runs the draw (IT Technical Assistant).');
         }
 
         $witness = $meta['witness'] ?? null;
         $witness = is_numeric($witness) ? (int) $witness : null;
-        if ($witness === null && $rule->dn_must_attend) {
+        if ($witness === null && $rule->dn_must_attend && ! $optional) {
             self::fail('witness', 'Election Rules need the DN/ADN present. Choose who is present.');
         }
         if ($witness !== null && ! $nominees->contains('pk', $witness)) {
@@ -1362,7 +1593,7 @@ class DrawService
         return [
             'venue'   => $venue,
             'run_at'  => $at->format('Y-m-d H:i:s'),
-            'run_by'  => (int) $runBy,
+            'run_by'  => $runBy === null ? null : (int) $runBy,
             'witness' => $witness,
             'remarks' => self::text($meta['remarks'] ?? null, 500, 'remarks', 'Remarks'),
         ];

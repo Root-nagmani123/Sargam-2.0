@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin\Master;
 use App\DataTables\Master\ClubSocietyRoleProgrammeMappingDataTable;
 use App\Exports\ClubSocietyRoleProgrammeMappingExport;
 use App\Http\Controllers\Concerns\AuditsClubSocietyActions;
+use App\Http\Controllers\Concerns\PrintViewAsPdf;
 use App\Http\Controllers\Controller;
 use App\Models\ClubSocietyMaster;
 use App\Models\ClubSocietyRoleMaster;
@@ -25,6 +26,7 @@ use Maatwebsite\Excel\Facades\Excel;
 class ClubSocietyRoleProgrammeMappingController extends Controller
 {
     use AuditsClubSocietyActions;
+    use PrintViewAsPdf;
 
     public function index(ClubSocietyRoleProgrammeMappingDataTable $dataTable)
     {
@@ -274,11 +276,11 @@ class ClubSocietyRoleProgrammeMappingController extends Controller
             }
         }
 
-        return view('admin.master.club_society_role_programme_mapping.export_print', [
+        return $this->printOrPdf($request, view('admin.master.club_society_role_programme_mapping.export_print', [
             'rows'       => self::mappingRows($status, $coursePk),
             'exportDate' => now()->format('d/m/Y, h:i A'),
             'filterLine' => implode(' &nbsp;|&nbsp; ', $filterBits),
-        ]);
+        ]), 'ClubSocietyRoleProgrammeMapping');
     }
 
     /**

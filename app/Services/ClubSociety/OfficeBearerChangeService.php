@@ -992,6 +992,7 @@ class OfficeBearerChangeService
             'status'         => $a->status,
             'vacant'         => $a->status === 'VACANT' || ! $p,
             'name'           => $p->name ?? null,
+            'formal'         => $p->formal ?? null,
             'code'           => $p->code ?? null,
             'email'          => $p->email ?? null,
             'mobile'         => $p->mobile ?? null,

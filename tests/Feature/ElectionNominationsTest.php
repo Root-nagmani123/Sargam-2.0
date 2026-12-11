@@ -617,6 +617,36 @@ class ElectionNominationsTest extends TestCase
             ->assertSee('Peer nomination requests');
     }
 
+    public function test_the_admin_screen_downloads_a_house_or_every_house_as_excel_and_pdf(): void
+    {
+        Nominations::nominateSelf(self::ROHAN, self::FC, $this->postPk('Steward'));
+        Nominations::nominateSelf(self::MEERA, self::FC, $this->postPk('Steward'));
+        $url  = fn ($f, $h = null) => route('master.house.nominations.export', ['course' => self::FC, 'format' => $f, 'house' => $h ?? $this->kj]);
+        $read = fn ($response) => \PhpOffice\PhpSpreadsheet\IOFactory::load($response->baseResponse->getFile()->getPathname())->getActiveSheet()->toArray();
+        $who  = fn ($rows) => collect($rows)->skip(1)->map(fn ($r) => "{$r[0]} · {$r[1]} · {$r[3]}")->values()->all();
+
+        $this->get(route('master.house.nominations.index', ['course' => self::FC, 'house' => $this->kj]))
+            ->assertSee($url('xlsx'), false)->assertSee($url('pdf'), false)
+            ->assertSee($url('xlsx', 'all'), false)->assertSee($url('pdf', 'all'), false);
+
+        $rows = $read($this->get($url('xlsx'))->assertOk());
+        $this->assertSame(['House', 'Post', 'S No.', 'Officer Trainee', 'OT Code', 'Gender', 'Also nominated for', 'Source', 'Submitted on', 'Status'], $rows[0]);
+        $this->assertSame(['Kangchendjunga · Steward · Rohan Mehta'], $who($rows));
+        $this->assertSame(['1', 'Self', 'Submitted'], [(string) $rows[1][2], $rows[1][7], $rows[1][9]]);
+
+        // Every House in one file, in the order of the House tabs.
+        $this->assertSame(['Nanda Devi · Steward · Meera Nair', 'Kangchendjunga · Steward · Rohan Mehta'], $who($read($this->get($url('xlsx', 'all'))->assertOk())));
+
+        foreach ([null, 'all'] as $house) {
+            $pdf = $this->get($url('pdf', $house))->assertOk();
+            $this->assertStringStartsWith('%PDF', $pdf->getContent());
+            $this->assertStringStartsWith('attachment', $pdf->headers->get('content-disposition'));
+            $this->assertStringStartsWith('inline', $this->get($url('print', $house))->assertOk()->headers->get('content-disposition'));
+        }
+
+        $this->get($url('csv'))->assertNotFound();
+    }
+
     public function test_with_peer_nomination_off_an_ot_can_nominate_only_themselves(): void
     {
         config(['club_society.ot_peer_nominations' => false]);
