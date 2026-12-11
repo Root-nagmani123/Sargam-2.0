@@ -755,7 +755,9 @@ class PeerEvaluationController extends Controller
      */
     public function importMembersView($groupId)
     {
-        $group = DB::table('peer_groups')->where('id', $groupId)->first();
+        // The model, not a raw row: the page prints $group->course / ->event,
+        // which a DB::table() row doesn't have, so both always read as blank.
+        $group = PeerGroup::with(['course', 'event'])->find($groupId);
 
         // Same null-group 500 as showGroupMembers() above.
         if (! $group) {
@@ -913,10 +915,18 @@ class PeerEvaluationController extends Controller
 
         $summary = PeerEvaluationForm::receivedSummary($group, (int) $membership->id);
 
+        // The OT's OWN submission - whom they scored, what they gave, and their
+        // reflection answers. Their own data, so naming the peers costs no
+        // anonymity; the received side above stays unattributed.
+        $given = PeerEvaluationForm::existingAnswers((int) $group->id, $userPk);
+
         return view('admin.forms.peer_evaluation.my_report', $summary + [
             'group' => $group,
             'member' => $membership,
             'closedReason' => $closedReason,
+            'peers' => PeerEvaluationForm::peersFor($group, (int) $membership->id),
+            'given' => $given,
+            'reflectionFields' => PeerEvaluationForm::reflectionFieldsFor($group),
         ]);
     }
 

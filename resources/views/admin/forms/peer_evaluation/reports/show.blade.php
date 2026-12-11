@@ -145,6 +145,11 @@
                             @endif
                         </tbody>
                     </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
     {{-- Reflections --}}
     {{-- The direction the rest of this page does not cover. Everything above is
          what the OT RECEIVED; these are the free-text questions THEY answered
