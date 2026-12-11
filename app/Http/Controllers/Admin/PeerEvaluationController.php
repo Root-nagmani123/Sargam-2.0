@@ -322,8 +322,8 @@ class PeerEvaluationController extends Controller
 
         // Resolved server-side. Ids in the request are only ever checked against
         // these, never trusted.
-        $peerIds = PeerEvaluationForm::peersFor($group, (int) $membership->id)
-            ->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $peers = PeerEvaluationForm::peersFor($group, (int) $membership->id)->keyBy('id');
+        $peerIds = $peers->keys()->map(fn ($id) => (int) $id)->all();
         $columns = PeerEvaluationForm::columnsFor($group)->keyBy('id');
         $fieldIds = PeerEvaluationForm::reflectionFieldsFor($group)
             ->pluck('id')->map(fn ($id) => (int) $id)->all();
@@ -334,7 +334,8 @@ class PeerEvaluationController extends Controller
         $allowsRemarks = $columns->contains(fn ($column) => (bool) $column->has_remarks);
 
         $clean = [];
-        $distributed = 0.0;
+        // Distribute Marks given to each peer, summed across the criteria.
+        $distributed = [];
 
         foreach ((array) $request->input('scores', []) as $memberId => $columnScores) {
             $memberId = (int) $memberId;
@@ -368,8 +369,7 @@ class PeerEvaluationController extends Controller
 
                 $score = (float) $score;
                 // Rate Peers caps on the column's own Max Marks; Distribute Marks
-                // caps on the group's pool instead, because there the marks come
-                // out of one shared budget rather than a per-criterion scale. Same
+                // caps on the group's pool, the most one peer can receive. Same
                 // rule - the same call - the form renders the box with.
                 $max = PeerEvaluationForm::cellMax($column, $group);
 
@@ -382,25 +382,30 @@ class PeerEvaluationController extends Controller
                 }
 
                 if ($column->evaluation_type === PeerColumn::TYPE_DISTRIBUTE_MARKS) {
-                    $distributed += $score;
+                    $distributed[$memberId] = ($distributed[$memberId] ?? 0) + $score;
                 }
 
                 $clean[$memberId][(int) $column->id] = $score;
             }
         }
 
-        // buffer_marks is one pool per evaluator across the group's "Distribute
-        // Marks" criteria, so it can only be checked once the whole submission is
-        // known - not per box as it is typed. cellMax() has already held each box
-        // to the pool; this is what stops the boxes ADDING UP to more than it.
+        // buffer_marks is PER PEER: what one OT shares out between the group's
+        // Distribute Marks criteria for one peer. cellMax() holds each box to it;
+        // this stops one peer's boxes ADDING UP to more. It used to be one budget
+        // across every peer, which a large group could not fill (100 marks over
+        // 158 peers) - per peer, every peer can be scored whatever the group size.
         $buffer = PeerEvaluationForm::poolFor($group);
 
-        if ($buffer > 0 && $distributed > $buffer) {
-            return back()->withInput()->with('error', sprintf(
-                'You have handed out %s marks but the pool for this group is %s.',
-                self::trimDecimals($distributed),
-                self::trimDecimals($buffer)
-            ));
+        foreach ($buffer > 0 ? $distributed : [] as $memberId => $given) {
+            // Rounded to the 2dp scores are stored at, so 33.33 x 3 is not "over".
+            if (round($given, 2) > $buffer) {
+                return back()->withInput()->with('error', sprintf(
+                    'Your Distribute Marks for %s add up to %s; the most one peer can get is %s.',
+                    $peers->get($memberId)->first_name ?? 'a peer',
+                    self::trimDecimals($given),
+                    self::trimDecimals($buffer)
+                ));
+            }
         }
 
         try {

@@ -202,15 +202,15 @@
                         <div class="pe-error"></div>
                     </div>
 
-                    {{-- Buffer is the single pool an OT shares out across the whole
-                         group, so it lives on peer_groups and only means anything
-                         for Distribute Marks. Hidden for Rate Peers rather than
+                    {{-- Buffer is the most an OT can give one peer across the
+                         Distribute Marks columns. It lives on peer_groups and only
+                         means anything for Distribute Marks. Hidden for Rate Peers rather than
                          disabled, because for that type there is no pool at all. --}}
                     <div class="pe-field mb-3 d-none" id="pecAddBufferWrap">
                         <label class="pe-form-label" for="pecAddBuffer">Buffer Marks for OTs<span class="pe-req">*</span></label>
                         <input type="number" class="form-control pe-control" id="pecAddBuffer" name="buffer_marks"
                                value="100.00" step="0.01" min="0.01" max="99999.99">
-                        <div class="pe-form-hint">Applied to every group selected above.</div>
+                        <div class="pe-form-hint">The most an OT can give one peer across all Distribute Marks columns. Applied to every group selected above.</div>
                         <div class="pe-error"></div>
                     </div>
 
@@ -362,7 +362,7 @@
                         <input type="number" class="form-control pe-control" id="pecEditBuffer" name="buffer_marks"
                                step="0.01" min="0" max="999999.99">
                         <small class="text-body-secondary d-block mt-1">
-                            Applies to the whole group, so every Distribute Marks column shares it.
+                            The most an OT can give one peer across all of this group's Distribute Marks columns.
                         </small>
                         <div class="pe-error"></div>
                     </div>

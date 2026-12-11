@@ -19,8 +19,8 @@
     // "10.00" -> "10", "7.50" -> "7.5", the same way the OT form prints a cap.
     $trim = fn ($value) => rtrim(rtrim(number_format((float) $value, 2, '.', ''), '0'), '.');
 
-    // Distribute Marks shares ONE group-level pool out across the peers, so the
-    // OT's form carries a running total of it. Previewing the caps without saying
+    // Distribute Marks shares the group-level pool between the criteria, once
+    // per peer, and the OT's form checks each peer's total. Previewing the caps without saying
     // where they come from reads like every box is worth that much on its own.
     $pool = \App\Support\PeerEvaluationForm::poolFor($group);
     $hasDistribute = $columns->contains(
@@ -84,9 +84,9 @@
 
                 @if($hasDistribute && $pool > 0)
                     <p class="text-body-secondary mb-3">
-                        Distribute Marks: each OT shares out up to <strong>{{ $trim($pool) }}</strong>
-                        marks in total across their peers, and the form counts down what is left as
-                        they type. The cap above each box is that pool, not a per-criterion scale.
+                        Distribute Marks: for each peer, an OT shares up to <strong>{{ $trim($pool) }}</strong>
+                        marks between the Distribute Marks criteria, and the form flags any peer over that as
+                        they type. The cap above each box is that per-peer pool, not a per-criterion scale.
                     </p>
                 @endif
 

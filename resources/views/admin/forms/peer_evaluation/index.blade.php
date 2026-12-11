@@ -67,6 +67,8 @@
         box-shadow: var(--ds-focus-ring);
     }
     .pe-form-page .score-input.form-control.is-invalid { border-color: #dc2626; }
+    /* This peer's Distribute Marks add up to more than the per-peer pool. */
+    .pe-form-page .score-input.form-control.pe-over { border-color: #dc2626; background-color: #fef2f2; }
 
     /* custom.css lets column 2 wrap freely; among fixed-width score boxes it was
        squeezed until every name broke over two or three lines. */
@@ -194,19 +196,22 @@
                 <div class="card-body">
                     <h2 class="pe-preview-heading mb-3">Evaluation Form</h2>
 
-                    {{-- Distribute Marks is ONE pool shared out across the whole
-                         group, not a scale applied to each peer - so who gets
-                         nothing is part of the answer, and how much is left matters
-                         while you type. store() checks the very same total. --}}
+                    {{-- Distribute Marks: the pool is PER PEER - for each peer, the
+                         marks given across the Distribute Marks criteria add up to
+                         at most the pool. store() checks the same per-peer total. --}}
                     @if ($distributeColumns->isNotEmpty() && $pool > 0)
                         <div class="alert alert-info pe-form-alert flex-wrap align-items-center mb-3"
                              id="peerPoolBanner" data-pool="{{ $trim($pool) }}" role="status">
-                            <i class="bi bi-piggy-bank" aria-hidden="true"></i>
-                            <span>Share out up to <strong>{{ $trim($pool) }}</strong> marks in total across your peers.</span>
-                            <span class="ms-auto">
-                                Given <strong id="peerPoolUsed">0</strong> &middot;
-                                Remaining <strong id="peerPoolLeft">{{ $trim($pool) }}</strong>
+                            <i class="bi bi-info-circle" aria-hidden="true"></i>
+                            <span>
+                                @if ($distributeColumns->count() > 1)
+                                    For each peer, your marks for {{ $distributeColumns->pluck('column_name')->join(', ', ' and ') }}
+                                    can add up to at most <strong>{{ $trim($pool) }}</strong>.
+                                @else
+                                    {{ $distributeColumns->first()->column_name }}: give each peer up to <strong>{{ $trim($pool) }}</strong> marks.
+                                @endif
                             </span>
+                            <span class="ms-auto d-none" id="peerPoolOver"></span>
                         </div>
                     @endif
 
@@ -220,7 +225,7 @@
                                         @foreach ($columns as $column)
                                             <th scope="col" class="text-center">
                                                 {{ $column->column_name }}
-                                                <span class="pe-crit-range">(0-{{ $trim($cellMax[$column->id]) }})</span>
+                                                <span class="pe-crit-range">(0-{{ $trim($cellMax[$column->id]) }}{{ $column->evaluation_type === \App\Models\PeerColumn::TYPE_DISTRIBUTE_MARKS && $distributeColumns->count() > 1 ? ' per peer, shared' : '' }})</span>
                                             </th>
                                         @endforeach
                                         {{-- Remarks: one free-text note per evaluated OT, stored in
@@ -371,34 +376,35 @@
     }
 
     /**
-     * The Distribute Marks pool, counted as it is spent. Only the distribute
-     * boxes count towards it. store() checks the same total server-side; this
-     * is so the OT can see it before being turned away.
-     *
-     * @return {number} marks still to hand out (negative = over the pool)
+     * The Distribute Marks pool is PER PEER: in each row, the distribute boxes
+     * may add up to at most the pool. Flags every row over it and returns the
+     * first such row (null when all are within). store() checks the same total.
      */
     function updatePool() {
         const banner = document.getElementById('peerPoolBanner');
-        if (!banner) { return 0; }
+        if (!banner) { return null; }
 
         const pool = parseFloat(banner.dataset.pool) || 0;
-        let used = 0;
+        // Rounded to the 2dp scores are stored at (0.1 + 0.2 float noise).
+        const round = (n) => Math.round(n * 100) / 100;
+        const overRows = [];
 
-        document.querySelectorAll('.score-input[data-evaluation-type="distribute_marks"]').forEach(input => {
-            const value = parseFloat(input.value);
-            if (!isNaN(value)) { used += value; }
+        document.querySelectorAll('#evaluationForm tr.evaluation-row').forEach(row => {
+            const boxes = row.querySelectorAll('.score-input[data-evaluation-type="distribute_marks"]');
+            let given = 0;
+            boxes.forEach(input => { const v = parseFloat(input.value); if (!isNaN(v)) { given += v; } });
+            const over = pool > 0 && round(given) > pool;
+            boxes.forEach(input => input.classList.toggle('pe-over', over));
+            if (over) { overRows.push(row); }
         });
 
-        // Rounded to the 2dp the scores are stored at (0.1 + 0.2 float noise).
-        const round = (n) => Math.round(n * 100) / 100;
-        const left = round(pool - used);
+        const status = document.getElementById('peerPoolOver');
+        status.textContent = overRows.length === 1 ? '1 peer is over the limit' : `${overRows.length} peers are over the limit`;
+        status.classList.toggle('d-none', overRows.length === 0);
+        banner.classList.toggle('alert-danger', overRows.length > 0);
+        banner.classList.toggle('alert-info', overRows.length === 0);
 
-        document.getElementById('peerPoolUsed').textContent = round(used);
-        document.getElementById('peerPoolLeft').textContent = left;
-        banner.classList.toggle('alert-danger', left < 0);
-        banner.classList.toggle('alert-info', left >= 0);
-
-        return left;
+        return overRows[0] || null;
     }
 
     function resetScores() {
@@ -459,14 +465,16 @@
                 return false;
             }
 
-            // Over the Distribute Marks pool: store() refuses this and sends the
-            // whole form back, so catch it while the OT can still see the boxes.
-            const remaining = updatePool();
+            // A peer over the Distribute Marks limit: store() refuses this and
+            // sends the whole form back, so catch it while the boxes are in view.
+            const overRow = updatePool();
 
-            if (remaining < 0) {
+            if (overRow) {
                 e.preventDefault();
-                showNotification(`You have handed out ${Math.abs(remaining)} marks more than this group's pool. Take some back before submitting.`, 'warning');
-                document.getElementById('peerPoolBanner').scrollIntoView({ behavior: 'smooth', block: 'center' });
+                const name = overRow.querySelector('.pe-preview-member')?.textContent.trim() || 'a peer';
+                const pool = document.getElementById('peerPoolBanner').dataset.pool;
+                showNotification(`Distribute Marks for ${name} add up to more than ${pool}. Lower them before submitting.`, 'warning');
+                overRow.scrollIntoView({ behavior: 'smooth', block: 'center' });
                 return false;
             }
 

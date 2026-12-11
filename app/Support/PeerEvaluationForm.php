@@ -184,11 +184,10 @@ final class PeerEvaluationForm
      * one criterion.
      *
      * Rate Peers caps every box at the criterion's own Max Marks. Distribute
-     * Marks does not work that way - there the evaluator shares out ONE
-     * group-level pool (peer_groups.buffer_marks) across their peers - so capping
-     * each box at the column's Max Marks stopped an OT giving a larger share to
-     * one peer while the pool still had marks left in it. The pool is the cap;
-     * store() checks the TOTAL handed out against the same figure.
+     * Marks does not work that way - there the evaluator shares the group-level
+     * pool (peer_groups.buffer_marks) between the Distribute Marks criteria, once
+     * PER PEER - so one criterion may take the whole pool for a peer. The pool is
+     * the cap; store() checks each peer's TOTAL against the same figure.
      *
      * A group with no pool set falls back to the column's own max, so a
      * half-configured group still renders something an OT can fill.
@@ -206,7 +205,7 @@ final class PeerEvaluationForm
         return $pool > 0 ? $pool : $columnMax;
     }
 
-    /** One evaluator's Distribute Marks pool for a group; 0 when none is set. */
+    /** The Distribute Marks pool for one peer (summed across criteria); 0 when none is set. */
     public static function poolFor(?object $group): float
     {
         return (float) ($group->buffer_marks ?? 0);

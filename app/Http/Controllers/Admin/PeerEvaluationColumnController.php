@@ -254,8 +254,8 @@ class PeerEvaluationColumnController extends Controller
             'group_ids.*' => ['integer', Rule::exists(PeerGroupSource::TABLE, 'pk')],
             'event_id' => ['required', 'integer', Rule::exists('peer_events', 'id')],
             'evaluation_type' => ['required', Rule::in(array_keys(PeerColumn::TYPES))],
-            // Group-level, and only meaningful for Distribute Marks: it is the one
-            // pool an OT shares out across the group, not a per-column cap.
+            // Group-level, and only meaningful for Distribute Marks: the most an OT
+            // can give ONE peer, summed across the Distribute Marks columns.
             'buffer_marks' => [
                 'required_if:evaluation_type,' . PeerColumn::TYPE_DISTRIBUTE_MARKS,
                 'nullable', 'numeric', 'min:0.01', 'max:99999.99',
