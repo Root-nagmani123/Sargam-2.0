@@ -404,6 +404,85 @@ class PeerEvaluationReportController extends Controller
         ])->all();
     }
 
+    /**
+     * One export column per reflection question across the grid's rows, each
+     * holding that OT's own answer - the same answers reflectionsOf() shows on
+     * the detail page, fetched in bulk.
+     *
+     * Questions are merged by label, like the criteria columns: a field added to
+     * several groups is one heading, not one per group. A row whose group was
+     * never asked the question reads "-"; asked and left blank reads
+     * "Not answered".
+     *
+     * @return array<string, array{heading:string, class:string, value:callable}>
+     */
+    private function reflectionColumns($rows): array
+    {
+        if ($rows->isEmpty()) {
+            return [];
+        }
+
+        // field label key => [group_id => field_id], per distinct group in the rows.
+        $fieldsByLabel = [];
+        $labels = [];
+        foreach ($rows->unique('group_id') as $row) {
+            $fields = PeerEvaluationForm::reflectionFieldsFor((object) [
+                'id' => $row->group_id,
+                'course_id' => $row->course_id,
+                'event_id' => $row->event_id,
+            ]);
+            foreach ($fields as $field) {
+                $key = mb_strtolower(trim((string) $field->field_label));
+                $labels[$key] ??= $field->field_label;
+                $fieldsByLabel[$key][(int) $row->group_id] = (int) $field->id;
+            }
+        }
+
+        if ($fieldsByLabel === []) {
+            return [];
+        }
+
+        // The answering login, by handle - peer_group_members.user_id holds the
+        // login handle, user_credentials.user_name (see PeerGroupSource).
+        $handles = $rows->pluck('user_id')->filter(fn ($h) => trim((string) $h) !== '')->unique()->values();
+        $pkByHandle = $handles->isEmpty() ? collect() : DB::table('user_credentials')
+            ->whereIn('user_name', $handles->all())
+            ->pluck('pk', 'user_name')
+            ->mapWithKeys(fn ($pk, $name) => [mb_strtolower((string) $name) => (int) $pk]);
+
+        // [group_id][evaluator_pk][field_id] => answer
+        $answers = [];
+        if ($pkByHandle->isNotEmpty()) {
+            DB::table('reflection_responses')
+                ->whereIn('group_id', $rows->pluck('group_id')->unique()->all())
+                ->whereIn('evaluator_id', $pkByHandle->values()->unique()->all())
+                ->get(['group_id', 'evaluator_id', 'field_id', 'description'])
+                ->each(function ($r) use (&$answers) {
+                    $answers[(int) $r->group_id][(int) $r->evaluator_id][(int) $r->field_id] = $r->description;
+                });
+        }
+
+        $columns = [];
+        foreach ($fieldsByLabel as $key => $fieldByGroup) {
+            $columns['refl_' . md5($key)] = [
+                'heading' => $labels[$key],
+                'class' => 'col-remarks',
+                'value' => function ($r) use ($fieldByGroup, $pkByHandle, $answers) {
+                    $fieldId = $fieldByGroup[(int) $r->group_id] ?? null;
+                    if ($fieldId === null) {
+                        return '-';
+                    }
+                    $pk = $pkByHandle[mb_strtolower(trim((string) $r->user_id))] ?? null;
+                    $answer = $pk ? trim((string) ($answers[(int) $r->group_id][$pk][$fieldId] ?? '')) : '';
+
+                    return $answer !== '' ? $answer : 'Not answered';
+                },
+            ];
+        }
+
+        return $columns;
+    }
+
     // ==================== EXPORTS ====================
 
     /**
@@ -488,6 +567,13 @@ class PeerEvaluationReportController extends Controller
 
         $rows = $query->get();
         $columns = $this->resolveExportColumns($request);
+
+        // CSV and Excel also carry each OT's reflection answers, one column per
+        // question. Not PDF/print: paragraphs in landscape A4 columns are unreadable.
+        if (in_array($format, ['csv', 'excel'], true)) {
+            $columns += $this->reflectionColumns($rows);
+        }
+
         $exportDate = now()->format('d-m-Y h:i A');
         $stamp = now()->format('YmdHis');
 
@@ -650,7 +736,8 @@ class PeerEvaluationReportController extends Controller
             fputcsv($handle, array_values(array_map(fn ($c) => $c['heading'], $columns)));
 
             foreach ($rows as $index => $row) {
-                fputcsv($handle, array_values(array_map(fn ($c) => $c['value']($row, $index), $columns)));
+                // ExportCell::text: free text (remarks, reflections) starting with = + - @ must not run as a formula.
+                fputcsv($handle, array_values(array_map(fn ($c) => \App\Support\ExportCell::text($c, $row, $index), $columns)));
             }
 
             // Reflection answers go UNDER the table, not in it: every row above is
@@ -664,7 +751,7 @@ class PeerEvaluationReportController extends Controller
                 foreach ($reflections as $reflection) {
                     // "Asked and left blank" is a different fact from "never
                     // asked", so an unanswered question is still listed.
-                    fputcsv($handle, [$reflection['label'], $reflection['answer'] ?? 'Not answered']);
+                    fputcsv($handle, [sanitize_export_cell($reflection['label']), sanitize_export_cell($reflection['answer'] ?? 'Not answered')]);
                 }
             }
 

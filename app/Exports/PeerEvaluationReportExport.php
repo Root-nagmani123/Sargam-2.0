@@ -2,10 +2,12 @@
 
 namespace App\Exports;
 
+use App\Exports\Concerns\TextValueBinder;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromArray;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use Maatwebsite\Excel\Concerns\WithCustomStartCell;
+use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
 use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithTitle;
@@ -32,7 +34,8 @@ class PeerEvaluationReportExport implements
     ShouldAutoSize,
     WithEvents,
     WithTitle,
-    WithCustomStartCell
+    WithCustomStartCell,
+    WithCustomValueBinder
 {
     /** Rows the branded header occupies before the data table starts. */
     private const HEADER_ROWS = 5;
@@ -58,6 +61,12 @@ class PeerEvaluationReportExport implements
          */
         private array $reflections = []
     ) {
+    }
+
+    /** Remarks and reflections are typed by OTs: a leading = + - @ stays text, never a formula. */
+    public function bindValue(\PhpOffice\PhpSpreadsheet\Cell\Cell $cell, $value): bool
+    {
+        return (new TextValueBinder)->bindValue($cell, $value);
     }
 
     public function title(): string
@@ -183,6 +192,12 @@ class PeerEvaluationReportExport implements
                         $letter = Coordinate::stringFromColumnIndex($index);
                         $sheet->getStyle("{$letter}{$dataHeaderRow}:{$letter}{$lastRow}")
                             ->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+                    }
+                    // Reflection answers are paragraphs: a fixed width that wraps,
+                    // not an auto-size that runs one line off the screen.
+                    if (str_starts_with((string) $key, 'refl_')) {
+                        $sheet->getColumnDimension(Coordinate::stringFromColumnIndex($index))
+                            ->setAutoSize(false)->setWidth(50);
                     }
                     $index++;
                 }
