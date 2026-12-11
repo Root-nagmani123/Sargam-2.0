@@ -497,27 +497,28 @@ $(function () {
 
        AttendanceController::save enforces the same rule; this is only the
        explanation. */
+    // Approved leave (PT Exemption / General Leave) locks the same way, but to
+    // Absent: data-att-lock-value says which value the OT is held at (1 / 3).
     $(document).on('change', 'input[data-att-lock]', function () {
         var reason = $(this).attr('data-att-lock');
         var pk = String($(this).attr('data-att-ot'));
+        var lockValue = parseInt($(this).attr('data-att-lock-value') || '1', 10);
+        var lockLabel = lockValue === 3 ? 'Absent' : 'Present';
 
-        if (parseInt(this.value, 10) === 1) {
-            return; // Present is the only value a locked OT may hold.
+        if (parseInt(this.value, 10) === lockValue) {
+            return; // The locked value is the only one this OT may hold.
         }
 
-        $('input[name="student[' + pk + ']"][value="1"]').prop('checked', true);
-        // Status is forced back to Present, so any Other Exemption is void.
+        $('input[name="student[' + pk + ']"][value="' + lockValue + '"]').prop('checked', true);
+        // Status is forced back to the locked value, so any Other Exemption is void.
         $('input.js-att-other[name="other_exemption[' + pk + ']"]').prop('checked', false);
         $('.att-other-reason[data-att-ot="' + pk + '"]').prop('disabled', true).val('');
 
+        var message = 'This OT has ' + reason + ' for this session, so attendance stays ' + lockLabel + '.';
         if (typeof Swal !== 'undefined') {
-            Swal.fire({
-                icon: 'warning',
-                title: 'Status cannot be changed',
-                text: 'This OT has ' + reason + ' for this session, so attendance stays Present.'
-            });
+            Swal.fire({ icon: 'warning', title: 'Status cannot be changed', text: message });
         } else {
-            alert('This OT has ' + reason + ' for this session, so attendance stays Present.');
+            alert(message);
         }
     });
 

@@ -33,6 +33,7 @@ class StudentAttendanceListDataTable extends DataTable
             ->addColumn('update_status', fn($row) => $this->renderRadioGroup($row, 'status', [1 => 'Present', 2 => 'Late', 3 => 'Absent']))
             ->addColumn('mdo_duty', fn($row) => $this->renderMdoCell($row))
             ->addColumn('escort_duty', fn($row) => $this->renderEscortCell($row))
+            ->addColumn('leave', fn($row) => $this->renderLeaveCell($row))
             ->addColumn('other_exemption', fn($row) => $this->renderOtherExemptionCell($row))
             ->addColumn('action', fn($row) => $this->renderActionCell($row))
             ->filterColumn('student_name', fn($query, $keyword) => $query->whereHas('studentsMaster', fn($q) => $q->where('display_name', 'like', "%{$keyword}%")))
@@ -50,11 +51,11 @@ class StudentAttendanceListDataTable extends DataTable
                     });
                 }
             }, true)
-            ->rawColumns(['attendance_status', 'update_status', 'mdo_duty', 'escort_duty', 'other_exemption', 'action'])
+            ->rawColumns(['attendance_status', 'update_status', 'mdo_duty', 'escort_duty', 'leave', 'other_exemption', 'action'])
             // Send only the rendered cells. Without this every row also carried the
             // raw model and its relations (~5 KB a row, 3 MB for a 641-OT group).
             ->only(['DT_RowIndex', 'student_code', 'student_name', 'attendance_status', 'update_status',
-                'mdo_duty', 'escort_duty', 'other_exemption', 'action']);
+                'mdo_duty', 'escort_duty', 'leave', 'other_exemption', 'action']);
     }
 
     /** Saved attendance rows for this session, keyed by student; null until loaded. */
@@ -163,6 +164,7 @@ class StudentAttendanceListDataTable extends DataTable
             Column::make('update_status')->title('Update Attendance Status')->orderable(false)->searchable(true),
             Column::make('mdo_duty')->title('MDO Duty')->orderable(false)->searchable(true),
             Column::make('escort_duty')->title('Escort/ Modular Duty')->orderable(false)->searchable(true),
+            Column::make('leave')->title('Leave')->orderable(false)->searchable(false),
             Column::make('other_exemption')->title('Other Exemption')->orderable(false)->searchable(false),
             Column::computed('action')->title('Action')->orderable(false)->searchable(true),
         ];
@@ -192,9 +194,36 @@ class StudentAttendanceListDataTable extends DataTable
      */
     protected function effectiveStatus(int $studentId): int
     {
+        // Approved PT Exemption / General Leave on this session → Absent, even
+        // before the sheet is saved and even with a duty / medical exemption on
+        // the same session — leave wins (save() writes the same).
+        if ($this->exemptions()->leaveLock($studentId) !== null) {
+            return 3;
+        }
+
         return $this->exemptions()->reasonFor($studentId) !== null
             ? 1 // Present
             : $this->getSavedStatus($studentId);
+    }
+
+    /**
+     * What locks this OT's status: [value, reason] — Absent for approved leave
+     * (checked first: leave wins), Present for a duty / medical exemption — or
+     * null when the marker may choose.
+     */
+    protected function statusLock(int $studentId): ?array
+    {
+        if (($leave = $this->exemptions()->leaveLock($studentId)) !== null) {
+            // The lock note names PT leave "Medical PT Exemption"; the Leave column
+            // keeps "General Exemption from PT" (client's wording for each place).
+            return [3, $leave['type'] === OtExemptionResolver::LEAVE_PT
+                ? OtExemptionResolver::LEAVE_PT_LOCK
+                : $leave['type']];
+        }
+
+        $reason = $this->exemptions()->reasonFor($studentId);
+
+        return $reason !== null ? [1, $reason] : null;
     }
 
     /**
@@ -204,9 +233,10 @@ class StudentAttendanceListDataTable extends DataTable
      */
     protected function statusRadioSelected(int $studentId): int
     {
-        // Locked by an MDO / Escort / Medical exemption → always Present.
-        if ($this->exemptions()->reasonFor($studentId) !== null) {
-            return 1;
+        // Locked by approved leave → always Absent (wins over a duty); by an
+        // MDO / Escort / Medical exemption → always Present.
+        if (($lock = $this->statusLock($studentId)) !== null) {
+            return $lock[0];
         }
 
         $rec = $this->getSavedRecord($studentId);
@@ -233,7 +263,7 @@ class StudentAttendanceListDataTable extends DataTable
      */
     protected function isOtherExemption(int $studentId): bool
     {
-        if ($this->exemptions()->reasonFor($studentId) !== null) {
+        if ($this->statusLock($studentId) !== null) {
             return false;
         }
 
@@ -296,6 +326,22 @@ class StudentAttendanceListDataTable extends DataTable
             : '<span class="text-muted">NA</span>';
     }
 
+    /**
+     * "Leave" column: the approved PT Exemption / General Leave covering this
+     * session, with its period. The leave makes the OT Absent even when a duty
+     * column on the same row also names a duty — the marker sees both.
+     */
+    protected function renderLeaveCell($row): string
+    {
+        $leave = $this->exemptions()->leaveFor((int) $row->studentsMaster->pk);
+        if ($leave === null) {
+            return '<span class="text-muted">NA</span>';
+        }
+
+        return '<span class="text-danger fw-semibold">' . e($leave['type']) . '</span>'
+            . '<div class="small text-muted">' . e($leave['period']) . '</div>';
+    }
+
     protected function renderActionCell($row): string
     {
         $pk = $row->studentsMaster->pk;
@@ -314,17 +360,19 @@ class StudentAttendanceListDataTable extends DataTable
 
         // Any duty or exemption overlapping this session (MDO, Escort/Moderator,
         // Other, Medical) means the OT must never be marked absent: Present is
-        // forced and the status is locked. AttendanceController::save applies the
+        // forced and the status is locked. Approved leave (PT Exemption / General
+        // Leave) forces and locks Absent, and wins over a duty on the same session.
+        // AttendanceController::save applies the
         // same rule — the lock here is the visible half of it, not the rule.
-        $lockReason = $this->exemptions()->reasonFor($studentId);
+        [$lockValue, $lockReason] = $this->statusLock($studentId) ?? [null, null];
 
         // Which status radio is checked. Unlocked OTs with no record default to
         // Present (original, unchanged behaviour).
         $selected = $this->statusRadioSelected($studentId);
 
-        // Fallback for a browser that submits no radio. Present when the OT is
-        // locked, so a locked row can never post back "Not Marked".
-        $fallback = $lockReason !== null ? 1 : 0;
+        // Fallback for a browser that submits no radio. The locked value when the
+        // OT is locked, so a locked row can never post back "Not Marked".
+        $fallback = $lockValue ?? 0;
         $html = "<input type='hidden' name='student[{$studentId}]' value='{$fallback}'>";
 
         foreach ($options as $value => $label) {
@@ -341,7 +389,7 @@ class StudentAttendanceListDataTable extends DataTable
             // marker would get no explanation for why the click did nothing. The
             // page reverts the choice and names the duty instead.
             $lockAttr = $lockReason !== null
-                ? " data-att-lock=\"" . e($lockReason) . "\" data-att-ot=\"{$studentId}\""
+                ? " data-att-lock=\"" . e($lockReason) . "\" data-att-lock-value=\"{$lockValue}\" data-att-ot=\"{$studentId}\""
                 : '';
 
             // One line: on a 641-OT sheet the indentation became ~5,000 stray text nodes.
@@ -369,7 +417,8 @@ class StudentAttendanceListDataTable extends DataTable
     {
         $studentId = $row->studentsMaster->pk;
 
-        $lockReason = $this->exemptions()->reasonFor($studentId);
+        // Locked by a duty / medical exemption (Present) or approved leave (Absent).
+        $lockReason = $this->statusLock($studentId)[1] ?? null;
         $isOther = $this->isOtherExemption($studentId);
 
         $rec = $this->getSavedRecord($studentId);
@@ -377,8 +426,8 @@ class StudentAttendanceListDataTable extends DataTable
 
         $checked = $isOther ? 'checked' : '';
 
-        // A locked OT (MDO/Escort/Medical) is forced Present and can never be an
-        // Other Exemption, so its control is disabled.
+        // A locked OT (MDO/Escort/Medical → Present, leave → Absent) can never be
+        // an Other Exemption, so its control is disabled.
         $radioDisabled = $lockReason !== null ? 'disabled' : '';
 
         // Reason is editable only while Other Exemption is on for an unlocked OT.
