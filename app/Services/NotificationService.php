@@ -61,7 +61,7 @@ class NotificationService
     ): Notification {
         $senderUserId = $senderUserId ?? (Auth::user() ? Auth::user()->user_id : null);
 
-        return Notification::create([
+        $notification = Notification::create([
             'sender_user_id' => $senderUserId,
             'receiver_user_id' => $receiverUserId,
             'type' => $type,
@@ -72,6 +72,9 @@ class NotificationService
             'is_read' => 0,
             'created_at' => now(),
         ]);
+        app(PushService::class)->notifyAfterResponse([$receiverUserId], $title, $message, [$receiverUserId => $notification->pk]);
+
+        return $notification;
     }
 
     /**
@@ -113,7 +116,21 @@ class NotificationService
             ];
         }
 
-        return DB::table('notifications')->insert($notifications) ? count($notifications) : 0;
+        if (! DB::table('notifications')->insert($notifications)) {
+            return 0;
+        }
+        $push = app(PushService::class);
+        if ($push->enabled()) {
+            // A bulk insert returns no ids: read back each receiver's row, so a tapped push opens it.
+            $pks = DB::table('notifications')
+                ->whereIn('receiver_user_id', $receiverUserIds)
+                ->where(['type' => $type, 'module_name' => $moduleName, 'reference_pk' => $referencePk, 'title' => $title, 'created_at' => $now])
+                ->pluck('pk', 'receiver_user_id')
+                ->all();
+            $push->notifyAfterResponse(array_values($receiverUserIds), $title, $message, $pks);
+        }
+
+        return count($notifications);
     }
 
     /**

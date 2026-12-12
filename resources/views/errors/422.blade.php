@@ -125,6 +125,7 @@
     </style>
 </head>
 <body>
+    @include('app.partials.error-chrome', ['title' => 'Unprocessable Content'])
     <div class="error-container">
         <div class="error-icon">⚠️</div>
         <div class="error-code">422</div>

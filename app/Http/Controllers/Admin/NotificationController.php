@@ -58,7 +58,8 @@ class NotificationController extends Controller
      */
     public function markAsRead($id)
     {
-        $result = $this->notificationService->markAsRead($id);
+        // Only the receiver's own notification (it was marked for whoever asked).
+        $result = $this->notificationService->markAsRead((int) $id, (int) (Auth::user()->user_id ?? 0));
         return response()->json(['success' => $result]);
     }
 

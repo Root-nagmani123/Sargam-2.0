@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Controllers\Admin\AttendanceController;
+use App\Http\Controllers\FileLinkController;
+use App\Http\Controllers\MobileAppController;
 use App\Http\Controllers\Admin\BirthdayWishController;
 use App\Http\Controllers\Admin\CalendarController;
 use App\Http\Controllers\Admin\CourseAttendanceNoticeMapController;
@@ -159,6 +161,16 @@ Route::get('/logout', function () {
     return redirect('/');
 })->name('get.logout');
 
+// Android app (docs/mobile-app.md): its login page posts to post_login like the web's.
+Route::get('/app/login', [MobileAppController::class, 'login'])->name('app.login');
+Route::get('/app/api/csrf', [MobileAppController::class, 'csrf'])->middleware('throttle:60,1')->name('app.api.csrf');
+Route::middleware('auth')->prefix('app')->name('app.')->group(function () {
+    Route::get('/', [MobileAppController::class, 'shell'])->name('home');
+    Route::get('/api/modules', [MobileAppController::class, 'modules'])->name('api.modules');
+    Route::get('/api/notifications', [MobileAppController::class, 'notifications'])->name('api.notifications');
+    Route::post('/api/push-token', [MobileAppController::class, 'pushToken'])->middleware('throttle:30,1')->name('api.push-token');
+});
+
 // Public Routes
 Route::get('/', [LoginController::class, 'showLoginForm'])->name('login');
 Route::post('/login', [LoginController::class, 'authenticate'])->middleware('throttle:login')->name('post_login');
@@ -310,6 +322,8 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/my-reported-issues/export-excel', [IssueReportController::class, 'myExportExcel'])->name('my.issue-reports.export-excel');
     // Shared: attachment download, gated in-body to the admin or the issue's own reporter
     Route::get('/issue-reports/{id}/attachment', [IssueReportController::class, 'attachment'])->whereNumber('id')->name('issue-reports.attachment');
+    // Android app: short-lived link that opens a file / print view in the phone's browser (App\Support\FileLink)
+    Route::post('/file-link', [FileLinkController::class, 'store'])->middleware('throttle:60,1')->name('file-link.store');
     Route::get('/directory/lbsnaa', [DirectoryController::class, 'lbsnaa'])->name('admin.directory.lbsnaa');
     Route::get('/directory/lbsnaa/data', [DirectoryController::class, 'lbsnaaData'])->name('admin.directory.lbsnaa.data');
     Route::get('/directory/ot', [DirectoryController::class, 'ot'])->name('admin.directory.ot');

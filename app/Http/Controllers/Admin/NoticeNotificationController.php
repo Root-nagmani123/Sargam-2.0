@@ -226,7 +226,13 @@ class NoticeNotificationController extends Controller
             abort(404);
         }
 
-        return Storage::disk($disk)->response($notice->document);
+        // Inline, so browsers open it in a tab, but named after the notice (the stored
+        // name is a random hash); the Android app shows it in its own viewer.
+        $extension = pathinfo($notice->document, PATHINFO_EXTENSION);
+        $name = (\Illuminate\Support\Str::slug((string) $notice->notice_title) ?: 'notice-' . $notice->pk)
+            . ($extension !== '' ? '.' . strtolower($extension) : '');
+
+        return Storage::disk($disk)->response($notice->document, $name);
     }
 
     /**

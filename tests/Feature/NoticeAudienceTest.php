@@ -270,6 +270,8 @@ class NoticeAudienceTest extends TestCase
         // work if the web server left that path open.
         $served = $this->as($recipient, [])->get(route('admin.notice.attachment', $notice->pk))->assertOk();
         $this->assertSame(Storage::disk('public')->get($notice->document), $served->streamedContent());
+        // Opened inline in a browser tab, named after the notice.
+        $this->assertSame('inline; filename=' . Str::slug($title) . '.pdf', $served->headers->get('Content-Disposition'));
 
         $this->as($this->officerTrainee(), ['Student-OT'])
             ->get(route('admin.notice.attachment', $notice->pk))

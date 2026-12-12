@@ -1,0 +1,230 @@
+/*
+ * Sargam Android app: existing pages shown inside the app (body.sargam-app-chrome).
+ * Loaded at the end of <body> by app.partials.inner-page-end, after every page's own CSS,
+ * and only in the app: browsers never get it. It restyles the page, not its markup:
+ * the same forms, tables and scripts, laid out like the app's own screens
+ * (public/css/app-shell.css) with the web's tokens (--ds-*, public/css/sargam-app.css).
+ * public/js/app-pages.js does the parts CSS cannot: list tables become labelled cards
+ * (via table-stack.js) and filter blocks fold behind a "Filters" button.
+ */
+body.sargam-app-chrome {
+    --app-p-gap: 12px;
+    --app-p-radius: 16px;
+    --app-p-canvas: var(--ds-canvas, #f1f4f9);
+    --app-p-line: var(--ds-line, #e5e7eb);
+    --app-p-muted: var(--ds-ink-muted, #667085);
+    background: var(--app-p-canvas) !important;
+    overflow-x: hidden;
+}
+
+/* ---------- Page frame ---------- */
+body.sargam-app-chrome #main-wrapper#main-wrapper .body-wrapper,
+body.sargam-app-chrome #main-wrapper#main-wrapper .page-wrapper { background: var(--app-p-canvas) !important; }
+body.sargam-app-chrome #mainNavbarContent > .tab-pane > [class*="container"],
+body.sargam-app-chrome .body-wrapper > [class*="container"] {
+    padding: var(--app-p-gap) var(--app-p-gap) calc(var(--app-p-gap) * 2) !important;
+    max-width: none !important;
+}
+body.sargam-app-chrome .row { --bs-gutter-x: var(--app-p-gap); }
+
+/* Cards: the app's surface (white, 16px corners, soft shadow, no border) */
+body.sargam-app-chrome .card {
+    border: 0 !important;
+    border-radius: var(--app-p-radius) !important;
+    box-shadow: 0 1px 3px rgba(16, 24, 40, .08), 0 1px 2px rgba(16, 24, 40, .04) !important;
+    margin-bottom: var(--app-p-gap);
+}
+body.sargam-app-chrome .card > .card-header:first-child { border-radius: var(--app-p-radius) var(--app-p-radius) 0 0 !important; }
+body.sargam-app-chrome .card-body { padding: 16px !important; }
+body.sargam-app-chrome .programme-dt-panel,
+body.sargam-app-chrome .ic-card { border-radius: var(--app-p-radius) !important; }
+
+/* Page headings: app scale */
+body.sargam-app-chrome h1, body.sargam-app-chrome .h1 { font-size: 1.5rem; }
+body.sargam-app-chrome h2, body.sargam-app-chrome .h2 { font-size: 1.3rem; }
+body.sargam-app-chrome h3, body.sargam-app-chrome .h3 { font-size: 1.2rem; }
+body.sargam-app-chrome h4, body.sargam-app-chrome .h4 { font-size: 1.1rem; }
+
+/* ---------- Touch targets and form controls ---------- */
+body.sargam-app-chrome .btn:not(.btn-close):not(.btn-link):not(.dropdown-toggle-split) { min-height: 44px; }
+body.sargam-app-chrome .btn-sm:not(.btn-close) { min-height: 38px; }
+body.sargam-app-chrome .form-control,
+body.sargam-app-chrome .form-select,
+body.sargam-app-chrome .select2-container .select2-selection--single,
+body.sargam-app-chrome .choices__inner {
+    min-height: 44px;
+    font-size: 16px !important; /* below 16px Android zooms the page on focus */
+    border-radius: 8px;
+}
+body.sargam-app-chrome textarea.form-control { min-height: 88px; }
+body.sargam-app-chrome .select2-container .select2-selection--single .select2-selection__rendered { line-height: 42px; }
+body.sargam-app-chrome .select2-container .select2-selection--single .select2-selection__arrow { height: 42px; }
+body.sargam-app-chrome .form-label, body.sargam-app-chrome label:not(.form-check-label):not(.btn) { font-weight: 600; }
+body.sargam-app-chrome .form-check-input { width: 1.25em; height: 1.25em; }
+body.sargam-app-chrome .select2-container { width: 100% !important; }
+
+@media (max-width: 575.98px) {
+    /* Fixed-width columns (col-3, col-4 ...) stack like col-md-* already do. */
+    body.sargam-app-chrome .row > [class*="col-"]:not([class*="col-sm-"]):not(.col-auto):not([class*="col-6"]):not(.col) { flex: 0 0 auto; width: 100%; }
+
+    /* Fixed-width filter and search slots fill the row. */
+    body.sargam-app-chrome .programme-dt-filter-select,
+    body.sargam-app-chrome .programme-dt-search,
+    body.sargam-app-chrome .programme-dt-search input { width: 100% !important; max-width: none !important; }
+
+    /* Form action rows: full-width buttons, primary last (in reach of the thumb). */
+    body.sargam-app-chrome form .d-flex.justify-content-end:has(> .btn[type="submit"]),
+    body.sargam-app-chrome .modal-footer { display: grid !important; grid-template-columns: 1fr 1fr; gap: 8px; }
+    body.sargam-app-chrome form .d-flex.justify-content-end:has(> .btn[type="submit"]) > .btn:only-child,
+    body.sargam-app-chrome .modal-footer > .btn:only-child { grid-column: 1 / -1; }
+}
+
+/* ---------- Tabs: one scrollable row, like the app's dashboard switcher ---------- */
+body.sargam-app-chrome .programme-status-tabs,
+body.sargam-app-chrome .ic-tabs,
+body.sargam-app-chrome .nav-tabs,
+body.sargam-app-chrome .nav-pills {
+    flex-wrap: nowrap !important;
+    overflow-x: auto;
+    scrollbar-width: none;
+    max-width: 100%;
+}
+body.sargam-app-chrome .programme-status-tabs::-webkit-scrollbar,
+body.sargam-app-chrome .ic-tabs::-webkit-scrollbar,
+body.sargam-app-chrome .nav-tabs::-webkit-scrollbar,
+body.sargam-app-chrome .nav-pills::-webkit-scrollbar { display: none; }
+body.sargam-app-chrome .programme-status-tabs .nav-link,
+body.sargam-app-chrome .ic-tabs > *,
+body.sargam-app-chrome .nav-tabs .nav-link,
+body.sargam-app-chrome .nav-pills .nav-link { white-space: nowrap; flex: none; min-height: 40px; }
+
+/* ---------- Filters folded behind a button (app-pages.js) ---------- */
+.app-filters-toggle {
+    display: flex !important; align-items: center; gap: 8px; width: 100%;
+    margin-bottom: var(--app-p-gap);
+    background: #fff !important; border: 1px solid var(--app-p-line) !important; color: var(--ds-ink, #1f2937) !important;
+    border-radius: 12px !important; font-weight: 600; text-align: left;
+}
+.app-filters-toggle .app-filters-count {
+    min-width: 22px; padding: 0 6px; border-radius: 11px; background: var(--ds-primary, #004384); color: #fff;
+    font-size: 12px; line-height: 22px; text-align: center;
+}
+.app-filters-toggle .bi-chevron-down { margin-left: auto; transition: transform .2s; }
+.app-filters-toggle[aria-expanded="true"] .bi-chevron-down { transform: rotate(180deg); }
+.app-search-slot { display: block; width: 100% !important; max-width: none !important; margin: 0 0 var(--app-p-gap) !important; }
+.app-search-slot input { width: 100% !important; }
+.app-filters-block { margin-bottom: var(--app-p-gap); padding: 12px; background: #fff; border-radius: 12px; }
+.app-filters-block[hidden] { display: none !important; }
+.app-filters-block > * { flex-direction: column !important; align-items: stretch !important; }
+.app-filters-block .programme-dt-filters-label { display: none; }
+
+/* ---------- Lists: rows as labelled cards (table-stack.js labels, app-pages.js picks the tables) ---------- */
+@media (max-width: 575.98px) {
+    /* Pages size wide grids with a min-width (the directory: 1340px); a card list is phone-wide. */
+    body.sargam-app-chrome table.ds-stack { background: transparent !important; border: 0 !important; min-width: 0 !important; table-layout: auto !important; }
+    /* DataTables Responsive: every column in the card, no "+" expander, no child rows. */
+    body.sargam-app-chrome table.ds-stack > tbody > tr > td.dtr-hidden { display: flex !important; }
+    body.sargam-app-chrome table.ds-stack > tbody > tr.child { display: none !important; }
+    body.sargam-app-chrome table.ds-stack > tbody > tr > td.dtr-control { padding-left: 0 !important; cursor: auto; }
+    body.sargam-app-chrome table.ds-stack > tbody > tr > td.dtr-control::before { display: none !important; }
+    body.sargam-app-chrome table.ds-stack thead,
+    body.sargam-app-chrome .dataTables_scroll:has(table.ds-stack) .dataTables_scrollHead {
+        position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+    }
+    body.sargam-app-chrome table.ds-stack,
+    body.sargam-app-chrome table.ds-stack > tbody,
+    body.sargam-app-chrome table.ds-stack > tbody > tr,
+    body.sargam-app-chrome table.ds-stack > tbody > tr > td { display: block; width: 100% !important; }
+    body.sargam-app-chrome table.ds-stack > tbody > tr {
+        margin-bottom: 10px; padding: 10px 14px;
+        border: 1px solid var(--app-p-line) !important; border-radius: 14px;
+        background: #fff !important; box-shadow: 0 1px 2px rgba(16, 24, 40, .05);
+    }
+    body.sargam-app-chrome table.ds-stack > tbody > tr > td {
+        display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+        max-width: none !important; min-width: 0 !important;
+        padding: 5px 0 !important; border: 0 !important; background: transparent !important;
+        text-align: right; white-space: normal !important; overflow-wrap: anywhere; font-size: 14px;
+    }
+    body.sargam-app-chrome table.ds-stack > tbody > tr > td::before {
+        content: attr(data-label); flex: 0 0 42%; text-align: left; font-weight: 600; color: var(--app-p-muted); font-size: 13px;
+    }
+    body.sargam-app-chrome table.ds-stack > tbody > tr > td:not([data-label]) { display: block; text-align: center; }
+    body.sargam-app-chrome table.ds-stack > tbody > tr > td:not([data-label])::before { content: none; }
+    /* Row actions: their own line at the foot of the card. */
+    body.sargam-app-chrome table.ds-stack > tbody > tr > td:has(.ds-act-group, .ic-act-group, .btn, .dropdown):not(:has(> .badge)) {
+        flex-direction: column; align-items: stretch; gap: 8px; text-align: left;
+        margin-top: 4px; padding-top: 10px !important; border-top: 1px solid var(--app-p-line) !important;
+    }
+    body.sargam-app-chrome table.ds-stack .ds-act-group,
+    body.sargam-app-chrome table.ds-stack .ic-act-group { flex-wrap: wrap; justify-content: flex-start; }
+    /* The first cell (usually the record's name or number) leads the card. */
+    body.sargam-app-chrome table.ds-stack > tbody > tr > td:first-child { font-weight: 600; }
+    body.sargam-app-chrome .table-responsive:has(table.ds-stack),
+    body.sargam-app-chrome .dataTables_scrollBody:has(table.ds-stack) { overflow: visible !important; border: 0 !important; height: auto !important; max-height: none !important; }
+}
+
+/* DataTables controls: stacked, full width, centred paging */
+body.sargam-app-chrome .dataTables_wrapper .row { row-gap: 8px; }
+body.sargam-app-chrome .dataTables_wrapper .dataTables_filter,
+body.sargam-app-chrome .dataTables_wrapper .dataTables_length { text-align: left !important; }
+body.sargam-app-chrome .dataTables_wrapper .dataTables_filter input { width: 100% !important; margin-left: 0 !important; }
+body.sargam-app-chrome .dataTables_wrapper .dataTables_filter label { display: block; width: 100%; }
+body.sargam-app-chrome .dataTables_wrapper .dataTables_paginate { display: flex; justify-content: center; }
+body.sargam-app-chrome .dataTables_wrapper .pagination { flex-wrap: wrap; justify-content: center; gap: 4px; }
+body.sargam-app-chrome .dataTables_wrapper .page-link { min-width: 40px; min-height: 40px; display: flex; align-items: center; justify-content: center; border-radius: 8px !important; }
+body.sargam-app-chrome .dataTables_wrapper .dataTables_info { text-align: center; font-size: 13px; color: var(--app-p-muted); }
+
+/* The house list footer (custom.css .programme-dt-footer): paging above the count, centred,
+   wrapping; First/Last give way to the numbers (Previous/Next stay). */
+body.sargam-app-chrome .programme-dt-footer { flex-direction: column !important; align-items: center !important; gap: 10px !important; padding: 12px 8px !important; }
+body.sargam-app-chrome .programme-dt-footer > * { max-width: 100%; justify-content: center !important; }
+body.sargam-app-chrome .pagination { flex-wrap: wrap; justify-content: center; gap: 4px; max-width: 100%; }
+body.sargam-app-chrome .pagination .page-item.first,
+body.sargam-app-chrome .pagination .page-item.last { display: none !important; }
+body.sargam-app-chrome .pagination .page-link { min-width: 40px !important; height: 40px !important; }
+
+/* ---------- Lazy loading instead of page numbers (app-pages.js) ---------- */
+body.sargam-app-chrome .app-lazy .dataTables_paginate,
+body.sargam-app-chrome .app-lazy .dataTables_length,
+body.sargam-app-chrome .app-lazy .dataTables_info,
+body.sargam-app-chrome .app-lazy .programme-dt-footer { display: none !important; }
+.app-list-status {
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    min-height: 48px; padding: 8px; color: var(--app-p-muted, #667085); font-size: 13px;
+}
+.app-list-status[hidden] { display: none !important; }
+.app-list-spinner {
+    width: 18px; height: 18px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%;
+    animation: app-list-spin .8s linear infinite;
+}
+@keyframes app-list-spin { to { transform: rotate(360deg); } }
+
+/* ---------- Pop-ups as bottom sheets ---------- */
+@media (max-width: 575.98px) {
+    body.sargam-app-chrome .modal-dialog:not(.modal-fullscreen) {
+        position: fixed; left: 0; right: 0; bottom: 0;
+        width: 100%; max-width: none !important; margin: 0 !important;
+        display: flex; align-items: flex-end; min-height: 0 !important; height: auto;
+    }
+    body.sargam-app-chrome .modal-dialog:not(.modal-fullscreen) .modal-content {
+        max-height: 92vh; overflow: auto;
+        border: 0; border-radius: 20px 20px 0 0 !important;
+        padding-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+    }
+    body.sargam-app-chrome .modal-dialog:not(.modal-fullscreen) .modal-content::before {
+        content: ''; display: block; width: 40px; height: 4px; margin: 8px auto 0; border-radius: 2px; background: #d0d5dd;
+    }
+    body.sargam-app-chrome .modal.fade .modal-dialog:not(.modal-fullscreen) { transform: translateY(100%); transition: transform .25s ease-out; }
+    body.sargam-app-chrome .modal.show .modal-dialog:not(.modal-fullscreen) { transform: none; }
+    body.sargam-app-chrome .modal-dialog-scrollable .modal-body { overflow-y: auto; }
+}
+body.sargam-app-chrome .btn-close { width: 44px; height: 44px; padding: 0; background-position: center; }
+
+/* SweetAlert dialogs: app proportions */
+body.sargam-app-chrome .swal2-popup { width: calc(100% - 32px) !important; border-radius: 20px !important; }
+body.sargam-app-chrome .swal2-actions .swal2-styled { min-height: 44px; min-width: 110px; border-radius: 10px !important; }
+
+@media (prefers-reduced-motion: reduce) {
+    body.sargam-app-chrome .modal.fade .modal-dialog { transition: none; }
+}

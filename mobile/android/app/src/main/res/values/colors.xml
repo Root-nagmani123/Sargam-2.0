@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Behind the system bars on pages the WebView pads instead of drawing edge to edge:
+         white, like the app's header and bottom bar (public/css/app-chrome.css). -->
+    <color name="sargam_bars">#FFFFFF</color>
+</resources>

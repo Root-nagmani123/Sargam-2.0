@@ -372,7 +372,11 @@ class UserController extends Controller
             ];
         }
 
+        // Android app only: the module chips that stand in for the web header's tabs.
+        $appDashboardModules = \App\Support\SargamApp::isApp() ? $this->appDashboardModules($dashboardModule) : collect();
+
         return view('admin.dashboard', compact(
+            'appDashboardModules',
             'driveSlides',
             'year',
             'month',
@@ -419,6 +423,18 @@ class UserController extends Controller
             'hero' => view('admin.dashboard.partials.hero-action', ['cardsToRender' => $cards])->render(),
             'queues' => view('admin.dashboard.partials.module-queues', ['moduleQueues' => $moduleQueues])->render(),
         ])->header('Cache-Control', 'no-store, private');
+    }
+
+    /**
+     * The Android app shows this dashboard as its Home (docs/mobile-app.md), with the web
+     * header's module tabs as chips: Home, the module shown, and each module where the user's
+     * roles have cards, as on the web header.
+     */
+    private function appDashboardModules(?\App\Models\SidebarMenu\SidebarCategory $current): \Illuminate\Support\Collection
+    {
+        return DashboardCard::modules()
+            ->filter(fn ($m) => $m->slug === 'home' || $m->id === $current?->id || $this->assignedDashboardCards($m->id)->isNotEmpty())
+            ->values();
     }
 
     /**
@@ -9262,12 +9278,21 @@ class UserController extends Controller
                 return back()->withErrors(['error' => 'LDAP user not found']);
             }
 
-            // 🔹 Change password in LDAP
-            $ldapUser->setPassword($request->new_password);
+            // 🔹 Change password in LDAP as the user's own change (old value out, new value in), not as an
+            // administrator reset; throws if the directory refuses it or the
+            // connection has no SSL/TLS.
+            $ldapUser->changePassword($request->current_password, $request->new_password);
 
-            // 🔹 OPTIONAL: Update local password if stored
+            // The password has changed: sign the user's other phones out (this device stays signed in).
+            \App\Support\DeviceSessionGuard::revokeTokens([$user->pk], Auth::guard()->currentRememberToken());
+
+            // 🔹 Update the local copy. user_credentials has no updated_at column.
+            $user->timestamps = false;
             $user->jbp_password = Hash::make($request->new_password);
             $user->save();
+
+            // Other browser sessions are signed out on their next request; this one stays.
+            \App\Http\Middleware\LogoutAfterPasswordChange::remember($request->session(), $user->pk, $user->jbp_password);
 
             // return redirect()
             //     ->route('profile')

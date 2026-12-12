@@ -1,5 +1,9 @@
 <!doctype html>
 <html lang="en">
+@php
+    // The Android app (App\Support\SargamApp), signed in: the app's own bars around the page.
+    $sargamAppChrome = \App\Support\SargamApp::isApp() && Auth::check() && request()->query('embed') !== '1';
+@endphp
 
 <head>
     <meta charset="utf-8">
@@ -12,14 +16,21 @@
     <meta name="twitter:card" content="summary">
     <meta name="twitter:image" content="{{ asset('images/blank.png') }}">
     @include('fc.layouts.pre_header')
+    @include('partials.app-file-links')
+    @includeWhen($sargamAppChrome, 'partials.app-chrome')
     @stack('styles')
 </head>
 
-<body>
+<body @class(['sargam-app-chrome app-standalone' => $sargamAppChrome])>
+    @if ($sargamAppChrome)
+    @php $appUnread = notification()->getUnreadCount((int) (Auth::user()->user_id ?? 0), hasRole('Admin') ? 10 : null); @endphp
+    @include('app.partials.topbar', ['title' => trim(\Illuminate\Support\Str::before($__env->yieldContent('title'), '|')) ?: 'Foundation Course', 'appUnread' => $appUnread])
+    @endif
     @include('fc.layouts.header')
     @yield('content')
     @include('fc.layouts.footer')
     @stack('scripts')
+    @includeWhen($sargamAppChrome, 'app.partials.inner-page-end', ['appUnread' => $appUnread ?? 0])
 
 </body>
 
