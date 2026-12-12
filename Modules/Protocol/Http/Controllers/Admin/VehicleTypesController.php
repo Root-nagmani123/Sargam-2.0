@@ -2,74 +2,71 @@
 
 namespace Modules\Protocol\Http\Controllers\Admin;
 
-use Modules\Protocol\Http\Controllers\Concerns\SafeErrorMessage;
-use Illuminate\Routing\Controller;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controller;
+use Illuminate\Validation\Rule;
 use Modules\Protocol\Entities\VehicleType;
+use Yajra\DataTables\Facades\DataTables;
 
 class VehicleTypesController extends Controller
 {
-    use SafeErrorMessage;
-
-
     public function index(Request $request)
     {
-        $types = VehicleType::all();
-        return view('protocol::admin.vehicles.types',compact('types'));
+        if ($request->ajax()) {
+            return DataTables::of(VehicleType::query())
+                ->editColumn('status', fn (VehicleType $type) => '<span class="badge ' . ($type->status ? 'bg-success' : 'bg-secondary') . '">' . ($type->status ? 'Active' : 'Inactive') . '</span>')
+                ->addColumn('action', fn (VehicleType $type) => $this->actionButtons($type))
+                ->rawColumns(['status', 'action'])
+                ->addIndexColumn()
+                ->make(true);
+        }
+
+        $pageData = [
+            'columns' => [
+                ['title' => 'Sr No.', 'data' => 'DT_RowIndex', 'orderable' => false, 'searchable' => false],
+                ['title' => 'Type Name', 'data' => 'name'],
+                ['title' => 'Status', 'data' => 'status', 'orderable' => false, 'searchable' => false],
+                ['title' => 'Action', 'data' => 'action', 'orderable' => false, 'searchable' => false],
+            ],
+        ];
+
+        return view('protocol::admin.vehicles.types', compact('pageData'));
     }
 
-    public function store(Request $request){
-        try {
-            $request->validate([
-                'name' => 'required|string|max:50|unique:vehicle_types,name',
-            ]);
+    public function store(Request $request)
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:50', Rule::unique('vehicle_types', 'name')],
+            'status' => ['required', 'boolean'],
+        ]);
+        $validated['status'] = $request->boolean('status');
 
-            $data = VehicleType::create([
-                'name' => $request->name,
-            ]);
+        VehicleType::create($validated);
 
-            if ($data) {
-                return redirect()->back()->with('success', 'Vehicle Type created successfully');
-            } else {
-                return redirect()->back()->with('error', 'Failed to create Vehicle Type');
-            }
-        } catch (\Exception $e) {
-            return redirect()->back()->with('error', $this->safeErrorMessage($e));
-        }
+        return redirect()->route('protocol.vehicle-types.index')->with('success', 'Vehicle type created successfully.');
     }
 
-    public function update(Request $request, $id){
-        try {
-            $request->validate([
-                'name' => 'required|string|max:50|unique:vehicle_types,name,'.$id,
-            ]);
+    public function update(Request $request, $id)
+    {
+        $type = VehicleType::findOrFail($id);
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:50', Rule::unique('vehicle_types', 'name')->ignore($type)],
+            'status' => ['required', 'boolean'],
+        ]);
+        $validated['status'] = $request->boolean('status');
 
-            $data = VehicleType::where('id', $id)->update([
-                'name' => $request->name,
-            ]);
+        $type->update($validated);
 
-            if ($data) {
-                return redirect()->back()->with('success', 'Vehicle Type updated successfully');
-            } else {
-                return redirect()->back()->with('error', 'Failed to update Vehicle Type');
-            }
-        } catch (\Exception $e) {
-            return redirect()->back()->with('error', $this->safeErrorMessage($e));
-        }
+        return redirect()->route('protocol.vehicle-types.index')->with('success', 'Vehicle type updated successfully.');
     }
 
-    public function destroy(Request $request, $id){
-        try {
-            $data = VehicleType::where('id', $id)->delete();
+    private function actionButtons(VehicleType $type): string
+    {
+        $data = e(json_encode($type->only('id', 'name', 'status')));
 
-            if ($data) {
-                return redirect()->back()->with('success', 'Vehicle Type deleted successfully');
-            } else {
-                return redirect()->back()->with('error', 'Failed to delete Vehicle Type');
-            }
-        } catch (\Exception $e) {
-            return redirect()->back()->with('error', $this->safeErrorMessage($e));
-        }
+        return '<div class="pr-act-group" role="group" aria-label="Row actions">'
+            . '<button type="badge bg-secondary" class="pr-act pr-act--edit" data-vehicle-type="' . $data . '">'
+            . '<span class="pr-act__icon"><i class="bi bi-pencil" aria-hidden="true"></i></span>'
+            . '</button></div>';
     }
 }

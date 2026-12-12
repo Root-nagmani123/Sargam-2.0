@@ -4,7 +4,7 @@ use Illuminate\Support\Facades\Route;
 use Modules\Protocol\Http\Controllers\ApprovalController;
 use Modules\Protocol\Http\Controllers\ManagerApprovalController;
 use Modules\Protocol\Http\Controllers\ProtocolRequestController;
-use Modules\Protocol\Http\Controllers\Admin\{PermissionController,VehicleMasterController,DriverMasterController,VehicleTypesController,VehicleCategoryController};
+use Modules\Protocol\Http\Controllers\Admin\{CaretakerMasterController,EmployeeBillReportController,PermissionController,VehicleMasterController,DriverMasterController,VehicleTypesController};
 use Modules\Protocol\Http\Controllers\CommonController;
 
 
@@ -54,9 +54,19 @@ Route::group(['middleware' => ['web', 'auth'], 'prefix' => 'protocol', 'as' => '
         Route::get('/requests/{protocolRequest}/ticket-files', [ApprovalController::class, 'ticketFiles'])->name('requests.ticket-files.index');
     Route::get('/requests/{protocolRequest}/ticket-files/{ticketFile}', [ApprovalController::class, 'downloadTicketFile'])->name('requests.ticket-files.download');
 
+    Route::middleware('can:protocol.employee_bill_report')->group(function () {
+        Route::get('/employee-bill-report', [EmployeeBillReportController::class, 'index'])->name('employee-bill-report.index');
+        Route::post('/employee-bill-report/pdf', [EmployeeBillReportController::class, 'pdf'])->name('employee-bill-report.pdf');
+        Route::post('/employee-bill-report/zip', [EmployeeBillReportController::class, 'zip'])->name('employee-bill-report.zip');
+    });
+
     // Driver Master routes
     Route::middleware('can:protocol.driver_master')->group(function () {
         Route::resource('/driver-master', DriverMasterController::class)->except('show')->names('driver-master');
+    });
+
+    Route::middleware('can:protocol.caretaker_master')->group(function () {
+        Route::resource('/caretaker-master', CaretakerMasterController::class)->except('show')->names('caretaker-master');
     });
 
     Route::middleware('can:protocol.recommended_booking')->group(function () {
@@ -70,10 +80,11 @@ Route::group(['middleware' => ['web', 'auth'], 'prefix' => 'protocol', 'as' => '
         Route::delete('vehicle-master/{id}', [VehicleMasterController::class, 'destroy'])->name('vehicle-master.destroy');
         // edit/update/destroy are the explicit routes above
         Route::resource('vehicle-master', VehicleMasterController::class)->only(['index', 'create', 'store'])->names('vehicle-master');
-        // Hidden until the DBA creates vehicle_categories / vehicle_types (neither exists on staging or local; the screens 500).
-        // Re-enable these two lines once the tables are in place.
-        // Route::resource('vehicle-categories', VehicleCategoryController::class)->only(['index', 'store', 'update', 'destroy'])->names('vehicle-category');
-        // Route::resource('vehicle-types', VehicleTypesController::class)->only(['index', 'store', 'update', 'destroy'])->names('vehicle-types');
+        // Vehicle category routes remain disabled until their schema is available.
+    });
+
+    Route::middleware('can:protocol.vehicle_types')->group(function () {
+        Route::resource('vehicle-types', VehicleTypesController::class)->only(['index', 'store', 'update'])->names('vehicle-types');
     });
 
     // Permission routes

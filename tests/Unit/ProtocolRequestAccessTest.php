@@ -6,6 +6,7 @@ use App\Models\User;
 use Modules\Protocol\Authorization\ProtocolRequestAccess;
 use Modules\Protocol\Entities\ProtocolRequest;
 use Modules\Protocol\Entities\VehiclePassRequest;
+use Modules\Protocol\Entities\VehicleType;
 use Tests\TestCase;
 
 /**
@@ -44,13 +45,21 @@ class ProtocolRequestAccessTest extends TestCase
         $this->assertFalse(ProtocolRequestAccess::canEdit($this->user(42), $request));
     }
 
-    /** F-015: the form stores the chosen vehicle-master id in vehicle_type */
-    public function test_a_vehicle_pass_resolves_its_vehicle_through_vehicle_type(): void
+    public function test_a_vehicle_pass_keeps_its_legacy_vehicle_relation(): void
     {
         $relation = (new VehiclePassRequest())->vehicle();
 
         $this->assertSame('vehicle_type', $relation->getForeignKeyName());
         $this->assertSame('id', $relation->getOwnerKeyName());
+    }
+
+    public function test_a_vehicle_pass_resolves_its_vehicle_type_from_the_type_master(): void
+    {
+        $relation = (new VehiclePassRequest())->vehicleType();
+
+        $this->assertSame('vehicle_type_id', $relation->getForeignKeyName());
+        $this->assertSame('id', $relation->getOwnerKeyName());
+        $this->assertInstanceOf(VehicleType::class, $relation->getRelated());
     }
 
     public function test_the_approver_it_was_recommended_to_may_view_but_not_edit(): void

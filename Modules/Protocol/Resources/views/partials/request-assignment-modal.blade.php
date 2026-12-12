@@ -71,6 +71,19 @@
                 @error('assigned_guest_house')<div class="invalid-feedback">{{ $message }}</div>@enderror
               </div>
               <div class="col-12">
+                <label class="form-label" for="assignedCaretaker">Caretaker <span class="text-muted">(optional)</span></label>
+                <select name="caretaker_id" id="assignedCaretaker" class="form-select @error('caretaker_id') is-invalid @enderror"
+                  data-searchable="true" data-placeholder="Select a caretaker">
+                  <option value="">-- no caretaker --</option>
+                  @foreach ($caretakers as $caretaker)
+                    <option value="{{ $caretaker->id }}" @selected(old('caretaker_id', $protocolRequest->requestable?->caretaker_id) == $caretaker->id)>
+                      {{ $caretaker->name }} — {{ $caretaker->mobile }}
+                    </option>
+                  @endforeach
+                </select>
+                @error('caretaker_id')<div class="invalid-feedback">{{ $message }}</div>@enderror
+              </div>
+              <div class="col-12">
                 <label class="form-label" for="assignedGuestHouseRooms">Room Numbers <span class="required-star">*</span></label>
                 <select name="assigned_room_ids[]" id="assignedGuestHouseRooms" class="form-select @if ($roomAssignmentErrors->isNotEmpty()) is-invalid @endif"
                   multiple data-searchable="true" data-placeholder="Select one or more rooms"
@@ -102,7 +115,7 @@
   </div>
 </div>
 
-@if ($errors->has('vehicle_no') || $errors->has('vehicle_name') || $errors->has('driver_name') || $errors->has('driver_number') || $errors->has('assigned_guest_house'))
+@if ($errors->has('vehicle_no') || $errors->has('vehicle_name') || $errors->has('driver_name') || $errors->has('driver_number') || $errors->has('assigned_guest_house') || $errors->has('caretaker_id'))
   <script>
     document.addEventListener('DOMContentLoaded', function () {
       bootstrap.Modal.getOrCreateInstance(document.getElementById('resourceAssignmentModal')).show();

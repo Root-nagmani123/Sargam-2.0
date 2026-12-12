@@ -43,6 +43,11 @@
         <div class="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3 mb-4 programme-dt-toolbar">
           
           <div class="d-flex flex-wrap align-items-center gap-2 ms-lg-auto">
+            @can('protocol.employee_bill_report')
+              <a href="{{ route('protocol.employee-bill-report.index') }}" class="btn btn-outline-primary">
+                <i class="bi bi-file-earmark-pdf me-1" aria-hidden="true"></i> Employee Bill Report
+              </a>
+            @endcan
             <select id="all-requests-status-filter" class="form-select w-auto" aria-label="Filter by status">
               <option value="" {{ in_array(request('status'), array_keys(config('protocol.statuses', [])), true) ? '' : 'selected' }}>All statuses</option>
               @foreach (config('protocol.statuses', []) as $status => $label)

@@ -22,11 +22,12 @@ class GuestHouseRequest extends Model
         'remarks',
         'payment_done_by',
         'assigned_guest_house',
+        'caretaker_id',
     ];
 
     protected $casts = [
-        'date_from' => 'date',
-        'date_to' => 'date',
+        'date_from' => 'datetime',
+        'date_to' => 'datetime',
     ];
 
     public function protocolRequest(): MorphOne
@@ -40,6 +41,11 @@ class GuestHouseRequest extends Model
     public function assignedGuestHouse(): BelongsTo
     {
         return $this->belongsTo(BuildingMaster::class, 'assigned_guest_house', 'pk');
+    }
+
+    public function caretaker(): BelongsTo
+    {
+        return $this->belongsTo(ProtocolCaretakerMaster::class, 'caretaker_id')->withTrashed();
     }
 
     public function assignedRooms(): BelongsToMany
@@ -80,10 +86,33 @@ class GuestHouseRequest extends Model
             return [];
         }
 
-        return self::query()
-            ->whereKeyNot($this->getKey())
-            ->whereDate('date_from', '<=', $this->date_to)
-            ->whereDate('date_to', '>=', $this->date_from)
+        $query = self::query()->whereKeyNot($this->getKey());
+        $fromIsMidnight = $this->date_from->format('H:i:s') === '00:00:00';
+        $toIsMidnight = $this->date_to->format('H:i:s') === '00:00:00';
+
+        // Date-only stays migrate to midnight; preserve their full-day room holds.
+        if ($fromIsMidnight && $toIsMidnight) {
+            $query->whereDate('date_from', '<=', $this->date_to->toDateString())
+                ->whereDate('date_to', '>=', $this->date_from->toDateString());
+        } else {
+            $query->where(function ($overlap) {
+                $overlap->where(function ($legacy) {
+                    $legacy->whereTime('date_from', '00:00:00')
+                        ->whereTime('date_to', '00:00:00')
+                        ->whereDate('date_from', '<=', $this->date_to->toDateString())
+                        ->whereDate('date_to', '>=', $this->date_from->toDateString());
+                })->orWhere(function ($timed) {
+                    $timed->where(function ($hasTime) {
+                        $hasTime->whereTime('date_from', '!=', '00:00:00')
+                            ->orWhereTime('date_to', '!=', '00:00:00');
+                    })
+                        ->where('date_from', '<=', $this->date_to)
+                        ->where('date_to', '>=', $this->date_from);
+                });
+            });
+        }
+
+        return $query
             ->whereHas('protocolRequest', fn ($query) => $query
                 ->where('status', '!=', ProtocolRequest::STATUS_REJECTED))
             ->join(

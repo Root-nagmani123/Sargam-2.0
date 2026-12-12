@@ -13,7 +13,7 @@ use Modules\Protocol\Entities\ProtocolRequestBatch;
 use Modules\Protocol\Entities\TicketJourney;
 use Modules\Protocol\Entities\TicketRequest;
 use Modules\Protocol\Entities\VehicleLeg;
-use Modules\Protocol\Entities\Vehicle;
+use Modules\Protocol\Entities\VehicleType;
 use Modules\Protocol\Entities\VehiclePassRequest;
 use Modules\Protocol\Http\Requests\{StoreCombinedRequest,UpdateCombinedRequest};
 use Modules\Protocol\Authorization\ProtocolRequestAccess;
@@ -78,11 +78,11 @@ class ProtocolRequestController extends Controller
     public function create()
     {
         $courses = CourseMaster::activeRunning()->orderBy('course_name', 'asc')->pluck('course_name', 'pk');
-        $vehicles = $this->vehicleOptions();
+        $vehicleTypes = $this->vehicleTypeOptions();
         $mealTypes = TicketRequest::mealTypes();
         $salutationTypes = ProtocolRequestGuest::salutationTypes();
         $purposes = ProtocolRequest::getPurposes();
-        return view('protocol::requests.create', compact('courses', 'vehicles', 'mealTypes', 'salutationTypes', 'purposes'));
+        return view('protocol::requests.create', compact('courses', 'vehicleTypes', 'mealTypes', 'salutationTypes', 'purposes'));
     }
 
     /**
@@ -113,7 +113,7 @@ class ProtocolRequestController extends Controller
         $protocolRequest->load('batch.guests', 'logs.actionBy', 'vehicleDriver', 'bill');
         if ($request->boolean('pdf')) {
             return Pdf::loadView('protocol::approval.request-pdf', compact('protocolRequest'))
-                ->setPaper('a4', 'landscape')
+                ->setPaper('a4', $protocolRequest->request_type === 'ticket' ? 'portrait' : 'landscape')
                 ->setOptions([
                     'isRemoteEnabled' => false,
                     'isPhpEnabled' => false,
@@ -136,28 +136,27 @@ class ProtocolRequestController extends Controller
             })
             ->orderBy('course_name', 'asc')
             ->pluck('course_name', 'pk');
-        // Active vehicles, but keep the one already saved even if it has since been retired
-        $vehicles = $this->vehicleOptions($protocolRequest->request_type === 'vehicle' ? $protocolRequest->requestable?->vehicle_type : null);
+        // Keep the selected type available on edit if it has since been made inactive.
+        $vehicleTypes = $this->vehicleTypeOptions($protocolRequest->request_type === 'vehicle' ? $protocolRequest->requestable?->vehicle_type_id : null);
         $mealTypes = TicketRequest::mealTypes();
         $salutationTypes = ProtocolRequestGuest::salutationTypes();
         $purposes = ProtocolRequest::getPurposes();
-        return view('protocol::requests.edit', compact('protocolRequest', 'courses', 'vehicles', 'mealTypes', 'salutationTypes', 'purposes'));
+        return view('protocol::requests.edit', compact('protocolRequest', 'courses', 'vehicleTypes', 'mealTypes', 'salutationTypes', 'purposes'));
     }
 
     /**
-     * Vehicle dropdown: active vehicles that have not been deleted (PR #348 F-024).
-     * $keepId keeps a request's saved vehicle selectable on edit.
+     * Vehicle-type dropdown: active types, with the current type retained for edits.
      */
-    protected function vehicleOptions($keepId = null)
+    protected function vehicleTypeOptions($keepId = null)
     {
-        return Vehicle::where(function ($q) use ($keepId) {
-                $q->where(fn ($active) => $active->whereNull('deleted_at')->where('status', 1));
+        return VehicleType::where(function ($q) use ($keepId) {
+                $q->where('status', 1);
                 if ($keepId !== null && $keepId !== '') {
                     $q->orWhere('id', $keepId);
                 }
             })
-            ->orderBy('vehicle_name', 'asc')
-            ->pluck('vehicle_name', 'id');
+            ->orderBy('name', 'asc')
+            ->pluck('name', 'id');
     }
 
     /**
@@ -286,7 +285,7 @@ class ProtocolRequestController extends Controller
     protected function createVehicleRequest(ProtocolRequestBatch $batch, array $data): ProtocolRequest
     {
         $requestable = VehiclePassRequest::create([
-            'vehicle_type' => $data['vehicle_type'] ?? null,
+            'vehicle_type_id' => $data['vehicle_type'] ?? null,
             'one_way_booking' => (bool) ($data['one_way_booking'] ?? false),
             'payment_will_be_done_by' => $this->paymentValue($data, 'payment_will_be_done_by'),
         ]);
@@ -550,7 +549,7 @@ class ProtocolRequestController extends Controller
     protected function updateVehicleRequest($requestable, array $data): void
     {
         $requestable->update([
-            'vehicle_type' => $data['vehicle_type'] ?? null,
+            'vehicle_type_id' => $data['vehicle_type'] ?? null,
             'one_way_booking' => (bool) ($data['one_way_booking'] ?? false),
             'payment_will_be_done_by' => $this->paymentValue($data, 'payment_will_be_done_by'),
         ]);
