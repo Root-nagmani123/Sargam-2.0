@@ -11,4 +11,8 @@ class VehicleType extends Model
 
     protected $guarded = [];
     public $timestamps = false;
+
+    protected $casts = [
+        'status' => 'boolean',
+    ];
 }

@@ -22,6 +22,9 @@
         <div class="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3 mb-4 programme-dt-toolbar">
           <div class="section-sub">Manage vehicle master data</div>
           <div class="d-flex flex-wrap align-items-center gap-2 ms-lg-auto">
+            <a href="{{ route('protocol.vehicle-types.index') }}" class="btn btn-outline-primary">
+              <i class="bi bi-tags me-1" aria-hidden="true"></i> Vehicle Types
+            </a>
             <div class="programme-dt-search" data-dt-search-for="vehicles-master-table"></div>
           </div>
         </div>
