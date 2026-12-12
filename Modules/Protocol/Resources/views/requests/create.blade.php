@@ -135,12 +135,14 @@
         <div class="row g-3">
           <div class="col-md-3">
             <label class="form-label">Date From <span class="required-star">*</span></label>
-            <input type="date" name="guest_house[date_from]" class="form-control section-field" data-section="guesthouse">
+            <input type="datetime-local" name="guest_house[date_from]" class="form-control section-field" data-section="guesthouse"
+                   value="{{ old('guest_house.date_from') }}">
             <div class="invalid-feedback" id="err_guest_house-date_from"></div>
           </div>
           <div class="col-md-3">
             <label class="form-label">Date To <span class="required-star">*</span></label>
-            <input type="date" name="guest_house[date_to]" class="form-control section-field" data-section="guesthouse">
+            <input type="datetime-local" name="guest_house[date_to]" class="form-control section-field" data-section="guesthouse"
+                   value="{{ old('guest_house.date_to') }}">
             <div class="invalid-feedback" id="err_guest_house-date_to"></div>
           </div>
           <div class="col-md-2">
@@ -189,7 +191,7 @@
             <label class="form-label">Vehicle Type <span class="required-star">*</span></label>
             <select name="vehicle[vehicle_type]" class="form-select section-field" data-section="vehicle">
               <option value="">--- Select ---</option>
-                @foreach ($vehicles as $key => $value)
+                @foreach ($vehicleTypes as $key => $value)
                 <option value="{{ $key }}">{{ $value }}</option>
                 @endforeach
             </select>
@@ -288,6 +290,7 @@
 @endpush
 
 @push('scripts')
+@include('protocol::partials.ticket-class-picker-script')
 <script>
 let guestRowIndex = 0;
 let vehicleLegIndex = 0;
@@ -485,6 +488,7 @@ function addTicketJourney() {
   const wrap = document.getElementById('ticketJourneysWrap');
   const block = document.createElement('div');
   block.className = 'journey-block';
+  block.dataset.ticketJourneyRow = '';
   block.dataset.rowIndex = i;
   block.innerHTML = `
     <button type="button" class="remove-journey-btn remove-row-btn" onclick="this.closest('.journey-block').remove()"><i class="bi bi-dash-circle"></i></button>
@@ -501,7 +505,7 @@ function addTicketJourney() {
       </div>
       <div class="col-md-4">
         <label class="form-label">Ticket Type <span class="required-star">*</span></label>
-        <select name="ticket[journeys][${i}][ticket_type]" class="form-select section-field" data-section="ticket">
+        <select name="ticket[journeys][${i}][ticket_type]" class="form-select section-field" data-section="ticket" data-ticket-class-type-select>
           <option value="Air">Air</option>
           <option value="Rail">Rail</option>
           <option value="Bus">Bus</option>
@@ -510,7 +514,9 @@ function addTicketJourney() {
       </div>
       <div class="col-md-3">
         <label class="form-label">Class</label>
-        <input type="text" name="ticket[journeys][${i}][class]" class="form-control" placeholder="e.g. AC 2-Tier, Economy">
+        <select id="ticketClass_${i}" name="ticket[journeys][${i}][class]" class="form-select" data-ticket-class-select data-field-name="ticket[journeys][${i}][class]"></select>
+        <input type="text" id="ticketClassOther_${i}" class="form-control d-none mt-2" data-ticket-class-other maxlength="100" placeholder="Enter class">
+        <div class="invalid-feedback" data-err="ticket.journeys.${i}.class"></div>
       </div>
       <div class="col-md-3">
         <label class="form-label">Date of Journey <span class="required-star">*</span></label>
@@ -573,6 +579,7 @@ function addTicketJourney() {
     </div>
   `;
   wrap.appendChild(block);
+  window.initializeTicketClassPicker(block);
   const paymentSelect = block.querySelector('[data-payment-other-select]');
   paymentSelect.addEventListener('change', () => updateOtherPaymentField(paymentSelect));
   updateOtherPaymentField(paymentSelect);

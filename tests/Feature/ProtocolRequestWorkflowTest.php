@@ -239,29 +239,26 @@ class ProtocolRequestWorkflowTest extends TestCase
         $this->assertSame((string) $employee->pk, (string) app(ProtocolDirectory::class)->employeeFor($login)?->pk);
     }
 
-    /** F-024: the vehicle dropdown offers active, undeleted vehicles; edit keeps the saved one */
-    public function test_the_vehicle_dropdown_offers_only_active_vehicles_and_keeps_the_saved_one_on_edit(): void
+    /** Vehicle requests offer active vehicle types and keep the saved type available on edit. */
+    public function test_the_vehicle_type_dropdown_offers_active_types_and_keeps_the_saved_type_on_edit(): void
     {
         $owner = $this->plainEmployee();
-        $active = $this->seedVehicle('Active Test Car', 1);
-        $inactive = $this->seedVehicle('Inactive Test Car', 0);
-        $deleted = $this->seedVehicle('Deleted Test Car', 0, now());
+        $active = $this->seedVehicleType('Active Test Type', 1);
+        $inactive = $this->seedVehicleType('Inactive Test Type', 0);
 
-        $offered = $this->actingAs($owner)->get(route('protocol.requests.create'))->assertOk()->viewData('vehicles');
+        $offered = $this->actingAs($owner)->get(route('protocol.requests.create'))->assertOk()->viewData('vehicleTypes');
         $this->assertArrayHasKey($active, $offered->all());
         $this->assertArrayNotHasKey($inactive, $offered->all());
-        $this->assertArrayNotHasKey($deleted, $offered->all());
 
-        // A pending vehicle request whose vehicle has since been made inactive
-        $pass = VehiclePassRequest::create(['vehicle_type' => (string) $inactive, 'one_way_booking' => false, 'payment_will_be_done_by' => 'Myself']);
+        // A pending vehicle request whose type has since been made inactive.
+        $pass = VehiclePassRequest::create(['vehicle_type_id' => $inactive, 'one_way_booking' => false, 'payment_will_be_done_by' => 'Myself']);
         $request = $this->seedRequest($owner, ProtocolRequest::STATUS_PENDING, null, [
             'request_type' => 'vehicle', 'requestable_id' => $pass->id, 'requestable_type' => VehiclePassRequest::class,
         ]);
 
-        $onEdit = $this->actingAs($owner)->get(route('protocol.requests.edit', $request))->assertOk()->viewData('vehicles');
+        $onEdit = $this->actingAs($owner)->get(route('protocol.requests.edit', $request))->assertOk()->viewData('vehicleTypes');
         $this->assertArrayHasKey($inactive, $onEdit->all());
         $this->assertArrayHasKey($active, $onEdit->all());
-        $this->assertArrayNotHasKey($deleted, $onEdit->all());
     }
 
     /**
@@ -348,17 +345,11 @@ class ProtocolRequestWorkflowTest extends TestCase
         ]);
     }
 
-    private function seedVehicle(string $name, int $status, $deletedAt = null): int
+    private function seedVehicleType(string $name, int $status): int
     {
-        $unique = uniqid('T', true);
-
-        return (int) DB::table('protocol_vehicle_masters')->insertGetId([
-            'vehicle_name' => $name, 'vehicle_number' => $unique, 'manufacturer' => 'Test', 'engine_number' => $unique,
-            'chassis_number' => $unique, 'model' => 'Test', 'current_reading' => 0, 'fuel_type' => 'Petrol',
-            'vehicle_type' => 'Car', 'capacity' => 4, 'status' => $status, 'maintained_by' => 'Test',
-            'registration_number' => $unique, 'country_id' => 1, 'state_id' => 1, 'city_id' => 1, 'driver_id' => '1',
-            'registration_authority' => 'Test', 'validity_years' => 1, 'purchase_type' => 'purchase', 'has_insurance' => 0,
-            'deleted_at' => $deletedAt, 'created_at' => now(), 'updated_at' => now(),
+        return (int) DB::table('vehicle_types')->insertGetId([
+            'name' => $name . ' ' . uniqid(),
+            'status' => $status,
         ]);
     }
 

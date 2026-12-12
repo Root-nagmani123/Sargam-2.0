@@ -20,11 +20,12 @@
             <div class="alert alert-danger" role="alert">{{ $message }}</div>
           @enderror
           @foreach ($protocolRequest->requestable->journeys as $index => $journey)
-            <div class="border rounded p-3 mb-3">
+            <div class="border rounded p-3 mb-3" data-ticket-journey-row>
               <input type="hidden" name="journeys[{{ $index }}][id]" value="{{ $journey->id }}">
               <h6 class="mb-3">Journey {{ $index + 1 }}</h6>
               @php
                 $paymentOptions = ['Myself', 'Academy', 'Guest'];
+                $ticketClass = old("journeys.$index.class", $journey->class);
                 $savedPayment = $journey->payment_will_be_done_by;
                 $isPrefixedOther = \Illuminate\Support\Str::startsWith((string) $savedPayment, 'Other: ');
                 $savedPaymentIsOther = $savedPayment === 'Other' || $isPrefixedOther
@@ -48,16 +49,17 @@
                 </div>
                 <div class="col-md-4">
                   <label class="form-label" for="journeyType{{ $index }}">Ticket Type <span class="required-star">*</span></label>
-                  <select id="journeyType{{ $index }}" name="journeys[{{ $index }}][ticket_type]" class="form-select @error("journeys.$index.ticket_type") is-invalid @enderror" required>
-                    @foreach (['Air', 'Rail', 'Bus'] as $ticketType)
-                      <option value="{{ $ticketType }}" @selected(old("journeys.$index.ticket_type", $journey->ticket_type) === $ticketType)>{{ $ticketType }}</option>
+                  <select id="journeyType{{ $index }}" name="journeys[{{ $index }}][ticket_type]" class="form-select @error("journeys.$index.ticket_type") is-invalid @enderror" data-ticket-class-type-select required>
+                    @foreach (['Air', 'Rail', 'Bus'] as $typeOption)
+                      <option value="{{ $typeOption }}" @selected($typeOption === old("journeys.$index.ticket_type", $journey->ticket_type))>{{ $typeOption }}</option>
                     @endforeach
                   </select>
                   @error("journeys.$index.ticket_type")<div class="invalid-feedback">{{ $message }}</div>@enderror
                 </div>
                 <div class="col-md-4">
                   <label class="form-label" for="journeyClass{{ $index }}">Class</label>
-                  <input id="journeyClass{{ $index }}" name="journeys[{{ $index }}][class]" value="{{ old("journeys.$index.class", $journey->class) }}" class="form-control @error("journeys.$index.class") is-invalid @enderror" maxlength="100">
+                  <select id="journeyClass{{ $index }}" name="journeys[{{ $index }}][class]" class="form-select @error("journeys.$index.class") is-invalid @enderror" data-ticket-class-select data-field-name="journeys[{{ $index }}][class]" data-selected-class="{{ $ticketClass }}"></select>
+                  <input type="text" id="journeyClassOther{{ $index }}" class="form-control d-none mt-2 @error("journeys.$index.class") is-invalid @enderror" data-ticket-class-other maxlength="100" placeholder="Enter class" disabled>
                   @error("journeys.$index.class")<div class="invalid-feedback">{{ $message }}</div>@enderror
                 </div>
                 <div class="col-md-4">
@@ -133,6 +135,8 @@
     </div>
   </div>
 </div>
+
+@include('protocol::partials.ticket-class-picker-script')
 
 <script>
   (function () {

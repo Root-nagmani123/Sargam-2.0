@@ -46,7 +46,11 @@
           <div id="protocolGuestHouseBillFields" class="d-none">
             @if ($editable)
               <dl class="row mb-3">
+                <dt class="col-sm-6 text-muted">Main guest</dt><dd class="col-sm-6 fw-semibold" id="billMainGuestName">—</dd>
+                <dt class="col-sm-6 text-muted">Guest mobile</dt><dd class="col-sm-6 fw-semibold" id="billMainGuestMobile">—</dd>
                 <dt class="col-sm-6 text-muted">Guest house</dt><dd class="col-sm-6 fw-semibold" id="billGuestHouseName">—</dd>
+                <dt class="col-sm-6 text-muted">Caretaker</dt><dd class="col-sm-6 fw-semibold" id="billCaretakerName">—</dd>
+                <dt class="col-sm-6 text-muted">Caretaker mobile</dt><dd class="col-sm-6 fw-semibold" id="billCaretakerMobile">—</dd>
                 <dt class="col-sm-6 text-muted">Assigned rooms</dt><dd class="col-sm-6 fw-semibold" id="billAssignedRoomNumbers">—</dd>
                 <dt class="col-sm-6 text-muted">Room count</dt><dd class="col-sm-6 fw-semibold" id="billRoomCount">—</dd>
               </dl>
@@ -69,7 +73,11 @@
               </div>
             @else
               <dl class="row mb-3">
+                <dt class="col-sm-6 text-muted">Main guest</dt><dd class="col-sm-6 fw-semibold" id="billMainGuestNameDetail">—</dd>
+                <dt class="col-sm-6 text-muted">Guest mobile</dt><dd class="col-sm-6 fw-semibold" id="billMainGuestMobileDetail">—</dd>
                 <dt class="col-sm-6 text-muted">Guest house</dt><dd class="col-sm-6 fw-semibold" id="billGuestHouseNameDetail">—</dd>
+                <dt class="col-sm-6 text-muted">Caretaker</dt><dd class="col-sm-6 fw-semibold" id="billCaretakerNameDetail">—</dd>
+                <dt class="col-sm-6 text-muted">Caretaker mobile</dt><dd class="col-sm-6 fw-semibold" id="billCaretakerMobileDetail">—</dd>
                 <dt class="col-sm-6 text-muted">Assigned rooms</dt><dd class="col-sm-6 fw-semibold" id="billAssignedRoomNumbersDetail">—</dd>
                 <dt class="col-sm-6 text-muted">Date from</dt><dd class="col-sm-6 fw-semibold" id="billStayDateFromDetail">—</dd>
                 <dt class="col-sm-6 text-muted">Date to</dt><dd class="col-sm-6 fw-semibold" id="billStayDateToDetail">—</dd>
@@ -273,14 +281,22 @@
                 ? data.request.assigned_room_numbers.join(', ')
                 : '';
               if (editable) {
+                setDetailValue('billMainGuestName', data.request.main_guest_name);
+                setDetailValue('billMainGuestMobile', data.request.main_guest_mobile);
                 setDetailValue('billGuestHouseName', data.request.guest_house_name);
+                setDetailValue('billCaretakerName', data.request.caretaker_name);
+                setDetailValue('billCaretakerMobile', data.request.caretaker_mobile);
                 setDetailValue('billAssignedRoomNumbers', assignedRooms);
                 setInputValue('billStayDateFrom', data.request.date_from);
                 setInputValue('billStayDateTo', data.request.date_to);
                 setDetailValue('billRoomCount', data.request.room_count || '—');
                 setInputValue('billRatePerDay', bill.rate_per_day);
               } else {
+                setDetailValue('billMainGuestNameDetail', data.request.main_guest_name);
+                setDetailValue('billMainGuestMobileDetail', data.request.main_guest_mobile);
                 setDetailValue('billGuestHouseNameDetail', data.request.guest_house_name);
+                setDetailValue('billCaretakerNameDetail', data.request.caretaker_name);
+                setDetailValue('billCaretakerMobileDetail', data.request.caretaker_mobile);
                 setDetailValue('billAssignedRoomNumbersDetail', assignedRooms);
                 setDetailValue('billStayDateFromDetail', dateLabel(data.request.date_from));
                 setDetailValue('billStayDateToDetail', dateLabel(data.request.date_to));

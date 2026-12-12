@@ -386,7 +386,7 @@ class ProtocolRequest extends Model
     /**
      * Eager-load the polymorphic `requestable` together with the nested
      * relation that only exists on some of its possible morph targets
-     * (VehiclePassRequest::legs / vehicle, GuestHouseRequest::assignedGuestHouse / assignedRooms,
+     * (VehiclePassRequest::legs / vehicle / vehicleType, GuestHouseRequest::assignedGuestHouse / assignedRooms / caretaker,
      * and TicketRequest::journeys). Plain dot-notation eager loading (`with('requestable.legs')`)
      * does not work reliably across a MorphTo when only some target
      * classes define the relation, so this uses morphWith() instead.
@@ -395,8 +395,8 @@ class ProtocolRequest extends Model
     {
         return static::with(['requestable' => function ($morphTo) {
             $morphTo->morphWith([
-                GuestHouseRequest::class => ['assignedGuestHouse', 'assignedRooms'],
-                VehiclePassRequest::class => ['legs', 'vehicle'],
+                GuestHouseRequest::class => ['assignedGuestHouse', 'assignedRooms', 'caretaker'],
+                VehiclePassRequest::class => ['legs', 'vehicle', 'vehicleType'],
                 TicketRequest::class => ['journeys'],
             ]);
         }]);
@@ -411,8 +411,8 @@ class ProtocolRequest extends Model
     {
         return $this->load(['requestable' => function ($morphTo) {
             $morphTo->morphWith([
-                GuestHouseRequest::class => ['assignedGuestHouse', 'assignedRooms'],
-                VehiclePassRequest::class => ['legs', 'vehicle'],
+                GuestHouseRequest::class => ['assignedGuestHouse', 'assignedRooms', 'caretaker'],
+                VehiclePassRequest::class => ['legs', 'vehicle', 'vehicleType'],
                 TicketRequest::class => ['journeys'],
             ]);
         }]);

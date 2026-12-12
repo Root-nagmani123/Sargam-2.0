@@ -65,6 +65,11 @@ class AssignProtocolRequest extends FormRequest
                     ->where('active_inactive', 1),
                 Rule::notIn($bookedRoomIds),
             ],
+            'caretaker_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('protocol_caretaker_masters', 'id')->whereNull('deleted_at'),
+            ],
         ];
     }
 
@@ -77,6 +82,7 @@ class AssignProtocolRequest extends FormRequest
             'assigned_room_ids.min' => 'Select at least one room for this guest house assignment.',
             'assigned_room_ids.*.exists' => 'Each selected room must be an active room of the selected guest house.',
             'assigned_room_ids.*.not_in' => 'A selected room is already booked for the requested dates. Please choose another room.',
+            'caretaker_id.exists' => 'Please select an available caretaker.',
         ];
     }
 

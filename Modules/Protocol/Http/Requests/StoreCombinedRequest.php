@@ -4,6 +4,7 @@ namespace Modules\Protocol\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Modules\Protocol\Entities\ProtocolRequest;
 use Modules\Protocol\Entities\TicketRequest;
 use Modules\Protocol\Entities\VehicleLeg;
 
@@ -29,6 +30,14 @@ class StoreCombinedRequest extends FormRequest
         $hasGuestHouse = in_array('guesthouse', $types, true);
         $hasVehicle = in_array('vehicle', $types, true);
         $hasTicket = in_array('ticket', $types, true);
+        $vehicleTypeRule = Rule::exists('vehicle_types', 'id')->where('status', 1);
+        $protocolRequest = $this->route('protocolRequest');
+        $currentVehicleTypeId = $protocolRequest instanceof ProtocolRequest && $protocolRequest->request_type === 'vehicle'
+            ? $protocolRequest->requestable?->vehicle_type_id
+            : null;
+        if ($currentVehicleTypeId !== null && (string) $this->input('vehicle.vehicle_type') === (string) $currentVehicleTypeId) {
+            $vehicleTypeRule = Rule::exists('vehicle_types', 'id');
+        }
 
         return [
             // ---------------- Shared / top-of-form fields ----------------
@@ -64,7 +73,7 @@ class StoreCombinedRequest extends FormRequest
             'guest_house.payment_done_by_other' => [Rule::requiredIf($hasGuestHouse && $this->input('guest_house.payment_done_by') === 'Other'), 'nullable', 'string', 'max:93'],
 
             // ---------------- Vehicle section ----------------
-            'vehicle.vehicle_type' => [Rule::requiredIf($hasVehicle), 'nullable', 'string', 'max:100'],
+            'vehicle.vehicle_type' => [Rule::requiredIf($hasVehicle), 'nullable', 'integer', $vehicleTypeRule],
             'vehicle.one_way_booking' => ['nullable', 'boolean'],
             'vehicle.payment_will_be_done_by' => ['nullable', 'string', 'max:100'],
             'vehicle.payment_will_be_done_by_other' => [Rule::requiredIf($hasVehicle && $this->input('vehicle.payment_will_be_done_by') === 'Other'), 'nullable', 'string', 'max:93'],
@@ -205,13 +214,13 @@ class StoreCombinedRequest extends FormRequest
             'guests.*.is_main_guest.boolean' => 'Main Guest selection must be valid.',
 
             // ---------------- Guest House / Accommodation ----------------
-            'guest_house.date_from.required' => 'Date From is required for the Accommodation request.',
-            'guest_house.date_from.date' => 'Please enter a valid Accommodation start date.',
-            'guest_house.date_from.after_or_equal' => 'Accommodation start date cannot be in the past.',
+            'guest_house.date_from.required' => 'Date From and time are required for the Accommodation request.',
+            'guest_house.date_from.date' => 'Please enter a valid Accommodation start date and time.',
+            'guest_house.date_from.after_or_equal' => 'Accommodation start date and time cannot be in the past.',
 
-            'guest_house.date_to.required' => 'Date To is required for the Accommodation request.',
-            'guest_house.date_to.date' => 'Please enter a valid Accommodation end date.',
-            'guest_house.date_to.after' => 'Accommodation end date must be after the start date.',
+            'guest_house.date_to.required' => 'Date To and time are required for the Accommodation request.',
+            'guest_house.date_to.date' => 'Please enter a valid Accommodation end date and time.',
+            'guest_house.date_to.after' => 'Accommodation end date and time must be after the start date and time.',
 
             'guest_house.no_of_guests.integer' => 'Number of guests must be a valid whole number.',
             'guest_house.no_of_guests.min' => 'At least one guest must be specified.',
@@ -233,8 +242,8 @@ class StoreCombinedRequest extends FormRequest
 
             // ---------------- Vehicle ----------------
             'vehicle.vehicle_type.required' => 'Vehicle Type is required for the Vehicle request.',
-            'vehicle.vehicle_type.string' => 'Please select a valid Vehicle Type.',
-            'vehicle.vehicle_type.max' => 'Vehicle Type cannot exceed 100 characters.',
+            'vehicle.vehicle_type.integer' => 'Please select a valid Vehicle Type.',
+            'vehicle.vehicle_type.exists' => 'Please select an active Vehicle Type.',
 
             'vehicle.one_way_booking.boolean' => 'One-way booking selection must be valid.',
 
