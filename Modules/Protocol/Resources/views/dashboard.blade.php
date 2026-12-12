@@ -17,6 +17,14 @@
         ]"
     />
 
+  @can('protocol.caretaker_master')
+    <div class="d-flex justify-content-end mb-3">
+      <a href="{{ route('protocol.caretaker-master.index') }}" class="btn btn-outline-primary">
+        <i class="bi bi-person-badge me-1" aria-hidden="true"></i> Caretaker Master
+      </a>
+    </div>
+  @endcan
+
   @php
     $cardIcons = [
       'guesthouse' => 'bi-building',

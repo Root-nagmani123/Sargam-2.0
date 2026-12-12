@@ -53,19 +53,21 @@
 
     @if ($protocolRequest->request_type === 'guesthouse')
       <div class="pr-facts">
-        <div><span class="pr-fact__label">Date From</span><div class="pr-fact__value">{{ $d->date_from?->format('d M Y') ?? '—' }}</div></div>
-        <div><span class="pr-fact__label">Date To</span><div class="pr-fact__value">{{ $d->date_to?->format('d M Y') ?? '—' }}</div></div>
+        <div><span class="pr-fact__label">Date From</span><div class="pr-fact__value">{{ $d->date_from?->format('d M Y, h:i A') ?? '—' }}</div></div>
+        <div><span class="pr-fact__label">Date To</span><div class="pr-fact__value">{{ $d->date_to?->format('d M Y, h:i A') ?? '—' }}</div></div>
         <div><span class="pr-fact__label">No. of Guests</span><div class="pr-fact__value">{{ $d->no_of_guests ?? '—' }}</div></div>
         <div><span class="pr-fact__label">No. of Rooms</span><div class="pr-fact__value">{{ $d->no_of_rooms }}</div></div>
         <div><span class="pr-fact__label">Assigned Guest House</span><div class="pr-fact__value">{{ $d->assignedGuestHouse?->building_name ?? 'Not yet assigned' }}</div></div>
         <div><span class="pr-fact__label">Assigned Room Numbers</span><div class="pr-fact__value">{{ $d->assignedRoomLabels()->implode(', ') ?: 'Not yet assigned' }}</div></div>
+        <div><span class="pr-fact__label">Caretaker</span><div class="pr-fact__value">{{ $d->caretaker?->name ?? 'Not assigned' }}</div></div>
+        <div><span class="pr-fact__label">Caretaker Mobile</span><div class="pr-fact__value">{{ $d->caretaker?->mobile ?? '—' }}</div></div>
         <div><span class="pr-fact__label">Payment Done By</span><div class="pr-fact__value">{{ $d->payment_done_by }}</div></div>
         <div style="grid-column: 1 / -1;"><span class="pr-fact__label">Remarks</span><div class="pr-fact__value">{{ $d->remarks ?? '—' }}</div></div>
       </div>
 
     @elseif ($protocolRequest->request_type === 'vehicle')
       <div class="pr-facts mb-3">
-        <div><span class="pr-fact__label">Vehicle</span><div class="pr-fact__value">{{ $d->vehicle?->vehicle_name ?? '—' }}</div></div>
+        <div><span class="pr-fact__label">Vehicle Type</span><div class="pr-fact__value">{{ $d->vehicleType?->name ?? $d->vehicle?->vehicle_name ?? '—' }}</div></div>
         <div><span class="pr-fact__label">One Way Booking</span><div class="pr-fact__value">{{ $d->one_way_booking ? 'Yes' : 'No' }}</div></div>
         <div><span class="pr-fact__label">Payment Will Be Done By</span><div class="pr-fact__value">{{ $d->payment_will_be_done_by }}</div></div>
       </div>
