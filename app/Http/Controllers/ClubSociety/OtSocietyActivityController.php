@@ -334,6 +334,7 @@ class OtSocietyActivityController extends Controller
             'back'     => route('club.society.my_activities.index', ['body' => $mine->body]),
             'students' => route('club.society.my_activities.students', ['body' => $mine->body]),
             'upload'   => route('club.society.my_activities.upload'),
+            'format'   => route('club.society.my_activities.upload_format'),
         ]);
     }
 

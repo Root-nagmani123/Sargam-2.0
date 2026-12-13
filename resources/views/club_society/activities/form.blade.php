@@ -11,7 +11,11 @@
     $title   = $editing ? 'Edit Activity' : 'Post Activity';
     $chosen  = collect(old('participants', $participants->pluck('pk')->all()))->map(fn ($p) => (int) $p)->all();
     $orgs    = collect(old('co_organisers', $chosenOrganisers))->map(fn ($p) => (int) $p)->all();
-    $allowJoin = $joinClosed ? (bool) $a->allow_join : (bool) $v('allow_join', $a ? (int) $a->allow_join : 0);
+    // Figma S3: a new activity starts with "Let OTs ask to join" ticked, so its options show.
+    $allowJoin = $joinClosed ? (bool) $a->allow_join : (bool) $v('allow_join', $a ? (int) $a->allow_join : 1);
+    // Once a published activity has started, its date and times are the Super Admin's to change.
+    $timesLocked = ! $admin && $isPub && $start && $now->gte($start);
+    $ro      = $timesLocked ? 'readonly' : '';
     $lock    = $joinClosed;
     $fmt     = fn ($c) => $c ? $c->format('d/m/Y, h:i A') : '';
 @endphp
@@ -47,7 +51,8 @@
                 @if ($admin)
                     You are editing this activity as the Super Admin{{ $editUntil && $now->gte($editUntil) ? '; the creator’s edit window closed ' . $fmt($editUntil) : '' }}.
                 @else
-                    You created this activity, so you can edit it until {{ $fmt($editUntil) }} ({{ \App\Services\ClubSociety\SocietyActivityService::EDIT_HOURS }} hours after it ends).
+                    You created this activity, so you can edit it until <span id="saUntil" class="fw-medium">{{ $fmt($editUntil) }}</span> ({{ \App\Services\ClubSociety\SocietyActivityService::EDIT_HOURS }} hours after it ends){{ $timesLocked ? '' : '; if you change the date or end time, this moves with it' }}.
+                    @if ($timesLocked) It has started, so its date and times can no longer be changed; ask the Super Admin if they are wrong.@endif
                 @endif
                 @if ($joinClosed) Join requests are closed, but you can add OTs who join on the spot.@elseif ($spotOpen) The activity has started; you can add OTs who join on the spot.@endif
                 Every change is recorded with your name and time.
@@ -79,15 +84,15 @@
                 </div>
                 <div class="col-6 col-md-3">
                     <label for="saDate" class="form-label">Date <span class="text-danger">*</span></label>
-                    <input id="saDate" type="date" name="date" class="form-control" data-publish-required value="{{ $v('date', $start?->format('Y-m-d')) }}">
+                    <input id="saDate" type="date" name="date" class="form-control" data-publish-required {{ $ro }} value="{{ $v('date', $start?->format('Y-m-d')) }}">
                 </div>
                 <div class="col-6 col-md-3">
                     <label for="saStart" class="form-label">Start time <span class="text-danger">*</span></label>
-                    <input id="saStart" type="time" name="start_time" class="form-control" data-publish-required value="{{ $v('start_time', $start?->format('H:i')) }}">
+                    <input id="saStart" type="time" name="start_time" class="form-control" data-publish-required {{ $ro }} value="{{ $v('start_time', $start?->format('H:i')) }}">
                 </div>
                 <div class="col-6 col-md-3">
                     <label for="saEnd" class="form-label">End time <span class="text-danger">*</span></label>
-                    <input id="saEnd" type="time" name="end_time" class="form-control" data-publish-required value="{{ $v('end_time', $end?->format('H:i')) }}">
+                    <input id="saEnd" type="time" name="end_time" class="form-control" data-publish-required {{ $ro }} value="{{ $v('end_time', $end?->format('H:i')) }}">
                 </div>
                 <div class="col-6 col-md-3">
                     <label for="saVenue" class="form-label">Venue <span class="text-danger">*</span></label>
@@ -188,9 +193,11 @@
                     </div>
                     <label class="btn btn-outline-primary btn-sm mb-0">
                         <i class="bi bi-file-earmark-spreadsheet" aria-hidden="true"></i> Upload a list (Excel)
-                        <input id="saUpload" type="file" accept=".xlsx,.xls,.csv" hidden>
+                        <input id="saUpload" type="file" accept=".xlsx,.xls,.csv" hidden aria-describedby="saUploadHint">
                     </label>
+                    <a class="btn btn-link btn-sm px-1" href="{{ $routes['format'] }}"><i class="bi bi-download" aria-hidden="true"></i> Download format</a>
                 </div>
+                <div id="saUploadHint" class="sa-sub mb-2">Excel (.xlsx, .xls) or CSV, up to 2 MB, with the OT codes in the “OT Code” column (one per row, e.g. A20). Codes not of this course are skipped.</div>
                 <div id="saChips" class="d-flex flex-wrap gap-2">
                     @foreach ($participants->whereIn('pk', $chosen) as $p)
                         <span class="sa-pill d-inline-flex align-items-center gap-1" data-pk="{{ $p->pk }}">{{ $p->name }} · {{ $p->code }}
@@ -299,6 +306,25 @@
     const allow = document.getElementById('saAllow');
     const join = document.getElementById('saJoin');
     allow.addEventListener('change', () => { join.hidden = ! allow.checked; });
+
+    // The creator's edit window follows the date and end time being typed.
+    const until = document.getElementById('saUntil');
+    if (until) {
+        const dateIn = document.getElementById('saDate');
+        const endIn = document.getElementById('saEnd');
+        const pad = (n) => String(n).padStart(2, '0');
+        const showUntil = () => {
+            const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateIn.value || '');
+            const t = /^(\d{2}):(\d{2})/.exec(endIn.value || '');
+            if (! d || ! t) return;
+            const next = new Date(Date.UTC(+d[1], +d[2] - 1, +d[3] + {{ intdiv(\App\Services\ClubSociety\SocietyActivityService::EDIT_HOURS, 24) }}));
+            const h = +t[1];
+            until.textContent = pad(next.getUTCDate()) + '/' + pad(next.getUTCMonth() + 1) + '/' + next.getUTCFullYear() + ', '
+                + pad(h % 12 || 12) + ':' + t[2] + ' ' + (h < 12 ? 'AM' : 'PM');
+        };
+        dateIn.addEventListener('change', showUntil);
+        endIn.addEventListener('change', showUntil);
+    }
     const studentsUrl = @json($routes['students']);
     const sep = studentsUrl.includes('?') ? '&' : '?';
 

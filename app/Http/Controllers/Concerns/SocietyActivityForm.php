@@ -9,6 +9,10 @@ use App\Services\ClubSociety\SocietyActivityService as Activities;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Maatwebsite\Excel\Concerns\FromArray;
+use Maatwebsite\Excel\Concerns\ShouldAutoSize;
+use Maatwebsite\Excel\Concerns\WithHeadings;
+use Maatwebsite\Excel\Facades\Excel;
 
 /**
  * The Society Activity form (BRD Addendum v1.1 E-12 to E-16, F-01, I-03 to I-06), shared by
@@ -87,6 +91,26 @@ trait SocietyActivityForm
             'photos.*.image' => 'Photos must be JPG or PNG.',
             'photos.max'     => 'An activity can have at most ' . Activities::MAX_PHOTOS . ' photos.',
         ]);
+    }
+
+    /**
+     * E-15: the format for "Upload a list (Excel)": a sheet with an OT Code column. The
+     * upload reads OT codes from any cell, so a name column is ignored. No sample codes, so
+     * an unedited file adds nobody.
+     */
+    public function uploadFormat()
+    {
+        return Excel::download(new class implements FromArray, WithHeadings, ShouldAutoSize {
+            public function headings(): array
+            {
+                return ['OT Code', 'Name (optional)'];
+            }
+
+            public function array(): array
+            {
+                return [];
+            }
+        }, 'OT_list_format.xlsx');
     }
 
     /** E2 "Changes Saved": the OTs just added on the spot and the list's new size. */

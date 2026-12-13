@@ -653,4 +653,45 @@ class SocietyActivitiesTest extends TestCase
         $draft = DB::table('society_activity')->where('status', 'DRAFT')->value('pk');
         $this->asAdmin()->get(route('master.society.activities.edit', $draft))->assertNotFound();
     }
+
+    public function test_the_creator_cannot_move_a_published_activity_into_the_past_or_once_it_has_started(): void
+    {
+        [$sec] = $this->pair();
+        // A new form starts with "Let OTs ask to join" ticked, so Auto-approve shows (Figma S3).
+        $this->asOt($sec->student)->get(route('club.society.my_activities.create', ['body' => $sec->body]))
+            ->assertOk()->assertSee('id="saAllow" name="allow_join" value="1" checked', false)->assertSee('Download format');
+        $this->asOt($sec->student)->get(route('club.society.my_activities.upload_format'))->assertOk()
+            ->assertHeader('content-disposition', 'attachment; filename=OT_list_format.xlsx');
+
+        // An activity may still be posted after it took place.
+        $this->asOt($sec->student)->post(route('club.society.my_activities.store'), $this->full($sec->body, ['date' => '2026-09-20']))->assertSessionHasNoErrors();
+        $this->asOt($sec->student)->post(route('club.society.my_activities.store'), $this->full($sec->body, ['title' => 'Upcoming camp']))->assertSessionHasNoErrors();
+        $a = DB::table('society_activity')->where('title', 'Upcoming camp')->first();
+
+        // Upcoming: it can move, but not to a time that has passed (now is 01/10/2026 10:00).
+        $this->asOt($sec->student)->put(route('club.society.my_activities.update', $a->pk), $this->full($sec->body, ['title' => 'Upcoming camp', 'date' => '2026-09-30']))
+            ->assertSessionHasErrors('date');
+        $this->flushSession();
+        $this->asOt($sec->student)->put(route('club.society.my_activities.update', $a->pk), $this->full($sec->body, ['title' => 'Upcoming camp', 'date' => '2026-10-16']))
+            ->assertSessionHasNoErrors();
+        $this->asOt($sec->student)->get(route('club.society.my_activities.edit', $a->pk))
+            ->assertSee('<span id="saUntil" class="fw-medium">17/10/2026, 01:30 PM</span>', false)->assertSee('this moves with it');
+
+        // Started: the date and times stay; everything else can still change.
+        $this->travelTo(Carbon::parse('2026-10-16 10:00', 'Asia/Kolkata'));
+        $this->asOt($sec->student)->put(route('club.society.my_activities.update', $a->pk), $this->full($sec->body, ['title' => 'Upcoming camp', 'date' => '2026-10-16', 'end_time' => '17:00']))
+            ->assertSessionHasErrors('date');
+        $this->flushSession();
+        $this->asOt($sec->student)->put(route('club.society.my_activities.update', $a->pk), $this->full($sec->body, ['title' => 'Upcoming camp', 'date' => '2026-10-16', 'venue' => 'Karmashila']))
+            ->assertSessionHasNoErrors();
+        $this->asOt($sec->student)->get(route('club.society.my_activities.edit', $a->pk))
+            ->assertSee('its date and times can no longer be changed')->assertSee('name="date" class="form-control" data-publish-required readonly', false);
+
+        // The Super Admin can still correct them; the detail page has Hide from Explore in a dialog.
+        $this->asAdmin()->put(route('master.society.activities.update', $a->pk), $this->full($sec->body, ['title' => 'Upcoming camp', 'date' => '2026-10-16', 'end_time' => '17:00']))
+            ->assertSessionHasNoErrors();
+        $this->asAdmin()->get(route('master.society.activities.show', $a->pk))
+            ->assertOk()->assertSee('Public description:')->assertSee('id="saHide"', false)->assertSee('Conducted by');
+        $this->asAdmin()->get(route('master.society.activities.upload_format'))->assertOk();
+    }
 }

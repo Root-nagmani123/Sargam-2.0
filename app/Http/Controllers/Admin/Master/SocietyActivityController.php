@@ -172,6 +172,7 @@ class SocietyActivityController extends Controller
             'back'     => route('master.society.activities.show', $a->pk),
             'students' => route('master.society.activities.students', $a->pk),
             'upload'   => route('master.society.activities.upload', $a->pk),
+            'format'   => route('master.society.activities.upload_format'),
         ];
     }
 

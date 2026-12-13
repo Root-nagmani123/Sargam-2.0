@@ -469,6 +469,23 @@ class SocietyActivityService
         if ($start && $end && strcmp($end, $start) <= 0) {
             self::fail('end_time', 'The end time must be after the start time.');
         }
+        // The creator's edit window runs from the end, so the creator may not move a
+        // published activity once it has started, nor move an upcoming one into the past.
+        // A new activity may still be posted after it took place. The Super Admin may
+        // correct any time.
+        if ($existing && ! $asAdmin && $existing->status === 'PUBLISHED' && $existing->start_at) {
+            $clock    = NominationService::now();
+            $oldStart = NominationService::at($existing->start_at);
+            if ($clock->gte($oldStart)) {
+                $same = fn (?string $new, ?string $old) => $new !== null && $old !== null
+                    && NominationService::at($new)->format('Y-m-d H:i') === NominationService::at($old)->format('Y-m-d H:i');
+                if (! $same($start, $existing->start_at) || ! $same($end, $existing->end_at)) {
+                    self::fail('date', 'The activity has started, so its date and times can no longer be changed. Ask the Super Admin if they are wrong.');
+                }
+            } elseif ($start && NominationService::at($start)->lt($clock)) {
+                self::fail('date', 'An upcoming activity cannot be moved to a date or time that has already passed.');
+            }
+        }
 
         $willPublish = $publish || ($existing && $existing->status === 'PUBLISHED');
         $joinLocked  = $existing && self::joinClosed($existing);

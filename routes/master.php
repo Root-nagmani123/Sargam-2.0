@@ -418,6 +418,7 @@ Route::prefix('master')->name('master.')->middleware('auth')->group(function () 
         ->controller(\App\Http\Controllers\Admin\Master\SocietyActivityController::class)->group(function () {
             Route::get('/', 'index')->name('index');
             Route::get('/export', 'export')->name('export');
+            Route::get('/upload-format', 'uploadFormat')->name('upload_format');
             Route::get('/{activity}', 'show')->name('show');
             Route::get('/{activity}/participants', 'participants')->name('participants');
             Route::post('/{activity}/visibility', 'visibility')->name('visibility');
@@ -574,6 +575,7 @@ Route::prefix('club-society/my-activities')->name('club.society.my_activities.')
         Route::get('/', 'mine')->name('index');
         Route::get('/create', 'create')->name('create');
         Route::get('/students', 'students')->name('students')->middleware('throttle:60,1');
+        Route::get('/upload-format', 'uploadFormat')->name('upload_format');
         Route::get('/{activity}', 'view')->name('show');
         Route::get('/{activity}/edit', 'edit')->name('edit');
         Route::get('/{activity}/requests', 'requests')->name('requests');

@@ -17,6 +17,7 @@
     <x-session_message />
     @if ($errors->any() && ! $errors->has('reason'))<div class="alert alert-danger" role="alert">{{ $errors->first() }}</div>@endif
 
+    @unless ($admin)
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <a href="{{ $back }}" class="btn btn-link px-0"><i class="bi bi-arrow-left" aria-hidden="true"></i> {{ $crumb }}</a>
         <div class="d-flex flex-wrap gap-2 align-items-center">
@@ -33,11 +34,55 @@
             @endif
         </div>
     </div>
+    @endunless
 
     @if ($admin && $a->hidden && $a->hiddenReason)
         <div class="alert alert-danger">Hidden from Explore: {{ $a->hiddenReason }}</div>
     @endif
 
+    @if ($admin)
+        {{-- Figma S7: the public details in one card, the people who conducted it in the next. --}}
+        <div class="sa-card p-3 p-md-4 mb-3">
+            <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
+                <div class="d-flex flex-wrap gap-2 align-items-center">
+                    <span class="sa-body">{{ $a->body }}</span>
+                    @if ($a->publishedAt)<span class="sa-tag done">Published {{ $a->publishedAt->format('d/m/Y') }}</span>@endif
+                    @if ($a->state !== 'COMPLETED')<span class="sa-tag {{ $a->tag }}">{{ $a->stateLabel }}</span>@endif
+                    @if ($a->locked)<span class="sa-tag done"><i class="bi bi-lock-fill me-1" aria-hidden="true"></i>Locked · edits by the Super Admin only</span>@endif
+                    @if ($a->hidden)<span class="sa-tag hid">Hidden from Explore</span>@endif
+                </div>
+                <div class="d-flex flex-wrap gap-2 sa-noprint">
+                    <a class="btn btn-sm btn-outline-primary" href="{{ route('master.society.activities.edit', $a->pk) }}"><i class="bi bi-pencil" aria-hidden="true"></i> Edit</a>
+                    @if ($a->hidden)
+                        <form method="POST" action="{{ route('master.society.activities.visibility', $a->pk) }}" class="d-inline">
+                            @csrf
+                            <input type="hidden" name="hide" value="0">
+                            <button type="submit" class="btn btn-sm btn-outline-primary"><i class="bi bi-eye" aria-hidden="true"></i> Show in Explore again</button>
+                        </form>
+                    @else
+                        <button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#saHide"><i class="bi bi-eye-slash" aria-hidden="true"></i> Hide from Explore</button>
+                    @endif
+                </div>
+            </div>
+            <dl class="sa-meta d-flex flex-wrap gap-4 mb-3">
+                <div><dt>Date</dt><dd>{{ $a->start ? $a->start->format('d/m/Y') : '—' }}</dd></div>
+                <div><dt>Time</dt><dd>{{ $a->start && $a->end ? $a->start->format('h:i A') . ' – ' . $a->end->format('h:i A') : '—' }}</dd></div>
+                <div><dt>Venue</dt><dd>{{ $a->venue ?: '—' }}</dd></div>
+                <div><dt>Category</dt><dd>{{ $a->categoryLabel ?: '—' }}</dd></div>
+                <div><dt>OTs who took part</dt><dd>{{ $a->tookPart }}</dd></div>
+                <div><dt>Staff volunteers</dt><dd>{{ $a->staff }}</dd></div>
+            </dl>
+            <p class="mb-0" style="white-space: pre-line"><span class="sa-sub">Public description:</span> {{ $a->description ?: '—' }}</p>
+            @if ($a->photos->count() > 0)
+                <h3 class="h6 fw-bold mt-3">Photos</h3>
+                <div class="row g-2 sa-gallery">
+                    @foreach ($a->photos as $ph)
+                        <div class="col-6 col-md-2"><a href="{{ $ph->url }}" target="_blank" rel="noopener"><img src="{{ $ph->thumb }}" alt="Photo {{ $loop->iteration }} of {{ $a->title }}" loading="lazy"></a></div>
+                    @endforeach
+                </div>
+            @endif
+        </div>
+    @else
     <div class="sa-card overflow-hidden mb-3">
         <div class="sa-cover {{ $a->cover ? 'has-photo' : 'sa-cat-' . $a->category }}" style="height: 220px">
             @if ($a->photos->isNotEmpty())
@@ -94,6 +139,8 @@
             @endif
         </div>
     </div>
+    @endif
+
 
     @if ($full)
         <div class="row g-3 mb-3">
@@ -114,6 +161,22 @@
                 </div>
             </div>
         </div>
+        @if ($admin)
+            <div class="sa-card p-3 p-md-4 mb-3">
+                <h3 class="h6 fw-bold mb-3">Conducted by</h3>
+                <div class="d-flex flex-wrap gap-4">
+                    @foreach ($a->conductedBy as $p)
+                        <div class="d-flex align-items-center gap-2">
+                            @if ($p->photo)<img class="sa-person" src="{{ $p->photo }}" alt="">@else<span class="sa-person"><i class="bi bi-person" aria-hidden="true"></i></span>@endif
+                            <div>
+                                <div class="fw-medium">{{ $p->name }}@if ($p->code) · {{ $p->code }}@endif</div>
+                                <div class="sa-sub">{{ $p->position }}@if ($p->creator) · posted this activity @endif</div>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            </div>
+        @endif
 
         <div class="sa-card p-3 p-md-4 mb-3">
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
@@ -172,29 +235,37 @@
             </div>
         @endif
 
-        @if ($admin)
-            <div class="sa-card p-3 p-md-4 mb-3 sa-noprint">
-                @if ($a->hidden)
-                    <form method="POST" action="{{ route('master.society.activities.visibility', $a->pk) }}" class="d-flex flex-wrap align-items-center gap-2">
-                        @csrf
-                        <input type="hidden" name="hide" value="0">
-                        <span class="sa-sub">This activity is hidden from Explore Activities.</span>
-                        <button type="submit" class="btn btn-outline-primary">Show in Explore again</button>
-                    </form>
-                @else
-                    <form method="POST" action="{{ route('master.society.activities.visibility', $a->pk) }}">
+        @if ($admin && ! $a->hidden)
+            {{-- E-22: Hide from Explore, from the button beside Edit. --}}
+            <div class="modal fade" id="saHide" tabindex="-1" aria-labelledby="saHideTitle" aria-hidden="true">
+                <div class="modal-dialog modal-dialog-centered">
+                    <form method="POST" action="{{ route('master.society.activities.visibility', $a->pk) }}" class="modal-content">
                         @csrf
                         <input type="hidden" name="hide" value="1">
-                        <label for="saReason" class="form-label fw-medium">Hide from Explore</label>
-                        <div class="sa-sub mb-2">If the activity breaks the Academy’s guidelines. OTs no longer see it; the reason is logged.</div>
-                        <div class="d-flex flex-wrap gap-2">
-                            <input id="saReason" name="reason" class="form-control @error('reason') is-invalid @enderror" style="max-width: 32rem" maxlength="500" placeholder="Reason" value="{{ old('reason') }}" required>
-                            <button type="submit" class="btn btn-outline-danger">Hide from Explore</button>
+                        <div class="modal-header"><h2 class="modal-title h5" id="saHideTitle">Hide from Explore</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+                        <div class="modal-body">
+                            <p class="sa-sub">If the activity breaks the Academy’s guidelines. OTs no longer see it in Explore Activities; the reason is logged. You can show it again later.</p>
+                            <label for="saReason" class="form-label">Reason <span class="text-danger">*</span></label>
+                            <textarea id="saReason" name="reason" rows="3" class="form-control @error('reason') is-invalid @enderror" maxlength="500" required>{{ old('reason') }}</textarea>
+                            @error('reason')<div class="invalid-feedback">{{ $message }}</div>@enderror
                         </div>
-                        @error('reason')<div class="text-danger small mt-1">{{ $message }}</div>@enderror
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                            <button type="submit" class="btn btn-danger">Hide from Explore</button>
+                        </div>
                     </form>
-                @endif
+                </div>
             </div>
+            @if ($errors->has('reason'))
+                @push('scripts')
+                <script>
+                document.addEventListener('DOMContentLoaded', function () {
+                    const m = document.getElementById('saHide');
+                    if (m && window.bootstrap) { new bootstrap.Modal(m).show(); }
+                });
+                </script>
+                @endpush
+            @endif
         @endif
     @endif
     @if (! empty($joinable))
