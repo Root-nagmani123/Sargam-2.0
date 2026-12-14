@@ -294,15 +294,36 @@ $(function () {
         $('#otCount').text(n);
     }
 
+    function escHtml(s) { return $('<div>').text(s == null ? '' : String(s)).html(); }
+
+    // "NAME (CODE)" for an OT, read off its Update Attendance button.
+    function otLabel(pk) {
+        var $b = $('.js-mark-ot[data-ot="' + pk + '"]').first();
+        var name = $b.attr('data-name') || '';
+        var code = $b.attr('data-code') || '';
+        return code ? name + ' (' + code + ')' : name;
+    }
+
+    // Present (1) if the OT's Present radio is on, else Absent (3) — the default
+    // pick in the Other Exemption confirmation popup.
+    function otherDefaultStatus(pk) {
+        return $('input.js-att-status[name="student[' + pk + ']"][value="1"]').is(':checked') ? 1 : 3;
+    }
+
     // "Mark Attendance" saves every OT's inline selection at once. Every OT flagged
-    // Other Exemption must carry a reason before the sheet can be saved.
+    // Other Exemption must carry a reason before the sheet can be saved, and the
+    // marker then confirms Present or Absent for each such OT in one popup.
     $('#markAllBtn').on('click', function () {
+        var $markBtn = $(this);
         var missingReason = false;
+        var others = []; // [{pk, reason}]
         $('input.js-att-other:checked').each(function () {
             var pk = $(this).attr('name').slice(16, -1); // other_exemption[pk]
-            if ($.trim($('.att-other-reason[data-att-ot="' + pk + '"]').val() || '') === '') {
+            var reason = $.trim($('.att-other-reason[data-att-ot="' + pk + '"]').val() || '');
+            if (reason === '') {
                 missingReason = true;
             }
+            others.push({ pk: pk, reason: reason });
         });
         if (missingReason) {
             if (typeof Swal !== 'undefined') {
@@ -312,6 +333,57 @@ $(function () {
             }
             return;
         }
+
+        if (!others.length || typeof Swal === 'undefined') {
+            submitSheet($markBtn, {});
+            return;
+        }
+
+        var rows = $.map(others, function (o) {
+            var def = otherDefaultStatus(o.pk);
+            var nm = 'oe_choice_' + o.pk;
+            return '<tr>'
+                + '<td style="padding:6px 8px;text-align:left;">' + escHtml(otLabel(o.pk))
+                + '<div style="font-size:12px;color:#667085;">Reason: ' + escHtml(o.reason) + '</div></td>'
+                + '<td style="padding:6px 8px;white-space:nowrap;text-align:left;">'
+                + '<label style="margin-right:12px;color:#027a48;cursor:pointer;"><input type="radio" name="' + nm + '" value="1"' + (def === 1 ? ' checked' : '') + '> Present</label>'
+                + '<label style="color:#b42318;cursor:pointer;"><input type="radio" name="' + nm + '" value="3"' + (def === 3 ? ' checked' : '') + '> Absent</label>'
+                + '</td></tr>';
+        }).join('');
+
+        Swal.fire({
+            title: 'Are you sure?',
+            icon: 'question',
+            width: 720,
+            html: '<div style="font-size:14px;margin-bottom:8px;">These OTs have Other Exemption. Mark each one Present or Absent:</div>'
+                + '<div style="max-height:50vh;overflow:auto;border:1px solid #eaecf0;border-radius:6px;">'
+                + '<table style="width:100%;border-collapse:collapse;font-size:13px;">' + rows + '</table></div>',
+            showCancelButton: true,
+            confirmButtonText: 'Save',
+            cancelButtonText: 'Cancel',
+            focusConfirm: false,
+            preConfirm: function () {
+                var popup = Swal.getPopup();
+                var choices = {};
+                $.each(others, function (_, o) {
+                    var $c = $(popup).find('input[name="oe_choice_' + o.pk + '"]:checked');
+                    choices[o.pk] = $c.length ? parseInt($c.val(), 10) : 3;
+                });
+                return choices;
+            }
+        }).then(function (r) {
+            if (!r.isConfirmed) { return; }
+            // Reflect the choice on screen (.prop fires no change, so Other Exemption stays on).
+            $.each(r.value, function (pk, st) {
+                $('input.js-att-status[name="student[' + pk + ']"][value="' + st + '"]').prop('checked', true);
+            });
+            submitSheet($markBtn, r.value);
+        });
+    });
+
+    // Posts the whole sheet. otherChoices: {pk: 1|3} — the Present/Absent picked
+    // in the confirmation popup for each Other Exemption OT.
+    function submitSheet($markBtn, otherChoices) {
         var form = document.getElementById('attMarkForm');
         if (!form) { return; }
 
@@ -325,6 +397,9 @@ $(function () {
             var m = /^(student|other_exemption|other_exemption_comments)\[(\d+)\]$/.exec(f.name);
             if (m) { payload[m[1]][m[2]] = f.value; }
         });
+        $.each(otherChoices || {}, function (pk, st) {
+            if (payload.other_exemption[pk]) { payload.student[pk] = String(st); }
+        });
         if ($.isEmptyObject(payload.student)) {
             if (typeof Swal !== 'undefined') { Swal.fire('Nothing to save', 'No officer trainees are listed for this session.', 'info'); }
             else { alert('No officer trainees are listed for this session.'); }
@@ -337,9 +412,9 @@ $(function () {
         });
         $post.append($('<input type="hidden" name="attendance_payload">').val(JSON.stringify(payload)));
         $('body').append($post);
-        $(this).prop('disabled', true);
+        $markBtn.prop('disabled', true);
         $post[0].submit();
-    });
+    }
 
     // Clicking "Other Exemption" auto-selects Absent and opens its reason field.
     // (.prop does not fire change, so it won't re-trigger the status handler below.)
@@ -538,25 +613,52 @@ $(function () {
     }
 
     // "Update Attendance" saves THIS OT's inline Present/Late/Absent selection via AJAX
-    // and refreshes its Current Status pill — no modal.
+    // and refreshes its Current Status pill. With Other Exemption on, a popup first
+    // asks whether the OT is to be marked Present or Absent.
     $(document).on('click', '.js-mark-ot', function () {
-        var pk = String($(this).data('ot'));
+        var $btn = $(this);
+        var pk = String($btn.data('ot'));
         var isOther = $('input.js-att-other[name="other_exemption[' + pk + ']"]').is(':checked');
         var $checked = $('input[name="student[' + pk + ']"]:checked');
         var status = $checked.length ? (parseInt($checked.val(), 10) || 1) : 1;
 
-        // Other Exemption is saved as Absent + reason; the reason is required.
-        var reason = '';
-        if (isOther) {
-            reason = $.trim($('.att-other-reason[data-att-ot="' + pk + '"]').val() || '');
-            if (reason === '') {
-                if (typeof Swal !== 'undefined') { Swal.fire('Reason required', 'Please enter the Other Exemption reason.', 'warning'); }
-                else { alert('Please enter the Other Exemption reason.'); }
-                return;
-            }
-            status = 3; // Absent
+        if (!isOther) {
+            saveOt($btn, pk, status, false, '');
+            return;
         }
 
+        // Other Exemption is saved as Present or Absent + reason; the reason is required.
+        var reason = $.trim($('.att-other-reason[data-att-ot="' + pk + '"]').val() || '');
+        if (reason === '') {
+            if (typeof Swal !== 'undefined') { Swal.fire('Reason required', 'Please enter the Other Exemption reason.', 'warning'); }
+            else { alert('Please enter the Other Exemption reason.'); }
+            return;
+        }
+
+        if (typeof Swal === 'undefined') {
+            saveOt($btn, pk, 3, true, reason); // no popup available — previous behaviour (Absent)
+            return;
+        }
+
+        Swal.fire({
+            title: 'Are you sure?',
+            icon: 'question',
+            html: 'Mark <b>' + escHtml(otLabel(pk)) + '</b> as Present or Absent?'
+                + '<div style="margin-top:8px;font-size:13px;color:#667085;">Other Exemption reason: ' + escHtml(reason) + '</div>',
+            showDenyButton: true,
+            showCancelButton: true,
+            confirmButtonText: 'Present',
+            denyButtonText: 'Absent',
+            cancelButtonText: 'Cancel',
+            confirmButtonColor: '#027a48',
+            denyButtonColor: '#b42318'
+        }).then(function (r) {
+            if (r.isConfirmed) { saveOt($btn, pk, 1, true, reason); }
+            else if (r.isDenied) { saveOt($btn, pk, 3, true, reason); }
+        });
+    });
+
+    function saveOt($btn, pk, status, isOther, reason) {
         var data = {
             _token: '{{ csrf_token() }}',
             group_pk: $('#group_pk').val(),
@@ -569,10 +671,11 @@ $(function () {
             data['other_exemption_comments[' + pk + ']'] = reason;
         }
 
-        var $btn = $(this).prop('disabled', true);
+        $btn.prop('disabled', true);
         $.post('{{ route("attendance.save") }}', data)
             .done(function () {
-                // Other Exemption stores Absent (3); its own radio is left as-is.
+                // Other Exemption stores the Present/Absent picked in the popup; the
+                // Other Exemption radio itself is left on (.prop fires no change).
                 updateOtBadge(pk, status);
                 if (typeof Swal !== 'undefined') {
                     Swal.fire({ icon: 'success', title: 'Attendance saved', timer: 1200, showConfirmButton: false });
@@ -584,7 +687,7 @@ $(function () {
                 else { alert(msg); }
             })
             .always(function () { $btn.prop('disabled', false); });
-    });
+    }
 
     /* ── Column show / hide (DataTables visibility API) ── */
     // Hidden columns persist by column TITLE. The old v1 key stored numeric indexes,
