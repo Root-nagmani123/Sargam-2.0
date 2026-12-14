@@ -55,6 +55,9 @@
     .sa-page .sa-tile-link:focus-visible { outline: 2px solid var(--bs-primary); outline-offset: 2px; }
     .sa-page .sa-progress { height: .4rem; border-radius: 999px; background: var(--bs-secondary-bg); overflow: hidden; }
     .sa-page .sa-progress > span { display: block; height: 100%; background: #15803d; }
+    .sa-page .sa-dropdown { background: #fff; border: 1px solid var(--bs-border-color); border-radius: .5rem; }
+    .sa-page .sa-dropdown .list-group-item { background-color: #fff; color: var(--bs-body-color); }
+    .sa-page .sa-dropdown .list-group-item-action:hover, .sa-page .sa-dropdown .list-group-item-action:focus { background-color: #e8eefc; }
     @media print { .sa-noprint { display: none !important; } }
 </style>
 @endpush

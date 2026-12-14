@@ -86,7 +86,7 @@ class OtSocietyActivityController extends Controller
 
         Join::expireDue();
         $list      = Activities::forBody($mine->body);
-        $pending   = Join::pendingCounts($list->where('creatorPk', $studentPk)->pluck('pk')->all());
+        $pending   = Join::pendingCounts($list->filter(fn ($x) => $x->team->contains('pk', $studentPk))->pluck('pk')->all());
         $joined    = Join::joinedCounts($list->pluck('pk')->all());
         $published = $list->where('status', 'PUBLISHED');
         $last      = $published->filter(fn ($a) => $a->state === Activities::STATE_COMPLETED)->sortByDesc(fn ($a) => $a->start?->timestamp ?? 0)->first();
@@ -130,7 +130,7 @@ class OtSocietyActivityController extends Controller
             'full'     => $full,
             'back'     => route('club.society.my_activities.index', ['body' => (int) $a->election_body_pk]),
             'crumb'    => 'My Society Activities',
-            'canEdit'  => Activities::creatorCanEdit($a, $studentPk),
+            'canEdit'  => Activities::canEdit($a, $studentPk),
         ]);
     }
 
@@ -180,7 +180,10 @@ class OtSocietyActivityController extends Controller
             return response()->json(['results' => []]);
         }
 
-        return response()->json(['results' => Activities::courseStudents($mine->course, $term, 20)->values()]);
+        // F-01: for an activity open to "OTs of my House", the creator's House only.
+        $house = $request->boolean('house') ? Activities::creatorHouse($studentPk, $mine->course) : null;
+
+        return response()->json(['results' => Activities::courseStudents($mine->course, $term, 20, [], $house->pk ?? null)->values()]);
     }
 
     /** E-15: an Excel or CSV list of OT codes; returns the OTs of the course it names. */
@@ -196,12 +199,13 @@ class OtSocietyActivityController extends Controller
             return response()->json(['message' => 'The file could not be read. Upload an Excel or CSV file with a column of OT codes.'], 422);
         }
         $cells = collect($sheets)->flatten()->take(5000)->all();
-        $match = Activities::matchCodes($mine->course, $cells);
+        $house = $request->boolean('house') ? Activities::creatorHouse($studentPk, $mine->course) : null;
+        $match = Activities::matchCodes($mine->course, $cells, $house->pk ?? null);
 
         return response()->json([
             'results' => $match->found,
             'message' => $match->found->isEmpty()
-                ? 'No OT code of this course was found in the file.'
+                ? 'No OT code of ' . ($house ? $house->name : 'this course') . ' was found in the file.'
                 : $match->found->count() . ' OTs found in the file.',
         ]);
     }
@@ -316,12 +320,12 @@ class OtSocietyActivityController extends Controller
             : route('club.society.activities.index', ['course' => (int) $a->course_master_pk]);
     }
 
-    /** E-11: the creator, still an office bearer of the body, of a published activity. */
+    /** E-11: an organiser (the creator or a co-organiser), still an office bearer of the body, of a published activity. */
     private function creatorActivityOrFail($activity, int $studentPk): object
     {
         $a = $this->activityOrFail($activity);
         $this->bearerOf((int) $a->election_body_pk, $studentPk);
-        abort_unless((int) $a->created_by_student_pk === $studentPk, 403, 'Only the office bearer who posted this activity can decide on its requests.');
+        abort_unless($this->isOrganiser($a, $studentPk), 403, 'Only the organisers of this activity can decide on its requests.');
         abort_unless($a->status === 'PUBLISHED', 404);
 
         return $a;
@@ -335,7 +339,7 @@ class OtSocietyActivityController extends Controller
             'students' => route('club.society.my_activities.students', ['body' => $mine->body]),
             'upload'   => route('club.society.my_activities.upload'),
             'format'   => route('club.society.my_activities.upload_format'),
-        ]);
+        ], false, $a !== null && (int) $a->created_by_student_pk !== $studentPk);
     }
 
     private function persist(Request $request, object $mine, ?object $a, int $studentPk)
@@ -427,12 +431,12 @@ class OtSocietyActivityController extends Controller
 
     private function editableOrFail(object $a, int $studentPk): void
     {
-        if (Activities::creatorCanEdit($a, $studentPk)) {
+        if (Activities::canEdit($a, $studentPk)) {
             return;
         }
-        abort(403, (int) $a->created_by_student_pk !== $studentPk
-            ? 'Only the office bearer who posted this activity can edit it.'
-            : 'The edit window closed ' . Activities::EDIT_HOURS . ' hours after the activity ended. Ask the Super Admin.');
+        abort(403, ! $this->isOrganiser($a, $studentPk)
+            ? 'Only the organisers of this activity can edit it.'
+            : 'The activity has ended, so it can no longer be edited. Ask the Super Admin.');
     }
 
     private function isOrganiser(object $a, int $studentPk): bool

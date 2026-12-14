@@ -13,6 +13,7 @@
                         data-close="{{ $a->joinCloseAt?->format('d/m/Y, h:i A') }}"
                         data-cover="{{ 'sa-cat-' . $a->category }}" data-icon="{{ $a->icon }}">Request to Join</button>
                 <div class="sa-sub mt-1">The organiser approves each request</div>
+                @if ($a->joinCloseAt)<div class="sa-sub fw-medium text-danger-emphasis"><i class="bi bi-clock" aria-hidden="true"></i> Requests close {{ $a->joinCloseAt->format('d/m/Y, h:i A') }}</div>@endif
                 @break
             @case('JOIN')
                 <form method="POST" action="{{ route('club.society.activities.join', $a->pk) }}">
@@ -20,6 +21,7 @@
                     <button type="submit" class="btn btn-outline-primary w-100">Join</button>
                 </form>
                 <div class="sa-sub mt-1">Joins instantly – auto-approval is on</div>
+                @if ($a->joinCloseAt)<div class="sa-sub fw-medium text-danger-emphasis"><i class="bi bi-clock" aria-hidden="true"></i> Joining closes {{ $a->joinCloseAt->format('d/m/Y, h:i A') }}</div>@endif
                 @break
             @case('PENDING')
                 <div class="sa-state sa-state-wait"><i class="bi bi-clock" aria-hidden="true"></i> Requested · awaiting approval</div>

@@ -108,7 +108,7 @@ class SocietyActivityController extends Controller
             ->with('success', $hide ? 'The activity is hidden from Explore Activities.' : 'The activity is shown in Explore Activities again.');
     }
 
-    /** I-02: after the creator's 24 hours, edits are the Super Admin's (and before, if needed). */
+    /** I-02: once the activity has ended, edits are the Super Admin's (and before, if needed). */
     public function edit($activity)
     {
         $a = $this->activityOrFail($activity);
@@ -137,7 +137,9 @@ class SocietyActivityController extends Controller
         $a = $this->activityOrFail($activity);
         $term = mb_substr(trim((string) $request->query('q')), 0, 60);
 
-        return response()->json(['results' => mb_strlen($term) < 2 ? [] : Activities::courseStudents((int) $a->course_master_pk, $term, 20)->values()]);
+        $house = $request->boolean('house') ? Activities::creatorHouse((int) $a->created_by_student_pk, (int) $a->course_master_pk) : null;
+
+        return response()->json(['results' => mb_strlen($term) < 2 ? [] : Activities::courseStudents((int) $a->course_master_pk, $term, 20, [], $house->pk ?? null)->values()]);
     }
 
     /** E-15: an Excel or CSV list of OT codes. */
@@ -150,11 +152,12 @@ class SocietyActivityController extends Controller
         } catch (\Throwable $e) {
             return response()->json(['message' => 'The file could not be read. Upload an Excel or CSV file with a column of OT codes.'], 422);
         }
-        $match = Activities::matchCodes((int) $a->course_master_pk, collect($sheets)->flatten()->take(5000)->all());
+        $house = $request->boolean('house') ? Activities::creatorHouse((int) $a->created_by_student_pk, (int) $a->course_master_pk) : null;
+        $match = Activities::matchCodes((int) $a->course_master_pk, collect($sheets)->flatten()->take(5000)->all(), $house->pk ?? null);
 
         return response()->json([
             'results' => $match->found,
-            'message' => $match->found->isEmpty() ? 'No OT code of this course was found in the file.' : $match->found->count() . ' OTs found in the file.',
+            'message' => $match->found->isEmpty() ? 'No OT code of ' . ($house ? $house->name : 'this course') . ' was found in the file.' : $match->found->count() . ' OTs found in the file.',
         ]);
     }
 

@@ -25,7 +25,7 @@ trait SocietyActivityForm
      * @param  object  $mine    body, name, course of the activity's body
      * @param  array   $routes  action, back, students, upload (URLs)
      */
-    protected function activityForm(object $mine, ?object $a, int $creatorPk, array $routes, bool $admin = false)
+    protected function activityForm(object $mine, ?object $a, int $creatorPk, array $routes, bool $admin = false, bool $coEditor = false)
     {
         $full = $a ? Activities::detail((int) $a->pk, true) : null;
         $participants = $full ? $full->participants : collect();
@@ -35,6 +35,7 @@ trait SocietyActivityForm
             'activity'     => $a,
             'detail'       => $full,
             'admin'        => $admin,
+            'coEditor'     => $coEditor,
             'routes'       => $routes,
             'courseName'   => AppointmentOrderService::course($mine->course)->short ?? '',
             'categories'   => Activities::CATEGORIES,
@@ -50,6 +51,7 @@ trait SocietyActivityForm
             'approved'     => $a ? DB::table('society_activity_join_request')->where('society_activity_pk', $a->pk)->where('status', 'APPROVED')->count() : 0,
             'now'          => NominationService::now(),
             'maxPhotos'    => Activities::MAX_PHOTOS,
+            'creatorHouse' => Activities::creatorHouse($creatorPk, $mine->course),
         ]);
     }
 
@@ -57,7 +59,7 @@ trait SocietyActivityForm
     {
         $need = $publish ? 'required' : 'nullable';
 
-        return $request->validate([
+        $data = $request->validate([
             'title'                 => ['required', 'string', 'max:150'],
             'category'              => [$need, Rule::in(array_keys(Activities::CATEGORIES))],
             'date'                  => [$need, 'date_format:Y-m-d'],
@@ -75,6 +77,7 @@ trait SocietyActivityForm
             'max_participants'      => ['nullable', 'integer', 'min:1', 'max:5000'],
             'join_close_at'         => ['nullable', 'date_format:Y-m-d\TH:i'],
             'who_can_join'          => ['nullable', Rule::in(array_keys(Activities::WHO_CAN_JOIN))],
+            'join_mode'             => ['nullable', Rule::in(['NONE', 'REQUEST', 'AUTO'])],
             'participants'          => ['nullable', 'array', 'max:2000'],
             'participants.*'        => ['integer'],
             'on_the_spot'           => ['nullable', 'array', 'max:500'],
@@ -91,6 +94,14 @@ trait SocietyActivityForm
             'photos.*.image' => 'Photos must be JPG or PNG.',
             'photos.max'     => 'An activity can have at most ' . Activities::MAX_PHOTOS . ' photos.',
         ]);
+
+        // The form's single choice: no requests, Request to Join (approve each), or Join instantly.
+        if (! empty($data['join_mode'])) {
+            $data['allow_join']   = $data['join_mode'] !== 'NONE' ? 1 : 0;
+            $data['auto_approve'] = $data['join_mode'] === 'AUTO' ? 1 : 0;
+        }
+
+        return $data;
     }
 
     /**

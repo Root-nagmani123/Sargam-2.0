@@ -24,7 +24,7 @@ use Illuminate\Validation\ValidationException;
  *    activity's creator and co-organisers only (NF-10): OT-facing reads never select them.
  *
  * Status (§9): DRAFT, then PUBLISHED, shown as Upcoming, Live now or Completed from its
- * times. The creator can edit until EDIT_HOURS after the end (I-02); after that only the
+ * times. The creator can edit until the activity ends (I-02, EDIT_HOURS after the end, now 0); after that only the
  * Super Admin. Times are IST, as everywhere in the module (NominationService::at).
  */
 class SocietyActivityService
@@ -57,7 +57,8 @@ class SocietyActivityService
 
     public const MAX_PHOTOS = 10;
     public const PHOTO_KB   = 5120;
-    public const EDIT_HOURS = 24;
+    /** Hours after the end the creator may still edit: none; the window closes when the activity ends. */
+    public const EDIT_HOURS = 0;
     public const DISK       = 'public';
 
     public const MENU_PERMISSION = 'ot_club_society_my_activities';
@@ -201,14 +202,14 @@ class SocietyActivityService
         return self::STATE_COMPLETED;
     }
 
-    /** I-02: the creator may edit a draft any time and a published activity until 24 h after its end. */
+    /** I-02: the creator may edit a draft any time and a published activity until it ends. */
     public static function editableUntil(object $a): ?Carbon
     {
         return $a->status === 'PUBLISHED' && $a->end_at ? NominationService::at($a->end_at)->addHours(self::EDIT_HOURS) : null;
     }
 
     /**
-     * §9 "Completed -> Locked (24 h after end)": the creator's edit window has closed;
+     * §9 "Completed -> Locked": the activity has ended, so the creator's edit window has closed;
      * only the Super Admin can change it now.
      */
     public static function locked(object $a, ?Carbon $now = null): bool
@@ -226,6 +227,30 @@ class SocietyActivityService
         $until = self::editableUntil($a);
 
         return $a->status !== 'PUBLISHED' || ($until && NominationService::now()->lt($until));
+    }
+
+    /** A co-organiser (not the creator) of the activity. */
+    public static function isCoOrganiser(int $activityPk, int $studentPk): bool
+    {
+        return DB::table('society_activity_organiser')->where('society_activity_pk', $activityPk)->where('student_pk', $studentPk)->exists();
+    }
+
+    /**
+     * Who may edit now: the creator (drafts any time, published until the end), and a
+     * co-organiser of a published activity until its end. A co-organiser cannot add OTs
+     * on the spot or change the co-organisers (save() keeps those to the creator).
+     */
+    public static function canEdit(object $a, int $studentPk): bool
+    {
+        if (self::creatorCanEdit($a, $studentPk)) {
+            return true;
+        }
+        if ($a->status !== 'PUBLISHED' || ! isset($a->pk) || ! self::isCoOrganiser((int) $a->pk, $studentPk)) {
+            return false;
+        }
+        $until = self::editableUntil($a);
+
+        return $until && NominationService::now()->lt($until);
     }
 
     /**
@@ -377,7 +402,7 @@ class SocietyActivityService
     }
 
     /** OTs of a course matching a name or OT code, for the participant picker. */
-    public static function courseStudents(int $coursePk, string $term = '', int $limit = 20, array $only = []): Collection
+    public static function courseStudents(int $coursePk, string $term = '', int $limit = 20, array $only = [], ?int $housePk = null): Collection
     {
         $q = DB::table('student_course_group_map as m')
             ->join('group_type_master_course_master_map as g', 'g.pk', '=', 'm.group_type_master_course_master_map_pk')
@@ -390,6 +415,9 @@ class SocietyActivityService
 
         if ($only) {
             $q->whereIn('s.pk', $only);
+        }
+        if ($housePk) {
+            $q->where('g.pk', $housePk);
         }
         $term = trim($term);
         if ($term !== '') {
@@ -413,11 +441,22 @@ class SocietyActivityService
             ->values();
     }
 
-    /** OT codes found in an uploaded list (Excel or CSV): every cell that is an OT code of the course. */
-    public static function matchCodes(int $coursePk, array $cells): object
+    /**
+     * F-01 "OTs of my House": the House of the activity's creator in the course, as
+     * {pk, name}; null when the creator has none.
+     */
+    public static function creatorHouse(int $creatorPk, int $coursePk): ?object
+    {
+        $h = NominationService::houseOf($creatorPk, $coursePk);
+
+        return $h ? (object) ['pk' => (int) $h->house_group_pk, 'name' => (string) $h->house_name] : null;
+    }
+
+    /** OT codes found in an uploaded list (Excel or CSV): every cell that is an OT code of the course (of one House, if given). */
+    public static function matchCodes(int $coursePk, array $cells, ?int $housePk = null): object
     {
         $codes = collect($cells)->flatten()->map(fn ($v) => strtoupper(trim((string) $v)))->filter(fn ($v) => $v !== '' && strlen($v) <= 20)->unique()->values();
-        $all   = self::courseStudents($coursePk, '', 0)->keyBy(fn ($s) => strtoupper($s->code));
+        $all   = self::courseStudents($coursePk, '', 0, [], $housePk)->keyBy(fn ($s) => strtoupper($s->code));
 
         $found = $codes->map(fn ($c) => $all[$c] ?? null)->filter()->values();
 
@@ -458,10 +497,18 @@ class SocietyActivityService
             self::fail('activity', 'Only an office bearer can post an activity.');
         }
         $creatorPk = $existing ? (int) $existing->created_by_student_pk : (int) $studentPk;
-        if ($existing && ! $asAdmin && ! self::creatorCanEdit($existing, $studentPk)) {
-            self::fail('activity', (int) $existing->created_by_student_pk !== $studentPk
-                ? 'Only the office bearer who posted this activity can edit it.'
-                : 'The edit window closed ' . self::EDIT_HOURS . ' hours after the activity ended. Ask the Super Admin.');
+        if ($existing && ! $asAdmin && ! self::canEdit($existing, $studentPk)) {
+            self::fail('activity', (int) $existing->created_by_student_pk !== $studentPk && ! self::isCoOrganiser((int) $existing->pk, (int) $studentPk)
+                ? 'Only the organisers of this activity can edit it.'
+                : 'The activity has ended, so it can no longer be edited. Ask the Super Admin.');
+        }
+        // A co-organiser edits the details; the co-organisers and on-the-spot additions stay the creator's.
+        $byCoOrganiser = $existing && ! $asAdmin && (int) $existing->created_by_student_pk !== (int) $studentPk;
+        if ($byCoOrganiser) {
+            $data['co_organisers'] = DB::table('society_activity_organiser')->where('society_activity_pk', $existing->pk)->pluck('student_pk')->map(fn ($p) => (int) $p)->all();
+            if (! empty($data['on_the_spot'])) {
+                self::fail('on_the_spot', 'Only the office bearer who posted this activity can add OTs on the spot.');
+            }
         }
 
         $start = ! empty($data['date']) && ! empty($data['start_time']) ? $data['date'] . ' ' . $data['start_time'] . ':00' : null;
@@ -501,10 +548,11 @@ class SocietyActivityService
         if ($joinLocked && $allowJoin && empty($data['max_participants'])) {
             self::fail('max_participants', 'Set the maximum number of participants.');
         }
+        // Join requests close when the activity starts, unless an earlier time is set.
+        if ($allowJoin && ! $joinLocked && ! $joinClose && $start) {
+            $joinClose = $start;
+        }
         if ($willPublish && $allowJoin && ! $joinLocked) {
-            if (! $joinClose) {
-                self::fail('join_close_at', 'Set when join requests close.');
-            }
             if ($start && strcmp($joinClose, $start) > 0) {
                 self::fail('join_close_at', 'Join requests must close before the activity starts.');
             }
@@ -520,12 +568,30 @@ class SocietyActivityService
             self::fail('co_organisers', 'Co-organisers must be office bearers of ' . $body->name . '.');
         }
 
-        // Participants: OTs of the course.
+        // Participants: OTs of the course. Once a published activity has started, the
+        // creator's list is closed: OTs who turn up are added on the spot instead.
         $participants = collect($data['participants'] ?? [])->map(fn ($v) => (int) $v)->unique()->values();
+        $listClosed = $existing && ! $asAdmin && $existing->status === 'PUBLISHED' && $existing->start_at
+            && NominationService::now()->gte(NominationService::at($existing->start_at));
+        if ($listClosed) {
+            $participants = DB::table('society_activity_participant')->where('society_activity_pk', $existing->pk)->whereNull('removed_at')
+                ->where('source', 'ADDED_BY_CREATOR')->pluck('student_pk')->map(fn ($p) => (int) $p)->values();
+        }
         if ($participants->isNotEmpty()) {
             $known = self::courseStudents($coursePk, '', 0, $participants->all())->pluck('pk');
             if ($participants->diff($known)->isNotEmpty()) {
                 self::fail('participants', 'Only OTs of this course can take part.');
+            }
+        }
+        // F-01: an activity open to "OTs of my House" takes the creator's House only.
+        $house = $allowJoin && ($data['who_can_join'] ?? 'COURSE') === 'HOUSE' ? self::creatorHouse($creatorPk, $coursePk) : null;
+        if ($house) {
+            $listed = ($listClosed ? collect() : $participants)->merge($data['on_the_spot'] ?? [])->map(fn ($v) => (int) $v)->unique()->values();
+            $inHouse = $listed->isEmpty() ? collect() : self::courseStudents($coursePk, '', 0, $listed->all(), $house->pk)->pluck('pk');
+            $outside = $listed->diff($inHouse)->diff([$creatorPk]);
+            if ($outside->isNotEmpty()) {
+                $names = NominationService::students($outside->all())->pluck('name')->implode(', ');
+                self::fail('participants', "This activity is for the OTs of {$house->name} only. Remove {$names}, or let all OTs of the course ask to join.");
             }
         }
 

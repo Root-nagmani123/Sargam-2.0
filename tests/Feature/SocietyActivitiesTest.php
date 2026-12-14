@@ -192,13 +192,14 @@ class SocietyActivitiesTest extends TestCase
         $this->assertSame(['UPCOMING', 4], [$card->state, $card->tookPart], 'creator, co-organiser and two participants');
         $this->travelTo(Carbon::parse('2026-10-15 10:00', 'Asia/Kolkata'));
         $this->assertSame('LIVE', Activities::state($a));
-        $this->travelTo(Carbon::parse('2026-10-15 14:00', 'Asia/Kolkata'));
-        $this->assertSame('COMPLETED', Activities::state($a));
 
         // At most 10 photos in all.
         $more = array_map(fn ($i) => UploadedFile::fake()->image("p{$i}.jpg", 100, 100), range(1, 9));
         $this->asOt($sec->student)->put(route('club.society.my_activities.update', $a->pk), $this->full($sec->body, ['photos' => $more]))
             ->assertSessionHasErrors(['photos' => 'An activity can have at most 10 photos.']);
+
+        $this->travelTo(Carbon::parse('2026-10-15 14:00', 'Asia/Kolkata'));
+        $this->assertSame('COMPLETED', Activities::state($a));
     }
 
     public function test_explore_shows_only_public_fields_and_the_super_admin_sees_the_goal_and_participants_and_can_hide(): void
@@ -244,13 +245,13 @@ class SocietyActivitiesTest extends TestCase
         $this->asOt(self::STEWARD)->get(route('club.society.activities.index'))->assertSee('Blood Donation Camp');
     }
 
-    public function test_the_creator_edits_until_24_hours_after_the_end_and_each_change_is_logged(): void
+    public function test_the_creator_edits_until_the_activity_ends_and_each_change_is_logged(): void
     {
         [$sec] = $this->pair();
         $this->asOt($sec->student)->post(route('club.society.my_activities.store'), $this->full($sec->body))->assertSessionHasNoErrors();
         $a = DB::table('society_activity')->first();
 
-        $this->travelTo(Carbon::parse('2026-10-16 13:00', 'Asia/Kolkata')); // 23.5 h after the end
+        $this->travelTo(Carbon::parse('2026-10-15 09:00', 'Asia/Kolkata')); // before it starts: the list can still change
         $this->asOt($sec->student)->put(route('club.society.my_activities.update', $a->pk), $this->full($sec->body, [
             'venue' => 'Karmashila', 'participants' => [3104, 3304], 'outcome_note' => '53 units collected (goal 40)',
         ]))->assertSessionHasNoErrors();
@@ -260,14 +261,15 @@ class SocietyActivitiesTest extends TestCase
         $this->assertSame(['LBSNAA Dispensary', 'Karmashila'], [$log[0]->old_value, $log[0]->new_value]);
         $this->assertNotNull(DB::table('society_activity_participant')->where('student_pk', 3204)->value('removed_at'), 'removed, never deleted');
         $this->asAdmin()->get(route('master.society.activities.show', $a->pk))->assertSee('Changes after publishing')->assertSee('Outcome reported: 53 units collected (goal 40)');
-        // Still in the creator's window: Published, not Locked.
-        $this->asOt($sec->student)->get(route('club.society.my_activities.index', ['body' => $sec->body]))->assertSee('Published')->assertDontSee('Locked');
+        // Still in the creator's window: Live now, not Locked.
+        $this->travelTo(Carbon::parse('2026-10-15 13:00', 'Asia/Kolkata'));
+        $this->asOt($sec->student)->get(route('club.society.my_activities.index', ['body' => $sec->body]))->assertSee('Live now')->assertDontSee('Locked');
 
-        $this->travelTo(Carbon::parse('2026-10-16 13:31', 'Asia/Kolkata'));
+        $this->travelTo(Carbon::parse('2026-10-15 13:31', 'Asia/Kolkata'));
         $this->asOt($sec->student)->get(route('club.society.my_activities.edit', $a->pk))->assertForbidden();
         $this->asOt($sec->student)->put(route('club.society.my_activities.update', $a->pk), $this->full($sec->body, ['venue' => 'Elsewhere']))->assertForbidden();
 
-        // §9: 24 h after the end it shows as Locked to the creator and the Super Admin, not in Explore.
+        // §9: once it has ended it shows as Locked to the creator and the Super Admin, not in Explore.
         $this->asOt($sec->student)->get(route('club.society.my_activities.index', ['body' => $sec->body]))->assertSee('Locked');
         $this->asOt($sec->student)->get(route('club.society.my_activities.show', $a->pk))->assertSee('Locked · edits by the Super Admin only');
         $this->asAdmin()->get(route('master.society.activities.index', ['course' => $a->course_master_pk]))->assertSee('Locked');
@@ -309,7 +311,8 @@ class SocietyActivitiesTest extends TestCase
 
         // Once the activity has ended, the outcome and corrections tell nobody.
         $this->travelTo(Carbon::parse('2026-10-15 15:00', 'Asia/Kolkata'));
-        $this->asOt($sec->student)->put(route('club.society.my_activities.update', $a->pk), $this->full($sec->body, [
+        $this->asOt($sec->student)->put(route('club.society.my_activities.update', $a->pk), $this->full($sec->body, ['venue' => 'Elsewhere']))->assertForbidden();
+        $this->asAdmin()->put(route('master.society.activities.update', $a->pk), $this->full($sec->body, [
             'start_time' => '10:00', 'venue' => 'LBSNAA Dispensary', 'main_goal' => 'Collect 60 units.', 'arrangements' => 'Eight donor beds.',
             'participants' => [3104], 'description' => 'Bring your ID card.', 'outcome_note' => '53 units',
         ]))->assertSessionHasNoErrors();
@@ -533,7 +536,7 @@ class SocietyActivitiesTest extends TestCase
 
         $this->travelTo(Carbon::parse('2026-10-15 10:00', 'Asia/Kolkata'));
         $this->asOt($sec->student)->get(route('club.society.my_activities.index', ['body' => $sec->body]))
-            ->assertSee('Live now')->assertSee('Edit / Add OTs')->assertSee('closed on 14/10/2026, 08:00 PM (1 approved)')->assertSee('until 16/10/2026, 01:30 PM');
+            ->assertSee('Live now')->assertSee('Edit / Add OTs')->assertSee('closed on 14/10/2026, 08:00 PM (1 approved)')->assertSee('until it ends at 15/10/2026, 01:30 PM');
         $this->asOt($sec->student)->get(route('club.society.my_activities.edit', $a->pk))
             ->assertOk()->assertSee('Add OTs on the spot')->assertSee('Join requests closed 14/10/2026, 08:00 PM · 1 approved')->assertSee('1 joined through requests');
 
@@ -625,7 +628,7 @@ class SocietyActivitiesTest extends TestCase
         $this->get(route('master.club.society.reports.activity.export', ['format' => 'xlsx', 'course' => self::FC, 'student' => 3104]))->assertOk();
     }
 
-    public function test_after_the_creators_24_hours_only_the_super_admin_edits_and_the_change_is_logged_against_them(): void
+    public function test_after_the_activity_ends_only_the_super_admin_edits_and_the_change_is_logged_against_them(): void
     {
         [$sec] = $this->pair();
         $this->asOt($sec->student)->post(route('club.society.my_activities.store'), $this->full($sec->body))->assertSessionHasNoErrors();
@@ -637,7 +640,7 @@ class SocietyActivitiesTest extends TestCase
 
         $this->asAdmin()->get(route('master.society.activities.show', $a->pk))->assertSee(route('master.society.activities.edit', $a->pk));
         $this->asAdmin()->get(route('master.society.activities.edit', $a->pk))->assertOk()
-            ->assertSee('You are editing this activity as the Super Admin; the creator’s edit window closed 16/10/2026, 01:30 PM.', false)->assertSee('Add OTs on the spot');
+            ->assertSee('You are editing this activity as the Super Admin; the creator’s edit window closed 15/10/2026, 01:30 PM.', false)->assertSee('Add OTs on the spot');
         $this->asAdmin()->getJson(route('master.society.activities.students', [$a->pk, 'q' => 'Ot3408']))->assertOk()->assertJsonPath('results.0.pk', 3408);
         $this->asAdmin()->put(route('master.society.activities.update', $a->pk), $this->full($sec->body, ['outcome_note' => '53 units collected', 'on_the_spot' => [3408]]))
             ->assertSessionHasNoErrors()->assertRedirect(route('master.society.activities.edit', $a->pk));
@@ -659,7 +662,7 @@ class SocietyActivitiesTest extends TestCase
         [$sec] = $this->pair();
         // A new form starts with "Let OTs ask to join" ticked, so Auto-approve shows (Figma S3).
         $this->asOt($sec->student)->get(route('club.society.my_activities.create', ['body' => $sec->body]))
-            ->assertOk()->assertSee('id="saAllow" name="allow_join" value="1" checked', false)->assertSee('Download format');
+            ->assertOk()->assertSee('id="saModeREQUEST" value="REQUEST" checked', false)->assertSee('Download format');
         $this->asOt($sec->student)->get(route('club.society.my_activities.upload_format'))->assertOk()
             ->assertHeader('content-disposition', 'attachment; filename=OT_list_format.xlsx');
 
@@ -675,7 +678,7 @@ class SocietyActivitiesTest extends TestCase
         $this->asOt($sec->student)->put(route('club.society.my_activities.update', $a->pk), $this->full($sec->body, ['title' => 'Upcoming camp', 'date' => '2026-10-16']))
             ->assertSessionHasNoErrors();
         $this->asOt($sec->student)->get(route('club.society.my_activities.edit', $a->pk))
-            ->assertSee('<span id="saUntil" class="fw-medium">17/10/2026, 01:30 PM</span>', false)->assertSee('this moves with it');
+            ->assertSee('<span id="saUntil" class="fw-medium">16/10/2026, 01:30 PM</span>', false)->assertSee('this moves with it');
 
         // Started: the date and times stay; everything else can still change.
         $this->travelTo(Carbon::parse('2026-10-16 10:00', 'Asia/Kolkata'));
@@ -693,5 +696,87 @@ class SocietyActivitiesTest extends TestCase
         $this->asAdmin()->get(route('master.society.activities.show', $a->pk))
             ->assertOk()->assertSee('Public description:')->assertSee('id="saHide"', false)->assertSee('Conducted by');
         $this->asAdmin()->get(route('master.society.activities.upload_format'))->assertOk();
+    }
+
+    public function test_a_house_only_activity_takes_the_creators_house_and_the_list_closes_when_it_starts(): void
+    {
+        [$sec] = $this->pair();
+        $creatorHouse = intdiv($sec->student - 3000, 100);
+        $sameHouse  = 3000 + $creatorHouse * 100 + 5;
+        $otherHouse = 3000 + ($creatorHouse % 4 + 1) * 100 + 5;
+        $code = fn (int $pk) => DB::table('student_master')->where('pk', $pk)->value('generated_OT_code');
+
+        // F-01: the search keeps to the creator's House when asked, and so does the save.
+        $all = $this->asOt($sec->student)->getJson(route('club.society.my_activities.students', ['body' => $sec->body, 'q' => 'Ot']))->json('results');
+        $own = $this->asOt($sec->student)->getJson(route('club.society.my_activities.students', ['body' => $sec->body, 'q' => 'Ot', 'house' => 1]))->json('results');
+        $this->assertGreaterThan(count(array_unique(array_column($own, 'house'))), count(array_unique(array_column($all, 'house'))));
+        $this->assertCount(1, array_unique(array_column($own, 'house')));
+        $this->assertNotContains($otherHouse, array_column($own, 'pk'));
+
+        $this->asOt($sec->student)->post(route('club.society.my_activities.store'), $this->joinable($sec->body, ['who_can_join' => 'HOUSE', 'participants' => [$sameHouse, $otherHouse]]))
+            ->assertSessionHasErrors('participants');
+        $this->flushSession();
+        $this->asOt($sec->student)->post(route('club.society.my_activities.store'), $this->joinable($sec->body, ['who_can_join' => 'HOUSE', 'participants' => [$sameHouse]]))
+            ->assertSessionHasNoErrors();
+        $a = DB::table('society_activity')->first();
+
+        // Explore shows when joining closes, so an OT can act in time.
+        $this->asOt($sameHouse + 1)->get(route('club.society.activities.index'))->assertSee('Requests close 14/10/2026, 08:00 PM');
+
+        // Once it has started, the creator's own list is closed; on-the-spot still works.
+        $this->travelTo(Carbon::parse('2026-10-15 10:00', 'Asia/Kolkata'));
+        $this->asOt($sec->student)->get(route('club.society.my_activities.edit', $a->pk))->assertSee('this list is closed');
+        $this->asOt($sec->student)->put(route('club.society.my_activities.update', $a->pk), $this->joinable($sec->body, ['who_can_join' => 'HOUSE', 'participants' => [$sameHouse + 2]]))
+            ->assertSessionHasNoErrors();
+        $live = fn () => DB::table('society_activity_participant')->where('society_activity_pk', $a->pk)->whereNull('removed_at')->where('source', 'ADDED_BY_CREATOR')->pluck('student_pk')->map(fn ($p) => (int) $p)->all();
+        $this->assertSame([$sameHouse], $live());
+        $this->asOt($sec->student)->put(route('club.society.my_activities.update', $a->pk), $this->joinable($sec->body, ['who_can_join' => 'HOUSE', 'participants' => [$sameHouse], 'on_the_spot' => [$otherHouse]]))
+            ->assertSessionHasErrors('participants');
+        $this->assertNotNull($code($sameHouse));
+    }
+
+    public function test_one_joining_choice_optional_close_and_co_organisers_share_the_work(): void
+    {
+        [$sec, $other] = $this->pair();
+        // One choice for joining; Join requests close is optional and then follows the start.
+        $this->asOt($sec->student)->get(route('club.society.my_activities.create', ['body' => $sec->body]))
+            ->assertSee('type="radio" name="join_mode" id="saModeREQUEST" value="REQUEST" checked', false)->assertSee('(optional)');
+        $this->asOt($sec->student)->post(route('club.society.my_activities.store'), $this->joinable($sec->body, [
+            'allow_join' => null, 'auto_approve' => null, 'join_mode' => 'REQUEST', 'join_close_at' => '', 'co_organisers' => [$other->student],
+        ]))->assertSessionHasNoErrors();
+        $a = DB::table('society_activity')->first();
+        $this->assertSame([1, 0, '2026-10-15 09:30:00'], [(int) $a->allow_join, (int) $a->auto_approve, (string) $a->join_close_at]);
+
+        // Requests reach the co-organiser too, who can decide on them.
+        foreach ([3105, 3206, 3307] as $ot) {
+            $this->asOt($ot)->post(route('club.society.activities.join', $a->pk))->assertSessionHasNoErrors();
+        }
+        $this->assertCount(3, $this->bells($other->student, 'SocietyActivityRequests'));
+        $pk = fn (int $student) => (int) DB::table('society_activity_join_request')->where('student_pk', $student)->value('pk');
+        $this->asOt($other->student)->get(route('club.society.my_activities.requests', $a->pk))->assertOk();
+        $this->asOt($other->student)->post(route('club.society.my_activities.requests.approve', [$a->pk, $pk(3105)]))->assertSessionHasNoErrors();
+        $this->assertSame($other->student, (int) DB::table('society_activity_join_request')->where('pk', $pk(3105))->value('decided_by_student_pk'));
+
+        // The approval that fills the activity (2) declines the request still waiting.
+        $this->asOt($sec->student)->post(route('club.society.my_activities.requests.approve', [$a->pk, $pk(3206)]))->assertSessionHasNoErrors();
+        $this->assertSame('AUTO_DECLINED', DB::table('society_activity_join_request')->where('pk', $pk(3307))->value('status'));
+        $this->assertSame(['Join request closed'], $this->bells(3307, 'SocietyActivity'));
+
+        // The co-organiser edits the details while it is live, but not the on-the-spot list or the co-organisers.
+        $this->travelTo(Carbon::parse('2026-10-15 10:00', 'Asia/Kolkata'));
+        $this->asOt($other->student)->get(route('club.society.my_activities.edit', $a->pk))->assertOk()
+            ->assertSee('You are a co-organiser of this activity')->assertDontSee('Add OTs on the spot');
+        $this->asOt($other->student)->put(route('club.society.my_activities.update', $a->pk), $this->joinable($sec->body, ['venue' => 'Karmashila', 'co_organisers' => [], 'join_close_at' => '']))
+            ->assertSessionHasNoErrors();
+        $this->assertSame('Karmashila', DB::table('society_activity')->where('pk', $a->pk)->value('venue'));
+        $this->assertSame([$other->student], DB::table('society_activity_organiser')->where('society_activity_pk', $a->pk)->pluck('student_pk')->map(fn ($p) => (int) $p)->all());
+        $this->assertSame($other->student, (int) DB::table('society_activity_change_log')->where('society_activity_pk', $a->pk)->where('field', 'venue')->value('changed_by_student_pk'));
+        $this->asOt($other->student)->put(route('club.society.my_activities.update', $a->pk), $this->joinable($sec->body, ['on_the_spot' => [3408], 'join_close_at' => '']))
+            ->assertSessionHasErrors('on_the_spot');
+        $this->flushSession();
+
+        // After the end, neither organiser can edit.
+        $this->travelTo(Carbon::parse('2026-10-15 13:31', 'Asia/Kolkata'));
+        $this->asOt($other->student)->get(route('club.society.my_activities.edit', $a->pk))->assertForbidden();
     }
 }

@@ -248,7 +248,13 @@ class SocietyActivityJoinService
         });
 
         if (! $result->auto) {
-            self::notify((int) $result->activity->created_by_student_pk, 'Join request', self::name($studentPk) . " asked to join \"{$result->activity->title}\".", (int) $result->activity->pk, self::MODULE_REQUESTS, true);
+            // The creator and the co-organisers can decide on it.
+            $organisers = collect([(int) $result->activity->created_by_student_pk])
+                ->merge(DB::table('society_activity_organiser')->where('society_activity_pk', $result->activity->pk)->pluck('student_pk')->map(fn ($p) => (int) $p))
+                ->unique();
+            foreach ($organisers as $to) {
+                self::notify($to, 'Join request', self::name($studentPk) . " asked to join \"{$result->activity->title}\".", (int) $result->activity->pk, self::MODULE_REQUESTS, true);
+            }
         }
 
         return $result;
@@ -335,11 +341,24 @@ class SocietyActivityJoinService
                 }
             }
 
-            return (object) ['activity' => $a, 'rows' => $rows];
+            // Full now: the requests still waiting cannot be approved, so they are declined.
+            $full = collect();
+            if (self::isFull($a)) {
+                $full = DB::table('society_activity_join_request')->where('society_activity_pk', $a->pk)->where('status', 'PENDING')->lockForUpdate()->get(['pk', 'student_pk']);
+                if ($full->isNotEmpty()) {
+                    DB::table('society_activity_join_request')->whereIn('pk', $full->pluck('pk'))
+                        ->update(['status' => 'AUTO_DECLINED', 'decided_at' => $now, 'active_key' => null]);
+                }
+            }
+
+            return (object) ['activity' => $a, 'rows' => $rows, 'full' => $full];
         });
 
         foreach ($approved->rows as $r) {
             self::notify((int) $r->student_pk, 'Join request approved', "You're in: your request to join \"{$approved->activity->title}\" was approved.", (int) $approved->activity->pk, self::MODULE, true);
+        }
+        foreach ($approved->full as $r) {
+            self::notify((int) $r->student_pk, 'Join request closed', "\"{$approved->activity->title}\" is full, so your request to join could not be approved.", (int) $approved->activity->pk, self::MODULE, true);
         }
 
         return $approved->rows->count();
@@ -491,12 +510,12 @@ class SocietyActivityJoinService
         return $a;
     }
 
-    /** E-11: only the creator decides on requests. */
+    /** E-11: the creator and the co-organisers decide on requests. */
     private static function lockForCreator(int $activityPk, int $creatorPk): object
     {
         $a = self::lock($activityPk);
-        if ((int) $a->created_by_student_pk !== $creatorPk) {
-            self::fail('activity', 'Only the office bearer who posted this activity can decide on its requests.');
+        if ((int) $a->created_by_student_pk !== $creatorPk && ! SocietyActivityService::isCoOrganiser((int) $a->pk, $creatorPk)) {
+            self::fail('activity', 'Only the organisers of this activity can decide on its requests.');
         }
         if ($a->status !== 'PUBLISHED') {
             self::fail('activity', 'This activity is not published.');

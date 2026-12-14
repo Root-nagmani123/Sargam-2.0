@@ -16,7 +16,7 @@
             <i class="bi bi-info-circle-fill" aria-hidden="true"></i>
             <div>
                 @if ($d->allowJoin && $d->joinCloseAt)Join requests for “{{ $d->title }}” closed on {{ $d->joinCloseAt->format('d/m/Y, h:i A') }} ({{ $approvedCounts[$d->pk] ?? 0 }} approved).@else “{{ $d->title }}”:@endif
-                {{ $d->state === 'LIVE' ? 'The activity is on now' : 'The activity has ended' }} – you can still edit it and add OTs on the spot until {{ $until?->format('d/m/Y, h:i A') }}.
+                The activity is on now – you can still edit it and add OTs on the spot until it ends at {{ $until?->format('d/m/Y, h:i A') }}.
                 <a href="{{ route('club.society.my_activities.edit', $d->pk) }}">Edit / Add OTs</a>
             </div>
         </div>
@@ -90,9 +90,9 @@
                                 </div>
                             </td>
                             <td>@if ($a->status !== 'PUBLISHED') — @elseif ($a->allowJoin && $a->state !== 'COMPLETED') {{ ($joined[$a->pk] ?? 0) }}{{ $a->maxParticipants !== null ? ' of ' . $a->maxParticipants : '' }} <span class="sa-sub">joined</span> @else {{ $a->tookPart }} @endif</td>
-                            <td>@if ($a->locked)<span class="sa-tag done" title="The creator's edit window closed {{ \App\Services\ClubSociety\SocietyActivityService::EDIT_HOURS }} hours after the end"><i class="bi bi-lock-fill me-1" aria-hidden="true"></i>Locked</span>@else<span class="sa-tag {{ $a->status === 'DRAFT' ? 'draft' : ($a->state === 'COMPLETED' ? 'pub' : $a->tag) }}">{{ $a->state === 'COMPLETED' ? 'Published' : $a->stateLabel }}</span>@endif</td>
+                            <td>@if ($a->locked)<span class="sa-tag done" title="The activity has ended; only the Super Admin can edit it"><i class="bi bi-lock-fill me-1" aria-hidden="true"></i>Locked</span>@else<span class="sa-tag {{ $a->status === 'DRAFT' ? 'draft' : ($a->state === 'COMPLETED' ? 'pub' : $a->tag) }}">{{ $a->state === 'COMPLETED' ? 'Published' : $a->stateLabel }}</span>@endif</td>
                             <td class="text-nowrap">
-                                @php $edit = \App\Services\ClubSociety\SocietyActivityService::creatorCanEdit((object) ['status' => $a->status, 'end_at' => $a->end?->format('Y-m-d H:i:s'), 'created_by_student_pk' => $a->creatorPk], $studentPk); @endphp
+                                @php $edit = \App\Services\ClubSociety\SocietyActivityService::canEdit((object) ['pk' => $a->pk, 'status' => $a->status, 'end_at' => $a->end?->format('Y-m-d H:i:s'), 'created_by_student_pk' => $a->creatorPk], $studentPk); $organiser = $a->team->contains('pk', $studentPk); @endphp
                                 @if ($a->status === 'DRAFT')
                                     @if ($edit)
                                         <a class="btn btn-sm btn-outline-primary" href="{{ route('club.society.my_activities.edit', $a->pk) }}">Edit</a>
@@ -100,9 +100,9 @@
                                         <a class="btn btn-sm btn-outline-secondary" href="{{ route('club.society.my_activities.show', $a->pk) }}">View</a>
                                     @endif
                                 @else
-                                    @if ($a->creatorPk === $studentPk && ($pending[$a->pk] ?? 0) > 0)
+                                    @if ($organiser && ($pending[$a->pk] ?? 0) > 0)
                                         <a class="btn btn-sm btn-primary" href="{{ route('club.society.my_activities.requests', $a->pk) }}">Requests ({{ $pending[$a->pk] }})</a>
-                                    @elseif ($a->creatorPk === $studentPk && $a->allowJoin)
+                                    @elseif ($organiser && $a->allowJoin)
                                         <a class="btn btn-sm btn-outline-primary" href="{{ route('club.society.my_activities.requests', $a->pk) }}">Requests</a>
                                     @endif
                                     @if ($edit && $dayOf->contains('pk', $a->pk))
@@ -123,7 +123,7 @@
                 </tbody>
             </table>
         </div>
-        <p class="sa-sub mb-0">Any of the {{ $bearers->count() }} office bearers can post. The office bearer who created an activity can edit it until {{ \App\Services\ClubSociety\SocietyActivityService::EDIT_HOURS }} hours after it ends; after that, ask the Super Admin.</p>
+        <p class="sa-sub mb-0">Any of the {{ $bearers->count() }} office bearers can post. The office bearer who created an activity can edit it until it ends (its date and end time); after that, ask the Super Admin.</p>
     </div>
 
     @if (session('sa_published'))
@@ -135,7 +135,7 @@
                     <div class="modal-body text-center">
                         <div class="mb-2"><i class="bi bi-check-circle-fill text-success" style="font-size:2.2rem" aria-hidden="true"></i></div>
                         <div class="fw-bold mb-2">{{ $pub['title'] }} is live</div>
-                        <p class="sa-sub mb-0">All OTs can now see it in Explore Activities. The main goal, set-up{{ $n ? ' and the ' . $n . ' ' . ($n === 1 ? 'participant was' : 'participants were') : ' were' }} sent to the Super Admin only. You can add photos after the activity.</p>
+                        <p class="sa-sub mb-0">All OTs can now see it in Explore Activities. The main goal, set-up{{ $n ? ' and the ' . $n . ' ' . ($n === 1 ? 'participant was' : 'participants were') : ' were' }} sent to the Super Admin only. You can edit it, and add photos, until it ends.</p>
                     </div>
                     <div class="modal-footer justify-content-center">
                         <button type="button" class="btn btn-outline-primary" data-bs-dismiss="modal">Close</button>
