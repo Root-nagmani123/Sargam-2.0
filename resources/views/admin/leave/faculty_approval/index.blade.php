@@ -66,6 +66,12 @@
                             <option value="{{ $pk }}">{{ $name }}</option>
                         @endforeach
                     </select>
+                    <select id="leaveTypeFilter" class="form-select fl-filter-select" aria-label="Filter by leave type">
+                        <option value="">Leave Type</option>
+                        @foreach ($leaveTypes ?? [] as $value => $label)
+                            <option value="{{ $value }}">{{ $label }}</option>
+                        @endforeach
+                    </select>
                     <div class="fl-daterange-wrap">
                         <i class="bi bi-calendar3 fl-daterange-icon" aria-hidden="true"></i>
                         <input type="text" id="timePeriodFilter"
@@ -165,6 +171,7 @@ $(function () {
             data: function (d) {
                 d.status = currentStatus;
                 d.course_filter = $('#courseFilter').val();
+                d.leave_type_filter = $('#leaveTypeFilter').val();
                 d.from_date = $('#timePeriodFilter').data('from') || '';
                 d.to_date = $('#timePeriodFilter').data('to') || '';
             }
@@ -233,13 +240,14 @@ $(function () {
         table.ajax.reload();
     });
 
-    /* ── Course filter → reload ── */
-    $('#courseFilter').on('change', function () {
+    /* ── Course / Leave Type filter → reload ── */
+    $('#courseFilter, #leaveTypeFilter').on('change', function () {
         table.ajax.reload();
     });
 
     $('#resetFilters').on('click', function () {
         $('#courseFilter').val('');
+        $('#leaveTypeFilter').val('');
         $period.val('').removeData('from').removeData('to');
         table.search('');
         $('.programme-status-tabs .programme-status-pill')
@@ -256,6 +264,7 @@ $(function () {
             format: format,
             status: currentStatus,
             course_filter: $('#courseFilter').val() || '',
+            leave_type_filter: $('#leaveTypeFilter').val() || '',
             from_date: $period.data('from') || '',
             to_date: $period.data('to') || '',
         });
