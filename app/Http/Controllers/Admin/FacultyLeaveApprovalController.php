@@ -456,7 +456,8 @@ class FacultyLeaveApprovalController extends Controller
     }
 
     /**
-     * Accessible courses that have at least one listed leave (for the filter dropdown).
+     * Running courses (CourseMaster::activeRunning) the user can access that have
+     * at least one listed leave, for the Course Name dropdown.
      */
     protected function getFilterCourses()
     {
@@ -473,7 +474,10 @@ class FacultyLeaveApprovalController extends Controller
             return collect();
         }
 
-        return CourseMaster::whereIn('pk', $ids)
+        // Dropdown lists running courses only (active, end date not passed); the
+        // table itself still lists every course's leaves when no course is picked.
+        return CourseMaster::activeRunning()
+            ->whereIn('pk', $ids)
             ->orderBy('course_name')
             ->pluck('course_name', 'pk');
     }

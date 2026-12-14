@@ -198,7 +198,11 @@ class PtExemptionListController extends Controller
         return implode(' | ', $parts);
     }
 
-    /** Courses that actually have a PT exemption — the filter dropdown's options. */
+    /**
+     * Running courses (CourseMaster::activeRunning: active, end date not passed)
+     * that have a PT exemption — the filter dropdown's options. The table itself
+     * still lists every course's exemptions when no course is picked.
+     */
     protected function filterCourses()
     {
         $ids = LeaveApplication::query()
@@ -213,7 +217,7 @@ class PtExemptionListController extends Controller
             return collect();
         }
 
-        return CourseMaster::whereIn('pk', $ids)->orderBy('course_name')->pluck('course_name', 'pk');
+        return CourseMaster::activeRunning()->whereIn('pk', $ids)->orderBy('course_name')->pluck('course_name', 'pk');
     }
 
     /** A Y-m-d date from the request, or null — anything else is ignored, not a 500. */
