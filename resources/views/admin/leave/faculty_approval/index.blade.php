@@ -1,6 +1,6 @@
 @extends('admin.layouts.master')
 
-@section('title', 'Leave Approval')
+@section('title', 'Leave Approval (PT/Station Leave)')
 
 @push('styles')
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
@@ -12,7 +12,7 @@
 @include('admin.leave.faculty_approval.partials.styles')
 
 <div class="container-fluid faculty-leave-approval-page">
-    <x-breadcrum title="Leave Approval" />
+    <x-breadcrum title="Leave Approval (PT/Station Leave)" />
     <x-session_message />
 
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
