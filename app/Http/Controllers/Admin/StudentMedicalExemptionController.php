@@ -296,17 +296,19 @@ class StudentMedicalExemptionController extends Controller
                     $editUrl = route('student.medical.exemption.edit', encrypt($row->pk));
                     $deleteUrl = route('student.medical.exemption.delete', encrypt($row->pk));
 
+                    // New-design row actions: icon over caption, equal widths (docs/new-design-index-page.md §3b).
+                    // sme-edit-btn / delete-btn + data-url are the page JS hooks.
                     return '
-                        <div class="sme-row-actions">
-                            <a href="' . $editUrl . '" class="sme-act sme-act-edit sme-edit-btn" title="Edit" aria-label="Edit">
-                                <i class="material-icons material-symbols-rounded">edit</i>
+                        <div class="sme-act-group" role="group" aria-label="Row actions">
+                            <a href="' . $editUrl . '" class="sme-act sme-act--edit sme-edit-btn" title="Edit">
+                                <span class="sme-act__icon"><i class="bi bi-pencil" aria-hidden="true"></i></span>
+                                <span class="sme-act__label">Edit</span>
                             </a>
-
-                            <a href="javascript:void(0)"
-                               class="delete-btn sme-act sme-act-delete"
-                               data-url="' . $deleteUrl . '" title="Delete" aria-label="Delete">
-                                <i class="material-icons material-symbols-rounded">delete</i>
-                            </a>
+                            <button type="button" class="sme-act sme-act--del delete-btn"
+                                    data-url="' . $deleteUrl . '" title="Delete">
+                                <span class="sme-act__icon"><i class="bi bi-trash" aria-hidden="true"></i></span>
+                                <span class="sme-act__label">Delete</span>
+                            </button>
                         </div>';
                 })
 
@@ -962,7 +964,7 @@ class StudentMedicalExemptionController extends Controller
     /**
      * Turn the `columns=0,1,2,…` request param (built from the live DataTable's
      * visible columns) into a clean list of exportable data-column indexes.
-     * Only 0..11 are valid — Document (12) and Action (13) are never exported.
+     * Only 0..13 are valid — Document (14) and Action (15) are never exported.
      * Returns null when nothing usable is supplied, so the export shows every column.
      *
      * @return array<int,int>|null
@@ -975,7 +977,7 @@ class StudentMedicalExemptionController extends Controller
 
         $cols = array_values(array_unique(array_filter(
             array_map('intval', explode(',', $raw)),
-            static fn ($v) => $v >= 0 && $v <= 11
+            static fn ($v) => $v >= 0 && $v <= 13
         )));
 
         return $cols !== [] ? $cols : null;
