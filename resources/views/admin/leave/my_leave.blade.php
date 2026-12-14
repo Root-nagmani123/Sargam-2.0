@@ -22,26 +22,6 @@
     <x-session_message />
 
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
-        <div class="d-flex flex-wrap align-items-center gap-3">
-        <ul class="nav nav-pills gap-2 p-1 rounded-1 programme-status-tabs bg-white" role="group"
-            id="leaveStatusTabs" aria-label="Filter by status">
-            <li class="nav-item" role="presentation">
-                <button type="button" class="nav-link rounded-1 px-4 py-2 fw-semibold programme-status-pill active"
-                    data-status="" aria-pressed="true" aria-current="true">All</button>
-            </li>
-            <li class="nav-item" role="presentation">
-                <button type="button" class="nav-link rounded-1 px-4 py-2 fw-semibold programme-status-pill"
-                    data-status="1" aria-pressed="false">Pending</button>
-            </li>
-            <li class="nav-item" role="presentation">
-                <button type="button" class="nav-link rounded-1 px-4 py-2 fw-semibold programme-status-pill"
-                    data-status="2" aria-pressed="false">Approved</button>
-            </li>
-            <li class="nav-item" role="presentation">
-                <button type="button" class="nav-link rounded-1 px-4 py-2 fw-semibold programme-status-pill"
-                    data-status="3" aria-pressed="false">Rejected</button>
-            </li>
-        </ul>
         <ul class="nav nav-pills gap-2 p-1 rounded-1 programme-status-tabs bg-white" role="group"
             id="courseStatusTabs" aria-label="Filter by course status">
             <li class="nav-item" role="presentation">
@@ -53,7 +33,6 @@
                     data-course-status="archive" aria-pressed="false">Archived</button>
             </li>
         </ul>
-        </div>
         <div class="dropdown">
             <button type="button" id="myLeaveDownload" class="btn fl-download-btn dropdown-toggle"
                 data-bs-toggle="dropdown" aria-expanded="false">
@@ -76,6 +55,25 @@
             </ul>
         </div>
     </div>
+    <ul class="nav nav-pills gap-2 p-1 rounded-1 programme-status-tabs bg-white mb-3 d-inline-flex" role="group"
+        id="leaveStatusTabs" aria-label="Filter by status">
+        <li class="nav-item" role="presentation">
+            <button type="button" class="nav-link rounded-1 px-4 py-2 fw-semibold programme-status-pill active"
+                data-status="" aria-pressed="true" aria-current="true">All</button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button type="button" class="nav-link rounded-1 px-4 py-2 fw-semibold programme-status-pill"
+                data-status="1" aria-pressed="false">Pending</button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button type="button" class="nav-link rounded-1 px-4 py-2 fw-semibold programme-status-pill"
+                data-status="2" aria-pressed="false">Approved</button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button type="button" class="nav-link rounded-1 px-4 py-2 fw-semibold programme-status-pill"
+                data-status="3" aria-pressed="false">Rejected</button>
+        </li>
+    </ul>
 
     <div class="card border-0 shadow-sm overflow-hidden rounded-3">
         <div class="card-body p-3 p-md-4">
