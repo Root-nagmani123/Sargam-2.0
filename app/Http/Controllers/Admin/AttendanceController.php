@@ -961,8 +961,13 @@ $currentPath = $segments[1] ?? null;
                             $attendanceStatus = '1'; // Present
                         } elseif (!empty($otherFlags[$studentPk])) {
                             // Reason already validated in the pre-validation pass above.
+                            // The marker picks Present or Absent in the confirmation
+                            // popup; anything else falls back to Absent as before.
+                            // Kept as a STRING for the ENUM column (see note above).
                             $otherComment     = trim((string) ($otherComments[$studentPk] ?? ''));
-                            $attendanceStatus = '3'; // Absent
+                            $attendanceStatus = in_array((string) $attendanceStatus, ['1', '3'], true)
+                                ? (string) $attendanceStatus
+                                : '3';
                         }
 
                         CourseStudentAttendance::updateOrCreate(
@@ -1275,6 +1280,12 @@ $currentPath = $segments[1] ?? null;
                     switch ($status) {
                         case 1:
                             $record['attendance_status'] = 'Present';
+                            // An Other Exemption can also be saved as Present (chosen in the
+                            // mark-attendance confirmation popup); surface its reason too.
+                            if (trim((string) ($attendance->other_exemption_comments ?? '')) !== '') {
+                                $record['exemption_type'] = 'Other Exemption';
+                                $record['exemption_comment'] = $attendance->other_exemption_comments;
+                            }
                             break;
                         case 2:
                             $record['attendance_status'] = 'Late';
@@ -1581,6 +1592,12 @@ $currentPath = $segments[1] ?? null;
                 switch ((int) $attendance->status) {
                     case 1:
                         $record['attendance_status'] = 'Present';
+                        // An Other Exemption can also be saved as Present (chosen in the
+                        // mark-attendance confirmation popup); surface its reason too.
+                        if (trim((string) ($attendance->other_exemption_comments ?? '')) !== '') {
+                            $record['exemption_type'] = 'Other Exemption';
+                            $record['exemption_comment'] = $attendance->other_exemption_comments;
+                        }
                         break;
                     case 2:
                         $record['attendance_status'] = 'Late';
@@ -1896,6 +1913,12 @@ $currentPath = $segments[1] ?? null;
                     switch ($status) {
                         case 1:
                             $record['attendance_status'] = 'Present';
+                            // An Other Exemption can also be saved as Present (chosen in the
+                            // mark-attendance confirmation popup); surface its reason too.
+                            if (trim((string) ($attendance->other_exemption_comments ?? '')) !== '') {
+                                $record['exemption_type'] = 'Other Exemption';
+                                $record['exemption_comment'] = $attendance->other_exemption_comments;
+                            }
                             break;
                         case 2:
                             $record['attendance_status'] = 'Late';

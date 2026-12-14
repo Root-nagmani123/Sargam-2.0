@@ -213,10 +213,11 @@ class AttendanceDataExport implements FromArray, WithColumnWidths, WithEvents, W
             }
 
             // Other Exemption reason typed on the mark-attendance screen. Only set
-            // when the OT was saved Absent with a reason (status 3 + comment).
+            // when the OT was saved Present or Absent with a reason (status 1/3 + comment).
             $otherExemptionReason = '';
             if ($attendance
-                && (int) $attendance->status === 3
+                // Present (1) or Absent (3) — chosen in the mark-attendance popup.
+                && in_array((int) $attendance->status, [1, 3], true)
                 && trim((string) ($attendance->other_exemption_comments ?? '')) !== ''
             ) {
                 $otherExemptionReason = trim((string) $attendance->other_exemption_comments);

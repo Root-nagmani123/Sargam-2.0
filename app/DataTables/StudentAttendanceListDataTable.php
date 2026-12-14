@@ -226,10 +226,11 @@ class StudentAttendanceListDataTable extends DataTable
     }
 
     /**
-     * True when this OT was saved as an Other Exemption: status Absent (3) with a
-     * reason on record. The Other Exemption radio is its own control (not part of
-     * the status group), so such a row shows BOTH the Absent radio and the Other
-     * Exemption radio checked, with the reason filled in.
+     * True when this OT was saved as an Other Exemption: status Present (1) or
+     * Absent (3), chosen in the save confirmation popup, with a reason on record.
+     * The Other Exemption radio is its own control (not part of the status group),
+     * so such a row shows BOTH the Present/Absent radio and the Other Exemption
+     * radio checked, with the reason filled in.
      */
     protected function isOtherExemption(int $studentId): bool
     {
@@ -240,7 +241,7 @@ class StudentAttendanceListDataTable extends DataTable
         $rec = $this->getSavedRecord($studentId);
 
         return $rec
-            && (int) $rec->status === 3
+            && in_array((int) $rec->status, [1, 3], true)
             && trim((string) ($rec->other_exemption_comments ?? '')) !== '';
     }
 
@@ -301,9 +302,11 @@ class StudentAttendanceListDataTable extends DataTable
         $pk = $row->studentsMaster->pk;
         $status = $this->effectiveStatus($pk);
         $name = e($row->studentsMaster->display_name ?? '');
+        // Name + code are read by the Other Exemption Present/Absent confirmation popup.
+        $code = e($row->studentsMaster->generated_OT_code ?? '');
 
         return '<button type="button" class="att-action-icon js-mark-ot" '
-            . 'data-ot="' . $pk . '" data-status="' . $status . '" data-name="' . $name . '" '
+            . 'data-ot="' . $pk . '" data-status="' . $status . '" data-name="' . $name . '" data-code="' . $code . '" '
             . 'title="Update Attendance" aria-label="Update Attendance">'
             . '<i class="bi bi-clipboard-check"></i><span class="att-action-label">Update Attendance</span></button>';
     }
@@ -361,8 +364,9 @@ class StudentAttendanceListDataTable extends DataTable
 
     /**
      * "Other Exemption" column: a radio in the SAME group as Present/Late/Absent
-     * (so picking it deselects them) plus the free-text reason. On save the
-     * status is stored as Absent (3) and the reason as other_exemption_comments;
+     * (so picking it deselects them) plus the free-text reason. On save a popup
+     * asks Present or Absent; that status (1 or 3) is stored and the reason as
+     * other_exemption_comments;
      * the text field is editable only while this radio is the chosen one.
      */
     protected function renderOtherExemptionCell($row): string
