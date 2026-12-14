@@ -168,8 +168,6 @@ input.is-invalid {
                                         label="Last Name :"
                                         placeholder="Last Name"
                                         formLabelClass="form-label"
-                                        required="true"
-                                        labelRequired="true"
                                         formInputClass="only-letters"
                                         />
                                 </div>

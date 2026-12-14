@@ -1,13 +1,7 @@
 <div class="row">
     <div class="col-md-6">
         <div class="mb-3">
-            @php
-                $facultyTypeList = [
-                    '1' => 'Internal',
-                    '2' => 'Guest',
-                    '3' => 'Research',
-                ];
-            @endphp
+            {{-- $facultyTypeList comes from Faculty Type Master (FacultyController::facultyTypeOptions()). --}}
             <x-select
                 name="facultytype"
                 label="Faculty Type :"
@@ -81,8 +75,6 @@
                 label="Last Name :"
                 placeholder="Last Name"
                 formLabelClass="form-label"
-                required="true"
-                labelRequired="true"
                 value="{{ $faculty->last_name }}"
                 formInputClass="only-letters"
                 />

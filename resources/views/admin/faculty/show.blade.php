@@ -286,6 +286,33 @@
         </div>
     </section>
 
+    {{-- Uploaded documents — the three files the Faculty form uploads to the public disk
+         (FacultyController stores them under faculty/...; same links the edit form shows). --}}
+    @php
+        $facultyDocuments = [
+            'Document' => $faculty->Doc_uplode_path,
+            'Research Publications' => $faculty->Rech_Publi_Upload_path,
+            'Professional Memberships' => $faculty->Professional_Memberships_doc_upload_path,
+        ];
+    @endphp
+    <section class="mst-card">
+        <h3 class="mst-card__title">Uploaded Documents</h3>
+        <div class="mst-facts">
+            @foreach($facultyDocuments as $docLabel => $docPath)
+                <div>
+                    <span class="mst-fact__label">{{ $docLabel }}</span>
+                    <span class="mst-fact__value">
+                        @if(filled($docPath))
+                            <a href="{{ asset('storage/'.$docPath) }}" target="_blank" rel="noopener">View</a>
+                        @else
+                            Not uploaded
+                        @endif
+                    </span>
+                </div>
+            @endforeach
+        </div>
+    </section>
+
     {{-- Change History: rows from faculty_master_history, written when the Faculty edit form
          changes a tracked field. Highlighted cells are the fields that changed in that version.
          Experience cells list one value per experience row, numbered as in Experience Details. --}}

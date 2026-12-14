@@ -28,7 +28,7 @@ class FacultyController extends Controller
 
     public function create()
     {
-        $facultyTypeList    = FacultyTypeMaster::pluck('faculty_type_name', 'pk')->toArray();
+        $facultyTypeList    = $this->facultyTypeOptions();
         $faculties          = FacultyExpertiseMaster::where('active_inactive', 1)->pluck('expertise_name', 'pk')->toArray();
         $country            = Country::pluck('country_name', 'pk')->toArray();
         $state              = State::pluck('state_name', 'pk')->toArray();
@@ -615,7 +615,9 @@ class FacultyController extends Controller
             ->pluck('service_name', 'pk')
             ->toArray();
 
-        return view('admin.faculty.edit', compact('faculties', 'faculty', 'country', 'state', 'district', 'city', 'facultExpertise', 'years', 'appellationMasterList', 'facultySectorList', 'serviceMasterList'));
+        $facultyTypeList = $this->facultyTypeOptions($faculty->faculty_type);
+
+        return view('admin.faculty.edit', compact('faculties', 'faculty', 'country', 'state', 'district', 'city', 'facultExpertise', 'years', 'appellationMasterList', 'facultySectorList', 'serviceMasterList', 'facultyTypeList'));
     }
 
     public function update(Request $request)
@@ -888,6 +890,30 @@ class FacultyController extends Controller
 
         DB::statement('SET @sargam_history_source = '.($on ? "'faculty_form'" : 'NULL')
             .', @sargam_fexp_faculty = NULL, @sargam_fexp_old = NULL, @sargam_fexp_hist_pk = NULL');
+    }
+
+    /**
+     * Faculty Type dropdown options for the Add and Edit forms, from Faculty Type Master:
+     * active types only, plus $currentPk when it is set and inactive, so an existing faculty
+     * whose type was later deactivated still opens with its own type selected.
+     *
+     * @return array<int|string, string>
+     */
+    private function facultyTypeOptions($currentPk = null): array
+    {
+        $options = FacultyTypeMaster::where('active_inactive', 1)
+            ->orderBy('pk')
+            ->pluck('faculty_type_name', 'pk')
+            ->toArray();
+
+        if (filled($currentPk) && ! array_key_exists($currentPk, $options)) {
+            $current = FacultyTypeMaster::where('pk', $currentPk)->value('faculty_type_name');
+            if ($current !== null) {
+                $options[$currentPk] = $current.' (Inactive)';
+            }
+        }
+
+        return $options;
     }
 
     function generateFacultyCode($faculty, $facultyType)

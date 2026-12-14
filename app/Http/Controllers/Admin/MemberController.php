@@ -2064,8 +2064,9 @@ class MemberController extends Controller
             // Toggle status: 1 (active) ↔ 2 (inactive)
             $newStatus = $member->status == 1 ? 2 : 1;
 
-            // Update the status
-            $member->update(['status' => $newStatus]);
+            // Update the status. Activating / deactivating is the only way a member's status
+            // changes, so it is recorded in Change History the same way the edit form's writes are.
+            $this->withMemberFormHistory(fn () => $member->update(['status' => $newStatus]));
 
             // Same audit line the gated reads leave. This endpoint is now behind
             // member.pii, and a privileged mutation with no trail is what let the

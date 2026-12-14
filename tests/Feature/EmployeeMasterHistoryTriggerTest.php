@@ -120,4 +120,74 @@ class EmployeeMasterHistoryTriggerTest extends TestCase
             (string) $rows[0]->basic_pay
         );
     }
+
+    /**
+     * Re-creates the employee's payroll row the way saveStep6PayrollData() does for an employee
+     * who has none yet (an INSERT). Rolled back with the test transaction.
+     */
+    private function recreatePayrollRow(array $values): void
+    {
+        $row = (array) DB::table('payroll_salary_master')->where('employee_master_pk', $this->payrollKey)->first();
+        DB::table('payroll_salary_master')->where('employee_master_pk', $this->payrollKey)->delete();
+        unset($row['pk']);
+        DB::table('payroll_salary_master')->insert(array_merge($row, [
+            'salary_grade_pk' => null, 'employee_category_master_pk' => null, 'basic_pay' => null,
+        ], $values));
+    }
+
+    /** Sheet row 9 (14-12-2026): activating / deactivating from the Member list left no history. */
+    public function test_status_toggle_from_member_list_is_recorded(): void
+    {
+        $user = \App\Models\User::query()->orderBy('pk')->first();
+        if (! $user) {
+            $this->markTestSkipped('No user_credentials row to act as.');
+        }
+        $this->actingAs($user);
+        session(['user_roles' => ['Super Admin']]);
+
+        $oldStatus = (int) DB::table('employee_master')->where('pk', $this->employeePk)->value('status');
+        $before = (int) EmployeeMasterHistory::max('pk');
+
+        $this->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])
+            ->post(route('member.toggle-status', $this->employeePk))
+            ->assertOk();
+
+        $rows = $this->rowsAfter($before);
+        $this->assertCount(1, $rows);
+        $this->assertSame(['status'], $rows[0]->changedFieldList());
+        $this->assertSame($oldStatus == 1 ? 2 : 1, (int) $rows[0]->status);
+
+        // The flag is cleared afterwards: a later write outside the form is not recorded.
+        DB::table('employee_master')->where('pk', $this->employeePk)->update(['status' => $oldStatus]);
+        $this->assertCount(1, $this->rowsAfter($before));
+    }
+
+    /** Sheet row 10 (14-12-2026): the first Grade Pay / Basic Pay entry was not recorded. */
+    public function test_first_payroll_entry_from_member_form_is_recorded(): void
+    {
+        if (! DB::selectOne("SHOW TRIGGERS WHERE `Trigger` = 'trg_payroll_salary_master_history_ins'")) {
+            $this->markTestSkipped('2026_12_14_000002 is not installed.');
+        }
+
+        $before = (int) EmployeeMasterHistory::max('pk');
+
+        $this->asMemberForm(fn () => $this->recreatePayrollRow(['basic_pay' => 45678]));
+
+        $rows = $this->rowsAfter($before);
+        $this->assertCount(1, $rows);
+        $this->assertSame('payroll_salary_master', $rows[0]->change_source);
+        $this->assertSame(['basic_pay'], $rows[0]->changedFieldList());
+        $this->assertSame('45678.00', (string) $rows[0]->basic_pay);
+        $this->assertSame(4242, (int) $rows[0]->changed_by);
+    }
+
+    public function test_payroll_insert_outside_member_form_or_with_nothing_filled_is_not_recorded(): void
+    {
+        $before = (int) EmployeeMasterHistory::max('pk');
+
+        $this->recreatePayrollRow(['basic_pay' => 45678]);           // no member_form flag
+        $this->asMemberForm(fn () => $this->recreatePayrollRow([]));  // flag, but all three empty
+
+        $this->assertCount(0, $this->rowsAfter($before));
+    }
 }

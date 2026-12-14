@@ -145,9 +145,25 @@ return new class extends Migration
             ), ''), ']')";
 
         // Raise group_concat_max_len for the trigger body and put the session value back after.
-        $gclRaise = 'SET v_gcl = @@SESSION.group_concat_max_len;
-                    SET SESSION group_concat_max_len = GREATEST(v_gcl, 16777216);';
-        $gclRestore = 'SET SESSION group_concat_max_len = v_gcl;';
+        //
+        // Written to work the same on MariaDB 10.x and MySQL 8.0. The first version declared
+        // v_gcl BIGINT UNSIGNED and ran SET SESSION group_concat_max_len = GREATEST(v_gcl, 16777216).
+        // On MySQL 8, GREATEST(unsigned, signed) returns DECIMAL, and a DECIMAL assigned to
+        // group_concat_max_len fails with error 1232 ("Incorrect argument type to variable"), which
+        // aborted every Faculty edit save. Now:
+        //   - no GREATEST(): the raise assigns the integer literal 16777216;
+        //   - the value is raised (and later restored) only when it is below 16777216, so the
+        //     saved value always fits v_gcl BIGINT, whatever the server's setting;
+        //   - v_gcl stays NULL when nothing was raised, and then nothing is restored.
+        // Fixed 2026-12-14; 2026_12_14_000001 re-installs the triggers where this file had run.
+        $gclRaise = 'SET v_gcl = NULL;
+                    IF @@SESSION.group_concat_max_len < 16777216 THEN
+                        SET v_gcl = @@SESSION.group_concat_max_len;
+                        SET SESSION group_concat_max_len = 16777216;
+                    END IF;';
+        $gclRestore = 'IF v_gcl IS NOT NULL THEN
+                        SET SESSION group_concat_max_len = v_gcl;
+                    END IF;';
 
         $columns = '(faculty_master_pk, current_designation, organisation,
                      country_master_pk, country_name, state_master_pk, state_name,
@@ -161,7 +177,7 @@ return new class extends Migration
             AFTER UPDATE ON faculty_master FOR EACH ROW
             BEGIN
                 DECLARE v_changed VARCHAR(255);
-                DECLARE v_gcl BIGINT UNSIGNED;
+                DECLARE v_gcl BIGINT;
                 SET v_changed = CONCAT_WS(',',
                     IF(NOT (OLD.current_designation <=> NEW.current_designation), 'current_designation', NULL),
                     IF(NOT (OLD.current_department <=> NEW.current_department), 'organisation', NULL),
@@ -193,7 +209,7 @@ return new class extends Migration
             CREATE TRIGGER trg_faculty_experience_map_history_bd
             BEFORE DELETE ON faculty_experience_map FOR EACH ROW
             BEGIN
-                DECLARE v_gcl BIGINT UNSIGNED;
+                DECLARE v_gcl BIGINT;
 
                 IF @sargam_history_source = 'faculty_form'
                    AND NOT (@sargam_fexp_faculty <=> OLD.faculty_master_pk) THEN
@@ -213,7 +229,7 @@ return new class extends Migration
             BEGIN
                 DECLARE v_new LONGTEXT;
                 DECLARE v_changed VARCHAR(255);
-                DECLARE v_gcl BIGINT UNSIGNED;
+                DECLARE v_gcl BIGINT;
 
                 IF @sargam_history_source = 'faculty_form' THEN
                     {$gclRaise}

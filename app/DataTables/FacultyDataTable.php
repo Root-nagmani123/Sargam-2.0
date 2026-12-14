@@ -215,8 +215,11 @@ class FacultyDataTable extends DataTable
         // base query builder and then returns $this anyway, so the ordering
         // survived and a whole base builder was created and thrown away. Written
         // the way it was meant to be read.
+        // Active faculty first, then inactive (active_inactive != 1 or NULL — the rule the
+        // Inactive tab uses), newest first within each group.
         $query = $model->newQuery()
             ->with('createdByUser')
+            ->orderByRaw('CASE WHEN active_inactive = 1 THEN 0 ELSE 1 END')
             ->orderBy('pk', 'desc');
 
         return self::applyStatusFilter($query, self::resolveStatusFilter());

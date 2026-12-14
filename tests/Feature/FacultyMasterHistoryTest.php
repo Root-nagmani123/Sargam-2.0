@@ -158,6 +158,41 @@ class FacultyMasterHistoryTest extends TestCase
         }
     }
 
+    /**
+     * MySQL 8 rejects SET SESSION group_concat_max_len = GREATEST(<BIGINT UNSIGNED>, <int>) with
+     * error 1232 (GREATEST of mixed signedness is DECIMAL there), which aborted every Faculty edit
+     * save. MariaDB accepts it, so a MariaDB run cannot catch it by executing the trigger: guard
+     * the installed trigger text instead (2026_12_14_000001).
+     */
+    public function test_installed_triggers_avoid_the_mysql8_incompatible_form(): void
+    {
+        foreach (['trg_faculty_master_history', 'trg_faculty_experience_map_history_bd', 'trg_faculty_experience_map_history_ai'] as $trigger) {
+            $sql = ((array) DB::selectOne("SHOW CREATE TRIGGER {$trigger}"))['SQL Original Statement'];
+
+            $this->assertStringNotContainsStringIgnoringCase('GREATEST(', $sql, "{$trigger} still uses GREATEST()");
+            $this->assertStringNotContainsStringIgnoringCase('BIGINT UNSIGNED', $sql, "{$trigger} still declares BIGINT UNSIGNED");
+        }
+    }
+
+    /** A session limit already above the 16 MiB the triggers need is left exactly as it was. */
+    public function test_higher_session_limit_is_left_untouched(): void
+    {
+        DB::statement('SET SESSION group_concat_max_len = 33554432');
+        try {
+            $before = (int) FacultyMasterHistory::max('pk');
+
+            $this->asFacultyForm(function () {
+                $this->rewriteExperience([['Years_Of_Experience' => 3, 'Position_hold' => 'HIST-TEST HIGH LIMIT']]);
+                DB::table('faculty_master')->where('pk', $this->facultyPk)->update(['first_name' => 'HIST-TEST HIGH']);
+            });
+
+            $this->assertCount(2, $this->rowsAfter($before));
+            $this->assertSame(33554432, (int) DB::selectOne('SELECT @@SESSION.group_concat_max_len AS v')->v);
+        } finally {
+            DB::statement('SET SESSION group_concat_max_len = DEFAULT');
+        }
+    }
+
     public function test_name_and_contact_change_is_recorded_with_old_and_new_values(): void
     {
         $before = (int) FacultyMasterHistory::max('pk');

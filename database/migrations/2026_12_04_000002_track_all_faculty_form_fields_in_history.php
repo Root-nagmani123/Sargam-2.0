@@ -163,6 +163,8 @@ return new class extends Migration
 
         // GROUP_CONCAT ... ORDER BY, not JSON_ARRAYAGG(... ORDER BY), which MySQL rejects (MariaDB
         // alone accepts it). group_concat_max_len is raised around it in the trigger body below.
+        // No GREATEST() and raise only when below 16777216: see the note in 2026_12_04_000001
+        // (MySQL 8 error 1232).
         // Must produce the same text as 2026_12_04_000001's experience list.
         $experienceJson = "
             CONCAT('[', COALESCE((
@@ -183,7 +185,7 @@ return new class extends Migration
             BEGIN
                 DECLARE v_changed TEXT;
                 DECLARE v_json LONGTEXT DEFAULT '{}';
-                DECLARE v_gcl BIGINT UNSIGNED;
+                DECLARE v_gcl BIGINT;
 
                 IF @sargam_history_source = 'faculty_form' THEN
                     SET v_changed = CONCAT_WS(',',
@@ -192,8 +194,11 @@ return new class extends Migration
                     IF v_changed <> '' THEN
                 {$json}
 
-                        SET v_gcl = @@SESSION.group_concat_max_len;
-                        SET SESSION group_concat_max_len = GREATEST(v_gcl, 16777216);
+                        SET v_gcl = NULL;
+                        IF @@SESSION.group_concat_max_len < 16777216 THEN
+                            SET v_gcl = @@SESSION.group_concat_max_len;
+                            SET SESSION group_concat_max_len = 16777216;
+                        END IF;
                         INSERT INTO faculty_master_history
                             (faculty_master_pk, current_designation, organisation,
                              country_master_pk, country_name, state_master_pk, state_name,
@@ -210,7 +215,9 @@ return new class extends Migration
                                {$experienceJson},
                                IF(JSON_LENGTH(v_json) = 0, NULL, v_json),
                                'faculty_master', 'UPDATE', v_changed, @sargam_user_id, NOW();
-                        SET SESSION group_concat_max_len = v_gcl;
+                        IF v_gcl IS NOT NULL THEN
+                            SET SESSION group_concat_max_len = v_gcl;
+                        END IF;
                     END IF;
                 END IF;
             END

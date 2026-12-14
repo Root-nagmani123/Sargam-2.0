@@ -410,7 +410,8 @@ document.addEventListener('DOMContentLoaded', function () {
         ];
         const requiredInputs = [
             { name: 'firstName',   label: 'First Name' },
-            { name: 'lastname',    label: 'Last Name' },
+            // Last Name is optional (faculty_master.last_name is nullable; neither FacultyRequest
+            // nor FacultyUpdateRequest requires it).
             { name: 'fullname',    label: 'Full Name' },
             { name: 'mobile',      label: 'Mobile Number' },
             { name: 'email',       label: 'Email' },

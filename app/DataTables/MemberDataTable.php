@@ -553,7 +553,10 @@ class MemberDataTable extends DataTable
         // toolbar filters are applied, through the same helper the exports use.
         self::applyListingFilters($query, self::resolveFilters());
 
-        return $query->orderBy('pk', 'desc');
+        // Active members first, then inactive (status != 1 or NULL — the rule the Inactive tab
+        // uses), newest first within each group.
+        return $query->orderByRaw('CASE WHEN status = 1 THEN 0 ELSE 1 END')
+            ->orderBy('pk', 'desc');
     }
 
     public function html(): HtmlBuilder
