@@ -136,6 +136,13 @@
                             <input type="number" class="form-control" id="electric_charge" name="electric_charge" value="0.00" step="0.01" min="0" required>
                             <small class="text-muted">Fix Electricity Charges</small>
                         </div>
+                        @if(!empty($supportsSharedRooms))
+                        <div class="col-md-6">
+                            <label for="max_occupants" class="form-label">Max Occupants (shared room)</label>
+                            <input type="number" class="form-control" id="max_occupants" name="max_occupants" value="1" step="1" min="1" max="10">
+                            <small class="text-muted">1 = not shared. For Others accommodation shared by 2&ndash;3 employees (Himachal Avas, Cozy Cot, ...); each occupant gets an equal share of the bill.</small>
+                        </div>
+                        @endif
                     </div>
 
                     <!-- Repeatable section: House No. to Under Renovation -->
@@ -537,6 +544,7 @@ $(document).ready(function() {
                 $('#edit_house_pk').val('');
                 $form[0].reset();
                 $('#water_charge, #electric_charge').val('0.00');
+                $('#max_occupants').val('1');
                 $('#houseRowsContainer .house-row:gt(0)').remove();
                 $('#houseRowsContainer .house-row').first().find('.licence_fee').val('0.00');
                 $('#houseRowsContainer .house-row').first().find('.vacant_renovation_status').val('1');
@@ -580,6 +588,7 @@ $(document).ready(function() {
         $('#addHouseRowBtn, #removeHouseRowBtn').show();
         $('#addEstateHouseForm')[0].reset();
         $('#water_charge, #electric_charge').val('0.00');
+        $('#max_occupants').val('1');
         if (tsCampus) $('#estate_campus_master_pk').val('').trigger('change.select2');
         if (tsUnitType) $('#estate_unit_type_master_pk').val('').trigger('change.select2');
         if (tsUnitSub) $('#estate_unit_sub_type_master_pk').val('').trigger('change.select2');
@@ -685,6 +694,7 @@ $(document).ready(function() {
             else $('#estate_unit_sub_type_master_pk').val(res.estate_unit_sub_type_master_pk);
             $('#water_charge').val(res.water_charge);
             $('#electric_charge').val(res.electric_charge);
+            $('#max_occupants').val(res.max_occupants || 1);
             $('#remarks').val(res.remarks || '');
             $('#houseRowsContainer .house-row:gt(0)').remove();
             var $row = $('#houseRowsContainer .house-row').first();

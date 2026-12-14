@@ -33,6 +33,7 @@ class EstateHouse extends Model
         'meter_one',
         'meter_two',
         'used_home_status',
+        'max_occupants',
         'created_date',
         'created_by',
         'modify_date',

@@ -1,0 +1,58 @@
+<?php
+
+namespace Tests\Unit;
+
+use App\Support\EstateSharedBillSplit;
+use PHPUnit\Framework\TestCase;
+
+class EstateSharedBillSplitTest extends TestCase
+{
+    public function test_equal_split_adds_back_to_the_amount_and_gives_leftover_paise_to_the_first_occupant(): void
+    {
+        $shares = EstateSharedBillSplit::splitEqually(100.00, 3);
+
+        $this->assertSame([33.34, 33.33, 33.33], $shares);
+        $this->assertSame(10000, (int) round(array_sum($shares) * 100));
+    }
+
+    public function test_even_amount_splits_evenly(): void
+    {
+        $this->assertSame([2700.0, 2700.0], EstateSharedBillSplit::splitEqually(5400, 2));
+        $this->assertSame([10.0, 10.0], EstateSharedBillSplit::splitEqually(20.00, 2));
+    }
+
+    public function test_single_occupant_pays_the_whole_amount(): void
+    {
+        $this->assertSame([10800.0], EstateSharedBillSplit::splitEqually(10800, 1));
+    }
+
+    public function test_zero_amount_and_no_occupants(): void
+    {
+        $this->assertSame([0.0, 0.0, 0.0], EstateSharedBillSplit::splitEqually(0, 3));
+        $this->assertSame([], EstateSharedBillSplit::splitEqually(500, 0));
+    }
+
+    public function test_paise_are_not_lost_on_odd_amounts(): void
+    {
+        foreach ([[0.01, 3], [733.50, 3], [1234.57, 2], [99.99, 3]] as [$amount, $n]) {
+            $shares = EstateSharedBillSplit::splitEqually($amount, $n);
+            $this->assertCount($n, $shares);
+            $this->assertSame((int) round($amount * 100), (int) round(array_sum($shares) * 100), "split of {$amount} by {$n}");
+            $this->assertLessThanOrEqual(0.01, max($shares) - min($shares), 'shares differ by at most one paisa');
+        }
+    }
+
+    public function test_room_units_are_the_longest_window_among_occupant_rows(): void
+    {
+        // A was there all month (300 units); B moved in mid-month (120 units on the same meter).
+        $this->assertSame(300, EstateSharedBillSplit::roomUnits([300, 120]));
+        $this->assertSame(0, EstateSharedBillSplit::roomUnits([]));
+    }
+
+    public function test_row_units(): void
+    {
+        $this->assertSame(150, EstateSharedBillSplit::rowUnits(1000, 1150, false));
+        $this->assertSame(0, EstateSharedBillSplit::rowUnits(1000, 900, false), 'lower reading without replacement is a data error');
+        $this->assertSame(40, EstateSharedBillSplit::rowUnits(1000, 40, true), 'replaced meter starts from 0');
+    }
+}

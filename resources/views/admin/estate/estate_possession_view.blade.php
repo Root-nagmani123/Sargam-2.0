@@ -89,6 +89,12 @@
                         </select>
                         <input type="hidden" id="house_no" name="house_no" value="{{ old('house_no', isset($record) ? $record->house_no : '') }}">
                         <div class="form-text">House No.</div>
+                        @if(isset($record) && $record)
+                            <div class="form-text text-warning-emphasis">
+                                Room change: save the previous room's final meter reading first. Once its bills exist, changing the room
+                                closes this possession and creates a new one, so earlier bills stay in the employee's history with the old room.
+                            </div>
+                        @endif
                     </div>
                     <div class="col-12 col-md-6">
                         <label for="allotment_date" class="form-label">Allotment Date <span class="text-danger">*</span></label>
@@ -451,7 +457,9 @@ $(document).ready(function() {
             block_id: blockId,
             unit_sub_type_id: unitSubId,
             unit_type_id: unitTypeId,
-            include_house_pk: includeHousePk || ''
+            include_house_pk: includeHousePk || '',
+            // Shared rooms (Define House max occupants > 1) stay listed while they have space.
+            for_other: 1
         }, function(res) {
             if (res.status && res.data && elHouse) {
                 houseDataCache = {};
@@ -465,7 +473,12 @@ $(document).ready(function() {
                         meter_one: (h.meter_one != null && h.meter_one !== '') ? String(h.meter_one) : '',
                         meter_two: (h.meter_two != null && h.meter_two !== '') ? String(h.meter_two) : ''
                     };
-                    $h.append($('<option>', { value: pk, text: houseNo }));
+                    var capacity = parseInt(h.capacity, 10) || 1;
+                    var label = houseNo;
+                    if (capacity > 1) {
+                        label += ' (shared: ' + (parseInt(h.occupants, 10) || 0) + '/' + capacity + ' occupied)';
+                    }
+                    $h.append($('<option>', { value: pk, text: label }));
                 });
                 var toSet = initialSelections.house ? String(initialSelections.house) : '';
                 $h.val(toSet || '');
