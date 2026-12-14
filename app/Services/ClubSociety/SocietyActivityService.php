@@ -568,11 +568,11 @@ class SocietyActivityService
             self::fail('co_organisers', 'Co-organisers must be office bearers of ' . $body->name . '.');
         }
 
-        // Participants: OTs of the course. Once a published activity has started, the
-        // creator's list is closed: OTs who turn up are added on the spot instead.
+        // Participants: OTs of the course. Once "Add OTs on the spot" opens (join requests
+        // closed, or the activity has started), the creator's list is closed (QA).
         $participants = collect($data['participants'] ?? [])->map(fn ($v) => (int) $v)->unique()->values();
-        $listClosed = $existing && ! $asAdmin && $existing->status === 'PUBLISHED' && $existing->start_at
-            && NominationService::now()->gte(NominationService::at($existing->start_at));
+        $listClosed = $existing && ! $asAdmin && $existing->status === 'PUBLISHED' && (self::spotOpen($existing)
+            || ($existing->start_at && NominationService::now()->gte(NominationService::at($existing->start_at))));
         if ($listClosed) {
             $participants = DB::table('society_activity_participant')->where('society_activity_pk', $existing->pk)->whereNull('removed_at')
                 ->where('source', 'ADDED_BY_CREATOR')->pluck('student_pk')->map(fn ($p) => (int) $p)->values();

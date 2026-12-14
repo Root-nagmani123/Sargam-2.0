@@ -698,7 +698,7 @@ class SocietyActivitiesTest extends TestCase
         $this->asAdmin()->get(route('master.society.activities.upload_format'))->assertOk();
     }
 
-    public function test_a_house_only_activity_takes_the_creators_house_and_the_list_closes_when_it_starts(): void
+    public function test_a_house_only_activity_takes_the_creators_house_and_the_list_closes_when_requests_close(): void
     {
         [$sec] = $this->pair();
         $creatorHouse = intdiv($sec->student - 3000, 100);
@@ -723,12 +723,22 @@ class SocietyActivitiesTest extends TestCase
         // Explore shows when joining closes, so an OT can act in time.
         $this->asOt($sameHouse + 1)->get(route('club.society.activities.index'))->assertSee('Requests close 14/10/2026, 08:00 PM');
 
-        // Once it has started, the creator's own list is closed; on-the-spot still works.
-        $this->travelTo(Carbon::parse('2026-10-15 10:00', 'Asia/Kolkata'));
-        $this->asOt($sec->student)->get(route('club.society.my_activities.edit', $a->pk))->assertSee('this list is closed');
+        $live = fn () => DB::table('society_activity_participant')->where('society_activity_pk', $a->pk)->whereNull('removed_at')->where('source', 'ADDED_BY_CREATOR')->pluck('student_pk')->map(fn ($p) => (int) $p)->all();
+
+        // QA: once join requests close, "Add OTs on the spot" opens and the creator's own list closes,
+        // even before the activity starts.
+        $this->travelTo(Carbon::parse('2026-10-14 21:00', 'Asia/Kolkata'));
+        $this->asOt($sec->student)->get(route('club.society.my_activities.edit', $a->pk))
+            ->assertSee('Join requests have closed, so this list is closed')->assertSee('Add OTs on the spot');
         $this->asOt($sec->student)->put(route('club.society.my_activities.update', $a->pk), $this->joinable($sec->body, ['who_can_join' => 'HOUSE', 'participants' => [$sameHouse + 2]]))
             ->assertSessionHasNoErrors();
-        $live = fn () => DB::table('society_activity_participant')->where('society_activity_pk', $a->pk)->whereNull('removed_at')->where('source', 'ADDED_BY_CREATOR')->pluck('student_pk')->map(fn ($p) => (int) $p)->all();
+        $this->assertSame([$sameHouse], $live());
+
+        // Once it has started, the creator's own list is closed; on-the-spot still works.
+        $this->travelTo(Carbon::parse('2026-10-15 10:00', 'Asia/Kolkata'));
+        $this->asOt($sec->student)->get(route('club.society.my_activities.edit', $a->pk))->assertSee('The activity has started, so this list is closed');
+        $this->asOt($sec->student)->put(route('club.society.my_activities.update', $a->pk), $this->joinable($sec->body, ['who_can_join' => 'HOUSE', 'participants' => [$sameHouse + 2]]))
+            ->assertSessionHasNoErrors();
         $this->assertSame([$sameHouse], $live());
         $this->asOt($sec->student)->put(route('club.society.my_activities.update', $a->pk), $this->joinable($sec->body, ['who_can_join' => 'HOUSE', 'participants' => [$sameHouse], 'on_the_spot' => [$otherHouse]]))
             ->assertSessionHasErrors('participants');

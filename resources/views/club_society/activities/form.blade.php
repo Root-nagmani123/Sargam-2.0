@@ -16,10 +16,14 @@
     // Once a published activity has started, its date and times are the Super Admin's to change.
     $timesLocked = ! $admin && $isPub && $start && $now->gte($start);
     $ro      = $timesLocked ? 'readonly' : '';
+    // QA: the creator's own list closes once "Add OTs on the spot" opens (join requests closed, or started).
+    $listLocked = ! $admin && $isPub && ($timesLocked || $spotOpen);
     $lock    = $joinClosed;
-    // One choice for joining (QA): no requests, Request to Join, or Join instantly.
-    $joinMode = old('join_mode', ! $allowJoin ? 'NONE' : (($joinClosed ? (int) $a->auto_approve : (int) $v('auto_approve', $a ? (int) $a->auto_approve : 0)) ? 'AUTO' : 'REQUEST'));
-    $allowJoin = $joinMode !== 'NONE';
+    // One choice for joining (QA): Request to Join or Join instantly. "OTs cannot ask to join" was
+    // removed (QA), so an older activity saved without joining opens on Request to Join.
+    $joinMode = old('join_mode', ($joinClosed ? (int) $a->auto_approve : (int) $v('auto_approve', $a ? (int) $a->auto_approve : 0)) ? 'AUTO' : 'REQUEST');
+    $joinMode = in_array($joinMode, ['REQUEST', 'AUTO'], true) ? $joinMode : 'REQUEST';
+    $allowJoin = true;
     $fmt     = fn ($c) => $c ? $c->format('d/m/Y, h:i A') : '';
 @endphp
 
@@ -138,7 +142,6 @@
                 $joinModes = [
                     'REQUEST' => ['Request to Join – approve each request', 'A “Request to Join” button appears on the activity in Explore; an organiser approves or declines each request.'],
                     'AUTO'    => ['Join instantly – auto-approve', 'The button says “Join” and OTs join at once, until Maximum participants is reached.'],
-                    'NONE'    => ['OTs cannot ask to join', 'Only the OTs you add in section 4 take part.'],
                 ];
             @endphp
             <fieldset class="mb-3" @disabled($lock)>
@@ -194,10 +197,10 @@
 
             <label for="saSearch" class="form-label">OTs taking part (added by you)</label>
             <div class="border rounded p-2 mb-1">
-                @if ($timesLocked)
-                    <div class="sa-sub mb-2"><i class="bi bi-lock-fill" aria-hidden="true"></i> The activity has started, so this list is closed. {{ $coEditor ? 'The office bearer who posted it adds OTs who turn up.' : 'Add OTs who turn up under “Add OTs on the spot”.' }}</div>
+                @if ($listLocked)
+                    <div class="sa-sub mb-2"><i class="bi bi-lock-fill" aria-hidden="true"></i> {{ $timesLocked ? 'The activity has started' : 'Join requests have closed' }}, so this list is closed. {{ $coEditor ? 'The office bearer who posted it adds OTs who turn up.' : 'Add OTs who turn up under “Add OTs on the spot”.' }}</div>
                 @endif
-                <div class="d-flex flex-wrap gap-2 align-items-center mb-2" @if ($timesLocked) hidden @endif>
+                <div class="d-flex flex-wrap gap-2 align-items-center mb-2" @if ($listLocked) hidden @endif>
                     <div class="position-relative flex-grow-1" style="min-width: 16rem">
                         <i class="bi bi-search position-absolute" style="left:.6rem;top:.55rem;color:var(--bs-secondary-color)" aria-hidden="true"></i>
                         <input id="saSearch" type="search" class="form-control ps-4" placeholder="Search OTs by name or OT code" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="saResults" aria-autocomplete="list">
@@ -214,12 +217,12 @@
                         Only OTs of {{ $creatorHouse->name }} can be added, as the activity is open to the OTs of {{ $admin ? 'the organiser’s' : 'your' }} House.
                     </div>
                 @endif
-                <div id="saUploadHint" class="sa-sub mb-2" @if ($timesLocked) hidden @endif>Excel (.xlsx, .xls) or CSV, up to 2 MB, with the OT codes in the “OT Code” column (one per row, e.g. A20). Codes not of this course are skipped.</div>
+                <div id="saUploadHint" class="sa-sub mb-2" @if ($listLocked) hidden @endif>Excel (.xlsx, .xls) or CSV, up to 2 MB, with the OT codes in the “OT Code” column (one per row, e.g. A20). Codes not of this course are skipped.</div>
                 <div id="saChips" class="d-flex flex-wrap gap-2">
                     @foreach ($participants->whereIn('pk', $chosen) as $p)
                         <span class="sa-pill d-inline-flex align-items-center gap-1" data-pk="{{ $p->pk }}">{{ $p->name }} · {{ $p->code }}
                             <input type="hidden" name="participants[]" value="{{ $p->pk }}">
-                            @unless ($timesLocked)<button type="button" class="btn-close" style="font-size:.55rem" aria-label="Remove {{ $p->name }}"></button>@endunless
+                            @unless ($listLocked)<button type="button" class="btn-close" style="font-size:.55rem" aria-label="Remove {{ $p->name }}"></button>@endunless
                         </span>
                     @endforeach
                 </div>

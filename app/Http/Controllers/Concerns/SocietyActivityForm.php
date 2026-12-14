@@ -77,7 +77,7 @@ trait SocietyActivityForm
             'max_participants'      => ['nullable', 'integer', 'min:1', 'max:5000'],
             'join_close_at'         => ['nullable', 'date_format:Y-m-d\TH:i'],
             'who_can_join'          => ['nullable', Rule::in(array_keys(Activities::WHO_CAN_JOIN))],
-            'join_mode'             => ['nullable', Rule::in(['NONE', 'REQUEST', 'AUTO'])],
+            'join_mode'             => ['nullable', Rule::in(['REQUEST', 'AUTO'])],
             'participants'          => ['nullable', 'array', 'max:2000'],
             'participants.*'        => ['integer'],
             'on_the_spot'           => ['nullable', 'array', 'max:500'],
@@ -95,9 +95,9 @@ trait SocietyActivityForm
             'photos.max'     => 'An activity can have at most ' . Activities::MAX_PHOTOS . ' photos.',
         ]);
 
-        // The form's single choice: no requests, Request to Join (approve each), or Join instantly.
+        // The form's single choice: Request to Join (approve each) or Join instantly.
         if (! empty($data['join_mode'])) {
-            $data['allow_join']   = $data['join_mode'] !== 'NONE' ? 1 : 0;
+            $data['allow_join']   = 1;
             $data['auto_approve'] = $data['join_mode'] === 'AUTO' ? 1 : 0;
         }
 
