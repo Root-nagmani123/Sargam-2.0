@@ -261,21 +261,15 @@ $(function () {
     /* ── Time Period: date-range picker on leave start date ── */
     const $period = $('#timePeriodFilter');
 
+    // Same picker as the Attendance page: two calendars, no preset ranges list.
     $period.daterangepicker({
         autoUpdateInput: false,
-        opens: 'left',
+        opens: 'right',
         locale: {
             format: 'DD-MM-YYYY',
+            separator: ' – ',
             cancelLabel: 'Clear',
             applyLabel: 'Apply',
-        },
-        ranges: {
-            'Today': [moment(), moment()],
-            'This Month': [moment().startOf('month'), moment().endOf('month')],
-            'Last 3 Months': [moment().subtract(3, 'months').startOf('day'), moment()],
-            'Last 6 Months': [moment().subtract(6, 'months').startOf('day'), moment()],
-            'This Year': [moment().startOf('year'), moment().endOf('year')],
-            'Last Year': [moment().subtract(1, 'year').startOf('year'), moment().subtract(1, 'year').endOf('year')],
         },
     });
 
