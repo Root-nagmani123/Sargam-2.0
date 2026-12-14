@@ -67,6 +67,7 @@
                         @endforeach
                     </select>
                     <select id="leaveTypeFilter" class="form-select fl-filter-select" aria-label="Filter by leave type">
+                        <option value="" selected hidden>Leave Type</option>
                         <option value="">All</option>
                         @foreach ($leaveTypes ?? [] as $value => $label)
                             <option value="{{ $value }}">{{ $label }}</option>
