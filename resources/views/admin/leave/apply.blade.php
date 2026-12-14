@@ -14,6 +14,8 @@
         : route('leave.store');
     $pageTitle = ($readOnly ?? false) ? 'View Leave Application' : (($application ?? null) ? 'Edit Leave Application' : 'Apply Leave');
     $isReadOnly = $readOnly ?? false;
+    // Super Admin opening the page by URL: the form with no officer trainee behind it.
+    $isPreview = $previewOnly ?? false;
     $isEditing = (bool) ($application ?? null);
     $typeLocked = $isReadOnly || $isEditing;
     $stationedReady = $stationedLeaveConfigured ?? false;
@@ -40,6 +42,13 @@
 <div class="container-fluid leave-module">
     <x-breadcrum :title="$pageTitle" />
     <x-session_message />
+
+    @if($isPreview)
+        <div class="alert alert-info py-2 small mb-3">
+            Preview — this is the Apply Leave page officer trainees see. Super Admin has no course
+            or PT balance, so nothing can be submitted from here.
+        </div>
+    @endif
 
     @if(empty($course_is_running))
         <div class="alert alert-warning py-2 small mb-3">
@@ -68,7 +77,7 @@
         @endif
     @endif
 
-    @if(! $isReadOnly)
+    @if(! $isReadOnly && ! $isPreview)
         @if($isPt && ! $ptReady && $upcomingPt)
             <div class="alert alert-warning py-2 small mb-3">
                 PT exemption for <strong>{{ $course->course_name }}</strong> will be available from
@@ -214,11 +223,11 @@
                             <input type="date" id="to_date_input" class="form-control @error('to_date') is-invalid @enderror" required
                                 value="{{ $toDateValue }}"
                                 @if($toDateMin) min="{{ $toDateMin }}" @endif
-                                readonly>
+                                {{ ($isPt || $isReadOnly) ? 'readonly' : '' }}>
                             <i class="material-icons material-symbols-rounded leave-date-icon">calendar_month</i>
                         </div>
-                        @if(! $isReadOnly)
-                            <div class="form-text">Leave can only be applied for one day at a time.</div>
+                        @if(! $isReadOnly && $isPt)
+                            <div class="form-text">PT exemption can only be applied for one day at a time.</div>
                         @endif
                         @error('to_date')
                             <div class="text-danger small mt-1">{{ $message }}</div>
@@ -358,7 +367,7 @@
                     </div>
                 </div>
 
-                @if(! $isReadOnly)
+                @if(! $isReadOnly && ! $isPreview)
                 <div class="leave-actions-end">
                     <a href="{{ route('leave.my-leave') }}" class="btn btn-cancel-outline">Cancel</a>
                     <button type="submit" name="submit_action" value="submit" class="btn btn-apply">Apply Exemption</button>
@@ -488,6 +497,8 @@ $(function () {
     });
 
     /* ── Date sync + total days ── */
+    const isPtLeave = @json($isPt);
+
     function syncEndDateMin() {
         const from = $('#from_date_input').val();
         const $toDate = $('#to_date_input');
@@ -495,8 +506,14 @@ $(function () {
             return;
         }
         $toDate.attr('min', from);
-        // Leave is one day at a time: Date To always mirrors Date From.
-        $toDate.val(from);
+        if (isPtLeave) {
+            // PT exemption is one day at a time: Date To always mirrors Date From.
+            $toDate.val(from);
+        } else if (!$toDate.val() || $toDate.val() < from) {
+            // Stationed leave may span several days; only keep Date To from
+            // falling before Date From.
+            $toDate.val(from);
+        }
     }
 
     function syncHiddenFields() {
