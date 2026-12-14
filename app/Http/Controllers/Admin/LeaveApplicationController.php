@@ -116,7 +116,32 @@ class LeaveApplicationController extends Controller
             return $this->myLeaveDatatable($request);
         }
 
-        return view('admin.leave.my_leave');
+        return view('admin.leave.my_leave', [
+            'courses' => $this->myLeaveFilterCourses('active'),
+            'archivedCourses' => $this->myLeaveFilterCourses('archive'),
+        ]);
+    }
+
+    /**
+     * The OT's own courses that have at least one of their leaves, for the
+     * Course Name filter: running ones for the Active tab, the rest for Archived.
+     */
+    protected function myLeaveFilterCourses(string $status)
+    {
+        $studentPk = $this->leaveService->resolveStudentContext((int) Auth::user()->pk)['student_pk'];
+
+        $ids = LeaveApplication::where('student_master_pk', $studentPk)
+            ->distinct()
+            ->pluck('course_master_pk')
+            ->all();
+
+        if (empty($ids)) {
+            return collect();
+        }
+
+        $courses = $status === 'archive' ? CourseMaster::archived() : CourseMaster::activeRunning();
+
+        return $courses->whereIn('pk', $ids)->orderBy('course_name')->pluck('course_name', 'pk');
     }
 
     public function balance()
@@ -603,6 +628,20 @@ class LeaveApplicationController extends Controller
             $query->where('status', (int) $request->status);
         }
 
+        // Active / Archived course tabs: running courses vs the rest
+        // (CourseMaster::activeRunning / archived), as on Leave Approval.
+        $courseStatus = $this->myLeaveCourseStatus($request);
+        if ($courseStatus === 'active') {
+            $query->whereHas('course', fn ($q) => $q->activeRunning());
+        } elseif ($courseStatus === 'archive') {
+            $query->whereHas('course', fn ($q) => $q->archived());
+        }
+
+        $courseFilter = $request->input('course_filter');
+        if (is_scalar($courseFilter) && (int) $courseFilter > 0) {
+            $query->where('course_master_pk', (int) $courseFilter);
+        }
+
         if ($request->filled('from_date')) {
             $query->whereDate('from_date', '>=', $request->input('from_date'));
         }
@@ -612,6 +651,18 @@ class LeaveApplicationController extends Controller
         }
 
         return $query;
+    }
+
+    /**
+     * The Active / Archived course tab on My Leave: 'active', 'archive', or ''
+     * when not sent or not one of the two.
+     */
+    protected function myLeaveCourseStatus(Request $request): string
+    {
+        $value = $request->input('course_status');
+        $value = is_scalar($value) ? strtolower((string) $value) : '';
+
+        return in_array($value, ['active', 'archive'], true) ? $value : '';
     }
 
     protected function myLeaveDatatable(Request $request)
@@ -739,6 +790,16 @@ class LeaveApplicationController extends Controller
                 LeaveApplication::STATUS_REJECTED => 'Rejected',
             ];
             $parts[] = 'Status: ' . ($labels[(int) $request->input('status')] ?? 'All');
+        }
+
+        if ($this->myLeaveCourseStatus($request) !== '') {
+            $parts[] = 'Course Status: ' . ($this->myLeaveCourseStatus($request) === 'archive' ? 'Archived' : 'Active');
+        }
+
+        $courseFilter = $request->input('course_filter');
+        if (is_scalar($courseFilter) && (int) $courseFilter > 0
+            && ($courseName = CourseMaster::where('pk', (int) $courseFilter)->value('course_name'))) {
+            $parts[] = 'Course: ' . $courseName;
         }
 
         $from = is_scalar($request->input('from_date')) ? (string) $request->input('from_date') : '';

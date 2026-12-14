@@ -22,8 +22,9 @@
     <x-session_message />
 
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
+        <div class="d-flex flex-wrap align-items-center gap-3">
         <ul class="nav nav-pills gap-2 p-1 rounded-1 programme-status-tabs bg-white" role="group"
-            aria-label="Filter by status">
+            id="leaveStatusTabs" aria-label="Filter by status">
             <li class="nav-item" role="presentation">
                 <button type="button" class="nav-link rounded-1 px-4 py-2 fw-semibold programme-status-pill active"
                     data-status="" aria-pressed="true" aria-current="true">All</button>
@@ -41,6 +42,18 @@
                     data-status="3" aria-pressed="false">Rejected</button>
             </li>
         </ul>
+        <ul class="nav nav-pills gap-2 p-1 rounded-1 programme-status-tabs bg-white" role="group"
+            id="courseStatusTabs" aria-label="Filter by course status">
+            <li class="nav-item" role="presentation">
+                <button type="button" class="nav-link rounded-1 px-4 py-2 fw-semibold programme-status-pill active"
+                    data-course-status="active" aria-pressed="true" aria-current="true">Active</button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button type="button" class="nav-link rounded-1 px-4 py-2 fw-semibold programme-status-pill"
+                    data-course-status="archive" aria-pressed="false">Archived</button>
+            </li>
+        </ul>
+        </div>
         <div class="dropdown">
             <button type="button" id="myLeaveDownload" class="btn fl-download-btn dropdown-toggle"
                 data-bs-toggle="dropdown" aria-expanded="false">
@@ -70,6 +83,12 @@
             <div class="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3 mb-4 programme-dt-toolbar">
                 <div class="d-flex flex-wrap align-items-center gap-3">
                     <span class="programme-dt-filters-label">Filters</span>
+                    <select id="courseFilter" class="form-select fl-filter-select" aria-label="Filter by course">
+                        <option value="">Course Name</option>
+                        @foreach ($courses ?? [] as $pk => $name)
+                            <option value="{{ $pk }}">{{ $name }}</option>
+                        @endforeach
+                    </select>
                     <select id="filter_leave_type" class="form-select fl-filter-select" aria-label="Filter by leave type">
                         <option value="">Leave Type</option>
                         <option value="PT_EXEMPTION">PT Exemption</option>
@@ -158,6 +177,28 @@
 $(function () {
     const exportUrl = "{{ route('leave.my-leave.export') }}";
     let currentStatus = '';
+    let currentCourseStatus = 'active';
+
+    // Course Name options per course tab, sent as [{pk, name}] lists: an object
+    // keyed by pk would be re-sorted by pk in JS.
+    @php
+        $toCourseList = fn ($list) => collect($list ?? [])->map(fn ($name, $pk) => ['pk' => $pk, 'name' => $name])->values();
+        $activeCourseList = $toCourseList($courses ?? []);
+        $archivedCourseList = $toCourseList($archivedCourses ?? []);
+    @endphp
+    const coursesByStatus = {
+        active: @json($activeCourseList),
+        archive: @json($archivedCourseList),
+    };
+
+    function populateCourseFilter(status) {
+        const $sel = $('#courseFilter');
+        $sel.find('option:not(:first)').remove();
+        $.each(coursesByStatus[status] || [], function (i, course) {
+            $sel.append($('<option>', { value: course.pk, text: course.name }));
+        });
+        $sel.val('');
+    }
 
     const table = $('#my-leave-table').DataTable({
         processing: true,
@@ -169,6 +210,8 @@ $(function () {
             data: function (d) {
                 d.leave_type = $('#filter_leave_type').val();
                 d.status = currentStatus;
+                d.course_status = currentCourseStatus;
+                d.course_filter = $('#courseFilter').val() || '';
                 d.from_date = $('#timePeriodFilter').data('from') || '';
                 d.to_date = $('#timePeriodFilter').data('to') || '';
             }
@@ -190,32 +233,36 @@ $(function () {
     });
 
     /* ── Status tabs ── */
-    $('.programme-status-tabs .programme-status-pill').on('click', function () {
-        $('.programme-status-tabs .programme-status-pill')
+    $('#leaveStatusTabs .programme-status-pill').on('click', function () {
+        $('#leaveStatusTabs .programme-status-pill')
             .removeClass('active').attr('aria-pressed', 'false').removeAttr('aria-current');
         $(this).addClass('active').attr('aria-pressed', 'true').attr('aria-current', 'true');
         currentStatus = String($(this).data('status'));
         table.ajax.reload();
     });
 
+    /* ── Course status tabs (Active / Archived) ── */
+    $('#courseStatusTabs .programme-status-pill').on('click', function () {
+        $('#courseStatusTabs .programme-status-pill')
+            .removeClass('active').attr('aria-pressed', 'false').removeAttr('aria-current');
+        $(this).addClass('active').attr('aria-pressed', 'true').attr('aria-current', 'true');
+        currentCourseStatus = String($(this).data('course-status'));
+        populateCourseFilter(currentCourseStatus);
+        table.ajax.reload();
+    });
+
     /* ── Time Period date-range ── */
     const $period = $('#timePeriodFilter');
 
+    // Same picker as Attendance / Leave Approval: two calendars, no preset ranges list.
     $period.daterangepicker({
         autoUpdateInput: false,
-        opens: 'left',
+        opens: 'right',
         locale: {
             format: 'DD-MM-YYYY',
+            separator: ' – ',
             cancelLabel: 'Clear',
             applyLabel: 'Apply',
-        },
-        ranges: {
-            'Today': [moment(), moment()],
-            'This Month': [moment().startOf('month'), moment().endOf('month')],
-            'Last 3 Months': [moment().subtract(3, 'months').startOf('day'), moment()],
-            'Last 6 Months': [moment().subtract(6, 'months').startOf('day'), moment()],
-            'This Year': [moment().startOf('year'), moment().endOf('year')],
-            'Last Year': [moment().subtract(1, 'year').startOf('year'), moment().subtract(1, 'year').endOf('year')],
         },
     });
 
@@ -232,14 +279,15 @@ $(function () {
         table.ajax.reload();
     });
 
-    /* ── Leave type filter ── */
-    $('#filter_leave_type').on('change', function () {
+    /* ── Course / Leave type filter ── */
+    $('#courseFilter, #filter_leave_type').on('change', function () {
         table.ajax.reload();
     });
 
     $('#resetFilters').on('click', function () {
         // Reset the filters (leave type, time period, search) but stay on the
         // currently selected status tab — don't force it back to "All".
+        $('#courseFilter').val('');
         $('#filter_leave_type').val('');
         $period.val('').removeData('from').removeData('to');
         table.search('');
@@ -252,6 +300,8 @@ $(function () {
             format: format,
             leave_type: $('#filter_leave_type').val() || '',
             status: currentStatus,
+            course_status: currentCourseStatus,
+            course_filter: $('#courseFilter').val() || '',
             from_date: $period.data('from') || '',
             to_date: $period.data('to') || '',
         });
