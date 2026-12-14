@@ -132,6 +132,114 @@
 .att-mark-page .att-footer {
     border-top: 1px solid #e4e7ec; padding: 0.875rem 1rem; color: #667085; font-size: 0.875rem;
 }
+
+/* Other Exemption confirm popup (SweetAlert wearing .ds-modal chrome) */
+.att-oe-swal { padding: 0; overflow: hidden; }
+.att-oe-swal .swal2-close { top: 0.6rem; right: 0.6rem; font-size: 1.6rem; color: var(--ds-ink-muted); box-shadow: none; }
+.att-oe-swal .swal2-close:hover { color: var(--ds-ink); }
+.att-oe-swal .swal2-title {
+    display: block;
+    margin: 0;
+    padding: 1.1rem 3rem 1rem 1.25rem;
+    border-bottom: 1px solid var(--ds-line);
+    text-align: left;
+}
+.att-oe-swal .att-oe-head { display: flex; align-items: center; gap: 0.75rem; }
+.att-oe-swal .att-oe-head-icon {
+    flex: 0 0 auto;
+    width: 40px; height: 40px;
+    display: inline-flex; align-items: center; justify-content: center;
+    border-radius: var(--ds-radius-2);
+    background: rgba(var(--bs-primary-rgb), 0.08);
+    color: var(--ds-primary);
+    font-size: 1.15rem;
+}
+.att-oe-swal .att-oe-head-title { font-size: 1.05rem; font-weight: 700; color: var(--ds-ink); line-height: 1.3; }
+.att-oe-swal .att-oe-head-sub { font-size: 0.8125rem; font-weight: 400; color: var(--ds-ink-muted); margin-top: 2px; }
+.att-oe-swal .swal2-html-container { margin: 0; padding: var(--ds-space-3) 1.25rem 0; text-align: left; }
+.att-oe-swal .swal2-actions {
+    width: 100%; justify-content: flex-end; gap: 0.75rem;
+    margin: var(--ds-space-3) 0 0; padding: 0.875rem 1.25rem;
+    background: var(--ds-surface-2); border-top: 1px solid var(--ds-line);
+}
+.att-oe-swal .swal2-actions .btn { min-height: var(--ds-control-h); }
+
+/* toolbar: count + bulk set */
+.att-oe-swal .att-oe-bar {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: var(--ds-space-2); margin-bottom: 0.75rem;
+}
+.att-oe-swal .att-oe-count {
+    display: inline-flex; align-items: center; gap: 0.4rem;
+    font-size: 0.8125rem; font-weight: 600; color: var(--ds-ink);
+}
+.att-oe-swal .att-oe-count .badge { background: var(--ds-primary); font-weight: 600; }
+.att-oe-swal .att-oe-bulk { font-size: 0.8125rem; color: var(--ds-ink-muted); display: inline-flex; align-items: center; gap: 0.35rem; }
+.att-oe-swal .att-oe-bulk button {
+    border: 0; background: none; padding: 0.15rem 0.35rem; border-radius: var(--ds-radius-1);
+    font-weight: 600; text-decoration: underline; text-underline-offset: 2px;
+}
+.att-oe-swal .att-oe-bulk .is-present { color: #027a48; }
+.att-oe-swal .att-oe-bulk .is-absent { color: #b42318; }
+.att-oe-swal .att-oe-bulk button:focus-visible { outline: 0; box-shadow: var(--ds-focus-ring); }
+
+/* list */
+.att-oe-swal .att-oe-list {
+    max-height: 46vh; overflow: auto;
+    border: 1px solid var(--ds-line); border-radius: var(--ds-radius-2);
+}
+.att-oe-swal .att-oe-row {
+    display: flex; align-items: center; gap: 0.75rem;
+    padding: 0.75rem var(--ds-space-3);
+    transition: background-color 0.15s ease;
+}
+.att-oe-swal .att-oe-row + .att-oe-row { border-top: 1px solid var(--ds-line); }
+.att-oe-swal .att-oe-row:hover { background: var(--ds-surface-2); }
+.att-oe-swal .att-oe-avatar {
+    flex: 0 0 auto;
+    width: 36px; height: 36px; border-radius: 50%;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: rgba(var(--bs-primary-rgb), 0.1); color: var(--ds-primary);
+    font-size: 0.75rem; font-weight: 700; letter-spacing: 0.02em;
+}
+.att-oe-swal .att-oe-who { flex: 1 1 auto; min-width: 0; }
+.att-oe-swal .att-oe-name { font-size: 0.9rem; font-weight: 600; color: var(--ds-ink); }
+.att-oe-swal .att-oe-code {
+    display: inline-block; margin-left: 0.25rem; padding: 0.1rem 0.4rem;
+    border-radius: var(--ds-radius-1); background: rgba(var(--bs-primary-rgb), 0.08);
+    color: var(--ds-primary); font-size: 0.72rem; font-weight: 600; vertical-align: 1px;
+}
+.att-oe-swal .att-oe-reason {
+    display: flex; gap: 0.35rem; margin-top: 3px;
+    font-size: 0.8rem; color: var(--ds-ink-muted); word-break: break-word;
+}
+.att-oe-swal .att-oe-reason i { flex: 0 0 auto; margin-top: 1px; }
+
+/* Present / Absent radios */
+.att-oe-swal .att-oe-radios { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 1.25rem; }
+.att-oe-swal .att-oe-radios .form-check { display: inline-flex; align-items: center; gap: 0.4rem; margin: 0; padding: 0; min-height: 0; }
+.att-oe-swal .att-oe-radios .form-check-input {
+    float: none; margin: 0; width: 1.1rem; height: 1.1rem; cursor: pointer;
+    border-color: #98a2b3;
+}
+.att-oe-swal .att-oe-radios .form-check-label { cursor: pointer; font-size: 0.875rem; font-weight: 600; }
+.att-oe-swal .att-oe-radios .is-present .form-check-label { color: #027a48; }
+.att-oe-swal .att-oe-radios .is-absent .form-check-label { color: #b42318; }
+.att-oe-swal .att-oe-radios .is-present .form-check-input:checked { background-color: #027a48; border-color: #027a48; }
+.att-oe-swal .att-oe-radios .is-absent .form-check-input:checked { background-color: #b42318; border-color: #b42318; }
+.att-oe-swal .att-oe-radios .form-check-input:focus-visible { box-shadow: var(--ds-focus-ring); }
+
+/* live tally */
+.att-oe-swal .att-oe-tally { display: flex; gap: var(--ds-space-3); margin-top: 0.75rem; font-size: 0.8125rem; color: var(--ds-ink-muted); }
+.att-oe-swal .att-oe-tally b { color: var(--ds-ink); }
+.att-oe-swal .att-oe-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 0.35rem; vertical-align: 1px; }
+
+@media (max-width: 575.98px) {
+    .att-oe-swal .att-oe-row { flex-wrap: wrap; }
+    .att-oe-swal .att-oe-who { flex-basis: calc(100% - 48px); }
+    .att-oe-swal .att-oe-radios { padding-left: 48px; }
+    .att-oe-swal .swal2-actions .btn { flex: 1 1 0; }
+}
 </style>
 @endpush
 
@@ -339,29 +447,74 @@ $(function () {
             return;
         }
 
+        var initials = function (name) {
+            var parts = $.trim(name).split(/\s+/);
+            return ((parts[0] || '').charAt(0) + (parts.length > 1 ? parts[parts.length - 1].charAt(0) : '')).toUpperCase();
+        };
         var rows = $.map(others, function (o) {
             var def = otherDefaultStatus(o.pk);
             var nm = 'oe_choice_' + o.pk;
-            return '<tr>'
-                + '<td style="padding:6px 8px;text-align:left;">' + escHtml(otLabel(o.pk))
-                + '<div style="font-size:12px;color:#667085;">Reason: ' + escHtml(o.reason) + '</div></td>'
-                + '<td style="padding:6px 8px;white-space:nowrap;text-align:left;">'
-                + '<label style="margin-right:12px;color:#027a48;cursor:pointer;"><input type="radio" name="' + nm + '" value="1"' + (def === 1 ? ' checked' : '') + '> Present</label>'
-                + '<label style="color:#b42318;cursor:pointer;"><input type="radio" name="' + nm + '" value="3"' + (def === 3 ? ' checked' : '') + '> Absent</label>'
-                + '</td></tr>';
+            var $b = $('.js-mark-ot[data-ot="' + o.pk + '"]').first();
+            var name = $.trim($b.attr('data-name') || otLabel(o.pk));
+            var code = $b.attr('data-code') || '';
+            var radio = function (val, label, tone) {
+                var id = nm + '_' + val;
+                return '<div class="form-check is-' + tone + '">'
+                    + '<input type="radio" class="form-check-input att-oe-radio" name="' + nm + '" id="' + id + '" value="' + val + '"' + (def === val ? ' checked' : '') + '>'
+                    + '<label class="form-check-label" for="' + id + '">' + label + '</label></div>';
+            };
+            return '<div class="att-oe-row">'
+                + '<span class="att-oe-avatar" aria-hidden="true">' + escHtml(initials(name)) + '</span>'
+                + '<div class="att-oe-who"><div class="att-oe-name">' + escHtml(name)
+                + (code ? '<span class="att-oe-code">' + escHtml(code) + '</span>' : '') + '</div>'
+                + '<div class="att-oe-reason"><i class="bi bi-chat-left-text" aria-hidden="true"></i><span>' + escHtml(o.reason) + '</span></div></div>'
+                + '<div class="att-oe-radios" role="radiogroup" aria-label="Attendance for ' + escHtml(name) + '">'
+                + radio(1, 'Present', 'present') + radio(3, 'Absent', 'absent')
+                + '</div></div>';
         }).join('');
 
+        var n = others.length;
         Swal.fire({
-            title: 'Are you sure?',
-            icon: 'question',
-            width: 720,
-            html: '<div style="font-size:14px;margin-bottom:8px;">These OTs have Other Exemption. Mark each one Present or Absent:</div>'
-                + '<div style="max-height:50vh;overflow:auto;border:1px solid #eaecf0;border-radius:6px;">'
-                + '<table style="width:100%;border-collapse:collapse;font-size:13px;">' + rows + '</table></div>',
+            title: '<div class="att-oe-head"><span class="att-oe-head-icon"><i class="bi bi-person-check" aria-hidden="true"></i></span>'
+                + '<div><div class="att-oe-head-title">Confirm Other Exemption</div>'
+                + '<div class="att-oe-head-sub">Choose Present or Absent for each OT before saving.</div></div></div>',
+            width: 680,
+            showCloseButton: true,
+            html: '<div class="att-oe-bar">'
+                + '<span class="att-oe-count"><span class="badge rounded-1">' + n + '</span>' + (n === 1 ? 'OT' : 'OTs') + ' with Other Exemption</span>'
+                + '<span class="att-oe-bulk">Mark all:'
+                + '<button type="button" class="is-present" data-oe-all="1">Present</button>'
+                + '<button type="button" class="is-absent" data-oe-all="3">Absent</button></span>'
+                + '</div>'
+                + '<div class="att-oe-list">' + rows + '</div>'
+                + '<div class="att-oe-tally" aria-live="polite">'
+                + '<span><span class="att-oe-dot" style="background:#027a48"></span>Present: <b data-oe-tally="1">0</b></span>'
+                + '<span><span class="att-oe-dot" style="background:#b42318"></span>Absent: <b data-oe-tally="3">0</b></span>'
+                + '</div>',
             showCancelButton: true,
-            confirmButtonText: 'Save',
+            confirmButtonText: '<i class="bi bi-check2 me-1" aria-hidden="true"></i>Save Attendance',
             cancelButtonText: 'Cancel',
+            buttonsStyling: false,
+            reverseButtons: true,
+            customClass: {
+                popup: 'ds-modal att-oe-swal',
+                confirmButton: 'btn ds-btn-submit',
+                cancelButton: 'btn ds-btn-cancel'
+            },
             focusConfirm: false,
+            didOpen: function (popup) {
+                var $p = $(popup);
+                var tally = function () {
+                    $p.find('[data-oe-tally="1"]').text($p.find('.att-oe-radio[value="1"]:checked').length);
+                    $p.find('[data-oe-tally="3"]').text($p.find('.att-oe-radio[value="3"]:checked').length);
+                };
+                $p.on('change', '.att-oe-radio', tally);
+                $p.on('click', '[data-oe-all]', function () {
+                    $p.find('.att-oe-radio[value="' + $(this).attr('data-oe-all') + '"]').prop('checked', true);
+                    tally();
+                });
+                tally();
+            },
             preConfirm: function () {
                 var popup = Swal.getPopup();
                 var choices = {};
