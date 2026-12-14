@@ -203,30 +203,30 @@ class FacultyLeaveApprovalController extends Controller
             ->addColumn('reason_text', fn ($row) => (string) (\Illuminate\Support\Str::limit($row->reason ?? '-', 80)))
             ->addColumn('status_label', function ($row) {
                 $map = [
-                    LeaveApplication::STATUS_PENDING => ['Pending', 'pending'],
-                    LeaveApplication::STATUS_APPROVED => ['Approved', 'approved'],
-                    LeaveApplication::STATUS_REJECTED => ['Rejected', 'rejected'],
+                    LeaveApplication::STATUS_PENDING => ['Pending', 'warning'],
+                    LeaveApplication::STATUS_APPROVED => ['Approved', 'success'],
+                    LeaveApplication::STATUS_REJECTED => ['Rejected', 'danger'],
                 ];
-                [$label, $variant] = $map[(int) $row->status] ?? ['-', 'pending'];
+                [$label, $variant] = $map[(int) $row->status] ?? ['-', 'neutral'];
 
-                return '<span class="badge rounded-1 approval-status approval-status--' . $variant . '">' . $label . '</span>';
+                return '<span class="ds-status ds-status--' . $variant . '">' . $label . '</span>';
             })
             ->addColumn('approver_name', fn ($row) => (string) ($row->action_by_faculty_name))
             ->addColumn('action', function ($row) {
                 $viewUrl = route('faculty.leave-approval.show', $row->pk);
-                $html = '<div class="d-inline-flex align-items-center gap-2 approval-action">';
+                $html = '<div class="ds-act-group" role="group" aria-label="Row actions">';
 
                 // A PT exemption opens only for a faculty member who may view that OT
                 // (canUserAccessLeave); a stationed leave listed here always opens.
                 $canView = $row->leave_type !== LeaveApplication::TYPE_PT_EXEMPTION
                     || $this->approvalService->canUserAccessLeave($row);
                 if ($canView) {
-                    $html .= '<a href="' . $viewUrl . '" class="approval-action-btn approval-action-btn--view" title="View" aria-label="View"><i class="bi bi-eye"></i></a>';
+                    $html .= '<a href="' . $viewUrl . '" class="ds-act ds-act--view"><span class="ds-act__icon"><i class="bi bi-eye" aria-hidden="true"></i></span><span class="ds-act__label">View</span></a>';
                 }
 
                 if ($this->approvalService->canUserActOnLeave($row)) {
-                    $html .= '<button type="button" class="approval-action-btn approval-action-btn--approve faculty-leave-approve" data-id="' . $row->pk . '" title="Approve" aria-label="Approve"><i class="bi bi-check-lg"></i></button>';
-                    $html .= '<button type="button" class="approval-action-btn approval-action-btn--reject faculty-leave-reject" data-id="' . $row->pk . '" title="Reject" aria-label="Reject"><i class="bi bi-x-lg"></i></button>';
+                    $html .= '<button type="button" class="ds-act ds-act--approve faculty-leave-approve" data-id="' . $row->pk . '"><span class="ds-act__icon"><i class="bi bi-check-circle" aria-hidden="true"></i></span><span class="ds-act__label">Approve</span></button>';
+                    $html .= '<button type="button" class="ds-act ds-act--del faculty-leave-reject" data-id="' . $row->pk . '"><span class="ds-act__icon"><i class="bi bi-x-circle" aria-hidden="true"></i></span><span class="ds-act__label">Reject</span></button>';
                 }
 
                 $html .= '</div>';

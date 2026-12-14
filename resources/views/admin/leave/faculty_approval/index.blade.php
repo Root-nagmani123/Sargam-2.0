@@ -5,33 +5,16 @@
 @push('styles')
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/daterangepicker/daterangepicker.css" />
+@include('admin.leave.faculty_approval.partials.styles')
 @endpush
 
 @section('content')
-
-@include('admin.leave.faculty_approval.partials.styles')
 
 <div class="container-fluid faculty-leave-approval-page">
     <x-breadcrum title="Leave Approval (PT/Station Leave)" />
     <x-session_message />
 
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
-        <div class="d-flex flex-wrap align-items-center gap-3">
-        <ul class="nav nav-pills gap-2 p-1 rounded-1 programme-status-tabs bg-white" role="group"
-            id="approvalStatusTabs" aria-label="Filter by approval status">
-            <li class="nav-item" role="presentation">
-                <button type="button" class="nav-link rounded-1 px-4 py-2 fw-semibold programme-status-pill active"
-                    data-status="1" aria-pressed="true" aria-current="true">Pending</button>
-            </li>
-            <li class="nav-item" role="presentation">
-                <button type="button" class="nav-link rounded-1 px-4 py-2 fw-semibold programme-status-pill"
-                    data-status="2" aria-pressed="false">Approved</button>
-            </li>
-            <li class="nav-item" role="presentation">
-                <button type="button" class="nav-link rounded-1 px-4 py-2 fw-semibold programme-status-pill"
-                    data-status="3" aria-pressed="false">Rejected</button>
-            </li>
-        </ul>
         <ul class="nav nav-pills gap-2 p-1 rounded-1 programme-status-tabs bg-white" role="group"
             id="courseStatusTabs" aria-label="Filter by course status">
             <li class="nav-item" role="presentation">
@@ -43,7 +26,6 @@
                     data-course-status="archive" aria-pressed="false">Archived</button>
             </li>
         </ul>
-        </div>
         <div class="dropdown">
             <button type="button" id="leaveApprovalDownload" class="btn fl-download-btn dropdown-toggle"
                 data-bs-toggle="dropdown" aria-expanded="false">
@@ -66,8 +48,23 @@
             </ul>
         </div>
     </div>
+    <ul class="nav nav-pills gap-2 p-1 rounded-1 programme-status-tabs bg-white mb-3 d-inline-flex" role="group"
+        id="approvalStatusTabs" aria-label="Filter by approval status">
+        <li class="nav-item" role="presentation">
+            <button type="button" class="nav-link rounded-1 px-4 py-2 fw-semibold programme-status-pill active"
+                data-status="1" aria-pressed="true" aria-current="true">Pending</button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button type="button" class="nav-link rounded-1 px-4 py-2 fw-semibold programme-status-pill"
+                data-status="2" aria-pressed="false">Approved</button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button type="button" class="nav-link rounded-1 px-4 py-2 fw-semibold programme-status-pill"
+                data-status="3" aria-pressed="false">Rejected</button>
+        </li>
+    </ul>
 
-    <div class="card border-0 shadow-sm overflow-hidden rounded-3">
+    <div class="card ds-card">
         <div class="card-body p-3 p-md-4">
 
             <div class="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3 mb-4 programme-dt-toolbar">
@@ -150,17 +147,16 @@
 <div class="modal fade" id="leaveColumnVisibilityModal" tabindex="-1"
     aria-labelledby="leaveColumnVisibilityLabel" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered">
-        <div class="modal-content rounded-4 border-0 shadow">
-            <div class="modal-header border-0 pb-2">
-                <h5 class="modal-title fw-bold" id="leaveColumnVisibilityLabel">Column Visibility</h5>
+        <div class="modal-content ds-modal border-0 shadow">
+            <div class="modal-header">
+                <h5 class="modal-title" id="leaveColumnVisibilityLabel">Column Visibility</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <div class="modal-body pt-0">
-                <hr class="mt-0">
+            <div class="modal-body">
                 <div class="row g-3" id="leaveColumnToggleGrid"></div>
             </div>
-            <div class="modal-footer border-0">
-                <button type="button" class="btn btn-outline-primary rounded-3 px-4" data-bs-dismiss="modal">Close</button>
+            <div class="modal-footer">
+                <button type="button" class="btn ds-btn-submit" data-bs-dismiss="modal">Done</button>
             </div>
         </div>
     </div>
@@ -423,7 +419,7 @@ $(function () {
 
             const inputId = 'leavecolvis_' + idx;
             const $cell = $('<div class="col-12 col-sm-6 col-md-4"></div>');
-            const $label = $('<label class="colvis-item d-flex align-items-center gap-2 border rounded-3 px-3 py-2 mb-0 w-100"></label>')
+            const $label = $('<label class="colvis-item d-flex align-items-center gap-2 border rounded-1 px-3 py-2 mb-0 w-100"></label>')
                 .attr('for', inputId);
             const $cb = $('<input type="checkbox" class="form-check-input m-0">')
                 .attr('id', inputId)
