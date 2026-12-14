@@ -20,7 +20,7 @@ class SidebarCategory extends Model
     protected $guarded = [];
     protected $dates = ['deleted_at'];
 
-    public function groups()
+    public function groups(): \Illuminate\Database\Eloquent\Relations\HasMany
     {
         return $this->hasMany(MenuGroup::class, 'category_id')->orderBy('order','ASC')->where('is_active',1);
     }

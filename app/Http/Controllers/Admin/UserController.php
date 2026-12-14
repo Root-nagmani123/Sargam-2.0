@@ -345,6 +345,9 @@ class UserController extends Controller
             ->values();
         $hiddenCardCount = count(array_intersect($layout['hidden'], $allCards->pluck('key')->all()));
 
+        // This header tab's sidebar groups as cards, from the sidebar's own rows and permission rules.
+        $moduleCards = app(\App\Services\SidebarMenu\SidebarMenuTree::class)->moduleCards($dashboardModule);
+
         // An OT's drive cards (Club/ Society election, ECM), on Home only.
         $otHome      = (! $dashboardModule || $dashboardModule->slug === 'home') && isTraineeLogin();
         $otStudentPk = $otHome && auth_student_master_pk() ? (int) auth_student_master_pk() : null;
@@ -393,7 +396,8 @@ class UserController extends Controller
             'hasCountedCards',
             'customiseCards',
             'customisePanels',
-            'hiddenCardCount'
+            'hiddenCardCount',
+            'moduleCards'
         ));
     }
 

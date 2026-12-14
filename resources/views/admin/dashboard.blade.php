@@ -338,10 +338,14 @@ $greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good
 
         @include('admin.dashboard.partials.ot-drive-banner-slider', ['driveSlides' => $driveSlides ?? []])
 
-        @if($cardsToRender->isEmpty() && empty($enabledWidgetKeys))
+        @include('admin.dashboard.partials.module-cards')
+
+        {{-- Module cards fill the page, but a login that hid every card still needs the way back. --}}
+        @php $noModuleCards = ($moduleCards ?? collect())->isEmpty(); @endphp
+        @if($cardsToRender->isEmpty() && empty($enabledWidgetKeys) && ($noModuleCards || $hiddenCardCount > 0))
         <div class="ds-empty-state mb-4">
             <i class="bi bi-grid-3x3-gap fs-2 d-block mb-2 opacity-50" aria-hidden="true"></i>
-            <p class="fw-semibold text-body mb-1">Nothing on this dashboard yet</p>
+            <p class="fw-semibold text-body mb-1">{{ $noModuleCards ? 'Nothing on this dashboard yet' : 'Your dashboard cards are hidden' }}</p>
             @if($hiddenCardCount > 0)
             <p class="small mb-0">You have hidden every card here. Use <strong>Customise</strong> to show them again.</p>
             @else

@@ -39,6 +39,8 @@
     // opens on that module's dashboard; any other module opens on its first menu.
     $userRoleIds = auth()->check() ? auth()->user()->roles->pluck('id')->all() : [];
     $modulesWithDashboard = \App\Models\DashboardCard::moduleIdsVisibleTo($userRoleIds);
+    // A module where this login has module cards (its sidebar groups as cards) opens on its dashboard too.
+    $modulesWithDashboard = array_merge($modulesWithDashboard, app(\App\Services\SidebarMenu\SidebarMenuTree::class)->categoryIdsWithCards());
     foreach ($sidebarMenus as $cat) {
         $tabHash = $cat->slug === 'home' ? '#home' : '#tab-' . $cat->slug;
         if ($tabHash === '#home') {

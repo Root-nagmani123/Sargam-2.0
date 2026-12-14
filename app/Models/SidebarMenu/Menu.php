@@ -20,16 +20,16 @@ class Menu extends Model
 
     protected $guarded = [];
 
-    public function category()
+    public function category(): \Illuminate\Database\Eloquent\Relations\BelongsTo
     {
         return $this->belongsTo(SidebarCategory::class, 'category_id');
     }
 
-    public function group()
+    public function group(): \Illuminate\Database\Eloquent\Relations\BelongsTo
     {
         return $this->belongsTo(MenuGroup::class, 'group_id');
     }
-    public function children()
+    public function children(): \Illuminate\Database\Eloquent\Relations\HasMany
     {
         return $this->hasMany(Menu::class, 'parent_id')
             ->where('is_active', 1)
@@ -37,7 +37,7 @@ class Menu extends Model
             ->with('children');
     }
 
-    public function parent()
+    public function parent(): \Illuminate\Database\Eloquent\Relations\BelongsTo
     {
         return $this->belongsTo(Menu::class, 'parent_id');
     }
