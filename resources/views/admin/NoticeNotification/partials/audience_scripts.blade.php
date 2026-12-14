@@ -25,7 +25,8 @@
     // so a later cascade must not silently re-apply a stale saved selection.
     var presetPending = true;
 
-    var $target = $('#targetAudience');
+    // One checkbox per target audience; a notice may go to several at once.
+    var $target = $('#targetAudience input[type="checkbox"]');
     var $otBox = $('#otAudienceBox');
     var $staffBox = $('#staffAudienceBox');
     var $course = $('#courseSelect');
@@ -423,53 +424,56 @@
         }
     }
 
+    /** The ticked audiences, joined as the server stores them. */
+    function targetValue() {
+        return $target.filter(':checked').map(function () { return this.value; }).get().join(', ');
+    }
+
+    // Each side is filled when it opens and reset when it closes; one that stays
+    // open keeps its picks while the other audience is ticked or unticked.
     function applyTargetAudience() {
-        var value = $target.val();
+        var value = targetValue();
         var usePreset = presetPending;
         presetPending = false;
 
         if (isOfficerTrainee(value)) {
-            $otBox.removeClass('d-none');
-            $staffBox.addClass('d-none');
-            setAllOptions($department, false);
-            $staffScope.val(MODE_ALL);
-            $staffScopeBox.addClass('d-none');
-            $employeeBox.addClass('d-none');
-            clearMultiSelect($employee);
+            if (usePreset || $otBox.hasClass('d-none')) {
+                $otBox.removeClass('d-none');
 
-            loadCourses(function (items) {
-                fillMultiSelect($course, items, usePreset ? preset.course_master_pks : []);
+                loadCourses(function (items) {
+                    fillMultiSelect($course, items, usePreset ? preset.course_master_pks : []);
 
-                applyCourseSelection(
-                    usePreset ? preset.ot_scope : null,
-                    usePreset ? preset.group_type_map_pks : [],
-                    usePreset ? preset.student_pks : []
-                );
-            });
-
-            return;
+                    applyCourseSelection(
+                        usePreset ? preset.ot_scope : null,
+                        usePreset ? preset.group_type_map_pks : [],
+                        usePreset ? preset.student_pks : []
+                    );
+                });
+            }
+        } else {
+            $otBox.addClass('d-none');
+            setAllOptions($course, false);
+            $otScope.val(MODE_ALL);
+            $otScopeBox.addClass('d-none');
+            $groupBox.addClass('d-none');
+            $studentBox.addClass('d-none');
+            $previewBox.addClass('d-none');
+            clearMultiSelect($group);
+            clearMultiSelect($student);
         }
 
-        $otBox.addClass('d-none');
-        setAllOptions($course, false);
-        $otScope.val(MODE_ALL);
-        $otScopeBox.addClass('d-none');
-        $groupBox.addClass('d-none');
-        $studentBox.addClass('d-none');
-        $previewBox.addClass('d-none');
-        clearMultiSelect($group);
-        clearMultiSelect($student);
-
         if (isStaffFaculty(value)) {
-            $staffBox.removeClass('d-none');
+            if (usePreset || $staffBox.hasClass('d-none')) {
+                $staffBox.removeClass('d-none');
 
-            fillMultiSelect($department, departmentItems, usePreset ? (preset.department_master_pks || []) : []);
+                fillMultiSelect($department, departmentItems, usePreset ? (preset.department_master_pks || []) : []);
 
-            if (usePreset && preset.staff_scope) {
-                $staffScope.val(String(preset.staff_scope));
+                if (usePreset && preset.staff_scope) {
+                    $staffScope.val(String(preset.staff_scope));
+                }
+
+                applyStaffScope(usePreset ? preset.employee_pks : []);
             }
-
-            applyStaffScope(usePreset ? preset.employee_pks : []);
             return;
         }
 
@@ -483,7 +487,14 @@
 
     /* ---------------- wiring ---------------- */
 
-    $target.on('change', applyTargetAudience);
+    $target.on('change', function () {
+        // "All" already covers everyone, so it cannot be ticked with another audience.
+        if (this.checked) {
+            $target.not(this).filter(this.value === 'All' ? '*' : '[value="All"]').prop('checked', false);
+        }
+
+        applyTargetAudience();
+    });
     $course.on('change', function () {
         refreshCount($course);
         applyCourseSelection(null, selectedValues($group), selectedValues($student), true);
@@ -522,8 +533,15 @@
         setAllOptions($('#' + $(this).data('target')), false);
     });
 
+    // A saved notice holds "Office trainee, Staff/Faculty"; old() after a bounce is the posted list.
     if (preset.target_audience) {
-        $target.val(preset.target_audience);
+        var presetTargets = Array.isArray(preset.target_audience)
+            ? preset.target_audience.map(String)
+            : String(preset.target_audience).split(', ');
+
+        $target.each(function () {
+            this.checked = presetTargets.indexOf(this.value) !== -1;
+        });
     }
 
     applyTargetAudience();
