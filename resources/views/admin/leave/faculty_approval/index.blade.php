@@ -16,8 +16,9 @@
     <x-session_message />
 
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
+        <div class="d-flex flex-wrap align-items-center gap-3">
         <ul class="nav nav-pills gap-2 p-1 rounded-1 programme-status-tabs bg-white" role="group"
-            aria-label="Filter by approval status">
+            id="approvalStatusTabs" aria-label="Filter by approval status">
             <li class="nav-item" role="presentation">
                 <button type="button" class="nav-link rounded-1 px-4 py-2 fw-semibold programme-status-pill active"
                     data-status="1" aria-pressed="true" aria-current="true">Pending</button>
@@ -31,6 +32,18 @@
                     data-status="3" aria-pressed="false">Rejected</button>
             </li>
         </ul>
+        <ul class="nav nav-pills gap-2 p-1 rounded-1 programme-status-tabs bg-white" role="group"
+            id="courseStatusTabs" aria-label="Filter by course status">
+            <li class="nav-item" role="presentation">
+                <button type="button" class="nav-link rounded-1 px-4 py-2 fw-semibold programme-status-pill active"
+                    data-course-status="active" aria-pressed="true" aria-current="true">Active</button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button type="button" class="nav-link rounded-1 px-4 py-2 fw-semibold programme-status-pill"
+                    data-course-status="archive" aria-pressed="false">Archived</button>
+            </li>
+        </ul>
+        </div>
         <div class="dropdown">
             <button type="button" id="leaveApprovalDownload" class="btn fl-download-btn dropdown-toggle"
                 data-bs-toggle="dropdown" aria-expanded="false">
@@ -161,6 +174,19 @@
 $(function () {
     const exportUrl = "{{ route('faculty.leave-approval.export') }}";
     let currentStatus = '1';
+    let currentCourseStatus = 'active';
+
+    // Course Name options per course tab: Active = running courses, Archived = the rest.
+    // Sent as [{pk, name}] lists: an object keyed by pk would be re-sorted by pk in JS.
+    @php
+        $toCourseList = fn ($list) => collect($list ?? [])->map(fn ($name, $pk) => ['pk' => $pk, 'name' => $name])->values();
+        $activeCourseList = $toCourseList($courses ?? []);
+        $archivedCourseList = $toCourseList($archivedCourses ?? []);
+    @endphp
+    const coursesByStatus = {
+        active: @json($activeCourseList),
+        archive: @json($archivedCourseList),
+    };
 
     const table = $('#faculty-leave-approval-table').DataTable({
         processing: true,
@@ -171,6 +197,7 @@ $(function () {
             url: "{{ route('faculty.leave-approval.index') }}",
             data: function (d) {
                 d.status = currentStatus;
+                d.course_status = currentCourseStatus;
                 d.course_filter = $('#courseFilter').val();
                 d.leave_type_filter = $('#leaveTypeFilter').val();
                 d.from_date = $('#timePeriodFilter').data('from') || '';
@@ -199,11 +226,35 @@ $(function () {
     });
 
     /* ── Status tabs (Pending / Approved / Rejected) ── */
-    $('.programme-status-tabs .programme-status-pill').on('click', function () {
-        $('.programme-status-tabs .programme-status-pill')
+    $('#approvalStatusTabs .programme-status-pill').on('click', function () {
+        $('#approvalStatusTabs .programme-status-pill')
             .removeClass('active').attr('aria-pressed', 'false').removeAttr('aria-current');
         $(this).addClass('active').attr('aria-pressed', 'true').attr('aria-current', 'true');
         currentStatus = String($(this).data('status'));
+        table.ajax.reload();
+    });
+
+    /* ── Course status tabs (Active / Archived) ── */
+    function populateCourseFilter(status) {
+        const $sel = $('#courseFilter');
+        $sel.find('option:not(:first)').remove();
+        $.each(coursesByStatus[status] || [], function (i, course) {
+            $sel.append($('<option>', { value: course.pk, text: course.name }));
+        });
+        $sel.val('');
+    }
+
+    function setCourseStatusTab(status) {
+        $('#courseStatusTabs .programme-status-pill')
+            .removeClass('active').attr('aria-pressed', 'false').removeAttr('aria-current');
+        $('#courseStatusTabs .programme-status-pill[data-course-status="' + status + '"]')
+            .addClass('active').attr('aria-pressed', 'true').attr('aria-current', 'true');
+        currentCourseStatus = status;
+        populateCourseFilter(status);
+    }
+
+    $('#courseStatusTabs .programme-status-pill').on('click', function () {
+        setCourseStatusTab(String($(this).data('course-status')));
         table.ajax.reload();
     });
 
@@ -251,11 +302,12 @@ $(function () {
         $('#leaveTypeFilter').val('');
         $period.val('').removeData('from').removeData('to');
         table.search('');
-        $('.programme-status-tabs .programme-status-pill')
+        $('#approvalStatusTabs .programme-status-pill')
             .removeClass('active').attr('aria-pressed', 'false').removeAttr('aria-current');
-        $('.programme-status-tabs .programme-status-pill[data-status="1"]')
+        $('#approvalStatusTabs .programme-status-pill[data-status="1"]')
             .addClass('active').attr('aria-pressed', 'true').attr('aria-current', 'true');
         currentStatus = '1';
+        setCourseStatusTab('active');
         table.ajax.reload();
     });
 
@@ -264,6 +316,7 @@ $(function () {
         const params = $.param({
             format: format,
             status: currentStatus,
+            course_status: currentCourseStatus,
             course_filter: $('#courseFilter').val() || '',
             leave_type_filter: $('#leaveTypeFilter').val() || '',
             from_date: $period.data('from') || '',

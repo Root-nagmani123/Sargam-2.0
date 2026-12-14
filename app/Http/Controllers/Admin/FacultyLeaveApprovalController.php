@@ -42,7 +42,8 @@ class FacultyLeaveApprovalController extends Controller
         }
 
         return view('admin.leave.faculty_approval.index', [
-            'courses' => $this->getFilterCourses(),
+            'courses' => $this->getFilterCourses('active'),
+            'archivedCourses' => $this->getFilterCourses('archive'),
             'leaveTypes' => self::LEAVE_TYPE_OPTIONS,
         ]);
     }
@@ -144,6 +145,15 @@ class FacultyLeaveApprovalController extends Controller
         } elseif ($request->filled('status')) {
             // A specific status tab was chosen.
             $query->where('status', (int) $request->status);
+        }
+
+        // Active / Archived course tabs. Only applied when the page sends it, so the
+        // "Pending Leave Approvals" dashboard card (dashboardPendingCount) is unchanged.
+        $courseStatus = $this->courseStatusFilter($request);
+        if ($courseStatus === 'active') {
+            $query->whereHas('course', fn ($q) => $q->activeRunning());
+        } elseif ($courseStatus === 'archive') {
+            $query->whereHas('course', fn ($q) => $q->archived());
         }
 
         if ($request->filled('course_filter')) {
@@ -328,6 +338,10 @@ class FacultyLeaveApprovalController extends Controller
         $status = $request->filled('status') ? (int) $request->input('status') : LeaveApplication::STATUS_PENDING;
         $parts[] = 'Status: ' . ($statusLabels[$status] ?? 'All');
 
+        if ($this->courseStatusFilter($request) !== '') {
+            $parts[] = 'Course Status: ' . ($this->courseStatusFilter($request) === 'archive' ? 'Archived' : 'Active');
+        }
+
         if ($request->filled('course_filter')) {
             $courseName = CourseMaster::where('pk', (int) $request->input('course_filter'))->value('course_name');
             if ($courseName) {
@@ -364,6 +378,10 @@ class FacultyLeaveApprovalController extends Controller
 
         if (isset($statusMap[$in('status')])) {
             $parts[] = 'Status: ' . $statusMap[$in('status')];
+        }
+
+        if ($this->courseStatusFilter($request) !== '') {
+            $parts[] = 'Course Status: ' . ($this->courseStatusFilter($request) === 'archive' ? 'Archived' : 'Active');
         }
 
         if ($in('course_filter') !== '') {
@@ -456,10 +474,23 @@ class FacultyLeaveApprovalController extends Controller
     }
 
     /**
-     * Running courses (CourseMaster::activeRunning) the user can access that have
-     * at least one listed leave, for the Course Name dropdown.
+     * The Active / Archived course tab: 'active', 'archive', or '' when not sent
+     * or not one of the two.
      */
-    protected function getFilterCourses()
+    protected function courseStatusFilter(Request $request): string
+    {
+        $value = $request->input('course_status');
+        $value = is_scalar($value) ? strtolower((string) $value) : '';
+
+        return in_array($value, ['active', 'archive'], true) ? $value : '';
+    }
+
+    /**
+     * Courses the user can access that have at least one listed leave, for the
+     * Course Name dropdown: running ones (CourseMaster::activeRunning) for the
+     * Active tab, the rest (CourseMaster::archived) for the Archived tab.
+     */
+    protected function getFilterCourses(string $status = 'active')
     {
         $coursePks = $this->approvalService->getAccessibleCourseIds();
 
@@ -474,9 +505,9 @@ class FacultyLeaveApprovalController extends Controller
             return collect();
         }
 
-        // Dropdown lists running courses only (active, end date not passed); the
-        // table itself still lists every course's leaves when no course is picked.
-        return CourseMaster::activeRunning()
+        $courses = $status === 'archive' ? CourseMaster::archived() : CourseMaster::activeRunning();
+
+        return $courses
             ->whereIn('pk', $ids)
             ->orderBy('course_name')
             ->pluck('course_name', 'pk');
