@@ -2,17 +2,15 @@
 @section('title', 'Sample Document Master')
 
 @section('setup_content')
-<div class="container-fluid py-3">
-
-    <div class="d-flex align-items-center flex-wrap gap-2 mb-3">
-        <h4 class="mb-0"><i class="bi bi-folder2-open me-2"></i>Sample Document Master</h4>
-        <span class="badge bg-info">Joining Documents</span>
-        <button class="btn btn-sm btn-primary ms-auto" data-bs-toggle="modal" data-bs-target="#addSampleModal">
-            <i class="bi bi-plus-circle me-1"></i>Add Sample Document
+<div class="container-fluid">
+    <x-breadcrum title="Sample Document Master">
+        <button type="button" class="btn btn-primary d-inline-flex align-items-center gap-2 px-4 rounded-1 fw-semibold" data-bs-toggle="modal" data-bs-target="#addSampleModal">
+            <i class="bi bi-plus-lg" aria-hidden="true"></i>
+            <span>Add Sample Document</span>
         </button>
-    </div>
+    </x-breadcrum>
 
-    <p class="text-muted small">
+    <p class="text-muted small mb-3">
         Manage the downloadable <strong>sample / blank form</strong> shown against each joining document in the
         registration form. Uploading or replacing a file here updates it for every form that uses that document —
         candidate uploads are not affected.
@@ -32,64 +30,80 @@
         </div>
     @endif
 
-    <div class="card border-0 shadow-sm">
-        <div class="card-body p-0">
-            <div class="table-responsive">
-                <table class="table table-bordered align-middle table-hover mb-0">
-                    <thead class="table-light">
-                        <tr>
-                            <th style="width:60px;">Order</th>
-                            <th>Document Title</th>
-                            <th>Field Code</th>
-                            <th>Section</th>
-                            <th style="width:130px;">Sample</th>
-                            <th style="width:90px;">Active</th>
-                            <th style="width:160px;">Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @forelse($samples as $sample)
+    <div class="card border-0 shadow-sm rounded-2">
+        <div class="card-body">
+            <div class="programme-dt-panel">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0 w-100 programme-dt-table" id="sampleDocumentsTable">
+                        <thead>
                             <tr>
-                                <td class="text-center">{{ $sample->display_order }}</td>
-                                <td class="small fw-semibold">{{ $sample->document_title ?: '—' }}</td>
-                                <td><code class="small">{{ $sample->field_name }}</code></td>
-                                <td class="small text-muted">{{ $sample->section ?: '—' }}</td>
-                                <td class="text-center">
-                                    @if($sample->sample_file_path)
-                                        <a href="{{ asset(ltrim($sample->sample_file_path, '/')) }}" target="_blank"
-                                           rel="noopener" class="btn btn-link btn-sm p-0">
-                                            <i class="bi bi-file-earmark-pdf me-1"></i>View
-                                        </a>
-                                    @else
-                                        <span class="text-muted small">—</span>
-                                    @endif
-                                </td>
-                                <td class="text-center">
-                                    @if($sample->is_active)
-                                        <span class="badge bg-success">Yes</span>
-                                    @else
-                                        <span class="badge bg-secondary">No</span>
-                                    @endif
-                                </td>
-                                <td>
-                                    <button class="btn btn-sm btn-outline-primary"
-                                            data-bs-toggle="modal" data-bs-target="#editSampleModal{{ $sample->id }}">
-                                        <i class="bi bi-pencil"></i>
-                                    </button>
-                                    <form action="{{ route('fc-reg.admin.sample-documents.destroy', $sample) }}"
-                                          method="POST" class="d-inline"
-                                          onsubmit="return confirm('Remove this sample document?');">
-                                        @csrf @method('DELETE')
-                                        <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
-                                    </form>
-                                </td>
+                                <th scope="col" style="width:70px;">Order</th>
+                                <th scope="col">Document Title</th>
+                                <th scope="col">Field Code</th>
+                                <th scope="col">Section</th>
+                                <th scope="col">Sample</th>
+                                <th scope="col">Status</th>
+                                <th scope="col">Action</th>
                             </tr>
-                        @empty
-                            <tr><td colspan="7" class="text-center text-muted py-4">No sample documents yet.</td></tr>
-                        @endforelse
-                    </tbody>
-                </table>
+                        </thead>
+                        <tbody>
+                            @forelse($samples as $sample)
+                                <tr>
+                                    <td>{{ $sample->display_order }}</td>
+                                    <td class="fw-semibold">{{ $sample->document_title ?: '—' }}</td>
+                                    <td><code class="small">{{ $sample->field_name }}</code></td>
+                                    <td class="text-muted">{{ $sample->section ?: '—' }}</td>
+                                    <td>
+                                        @if($sample->sample_file_path)
+                                            <a href="{{ asset(ltrim($sample->sample_file_path, '/')) }}" target="_blank"
+                                               rel="noopener" class="ds-act ds-act--view">
+                                                <span class="ds-act__icon"><i class="bi bi-file-earmark-text" aria-hidden="true"></i></span>
+                                                <span class="ds-act__label">View</span>
+                                            </a>
+                                        @else
+                                            <span class="text-muted small">—</span>
+                                        @endif
+                                    </td>
+                                    <td><span class="ds-status {{ $sample->is_active ? 'ds-status--success' : 'ds-status--danger' }}">{{ $sample->is_active ? 'Active' : 'Inactive' }}</span></td>
+                                    <td>
+                                        <div class="ds-act-group" role="group" aria-label="Row actions">
+                                            <button type="button" class="ds-act ds-act--edit"
+                                                    data-bs-toggle="modal" data-bs-target="#editSampleModal{{ $sample->id }}">
+                                                <span class="ds-act__icon"><i class="bi bi-pencil" aria-hidden="true"></i></span>
+                                                <span class="ds-act__label">Edit</span>
+                                            </button>
+                                            <form action="{{ route('fc-reg.admin.sample-documents.destroy', $sample) }}"
+                                                  method="POST" class="ds-act-form"
+                                                  onsubmit="return confirm('Remove this sample document?');">
+                                                @csrf @method('DELETE')
+                                                <button type="submit" class="ds-act ds-act--del">
+                                                    <span class="ds-act__icon"><i class="bi bi-trash" aria-hidden="true"></i></span>
+                                                    <span class="ds-act__label">Delete</span>
+                                                </button>
+                                            </form>
+                                        </div>
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr>
+                                    <td colspan="7">
+                                        <div class="ds-empty-state">
+                                            <i class="bi bi-inbox" aria-hidden="true"></i>
+                                            <p class="mb-0">No sample documents yet.</p>
+                                        </div>
+                                    </td>
+                                </tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
             </div>
+
+            @if($samples->count())
+                <div class="programme-dt-footer d-flex flex-wrap align-items-center justify-content-end gap-3 mt-3">
+                    <div class="ds-footer-count">Showing {{ number_format($samples->count()) }} items</div>
+                </div>
+            @endif
         </div>
     </div>
 </div>
@@ -98,13 +112,13 @@
 @foreach($samples as $sample)
     <div class="modal fade" id="editSampleModal{{ $sample->id }}" tabindex="-1">
         <div class="modal-dialog">
-            <form class="modal-content"
+            <form class="modal-content ds-modal border-0 shadow"
                   action="{{ route('fc-reg.admin.sample-documents.update', $sample) }}"
                   method="POST" enctype="multipart/form-data">
                 @csrf @method('PUT')
                 <div class="modal-header">
                     <h6 class="modal-title">Edit — {{ $sample->field_name }}</h6>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
                     <div class="mb-2">
@@ -149,8 +163,8 @@
                     </div>
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-sm btn-primary">Save</button>
+                    <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn ds-btn-submit">Save</button>
                 </div>
             </form>
         </div>
@@ -160,12 +174,12 @@
 {{-- Add modal --}}
 <div class="modal fade" id="addSampleModal" tabindex="-1">
     <div class="modal-dialog">
-        <form class="modal-content" action="{{ route('fc-reg.admin.sample-documents.store') }}"
+        <form class="modal-content ds-modal border-0 shadow" action="{{ route('fc-reg.admin.sample-documents.store') }}"
               method="POST" enctype="multipart/form-data">
             @csrf
             <div class="modal-header">
                 <h6 class="modal-title">Add Sample Document</h6>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
                 <div class="mb-2">
@@ -194,8 +208,8 @@
                 </div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                <button type="submit" class="btn btn-sm btn-primary">Add</button>
+                <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn ds-btn-submit">Add</button>
             </div>
         </form>
     </div>

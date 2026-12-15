@@ -170,8 +170,10 @@
                                 updateTableAfterSave(null);
                                 bootstrap.Modal.getInstance(document.getElementById('dutyTypeModal'))?.hide();
                             } else if (res.status === 422) {
-                                // Validation errors: re-render returned HTML into modal
+                                // Laravel answers AJAX validation with JSON: show it under the
+                                // fields; only an HTML body replaces the modal content.
                                 const html = await res.text();
+                                if (window.SargamForm && SargamForm.showResponseErrors(form, html)) return;
                                 const modalBody = document.querySelector('#dutyTypeModal .modal-body');
                                 modalBody.innerHTML = html;
                             } else {

@@ -4677,8 +4677,12 @@ class CalendarController extends Controller
 
         // return response()->json($event);
     }
-    public function editEventPage($hash)
+    public function editEventPage(Request $request, $hash)
     {
+        $returnFilters = $this->guestTaClaimReturnFilters($request->query());
+        $returnUrl = $returnFilters
+            ? route('guest-ta-claim.claims.create', $returnFilters)
+            : route('calendar.index');
         $id    = decrypt($hash);
         $event = CalendarEvent::findOrFail($id);
         $event->START_DATE = Carbon::parse($event->START_DATE)->format('Y-m-d');
@@ -4724,13 +4728,31 @@ class CalendarController extends Controller
             'venueMaster',
             'classSessionMaster',
             'sectors',
-            'facultyRoles'
+            'facultyRoles',
+            'returnFilters',
+            'returnUrl'
         ));
+    }
+
+    protected function guestTaClaimReturnFilters(array $input): ?array
+    {
+        $filters = [
+            'course_id' => $input['return_course_id'] ?? null,
+            'from' => $input['return_from'] ?? null,
+            'to' => $input['return_to'] ?? null,
+        ];
+        $validator = \Illuminate\Support\Facades\Validator::make($filters, [
+            'course_id' => ['required', 'string', 'max:64'],
+            'from' => ['required', 'date_format:Y-m-d'],
+            'to' => ['required', 'date_format:Y-m-d', 'after_or_equal:from'],
+        ]);
+
+        return $validator->fails() ? null : $validator->validated();
     }
 
     public function update_event(Request $request, $hash)
     {
-        abort_unless(hasRole('Training') || hasRole('Super Admin') || hasRole('Admin') || hasRole('Training MCTP Admin') || hasRole('Training IST') || hasRole('Training-Induction'), 403);
+        abort_unless(hasRole('Training') || hasRole('Super Admin') || hasRole('Admin') || hasRole('Training MCTP Admin') || hasRole('Training IST') || hasRole('Training-Induction') || hasRole('Ta And Training'), 403);
         $id = decrypt($hash);
         $validated = $request->validate([
             'Course_name'      => 'required|integer',
@@ -4832,6 +4854,12 @@ class CalendarController extends Controller
         }
 
         $this->syncSupportingFacultyFeedback($event, $facultyDetails);
+
+        $returnFilters = $this->guestTaClaimReturnFilters($request->all());
+        if ($returnFilters) {
+            return redirect()->route('guest-ta-claim.claims.create', $returnFilters)
+                ->with('gtc_success', 'Event updated successfully.');
+        }
 
         return redirect()->route('calendar.index')->with('success', 'Event updated successfully.');
     }

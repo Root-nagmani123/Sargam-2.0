@@ -9,64 +9,58 @@
     $oldStatus = old('status', $itemsubcategory ? ($itemsubcategory->status ?? 'active') : 'active');
 @endphp
 
-<div class="row">
-    <div class="col-md-12 mb-3">
-        <label class="form-label">Category <span class="text-danger">*</span></label>
-        <select name="category_id" class="form-select" required>
+<div class="row g-3">
+    <div class="col-md-6">
+        <label for="isc_category_id" class="ds-form-label">Category <span class="ds-req" aria-hidden="true">*</span></label>
+        <select name="category_id" id="isc_category_id" class="form-select ds-control @error('category_id') is-invalid @enderror" required aria-required="true" @error('category_id') aria-invalid="true" aria-describedby="isc_category_id_error" @enderror>
             <option value="">Select Category</option>
             @foreach($categories as $cat)
                 <option value="{{ $cat->id }}" {{ (string)$oldCategoryId === (string)$cat->id ? 'selected' : '' }}>{{ $cat->category_name }}</option>
             @endforeach
         </select>
-        @error('category_id')<div class="text-danger small">{{ $message }}</div>@enderror
+        @error('category_id')<div id="isc_category_id_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
     </div>
-</div>
 
-<div class="row">
-    <div class="col-md-12 mb-3">
-        <label class="form-label">Item Name <span class="text-danger">*</span></label>
-        <input type="text" name="item_name" class="form-control" required value="{{ $oldItemName }}"
+    <div class="col-md-6">
+        <label for="isc_item_name" class="ds-form-label">Item Name <span class="ds-req" aria-hidden="true">*</span></label>
+        <input type="text" name="item_name" id="isc_item_name" class="form-control ds-control @error('item_name') is-invalid @enderror" required aria-required="true" value="{{ $oldItemName }}"
                pattern="[a-zA-Z0-9\s\-]+"
-               title="Only letters, numbers, spaces and hyphens allowed. No special characters.">
-        <div class="text-muted small">Letters, numbers, spaces and hyphens only.</div>
-        @error('item_name')<div class="text-danger small">{{ $message }}</div>@enderror
-    </div>
-</div>
-
-<div class="row">
-    <div class="col-md-6 mb-3">
-        <label class="form-label">Item Code <span class="text-danger">*</span></label>
-        <input type="text" name="item_code" class="form-control bg-light" value="{{ old('item_code', $itemsubcategory ? $itemsubcategory->item_code : '') }}" readonly placeholder="Auto-generated on save">
-        <div class="text-muted small">Mandatory. Auto-generated.</div>
-        @error('item_code')<div class="text-danger small">{{ $message }}</div>@enderror
+               title="Only letters, numbers, spaces and hyphens allowed. No special characters."
+               aria-describedby="isc_item_name_help @error('item_name') isc_item_name_error @enderror" @error('item_name') aria-invalid="true" @enderror>
+        <div id="isc_item_name_help" class="ds-form-help">Letters, numbers, spaces and hyphens only.</div>
+        @error('item_name')<div id="isc_item_name_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
     </div>
 
-    <div class="col-md-6 mb-3">
-        <label class="form-label">Unit Measurement <span class="text-danger">*</span></label>
-        <input type="text" name="unit_measurement" class="form-control" value="{{ $oldUnitMeasurement }}" placeholder="e.g., kg, liter, piece" required
+    <div class="col-md-6">
+        <label for="isc_item_code" class="ds-form-label">Item Code</label>
+        <input type="text" name="item_code" id="isc_item_code" class="form-control ds-control @error('item_code') is-invalid @enderror" value="{{ old('item_code', $itemsubcategory ? $itemsubcategory->item_code : '') }}" readonly placeholder="Auto-generated on save" aria-describedby="isc_item_code_help @error('item_code') isc_item_code_error @enderror">
+        <div id="isc_item_code_help" class="ds-form-help">Auto-generated on save.</div>
+        @error('item_code')<div id="isc_item_code_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+    </div>
+
+    <div class="col-md-6">
+        <label for="isc_unit_measurement" class="ds-form-label">Unit Measurement <span class="ds-req" aria-hidden="true">*</span></label>
+        <input type="text" name="unit_measurement" id="isc_unit_measurement" class="form-control ds-control @error('unit_measurement') is-invalid @enderror" value="{{ $oldUnitMeasurement }}" placeholder="e.g., kg, liter, piece" required aria-required="true"
                pattern="[a-zA-Z0-9\s\-\/\.]+"
-               title="Only letters, numbers, spaces, hyphens, slashes and periods allowed. No special characters.">
-        <div class="text-muted small">Letters, numbers, spaces, hyphens, slashes and periods only.</div>
-        @error('unit_measurement')<div class="text-danger small">{{ $message }}</div>@enderror
+               title="Only letters, numbers, spaces, hyphens, slashes and periods allowed. No special characters."
+               aria-describedby="isc_unit_measurement_help @error('unit_measurement') isc_unit_measurement_error @enderror" @error('unit_measurement') aria-invalid="true" @enderror>
+        <div id="isc_unit_measurement_help" class="ds-form-help">Letters, numbers, spaces, hyphens, slashes and periods only.</div>
+        @error('unit_measurement')<div id="isc_unit_measurement_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
     </div>
-</div>
 
-<div class="row">
-    <div class="col-md-6 mb-3">
-        <label class="form-label">Status</label>
-        <select name="status" class="form-control">
+    <div class="col-md-6">
+        <label for="isc_status" class="ds-form-label">Status</label>
+        <select name="status" id="isc_status" class="form-select ds-control @error('status') is-invalid @enderror" aria-describedby="isc_status_help @error('status') isc_status_error @enderror">
             <option value="active" {{ $oldStatus === 'active' ? 'selected' : '' }}>Active</option>
             <option value="inactive" {{ $oldStatus === 'inactive' ? 'selected' : '' }}>Inactive</option>
         </select>
-        <div class="text-muted small">Default is Active.</div>
-        @error('status')<div class="text-danger small">{{ $message }}</div>@enderror
+        <div id="isc_status_help" class="ds-form-help">Default is Active.</div>
+        @error('status')<div id="isc_status_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
     </div>
-</div>
 
-<div class="row">
-    <div class="col-md-12 mb-3">
-        <label class="form-label">Description</label>
-        <textarea name="description" class="form-control" rows="3">{{ $oldDesc }}</textarea>
-        @error('description')<div class="text-danger small">{{ $message }}</div>@enderror
+    <div class="col-12">
+        <label for="isc_description" class="ds-form-label">Description</label>
+        <textarea name="description" id="isc_description" class="form-control ds-control @error('description') is-invalid @enderror" rows="3" @error('description') aria-invalid="true" aria-describedby="isc_description_error" @enderror>{{ $oldDesc }}</textarea>
+        @error('description')<div id="isc_description_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
     </div>
 </div>

@@ -537,6 +537,7 @@ $(function () {
         var $removeFile = $form.find('#removeFile');
 
         function clearPairError() {
+            SargamForm.clearErrors(form);
             $url.removeClass('is-invalid');
             $file.removeClass('is-invalid');
             $pairError.text('');
@@ -575,17 +576,16 @@ $(function () {
                 $submit.prop('disabled', false).html(caption);
 
                 if (xhr.status === 422 && xhr.responseJSON && xhr.responseJSON.errors) {
-                    var errors = xhr.responseJSON.errors;
-                    var pair = (errors.url_or_file || errors.url || errors.file || [])[0];
+                    var errors = $.extend({}, xhr.responseJSON.errors);
+                    var pair = (errors.url_or_file || [])[0];
+                    delete errors.url_or_file;
+                    // Each message under its own field (public/js/form-errors.js).
+                    SargamForm.showErrors(form, errors);
                     if (pair) {
                         $url.addClass('is-invalid');
                         $file.addClass('is-invalid');
                         $pairError.text(pair);
                     }
-                    $.each(errors, function (field, msgs) {
-                        $form.find('[name="' + field + '"]').addClass('is-invalid');
-                        if (typeof toastr !== 'undefined') { toastr.error(msgs[0]); }
-                    });
                     return;
                 }
 

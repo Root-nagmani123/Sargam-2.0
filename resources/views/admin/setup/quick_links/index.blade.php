@@ -1,106 +1,7 @@
 @extends('admin.layouts.master')
 @section('title', 'Quick Links')
-@section('setup_content')
-    <div class="container-fluid">
-        <x-breadcrum title="Quick Links">
-            <div class="gap-2">
-                <button type="button" class="btn btn-outline-primary" id="quickLinksSaveOrder" disabled>
-                            Save Order
-                        </button>
-                        <a href="{{ route('admin.setup.quick_links.create') }}" class="btn btn-primary" id="openCreateQuickLink">
-                            <i class="material-icons material-symbols-rounded" style="font-size:20px;vertical-align:middle;">add</i>
-                            Add Quick Link
-                        </a>
-            </div>
-        </x-breadcrum>
-        <div class="card">
-            <div class="card-body">
 
-                <div class="table-responsive">
-                    <table class="table datatable" id="quickLinksTable" data-export="false">
-                        <thead>
-                            <tr>
-                                <th style="width:70px;">S.No.</th>
-                                <th>Label</th>
-                                <th>URL</th>
-                                <th style="width:90px;">Order</th>
-                                <th style="width:160px;">Open</th>
-                                <th style="width:140px;">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @forelse($quickLinks as $index => $link)
-                                <tr data-quicklink-id="{{ $link->id }}">
-                                    <td>{{ $index + 1 }}</td>
-                                    <td>{{ $link->label }}</td>
-                                    <td style="max-width:360px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"
-                                        title="{{ $link->url }}">
-                                        {{ $link->url }}
-                                    </td>
-                                    <td>
-                                        <span class="quicklink-drag-handle text-muted" draggable="true" title="Drag to reorder"
-                                            style="cursor: grab;">
-                                            <i class="material-icons material-symbols-rounded" style="font-size:20px;vertical-align:middle;">drag_handle</i>
-                                        </span>
-                                    </td>
-                                    <td>
-                                        {{ $link->target_blank ? 'New Tab' : 'Same Tab' }}
-                                    </td>
-                                    <td>
-                                        <div class="d-flex gap-2">
-                                            <a href="{{ route('admin.setup.quick_links.edit', encrypt($link->id)) }}"
-                                                class="text-primary openEditQuickLink" title="Edit">
-                                                <i class="material-icons material-symbols-rounded"
-                                                    style="font-size:22px;">edit</i>
-                                            </a>
-                                            
-
-                                            <form action="{{ route('admin.setup.quick_links.delete', encrypt($link->id)) }}"
-                                                method="POST"
-                                                onsubmit="return confirm('Delete this quick link?');">
-                                                @csrf
-                                                @method('DELETE')
-                                                <button type="submit" class="btn btn-link p-0 text-primary" title="Delete">
-                                                    <i class="material-icons material-symbols-rounded"
-                                                        style="font-size:22px;">delete</i>
-                                                </button>
-                                            </form>
-                                        </div>
-                                    </td>
-                                </tr>
-                            @empty
-                                <tr>
-                                    <td colspan="6" class="text-center text-muted">No Quick Links found.</td>
-                                </tr>
-                            @endforelse
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
-    </div>
-@endsection
-
-<!-- Modal -->
-<div class="modal fade" id="quickLinksModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
-    <div class="modal-dialog modal-md modal-dialog-centered">
-        <div class="modal-content border-0 shadow-lg">
-            <div class="modal-header" style="background:#af2910;">
-                <h5 class="modal-title text-white">Quick Link</h5>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <div class="modal-body">
-                <div class="text-center py-4 placeholder-loading">
-                    <div class="spinner-border text-primary" role="status">
-                        <span class="visually-hidden">Loading...</span>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-</div>
-
-@push('scripts')
+@push('styles')
 <style>
     /* Quick Links drag-and-drop visuals */
     #quickLinksTable tbody tr.dragging-quicklink-row {
@@ -108,15 +9,131 @@
     }
 
     #quickLinksTable tbody tr.drag-over-quicklink-row {
-        outline: 2px solid #0d6efd;
+        outline: 2px solid var(--ds-primary);
         outline-offset: -2px;
-        background: rgba(13, 110, 253, 0.05);
     }
 
     #quickLinksTable .quicklink-drag-handle {
         user-select: none;
+        cursor: grab;
+    }
+
+    /* URL is column 3, which the global table rule does not wrap — truncate it instead. */
+    #quickLinksTable .ql-url {
+        max-width: 360px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
 </style>
+@endpush
+
+@section('setup_content')
+    <div class="container-fluid">
+        <x-breadcrum title="Quick Links">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <button type="button" class="btn btn-outline-primary rounded-1 d-inline-flex align-items-center gap-2" id="quickLinksSaveOrder" disabled>
+                    Save Order
+                </button>
+                <a href="{{ route('admin.setup.quick_links.create') }}" class="btn btn-primary d-inline-flex align-items-center gap-2 px-4 rounded-1 fw-semibold" id="openCreateQuickLink">
+                    <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                    <span>Add Quick Link</span>
+                </a>
+            </div>
+        </x-breadcrum>
+
+        <div class="card border-0 shadow-sm rounded-2">
+            <div class="card-body">
+                <div class="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3 mb-4 programme-dt-toolbar">
+                    <div class="d-flex flex-wrap align-items-center gap-2 ms-lg-auto">
+                        <div id="quickLinksDtSearch" class="programme-dt-search" data-dt-search-for="quickLinksTable"></div>
+                    </div>
+                </div>
+
+                <div class="programme-dt-panel">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0 w-100 programme-dt-table datatable" id="quickLinksTable" data-export="false">
+                            <thead>
+                                <tr>
+                                    <th scope="col" style="width:70px;">S. No.</th>
+                                    <th scope="col">Label</th>
+                                    <th scope="col">URL</th>
+                                    <th scope="col" style="width:90px;">Order</th>
+                                    <th scope="col" style="width:120px;">Open</th>
+                                    <th scope="col" class="all" style="width:150px;">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @forelse($quickLinks as $index => $link)
+                                    <tr data-quicklink-id="{{ $link->id }}">
+                                        <td>{{ $index + 1 }}</td>
+                                        <td>{{ $link->label }}</td>
+                                        <td class="ql-url" title="{{ $link->url }}">{{ $link->url }}</td>
+                                        <td>
+                                            <span class="quicklink-drag-handle text-muted" draggable="true" title="Drag to reorder">
+                                                <i class="bi bi-grip-horizontal fs-5" aria-hidden="true"></i>
+                                                <span class="visually-hidden">Drag to reorder</span>
+                                            </span>
+                                        </td>
+                                        <td>
+                                            {{ $link->target_blank ? 'New Tab' : 'Same Tab' }}
+                                        </td>
+                                        <td>
+                                            <div class="ds-act-group" role="group" aria-label="Row actions">
+                                                <a href="{{ route('admin.setup.quick_links.edit', encrypt($link->id)) }}"
+                                                    class="ds-act ds-act--edit openEditQuickLink" title="Edit">
+                                                    <span class="ds-act__icon"><i class="bi bi-pencil" aria-hidden="true"></i></span>
+                                                    <span class="ds-act__label">Edit</span>
+                                                </a>
+                                                <form class="ds-act-form" action="{{ route('admin.setup.quick_links.delete', encrypt($link->id)) }}"
+                                                    method="POST"
+                                                    onsubmit="return confirm('Delete this quick link?');">
+                                                    @csrf
+                                                    @method('DELETE')
+                                                    <button type="submit" class="ds-act ds-act--del" title="Delete">
+                                                        <span class="ds-act__icon"><i class="bi bi-trash" aria-hidden="true"></i></span>
+                                                        <span class="ds-act__label">Delete</span>
+                                                    </button>
+                                                </form>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                @empty
+                                    <tr>
+                                        <td colspan="6" class="text-center text-muted">No Quick Links found.</td>
+                                    </tr>
+                                @endforelse
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="programme-dt-footer d-flex flex-wrap align-items-center justify-content-between gap-3"
+                     data-dt-footer-for="quickLinksTable"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal -->
+    <div class="modal fade" id="quickLinksModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+        <div class="modal-dialog modal-md modal-dialog-centered">
+            <div class="modal-content ds-modal border-0 shadow">
+                <div class="modal-header">
+                    <h5 class="modal-title">Quick Link</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="text-center py-4 placeholder-loading">
+                        <div class="spinner-border text-primary" role="status">
+                            <span class="visually-hidden">Loading...</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+@endsection
+
+@push('scripts')
 <script>
 document.addEventListener('DOMContentLoaded', () => {
     const modalEl = document.getElementById('quickLinksModal');

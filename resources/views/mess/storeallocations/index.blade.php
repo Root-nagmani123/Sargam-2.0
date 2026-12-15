@@ -2,48 +2,50 @@
 @section('title', 'Mess Store Allocation')
 @section('content')
 <div class="container-fluid mess-store-allocation-page">
-    <x-breadcrum title="Mess Store Allocation"></x-breadcrum>
-
-   <div class="card border-0 shadow-sm rounded-3">
-    <div class="card-body">
-    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-        <div>
-            <h4 class="mb-1 fw-bold text-dark">Mess Store Allocation</h4>
-            <p class="mb-0 text-muted small">View and manage allocation of items from sub stores to mess.</p>
-        </div>
-        <button type="button" class="btn btn-primary d-inline-flex align-items-center gap-1" data-bs-toggle="modal" data-bs-target="#createStoreAllocationModal">
-            <span class="material-symbols-rounded" style="font-size: 1.1rem;">add</span>
+    <x-breadcrum title="Mess Store Allocation">
+        <button type="button" class="btn btn-primary d-inline-flex align-items-center gap-2 px-4 rounded-1 fw-semibold" data-bs-toggle="modal" data-bs-target="#createStoreAllocationModal">
+            <i class="bi bi-plus-lg" aria-hidden="true"></i>
             <span>Add Mess Store Allocation</span>
         </button>
-    </div>
+    </x-breadcrum>
+
     @if(session('success'))
         <div class="alert alert-success alert-dismissible fade show" role="alert">
             {{ session('success') }}
             <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
         </div>
     @endif
-    <hr class="my-2">
 
-    {{-- DataTables-style top: length (left) + search (right) --}}
+    <div class="card border-0 shadow-sm rounded-2">
+        <div class="card-body">
+            <div class="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3 mb-4 programme-dt-toolbar">
+                <div class="d-flex flex-wrap align-items-center gap-2 ms-lg-auto">
+                    <div data-mess-cols-for="storeAllocationTable"></div>
+                    <div class="programme-dt-search" data-dt-search-for="storeAllocationTable"></div>
+                </div>
+            </div>
 
-    <div class="table-responsive">
-        <table class="table align-middle mb-0 w-100" id="storeAllocationTable">
-            <thead>
-                <tr>
-                    <th style="width: 60px;">S.No</th>
-                    <th>Store Name</th>
-                    <th>Item Name</th>
-                    <th>Item Type</th>
-                    <th>Number of Items</th>
-                    <th>Date</th>
-                    <th class="text-center">Action</th>
-                </tr>
-            </thead>
-            <tbody></tbody>
-        </table>
+            <div class="programme-dt-panel">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0 w-100 programme-dt-table" id="storeAllocationTable">
+                        <thead>
+                            <tr>
+                                <th style="width: 60px;">S.No</th>
+                                <th>Store Name</th>
+                                <th>Item Name</th>
+                                <th>Item Type</th>
+                                <th>Number of Items</th>
+                                <th>Date</th>
+                                <th class="text-center">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="programme-dt-footer d-flex flex-wrap align-items-center justify-content-between gap-3" data-dt-footer-for="storeAllocationTable"></div>
+        </div>
     </div>
-    </div>
-   </div>
 </div>
 
 @include('components.mess-master-datatables', [
@@ -62,6 +64,7 @@
     ],
 ])
 @include('mess.partials.modal-dropdown-stability')
+@include('mess.partials.dt-columns-button', ['tableId' => 'storeAllocationTable'])
 
 {{-- Create Store Allocation Modal --}}
 <style>
@@ -204,10 +207,10 @@
 <script src="https://cdn.jsdelivr.net/npm/choices.js@10.2.0/public/assets/scripts/choices.min.js"></script>
 <div class="modal fade" id="createStoreAllocationModal" tabindex="-1" aria-labelledby="createStoreAllocationModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-centered">
-        <div class="modal-content">
+        <div class="modal-content ds-modal">
             <form method="POST" action="{{ route('admin.mess.storeallocations.store') }}" id="createAllocationForm" novalidate>
                 @csrf
-                <div class="modal-header border-bottom bg-light">
+                <div class="modal-header">
                     <h5 class="modal-title fw-semibold" id="createStoreAllocationModalLabel">Add Mess Store Allocation</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
@@ -219,8 +222,8 @@
                         <div class="card-body">
                             <div class="row g-3">
                                 <div class="col-md-6">
-                                    <label class="form-label">Store Name <span class="text-danger">*</span></label>
-                                    <select name="sub_store_id" class="form-select choices-select" data-placeholder="Select Sub Store" required>
+                                    <label for="create_sub_store_id" class="ds-form-label">Store Name <span class="ds-req" aria-hidden="true">*</span></label>
+                                    <select name="sub_store_id" id="create_sub_store_id" class="form-select ds-control choices-select" data-placeholder="Select Sub Store" required aria-required="true">
                                         <option value="">Select Sub Store</option>
                                         @foreach($subStores as $store)
                                             <option value="{{ $store->id }}">{{ $store->sub_store_name }}</option>
@@ -228,8 +231,8 @@
                                     </select>
                                 </div>
                                 <div class="col-md-6">
-                                    <label class="form-label">Date <span class="text-danger">*</span></label>
-                                    <input type="date" name="allocation_date" class="form-control" value="{{ date('Y-m-d') }}" required>
+                                    <label for="create_allocation_date" class="ds-form-label">Date <span class="ds-req" aria-hidden="true">*</span></label>
+                                    <input type="date" name="allocation_date" id="create_allocation_date" class="form-control ds-control" value="{{ date('Y-m-d') }}" required aria-required="true">
                                 </div>
                             </div>
                         </div>
@@ -275,9 +278,9 @@
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer border-top">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary">Save Store Allocation</button>
+                <div class="modal-footer ds-form-footer mt-0 border-top">
+                    <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn ds-btn-submit">Save Store Allocation</button>
                 </div>
             </form>
         </div>
@@ -287,11 +290,11 @@
 {{-- Edit Store Allocation Modal --}}
 <div class="modal fade" id="editStoreAllocationModal" tabindex="-1" aria-labelledby="editStoreAllocationModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-centered">
-        <div class="modal-content">
+        <div class="modal-content ds-modal">
             <form method="POST" id="editAllocationForm" action="" novalidate>
                 @csrf
                 @method('PUT')
-                <div class="modal-header border-bottom bg-light">
+                <div class="modal-header">
                     <h5 class="modal-title fw-semibold" id="editStoreAllocationModalLabel">Edit Mess Store Allocation</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
@@ -303,8 +306,8 @@
                         <div class="card-body">
                             <div class="row g-3">
                                 <div class="col-md-6">
-                                    <label class="form-label">Store Name <span class="text-danger">*</span></label>
-                                    <select name="sub_store_id" id="editSubStoreId" class="form-select choices-select" data-placeholder="Select Sub Store" required>
+                                    <label for="editSubStoreId" class="ds-form-label">Store Name <span class="ds-req" aria-hidden="true">*</span></label>
+                                    <select name="sub_store_id" id="editSubStoreId" class="form-select ds-control choices-select" data-placeholder="Select Sub Store" required aria-required="true">
                                         <option value="">Select Sub Store</option>
                                         @foreach($subStores as $store)
                                             <option value="{{ $store->id }}">{{ $store->sub_store_name }}</option>
@@ -312,8 +315,8 @@
                                     </select>
                                 </div>
                                 <div class="col-md-6">
-                                    <label class="form-label">Date <span class="text-danger">*</span></label>
-                                    <input type="date" name="allocation_date" id="editAllocationDate" class="form-control" required>
+                                    <label for="editAllocationDate" class="ds-form-label">Date <span class="ds-req" aria-hidden="true">*</span></label>
+                                    <input type="date" name="allocation_date" id="editAllocationDate" class="form-control ds-control" required aria-required="true">
                                 </div>
                             </div>
                         </div>
@@ -342,9 +345,9 @@
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer border-top">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary">Update Store Allocation</button>
+                <div class="modal-footer ds-form-footer mt-0 border-top">
+                    <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn ds-btn-submit">Update Store Allocation</button>
                 </div>
             </form>
         </div>

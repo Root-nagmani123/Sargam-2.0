@@ -21,8 +21,20 @@ class ClubSocietyRoleMasterDataTable extends DataTable
         return (new EloquentDataTable($query))
             ->addIndexColumn()
             ->addColumn('club_society_role_name', fn ($row) => e($row->club_society_role_name ?? '-'))
+            ->addColumn('status', fn ($row) => ClubSocietyMasterDataTable::statusBadge((int) $row->active_inactive === 1))
             ->addColumn('action', function ($row) {
                 $encryptedPk = encrypt($row->pk);
+                $isActive    = (int) $row->active_inactive === 1;
+
+                // The shared .status-toggle handler (public/admin_assets/js/custom.js) confirms,
+                // posts to data-url and reloads the grid; this page writes no toggle JS of its own.
+                $toggle = '<label class="cs-action-btn cs-status-btn" title="' . ($isActive ? 'Deactivate' : 'Activate') . ' role">'
+                    . '<input class="form-check-input status-toggle status-toggle-own-route m-0" type="checkbox" role="switch"'
+                    . ' data-url="' . e(route('master.club.society.role.status', $encryptedPk)) . '"'
+                    . ' aria-label="' . ($isActive ? 'Deactivate' : 'Activate') . ' ' . e($row->club_society_role_name) . '"'
+                    . ($isActive ? ' checked' : '') . '>'
+                    . '<span>' . ($isActive ? 'Deactivate' : 'Activate') . '</span>'
+                    . '</label>';
 
                 $editBtn = '<button type="button" class="cs-action-btn csr-edit-btn" aria-label="Edit club/society role"'
                     . ' data-id="' . $encryptedPk . '"'
@@ -40,14 +52,14 @@ class ClubSocietyRoleMasterDataTable extends DataTable
                     . '</button>';
 
                 return '<div class="d-inline-flex align-items-start justify-content-center cs-action-group" role="group" aria-label="Row actions">'
-                    . $editBtn . $deleteBtn
+                    . $editBtn . $toggle . $deleteBtn
                     . '</div>';
             })
             ->setRowId('pk')
             ->filterColumn('club_society_role_name', function ($query, $keyword) {
                 $query->where('club_society_role_name', 'like', "%{$keyword}%");
             })
-            ->rawColumns(['club_society_role_name', 'action']);
+            ->rawColumns(['club_society_role_name', 'status', 'action']);
     }
 
     /**
@@ -104,8 +116,11 @@ class ClubSocietyRoleMasterDataTable extends DataTable
     public function getColumns(): array
     {
         return [
+            // Order matters: the page maps these positions to export keys (sno, name, status)
+            // and sends the visible ones as ?cols=, so Download and Print match the grid.
             Column::computed('DT_RowIndex')->title('S. No.')->searchable(false)->orderable(false),
             Column::make('club_society_role_name')->title('Club/Society/Association Role')->orderable(false),
+            Column::computed('status')->title('Status')->searchable(false)->orderable(false)->addClass('text-center'),
             Column::make('action')->title('Action')->searchable(false)->orderable(false)->addClass('text-center'),
         ];
     }

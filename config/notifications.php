@@ -15,6 +15,18 @@
  */
 
 return [
+    // Account deletion: open the stage's queue filtered to the requests waiting on it.
+    'account_deletion' => [
+        'Review' => [
+            'route' => 'admin.account-deletion-review.index',
+            'params' => ['status' => 'pending'],
+        ],
+        'Approval' => [
+            'route' => 'admin.account-deletion-requests.index',
+            'params' => ['status' => 'verified'],
+        ],
+    ],
+
     // Course/Programme Notifications
     'course_create' => [
         'course' => [
@@ -201,6 +213,14 @@ return [
         'StationedLeave' => [
             'route' => 'faculty.leave-approval.show',
             'params' => ['id' => 'reference_pk'],
+        ],
+    ],
+
+    // Club/ Society Election: OT nomination requests open the OT's Nominations screen
+    'club_society' => [
+        'ElectionNomination' => [
+            'route'  => 'club.society.nominations.index',
+            'params' => [],
         ],
     ],
 

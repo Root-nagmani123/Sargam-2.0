@@ -2,77 +2,69 @@
 
 @section('title', isset($appellation) ? 'Edit Appellation' : 'Add Appellation')
 
-@section('setup_content')
-<div class="container-fluid">
+@push('styles')
+<link rel="stylesheet" href="{{ asset('css/master-admin.css') }}?v={{ @filemtime(public_path('css/master-admin.css')) ?: time() }}">
+@endpush
 
-    <x-breadcrum title="Appellation Master" />
+@section('setup_content')
+<div class="container-fluid mst-page">
+
+    <x-breadcrum title="{{ isset($appellation) ? 'Edit Appellation' : 'Add Appellation' }}" />
     <x-session_message />
 
-    <div class="card">
-        <div class="card-body">
+    <form method="POST" action="{{ route('master.appellation.store') }}" id="appellationForm">
+        @csrf
 
-            <h4 class="card-title mb-3">
-                {{ isset($appellation) ? 'Edit' : 'Add' }} Appellation
-            </h4>
-            <hr>
+        @if(isset($appellation))
+            <input type="hidden" name="id" value="{{ encrypt($appellation->pk) }}">
+        @endif
 
-            <form method="POST" action="{{ route('master.appellation.store') }}" id="appellationForm">
-                @csrf
+        <div class="card mst-form-card">
+            <div class="card-body">
+                <h2 class="mst-form-section-title h6">Appellation Details</h2>
 
-                @if(isset($appellation))
-                    <input type="hidden" name="id" value="{{ encrypt($appellation->pk) }}">
-                @endif
-
-                <div class="row">
-
-                    <!-- Appellation Name -->
+                <div class="row g-3">
                     <div class="col-md-6">
-                        <div class="mb-3">
-                            <x-input
-                                name="appettation_name"
-                                label="Appellation Name :"
-                                placeholder="Enter appellation name"
-                                formLabelClass="form-label"
-                                value="{{ old('appettation_name', $appellation->appettation_name ?? '') }}"
-                                maxlength="50"
-                                required="true"
-                                labelRequired="true"
-                            />
-                        </div>
+                        <label for="appettation_name" class="mst-form-label d-block">
+                            Appellation Name <span class="mst-req" aria-hidden="true">*</span>
+                        </label>
+                        <input type="text" name="appettation_name" id="appettation_name"
+                               class="form-control mst-control @error('appettation_name') is-invalid @enderror"
+                               value="{{ old('appettation_name', $appellation->appettation_name ?? '') }}"
+                               placeholder="Enter appellation name" maxlength="50" required aria-required="true"
+                               @error('appettation_name') aria-describedby="appettation_name_error" @enderror>
+                        @error('appettation_name')
+                            <div id="appettation_name_error" class="mst-field-error" role="alert">{{ $message }}</div>
+                        @enderror
                     </div>
 
-                    <!-- Status -->
                     <div class="col-md-6">
-                        <div class="mb-3">
-                            <x-select
-                                name="active_inactive"
-                                label="Status :"
-                                formLabelClass="form-label"
-                                :options="['1' => 'Active', '2' => 'Inactive']"
-                                value="{{ old('active_inactive', $appellation->active_inactive ?? '') }}"
-                                required="true"
-                                labelRequired="true"
-                            />
-                        </div>
+                        <label for="active_inactive" class="mst-form-label d-block">
+                            Status <span class="mst-req" aria-hidden="true">*</span>
+                        </label>
+                        <select name="active_inactive" id="active_inactive"
+                                class="form-select mst-control @error('active_inactive') is-invalid @enderror"
+                                required aria-required="true"
+                                @error('active_inactive') aria-describedby="active_inactive_error" @enderror>
+                            <option value="">Select</option>
+                            <option value="1" @selected(old('active_inactive', $appellation->active_inactive ?? '') == '1')>Active</option>
+                            <option value="2" @selected(old('active_inactive', $appellation->active_inactive ?? '') == '2')>Inactive</option>
+                        </select>
+                        @error('active_inactive')
+                            <div id="active_inactive_error" class="mst-field-error" role="alert">{{ $message }}</div>
+                        @enderror
                     </div>
-
                 </div>
 
-                <hr>
-
-                <div class="text-end">
-                    <button type="submit" class="btn btn-primary">
+                <div class="mst-form-footer">
+                    <a href="{{ route('master.appellation.index') }}" class="btn mst-btn-cancel px-4">Cancel</a>
+                    <button type="submit" class="btn mst-btn-submit px-4">
                         {{ isset($appellation) ? 'Update' : 'Add' }}
                     </button>
-                    <a href="{{ route('master.appellation.index') }}" class="btn btn-secondary">
-                        Back
-                    </a>
                 </div>
-
-            </form>
-
+            </div>
         </div>
-    </div>
+    </form>
 </div>
 @endsection
 

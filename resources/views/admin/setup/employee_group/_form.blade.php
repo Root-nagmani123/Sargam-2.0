@@ -2,14 +2,14 @@
 <form method="POST" action="{{ $isEdit ? route('admin.setup.employee_group.update', encrypt($employeeGroup->pk)) : route('admin.setup.employee_group.store') }}" id="employeeGroupForm">
     @csrf
     <div class="mb-3">
-        <label class="form-label fw-semibold">Employee Group Name<span class="text-danger">*</span></label>
-        <input type="text" name="employee_group_name" class="form-control" placeholder="Enter name" value="{{ old('employee_group_name', $employeeGroup->emp_group_name ?? '') }}" required>
+        <label for="employee_group_employee_group_name" class="ds-form-label">Employee Group Name <span class="ds-req" aria-hidden="true">*</span></label>
+        <input type="text" id="employee_group_employee_group_name" name="employee_group_name" class="form-control ds-control @error('employee_group_name') is-invalid @enderror" placeholder="Enter name" value="{{ old('employee_group_name', $employeeGroup->emp_group_name ?? '') }}" required aria-required="true" @error('employee_group_name') aria-invalid="true" aria-describedby="employee_group_employee_group_name_error" @enderror>
         @error('employee_group_name')
-            <small class="text-danger">{{ $message }}</small>
+            <div id="employee_group_employee_group_name_error" class="ds-field-error" role="alert">{{ $message }}</div>
         @enderror
     </div>
-    <div class="d-flex justify-content-end gap-2">
-        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
-        <button type="submit" class="btn btn-primary">{{ $isEdit ? 'Update' : 'Save' }}</button>
+    <div class="ds-form-footer mt-3">
+        <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn ds-btn-submit">{{ $isEdit ? 'Update' : 'Save' }}</button>
     </div>
 </form>

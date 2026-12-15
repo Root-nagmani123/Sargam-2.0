@@ -4,194 +4,161 @@
 
 @push('styles')
 <style>
-    .parent-row {
-        background-color: #e9ecef !important;
+    /* Parent forms read as group headers; their child forms expand beneath. */
+    .reg-forms-page .programme-dt-table > tbody > tr.parent-row > td {
+        background: var(--ds-surface-2);
         font-weight: 600;
     }
-    .parent-row:hover {
-        background-color: #dee2e6 !important;
+    .reg-forms-page .programme-dt-table > tbody > tr.child-row > td:first-child {
+        border-left: 3px solid var(--ds-primary);
     }
-    .child-row {
-        background-color: #f8f9fa !important;
+    .reg-forms-page .programme-dt-table > tbody > tr:hover > td {
+        background: var(--ds-canvas);
     }
-    .child-row td:nth-child(2) {
-        padding-left: 2rem;
-    }
-    .child-row td:first-child {
-        border-left: 3px solid #0d6efd !important;
-    }
-    .child-row:hover {
-        background-color: #e2e6ea !important;
-    }
-    .toggle-child {
+    .reg-forms-page .toggle-child {
+        color: var(--ds-ink-muted);
+        line-height: 1;
         transition: transform 0.2s ease;
         user-select: none;
     }
-    .toggle-child.expanded {
+    .reg-forms-page .toggle-child.expanded {
         transform: rotate(90deg);
+    }
+    .reg-forms-page .reg-template-menu {
+        width: 280px;
+    }
+    .reg-forms-page .reg-template-list {
+        max-height: 260px;
+        overflow-y: auto;
     }
 </style>
 @endpush
 
 @section('content')
-    <div class="container-fluid">
-        <x-breadcrum title="Registration" />
-        <x-session_message />
-        <div class="card card-body py-3">
-            <div class="row">
-                <div class="col-6">
-                    <h4>Registration</h4>
-                </div>
-                {{-- <div class="col-6 text-end">
-                <a href="{{ route('forms.create') }}" class="btn btn-primary">Add Form</a>
-                <a href="{{ route('forms.inactive') }}" class="btn btn-secondary">Inactive Forms</a>
-            </div> --}}
-                <div class="col-6 text-end d-flex justify-content-end align-items-center gap-2">
-                    <a href="{{ route('forms.create') }}" class="btn btn-primary">Add Form</a>
+    <div class="container-fluid reg-forms-page">
+        <x-breadcrum title="Registration">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <a href="{{ route('forms.create') }}" class="btn btn-primary d-inline-flex align-items-center gap-2 px-4 rounded-1 fw-semibold">
+                    <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                    <span>Add Form</span>
+                </a>
 
-                    <!-- Use Template: Bootstrap dropdown with search -->
-                    <div class="dropdown">
-                        <button class="btn btn-info dropdown-toggle" type="button" id="templateDropdownBtn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
-                            Use Template
-                        </button>
-                        <div class="dropdown-menu dropdown-menu-end p-2" style="width:280px;max-height:350px;overflow:hidden;" aria-labelledby="templateDropdownBtn">
-                            <input type="text" class="form-control form-control-sm mb-2" id="templateSearch" placeholder="Search templates..." autocomplete="off">
-                            <div style="max-height:260px;overflow-y:auto;">
-                                @foreach ($forms_parent as $form)
-                                    <a class="dropdown-item template-item" href="{{ route('forms.template.create', ['template' => $form->id]) }}">
-                                        {{ $form->name }}
-                                    </a>
-                                @endforeach
+                <!-- Use Template: Bootstrap dropdown with search -->
+                <div class="dropdown">
+                    <button class="btn btn-outline-primary rounded-1 dropdown-toggle d-inline-flex align-items-center gap-2" type="button" id="templateDropdownBtn" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                        <i class="bi bi-files" aria-hidden="true"></i>
+                        <span>Use Template</span>
+                    </button>
+                    <div class="dropdown-menu dropdown-menu-end p-2 reg-template-menu" aria-labelledby="templateDropdownBtn">
+                        <input type="text" class="form-control form-control-sm mb-2" id="templateSearch" placeholder="Search templates..." autocomplete="off" aria-label="Search templates">
+                        <div class="reg-template-list">
+                            @foreach ($forms_parent as $form)
+                                <a class="dropdown-item template-item" href="{{ route('forms.template.create', ['template' => $form->id]) }}">
+                                    {{ $form->name }}
+                                </a>
+                            @endforeach
+                        </div>
+                    </div>
+                </div>
+
+                <a href="{{ route('forms.inactive') }}" class="btn btn-outline-secondary rounded-1 d-inline-flex align-items-center gap-2">
+                    <i class="bi bi-archive" aria-hidden="true"></i>
+                    <span>Archived Courses</span>
+                </a>
+            </div>
+        </x-breadcrum>
+        <x-session_message />
+
+        <div class="card border-0 shadow-sm rounded-2">
+            <div class="card-body">
+                <div class="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3 mb-4 programme-dt-toolbar">
+                    <div class="d-flex flex-wrap align-items-center gap-2 ms-lg-auto">
+                        {{-- Client-side row filter (page script), dressed like the DataTables search slot. --}}
+                        <div class="programme-dt-search">
+                            <div class="dataTables_filter">
+                                <label class="mb-0">
+                                    <input type="search" id="formSearch" class="form-control" placeholder="Search forms..." aria-label="Search forms">
+                                </label>
                             </div>
                         </div>
                     </div>
-
-                    <a href="{{ route('forms.inactive') }}" class="btn btn-secondary">Archived Courses</a>
                 </div>
 
-            </div>
-        </div>
-
-        <div class="card mt-3">
-            <div class="card-body">
-                <div class="mb-3">
-                    <input type="text" id="formSearch" class="form-control" placeholder="Search forms...">
-                </div>
-                <div class="table-responsive">
-                    <table id="registration_forms" class="table table-bordered text-nowrap align-middle">
-                        <thead>
-                            <tr>
-                                <th></th> {{-- Chevron column --}}
-                                <th>S.No.</th>
-                                <th>Form ID</th>
-                                <th>Course Name</th>
-                                <th>Form Name</th>
-                                <th>Submissions List</th>
-                                <th>Pending Submissions</th>
-                                <th>Edit Form Fields</th>
-                                <th>Actions</th>
-                                <th>Status</th>
-                                <th>Position</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @php $serial = 1; @endphp
-
-                            @foreach ($groupedForms[null] ?? [] as $parent)
-                                {{-- Parent Row --}}
-                                <tr class="parent-row" data-id="{{ $parent->id }}" style="cursor:pointer;">
-                                    <td class="text-center">
-                                        @if (isset($groupedForms[$parent->id]) && count($groupedForms[$parent->id]) > 0)
-                                            <span class="toggle-child material-icons" style="font-size:20px;cursor:pointer;vertical-align:middle;">chevron_right</span>
-                                        @endif
-                                    </td>
-                                    <td>{{ $serial++ }}</td>
-                                    <td>{{ $parent->id }}</td>
-                                    <td>
-                                        <span class="material-icons" style="font-size:16px;vertical-align:middle;color:#6c757d;">folder</span>
-                                        <strong>{{ $parent->name }}</strong>
-                                    </td>
-                                    <td>{{ $parent->description }}</td>
-                                    <td>
-                                        <a href="{{ route('forms.courseList', $parent->id) }}"
-                                            class="btn btn-sm btn-success">View</a>
-                                    </td>
-                                    <td>
-                                        <a href="{{ route('forms.show', $parent->id) }}"
-                                            class="btn btn-sm btn-info">Preview</a>
-                                    </td>
-                                    <td>
-                                        <a href="{{ route('forms.fc_edit', $parent->id) }}"
-                                            class="btn btn-sm btn-warning">Edit Fields</a>
-                                    </td>
-                                    <td>
-                                        <a href="{{ route('forms.edit', $parent->id) }}"
-                                            class="btn btn-sm btn-danger">Edit</a>
-                                    </td>
-                                    <td>
-                                        <div class="form-check form-switch">
-                                            <input class="form-check-input toggle-visible-switch" type="checkbox"
-                                                data-id="{{ $parent->id }}" {{ $parent->visible ? 'checked' : '' }}>
-                                        </div>
-                                    </td>
-                                    <td></td>
+                <div class="programme-dt-panel">
+                    <div class="table-responsive">
+                        <table id="registration_forms" class="table table-hover align-middle mb-0 w-100 programme-dt-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col" style="width:48px;"><span class="visually-hidden">Expand</span></th>
+                                    <th scope="col">S. No.</th>
+                                    <th scope="col">Form ID</th>
+                                    <th scope="col">Course Name</th>
+                                    <th scope="col">Form Name</th>
+                                    <th scope="col">Status</th>
+                                    <th scope="col">Action</th>
+                                    <th scope="col">Position</th>
                                 </tr>
+                            </thead>
+                            <tbody>
+                                @php $serial = 1; @endphp
 
-                                {{-- Child Rows --}}
-                                @if (isset($groupedForms[$parent->id]))
-                                    @foreach ($groupedForms[$parent->id] as $index => $child)
-                                        <tr class="child-row" data-parent="{{ $parent->id }}"
-                                            style="display:none;">
-                                            <td></td>
-                                            <td>{{ $serial++ }}</td>
-                                            <td>{{ $child->id }}</td>
-                                            <td>
-                                                <span class="text-muted" style="margin-left:0.5rem;">└─</span>
-                                                <span class="material-icons" style="font-size:14px;vertical-align:middle;color:#0d6efd;">description</span>
-                                                {{ $child->name ?? '' }}
-                                            </td>
-                                            <td>{{ $child->description }}</td>
-                                            <td>
-                                                <a href="{{ route('forms.courseList', $child->id) }}"
-                                                    class="btn btn-sm btn-success">View</a>
-                                            </td>
-                                            <td>
-                                                <a href="{{ route('forms.show', $child->id) }}"
-                                                    class="btn btn-sm btn-info">Preview</a>
-                                            </td>
-                                            <td>
-                                                <a href="{{ route('forms.fc_edit', $child->id) }}"
-                                                    class="btn btn-sm btn-warning">Edit Fields</a>
-                                            </td>
-                                            <td>
-                                                <a href="{{ route('forms.edit', $child->id) }}"
-                                                    class="btn btn-sm btn-danger">Edit</a>
-                                            </td>
-                                            <td>
-                                                <div class="form-check form-switch">
-                                                    <input class="form-check-input toggle-visible-switch" type="checkbox"
-                                                        data-id="{{ $child->id }}"
-                                                        {{ $child->visible ? 'checked' : '' }}>
-                                                </div>
-                                            </td>
-                                            <td class="text-center">
-                                                @if ($index > 0)
-                                                    <button type="button" class="btn btn-sm btn-secondary btn-move"
-                                                        data-id="{{ $child->id }}" data-direction="up"
-                                                        title="Move Up">↑</button>
-                                                @endif
-                                                @if ($index < count($groupedForms[$parent->id]) - 1)
-                                                    <button type="button" class="btn btn-sm btn-secondary btn-move"
-                                                        data-id="{{ $child->id }}" data-direction="down"
-                                                        title="Move Down">↓</button>
-                                                @endif
-                                            </td>
-                                        </tr>
-                                    @endforeach
-                                @endif
-                            @endforeach
-                        </tbody>
-                    </table>
+                                @foreach ($groupedForms[null] ?? [] as $parent)
+                                    {{-- Parent Row --}}
+                                    <tr class="parent-row" data-id="{{ $parent->id }}">
+                                        <td class="text-center">
+                                            @if (isset($groupedForms[$parent->id]) && count($groupedForms[$parent->id]) > 0)
+                                                <button type="button" class="toggle-child btn btn-link p-0 border-0" aria-label="Show / hide forms under {{ $parent->name }}">
+                                                    <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                                                </button>
+                                            @endif
+                                        </td>
+                                        <td>{{ $serial++ }}</td>
+                                        <td>{{ $parent->id }}</td>
+                                        <td>
+                                            <i class="bi bi-folder2 text-muted me-1" aria-hidden="true"></i>
+                                            <strong>{{ $parent->name }}</strong>
+                                        </td>
+                                        <td>{{ $parent->description }}</td>
+                                        <td>@include('admin.registration.partials.form-status', ['visible' => $parent->visible])</td>
+                                        <td>@include('admin.registration.partials.form-actions', ['form' => $parent])</td>
+                                        <td></td>
+                                    </tr>
+
+                                    {{-- Child Rows --}}
+                                    @if (isset($groupedForms[$parent->id]))
+                                        @foreach ($groupedForms[$parent->id] as $index => $child)
+                                            <tr class="child-row" data-parent="{{ $parent->id }}"
+                                                style="display:none;">
+                                                <td></td>
+                                                <td>{{ $serial++ }}</td>
+                                                <td>{{ $child->id }}</td>
+                                                <td>
+                                                    <span class="text-muted ms-2" aria-hidden="true">└─</span>
+                                                    <i class="bi bi-file-earmark-text text-primary me-1" aria-hidden="true"></i>
+                                                    {{ $child->name ?? '' }}
+                                                </td>
+                                                <td>{{ $child->description }}</td>
+                                                <td>@include('admin.registration.partials.form-status', ['visible' => $child->visible])</td>
+                                                <td>@include('admin.registration.partials.form-actions', ['form' => $child])</td>
+                                                <td class="text-center text-nowrap">
+                                                    @if ($index > 0)
+                                                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-1 btn-move"
+                                                            data-id="{{ $child->id }}" data-direction="up"
+                                                            title="Move Up" aria-label="Move Up"><i class="bi bi-arrow-up" aria-hidden="true"></i></button>
+                                                    @endif
+                                                    @if ($index < count($groupedForms[$parent->id]) - 1)
+                                                        <button type="button" class="btn btn-sm btn-outline-secondary rounded-1 btn-move"
+                                                            data-id="{{ $child->id }}" data-direction="down"
+                                                            title="Move Down" aria-label="Move Down"><i class="bi bi-arrow-down" aria-hidden="true"></i></button>
+                                                    @endif
+                                                </td>
+                                            </tr>
+                                        @endforeach
+                                    @endif
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
         </div>
@@ -269,7 +236,14 @@
                         if (!data.success) {
                             switchEl.prop('checked', !switchEl.prop('checked'));
                             alert('Failed to update visibility.');
+                            return;
                         }
+                        // Badge (Status column) and switch caption follow the saved state.
+                        var on = switchEl.prop('checked');
+                        switchEl.closest('tr').find('.ds-status')
+                            .toggleClass('ds-status--success', on).toggleClass('ds-status--danger', !on)
+                            .text(on ? 'Active' : 'Inactive');
+                        switchEl.closest('.ds-act').find('.ds-act__label').text(on ? 'Deactivate' : 'Activate');
                     },
                     error: function() {
                         switchEl.prop('disabled', false);
@@ -328,10 +302,10 @@
                     var childId = $(this).find('.toggle-visible-switch').data('id');
                     td.empty();
                     if (index > 0) {
-                        td.append('<button type="button" class="btn btn-sm btn-secondary btn-move" data-id="' + childId + '" data-direction="up" title="Move Up">↑</button> ');
+                        td.append('<button type="button" class="btn btn-sm btn-outline-secondary rounded-1 btn-move" data-id="' + childId + '" data-direction="up" title="Move Up" aria-label="Move Up"><i class="bi bi-arrow-up" aria-hidden="true"></i></button> ');
                     }
                     if (index < children.length - 1) {
-                        td.append('<button type="button" class="btn btn-sm btn-secondary btn-move" data-id="' + childId + '" data-direction="down" title="Move Down">↓</button>');
+                        td.append('<button type="button" class="btn btn-sm btn-outline-secondary rounded-1 btn-move" data-id="' + childId + '" data-direction="down" title="Move Down" aria-label="Move Down"><i class="bi bi-arrow-down" aria-hidden="true"></i></button>');
                     }
                 });
             }

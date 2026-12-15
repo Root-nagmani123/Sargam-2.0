@@ -1,23 +1,46 @@
 @extends('admin.layouts.master')
 @section('title', 'FC Activities')
 
+@push('styles')
+@include('admin.layouts.partials.select2-assets')
+<style>
+    /* The FC tools partial appends Columns / Print / PDF / Excel into the DataTables
+       filter, so this slot must grow past the default 300px search width. */
+    .fc-act-page #fcActivitiesDtSearch { width: auto; }
+    .fc-act-page #fcActivitiesDtSearch .dataTables_filter label { width: 300px; max-width: 100%; }
+    /* scrollX (set by the partial) clones the thead into the body as a sizing row; the
+       grid's forced 14px header padding turns that clone into an empty grey strip. */
+    .fc-act-page .dataTables_scrollBody thead tr { visibility: collapse; } /* keeps column widths, unlike display:none */
+</style>
+@endpush
+
 @section('setup_content')
-<div class="container-fluid px-3">
-    <x-breadcrum title="FC Activities - Home"></x-breadcrum>
-    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-        <h4 class="fw-bold mb-0" style="color:#1a3c6e;">Post-Arrival Activities</h4>
-        <div class="d-flex gap-2 flex-wrap">
-            <a href="{{ route('fc-reg.admin.activities.status.index') }}" class="btn btn-sm btn-outline-primary">Status</a>
-            <a href="{{ route('fc-reg.admin.activities.status.matrix') }}" class="btn btn-sm btn-outline-primary">All-deps matrix</a>
-            <a href="{{ route('fc-reg.admin.activities.reports.summary') }}" class="btn btn-sm btn-outline-secondary">Reports</a>
-            @if($canAccessMedical ?? false)
-                <a href="{{ route('fc-reg.admin.activities.medical.index') }}" class="btn btn-sm btn-outline-primary">Medical</a>
-            @endif
-            @if($showSetupLinks ?? false)
-                <a href="{{ route('fc-reg.admin.activity-setup.departments.index') }}" class="btn btn-sm btn-outline-dark">Departments setup</a>
-                <a href="{{ route('fc-reg.admin.activity-setup.masters.index') }}" class="btn btn-sm btn-outline-dark">Activities setup</a>
-            @endif
-        </div>
+<div class="container-fluid px-3 fc-act-page">
+    <x-breadcrum title="Post-Arrival Activities"></x-breadcrum>
+
+    <div class="d-flex flex-wrap justify-content-end gap-2 mb-3">
+        <a href="{{ route('fc-reg.admin.activities.status.index') }}" class="btn programme-dt-btn-columns border-0 text-primary">
+            <i class="bi bi-building" aria-hidden="true"></i><span>Status</span>
+        </a>
+        <a href="{{ route('fc-reg.admin.activities.status.matrix') }}" class="btn programme-dt-btn-columns border-0 text-primary">
+            <i class="bi bi-grid-3x3-gap" aria-hidden="true"></i><span>All-deps matrix</span>
+        </a>
+        <a href="{{ route('fc-reg.admin.activities.reports.summary') }}" class="btn programme-dt-btn-columns border-0 text-primary">
+            <i class="bi bi-graph-up" aria-hidden="true"></i><span>Reports</span>
+        </a>
+        @if($canAccessMedical ?? false)
+            <a href="{{ route('fc-reg.admin.activities.medical.index') }}" class="btn programme-dt-btn-columns border-0 text-primary">
+                <i class="bi bi-heart-pulse" aria-hidden="true"></i><span>Medical</span>
+            </a>
+        @endif
+        @if($showSetupLinks ?? false)
+            <a href="{{ route('fc-reg.admin.activity-setup.departments.index') }}" class="btn programme-dt-btn-columns border-0 text-primary">
+                <i class="bi bi-diagram-3" aria-hidden="true"></i><span>Departments setup</span>
+            </a>
+            <a href="{{ route('fc-reg.admin.activity-setup.masters.index') }}" class="btn programme-dt-btn-columns border-0 text-primary">
+                <i class="bi bi-list-check" aria-hidden="true"></i><span>Activities setup</span>
+            </a>
+        @endif
     </div>
 
     @if(session('success')) <div class="alert alert-success py-2">{{ session('success') }}</div> @endif
@@ -83,68 +106,69 @@
         </div>
     </div>
 
-    <div class="card border-0 shadow-sm mb-3">
+    <div class="card border-0 shadow-sm rounded-2">
         <div class="card-body">
-            <p class="small fw-semibold text-secondary text-uppercase mb-3" style="letter-spacing: 0.04em;">Activity log filters</p>
-            <div class="row g-3 align-items-end">
-                <div class="col-12 col-sm-6 col-lg-3">
-                    <label class="form-label small mb-1" for="fcGridCourse">Course</label>
-                    <select id="fcGridCourse" class="form-select form-select-sm">
-                        <option value="">Select course</option>
-                        @foreach($forms ?? [] as $form)
-                            @php
-                                $cCode = trim((string) ($form->courseMaster?->course_name ?? $form->form_name));
-                                $cLabel = $form->form_name.($form->courseMaster?->course_name ? ' — '.$form->courseMaster->course_name : '');
-                            @endphp
-                            <option value="{{ $form->id }}"
-                                data-course-code="{{ e($cCode) }}"
-                                data-course-master-pk="{{ $form->course_master_pk ?? '' }}">{{ $cLabel }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div class="col-12 col-sm-6 col-lg-3">
-                    <label class="form-label small mb-1" for="fcGridOtcode">OT code contains</label>
-                    <input type="text" id="fcGridOtcode" class="form-control form-control-sm" placeholder="" autocomplete="off">
-                </div>
-                <div class="col-12 col-md-8 col-lg-4">
-                    <label class="form-label small mb-1" for="fcGridActivity">Activity</label>
-                    <select id="fcGridActivity" class="form-select form-select-sm"><option value="">All activities</option></select>
-                </div>
-                <div class="col-12 col-md-4 col-lg-2">
-                    <label class="form-label small mb-1 d-none d-md-block">&nbsp;</label>
-                    <div class="d-grid gap-2 d-md-flex justify-content-md-end">
-                        <button type="button" id="fcGridApply" class="btn btn-sm btn-primary">Apply filters</button>
-                        <button type="button" id="fcGridClear" class="btn btn-sm btn-outline-secondary">Clear</button>
+            <div class="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3 mb-4 programme-dt-toolbar">
+                <div class="d-flex flex-wrap align-items-center gap-3">
+                    <span class="programme-dt-filters-label">Filters</span>
+                    <div class="programme-dt-filter-select">
+                        <label class="visually-hidden" for="fcGridCourse">Course</label>
+                        <select id="fcGridCourse" class="form-select" data-searchable="true" data-placeholder="Select course">
+                            <option value="">Select course</option>
+                            @foreach($forms ?? [] as $form)
+                                @php
+                                    $cCode = trim((string) ($form->courseMaster?->course_name ?? $form->form_name));
+                                    $cLabel = $form->form_name.($form->courseMaster?->course_name ? ' — '.$form->courseMaster->course_name : '');
+                                @endphp
+                                <option value="{{ $form->id }}"
+                                    data-course-code="{{ e($cCode) }}"
+                                    data-course-master-pk="{{ $form->course_master_pk ?? '' }}">{{ $cLabel }}</option>
+                            @endforeach
+                        </select>
                     </div>
+                    <div class="programme-dt-filter-select">
+                        <label class="visually-hidden" for="fcGridOtcode">OT code contains</label>
+                        <input type="text" id="fcGridOtcode" class="form-control" placeholder="OT code contains" autocomplete="off">
+                    </div>
+                    <div class="programme-dt-filter-select">
+                        <label class="visually-hidden" for="fcGridActivity">Activity</label>
+                        <select id="fcGridActivity" class="form-select" data-searchable="true" data-placeholder="All activities"><option value="">All activities</option></select>
+                    </div>
+                    <button type="button" id="fcGridApply" class="btn btn-primary rounded-1">Apply Filters</button>
+                    <button type="button" id="fcGridClear" class="btn programme-dt-btn-reset">Reset Filters</button>
+                </div>
+                <div class="d-flex flex-wrap align-items-center gap-2 ms-lg-auto">
+                    <div id="fcActivitiesDtSearch" class="programme-dt-search" data-dt-search-for="fcActivitiesDataTable"></div>
                 </div>
             </div>
 
-        </div>
-    </div>
+            <div class="programme-dt-panel">
+                <div class="table-responsive">
+                    <table id="fcActivitiesDataTable" class="table table-hover align-middle mb-0 w-100 programme-dt-table js-fc-datatable"
+                        data-export-title="FC Post-Arrival Activities"
+                        data-server-ajax="{{ route('fc-reg.admin.activities.data') }}"
+                        data-filter-form="#fcGridCourse"
+                        data-filter-otcode="#fcGridOtcode"
+                        data-filter-activity="#fcGridActivity">
+                        <thead>
+                            <tr>
+                                <th>#</th><th>Name</th><th>OT Code</th><th>Course</th><th>Activity</th><th>Value</th><th>Date/Time</th><th class="fc-dt-no-export text-end text-nowrap">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </div>
 
-    <div class="card border-0 shadow-sm">
-        <div class="table-responsive">
-            <table id="fcActivitiesDataTable" class="table table-sm table-hover mb-0 js-fc-datatable"
-                data-export-title="FC Post-Arrival Activities"
-                data-server-ajax="{{ route('fc-reg.admin.activities.data') }}"
-                data-filter-form="#fcGridCourse"
-                data-filter-otcode="#fcGridOtcode"
-                data-filter-activity="#fcGridActivity">
-                <thead class="table-light">
-                    <tr>
-                        <th>#</th><th>Name</th><th>OT Code</th><th>Course</th><th>Activity</th><th>Value</th><th>Date/Time</th><th class="fc-dt-no-export text-end text-nowrap">Action</th>
-                    </tr>
-                </thead>
-                <tbody></tbody>
-            </table>
+            <div class="programme-dt-footer d-flex flex-wrap align-items-center justify-content-between gap-3" data-dt-footer-for="fcActivitiesDataTable"></div>
         </div>
     </div>
 </div>
 
 <div class="modal fade" id="modalFcActEdit" tabindex="-1" aria-labelledby="modalFcActEditLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-lg">
-        <div class="modal-content">
-            <div class="modal-header py-2">
+        <div class="modal-content ds-modal border-0 shadow">
+            <div class="modal-header">
                 <h5 class="modal-title" id="modalFcActEditLabel">Edit activity</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
@@ -298,6 +322,7 @@ jQuery(function($) {
             if (rows.length === 0 && defaultFirstLabel.indexOf('All') === -1) {
                 $sel.append('<option value="" disabled>No activities in your scope</option>');
             }
+            $sel.trigger('change.select2'); // repaint a searchable (Select2) box after the rebuild
         }).fail(function(xhr) {
             $sel.empty()
                 .append('<option value="">' + defaultFirstLabel + '</option>')
@@ -377,7 +402,7 @@ jQuery(function($) {
 
     $('#fcGridApply').on('click', function() { reloadFcActivitiesGrid(); });
     $('#fcGridClear').on('click', function() {
-        $('#fcGridCourse').val('');
+        $('#fcGridCourse').val('').trigger('change.select2');
         $('#fcGridOtcode').val('');
         fillActivitySelect($('#fcGridActivity'), '', 'All activities');
         reloadFcActivitiesGrid();

@@ -2,115 +2,75 @@
 @section('title', 'Edit Vehicle Pass Configuration - Security Management')
 @section('setup_content')
 <div class="container-fluid">
-    <div class="card" style="border-left:4px solid #004a93;">
-        <div class="card-header bg-white">
-            <div class="d-flex justify-content-between align-items-center">
-                <h4 class="mb-0">Edit Vehicle Pass Configuration</h4>
-                <a href="{{ route('admin.security.vehicle_pass_config.index') }}" class="btn btn-secondary">
-                    <i class="material-icons material-symbols-rounded" style="font-size:20px;vertical-align:middle;">arrow_back</i>
-                    Back to List
-                </a>
+    <x-breadcrum title="Edit Vehicle Pass Configuration" />
+
+    <form action="{{ route('admin.security.vehicle_pass_config.update', encrypt($config->pk)) }}" method="POST" id="updateVehiclePassConfigForm">
+        @csrf
+        @method('PUT')
+
+        <div class="ds-form-section">
+            <h2 class="ds-form-section-title">Configuration details</h2>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label for="sec_vehicle_type_pk" class="ds-form-label">Vehicle Type <span class="ds-req" aria-hidden="true">*</span></label>
+                    <select name="sec_vehicle_type_pk" id="sec_vehicle_type_pk" class="form-select ds-control @error('sec_vehicle_type_pk') is-invalid @enderror"
+                        required aria-required="true"
+                        aria-describedby="sec_vehicle_type_pk_help @error('sec_vehicle_type_pk')sec_vehicle_type_pk_error @enderror" @error('sec_vehicle_type_pk') aria-invalid="true" @enderror>
+                        <option value="">---Select Vehicle Type---</option>
+                        @foreach($vehicleTypes as $vt)
+                            <option value="{{ $vt->pk }}" {{ (old('sec_vehicle_type_pk', $config->sec_vehicle_type_pk) == $vt->pk) ? 'selected' : '' }}>
+                                {{ $vt->vehicle_type }}
+                            </option>
+                        @endforeach
+                    </select>
+                    <div id="sec_vehicle_type_pk_help" class="ds-form-help">Please select the vehicle type</div>
+                    @error('sec_vehicle_type_pk')
+                        <div id="sec_vehicle_type_pk_error" class="ds-field-error" role="alert">{{ $message }}</div>
+                    @enderror
+                </div>
+
+                <div class="col-md-6">
+                    <label for="charges" class="ds-form-label">Charges (₹) <span class="ds-req" aria-hidden="true">*</span></label>
+                    <input type="number" name="charges" id="charges"
+                        class="form-control ds-control @error('charges') is-invalid @enderror"
+                        value="{{ old('charges', $config->charges) }}"
+                        step="0.01" min="0" placeholder="Enter charges"
+                        required aria-required="true"
+                        aria-describedby="charges_help @error('charges')charges_error @enderror" @error('charges') aria-invalid="true" @enderror>
+                    <div id="charges_help" class="ds-form-help">Enter the vehicle pass charges</div>
+                    @error('charges')
+                        <div id="charges_error" class="ds-field-error" role="alert">{{ $message }}</div>
+                    @enderror
+                </div>
+
+                <div class="col-md-6">
+                    <label for="start_counter" class="ds-form-label">Start Counter <span class="ds-req" aria-hidden="true">*</span></label>
+                    <input type="number" name="start_counter" id="start_counter"
+                        class="form-control ds-control @error('start_counter') is-invalid @enderror"
+                        value="{{ old('start_counter', $config->start_counter) }}"
+                        min="1" placeholder="Enter start counter"
+                        required aria-required="true"
+                        aria-describedby="start_counter_help @error('start_counter')start_counter_error @enderror" @error('start_counter') aria-invalid="true" @enderror>
+                    <div id="start_counter_help" class="ds-form-help">Enter the starting number for vehicle pass IDs</div>
+                    @error('start_counter')
+                        <div id="start_counter_error" class="ds-field-error" role="alert">{{ $message }}</div>
+                    @enderror
+                </div>
+
+                <div class="col-md-6">
+                    <label for="preview" class="ds-form-label">Preview</label>
+                    <input type="text" id="preview" class="form-control ds-control" readonly
+                        value="VP{{ now()->format('Ymd') }}{{ str_pad($config->start_counter, 4, '0', STR_PAD_LEFT) }}" aria-describedby="preview_help">
+                    <div id="preview_help" class="ds-form-help">Preview of vehicle pass ID format</div>
+                </div>
             </div>
         </div>
-        <div class="card-body">
-            <p class="text-muted">Please edit the vehicle pass configuration details below.</p>
-            
-            @if ($errors->any())
-                <div class="alert alert-danger">
-                    <strong>Whoops!</strong> There were some problems with your input.
-                    <ul class="mb-0 mt-2">
-                        @foreach ($errors->all() as $error)
-                            <li>{{ $error }}</li>
-                        @endforeach
-                    </ul>
-                </div>
-            @endif
 
-            <form action="{{ route('admin.security.vehicle_pass_config.update', encrypt($config->pk)) }}" method="POST" id="updateVehiclePassConfigForm">
-                @csrf
-                @method('PUT')
-                
-                <div class="row">
-                    <div class="col-md-6">
-                        <div class="mb-3">
-                            <label for="sec_vehicle_type_pk" class="form-label">
-                                Vehicle Type <span class="text-danger">*</span>
-                            </label>
-                            <select name="sec_vehicle_type_pk" id="sec_vehicle_type_pk" class="form-select @error('sec_vehicle_type_pk') is-invalid @enderror" required>
-                                <option value="">---Select Vehicle Type---</option>
-                                @foreach($vehicleTypes as $vt)
-                                    <option value="{{ $vt->pk }}" 
-                                        {{ (old('sec_vehicle_type_pk', $config->sec_vehicle_type_pk) == $vt->pk) ? 'selected' : '' }}>
-                                        {{ $vt->vehicle_type }}
-                                    </option>
-                                @endforeach
-                            </select>
-                            @error('sec_vehicle_type_pk')
-                                <div class="invalid-feedback">{{ $message }}</div>
-                            @enderror
-                            <small class="form-text text-muted">Please select the vehicle type</small>
-                        </div>
-                    </div>
-
-                    <div class="col-md-6">
-                        <div class="mb-3">
-                            <label for="charges" class="form-label">
-                                Charges (₹) <span class="text-danger">*</span>
-                            </label>
-                            <input type="number" name="charges" id="charges" 
-                                class="form-control @error('charges') is-invalid @enderror" 
-                                value="{{ old('charges', $config->charges) }}" 
-                                step="0.01" min="0" placeholder="Enter charges" required>
-                            @error('charges')
-                                <div class="invalid-feedback">{{ $message }}</div>
-                            @enderror
-                            <small class="form-text text-muted">Enter the vehicle pass charges</small>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="row">
-                    <div class="col-md-6">
-                        <div class="mb-3">
-                            <label for="start_counter" class="form-label">
-                                Start Counter <span class="text-danger">*</span>
-                            </label>
-                            <input type="number" name="start_counter" id="start_counter" 
-                                class="form-control @error('start_counter') is-invalid @enderror" 
-                                value="{{ old('start_counter', $config->start_counter) }}" 
-                                min="1" placeholder="Enter start counter" required>
-                            @error('start_counter')
-                                <div class="invalid-feedback">{{ $message }}</div>
-                            @enderror
-                            <small class="form-text text-muted">Enter the starting number for vehicle pass IDs</small>
-                        </div>
-                    </div>
-
-                    <div class="col-md-6">
-                        <div class="mb-3">
-                            <label for="preview" class="form-label">Preview</label>
-                            <input type="text" id="preview" class="form-control bg-light" readonly 
-                                value="VP{{ now()->format('Ymd') }}{{ str_pad($config->start_counter, 4, '0', STR_PAD_LEFT) }}">
-                            <small class="form-text text-muted">Preview of vehicle pass ID format</small>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="row mt-3">
-                    <div class="col-md-12">
-                        <button type="submit" class="btn btn-success me-2">
-                            <i class="material-icons material-symbols-rounded" style="font-size:20px;vertical-align:middle;">update</i>
-                            Update Configuration
-                        </button>
-                        <a href="{{ route('admin.security.vehicle_pass_config.index') }}" class="btn btn-secondary">
-                            <i class="material-icons material-symbols-rounded" style="font-size:20px;vertical-align:middle;">cancel</i>
-                            Cancel
-                        </a>
-                    </div>
-                </div>
-            </form>
+        <div class="ds-form-footer">
+            <a href="{{ route('admin.security.vehicle_pass_config.index') }}" class="btn ds-btn-cancel">Cancel</a>
+            <button type="submit" class="btn ds-btn-submit">Update</button>
         </div>
-    </div>
+    </form>
 </div>
 @endsection
 

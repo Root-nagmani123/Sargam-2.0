@@ -1,6 +1,7 @@
 @php
     use App\Services\FC\FcRegistrationStatusService;
     $theme = $tabMeta['theme'] ?? 'not-responded';
+    $isServiceTable = in_array($activeTab, [FcRegistrationStatusService::TAB_SERVICE, FcRegistrationStatusService::TAB_SERVICE_COMPLETED], true);
 @endphp
 
 <div id="fcStatusResults" class="fc-status-results" data-theme="{{ $theme }}">
@@ -18,7 +19,7 @@
 
     <div class="fc-status-table-panel">
         <div class="fc-status-table-wrap" tabindex="0" aria-label="Scrollable participant list">
-            @if($activeTab === FcRegistrationStatusService::TAB_SERVICE)
+            @if($isServiceTable)
                 <table class="table table-bordered table-sm fc-status-table fc-status-table--service mb-0">
                     <thead>
                         <tr>
@@ -30,7 +31,7 @@
                     <tbody>
                         @forelse($serviceList as $index => $row)
                             <tr>
-                                <td>{{ $index + 1 }}</td>
+                                <td>{{ ($participants ? $participants->firstItem() : 1) + $index }}</td>
                                 <td class="text-start">{{ $row->service_label ?? ($row->service?->service_name ? strtoupper($row->service->service_name) : 'NOT APPLICABLE') }}</td>
                                 <td>{{ number_format($row->count) }}</td>
                             </tr>

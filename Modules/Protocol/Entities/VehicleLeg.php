@@ -9,6 +9,17 @@ class VehicleLeg extends Model
 {
     protected $table = 'protocol_vehicle_legs';
 
+    /** Pickup/drop points offered in the request form's dropdowns. */
+    public const STANDARD_POINTS = ['ISBT Dehradun', 'Dehradun Airport', 'Dehradun Railway Station', 'LBSNAA'];
+
+    /** Older point names, still accepted so existing requests can be re-saved. */
+    public const LEGACY_POINTS = ['ISBT', 'Airport', 'Railway Station'];
+
+    public static function knownPoints(): array
+    {
+        return array_merge(self::STANDARD_POINTS, self::LEGACY_POINTS);
+    }
+
     protected $fillable = [
         'vehicle_pass_id',
         'date_time_from',
@@ -36,15 +47,26 @@ class VehicleLeg extends Model
 
     public function pickupLabel(): string
     {
-        return $this->pickup_type === 'reference'
-            ? "{$this->pickup_value} (Train/Flight/Guest House)"
-            : $this->pickup_value;
+        return $this->pointLabel($this->pickup_type, $this->pickup_value);
     }
 
     public function dropLabel(): string
     {
-        return $this->drop_type === 'reference'
-            ? "{$this->drop_value} (Train/Flight/Guest House)"
-            : $this->drop_value;
+        return $this->pointLabel($this->drop_type, $this->drop_value);
+    }
+
+    private function pointLabel(?string $type, ?string $value): string
+    {
+        if (in_array($type, self::knownPoints(), true)) {
+            return $type;
+        }
+
+        if ($type === 'Other') {
+            return $value ?? '';
+        }
+
+        return $type === 'reference'
+            ? "{$value} (Train/Flight/Guest House)"
+            : ($value ?? '');
     }
 }

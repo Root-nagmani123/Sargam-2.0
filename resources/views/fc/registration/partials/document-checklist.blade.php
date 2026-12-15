@@ -65,7 +65,7 @@
 @endif
 
 @if(! $readonly && ($faqDocUrl || $faqOnlineUrl))
-    <div class="card border-0 shadow-sm mb-4" style="border-left:5px solid #004a93 !important; background:#f6faff;">
+    <div class="card border-0 shadow-sm mb-4" style="border-left:5px solid #004384 !important; background:#f6faff;">
         <div class="card-body p-3">
             {{-- Heading strip and the button share one row, so the button sits level with the strip. --}}
             <div class="d-flex align-items-stretch flex-wrap gap-3 mb-2">
@@ -89,8 +89,8 @@
                 @if($faqOnlineUrl)
                     <a href="{{ $faqOnlineUrl }}" target="_blank" rel="noopener noreferrer"
                        class="btn btn-sm text-nowrap fw-bold text-white px-3 py-0 d-flex align-items-center"
-                       style="background:linear-gradient(135deg,#0ea5e9,#004a93);border:0;font-size:.8rem;
-                              box-shadow:0 .35rem .9rem rgba(0,74,147,.35);letter-spacing:.3px;">
+                       style="background:linear-gradient(135deg,#0ea5e9,#004384);border:0;font-size:.8rem;
+                              box-shadow:0 .35rem .9rem rgba(0,67,132,.35);letter-spacing:.3px;">
                         <i class="bi bi-chat-dots me-1"></i>Ask FAQ Online
                     </a>
                 @endif
@@ -115,7 +115,7 @@
         if (stripos($section, 'Administration') !== false)  { $envelope = 'Envelope 1'; }
         elseif (stripos($section, 'Account') !== false)      { $envelope = 'Envelope 2'; }
     @endphp
-    <div class="card mb-4" style="border-left:4px solid #004a93;">
+    <div class="card mb-4" style="border-left:4px solid #004384;">
         <div class="card-body p-3">
             <h6 class="fw-bold text-primary mb-3 text-uppercase" style="letter-spacing:0.3px;">{{ $section }}@if($envelope) <span class="badge bg-warning text-dark ms-2 align-middle" style="letter-spacing:0.5px;">{{ $envelope }}</span>@endif</h6>
             <div class="table-responsive">
@@ -197,12 +197,13 @@
                                         <form method="POST"
                                               action="{{ route('fc-reg.forms.step.save', [$form, $step]) }}"
                                               enctype="multipart/form-data"
-                                              class="d-flex gap-1 align-items-center mb-0">
+                                              class="d-flex flex-wrap gap-1 align-items-center mb-0">
                                             @csrf
                                             <input type="hidden" name="upload_single" value="{{ $field->field_name }}">
                                             <input type="file"
                                                    name="{{ $field->field_name }}"
                                                    class="form-control form-control-sm py-0 fc-doc-upload-input @error($field->field_name) is-invalid @enderror"
+                                                   style="flex:1 1 160px; min-width:160px;"
                                                    accept="{{ $accept }}"
                                                    data-max-kb="{{ \App\Rules\SafeUploadedDocument::maxKilobytes((int) ($field->file_max_kb ?: 5120)) }}"
                                                    {{ $isDone ? '' : 'required' }}>
@@ -261,11 +262,11 @@
 @endforeach
 
 @if(! $readonly)
-    <div class="card border-0 shadow-sm mb-3" style="border-left:5px solid #004a93 !important; background:#f6faff;">
+    <div class="card border-0 shadow-sm mb-3" style="border-left:5px solid #004384 !important; background:#f6faff;">
         <div class="card-body p-4">
             <div class="d-flex align-items-center mb-3">
                 <span class="d-inline-flex align-items-center justify-content-center rounded-circle me-2"
-                      style="width:32px;height:32px;background:#004a93;color:#fff;"><i class="bi bi-info-lg"></i></span>
+                      style="width:32px;height:32px;background:#004384;color:#fff;"><i class="bi bi-info-lg"></i></span>
                 <h6 class="fw-bold text-primary mb-0 text-uppercase" style="letter-spacing:0.5px;">Important Instructions</h6>
             </div>
 
@@ -327,7 +328,9 @@
                         return next;
                     }
                     var el = document.createElement('div');
-                    el.className = 'fc-doc-upload-js-error text-danger small mt-1';
+                    // Full-width + last in the flex row: the message wraps onto its own
+                    // line under the input/button instead of squeezing the file input.
+                    el.className = 'fc-doc-upload-js-error text-danger small w-100 order-last';
                     input.parentNode.insertBefore(el, input.nextSibling);
                     return el;
                 }
@@ -380,7 +383,23 @@
                     var reader = new FileReader();
                     reader.onload = function () {
                         var text = String(reader.result || '');
-                        var found = markers.some(function (m) { return text.indexOf(m) !== -1; });
+                        var found;
+                        if (ext === '.pdf') {
+                            // Mirror the server: skip stream bodies (scanned-image bytes hold
+                            // "/JS" by chance) and match only whole PDF name tokens, so a
+                            // phone scan isn't rejected at random. Compressed object streams
+                            // can't be inflated here; the server scan covers those.
+                            var structure = text.replace(/stream\r?\n[\s\S]*?\r?\nendstream/g, 'stream endstream');
+                            var wanted = markers.map(function (m) { return m.slice(1); });
+                            var nameRe = /\/([^\x00\x09\x0A\x0C\x0D\x20()<>\[\]{}\/%]*)/g, nm;
+                            found = false;
+                            while (!found && (nm = nameRe.exec(structure)) !== null) {
+                                var nameTok = nm[1].replace(/#([0-9A-Fa-f]{2})/g, function (_, h) { return String.fromCharCode(parseInt(h, 16)); });
+                                found = wanted.indexOf(nameTok) !== -1;
+                            }
+                        } else {
+                            found = markers.some(function (m) { return text.indexOf(m) !== -1; });
+                        }
                         if (found) {
                             reject(input, 'This ' + ext.slice(1).toUpperCase()
                                 + ' contains embedded scripts, macros, or auto-run actions and cannot be uploaded. '

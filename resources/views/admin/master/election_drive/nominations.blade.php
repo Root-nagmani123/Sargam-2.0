@@ -31,11 +31,10 @@
     @endphp
 
     <div class="d-flex flex-wrap justify-content-end gap-2 mb-3">
-        <a href="{{ route('master.election.drive.nominations.export', ['id' => $driveId] + $exportQuery) }}"
-           class="btn programme-dt-btn-columns border-0 text-primary" title="Download as Excel">
-            <i class="bi bi-download" aria-hidden="true"></i>
-            <span>Download</span>
-        </a>
+        @include('admin.master.partials.download_menu', [
+            'excelHref' => route('master.election.drive.nominations.export', ['id' => $driveId] + $exportQuery),
+            'pdfHref'   => route('master.election.drive.nominations.print', ['id' => $driveId, 'format' => 'pdf'] + $exportQuery),
+        ])
         <a href="{{ route('master.election.drive.nominations.print', ['id' => $driveId] + $exportQuery) }}"
            target="_blank" rel="noopener" class="btn programme-dt-btn-columns" title="Print">
             <i class="bi bi-printer" aria-hidden="true"></i>
@@ -126,7 +125,7 @@
                                 @foreach ($rows as $i => $row)
                                     @php
                                         $status = strtolower((string) $row->status);
-                                        $cls = $status === 'accepted'
+                                        $cls = in_array($status, ['accepted', 'submitted'], true)
                                             ? 'programme-status-badge--active'
                                             : ($status === 'withdrawn' ? 'programme-status-badge--inactive' : 'ed-status-pending');
                                         $initials = collect(explode(' ', trim((string) $row->nominee_name)))

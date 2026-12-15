@@ -18,6 +18,12 @@ class FacultyLeaveApprovalController extends Controller
 {
     use StampsPdfPageNumbers;
 
+    /** Leave Type filter: value sent by the page => label shown. */
+    public const LEAVE_TYPE_OPTIONS = [
+        LeaveApplication::TYPE_STATIONED_LEAVE => 'Stationed Leave',
+        LeaveApplication::TYPE_PT_EXEMPTION => 'PT Exemption',
+    ];
+
     public function __construct(protected FacultyLeaveApprovalService $approvalService)
     {
         $this->middleware(function ($request, $next) {
@@ -36,7 +42,9 @@ class FacultyLeaveApprovalController extends Controller
         }
 
         return view('admin.leave.faculty_approval.index', [
-            'courses' => $this->getFilterCourses(),
+            'courses' => $this->getFilterCourses('active'),
+            'archivedCourses' => $this->getFilterCourses('archive'),
+            'leaveTypes' => self::LEAVE_TYPE_OPTIONS,
         ]);
     }
 
@@ -101,21 +109,34 @@ class FacultyLeaveApprovalController extends Controller
         ]);
     }
 
+    /**
+     * "Pending Leave Approvals" dashboard card: the rows this page's Pending tab (its
+     * landing view) lists for the signed-in approver, on the page's own query.
+     */
+    public function dashboardPendingCount(): int
+    {
+        if (! $this->approvalService->canUserAccessLeaveApprovals()) {
+            return 0;
+        }
+
+        return $this->baseQuery(Request::create('/', 'GET', ['status' => LeaveApplication::STATUS_PENDING]))->count();
+    }
+
     protected function baseQuery(Request $request)
     {
         $coursePks = $this->approvalService->getAccessibleCourseIds();
 
         $query = LeaveApplication::with(['student', 'nature', 'course'])
-            ->where('leave_type', LeaveApplication::TYPE_STATIONED_LEAVE)
-            ->whereIn('status', [
-                LeaveApplication::STATUS_PENDING,
-                LeaveApplication::STATUS_APPROVED,
-                LeaveApplication::STATUS_REJECTED,
-            ])
+            ->where(fn ($q) => $this->applyListedLeaves($q))
             ->orderByDesc('pk');
 
         if ($coursePks !== null) {
             $query->whereIn('course_master_pk', $coursePks ?: [-1]);
+        }
+
+        $leaveTypeFilter = $this->leaveTypeFilter($request);
+        if ($leaveTypeFilter !== '') {
+            $query->where('leave_type', $leaveTypeFilter);
         }
 
         if (! $request->has('status')) {
@@ -124,6 +145,15 @@ class FacultyLeaveApprovalController extends Controller
         } elseif ($request->filled('status')) {
             // A specific status tab was chosen.
             $query->where('status', (int) $request->status);
+        }
+
+        // Active / Archived course tabs. Only applied when the page sends it, so the
+        // "Pending Leave Approvals" dashboard card (dashboardPendingCount) is unchanged.
+        $courseStatus = $this->courseStatusFilter($request);
+        if ($courseStatus === 'active') {
+            $query->whereHas('course', fn ($q) => $q->activeRunning());
+        } elseif ($courseStatus === 'archive') {
+            $query->whereHas('course', fn ($q) => $q->archived());
         }
 
         if ($request->filled('course_filter')) {
@@ -173,23 +203,30 @@ class FacultyLeaveApprovalController extends Controller
             ->addColumn('reason_text', fn ($row) => (string) (\Illuminate\Support\Str::limit($row->reason ?? '-', 80)))
             ->addColumn('status_label', function ($row) {
                 $map = [
-                    LeaveApplication::STATUS_PENDING => ['Pending', 'pending'],
-                    LeaveApplication::STATUS_APPROVED => ['Approved', 'approved'],
-                    LeaveApplication::STATUS_REJECTED => ['Rejected', 'rejected'],
+                    LeaveApplication::STATUS_PENDING => ['Pending', 'warning'],
+                    LeaveApplication::STATUS_APPROVED => ['Approved', 'success'],
+                    LeaveApplication::STATUS_REJECTED => ['Rejected', 'danger'],
                 ];
-                [$label, $variant] = $map[(int) $row->status] ?? ['-', 'pending'];
+                [$label, $variant] = $map[(int) $row->status] ?? ['-', 'neutral'];
 
-                return '<span class="badge rounded-1 approval-status approval-status--' . $variant . '">' . $label . '</span>';
+                return '<span class="ds-status ds-status--' . $variant . '">' . $label . '</span>';
             })
             ->addColumn('approver_name', fn ($row) => (string) ($row->action_by_faculty_name))
             ->addColumn('action', function ($row) {
                 $viewUrl = route('faculty.leave-approval.show', $row->pk);
-                $html = '<div class="d-inline-flex align-items-center gap-2 approval-action">';
-                $html .= '<a href="' . $viewUrl . '" class="approval-action-btn approval-action-btn--view" title="View" aria-label="View"><i class="bi bi-eye"></i></a>';
+                $html = '<div class="ds-act-group" role="group" aria-label="Row actions">';
+
+                // A PT exemption opens only for a faculty member who may view that OT
+                // (canUserAccessLeave); a stationed leave listed here always opens.
+                $canView = $row->leave_type !== LeaveApplication::TYPE_PT_EXEMPTION
+                    || $this->approvalService->canUserAccessLeave($row);
+                if ($canView) {
+                    $html .= '<a href="' . $viewUrl . '" class="ds-act ds-act--view"><span class="ds-act__icon"><i class="bi bi-eye" aria-hidden="true"></i></span><span class="ds-act__label">View</span></a>';
+                }
 
                 if ($this->approvalService->canUserActOnLeave($row)) {
-                    $html .= '<button type="button" class="approval-action-btn approval-action-btn--approve faculty-leave-approve" data-id="' . $row->pk . '" title="Approve" aria-label="Approve"><i class="bi bi-check-lg"></i></button>';
-                    $html .= '<button type="button" class="approval-action-btn approval-action-btn--reject faculty-leave-reject" data-id="' . $row->pk . '" title="Reject" aria-label="Reject"><i class="bi bi-x-lg"></i></button>';
+                    $html .= '<button type="button" class="ds-act ds-act--approve faculty-leave-approve" data-id="' . $row->pk . '"><span class="ds-act__icon"><i class="bi bi-check-circle" aria-hidden="true"></i></span><span class="ds-act__label">Approve</span></button>';
+                    $html .= '<button type="button" class="ds-act ds-act--del faculty-leave-reject" data-id="' . $row->pk . '"><span class="ds-act__icon"><i class="bi bi-x-circle" aria-hidden="true"></i></span><span class="ds-act__label">Reject</span></button>';
                 }
 
                 $html .= '</div>';
@@ -301,11 +338,19 @@ class FacultyLeaveApprovalController extends Controller
         $status = $request->filled('status') ? (int) $request->input('status') : LeaveApplication::STATUS_PENDING;
         $parts[] = 'Status: ' . ($statusLabels[$status] ?? 'All');
 
+        if ($this->courseStatusFilter($request) !== '') {
+            $parts[] = 'Course Status: ' . ($this->courseStatusFilter($request) === 'archive' ? 'Archived' : 'Active');
+        }
+
         if ($request->filled('course_filter')) {
             $courseName = CourseMaster::where('pk', (int) $request->input('course_filter'))->value('course_name');
             if ($courseName) {
                 $parts[] = 'Course: ' . $courseName;
             }
+        }
+
+        if ($this->leaveTypeFilter($request) !== '') {
+            $parts[] = 'Leave Type: ' . self::LEAVE_TYPE_OPTIONS[$this->leaveTypeFilter($request)];
         }
 
         $from = is_scalar($request->input('from_date')) ? (string) $request->input('from_date') : '';
@@ -335,9 +380,17 @@ class FacultyLeaveApprovalController extends Controller
             $parts[] = 'Status: ' . $statusMap[$in('status')];
         }
 
+        if ($this->courseStatusFilter($request) !== '') {
+            $parts[] = 'Course Status: ' . ($this->courseStatusFilter($request) === 'archive' ? 'Archived' : 'Active');
+        }
+
         if ($in('course_filter') !== '') {
             $course = CourseMaster::find((int) $in('course_filter'));
             $parts[] = 'Course: ' . ($course->course_name ?? $in('course_filter'));
+        }
+
+        if ($this->leaveTypeFilter($request) !== '') {
+            $parts[] = 'Leave Type: ' . self::LEAVE_TYPE_OPTIONS[$this->leaveTypeFilter($request)];
         }
 
         if ($in('from_date') !== '' || $in('to_date') !== '') {
@@ -381,19 +434,68 @@ class FacultyLeaveApprovalController extends Controller
     }
 
     /**
-     * Accessible courses that have at least one stationed-leave application (for the filter dropdown).
+     * The leaves this page lists:
+     *  - stationed leave: pending, approved or rejected (the ones approvers act on);
+     *  - PT exemption: approved or rejected, active only, as on the PT Exemption List.
+     *    A PT exemption is approved on submit, so it never waits in the Pending tab
+     *    nor counts on the "Pending Leave Approvals" dashboard card.
      */
-    protected function getFilterCourses()
+    protected function applyListedLeaves($query)
+    {
+        return $query
+            ->where(function ($q) {
+                $q->where('leave_type', LeaveApplication::TYPE_STATIONED_LEAVE)
+                    ->whereIn('status', [
+                        LeaveApplication::STATUS_PENDING,
+                        LeaveApplication::STATUS_APPROVED,
+                        LeaveApplication::STATUS_REJECTED,
+                    ]);
+            })
+            ->orWhere(function ($q) {
+                $q->where('leave_type', LeaveApplication::TYPE_PT_EXEMPTION)
+                    ->where('active_inactive', 1)
+                    ->whereIn('status', [
+                        LeaveApplication::STATUS_APPROVED,
+                        LeaveApplication::STATUS_REJECTED,
+                    ]);
+            });
+    }
+
+    /**
+     * The Leave Type filter value: a key of LEAVE_TYPE_OPTIONS, or '' when not
+     * sent, not a scalar (?leave_type_filter[]=) or not one of the options.
+     */
+    protected function leaveTypeFilter(Request $request): string
+    {
+        $value = $request->input('leave_type_filter');
+        $value = is_scalar($value) ? (string) $value : '';
+
+        return array_key_exists($value, self::LEAVE_TYPE_OPTIONS) ? $value : '';
+    }
+
+    /**
+     * The Active / Archived course tab: 'active', 'archive', or '' when not sent
+     * or not one of the two.
+     */
+    protected function courseStatusFilter(Request $request): string
+    {
+        $value = $request->input('course_status');
+        $value = is_scalar($value) ? strtolower((string) $value) : '';
+
+        return in_array($value, ['active', 'archive'], true) ? $value : '';
+    }
+
+    /**
+     * Courses the user can access that have at least one listed leave, for the
+     * Course Name dropdown: running ones (CourseMaster::activeRunning) for the
+     * Active tab, the rest (CourseMaster::archived) for the Archived tab.
+     */
+    protected function getFilterCourses(string $status = 'active')
     {
         $coursePks = $this->approvalService->getAccessibleCourseIds();
 
         $ids = LeaveApplication::query()
-            ->where('leave_type', LeaveApplication::TYPE_STATIONED_LEAVE)
-            ->whereIn('status', [
-                LeaveApplication::STATUS_PENDING,
-                LeaveApplication::STATUS_APPROVED,
-                LeaveApplication::STATUS_REJECTED,
-            ])
+            ->where(fn ($q) => $this->applyListedLeaves($q))
             ->when($coursePks !== null, fn ($q) => $q->whereIn('course_master_pk', $coursePks ?: [-1]))
             ->distinct()
             ->pluck('course_master_pk')
@@ -403,7 +505,10 @@ class FacultyLeaveApprovalController extends Controller
             return collect();
         }
 
-        return CourseMaster::whereIn('pk', $ids)
+        $courses = $status === 'archive' ? CourseMaster::archived() : CourseMaster::activeRunning();
+
+        return $courses
+            ->whereIn('pk', $ids)
             ->orderBy('course_name')
             ->pluck('course_name', 'pk');
     }

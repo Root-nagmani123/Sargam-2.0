@@ -286,7 +286,8 @@
                             @endforeach
                         </ol>
                     </nav>
-                    <h4 class="modern-breadcrumb-title mb-0 text-dark">{{ $title }}</h4>
+                    {{-- WCAG 1.3.1 / 2.4.6: the page title is the page's h1; the h4 class keeps its size. --}}
+                    <h1 class="modern-breadcrumb-title h4 mb-0 text-dark">{{ $title }}</h1>
                 </div>
             </div>
 

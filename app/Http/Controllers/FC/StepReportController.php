@@ -54,6 +54,9 @@ class StepReportController extends Controller
      */
     private const ARCHIVE_MAX_BYTES = 2147483648;   // 2 GB
 
+    /** Target size of one part of the document archive (see exportDocumentParts()). */
+    private const DOCS_PART_BYTES = 200 * 1048576;
+
     /** Route key → the service that defines the report. Keep in step with the loop in routes. */
     private const REPORTS = [
         'vision-statement' => FcVisionStatementReport::class,
@@ -242,6 +245,16 @@ class StepReportController extends Controller
             'margin_right' => 10,
         ]);
         $mpdf->SetTitle($service->title().' - '.$form->form_name);
+
+        // mPDF refuses any HTML longer than pcre.backtrack_limit (1 MB by default); a full
+        // course of any of these reports is past that. Raise it for this request only, sized
+        // to the document, as ExportsBrandedGrid does; splitting WriteHTML() instead would
+        // break the table across calls.
+        $needed = max(50000000, strlen($html) * 2);
+        if ((int) ini_get('pcre.backtrack_limit') < $needed) {
+            ini_set('pcre.backtrack_limit', (string) $needed);
+        }
+
         $mpdf->WriteHTML($html);
 
         $filename = $this->slug($service->title()).'_'.$this->slug($form->form_name).'_'.now()->format('Ymd_His').'.pdf';
@@ -340,34 +353,222 @@ class StepReportController extends Controller
     }
 
     /**
-     * Every uploaded document on the course, as one ZIP named after the course, with a folder
-     * per trainee named <username>_<rank>_<exam year>.
+     * The plan for "Documents (ZIP)": the filtered trainees split into parts of about
+     * DOCS_PART_BYTES of documents each, as JSON for the page's progress panel — the same
+     * approach as the Document Checklist report's Export Docs.
+     *
+     * A whole course as ONE archive built in a temp file sends nothing until every file has
+     * been added, which can outlast the gateway's wait. Each part is instead streamed as it is
+     * produced (exportDocuments() with after/upto), so bytes start at once and no single
+     * download is long. Ranges are on the s1 user key, open-ended at both outer edges, so a
+     * trainee added after the plan still lands in the first or last part.
+     */
+    public function exportDocumentParts(Request $request, string $report)
+    {
+        $archive = $this->docsArchive($request, $report);
+        if (isset($archive['error'])) {
+            return response()->json(['message' => $archive['error']], 422);
+        }
+
+        $parts = [];
+        $cur = ['students' => 0, 'files' => 0, 'bytes' => 0];
+        $lastKey = null;
+        $missing = 0;
+        $usedFolders = [];
+        $this->docsWalk($archive, null, null, $usedFolders, $missing,
+            function (object $row, array $files) use (&$parts, &$cur, &$lastKey) {
+                if ($files === []) {
+                    return;
+                }
+                $cur['students']++;
+                $cur['files'] += count($files);
+                $cur['bytes'] += array_sum(array_column($files, 'size'));
+                $lastKey = (string) $row->link_id;
+                if ($cur['bytes'] >= self::DOCS_PART_BYTES) {
+                    $parts[] = $cur + ['upto' => $lastKey];
+                    $cur = ['students' => 0, 'files' => 0, 'bytes' => 0];
+                }
+            });
+        if ($cur['files'] > 0) {
+            $parts[] = $cur + ['upto' => $lastKey];
+        }
+
+        if ($parts === []) {
+            $this->logExport($request, $archive['service'], $archive['form'], 'zip', 'empty', [
+                'files' => 0,
+                'missing_on_disk' => $missing,
+            ]);
+
+            return response()->json(['message' => $this->docsEmptyMessage($missing)], 422);
+        }
+
+        $total = count($parts);
+        $out = [];
+        foreach ($parts as $i => $part) {
+            $out[] = [
+                'part' => $i + 1,
+                'students' => $part['students'],
+                'files' => $part['files'],
+                'bytes' => $part['bytes'],
+                'after' => $i === 0 ? null : $parts[$i - 1]['upto'],
+                'upto' => $i === $total - 1 ? null : $part['upto'],
+            ];
+        }
+
+        return response()->json([
+            'students' => array_sum(array_column($out, 'students')),
+            'files' => array_sum(array_column($out, 'files')),
+            'bytes' => array_sum(array_column($out, 'bytes')),
+            'missing' => $missing,
+            'parts' => $out,
+        ]);
+    }
+
+    /**
+     * Every uploaded document on the course, as a ZIP named after the course, with a folder
+     * per trainee named <username>_<rank>_<exam year> — the whole course, or one part of it
+     * when `after` / `upto` are given (see exportDocumentParts()).
      *
      * Optimised for the shape of the job rather than reusing the report query:
      *  - the SELECT is the folder-naming columns plus the upload paths, not the report's long
      *    free-text columns, which the archive never writes;
      *  - the roster is walked in chunks, so a 600-trainee course never holds every row;
-     *  - ZipArchive::addFile() records a PATH — the files are read once, at close(), and are
-     *    never held in PHP memory;
+     *  - the archive is STREAMED with an exact Content-Length, a file at a time, instead of
+     *    being built in a temp file first — bytes start at once and no file is held in memory;
      *  - entries are STORED, not deflated. A PDF or JPEG is already compressed, so deflating it
      *    burns CPU across every file to save almost nothing.
+     * A part replays the folder-name ledger over every trainee before it, so its folders are
+     * named exactly as they would be in a single whole-course archive.
      */
     public function exportDocuments(Request $request, string $report)
     {
         @set_time_limit(0);
 
+        $archive = $this->docsArchive($request, $report);
+        if (isset($archive['error'])) {
+            return $this->docsRefusal($request, $archive['error']);
+        }
+        $service = $archive['service'];
+        $form = $archive['form'];
+
+        $after = $request->filled('after') ? (string) $request->query('after') : null;
+        $upto = $request->filled('upto') ? (string) $request->query('upto') : null;
+
+        // Two trainees can share a folder name; without the ledger the second would silently
+        // overwrite the first when the archive is unpacked. Replayed over the trainees before
+        // this part (names only, no file is touched).
+        $usedFolders = [];
+        if ($after !== null) {
+            $ignored = 0;
+            $this->docsWalk($archive, null, $after, $usedFolders, $ignored, fn () => null, false);
+        }
+
+        $entries = [];
+        $bytes = 0;
+        $missing = 0;
+        $truncated = false;
+        $this->docsWalk($archive, $after, $upto, $usedFolders, $missing,
+            function (object $row, array $files) use (&$entries, &$bytes, &$truncated) {
+                if ($bytes >= self::ARCHIVE_MAX_BYTES) {
+                    $truncated = true;
+
+                    return false;   // stop walking
+                }
+                foreach ($files as $file) {
+                    $entries[] = $file;
+                    $bytes += $file['size'];
+                }
+            });
+
+        if ($entries === []) {
+            $this->logExport($request, $service, $form, 'zip', 'empty', [
+                'files' => 0,
+                'missing_on_disk' => $missing,
+            ]);
+
+            return $this->docsRefusal($request, $this->docsEmptyMessage($missing));
+        }
+
+        $partNo = max(0, (int) $request->query('part', 0));
+        $partOf = max(0, (int) $request->query('parts', 0));
+        $filename = $this->slug($form->form_name)
+            .(($partNo > 0 && $partOf > 1) ? '_Part'.$partNo.'of'.$partOf : '')
+            .'.zip';
+
+        // A plain link (no script) cannot read headers, so it is told on the next page instead.
+        // The page's progress panel reads the part plan, which carries the same counts.
+        if (! $request->ajax()) {
+            $notices = [];
+            if ($truncated) {
+                $notices[] = sprintf('the %s size limit was reached, so the archive is incomplete',
+                    round(self::ARCHIVE_MAX_BYTES / 1073741824, 1).' GB');
+            }
+            if ($missing > 0) {
+                $notices[] = $missing.' document(s) recorded in the database could not be found on disk and were skipped';
+            }
+            if ($notices !== []) {
+                session()->flash('error', sprintf('Document archive: %s file(s) included — %s.',
+                    number_format(count($entries)), implode('; ', $notices)));
+            }
+        }
+
+        $this->logExport($request, $service, $form, 'zip', 'ok', [
+            'files' => count($entries),
+            'bytes' => $bytes,
+            'missing_on_disk' => $missing,
+            'truncated' => $truncated,
+            'part' => $partNo > 0 ? $partNo.'/'.$partOf : null,
+        ]);
+
+        // Pass 1 — exact archive size, without opening a file.
+        $zip = $this->docsZip(\ZipStream\OperationMode::SIMULATE_STRICT);
+        foreach ($entries as $entry) {
+            $this->docsZipAdd($zip, $entry);
+        }
+        $length = $zip->finish();
+
+        $headers = [
+            'Content-Type' => 'application/zip',
+            'Content-Length' => (string) $length,
+            'X-Accel-Buffering' => 'no',
+            'X-Document-Count' => (string) count($entries),
+        ];
+        if ($missing > 0) {
+            $headers['X-Document-Missing'] = (string) $missing;
+        }
+        if ($truncated) {
+            $headers['X-Document-Truncated'] = '1';
+        }
+
+        // Pass 2 — the archive itself, written to the client one file at a time.
+        return response()->streamDownload(function () use ($entries) {
+            $zip = $this->docsZip(\ZipStream\OperationMode::NORMAL);
+            foreach ($entries as $entry) {
+                $this->docsZipAdd($zip, $entry);
+            }
+            $zip->finish();
+        }, $filename, $headers);
+    }
+
+    /**
+     * The archive query for the selected course and the filters on screen, so the archive holds
+     * exactly the trainees the admin is looking at — the same contract as the Excel and PDF
+     * exports.
+     *
+     * @return array{service: FcStepReport, form: FcForm, query: \Illuminate\Database\Query\Builder}|array{error: string}
+     */
+    private function docsArchive(Request $request, string $report): array
+    {
         $service = $this->report($report);
         abort_unless($service->hasFileColumns(), 404);
 
         $form = $this->resolveForm($request);
         if (! $form) {
-            return back()->with('error', 'Please select a course first.');
+            return ['error' => 'Please select a course first.'];
         }
 
         $fileColumns = $service->fileColumns();
         $query = $service->documentArchiveQuery($form);
-        // The same filters the screen is showing, so the archive holds exactly the trainees the
-        // admin is looking at — the same contract as the Excel and PDF exports.
         $service->applyFilters($query, $request);
 
         // At least one upload, or the trainee contributes nothing but an empty folder. Asked
@@ -382,42 +583,49 @@ class StepReportController extends Controller
             }
         });
 
-        $tmpPath = tempnam(sys_get_temp_dir(), 'fc_docs_');
-        $zip = new \ZipArchive();
-        if ($zip->open($tmpPath, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) !== true) {
-            @unlink($tmpPath);
+        return ['service' => $service, 'form' => $form, 'query' => $query];
+    }
 
-            return back()->with('error', 'Could not create the ZIP archive.');
+    /**
+     * Walk the archive's trainees in s1-key order — all of them, or those in (after, upto] —
+     * naming each one's folder and resolving its files, and hand each trainee to $onRow with
+     * the entries it contributes. $onRow returning false stops the walk.
+     *
+     * $usedFolders (the folder-name collision ledger) and $missing are passed by reference so
+     * a part can continue the ledger of the parts before it. With $withFiles false only the
+     * folder names are worked out — no file is looked at.
+     *
+     * @param  array{service: FcStepReport, form: FcForm, query: \Illuminate\Database\Query\Builder}  $archive
+     * @param  callable(object, list<array{name:string,path:string,size:int,mtime:int}>): (bool|null)  $onRow
+     */
+    private function docsWalk(array $archive, ?string $after, ?string $upto, array &$usedFolders, int &$missing, callable $onRow, bool $withFiles = true): void
+    {
+        $key = 's1.'.fc_user_col('student_master_firsts');
+        $query = clone $archive['query'];
+        if ($after !== null) {
+            $query->where($key, '>', $after);
         }
-
-        $added = 0;
-        $bytes = 0;
-        $missing = 0;
-        $truncated = false;
-        // Two trainees can share a folder name; without this the second would silently
-        // overwrite the first when the archive is unpacked.
-        $usedFolders = [];
-
-        $s1Col = fc_user_col('student_master_firsts');
+        if ($upto !== null) {
+            $query->where($key, '<=', $upto);
+        }
+        $fileKeys = array_keys($archive['service']->fileColumns());
 
         // chunkById on the UNIQUE s1 user key — NOT chunk() on a name. chunk() paginates with
         // LIMIT/OFFSET, so a non-unique sort key lets rows shift across a chunk boundary and be
         // skipped, silently dropping documents from any course past the first chunk.
-        $query->chunkById(self::ARCHIVE_CHUNK_ROWS, function ($rows) use (
-            $zip, $fileColumns, &$added, &$bytes, &$missing, &$truncated, &$usedFolders
-        ) {
+        $query->chunkById(self::ARCHIVE_CHUNK_ROWS, function ($rows) use ($fileKeys, $withFiles, &$usedFolders, &$missing, $onRow) {
             foreach ($rows as $row) {
-                if ($bytes >= self::ARCHIVE_MAX_BYTES) {
-                    $truncated = true;
-
-                    return false;   // stop chunking
-                }
-
                 $folder = $this->folderName($row, $usedFolders);
 
-                foreach (array_keys($fileColumns) as $key) {
+                // Keyed by entry name: two uploads with the same name in one folder keep the
+                // last, as ZipArchive::addFile() did when it overwrote the earlier entry.
+                $files = [];
+                foreach ($withFiles ? $fileKeys : [] as $key) {
                     $full = FcUploadFile::resolve($row->{$key} ?? null);
-                    if ($full === null) {
+                    // Unreadable counts as missing: it must be skipped before streaming starts,
+                    // not discovered half-way through the download.
+                    $size = $full !== null && is_readable($full) ? @filesize($full) : false;
+                    if ($size === false) {
                         if (trim((string) ($row->{$key} ?? '')) !== '') {
                             $missing++;   // recorded in the database, absent on disk
                         }
@@ -427,74 +635,61 @@ class StepReportController extends Controller
                     $entry = $folder.'/'.FcUploadFile::safeName(pathinfo((string) $row->{$key}, PATHINFO_FILENAME))
                         .'.'.strtolower((string) pathinfo((string) $row->{$key}, PATHINFO_EXTENSION));
 
-                    $zip->addFile($full, $entry);
-                    if (method_exists($zip, 'setCompressionName')) {
-                        $zip->setCompressionName($entry, \ZipArchive::CM_STORE);
-                    }
+                    $files[$entry] = [
+                        'name' => $entry,
+                        'path' => $full,
+                        'size' => (int) $size,
+                        'mtime' => (int) (@filemtime($full) ?: time()),
+                    ];
+                }
 
-                    $added++;
-                    $bytes += (int) @filesize($full);
+                if ($onRow($row, array_values($files)) === false) {
+                    return false;   // stop chunking
                 }
             }
 
             return true;
-        }, 's1.'.$s1Col, 'link_id');
+        }, $key, 'link_id');
+    }
 
-        $zip->close();
+    private function docsEmptyMessage(int $missing): string
+    {
+        return $missing > 0
+            ? 'No document files could be found on disk for the selected trainees.'
+            : 'No trainees with an uploaded document match the current filters. Nothing to export.';
+    }
 
-        if ($added === 0) {
-            @unlink($tmpPath);
+    /** JSON for the page's fetch() download; the original redirect-with-flash for a plain link. */
+    private function docsRefusal(Request $request, string $message)
+    {
+        return $request->ajax()
+            ? response()->json(['message' => $message], 422)
+            : back()->with('error', $message);
+    }
 
-            $this->logExport($request, $service, $form, 'zip', 'empty', [
-                'files' => 0,
-                'missing_on_disk' => $missing,
-            ]);
+    /** STORED, no Zip64, no data descriptors — the same archive settings as the Export Docs ZIP. */
+    private function docsZip(\ZipStream\OperationMode $mode): \ZipStream\ZipStream
+    {
+        return new \ZipStream\ZipStream(
+            operationMode: $mode,
+            defaultCompressionMethod: \ZipStream\CompressionMethod::STORE,
+            enableZip64: false,
+            defaultEnableZeroHeader: false,
+            sendHttpHeaders: false,
+            flushOutput: true,
+        );
+    }
 
-            return back()->with(
-                'error',
-                $missing > 0
-                    ? 'No document files could be found on disk for the selected trainees.'
-                    : 'No trainees with an uploaded document match the current filters. Nothing to export.'
-            );
-        }
-
-        $filename = $this->slug($form->form_name).'.zip';
-
-        $response = response()->download($tmpPath, $filename, [
-            'Content-Type' => 'application/zip',
-        ])->deleteFileAfterSend(true);
-
-        // Flashed as well as sent as headers: a browser download shows no headers at all, so an
-        // admin would otherwise receive a short archive with nothing to indicate it.
-        $notices = [];
-        if ($truncated) {
-            $notices[] = sprintf('the %s size limit was reached, so the archive is incomplete',
-                round(self::ARCHIVE_MAX_BYTES / 1073741824, 1).' GB');
-        }
-        if ($missing > 0) {
-            $notices[] = $missing.' document(s) recorded in the database could not be found on disk and were skipped';
-        }
-        if ($notices !== []) {
-            session()->flash('error', sprintf('Document archive: %s file(s) included — %s.',
-                number_format($added), implode('; ', $notices)));
-        }
-
-        $this->logExport($request, $service, $form, 'zip', 'ok', [
-            'files' => $added,
-            'bytes' => $bytes,
-            'missing_on_disk' => $missing,
-            'truncated' => $truncated,
-        ]);
-
-        $response->headers->set('X-Document-Count', (string) $added);
-        if ($missing > 0) {
-            $response->headers->set('X-Document-Missing', (string) $missing);
-        }
-        if ($truncated) {
-            $response->headers->set('X-Document-Truncated', '1');
-        }
-
-        return $response;
+    /** @param array{name:string,path:string,size:int,mtime:int} $entry */
+    private function docsZipAdd(\ZipStream\ZipStream $zip, array $entry): void
+    {
+        $zip->addFileFromPath(
+            fileName: $entry['name'],
+            path: $entry['path'],
+            compressionMethod: \ZipStream\CompressionMethod::STORE,
+            lastModificationDateTime: (new \DateTimeImmutable())->setTimestamp($entry['mtime']),
+            exactSize: $entry['size'],
+        );
     }
 
     /**

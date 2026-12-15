@@ -9,11 +9,11 @@
 <style>
     body { font-family: sans-serif; font-size: 9.5pt; color: #111; }
     .hdr { text-align: center; margin-bottom: 10px; }
-    .hdr h2 { margin: 0 0 2px; font-size: 14pt; color: #004a93; }
+    .hdr h2 { margin: 0 0 2px; font-size: 14pt; color: #004384; }
     .hdr .sub { font-size: 9pt; color: #555; }
     .note { background: #fff4e5; border: 1px solid #ffd8a8; padding: 5px 8px; font-size: 8.5pt; margin-bottom: 8px; }
     .entry { border: 1px solid #d0d5dd; border-radius: 3px; padding: 7px 9px; margin-bottom: 8px; }
-    .entry .who { font-size: 10pt; font-weight: bold; color: #004a93; margin-bottom: 3px; }
+    .entry .who { font-size: 10pt; font-weight: bold; color: #004384; margin-bottom: 3px; }
     table.meta { width: 100%; border-collapse: collapse; margin-bottom: 5px; }
     table.meta td { font-size: 8.5pt; color: #444; padding: 1px 6px 1px 0; }
     table.meta td.k { color: #777; width: 110px; }
@@ -80,7 +80,7 @@
                      mPDF keeps the anchor live, so it still opens from the on-screen PDF. --}}
                 @if ($path !== '')
                     <div style="font-size:9pt;">
-                        <a href="{{ \App\Support\FC\FcUploadUrl::for($path, \App\Http\Controllers\FC\StepReportController::filePathFor($report->key())) }}" style="color:#004a93;">Open document</a>
+                        <a href="{{ \App\Support\FC\FcUploadUrl::for($path, \App\Http\Controllers\FC\StepReportController::filePathFor($report->key())) }}" style="color:#004384;">Open document</a>
                         <span style="color:#777;">({{ \Illuminate\Support\Str::limit(basename($path), 40) }})</span>
                     </div>
                 @else

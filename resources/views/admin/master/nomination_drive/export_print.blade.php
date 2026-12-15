@@ -40,8 +40,8 @@
                     <td class="col-sno">{{ $index + 1 }}</td>
                     <td class="col-drive">{{ $row->drive_name }}</td>
                     <td class="col-course">{{ $row->course_name }}</td>
-                    <td class="col-date">{{ $row->start_date ? date('d-m-Y', strtotime($row->start_date)) : '' }}</td>
-                    <td class="col-date">{{ $row->end_date ? date('d-m-Y', strtotime($row->end_date)) : '' }}</td>
+                    <td class="col-date">{{ $row->start_date ? date('d/m/Y', strtotime($row->start_date)) : '' }}</td>
+                    <td class="col-date">{{ $row->end_date ? date('d/m/Y', strtotime($row->end_date)) : '' }}</td>
                     <td class="col-status">{{ (int) $row->nomination_accept_status === 1 ? 'Enable' : 'Disable' }}</td>
                     <td class="col-status">{{ (int) $row->nomination_withdraw_status === 1 ? 'Enable' : 'Disable' }}</td>
                 </tr>

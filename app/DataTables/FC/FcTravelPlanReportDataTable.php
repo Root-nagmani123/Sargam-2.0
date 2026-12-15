@@ -44,7 +44,7 @@ class FcTravelPlanReportDataTable extends DataTable
             ->editColumn('arrival_time_dehradun', fn ($row) => $row->arrival_time_dehradun ? $row->arrival_time_dehradun : '—')
             ->editColumn('service_code', fn ($row) => $row->service_code ? $row->service_code : '—')
             ->editColumn('slot_display', function ($row) {
-                $label = $row->slot_label ?? '—';
+                $label = e($row->slot_label ?? '—');
                 if (! empty($row->time_start) && ! empty($row->time_end)) {
                     $label .= ' <small class="text-muted">(' . substr((string) $row->time_start, 0, 5) . '–' . substr((string) $row->time_end, 0, 5) . ')</small>';
                 }
@@ -57,21 +57,21 @@ class FcTravelPlanReportDataTable extends DataTable
                 }
 
                 return StudentTravelPlanMaster::interpretRequiresAcademyVehicle($row->require_academy_vehicle)
-                    ? '<span class="badge bg-success">Yes</span>'
-                    : '<span class="badge bg-secondary">No</span>';
+                    ? '<span class="ds-status ds-status--success">Yes</span>'
+                    : '<span class="ds-status">No</span>';
             })
             ->editColumn('is_submitted', function ($row) {
                 return StudentTravelPlanMaster::interpretIsSubmitted($row->is_submitted ?? null)
-                    ? '<span class="badge bg-success">Yes</span>'
-                    : '<span class="badge bg-warning text-dark">Draft</span>';
+                    ? '<span class="ds-status ds-status--success">Yes</span>'
+                    : '<span class="ds-status ds-status--warning">Draft</span>';
             })
             ->addColumn('action', function ($row) {
                 $showUrl = route('admin.travel.show', $row->user_id);
                 $editUrl = route('admin.travel.edit', $row->user_id);
 
-                return '<div class="d-flex gap-1">'
-                    .'<a href="'.e($showUrl).'" class="btn btn-xs btn-outline-primary py-0 px-2" style="font-size:11px" title="View"><i class="bi bi-eye"></i></a>'
-                    .'<a href="'.e($editUrl).'" class="btn btn-xs btn-outline-success py-0 px-2" style="font-size:11px" title="Edit"><i class="bi bi-pencil"></i></a>'
+                return '<div class="ds-act-group" role="group" aria-label="Row actions">'
+                    .'<a href="'.e($showUrl).'" class="ds-act ds-act--view"><span class="ds-act__icon"><i class="bi bi-eye" aria-hidden="true"></i></span><span class="ds-act__label">View</span></a>'
+                    .'<a href="'.e($editUrl).'" class="ds-act ds-act--edit"><span class="ds-act__icon"><i class="bi bi-pencil" aria-hidden="true"></i></span><span class="ds-act__label">Edit</span></a>'
                     .'</div>';
             })
             ->rawColumns(['login_username', 'full_name', 'slot_display', 'require_academy_vehicle', 'is_submitted', 'action'])

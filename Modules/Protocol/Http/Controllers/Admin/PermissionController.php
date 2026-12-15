@@ -19,11 +19,24 @@ class PermissionController extends Controller
 {
     const  DEPARTMENT= 'Protocol';
 
-    /** The employees this screen lists, and so the only users it may grant to */
+    /**
+     * The employees this screen lists, and so the only users it may grant to:
+     * everyone in the Protocol department plus every Protocol Approver role holder.
+     */
     private function protocolEmployees()
     {
+        $directory = app(ProtocolDirectory::class);
         $department = DepartmentMaster::where('department_name', self::DEPARTMENT)->first();
-        return app(ProtocolDirectory::class)->employees($department->pk);
+
+        $departmentEmployees = $department ? $directory->employees($department->pk) : collect();
+
+        // Approvers first so that, for an employee in both lists, the row kept carries
+        // the login that actually holds the approver role
+        return $directory->approvers()
+            ->concat($departmentEmployees)
+            ->unique('employee_pk')
+            ->sortBy('employee_name', SORT_NATURAL | SORT_FLAG_CASE)
+            ->values();
     }
 
     private function abortUnlessListed(User $user): void

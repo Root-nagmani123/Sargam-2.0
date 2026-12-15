@@ -5,7 +5,14 @@
     $canDeleteSellingVoucher = hasRole('Super Admin') || hasRole('Mess-Admin');
 @endphp
 <div class="container-fluid py-3">
-    <x-breadcrum title="Selling Voucher" />
+    <x-breadcrum title="Selling Voucher">
+        <button type="button" class="btn btn-primary d-inline-flex align-items-center gap-2 px-4 rounded-1 fw-semibold"
+                data-bs-toggle="modal"
+                data-bs-target="#addSellingVoucherModal">
+            <i class="bi bi-plus-lg" aria-hidden="true"></i>
+            <span>Add Selling Voucher</span>
+        </button>
+    </x-breadcrum>
 
     @if(session('success'))
         <div class="alert alert-success alert-dismissible fade show shadow-sm border-0 mt-2" role="alert">
@@ -20,26 +27,20 @@
         </div>
     @endif
 
-    <div class="card mb-3 border-0 shadow-sm rounded-3">
+    <div class="card border-0 shadow-sm rounded-2">
         <div class="card-body">
-            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-                <div>
-                    <h5 class="mb-1 fw-semibold">Selling Voucher</h5>
-                    <p class="text-muted mb-0 small">Quickly filter and manage selling vouchers from here.</p>
+            <div class="programme-dt-toolbar mb-4 sv-selling-voucher-filters">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
+                    <span class="programme-dt-filters-label">Filters</span>
+                    <div class="d-flex flex-wrap align-items-center gap-2 ms-lg-auto">
+                        <div data-mess-cols-for="sellingVouchersTable"></div>
+                        <div class="programme-dt-search" data-dt-search-for="sellingVouchersTable"></div>
+                    </div>
                 </div>
-                <button type="button"
-                        class="btn btn-primary d-inline-flex align-items-center gap-2"
-                        data-bs-toggle="modal"
-                        data-bs-target="#addSellingVoucherModal">
-                    <span class="material-symbols-rounded" style="font-size: 1.1rem;">add</span>
-                    <span class="fw-semibold">Add Selling Voucher</span>
-                </button>
-            </div>
-            <div class="border rounded-3 bg-light p-3 sv-selling-voucher-filters">
                 <form method="GET" action="{{ route('admin.mess.material-management.index') }}">
                     <div class="sv-filter-fields-grid">
                         <div class="sv-filter-field">
-                            <label class="form-label small text-muted mb-1">Status</label>
+                            <label for="filter_status" class="form-label small text-muted mb-1">Status</label>
                             <select name="status[]" id="filter_status" class="form-select w-100" multiple>
                                 @php
                                     $selectedStatuses = request('status', []);
@@ -52,7 +53,7 @@
                             </select>
                         </div>
                         <div class="sv-filter-field">
-                            <label class="form-label small text-muted mb-1">Store</label>
+                            <label for="filter_store" class="form-label small text-muted mb-1">Store</label>
                             <select name="store[]" id="filter_store" class="form-select w-100" multiple>
                                 @php
                                     $selectedStores = request('store', []);
@@ -75,7 +76,7 @@
                             ];
                         @endphp
                         <div class="sv-filter-field">
-                            <label class="form-label small text-muted mb-1">Client type</label>
+                            <label for="filter_client_type" class="form-label small text-muted mb-1">Client type</label>
                             <select name="client_type" id="filter_client_type" class="form-select w-100">
                                 <option value="" {{ $selectedClientType === '' ? 'selected' : '' }}>All</option>
                                 @foreach($filterClientTypes as $value => $label)
@@ -84,7 +85,7 @@
                             </select>
                         </div>
                         <div class="sv-filter-field">
-                            <label class="form-label small text-muted mb-1">Client category</label>
+                            <label for="filter_client_type_pk" class="form-label small text-muted mb-1">Client category</label>
                             <select name="client_type_pk" id="filter_client_type_pk" class="form-select w-100">
                                 <option value="">All categories</option>
                                 @foreach(($filterClientTypePkOptions ?? collect()) as $option)
@@ -95,7 +96,7 @@
                             </select>
                         </div>
                         <div class="sv-filter-field">
-                            <label class="form-label small text-muted mb-1">Buyer name</label>
+                            <label for="filter_buyer_name" class="form-label small text-muted mb-1">Buyer name</label>
                             <select name="buyer_name" id="filter_buyer_name" class="form-select w-100">
                                 <option value="">All Buyers</option>
                                 @foreach(($filterBuyerNames ?? collect()) as $buyerName)
@@ -110,7 +111,7 @@
                             </select>
                         </div>
                         <div class="sv-filter-field">
-                            <label class="form-label small text-muted mb-1">Return status</label>
+                            <label for="filter_return_status" class="form-label small text-muted mb-1">Return status</label>
                             <select name="return_status" id="filter_return_status" class="form-select w-100">
                                 <option value="" {{ request('return_status', '') === '' ? 'selected' : '' }}>All</option>
                                 <option value="returned" {{ request('return_status') === 'returned' ? 'selected' : '' }}>Returned</option>
@@ -118,55 +119,51 @@
                             </select>
                         </div>
                         <div class="sv-filter-field">
-                            <label class="form-label small text-muted mb-1">Start Date</label>
+                            <label for="filter_start_date" class="form-label small text-muted mb-1">Start Date</label>
                             <input type="date" name="start_date" id="filter_start_date" class="form-control w-100" value="{{ request('start_date') }}">
                         </div>
                         <div class="sv-filter-field">
-                            <label class="form-label small text-muted mb-1">End Date</label>
+                            <label for="filter_end_date" class="form-label small text-muted mb-1">End Date</label>
                             <input type="date" name="end_date" id="filter_end_date" class="form-control w-100" value="{{ request('end_date') }}" @if(request()->filled('start_date')) min="{{ request('start_date') }}" @endif>
                         </div>
                     </div>
-                    <div class="d-flex flex-wrap gap-2 justify-content-lg-end align-items-center mt-3 pt-2 border-top border-light-subtle">
+                    <div class="d-flex flex-wrap gap-2 align-items-center mt-3">
                         <button type="submit" class="btn btn-primary d-inline-flex align-items-center gap-1">
-                            <span class="material-symbols-rounded" style="font-size: 1rem;">filter_list</span>
+                            <i class="bi bi-funnel" aria-hidden="true"></i>
                             <span>Filter</span>
                         </button>
-                        <a href="{{ route('admin.mess.material-management.index') }}" class="btn btn-outline-secondary d-inline-flex align-items-center gap-1">
-                            <span class="material-symbols-rounded" style="font-size: 1rem;">refresh</span>
-                            <span>Clear</span>
-                        </a>
+                        <a href="{{ route('admin.mess.material-management.index') }}" class="btn programme-dt-btn-reset d-inline-flex align-items-center">Reset Filters</a>
                     </div>
                 </form>
             </div>
-        </div>
-    </div>
 
-    <div class="card">
-        <div class="card-body">
+            <div class="programme-dt-panel">
             <div class="table-responsive">
-                <table class="table align-middle mb-0 w-100" id="sellingVouchersTable">
-                    <thead class="table-light">
-                         <tr class="small">
-                            <th scope="col" class="text-center text-secondary fw-semibold text-uppercase" style="width: 3.5rem;">S. No.</th>
-                            <th scope="col" class="text-secondary fw-semibold text-uppercase">Item Name</th>
-                            <th scope="col" class="text-end text-secondary fw-semibold text-uppercase">Item Qty</th>
-                            <th scope="col" class="text-end text-secondary fw-semibold text-uppercase">Return Qty</th>
-                            <th scope="col" class="text-secondary fw-semibold text-uppercase">Transfer From Store</th>
-                            <th scope="col" class="text-secondary fw-semibold text-uppercase">Client Type</th>
-                            <th scope="col" class="text-secondary fw-semibold text-uppercase">Client Name</th>
-                            <th scope="col" class="text-secondary fw-semibold text-uppercase">Name</th>
-                            <th scope="col" class="text-secondary fw-semibold text-uppercase">Payment</th>
-                            <th scope="col" class="text-nowrap text-secondary fw-semibold text-uppercase">Request Date</th>
-                            <th scope="col" class="text-center text-secondary fw-semibold text-uppercase">Status</th>
-                            <th scope="col" class="text-center text-secondary fw-semibold text-uppercase">Return Item</th>
-                            <th scope="col" class="text-center text-secondary fw-semibold text-uppercase" style="width: 1%;">Action</th>
+                <table class="table table-hover align-middle mb-0 w-100 programme-dt-table" id="sellingVouchersTable">
+                    <thead>
+                         <tr>
+                            <th scope="col" class="text-center" style="width: 3.5rem;">S. No.</th>
+                            <th scope="col">Item Name</th>
+                            <th scope="col" class="text-end">Item Qty</th>
+                            <th scope="col" class="text-end">Return Qty</th>
+                            <th scope="col">Transfer From Store</th>
+                            <th scope="col">Client Type</th>
+                            <th scope="col">Client Name</th>
+                            <th scope="col">Name</th>
+                            <th scope="col">Payment</th>
+                            <th scope="col" class="text-nowrap">Request Date</th>
+                            <th scope="col" class="text-center">Status</th>
+                            <th scope="col" class="text-center">Return Item</th>
+                            <th scope="col" class="text-center" style="width: 1%;">Action</th>
                         </tr>
                     </thead>
                     <tbody class="small"></tbody>
                 </table>
             </div>
+            </div>
+            <div class="programme-dt-footer d-flex flex-wrap align-items-center justify-content-between gap-3" data-dt-footer-for="sellingVouchersTable"></div>
+        </div>
     </div>
-   </div>
 
     @include('components.mess-master-datatables', [
         'tableId' => 'sellingVouchersTable',
@@ -184,6 +181,7 @@
         ],
     ])
     @include('mess.partials.modal-dropdown-stability')
+    @include('mess.partials.dt-columns-button', ['tableId' => 'sellingVouchersTable'])
 </div>
 
 {{-- Choices.js (Bootstrap-aligned styling below) --}}
@@ -503,13 +501,13 @@
 </style>
 <div class="modal fade" id="addSellingVoucherModal" tabindex="-1" aria-labelledby="addSellingVoucherModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-scrollable modal-fullscreen-lg-down modal-dialog-centered">
-        <div class="modal-content">
+        <div class="modal-content ds-modal">
             <form action="{{ route('admin.mess.material-management.store') }}" method="POST" id="sellingVoucherModalForm" enctype="multipart/form-data">
                 @csrf
                 {{-- Forces JSON response from store() so the modal can reset without a full page redirect --}}
                 <input type="hidden" name="respond_json" value="1">
                 <input type="hidden" name="client_id" id="modalClientId" value="{{ old('client_id') }}">
-                <div class="modal-header border-bottom bg-light">
+                <div class="modal-header">
                     <h5 class="modal-title fw-semibold" id="addSellingVoucherModalLabel">Add Selling Voucher</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
@@ -533,8 +531,8 @@
                         <div class="card-body p-1">
                             <div class="row g-3">
                                 <div class="col-md-12">
-                                    <label class="form-label">Client Type <span class="text-danger">*</span></label>
-                                    <div class="d-flex flex-wrap gap-3 pt-1">
+                                    <span class="ds-form-label" id="modalClientTypeLabel">Client Type <span class="ds-req" aria-hidden="true">*</span></span>
+                                    <div class="d-flex flex-wrap gap-3 pt-1" role="radiogroup" aria-labelledby="modalClientTypeLabel" aria-required="true">
                                         @foreach($clientTypes as $slug => $label)
                                             <div class="form-check">
                                                 <input class="form-check-input client-type-radio" type="radio" name="client_type_slug" id="modal_ct_{{ $slug }}" value="{{ $slug }}" {{ old('client_type_slug', 'employee') === $slug ? 'checked' : '' }} required>
@@ -544,17 +542,17 @@
                                     </div>
                                 </div>
                                 <div class="col-md-4">
-                                    <label class="form-label">Payment Type <span class="text-danger">*</span></label>
-                                    <select name="payment_type" class="form-select" required>
+                                    <label for="modalPaymentType" class="ds-form-label">Payment Type <span class="ds-req" aria-hidden="true">*</span></label>
+                                    <select name="payment_type" id="modalPaymentType" class="form-select ds-control" required aria-required="true" aria-describedby="modalPaymentTypeHint">
                                         <option value="1" {{ old('payment_type', '1') == '1' ? 'selected' : '' }}>Credit</option>
                                         <option value="0" {{ old('payment_type') == '0' ? 'selected' : '' }}>Cash</option>
                                         <option value="2" {{ old('payment_type') == '2' ? 'selected' : '' }}>UPI</option>
                                     </select>
-                                    <small class="text-muted" id="modalPaymentTypeHint">Cash / UPI / Credit</small>
+                                    <div class="ds-form-help" id="modalPaymentTypeHint">Cash / UPI / Credit</div>
                                 </div>
                                 <div class="col-md-4" id="modalClientNameWrap">
-                                    <label class="form-label">Client Name <span class="text-danger">*</span></label>
-                                    <select name="client_type_pk" class="form-select" id="modalClientNameSelect">
+                                    <label for="modalClientNameSelect" class="ds-form-label">Client Name <span class="ds-req" aria-hidden="true">*</span></label>
+                                    <select name="client_type_pk" class="form-select ds-control" id="modalClientNameSelect">
                                         <option value="">Select Client Name</option>
                                         @foreach($clientNamesByType as $type => $list)
                                             @foreach($list as $c)
@@ -562,13 +560,13 @@
                                             @endforeach
                                         @endforeach
                                     </select>
-                                    <select id="modalOtCourseSelect" class="form-select" style="display:none;">
+                                    <select id="modalOtCourseSelect" class="form-select ds-control" style="display:none;" aria-label="Course">
                                         <option value="">Select Course</option>
                                         @foreach($otCourses ?? [] as $course)
                                             <option value="{{ $course->pk }}" data-course-name="{{ e($course->course_name) }}">{{ e($course->course_name) }} [{{ (int)($course->active_inactive ?? 0) === 1 ? 'Active' : 'Archived' }}]</option>
                                         @endforeach
                                     </select>
-                                    <select id="modalCourseSelect" class="form-select" style="display:none;">
+                                    <select id="modalCourseSelect" class="form-select ds-control" style="display:none;" aria-label="Course">
                                         <option value="">Select Course</option>
                                         @foreach($otCourses ?? [] as $course)
                                             <option value="{{ $course->pk }}" data-course-name="{{ e($course->course_name) }}">{{ e($course->course_name) }} [{{ (int)($course->active_inactive ?? 0) === 1 ? 'Active' : 'Archived' }}]</option>
@@ -576,32 +574,32 @@
                                     </select>
                                 </div>
                                 <div class="col-md-4" id="modalNameFieldWrap">
-                                    <label class="form-label">Name <span class="text-danger">*</span></label>
-                                    <input type="text" name="client_name" id="modalClientNameInput" class="form-control" value="{{ old('client_name') }}" placeholder="Client / section / role name" required>
+                                    <label for="modalClientNameInput" class="ds-form-label">Name <span class="ds-req" aria-hidden="true">*</span></label>
+                                    <input type="text" name="client_name" id="modalClientNameInput" class="form-control ds-control" value="{{ old('client_name') }}" placeholder="Client / section / role name" required aria-required="true">
                                     <datalist id="modalCourseBuyerNames"></datalist>
                                     <datalist id="modalGenericBuyerNames"></datalist>
-                                    <select id="modalFacultySelect" class="form-select" style="display:none;">
+                                    <select id="modalFacultySelect" class="form-select ds-control" style="display:none;" aria-label="Faculty">
                                         <option value="">Select Faculty</option>
                                         @foreach($faculties ?? [] as $f)
                                             <option value="{{ e($f->full_name) }}" data-pk="{{ $f->pk }}">{{ e($f->full_name_with_code ?? $f->full_name) }}</option>
                                         @endforeach
                                     </select>
-                                    <select id="modalAcademyStaffSelect" class="form-select" style="display:none;">
+                                    <select id="modalAcademyStaffSelect" class="form-select ds-control" style="display:none;" aria-label="Academy staff">
                                         <option value="">Select Academy Staff</option>
                                         @foreach($employees ?? [] as $e)
                                             <option value="{{ e($e->full_name_with_department ?? $e->full_name) }}" data-pk="{{ $e->pk }}">{{ e($e->full_name_with_department ?? $e->full_name) }}</option>
                                         @endforeach
                                     </select>
-                                    <select id="modalMessStaffSelect" class="form-select" style="display:none;">
+                                    <select id="modalMessStaffSelect" class="form-select ds-control" style="display:none;" aria-label="Mess staff">
                                         <option value="">Select Mess Staff</option>
                                         @foreach($messStaff ?? [] as $e)
                                             <option value="{{ e($e->full_name_with_department ?? $e->full_name) }}" data-pk="{{ $e->pk }}">{{ e($e->full_name_with_department ?? $e->full_name) }}</option>
                                         @endforeach
                                     </select>
-                                    <select id="modalOtStudentSelect" class="form-select" style="display:none;">
+                                    <select id="modalOtStudentSelect" class="form-select ds-control" style="display:none;" aria-label="Student">
                                         <option value="">Select Student</option>
                                     </select>
-                                    <select id="modalCourseNameSelect" class="form-select" style="display:none;">
+                                    <select id="modalCourseNameSelect" class="form-select ds-control" style="display:none;" aria-label="Course">
                                         <option value="">Select Course</option>
                                         @foreach($otCourses ?? [] as $course)
                                             <option value="{{ $course->pk }}">{{ e($course->course_name) }}</option>
@@ -609,12 +607,12 @@
                                     </select>
                                 </div>
                                 <div class="col-md-4">
-                                    <label class="form-label">Issue Date <span class="text-danger">*</span></label>
-                                    <input type="date" name="issue_date" class="form-control" value="{{ old('issue_date', date('Y-m-d')) }}" required>
+                                    <label for="modalIssueDate" class="ds-form-label">Issue Date <span class="ds-req" aria-hidden="true">*</span></label>
+                                    <input type="date" name="issue_date" id="modalIssueDate" class="form-control ds-control" value="{{ old('issue_date', date('Y-m-d')) }}" required aria-required="true">
                                 </div>
                                 <div class="col-md-4">
-                                    <label class="form-label">Transfer From Store <span class="text-danger">*</span></label>
-                                    <select name="store_id" class="form-select" required>
+                                    <label for="modalStoreId" class="ds-form-label">Transfer From Store <span class="ds-req" aria-hidden="true">*</span></label>
+                                    <select name="store_id" id="modalStoreId" class="form-select ds-control" required aria-required="true">
                                         <option value="">Select Store</option>
                                         @foreach($stores as $store)
                                             <option value="{{ $store['id'] }}" {{ old('store_id') == $store['id'] ? 'selected' : '' }}>{{ $store['store_name'] }}</option>
@@ -622,8 +620,8 @@
                                     </select>
                                 </div>
                                 <div class="col-md-4">
-                                    <label class="form-label">Remarks / Reference Number / Order By</label>
-                                    <input type="text" name="remarks" class="form-control" value="{{ old('remarks') }}" placeholder="Remarks / Reference Number / Order By (optional)">
+                                    <label for="modalRemarks" class="ds-form-label">Remarks / Reference Number / Order By</label>
+                                    <input type="text" name="remarks" id="modalRemarks" class="form-control ds-control" value="{{ old('remarks') }}" placeholder="Remarks / Reference Number / Order By (optional)">
                                 </div>
                             </div>
                         </div>
@@ -644,12 +642,12 @@
                                 <table class="table align-middle mb-0" id="svItemsTable">
                                     <thead>
                                         <tr>
-                                            <th style="min-width: 280px;">Item Name <span class="text-white">*</span></th>
+                                            <th style="min-width: 280px;">Item Name <span class="text-danger" aria-hidden="true">*</span></th>
                                             <th style="min-width: 80px;">Unit</th>
                                             <th style="min-width: 100px;">Available Qty</th>
-                                            <th style="min-width: 100px;">Issue Qty <span class="text-white">*</span></th>
+                                            <th style="min-width: 100px;">Issue Qty <span class="text-danger" aria-hidden="true">*</span></th>
                                             <th style="min-width: 100px;">Left Qty</th>
-                                            <th style="min-width: 100px;">Rate <span class="text-white">*</span></th>
+                                            <th style="min-width: 100px;">Rate <span class="text-danger" aria-hidden="true">*</span></th>
                                             <th style="min-width: 100px;">Total Amount</th>
                                             <th style="min-width: 50px;"></th>
                                         </tr>
@@ -687,9 +685,9 @@
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer border-top">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary">Save Selling Voucher</button>
+                <div class="modal-footer ds-form-footer mt-0 border-top">
+                    <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn ds-btn-submit">Save Selling Voucher</button>
                 </div>
             </form>
         </div>
@@ -703,12 +701,12 @@
 </style>
 <div class="modal fade" id="editSellingVoucherModal" tabindex="-1" aria-labelledby="editSellingVoucherModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-scrollable modal-fullscreen-lg-down modal-dialog-centered">
-        <div class="modal-content">
+        <div class="modal-content ds-modal">
             <form id="editSellingVoucherForm" method="POST" action="" enctype="multipart/form-data">
                 @csrf
                 @method('PUT')
                 <input type="hidden" name="client_id" id="editModalClientId" value="">
-                <div class="modal-header border-bottom bg-light">
+                <div class="modal-header">
                     <h5 class="modal-title fw-semibold" id="editSellingVoucherModalLabel">Edit Selling Voucher</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
@@ -720,8 +718,8 @@
                         <div class="card-body">
                             <div class="row g-3">
                                 <div class="col-md-12">
-                                    <label class="form-label">Client Type <span class="text-danger">*</span></label>
-                                    <div class="d-flex flex-wrap gap-3 pt-1">
+                                    <span class="ds-form-label" id="editModalClientTypeLabel">Client Type <span class="ds-req" aria-hidden="true">*</span></span>
+                                    <div class="d-flex flex-wrap gap-3 pt-1" role="radiogroup" aria-labelledby="editModalClientTypeLabel" aria-required="true">
                                         @foreach($clientTypes as $slug => $label)
                                             <div class="form-check">
                                                 <input class="form-check-input edit-client-type-radio" type="radio" name="client_type_slug" id="edit_ct_{{ $slug }}" value="{{ $slug }}" required>
@@ -731,16 +729,16 @@
                                     </div>
                                 </div>
                                 <div class="col-md-4">
-                                    <label class="form-label">Payment Type <span class="text-danger">*</span></label>
-                                    <select name="payment_type" class="form-select edit-payment-type" required>
+                                    <label for="editModalPaymentType" class="ds-form-label">Payment Type <span class="ds-req" aria-hidden="true">*</span></label>
+                                    <select name="payment_type" id="editModalPaymentType" class="form-select ds-control edit-payment-type" required aria-required="true">
                                         <option value="1">Credit</option>
                                         <option value="0">Cash</option>
                                         <option value="2">UPI</option>
                                     </select>
                                 </div>
                                 <div class="col-md-4" id="editModalClientNameWrap">
-                                    <label class="form-label">Client Name <span class="text-danger">*</span></label>
-                                    <select name="client_type_pk" class="form-select" id="editClientNameSelect">
+                                    <label for="editClientNameSelect" class="ds-form-label">Client Name <span class="ds-req" aria-hidden="true">*</span></label>
+                                    <select name="client_type_pk" class="form-select ds-control" id="editClientNameSelect">
                                         <option value="">Select Client Name</option>
                                         @foreach($clientNamesByType as $type => $list)
                                             @foreach($list as $c)
@@ -748,13 +746,13 @@
                                             @endforeach
                                         @endforeach
                                     </select>
-                                    <select id="editModalOtCourseSelect" class="form-select" style="display:none;">
+                                    <select id="editModalOtCourseSelect" class="form-select ds-control" style="display:none;" aria-label="Course">
                                         <option value="">Select Course</option>
                                         @foreach($otCourses ?? [] as $course)
                                             <option value="{{ $course->pk }}" data-course-name="{{ e($course->course_name) }}">{{ e($course->course_name) }} [{{ (int)($course->active_inactive ?? 0) === 1 ? 'Active' : 'Archived' }}]</option>
                                         @endforeach
                                     </select>
-                                    <select id="editModalCourseSelect" class="form-select" style="display:none;">
+                                    <select id="editModalCourseSelect" class="form-select ds-control" style="display:none;" aria-label="Course">
                                         <option value="">Select Course</option>
                                         @foreach($otCourses ?? [] as $course)
                                             <option value="{{ $course->pk }}" data-course-name="{{ e($course->course_name) }}">{{ e($course->course_name) }} [{{ (int)($course->active_inactive ?? 0) === 1 ? 'Active' : 'Archived' }}]</option>
@@ -762,29 +760,29 @@
                                     </select>
                                 </div>
                                 <div class="col-md-4" id="editModalNameFieldWrap">
-                                    <label class="form-label">Name <span class="text-danger">*</span></label>
-                                    <input type="text" name="client_name" class="form-control edit-client-name" id="editModalClientNameInput" placeholder="Client / section / role name" required>
+                                    <label for="editModalClientNameInput" class="ds-form-label">Name <span class="ds-req" aria-hidden="true">*</span></label>
+                                    <input type="text" name="client_name" class="form-control ds-control edit-client-name" id="editModalClientNameInput" placeholder="Client / section / role name" required aria-required="true">
                                     <datalist id="editCourseBuyerNames"></datalist>
                                     <datalist id="editGenericBuyerNames"></datalist>
-                                    <select id="editModalFacultySelect" class="form-select" style="display:none;">
+                                    <select id="editModalFacultySelect" class="form-select ds-control" style="display:none;" aria-label="Faculty">
                                         <option value="">Select Faculty</option>
                                         @foreach($faculties ?? [] as $f)
                                             <option value="{{ e($f->full_name) }}" data-pk="{{ $f->pk }}">{{ e($f->full_name_with_code ?? $f->full_name) }}</option>
                                         @endforeach
                                     </select>
-                                    <select id="editModalAcademyStaffSelect" class="form-select" style="display:none;">
+                                    <select id="editModalAcademyStaffSelect" class="form-select ds-control" style="display:none;" aria-label="Academy staff">
                                         <option value="">Select Academy Staff</option>
                                         @foreach($employees ?? [] as $e)
                                             <option value="{{ e($e->full_name_with_department ?? $e->full_name) }}" data-pk="{{ $e->pk }}">{{ e($e->full_name_with_department ?? $e->full_name) }}</option>
                                         @endforeach
                                     </select>
-                                    <select id="editModalMessStaffSelect" class="form-select" style="display:none;">
+                                    <select id="editModalMessStaffSelect" class="form-select ds-control" style="display:none;" aria-label="Mess staff">
                                         <option value="">Select Mess Staff</option>
                                         @foreach($messStaff ?? [] as $e)
                                             <option value="{{ e($e->full_name_with_department ?? $e->full_name) }}" data-pk="{{ $e->pk }}">{{ e($e->full_name_with_department ?? $e->full_name) }}</option>
                                         @endforeach
                                     </select>
-                                    <select id="editModalCourseNameSelect" class="form-select" style="display:none;">
+                                    <select id="editModalCourseNameSelect" class="form-select ds-control" style="display:none;" aria-label="Course">
                                         <option value="">Select Course</option>
                                         @foreach($otCourses ?? [] as $course)
                                             <option value="{{ $course->pk }}">{{ e($course->course_name) }} [{{ (int)($course->active_inactive ?? 0) === 1 ? 'Active' : 'Archived' }}]</option>
@@ -792,12 +790,12 @@
                                     </select>
                                 </div>
                                 <div class="col-md-4">
-                                    <label class="form-label">Issue Date <span class="text-danger">*</span></label>
-                                    <input type="date" name="issue_date" class="form-control edit-issue-date" required>
+                                    <label for="editModalIssueDate" class="ds-form-label">Issue Date <span class="ds-req" aria-hidden="true">*</span></label>
+                                    <input type="date" name="issue_date" id="editModalIssueDate" class="form-control ds-control edit-issue-date" required aria-required="true">
                                 </div>
                                 <div class="col-md-4">
-                                    <label class="form-label">Transfer From Store <span class="text-danger">*</span></label>
-                                    <select name="store_id" class="form-select edit-store" required>
+                                    <label for="editModalStoreId" class="ds-form-label">Transfer From Store <span class="ds-req" aria-hidden="true">*</span></label>
+                                    <select name="store_id" id="editModalStoreId" class="form-select ds-control edit-store" required aria-required="true">
                                         <option value="">Select Store</option>
                                         @foreach($stores as $store)
                                             <option value="{{ $store['id'] }}">{{ $store['store_name'] }}</option>
@@ -805,8 +803,8 @@
                                     </select>
                                 </div>
                                 <div class="col-md-4">
-                                    <label class="form-label">Remarks / Reference Number / Order By</label>
-                                    <input type="text" name="remarks" class="form-control edit-remarks" placeholder="Remarks / Reference Number / Order By (optional)">
+                                    <label for="editModalRemarks" class="ds-form-label">Remarks / Reference Number / Order By</label>
+                                    <input type="text" name="remarks" id="editModalRemarks" class="form-control ds-control edit-remarks" placeholder="Remarks / Reference Number / Order By (optional)">
                                 </div>
                             </div>
                         </div>
@@ -822,12 +820,12 @@
                                 <table class="table align-middle mb-0">
                                     <thead>
                                         <tr>
-                                            <th style="min-width: 280px;">Item Name <span class="text-white">*</span></th>
+                                            <th style="min-width: 280px;">Item Name <span class="text-danger" aria-hidden="true">*</span></th>
                                             <th style="min-width: 80px;">Unit</th>
                                             <th style="min-width: 100px;">Available Qty</th>
-                                            <th style="min-width: 100px;">Issue Qty <span class="text-white">*</span></th>
+                                            <th style="min-width: 100px;">Issue Qty <span class="text-danger" aria-hidden="true">*</span></th>
                                             <th style="min-width: 100px;">Left Qty</th>
-                                            <th style="min-width: 100px;">Rate <span class="text-white">*</span></th>
+                                            <th style="min-width: 100px;">Rate <span class="text-danger" aria-hidden="true">*</span></th>
                                             <th style="min-width: 100px;">Total Amount</th>
                                             <th style="min-width: 50px;"></th>
                                         </tr>
@@ -844,9 +842,9 @@
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer border-top">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary">Update Selling Voucher</button>
+                <div class="modal-footer ds-form-footer mt-0 border-top">
+                    <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn ds-btn-submit">Update Selling Voucher</button>
                 </div>
             </form>
         </div>
@@ -857,7 +855,7 @@
 <style>
 #viewSellingVoucherModal .modal-dialog { max-height: calc(100dvh - 2rem); margin: 1rem auto; }
 #viewSellingVoucherModal .modal-content { max-height: calc(100dvh - 2rem); display: flex; flex-direction: column; background: #fff; color: #212529; }
-#viewSellingVoucherModal .modal-header { background: #f8f9fa !important; color: #212529 !important; }
+#viewSellingVoucherModal .modal-header { color: #212529 !important; }
 #viewSellingVoucherModal .modal-header * { color: #212529 !important; }
 #viewSellingVoucherModal .modal-title { color: #212529 !important; }
 #viewSellingVoucherModal .modal-body { overflow-y: auto; max-height: calc(100dvh - 10rem); background: #fff; color: #212529 !important; }
@@ -870,7 +868,6 @@
 #viewSellingVoucherModal .card-body table td { color: #212529 !important; }
 #viewSellingVoucherModal .card-body .table-borderless th { background: transparent !important; }
 #viewSellingVoucherModal .card-body .table-borderless td { background: transparent !important; }
-#viewSellingVoucherModal #viewItemsCard .table thead th { color: #fff !important; background: #af2910 !important; border-color: #af2910; }
 #viewSellingVoucherModal #viewItemsCard .table tbody td { color: #212529 !important; background: #fff !important; }
 #viewSellingVoucherModal #viewModalGrandTotal { color: #212529 !important; }
 #viewSellingVoucherModal .text-muted { color: #495057 !important; }
@@ -881,8 +878,8 @@
 </style>
 <div class="modal fade" id="viewSellingVoucherModal" tabindex="-1" aria-labelledby="viewSellingVoucherModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-scrollable modal-fullscreen-lg-down modal-dialog-centered">
-        <div class="modal-content">
-            <div class="modal-header border-bottom bg-light">
+        <div class="modal-content ds-modal">
+            <div class="modal-header">
                 <h5 class="modal-title fw-semibold" id="viewSellingVoucherModalLabel" style="color: #212529;">View Selling Voucher</h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
@@ -957,11 +954,11 @@
 {{-- Return Item Modal (Transfer To) --}}
 <div class="modal fade" id="returnItemModal" tabindex="-1" aria-labelledby="returnItemModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-scrollable modal-fullscreen-lg-down modal-dialog-centered">
-        <div class="modal-content">
+        <div class="modal-content ds-modal">
             <form id="returnItemForm" method="POST" action="">
                 @csrf
                 @method('PUT')
-                <div class="modal-header border-bottom bg-light">
+                <div class="modal-header">
                     <h5 class="modal-title fw-semibold" id="returnItemModalLabel">Transfer To</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
@@ -977,14 +974,14 @@
                         <div class="card-body p-0">
                             <div class="table-responsive">
                                 <table class="table table-bordered mb-0">
-                                    <thead style="background-color: #af2910;">
+                                    <thead>
                                         <tr>
-                                            <th style="color: #fff;">Item Name</th>
-                                            <th style="color: #fff;">Issued Quantity</th>
-                                            <th style="color: #fff;">Item Unit</th>
-                                            <th style="color: #fff;">Item Issue Date</th>
-                                            <th style="color: #fff;">Return Quantity</th>
-                                            <th style="color: #fff;">Return Date</th>
+                                            <th>Item Name</th>
+                                            <th>Issued Quantity</th>
+                                            <th>Item Unit</th>
+                                            <th>Item Issue Date</th>
+                                            <th>Return Quantity</th>
+                                            <th>Return Date</th>
                                         </tr>
                                     </thead>
                                     <tbody id="returnItemModalBody"></tbody>
@@ -2345,6 +2342,7 @@ document.addEventListener('DOMContentLoaded', function() {
                             }
                         }
 
+                        if (window.SargamForm) SargamForm.clearErrors(form);
                         resetSellingVoucherModalForm(true);
 
                         function finishAddModalAfterSave() {
@@ -2379,6 +2377,8 @@ document.addEventListener('DOMContentLoaded', function() {
                         } else if (data.message) {
                             alert(data.message);
                         }
+                    } else if (res.status === 422 && window.SargamForm && SargamForm.showResponseErrors(form, data)) {
+                        // Shown under the fields.
                     } else {
                         var msg = (data && data.message) ? data.message : 'Failed to save voucher. Please try again.';
                         if (res.status === 422 && data && data.errors) {

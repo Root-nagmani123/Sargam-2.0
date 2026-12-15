@@ -87,7 +87,7 @@ $senderName = $user ? ($user->first_name ?? $user->name ?? 'User') : 'User';
                             $photo = !empty($person->profile_picture) ? asset('storage/' . $person->profile_picture) : null;
                             $fullName = trim(($person->first_name ?? '') . ' ' . ($person->last_name ?? ''));
                         @endphp
-                        <div class="birthday-person-card p-3" role="button"
+                        <div class="birthday-person-card p-3"
                              data-name="{{ $fullName }}"
                              data-email="{{ $person->email ?? '' }}"
                              data-mobile="{{ $person->mobile ?? '' }}"
@@ -109,7 +109,7 @@ $senderName = $user ? ($user->first_name ?? $user->name ?? 'User') : 'User';
                                     </div>
                                 </div>
                                 <div class="form-check flex-shrink-0">
-                                    <input class="form-check-input person-checkbox" type="checkbox"
+                                    <input class="form-check-input person-checkbox" type="checkbox" aria-label="Select {{ $fullName }}"
                                            data-name="{{ $fullName }}"
                                            data-email="{{ $person->email ?? '' }}"
                                            data-mobile="{{ $person->mobile ?? '' }}"

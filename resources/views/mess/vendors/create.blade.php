@@ -2,22 +2,21 @@
 @section('title', 'Add Mess Vendor')
 @section('setup_content')
 <div class="container-fluid">
-    <div class="card">
-        <div class="card-body">
-            <h4 class="mb-3">Add Vendor</h4>
+    <x-breadcrum title="Add Vendor" />
 
-            <form method="POST" action="{{ route('admin.mess.vendors.store') }}" enctype="multipart/form-data" id="createVendorPageForm">
-                @csrf
+    <form method="POST" action="{{ route('admin.mess.vendors.store') }}" enctype="multipart/form-data" id="createVendorPageForm">
+        @csrf
 
-                @include('mess.vendors._form', ['vendor' => null])
+        <section class="ds-form-section">
+            <h2 class="ds-form-section-title">Vendor details</h2>
+            @include('mess.vendors._form', ['vendor' => null])
+        </section>
 
-                <div class="d-flex gap-2">
-                    <button type="submit" class="btn btn-success" id="createVendorPageSubmitBtn">Save</button>
-                    <a href="{{ route('admin.mess.vendors.index') }}" class="btn btn-secondary">Cancel</a>
-                </div>
-            </form>
+        <div class="ds-form-footer">
+            <a href="{{ route('admin.mess.vendors.index') }}" class="btn ds-btn-cancel">Cancel</a>
+            <button type="submit" class="btn ds-btn-submit" id="createVendorPageSubmitBtn">Save</button>
         </div>
-    </div>
+    </form>
 </div>
 @endsection
 @push('scripts')

@@ -2,27 +2,22 @@
 @section('title', 'Edit Mess Store')
 @section('setup_content')
 <div class="container-fluid">
-    <div class="card">
-        <div class="card-body">
-            <div class="d-flex justify-content-between align-items-start mb-3">
-                <div>
-                    <h4 class="mb-1">Edit Store</h4>
-                    <div class="text-muted small">Store Code: {{ $store->store_code }}</div>
-                </div>
-            </div>
+    <x-breadcrum title="Edit Store" />
 
-            <form method="POST" action="{{ route('admin.mess.stores.update', $store->id) }}">
-                @csrf
-                @method('PUT')
+    <form method="POST" action="{{ route('admin.mess.stores.update', $store->id) }}">
+        @csrf
+        @method('PUT')
 
-                @include('mess.stores._form', ['store' => $store])
+        <section class="ds-form-section">
+            <h2 class="ds-form-section-title">Store details</h2>
+            <p class="ds-form-help mt-0 mb-3">Store Code: {{ $store->store_code }}</p>
+            @include('mess.stores._form', ['store' => $store])
+        </section>
 
-                <div class="d-flex gap-2">
-                    <button type="submit" class="btn btn-success">Update</button>
-                    <a href="{{ route('admin.mess.stores.index') }}" class="btn btn-secondary">Cancel</a>
-                </div>
-            </form>
+        <div class="ds-form-footer">
+            <a href="{{ route('admin.mess.stores.index') }}" class="btn ds-btn-cancel">Cancel</a>
+            <button type="submit" class="btn ds-btn-submit">Update</button>
         </div>
-    </div>
+    </form>
 </div>
 @endsection

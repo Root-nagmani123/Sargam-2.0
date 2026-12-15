@@ -17,7 +17,7 @@
 @endpush
 
 @section('setup_content')
-<div class="container py-4">
+<div class="container-fluid">
     {{-- Flash messages --}}
     @if(session('success'))
         <div class="alert alert-success alert-dismissible fade show" role="alert">
@@ -44,31 +44,29 @@
     @endif
 
     {{-- Header --}}
-    <div class="d-flex align-items-center mb-4">
-        <a href="{{ $step->form ? route('fc-reg.admin.forms.edit', $step->form) : route('fc-reg.admin.forms.index') }}" class="btn btn-sm btn-outline-secondary me-3" title="Back to form">
-            <i class="bi bi-arrow-left"></i>
-        </a>
-        <h4 class="mb-0"><i class="bi {{ $step->icon ?? 'bi-file-text' }} me-2"></i>{{ $step->step_name }}</h4>
-        @if($step->form)
-            <span class="badge bg-info ms-2">{{ $step->form->form_name }}</span>
-        @endif
-        <a href="{{ route('fc-reg.admin.form-builder.preview', $step) }}" class="btn btn-sm btn-outline-primary ms-auto">
-            <i class="bi bi-eye me-1"></i>Preview
-        </a>
-    </div>
+    <x-breadcrum :title="$step->step_name">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            @if($step->form)
+                <a href="{{ route('fc-reg.admin.forms.edit', $step->form) }}" class="btn btn-sm btn-outline-primary">
+                    <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>{{ $step->form->form_name }}
+                </a>
+            @endif
+            <a href="{{ route('fc-reg.admin.form-builder.preview', $step) }}" class="btn btn-sm btn-outline-primary">
+                <i class="bi bi-eye me-1" aria-hidden="true"></i>Preview
+            </a>
+        </div>
+    </x-breadcrum>
 
     {{-- Step Settings Card --}}
-    <div class="card border-0 shadow-sm mb-4" style="border-radius:10px;">
-        <div class="card-header bg-white border-bottom-0 py-3">
-            <h6 class="mb-0 text-uppercase small fw-bold text-muted ls-1">Step Settings</h6>
-        </div>
-        <div class="card-body">
+    <div class="ds-form-section">
+        <h2 class="ds-form-section-title">Step Settings</h2>
+        <div>
             <form method="POST" action="{{ route('fc-reg.admin.form-builder.step.update', $step) }}">
                 @csrf @method('PUT')
                 <div class="row g-3">
                     <div class="col-md-3">
-                        <label class="form-label small fw-semibold">Step Name</label>
-                        <input type="text" name="step_name" class="form-control" value="{{ $step->step_name }}">
+                        <label for="stepSettingsName" class="ds-form-label">Step Name</label>
+                        <input type="text" name="step_name" id="stepSettingsName" class="form-control ds-control" value="{{ $step->step_name }}">
                     </div>
                     <div class="col-md-4">
                         @include('admin.forms.partials.fc-form-icon-picker', [
@@ -76,19 +74,19 @@
                             'selectId' => 'fcFormBuilderStepIcon',
                             'formSelect' => 'form-select-sm',
                             'label' => 'Step icon',
-                            'labelClass' => 'form-label small fw-semibold',
+                            'labelClass' => 'ds-form-label',
                         ])
                     </div>
                     <div class="col-md-3">
-                        <label class="form-label small fw-semibold">Description</label>
-                        <input type="text" name="description" class="form-control" value="{{ $step->description }}">
+                        <label for="stepSettingsDescription" class="ds-form-label">Description</label>
+                        <input type="text" name="description" id="stepSettingsDescription" class="form-control ds-control" value="{{ $step->description }}">
                     </div>
-                    <div class="col-md-2 d-flex align-items-end gap-2">
+                    <div class="col-md-2 d-flex flex-wrap align-items-end gap-2">
                         <div class="form-check form-switch">
                             <input class="form-check-input" type="checkbox" name="is_active" value="1" id="stepActive" {{ $step->is_active ? 'checked' : '' }}>
                             <label class="form-check-label small" for="stepActive">Active</label>
                         </div>
-                        <button type="submit" class="btn btn-sm btn-primary">Save</button>
+                        <button type="submit" class="btn ds-btn-submit">Save</button>
                     </div>
                 </div>
                 <div class="row mt-2">
@@ -120,7 +118,7 @@
             </div>
         </div>
     @endif
-    <div class="card border-0 shadow-sm mb-4" style="border-radius:10px;">
+    <div class="card border-0 shadow-sm mb-4">
         <div class="card-header bg-white d-flex justify-content-between align-items-center py-3">
             <h6 class="mb-0 text-uppercase small fw-bold text-muted" id="fcFieldsCountLabel">{{ $step->isDocumentsStep() ? 'Documents' : 'Fields' }} ({{ $step->fields->count() }})</h6>
             <div class="d-flex gap-2">
@@ -177,7 +175,7 @@
     {{-- LEGACY DOCUMENT CHECKLIST (retired): joining documents are now managed as File fields above,
          which auto-create their storage column. Kept disabled to avoid editing the unused legacy master. --}}
     @if(false)
-    <div class="card border-0 shadow-sm mb-4" style="border-radius:10px;">
+    <div class="card border-0 shadow-sm mb-4">
         <div class="card-header bg-white d-flex justify-content-between align-items-center py-3">
             <h6 class="mb-0 text-uppercase small fw-bold text-muted">Document Checklist ({{ $docMasters->count() }})</h6>
             <button class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#addDocMasterModal">
@@ -250,7 +248,7 @@
     @php
         $groupedFieldCount = $step->fieldGroups->sum(fn ($g) => $g->groupFields->count());
     @endphp
-    <div class="card border-0 shadow-sm mb-4" style="border-radius:10px;">
+    <div class="card border-0 shadow-sm mb-4">
         <div class="card-header bg-white d-flex justify-content-between align-items-center py-3">
             <h6 class="mb-0 text-uppercase small fw-bold text-muted" id="fcGroupFieldsCountLabel">Fields ({{ $groupedFieldCount }})</h6>
             <div class="d-flex gap-2">
@@ -305,7 +303,7 @@
 
     <div class="modal fade" id="fcManageGroups" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-xl modal-dialog-scrollable">
-            <div class="modal-content" style="border-radius:10px;">
+            <div class="modal-content ds-modal">
                 <div class="modal-header">
                     <h5 class="modal-title mb-0">Field Groups ({{ $step->fieldGroups->count() }})</h5>
                     <button type="button" class="btn btn-sm btn-primary ms-3 me-auto" onclick="fcShowModalFrom('fcManageGroups','addGroupModal')">
@@ -383,7 +381,7 @@
 @if(!empty($fcSections) && $fcSections->isNotEmpty())
 <div class="modal fade" id="renameSectionModal" tabindex="-1">
     <div class="modal-dialog modal-dialog-centered">
-        <form method="POST" action="{{ route('fc-reg.admin.form-builder.section.rename', $step) }}" class="modal-content">
+        <form method="POST" action="{{ route('fc-reg.admin.form-builder.section.rename', $step) }}" class="modal-content ds-modal">
             @csrf
             <div class="modal-header">
                 <h5 class="modal-title">Rename Section</h5>
@@ -396,8 +394,8 @@
                 </p>
 
                 <div class="mb-3">
-                    <label class="form-label fw-semibold" for="renameSectionOld">Section to rename <span class="text-danger">*</span></label>
-                    <select name="old_section_heading" id="renameSectionOld" class="form-select" required>
+                    <label class="ds-form-label" for="renameSectionOld">Section to rename <span class="ds-req" aria-hidden="true">*</span></label>
+                    <select name="old_section_heading" id="renameSectionOld" class="form-select ds-control" required aria-required="true">
                         @foreach($fcSections as $sectionName)
                             @php
                                 $sectionCount = $step->fields
@@ -410,18 +408,18 @@
                 </div>
 
                 <div class="mb-2">
-                    <label class="form-label fw-semibold" for="renameSectionNew">New name <span class="text-danger">*</span></label>
-                    <input type="text" name="new_section_heading" id="renameSectionNew" class="form-control"
-                        maxlength="200" required placeholder="e.g. Contact Details">
-                    <div class="form-text">
+                    <label class="ds-form-label" for="renameSectionNew">New name <span class="ds-req" aria-hidden="true">*</span></label>
+                    <input type="text" name="new_section_heading" id="renameSectionNew" class="form-control ds-control"
+                        maxlength="200" required aria-required="true" placeholder="e.g. Contact Details">
+                    <div class="ds-form-help">
                         Typing the name of an existing section merges the two — use that to repair a
                         section split by a typo.
                     </div>
                 </div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-                <button type="submit" class="btn btn-primary">Rename Section</button>
+                <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn ds-btn-submit">Rename Section</button>
             </div>
         </form>
     </div>
@@ -433,7 +431,7 @@
 {{-- ═══════════════════════════════════════════════════════════════════ --}}
 <div class="modal fade" id="addFieldModal" tabindex="-1">
     <div class="modal-dialog modal-lg">
-        <form method="POST" id="addFieldForm" action="{{ route('fc-reg.admin.form-builder.field.store', $step) }}" class="modal-content">
+        <form method="POST" id="addFieldForm" action="{{ route('fc-reg.admin.form-builder.field.store', $step) }}" class="modal-content ds-modal">
             @csrf
             <div class="modal-header">
                 <h5 class="modal-title">Add Field</h5>
@@ -444,8 +442,8 @@
                 @include('admin.form-builder._field-form', ['prefix' => 'add', 'field' => null, 'showTargetTable' => true])
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                <button type="submit" class="btn btn-primary" id="addFieldSubmitBtn">Add Field</button>
+                <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn ds-btn-submit" id="addFieldSubmitBtn">Add Field</button>
             </div>
         </form>
     </div>
@@ -454,18 +452,18 @@
 {{-- EDIT FIELD MODAL --}}
 <div class="modal fade" id="editFieldModal" tabindex="-1">
     <div class="modal-dialog modal-lg">
-        <form method="POST" id="editFieldForm" class="modal-content">
+        <form method="POST" id="editFieldForm" class="modal-content ds-modal">
             @csrf @method('PUT')
             <div class="modal-header">
                 <h5 class="modal-title">Edit Field</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
                 @include('admin.form-builder._field-form', ['prefix' => 'edit', 'field' => null, 'showTargetTable' => true])
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                <button type="submit" class="btn btn-primary">Update Field</button>
+                <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn ds-btn-submit">Update Field</button>
             </div>
         </form>
     </div>
@@ -474,20 +472,20 @@
 {{-- ADD GROUP MODAL (Step 3) --}}
 <div class="modal fade" id="addGroupModal" tabindex="-1">
     <div class="modal-dialog">
-        <form method="POST" action="{{ route('fc-reg.admin.form-builder.group.store', $step) }}" class="modal-content">
+        <form method="POST" action="{{ route('fc-reg.admin.form-builder.group.store', $step) }}" class="modal-content ds-modal">
             @csrf
-            <div class="modal-header"><h5 class="modal-title">Add Field Group</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-header"><h5 class="modal-title">Add Field Group</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
             <div class="modal-body">
-                <div class="mb-3"><label class="form-label small fw-semibold">Group Name (slug)</label><input type="text" name="group_name" class="form-control" required placeholder="e.g. qualifications"></div>
-                <div class="mb-3"><label class="form-label small fw-semibold">Group Label</label><input type="text" name="group_label" class="form-control" required placeholder="e.g. Educational Qualifications"></div>
-                <div class="mb-3"><label class="form-label small fw-semibold">Target Table</label><input type="text" name="target_table" class="form-control" required placeholder="e.g. student_master_qualification_details"></div>
+                <div class="mb-3"><label for="addGroupName" class="ds-form-label">Group Name (slug) <span class="ds-req" aria-hidden="true">*</span></label><input type="text" name="group_name" id="addGroupName" class="form-control ds-control" required aria-required="true" placeholder="e.g. qualifications"></div>
+                <div class="mb-3"><label for="addGroupLabel" class="ds-form-label">Group Label <span class="ds-req" aria-hidden="true">*</span></label><input type="text" name="group_label" id="addGroupLabel" class="form-control ds-control" required aria-required="true" placeholder="e.g. Educational Qualifications"></div>
+                <div class="mb-3"><label for="addGroupTargetTable" class="ds-form-label">Target Table <span class="ds-req" aria-hidden="true">*</span></label><input type="text" name="target_table" id="addGroupTargetTable" class="form-control ds-control" required aria-required="true" placeholder="e.g. student_master_qualification_details"></div>
                 <div class="row g-3">
-                    <div class="col-md-4"><label class="form-label small fw-semibold">Save Mode</label><select name="save_mode" class="form-select"><option value="replace_all">Replace All</option><option value="upsert">Upsert</option></select></div>
-                    <div class="col-md-4"><label class="form-label small fw-semibold">Min Rows</label><input type="number" name="min_rows" class="form-control" value="0" min="0"></div>
-                    <div class="col-md-4"><label class="form-label small fw-semibold">Max Rows</label><input type="number" name="max_rows" class="form-control" value="20" min="1"></div>
+                    <div class="col-md-4"><label for="addGroupSaveMode" class="ds-form-label">Save Mode</label><select name="save_mode" id="addGroupSaveMode" class="form-select ds-control"><option value="replace_all">Replace All</option><option value="upsert">Upsert</option></select></div>
+                    <div class="col-md-4"><label for="addGroupMinRows" class="ds-form-label">Min Rows</label><input type="number" name="min_rows" id="addGroupMinRows" class="form-control ds-control" value="0" min="0"></div>
+                    <div class="col-md-4"><label for="addGroupMaxRows" class="ds-form-label">Max Rows</label><input type="number" name="max_rows" id="addGroupMaxRows" class="form-control ds-control" value="20" min="1"></div>
                 </div>
             </div>
-            <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary">Add Group</button></div>
+            <div class="modal-footer"><button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn ds-btn-submit">Add Group</button></div>
         </form>
     </div>
 </div>
@@ -495,23 +493,23 @@
 {{-- EDIT GROUP MODAL --}}
 <div class="modal fade" id="editGroupModal" tabindex="-1">
     <div class="modal-dialog">
-        <form method="POST" id="editGroupForm" class="modal-content">
+        <form method="POST" id="editGroupForm" class="modal-content ds-modal">
             @csrf @method('PUT')
-            <div class="modal-header"><h5 class="modal-title">Edit Field Group</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+            <div class="modal-header"><h5 class="modal-title">Edit Field Group</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
             <div class="modal-body">
-                <div class="mb-3"><label class="form-label small fw-semibold">Group Label</label><input type="text" name="group_label" id="editGroupLabel" class="form-control" required></div>
-                <div class="mb-3"><label class="form-label small fw-semibold">Target Table</label><input type="text" name="target_table" id="editGroupTargetTable" class="form-control" required></div>
+                <div class="mb-3"><label for="editGroupLabel" class="ds-form-label">Group Label <span class="ds-req" aria-hidden="true">*</span></label><input type="text" name="group_label" id="editGroupLabel" class="form-control ds-control" required aria-required="true"></div>
+                <div class="mb-3"><label for="editGroupTargetTable" class="ds-form-label">Target Table <span class="ds-req" aria-hidden="true">*</span></label><input type="text" name="target_table" id="editGroupTargetTable" class="form-control ds-control" required aria-required="true"></div>
                 <div class="row g-3">
-                    <div class="col-md-4"><label class="form-label small fw-semibold">Save Mode</label><select name="save_mode" id="editGroupSaveMode" class="form-select"><option value="replace_all">Replace All</option><option value="upsert">Upsert</option></select></div>
-                    <div class="col-md-4"><label class="form-label small fw-semibold">Min Rows</label><input type="number" name="min_rows" id="editGroupMinRows" class="form-control" min="0"></div>
-                    <div class="col-md-4"><label class="form-label small fw-semibold">Max Rows</label><input type="number" name="max_rows" id="editGroupMaxRows" class="form-control" min="1"></div>
+                    <div class="col-md-4"><label for="editGroupSaveMode" class="ds-form-label">Save Mode</label><select name="save_mode" id="editGroupSaveMode" class="form-select ds-control"><option value="replace_all">Replace All</option><option value="upsert">Upsert</option></select></div>
+                    <div class="col-md-4"><label for="editGroupMinRows" class="ds-form-label">Min Rows</label><input type="number" name="min_rows" id="editGroupMinRows" class="form-control ds-control" min="0"></div>
+                    <div class="col-md-4"><label for="editGroupMaxRows" class="ds-form-label">Max Rows</label><input type="number" name="max_rows" id="editGroupMaxRows" class="form-control ds-control" min="1"></div>
                 </div>
                 <div class="form-check form-switch mt-3">
                     <input class="form-check-input" type="checkbox" name="is_active" value="1" id="editGroupActive">
                     <label class="form-check-label small" for="editGroupActive">Active</label>
                 </div>
             </div>
-            <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-primary">Save Group</button></div>
+            <div class="modal-footer"><button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn ds-btn-submit">Save Group</button></div>
         </form>
     </div>
 </div>
@@ -519,17 +517,17 @@
 {{-- ADD/EDIT GROUP FIELD MODAL --}}
 <div class="modal fade" id="groupFieldModal" tabindex="-1">
     <div class="modal-dialog modal-lg">
-        <form method="POST" id="groupFieldForm" class="modal-content">
+        <form method="POST" id="groupFieldForm" class="modal-content ds-modal">
             @csrf
             <input type="hidden" name="_method" id="gfMethod" value="POST">
             <div class="modal-header">
                 <h5 class="modal-title" id="groupFieldModalTitle">Add Field</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
                 <div class="mb-3" id="gfGroupSelectWrap">
-                    <label class="form-label small fw-semibold">Section (field group) <span class="text-danger">*</span></label>
-                    <select id="gfGroupSelect" class="form-select" required>
+                    <label for="gfGroupSelect" class="ds-form-label">Section (field group) <span class="ds-req" aria-hidden="true">*</span></label>
+                    <select id="gfGroupSelect" class="form-select ds-control" required aria-required="true">
                         <option value="">-- Select group --</option>
                         @foreach($step->fieldGroups as $group)
                             <option value="{{ $group->id }}">{{ $group->group_label }}</option>
@@ -539,8 +537,8 @@
                 @include('admin.form-builder._field-form', ['prefix' => 'gf', 'field' => null, 'showTargetTable' => false, 'showConditional' => true])
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                <button type="submit" class="btn btn-primary" id="gfSubmitBtn">Add Field</button>
+                <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn ds-btn-submit" id="gfSubmitBtn">Add Field</button>
             </div>
         </form>
     </div>
@@ -549,21 +547,21 @@
 {{-- ADD DOCUMENT MASTER MODAL --}}
 <div class="modal fade" id="addDocMasterModal" tabindex="-1">
     <div class="modal-dialog">
-        <form method="POST" action="{{ route('fc-reg.admin.form-builder.doc-master.store') }}" class="modal-content">
+        <form method="POST" action="{{ route('fc-reg.admin.form-builder.doc-master.store') }}" class="modal-content ds-modal">
             @csrf
             <div class="modal-header">
                 <h5 class="modal-title">Add Document</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
                 <div class="mb-3">
-                    <label class="form-label small fw-semibold">Document Name</label>
-                    <input type="text" name="document_name" class="form-control" required placeholder="e.g. Aadhaar Card">
+                    <label for="addDocName" class="ds-form-label">Document Name <span class="ds-req" aria-hidden="true">*</span></label>
+                    <input type="text" name="document_name" id="addDocName" class="form-control ds-control" required aria-required="true" placeholder="e.g. Aadhaar Card">
                 </div>
                 <div class="mb-3">
-                    <label class="form-label small fw-semibold">Document Code</label>
-                    <input type="text" name="document_code" class="form-control" required placeholder="e.g. AADHAAR">
-                    <small class="text-muted">Unique code for this document type</small>
+                    <label for="addDocCode" class="ds-form-label">Document Code <span class="ds-req" aria-hidden="true">*</span></label>
+                    <input type="text" name="document_code" id="addDocCode" class="form-control ds-control" required aria-required="true" placeholder="e.g. AADHAAR">
+                    <div class="ds-form-help">Unique code for this document type</div>
                 </div>
                 <div class="d-flex gap-4">
                     <div class="form-check form-switch">
@@ -577,8 +575,8 @@
                 </div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                <button type="submit" class="btn btn-primary">Add Document</button>
+                <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn ds-btn-submit">Add Document</button>
             </div>
         </form>
     </div>
@@ -587,20 +585,20 @@
 {{-- EDIT DOCUMENT MASTER MODAL --}}
 <div class="modal fade" id="editDocMasterModal" tabindex="-1">
     <div class="modal-dialog">
-        <form method="POST" id="editDocMasterForm" class="modal-content">
+        <form method="POST" id="editDocMasterForm" class="modal-content ds-modal">
             @csrf @method('PUT')
             <div class="modal-header">
                 <h5 class="modal-title">Edit Document</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
                 <div class="mb-3">
-                    <label class="form-label small fw-semibold">Document Name</label>
-                    <input type="text" name="document_name" class="form-control" required>
+                    <label for="editDocName" class="ds-form-label">Document Name <span class="ds-req" aria-hidden="true">*</span></label>
+                    <input type="text" name="document_name" id="editDocName" class="form-control ds-control" required aria-required="true">
                 </div>
                 <div class="mb-3">
-                    <label class="form-label small fw-semibold">Document Code</label>
-                    <input type="text" name="document_code" class="form-control" required>
+                    <label for="editDocCode" class="ds-form-label">Document Code <span class="ds-req" aria-hidden="true">*</span></label>
+                    <input type="text" name="document_code" id="editDocCode" class="form-control ds-control" required aria-required="true">
                 </div>
                 <div class="d-flex gap-4">
                     <div class="form-check form-switch">
@@ -614,8 +612,8 @@
                 </div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                <button type="submit" class="btn btn-primary">Update Document</button>
+                <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn ds-btn-submit">Update Document</button>
             </div>
         </form>
     </div>

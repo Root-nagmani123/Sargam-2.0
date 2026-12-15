@@ -183,6 +183,15 @@ class FcMigrateStudentsExportService
     public function applyMigratedConstraints(Builder $query): void
     {
         $this->applyUserCredentialsMatchExists($query, true);
+
+        // A roster row with no username can never have been migrated — migration needs one.
+        // Such a row only lands in the match set because its mobile/email equals a migrated
+        // trainee's: it is that person's second roster row (candidates on the roster twice,
+        // e.g. a CSE service and IFS(AIS); production cleared the username on the duplicate).
+        // Counting it showed FC-101 2026 as 650 migrated against 641 enrolled trainees.
+        // The Eligible tab already requires a username, so these rows appear in neither list.
+        $query->whereNotNull('r.user_id')
+            ->whereRaw("TRIM(r.user_id) <> ''");
     }
 
     public function applyListFilters(Builder $query, Request $request): void

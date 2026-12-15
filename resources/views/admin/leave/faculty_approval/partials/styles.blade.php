@@ -1,20 +1,22 @@
 <style>
-    /* ── Filter controls (mirrors PT Exemption toolbar) ── */
+    /* Leave Approval (index + show). Built on the --ds-* tokens in sargam-app.css. */
+
+    /* ── Filter controls (programme-dt toolbar pills) ── */
     .faculty-leave-approval-page .fl-filter-select {
         width: 180px;
-        min-height: 40px;
-        height: 40px;
+        min-height: var(--ds-control-h);
+        height: var(--ds-control-h);
         border: 1px solid #d0d5dd;
-        border-radius: 8px;
+        border-radius: var(--ds-radius-2);
         font-size: 0.9375rem;
-        color: #344054;
-        padding: 0.5rem 2.25rem 0.5rem 0.875rem;
+        color: var(--ds-ink);
+        padding: var(--ds-space-2) 2.25rem var(--ds-space-2) 0.875rem;
         background-position: right 0.75rem center;
     }
 
     .faculty-leave-approval-page .fl-filter-select:focus {
-        border-color: #004a93;
-        box-shadow: 0 0 0 3px rgba(0, 74, 147, 0.12);
+        border-color: var(--ds-primary);
+        box-shadow: var(--ds-focus-ring);
     }
 
     .faculty-leave-approval-page .fl-daterange-wrap {
@@ -27,13 +29,14 @@
         padding-right: 0.875rem;
         cursor: pointer;
         background-image: none;
+        background-color: var(--ds-surface);
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
     }
 
     .faculty-leave-approval-page .fl-daterange-input::placeholder {
-        color: #344054;
+        color: var(--ds-ink);
     }
 
     .faculty-leave-approval-page .fl-daterange-icon {
@@ -41,27 +44,31 @@
         left: 0.75rem;
         top: 50%;
         transform: translateY(-50%);
-        color: #667085;
+        color: var(--ds-ink-muted);
         font-size: 0.95rem;
         pointer-events: none;
     }
 
+    /* ── Download button (same as the Attendance page) ── */
     .faculty-leave-approval-page .fl-download-btn {
-        height: 40px;
+        height: var(--ds-control-h);
         display: inline-flex;
         align-items: center;
-        gap: 0.5rem;
+        gap: var(--ds-space-2);
         padding: 0 1.1rem;
         font-size: 0.9375rem;
         font-weight: 500;
-        color: #004a93;
-        border-radius: 8px;
-        background: #fff;
+        color: var(--ds-primary);
+        border: 1px solid #d0d5dd;
+        border-radius: var(--ds-radius-2);
+        background: var(--ds-surface);
     }
 
-    .faculty-leave-approval-page .fl-download-btn:hover {
-        color: #004a93;
-        background: #fff;
+    .faculty-leave-approval-page .fl-download-btn:hover,
+    .faculty-leave-approval-page .fl-download-btn.show {
+        color: var(--ds-primary);
+        border-color: var(--ds-primary);
+        background: rgba(var(--bs-primary-rgb), 0.05);
     }
 
     .faculty-leave-approval-page .fl-download-btn i {
@@ -69,97 +76,15 @@
         line-height: 1;
     }
 
-    /* ── Status badges ── */
-    .faculty-leave-approval-page .approval-status {
-        font-size: 0.8125rem;
-        font-weight: 500;
-        padding: 0.35rem 0.75rem;
-        line-height: 1.2;
-    }
-
-    .faculty-leave-approval-page .approval-status--pending {
-        background: #fef0c7;
-        color: #b54708;
-    }
-
-    .faculty-leave-approval-page .approval-status--approved {
-        background: #ecfdf3;
-        color: #027a48;
-    }
-
-    .faculty-leave-approval-page .approval-status--rejected {
-        background: #fef3f2;
-        color: #b42318;
-    }
-
-    /* ── Square action buttons (filled approve / outlined reject) ── */
-    .faculty-leave-approval-page .approval-action-btn {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 38px;
-        height: 38px;
-        padding: 0;
-        border: 1px solid transparent;
-        background: transparent;
-        border-radius: 9px;
-        line-height: 1;
-        cursor: pointer;
-        text-decoration: none;
-        transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
-    }
-
-    .faculty-leave-approval-page .approval-action-btn:hover {
-        transform: translateY(-1px);
-    }
-
-    .faculty-leave-approval-page .approval-action-btn i {
-        font-size: 1.05rem;
-    }
-
-    /* View — neutral outlined square */
-    .faculty-leave-approval-page .approval-action-btn--view {
-        color: #475467;
-        border-color: #d0d5dd;
-        background: #fff;
-    }
-
-    .faculty-leave-approval-page .approval-action-btn--view:hover {
-        color: #101828;
-        border-color: #98a2b3;
-        background: #f2f4f7;
-    }
-
-    /* Approve — solid brand-blue square with white check */
-    .faculty-leave-approval-page .approval-action-btn--approve {
-        color: #fff;
-        background: #004a93;
-        border-color: #004a93;
-    }
-
-    .faculty-leave-approval-page .approval-action-btn--approve:hover {
-        color: #fff;
-        background: #003a75;
-        border-color: #003a75;
-        box-shadow: 0 4px 10px rgba(0, 74, 147, 0.25);
-    }
-
-    /* Reject — white square with red border and red cross */
-    .faculty-leave-approval-page .approval-action-btn--reject {
-        color: #d92d20;
-        background: #fff;
-        border-color: #f5a3a0;
-    }
-
-    .faculty-leave-approval-page .approval-action-btn--reject:hover {
-        color: #b42318;
-        background: #fef3f2;
-        border-color: #f04438;
+    /* ── Row actions: ds-act has view/edit/del tones; approve is page-specific ── */
+    .faculty-leave-approval-page .ds-act--approve {
+        color: var(--bs-success, #198754);
     }
 
     @media (max-width: 767.98px) {
         .faculty-leave-approval-page .fl-filter-select,
-        .faculty-leave-approval-page .fl-daterange-input {
+        .faculty-leave-approval-page .fl-daterange-input,
+        .faculty-leave-approval-page .fl-daterange-wrap {
             width: 100%;
         }
     }

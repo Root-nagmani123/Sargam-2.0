@@ -21,20 +21,5 @@
 {{-- Validation errors are shown only below each field (no duplicate list at top) --}}
 <div id="status-msg"></div>
 
-@if (session('success') || session('error') || session('errors'))
-    <script>
-        (function () {
-            // Auto-dismiss flash alerts after 2 seconds
-            setTimeout(function () {
-                document.querySelectorAll('.alert.customize-alert').forEach(function (el) {
-                    if (window.bootstrap && bootstrap.Alert) {
-                        bootstrap.Alert.getOrCreateInstance(el).close();
-                    } else {
-                        el.classList.remove('show');
-                        setTimeout(function () { el.remove(); }, 200);
-                    }
-                });
-            }, 2000);
-        })();
-    </script>
-@endif
+{{-- WCAG 2.2.1: flash messages stay until the user closes them (each has a Close button).
+     They used to close themselves after 2 seconds, before a screen reader or a slow reader could take them in. --}}

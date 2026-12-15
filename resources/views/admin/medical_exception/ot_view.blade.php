@@ -10,7 +10,7 @@
 ======================= */
 .info-card {
     background: #ffffff;
-    border-left: 4px solid #004a93;
+    border-left: 4px solid #004384;
     border-radius: .75rem;
     box-shadow: 0 .25rem .75rem rgba(0,0,0,.05);
 }
@@ -106,7 +106,7 @@
     gap: .6rem;
     padding: .6rem .9rem;
     border: 1px solid #cbd6e6;
-    border-left: 4px solid #004a93;
+    border-left: 4px solid #004384;
     border-radius: .5rem;
     background: #f0f4fa;
 }
@@ -171,7 +171,7 @@
     .me-print-head .mph-academy { font-size: 13pt; font-weight: 700; color: #003366; line-height: 1.25; }
     .me-print-head .mph-place { font-size: 8.5pt; color: #486581; }
     .me-print-head .mph-title {
-        margin-top: 6px; font-size: 11.5pt; font-weight: 700; color: #004a93;
+        margin-top: 6px; font-size: 11.5pt; font-weight: 700; color: #004384;
         text-transform: uppercase; letter-spacing: .02em;
     }
     .me-print-head .mph-meta { font-size: 8pt; color: #555; margin-top: 2px; }

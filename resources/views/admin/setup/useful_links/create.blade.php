@@ -18,10 +18,9 @@
 
     <x-session_message />
 
-    <div class="card overflow-hidden rounded-3">
-        <div class="card-body p-3 p-md-4">
-            @include('admin.setup.useful_links._form', ['inModal' => false])
-        </div>
+    <div class="ds-form-section">
+        <h2 class="ds-form-section-title">Link details</h2>
+        @include('admin.setup.useful_links._form', ['inModal' => false])
     </div>
 </div>
 @endsection

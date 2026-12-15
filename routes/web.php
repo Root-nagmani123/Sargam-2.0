@@ -38,6 +38,7 @@ use App\Http\Controllers\Admin\IssueReportController;
 use App\Http\Controllers\Admin\LeaveApplicationController;
 use App\Http\Controllers\Admin\LeaveApplicationAttachmentController;
 use App\Http\Controllers\Admin\LeaveOnBehalfController;
+use App\Http\Controllers\Admin\PtExemptionListController;
 use App\Http\Controllers\Admin\Master\AppellationMasterController;
 use App\Http\Controllers\Admin\Master\DisciplineMasterController;
 use App\Http\Controllers\Admin\Master\LeaveNatureMasterController;
@@ -70,6 +71,10 @@ use App\Http\Controllers\Admin\Setup\DesignationMasterSetupController;
 use App\Http\Controllers\Admin\Setup\EmployeeGroupController;
 use App\Http\Controllers\Admin\Setup\EmployeeTypeController;
 use App\Http\Controllers\Admin\Setup\QuickLinksSetupController;
+use App\Http\Controllers\AccountDeletionController;
+use App\Http\Controllers\PrivacyPolicyController;
+use App\Http\Controllers\PublicPageController;
+use App\Http\Controllers\Admin\AccountDeletionRequestController;
 use App\Http\Controllers\Admin\Setup\UsefulLinksSetupController;
 use App\Http\Controllers\Admin\StationedLeaveMasterController;
 use App\Http\Controllers\Admin\StreamController;
@@ -159,6 +164,19 @@ Route::get('/logout', function () {
 Route::get('/', [LoginController::class, 'showLoginForm'])->name('login');
 Route::post('/login', [LoginController::class, 'authenticate'])->middleware('throttle:login')->name('post_login');
 
+// Public information pages (no sign-in), built from resources/static-pages/src. /delete-account was
+// the first address handed out, so it stays as a redirect.
+Route::get('/support', [PublicPageController::class, 'show'])->defaults('page', 'support')->name('support');
+Route::get('/deletion-account', [PublicPageController::class, 'show'])->defaults('page', 'deletion-account')->name('deletion-account');
+Route::redirect('/delete-account', '/deletion-account', 301);
+
+// Privacy Policy: public (linked from the login page), the same page as /support and /deletion-account.
+Route::prefix('privacy-policy')->name('privacy-policy')->controller(PrivacyPolicyController::class)->group(function () {
+    Route::get('/', 'show');
+    Route::get('/print', 'print')->name('.print');
+    Route::get('/download', 'download')->middleware('throttle:20,1')->name('.download');
+});
+
 // Role and permission administration.
 //
 // Two gates, one per question. `EnsureMenuPermission:roles` answers "may this
@@ -245,6 +263,10 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/dashboard', [UserController::class, 'dashboard'])->name('admin.dashboard');
     Route::get('/admin/navigation-error', [NavigationErrorController::class, 'show'])
         ->name('admin.navigation.error');
+    // The dashboard's card figures (fetched by the page: counts can take seconds) and the login's own card layout.
+    Route::get('/dashboard/cards', [UserController::class, 'dashboardCards'])->name('admin.dashboard.cards');
+    Route::post('/dashboard/layout', [\App\Http\Controllers\Admin\DashboardLayoutController::class, 'store'])->middleware('throttle:30,1')->name('admin.dashboard.layout.store');
+    Route::delete('/dashboard/layout', [\App\Http\Controllers\Admin\DashboardLayoutController::class, 'destroy'])->middleware('throttle:30,1')->name('admin.dashboard.layout.destroy');
     Route::get('/dashboard/feed', [UserController::class, 'dashboardFeed'])->name('admin.dashboard.feed');
     Route::get('/dashboard/students', [UserController::class, 'studentList'])->name('admin.dashboard.students');
     Route::get('/dashboard/ot-participants', [UserController::class, 'otParticipantsList'])->name('admin.dashboard.ot-participants');
@@ -655,6 +677,11 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/notice/{id}/attachment', [NoticeNotificationController::class, 'attachment'])
             ->whereNumber('id')
             ->name('notice.attachment');
+
+        // At most 18 digits: a longer id overflows markRead(int $id) and returned 500 (PR #394 F-004).
+        Route::post('/notice/{id}/read', [NoticeNotificationController::class, 'markRead'])
+            ->where('id', '[0-9]{1,18}')
+            ->name('notice.read');
 
         Route::resource('notice', NoticeNotificationController::class)
             ->except(['show'])
@@ -1093,6 +1120,12 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/context', 'context')->name('context');
     });
 
+    // Leave Managment — PT Exemption List: every OT's PT exemption, read-only (menu route: admin/pt-exemption-list)
+    Route::prefix('admin/pt-exemption-list')->name('admin.pt-exemption-list.')->controller(PtExemptionListController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/export', 'export')->name('export');
+    });
+
     // Faculty — Leave Approval (menu route: faculty-leave-approval)
     Route::controller(FacultyLeaveApprovalController::class)->group(function () {
         Route::get('/faculty-leave-approval', 'index')->name('faculty.leave-approval.index');
@@ -1457,6 +1490,22 @@ Route::middleware(['auth'])->group(function () {
 
     Route::post('/submit_change_password', [UserController::class, 'submit_change_password'])->name('admin.password.submit_change_password');
 
+    // Account deletion: any signed-in user may request it; the reviewer (Computer Section)
+    // verifies, then the admin approves or disapproves. Each stage has its own permission.
+    Route::prefix('account-deletion')->name('account-deletion.')->controller(AccountDeletionController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/otp', 'sendOtp')->middleware('throttle:10,1')->name('otp');
+        Route::post('/verify', 'verify')->middleware('throttle:10,1')->name('verify');
+    });
+    foreach (['review' => 'account-deletion-review', 'approve' => 'account-deletion-requests'] as $stage => $slug) {
+        Route::prefix('admin/setup/'.$slug)->name('admin.'.$slug.'.')
+            ->middleware([EnsureMenuPermission::class.':'.str_replace('-', '_', $slug)])
+            ->controller(AccountDeletionRequestController::class)->group(function () use ($stage) {
+                Route::get('/', 'index')->defaults('stage', $stage)->name('index');
+                Route::post('/{deletionRequest}/decide', 'decide')->defaults('stage', $stage)->whereNumber('deletionRequest')->name('decide');
+            });
+    }
+
     // Report walal route
 
     Route::get('/faculty_view', function () {
@@ -1521,8 +1570,11 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/faculty/whos-who/static-info', [WhosWhoController::class, 'getStaticInfo'])->name('admin.faculty.whos-who.static-info');
     Route::get('/sessions', [DashboardController::class, 'sessions'])->name('admin.dashboard.sessions');
 
+    // The Upcoming Events card's page: the holidays it counts (was a static template).
     Route::get('/upcoming-events', function () {
-        return view('admin.dashboard.upcoming_events');
+        return view('admin.dashboard.upcoming_events', [
+            'holidays' => \App\Models\Holiday::active()->upcoming()->orderBy('holiday_date')->orderBy('holiday_name')->get(),
+        ]);
     })->name('admin.dashboard.upcoming_events');
 
     //    Route::get('/guest-faculty', function () {

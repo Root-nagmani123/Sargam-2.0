@@ -2,10 +2,7 @@
 @section('title', 'ADD Selling Voucher')
 @section('setup_content')
 <div class="container-fluid">
-    <div class="d-flex justify-content-between align-items-center mb-3">
-        <h4>ADD Selling Voucher</h4>
-        <a href="{{ route('admin.mess.material-management.index') }}" class="btn btn-secondary">Back to List</a>
-    </div>
+    <x-breadcrum title="Add Selling Voucher" />
 
     @if($errors->any())
         <div class="alert alert-danger">
@@ -23,10 +20,10 @@
         {{-- Client Type --}}
         <div class="card mb-4">
             <div class="card-header bg-light">
-                <h6 class="mb-0 fw-semibold">Client Type <span class="text-danger">*</span></h6>
+                <h6 class="mb-0 fw-semibold" id="kic_client_type_label">Client Type <span class="ds-req" aria-hidden="true">*</span></h6>
             </div>
             <div class="card-body">
-                <div class="d-flex flex-wrap gap-3">
+                <div class="d-flex flex-wrap gap-3" role="radiogroup" aria-labelledby="kic_client_type_label" aria-required="true">
                     @foreach($clientTypes as $slug => $label)
                         <div class="form-check">
                             <input class="form-check-input client-type-radio" type="radio" name="client_type_slug" id="ct_{{ $slug }}" value="{{ $slug }}" {{ old('client_type_slug') === $slug ? 'checked' : '' }} required>
@@ -45,17 +42,17 @@
             <div class="card-body">
                 <div class="row g-3">
                     <div class="col-md-4">
-                        <label class="form-label">Payment Type <span class="text-danger">*</span></label>
-                        <select name="payment_type" class="form-select" required>
+                        <label for="kic_payment_type" class="ds-form-label">Payment Type <span class="ds-req" aria-hidden="true">*</span></label>
+                        <select name="payment_type" id="kic_payment_type" class="form-select ds-control" required aria-required="true" aria-describedby="paymentTypeHint">
                             <option value="1" {{ old('payment_type', '1') == '1' ? 'selected' : '' }}>Credit</option>
                             <option value="0" {{ old('payment_type') == '0' ? 'selected' : '' }}>Cash</option>
                             <option value="2" {{ old('payment_type') == '2' ? 'selected' : '' }}>UPI</option>
                         </select>
-                        <small class="text-muted" id="paymentTypeHint">Cash / UPI / Credit</small>
+                        <div class="ds-form-help" id="paymentTypeHint">Cash / UPI / Credit</div>
                     </div>
                     <div class="col-md-4" id="clientNameWrap">
-                        <label class="form-label">Client Name <span class="text-danger">*</span></label>
-                        <select name="client_type_pk" class="form-select" id="clientNameSelect">
+                        <label for="clientNameSelect" class="ds-form-label">Client Name <span class="ds-req" aria-hidden="true">*</span></label>
+                        <select name="client_type_pk" class="form-select ds-control" id="clientNameSelect">
                             <option value="">Select Client Name</option>
                             @foreach($clientNamesByType as $type => $list)
                                 @foreach($list as $c)
@@ -65,16 +62,16 @@
                         </select>
                     </div>
                     <div class="col-md-4">
-                        <label class="form-label">Name <span class="text-danger">*</span></label>
-                        <input type="text" name="client_name" class="form-control" value="{{ old('client_name') }}" placeholder="Client / section / role name" required>
+                        <label for="kic_client_name" class="ds-form-label">Name <span class="ds-req" aria-hidden="true">*</span></label>
+                        <input type="text" name="client_name" id="kic_client_name" class="form-control ds-control" value="{{ old('client_name') }}" placeholder="Client / section / role name" required aria-required="true">
                     </div>
                     <div class="col-md-4">
-                        <label class="form-label">Issue Date <span class="text-danger">*</span></label>
-                        <input type="date" name="issue_date" class="form-control" value="{{ old('issue_date', date('Y-m-d')) }}" required>
+                        <label for="kic_issue_date" class="ds-form-label">Issue Date <span class="ds-req" aria-hidden="true">*</span></label>
+                        <input type="date" name="issue_date" id="kic_issue_date" class="form-control ds-control" value="{{ old('issue_date', date('Y-m-d')) }}" required aria-required="true">
                     </div>
                     <div class="col-md-4">
-                        <label class="form-label">Transfer From Store <span class="text-danger">*</span></label>
-                        <select name="inve_store_master_pk" class="form-select" required>
+                        <label for="kic_store" class="ds-form-label">Transfer From Store <span class="ds-req" aria-hidden="true">*</span></label>
+                        <select name="inve_store_master_pk" id="kic_store" class="form-select ds-control" required aria-required="true">
                             <option value="">Select Store</option>
                             @foreach($stores as $store)
                                 <option value="{{ $store['id'] }}" {{ old('inve_store_master_pk') == $store['id'] ? 'selected' : '' }}>{{ $store['store_name'] }}</option>
@@ -82,8 +79,8 @@
                         </select>
                     </div>
                     <div class="col-md-12">
-                        <label class="form-label">Remarks</label>
-                        <textarea name="remarks" class="form-control" rows="2">{{ old('remarks') }}</textarea>
+                        <label for="kic_remarks" class="ds-form-label">Remarks</label>
+                        <textarea name="remarks" id="kic_remarks" class="form-control ds-control" rows="2">{{ old('remarks') }}</textarea>
                     </div>
                 </div>
             </div>
@@ -141,9 +138,9 @@
             </div>
         </div>
 
-        <div class="d-flex gap-2">
-            <button type="submit" class="btn btn-primary">Save Selling Voucher</button>
-            <a href="{{ route('admin.mess.material-management.index') }}" class="btn btn-secondary">Cancel</a>
+        <div class="ds-form-footer">
+            <a href="{{ route('admin.mess.material-management.index') }}" class="btn ds-btn-cancel">Cancel</a>
+            <button type="submit" class="btn ds-btn-submit">Save Selling Voucher</button>
         </div>
     </form>
 </div>

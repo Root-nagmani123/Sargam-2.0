@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 
 /**
  * FC outbound notifications: SMS + Email together (same triggers).
@@ -23,9 +24,17 @@ class FcNotifyService
 
     protected int $emailFailStreak = 0;
 
+    /**
+     * Outcome of the last sendEmail(), for the OTP log (fc_otp_logs).
+     *
+     * @var array{status?: string, subject?: ?string, body?: ?string, message_id?: ?string, error?: ?string}
+     */
+    protected array $lastEmail = [];
+
     public function __construct(
         private GupshupSmsService $sms,
         private FcOtpService $otp,
+        private FcOtpLogger $otpLog,
     ) {
     }
 
@@ -65,13 +74,7 @@ class FcNotifyService
             'Institute_Name' => $this->institute(),
         ];
 
-        $sent = false;
-        if ($mobile !== '') {
-            $sent = $this->sendSms('registration_otp', $mobile, $replacements, $registrationPk) || $sent;
-        }
-        if ($email !== null) {
-            $sent = $this->sendEmail('registration_otp', $email, $replacements, $registrationPk) || $sent;
-        }
+        $sent = $this->sendOtpOnBothChannels('registration_otp', $mobile, $email, $replacements, $registrationPk, $code);
 
         return ['otp' => $code, 'sent' => $sent];
     }
@@ -169,12 +172,7 @@ class FcNotifyService
             'Institute_Name' => $this->institute(),
         ];
 
-        if ($mobile !== '') {
-            $this->sendSms('forgot_password_otp', $mobile, $replacements, $registrationPk);
-        }
-        if ($email !== null) {
-            $this->sendEmail('forgot_password_otp', $email, $replacements, $registrationPk);
-        }
+        $this->sendOtpOnBothChannels('forgot_password_otp', $mobile, $email, $replacements, $registrationPk, $code);
 
         return $code;
     }
@@ -201,14 +199,78 @@ class FcNotifyService
             'Institute_Name' => $this->institute(),
         ];
 
-        if ($mobile !== '') {
-            $this->sendSms('password_change_otp', $mobile, $replacements, $registrationPk);
-        }
-        if ($email !== null) {
-            $this->sendEmail('password_change_otp', $email, $replacements, $registrationPk);
-        }
+        $this->sendOtpOnBothChannels('password_change_otp', $mobile, $email, $replacements, $registrationPk, $code);
 
         return $code;
+    }
+
+    /**
+     * A1 / A4 / A5: send the OTP by SMS (when there is a mobile) and email (when there is a
+     * valid address), writing one fc_otp_logs row per channel, a "skipped" row included, so
+     * the table shows why a channel did not go. Returns true if at least one channel delivered.
+     *
+     * @param  array<string, string|int|float|null>  $replacements
+     */
+    protected function sendOtpOnBothChannels(
+        string $templateKey,
+        string $mobile,
+        ?string $email,
+        array $replacements,
+        ?int $registrationPk,
+        string $code,
+    ): bool {
+        $base = [
+            'request_id' => (string) Str::uuid(),
+            'registration_pk' => $registrationPk,
+            'purpose' => $templateKey,
+            'otp' => $code,
+            'otp_expires_at' => now()->addMinutes($this->otp->validityMinutes()),
+        ];
+
+        $delivered = false;
+
+        if ($mobile !== '') {
+            $smsSent = $this->sendSms($templateKey, $mobile, $replacements, $registrationPk);
+            $delivered = $smsSent || $delivered;
+            $sms = $this->sms->lastResult();
+            $this->otpLog->record($base + [
+                'channel' => 'sms',
+                'recipient' => $sms['send_to'] ?? $mobile,
+                'message' => $sms['message'],
+                'status' => $smsSent ? FcOtpLogger::STATUS_SENT : FcOtpLogger::STATUS_FAILED,
+                'http_status' => $sms['http_status'],
+                'provider_ref' => $this->sms->lastMessageId(),
+                'error_message' => $smsSent ? null : ($sms['error'] ?? 'SMS not sent (see laravel.log).'),
+            ]);
+        } else {
+            $this->otpLog->record($base + [
+                'channel' => 'sms',
+                'status' => FcOtpLogger::STATUS_SKIPPED,
+                'error_message' => 'No mobile number.',
+            ]);
+        }
+
+        if ($email !== null) {
+            $emailSent = $this->sendEmail($templateKey, $email, $replacements, $registrationPk);
+            $delivered = $emailSent || $delivered;
+            $this->otpLog->record($base + [
+                'channel' => 'email',
+                'recipient' => $email,
+                'subject' => $this->lastEmail['subject'] ?? null,
+                'message' => $this->lastEmail['body'] ?? null,
+                'status' => $this->lastEmail['status'] ?? ($emailSent ? FcOtpLogger::STATUS_SENT : FcOtpLogger::STATUS_FAILED),
+                'provider_ref' => $this->lastEmail['message_id'] ?? null,
+                'error_message' => $emailSent ? null : ($this->lastEmail['error'] ?? 'Email not sent (see laravel.log).'),
+            ]);
+        } else {
+            $this->otpLog->record($base + [
+                'channel' => 'email',
+                'status' => FcOtpLogger::STATUS_SKIPPED,
+                'error_message' => 'No valid email on the registration.',
+            ]);
+        }
+
+        return $delivered;
     }
 
     /**
@@ -531,7 +593,14 @@ class FcNotifyService
         array $replacements,
         ?int $registrationPk = null,
     ): bool {
+        $this->lastEmail = [];
+
         if ($this->emailCircuitOpen) {
+            $this->lastEmail = [
+                'status' => 'skipped',
+                'error' => 'Skipped: earlier emails in this request failed (SMTP circuit open).',
+            ];
+
             return false;
         }
 
@@ -539,6 +608,7 @@ class FcNotifyService
             $template = config("fc_email.templates.{$templateKey}");
             if (! is_array($template) || empty($template['subject']) || empty($template['body'])) {
                 Log::error('FcNotifyService: unknown email template.', ['template' => $templateKey]);
+                $this->lastEmail = ['status' => 'failed', 'error' => 'Unknown email template: '.$templateKey];
 
                 return false;
             }
@@ -555,16 +625,27 @@ class FcNotifyService
             $fromAddress = config('mail.from.address') ?: 'no-reply@lbsnaa.gov.in';
             $fromName = config('mail.from.name') ?: $this->institute();
 
-            Mail::html($htmlBody, function ($mail) use ($email, $subject, $fromAddress, $fromName) {
+            $this->lastEmail = [
+                'subject' => $subject,
+                'body' => $this->applyReplacements((string) $template['body'], $emailReplacements),
+            ];
+
+            $sentMessage = Mail::html($htmlBody, function ($mail) use ($email, $subject, $fromAddress, $fromName) {
                 $mail->from($fromAddress, $fromName)
                     ->to($email)
                     ->subject($subject);
             });
 
             $this->emailFailStreak = 0;
+            $this->lastEmail['status'] = 'sent';
+            $this->lastEmail['message_id'] = $sentMessage instanceof \Illuminate\Mail\SentMessage
+                ? $sentMessage->getSymfonySentMessage()->getMessageId()
+                : null;
 
             return true;
         } catch (\Throwable $e) {
+            $this->lastEmail['status'] = 'failed';
+            $this->lastEmail['error'] = mb_substr($e->getMessage(), 0, 400);
             $this->emailFailStreak++;
             Log::error('FcNotifyService: Email failed: '.$e->getMessage(), [
                 'template' => $templateKey,

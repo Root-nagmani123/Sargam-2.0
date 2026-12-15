@@ -59,6 +59,12 @@ class FcPostArrivalAccessService
         return $this->accessRow() === null && $this->departmentIdsFromUserAssignments() === [];
     }
 
+    /** Explicitly placed in FC activities (staff-access row or department assignment), as opposed to the no-row default. */
+    public function hasExplicitActivityAccess(): bool
+    {
+        return ! $this->hasLegacyFullAdminActivitiesAccess();
+    }
+
     /**
      * Activity setup (departments + masters) and related nav. Middleware `fc.activity.coordinator`.
      * True for: FC coordinator, staff listed in fc_activity_department_user, or legacy admins with

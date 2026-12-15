@@ -17,6 +17,7 @@
         'Attendance Status' => 'col-status',
         'MDO Duty'          => 'col-duty',
         'Escort Duty'       => 'col-duty',
+        'Leave'             => 'col-leave',
         'Exemption'         => 'col-duty',
         'Other Exemption'   => 'col-reason',
     ];
@@ -50,8 +51,8 @@
         .inst-en { font-size: 13px; font-weight: bold; color: #102a43; line-height: 1.25; }
 
         .report-title {
-            text-align: center; font-size: 16px; font-weight: bold; color: #004a93;
-            margin: 6px 0 4px; padding-bottom: 5px; border-bottom: 2px solid #004a93;
+            text-align: center; font-size: 16px; font-weight: bold; color: #004384;
+            margin: 6px 0 4px; padding-bottom: 5px; border-bottom: 2px solid #004384;
         }
         .meta { font-size: 8px; color: #444; margin: 0 0 8px; text-align: center; line-height: 1.5; }
 
@@ -61,17 +62,19 @@
             vertical-align: middle; word-break: break-word; overflow-wrap: break-word;
         }
         table.data-table thead th {
-            background: #004a93; color: #fff; font-weight: bold; font-size: 9px;
-            text-align: center; border-color: #004a93;
+            background: #004384; color: #fff; font-weight: bold; font-size: 9px;
+            text-align: center; border-color: #004384;
         }
         table.data-table tbody tr:nth-child(even) { background: #eef2f8; }
 
-        .col-sno { width: 6%; }
-        .col-ot { width: 18%; }
-        .col-code { width: 11%; }
-        .col-status { width: 13%; }
-        .col-duty { width: 12%; }
-        .col-reason { width: 16%; }
+        /* Sums to 100% with the Leave column: 5 + 15 + 9 + 11 + 3×9 + 18 + 15. */
+        .col-sno { width: 5%; }
+        .col-ot { width: 15%; }
+        .col-code { width: 9%; }
+        .col-status { width: 11%; }
+        .col-duty { width: 9%; }
+        .col-leave { width: 18%; }
+        .col-reason { width: 15%; }
         .cell-center { text-align: center; }
         .status-pill { font-weight: bold; }
 

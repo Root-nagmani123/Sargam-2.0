@@ -220,7 +220,20 @@ class FcRegistrationMasterListDaTable extends DataTable
         }
 
         if ($type = request('application_type')) {
-            $query->where('fc_registration_master.application_type', $type);
+            if ((int) $type === 1) {
+                // "Registration" = same rule as the /fc/status Registered tab
+                // (FoundationCourseStatus::scopeRegistered): not an exemption, AND
+                // admission_status = 1 OR is_registered = 1 — not just application_type = 1.
+                $query->where(function ($q) {
+                    $q->where('fc_registration_master.application_type', '!=', 2)
+                        ->orWhereNull('fc_registration_master.application_type');
+                })->where(function ($q) {
+                    $q->where('fc_registration_master.admission_status', 1)
+                        ->orWhere('fc_registration_master.is_registered', 1);
+                });
+            } else {
+                $query->where('fc_registration_master.application_type', $type);
+            }
         }
 
         if ($service = request('service_master')) {

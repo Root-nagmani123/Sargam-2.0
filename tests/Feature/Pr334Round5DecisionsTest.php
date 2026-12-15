@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\Admin\NoticeNotificationController;
 use App\Models\User;
 use App\Services\Timetable\FacultySessionScope;
 use Illuminate\Support\Facades\DB;
@@ -144,41 +145,118 @@ class Pr334Round5DecisionsTest extends TestCase
     /* ---------------- Trap 29 (evidence for the Engineering lead) ---------------- */
 
     /**
-     * The generic toggle-status endpoint also writes notices_notification. This PR
-     * changes who manages notices (F-039, F-059) but not that endpoint: the row stays
-     * admin_only, decided on the database roles.
+     * The generic toggle-status endpoint also writes notices_notification. The row is
+     * admin_only, decided on the database roles, except that a notice author
+     * (canAuthorNotices()) may flip a notice they created. These three tests pin each
+     * side of that rule: administrators, the author, and an owner who is not an author.
      */
-    public function test_the_toggle_endpoint_still_lets_only_administrators_flip_a_notice(): void
+    private function toggleNotice(int $notice, User $user, array $roles, int $to)
     {
-        $notice = $this->personalNotice(...array_slice($this->employeeFixture(), 1, 2));
-        $toggle = fn (User $u, array $roles, int $to) => $this->as($u, $roles)->post(route('admin.toggleStatus'), [
+        return $this->as($user, $roles)->post(route('admin.toggleStatus'), [
             'table' => 'notices_notification', 'column' => 'active_inactive', 'id' => $notice, 'status' => $to,
         ]);
-        $state = fn () => (int) DB::table('notices_notification')->where('pk', $notice)->value('active_inactive');
+    }
 
-        // A notice author who is not an administrator: refused, nothing written.
-        $author = DB::table('user_credentials as u')->where('u.user_category', '!=', 'S')
-            ->whereExists(fn ($q) => $q->from('model_has_roles as m')->join('role_has_permissions as rp', 'rp.role_id', '=', 'm.role_id')
-                ->join('permissions as p', 'p.id', '=', 'rp.permission_id')->whereColumn('m.model_id', 'u.pk')->where('p.name', 'admin_notice'))
-            ->whereNotExists(fn ($q) => $q->from('model_has_roles as m')->join('roles as r', 'r.id', '=', 'm.role_id')
-                ->whereColumn('m.model_id', 'u.pk')->whereIn('r.name', ['Admin', 'Super Admin', 'SuperAdmin']))
-            ->orderBy('u.pk')->value('u.pk');
-        if ($author) {
-            $user = User::findOrFail($author);
-            $toggle($user, $user->roles()->pluck('name')->all(), 0)->assertForbidden();
-            $this->assertSame(1, $state(), 'a non-administrator author cannot unpublish through the toggle');
-        }
+    private function noticeState(int $notice): int
+    {
+        return (int) DB::table('notices_notification')->where('pk', $notice)->value('active_inactive');
+    }
+
+    private function makeOwner(int $notice, User $user): void
+    {
+        DB::table('notices_notification')->where('pk', $notice)->update(['created_by' => $user->getKey()]);
+    }
+
+    /** No Admin / Super Admin / SuperAdmin role, read from the database. */
+    private function excludeAdministrators($query)
+    {
+        return $query->whereNotExists(fn ($q) => $q->from('model_has_roles as m')->join('roles as r', 'r.id', '=', 'm.role_id')
+            ->whereColumn('m.model_id', 'u.pk')->whereIn('r.name', ['Admin', 'Super Admin', 'SuperAdmin']));
+    }
+
+    public function test_administrators_may_flip_any_notice_through_the_toggle(): void
+    {
+        $notice = $this->personalNotice(...array_slice($this->employeeFixture(), 1, 2));
 
         // Super Admin (staff login): allowed, and it writes.
-        $toggle($this->staffWithRole('Super Admin'), ['Super Admin'], 0)->assertOk();
-        $this->assertSame(0, $state());
+        $this->toggleNotice($notice, $this->staffWithRole('Super Admin'), ['Super Admin'], 0)->assertOk();
+        $this->assertSame(0, $this->noticeState($notice));
 
         // A category-S Super Admin is an administrator here too (database roles), consistent with F-059.
         $sAdmin = DB::table('user_credentials as u')->join('model_has_roles as m', 'm.model_id', '=', 'u.pk')
             ->join('roles as r', 'r.id', '=', 'm.role_id')->where('u.user_category', 'S')->where('r.name', 'Super Admin')->value('u.pk');
         if ($sAdmin) {
-            $toggle(User::findOrFail($sAdmin), ['Student-OT'], 1)->assertOk();
-            $this->assertSame(1, $state());
+            $this->toggleNotice($notice, User::findOrFail($sAdmin), ['Student-OT'], 1)->assertOk();
+            $this->assertSame(1, $this->noticeState($notice));
+        }
+    }
+
+    public function test_a_non_administrator_author_may_flip_only_a_notice_they_created(): void
+    {
+        $notice = $this->personalNotice(...array_slice($this->employeeFixture(), 1, 2));
+
+        $author = $this->excludeAdministrators(DB::table('user_credentials as u')
+            ->where(fn ($q) => $q->whereNull('u.user_category')->orWhere('u.user_category', '!=', 'S'))
+            ->whereExists(fn ($q) => $q->from('model_has_roles as m')->join('role_has_permissions as rp', 'rp.role_id', '=', 'm.role_id')
+                ->join('permissions as p', 'p.id', '=', 'rp.permission_id')->whereColumn('m.model_id', 'u.pk')->where('p.name', 'admin_notice')))
+            ->orderBy('u.pk')->value('u.pk');
+        if (! $author) {
+            $this->markTestSkipped('needs a non-administrator staff login holding admin_notice');
+        }
+        $user = User::findOrFail($author);
+        $roles = $user->roles()->pluck('name')->all();
+
+        // Someone else's notice: refused, nothing written.
+        $this->toggleNotice($notice, $user, $roles, 0)->assertForbidden();
+        $this->assertSame(1, $this->noticeState($notice), 'a non-administrator author cannot unpublish another author\'s notice');
+
+        // Their own: allowed both ways.
+        $this->makeOwner($notice, $user);
+        $this->toggleNotice($notice, $user, $roles, 0)->assertOk();
+        $this->assertSame(0, $this->noticeState($notice), 'an author can unpublish their own notice');
+        $this->toggleNotice($notice, $user, $roles, 1)->assertOk();
+        $this->assertSame(1, $this->noticeState($notice));
+    }
+
+    /** created_by alone is not enough: the owner must still pass canAuthorNotices(). */
+    public function test_owning_a_notice_without_authoring_rights_does_not_unlock_the_toggle(): void
+    {
+        $notice = $this->personalNotice(...array_slice($this->employeeFixture(), 1, 2));
+
+        // A staff login holding neither authoring menu, by role or directly.
+        $staff = $this->excludeAdministrators(DB::table('user_credentials as u')
+            ->where(fn ($q) => $q->whereNull('u.user_category')->orWhere('u.user_category', '!=', 'S'))
+            ->whereNotExists(fn ($q) => $q->from('model_has_roles as m')->join('role_has_permissions as rp', 'rp.role_id', '=', 'm.role_id')
+                ->join('permissions as p', 'p.id', '=', 'rp.permission_id')->whereColumn('m.model_id', 'u.pk')
+                ->whereIn('p.name', NoticeNotificationController::AUTHOR_PERMISSIONS))
+            ->whereNotExists(fn ($q) => $q->from('model_has_permissions as mp')->join('permissions as p', 'p.id', '=', 'mp.permission_id')
+                ->whereColumn('mp.model_id', 'u.pk')->whereIn('p.name', NoticeNotificationController::AUTHOR_PERMISSIONS)))
+            ->orderBy('u.pk')->value('u.pk');
+
+        // A trainee login (category S) that is not an administrator.
+        $trainee = $this->excludeAdministrators(DB::table('user_credentials as u')->where('u.user_category', 'S'))
+            ->orderBy('u.pk')->value('u.pk');
+
+        if (! $staff || ! $trainee) {
+            $this->markTestSkipped('needs a non-author staff login and a non-administrator trainee login');
+        }
+
+        $cases = [
+            'staff without an authoring menu' => [User::findOrFail($staff), null],
+            'trainee' => [User::findOrFail($trainee), ['Student-OT']],
+        ];
+
+        foreach ($cases as $label => [$user, $roles]) {
+            $roles ??= $user->roles()->pluck('name')->all();
+
+            // The premise, asserted rather than assumed: this login is not an author.
+            $this->actingAs($user);
+            session(['user_roles' => $roles]);
+            $this->assertFalse(canAuthorNotices(), "{$label}: fixture must not be a notice author");
+
+            $this->makeOwner($notice, $user);
+            $this->toggleNotice($notice, $user, $roles, 0)->assertForbidden();
+            $this->assertSame(1, $this->noticeState($notice), "{$label}: owning the notice must not unlock the toggle");
         }
     }
 

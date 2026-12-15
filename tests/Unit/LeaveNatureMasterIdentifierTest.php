@@ -105,11 +105,26 @@ class LeaveNatureMasterIdentifierTest extends TestCase
      */
     public function test_the_row_attribute_keeps_the_raw_pk_for_client_side_matching(): void
     {
-        $body = $this->methodSource(LeaveNatureMasterDataTable::class, 'dataTable');
+        // The DataTable hands the raw pk to the shared actions partial as the toggle id...
+        $this->assertMatchesRegularExpression(
+            "/'id'\s*=>\s*\\\$row->pk\b/",
+            $this->methodSource(LeaveNatureMasterDataTable::class, 'dataTable'),
+            'The status toggle must be given the raw pk, not encrypt($row->pk).'
+        );
+
+        // ...and the partial renders that id unchanged in data-id.
+        $html = view('admin.master.partials.grid-actions', [
+            'toggle' => [
+                'active' => true,
+                'id'     => 42,
+                'class'  => 'status-toggle-own-route',
+                'attrs'  => ['data-url' => 'https://example.test/status/x'],
+            ],
+        ])->render();
 
         $this->assertStringContainsString(
-            'data-id="\'.$row->pk.\'"',
-            $body,
+            'data-id="42"',
+            $html,
             'data-id must stay the raw pk: status-toggle-delete.js matches the table row on it.'
         );
     }

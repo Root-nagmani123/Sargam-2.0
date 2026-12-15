@@ -1365,6 +1365,25 @@ public function getStudentAttendanceBytopic(Request $request)
             OtExemptionResolver::sessionKey((int) $s->pk, (int) $s->course_master_pk, (int) $topicId)
         ]))->values();
 
+        // An OT on approved PT Exemption / General Leave for this session is saved
+        // Absent, but no notice is sent for it (client's rule). Same leave rule as
+        // the mark sheet and save(); one query per course on the session.
+        $onLeave = [];
+        foreach ($attendance->groupBy(fn ($s) => (int) $s->course_master_pk) as $coursePk => $rows) {
+            $leaves = new OtExemptionResolver((int) $coursePk, $topicId);
+            $studentPks = $rows->pluck('pk')->map(fn ($pk) => (int) $pk)->all();
+            $leaves->preloadLeaves($studentPks);
+            foreach ($studentPks as $studentPk) {
+                if ($leaves->leaveFor($studentPk) !== null) {
+                    $onLeave[OtExemptionResolver::sessionKey($studentPk, (int) $coursePk, $topicId)] = true;
+                }
+            }
+        }
+
+        $attendance = $attendance->reject(fn ($s) => isset($onLeave[
+            OtExemptionResolver::sessionKey((int) $s->pk, (int) $s->course_master_pk, $topicId)
+        ]))->values();
+
 
         // If no students found, return empty array instead of error
         // This allows the UI to handle empty state gracefully

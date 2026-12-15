@@ -32,6 +32,10 @@ class FcSampleDocumentUploadSecurityTest extends TestCase
             $this->markTestSkipped('No user_credentials row to authenticate as.');
         }
 
+        // The screen is gated on its menu permission (L-105); grant it inside this test's transaction.
+        $user->givePermissionTo(\Spatie\Permission\Models\Permission::findOrCreate('sample_document_master', 'web'));
+        app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+
         return $user;
     }
 

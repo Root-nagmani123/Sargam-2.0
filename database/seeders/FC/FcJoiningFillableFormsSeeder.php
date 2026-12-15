@@ -29,6 +29,9 @@ class FcJoiningFillableFormsSeeder extends Seeder
         'doc_group_insurance'     => 'group_insurance',
         'doc_nps_subscription'    => 'nps_subscription',
         'doc_employee_info_sheet' => 'employee_info_sheet',
+        // Surety bonds: upload only, see 2026_11_30_000001_make_surety_bonds_upload_only.
+        'doc_surety_bond_ias'     => 'surety_bond_ias',
+        'doc_surety_bond_others'  => 'surety_bond_others',
     ];
 
     /** field_name => template_key (must match App\Support\FC\DocumentFormTemplates) */
@@ -42,8 +45,6 @@ class FcJoiningFillableFormsSeeder extends Seeder
         'doc_home_town'           => 'home_town',
         'doc_marital_status'      => 'marital_status',
         'doc_oath_affirmation'    => 'oath_affirmation',
-        'doc_surety_bond_ias'     => 'surety_bond_ias',
-        'doc_surety_bond_others'  => 'surety_bond_others',
         'doc_assumption_charge'   => 'assumption_charge',
         'doc_police_verification' => 'police_verification',
     ];

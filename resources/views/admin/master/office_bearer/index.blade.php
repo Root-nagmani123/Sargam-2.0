@@ -15,6 +15,17 @@
 
     <x-session_message />
 
+    @if ($orderCourses->isNotEmpty())
+        {{-- Phase 4: per-course list with Edit, Change History and revised orders. --}}
+        <div class="alert alert-info d-flex flex-wrap align-items-center gap-2" role="note">
+            <span>Courses with a published appointment order:</span>
+            @foreach ($orderCourses as $oc)
+                <a class="btn btn-sm btn-outline-primary" href="{{ route('master.office.bearer.course', ['course' => $oc->pk]) }}">{{ $oc->label }}</a>
+            @endforeach
+            <span class="small">Open a course for its current list by body, Change History and revised orders.</span>
+        </div>
+    @endif
+
     {{-- Active / Archived follows the COURSE's own status, the same split used
          across this module. --}}
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
@@ -31,11 +42,10 @@
         </ul>
 
         <div class="d-flex flex-wrap align-items-center gap-2">
-            <a href="{{ route('master.office.bearer.export') }}" id="obDownloadBtn"
-               class="btn programme-dt-btn-columns border-0 text-primary" title="Download as Excel">
-                <i class="bi bi-download" aria-hidden="true"></i>
-                <span>Download</span>
-            </a>
+            @include('admin.master.partials.download_menu', [
+                'excelHref' => route('master.office.bearer.export'), 'excelId' => 'obDownloadBtn',
+                'pdfHref' => route('master.office.bearer.print', ['format' => 'pdf']), 'pdfId' => 'obPdfBtn',
+            ])
             <a href="{{ route('master.office.bearer.print') }}" id="obPrintBtn"
                target="_blank" rel="noopener" class="btn programme-dt-btn-columns" title="Print">
                 <i class="bi bi-printer" aria-hidden="true"></i>
@@ -196,6 +206,7 @@
                    + (obClub ? '&club_society_master_pk=' + encodeURIComponent(obClub) : '');
             $('#obDownloadBtn').attr('href', "{{ route('master.office.bearer.export') }}" + qs);
             $('#obPrintBtn').attr('href', "{{ route('master.office.bearer.print') }}" + qs);
+            $('#obPdfBtn').attr('href', "{{ route('master.office.bearer.print') }}" + qs + '&format=pdf');
         }
         syncExportLinks();
 

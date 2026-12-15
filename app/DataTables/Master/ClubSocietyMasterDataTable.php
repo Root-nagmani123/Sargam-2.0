@@ -21,8 +21,20 @@ class ClubSocietyMasterDataTable extends DataTable
         return (new EloquentDataTable($query))
             ->addIndexColumn()
             ->addColumn('club_society_name', fn ($row) => e($row->club_society_name ?? '-'))
+            ->addColumn('status', fn ($row) => self::statusBadge((int) $row->active_inactive === 1))
             ->addColumn('action', function ($row) {
                 $encryptedPk = encrypt($row->pk);
+                $isActive    = (int) $row->active_inactive === 1;
+
+                // The shared .status-toggle handler (public/admin_assets/js/custom.js) confirms,
+                // posts to data-url and reloads the grid; this page writes no toggle JS of its own.
+                $toggle = '<label class="cs-action-btn cs-status-btn" title="' . ($isActive ? 'Deactivate' : 'Activate') . ' club/society">'
+                    . '<input class="form-check-input status-toggle status-toggle-own-route m-0" type="checkbox" role="switch"'
+                    . ' data-url="' . e(route('master.club.society.status', $encryptedPk)) . '"'
+                    . ' aria-label="' . ($isActive ? 'Deactivate' : 'Activate') . ' ' . e($row->club_society_name) . '"'
+                    . ($isActive ? ' checked' : '') . '>'
+                    . '<span>' . ($isActive ? 'Deactivate' : 'Activate') . '</span>'
+                    . '</label>';
 
                 $editBtn = '<button type="button" class="cs-action-btn cs-edit-btn" aria-label="Edit club/society"'
                     . ' data-id="' . $encryptedPk . '"'
@@ -40,14 +52,20 @@ class ClubSocietyMasterDataTable extends DataTable
                     . '</button>';
 
                 return '<div class="d-inline-flex align-items-start justify-content-center cs-action-group" role="group" aria-label="Row actions">'
-                    . $editBtn . $deleteBtn
+                    . $editBtn . $toggle . $deleteBtn
                     . '</div>';
             })
             ->setRowId('pk')
             ->filterColumn('club_society_name', function ($query, $keyword) {
                 $query->where('club_society_name', 'like', "%{$keyword}%");
             })
-            ->rawColumns(['club_society_name', 'action']);
+            ->rawColumns(['club_society_name', 'status', 'action']);
+    }
+
+    public static function statusBadge(bool $isActive): string
+    {
+        return '<span class="badge rounded-1 ' . ($isActive ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger') . '">'
+            . ($isActive ? 'Active' : 'Inactive') . '</span>';
     }
 
     /**
@@ -104,8 +122,11 @@ class ClubSocietyMasterDataTable extends DataTable
     public function getColumns(): array
     {
         return [
+            // Order matters: the page maps these positions to export keys (sno, name, status)
+            // and sends the visible ones as ?cols=, so Download and Print match the grid.
             Column::computed('DT_RowIndex')->title('S. No.')->searchable(false)->orderable(false),
             Column::make('club_society_name')->title('Club/Society/Association')->orderable(false),
+            Column::computed('status')->title('Status')->searchable(false)->orderable(false)->addClass('text-center'),
             Column::make('action')->title('Action')->searchable(false)->orderable(false)->addClass('text-center'),
         ];
     }

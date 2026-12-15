@@ -2,21 +2,20 @@
 @section('title', 'Add Client Type')
 @section('setup_content')
 <div class="container-fluid">
-    <div class="card">
-        <div class="card-body">
-            <h4 class="mb-3">Add Client Type</h4>
+    <x-breadcrum title="Add Client Type" />
 
-            <form method="POST" action="{{ route('admin.mess.client-types.store') }}">
-                @csrf
+    <form method="POST" action="{{ route('admin.mess.client-types.store') }}">
+        @csrf
 
-                @include('mess.client-types._form', ['clientType' => null])
+        <section class="ds-form-section">
+            <h2 class="ds-form-section-title">Client type details</h2>
+            @include('mess.client-types._form', ['clientType' => null])
+        </section>
 
-                <div class="d-flex gap-2">
-                    <button type="submit" class="btn btn-success">Save</button>
-                    <a href="{{ route('admin.mess.client-types.index') }}" class="btn btn-secondary">Cancel</a>
-                </div>
-            </form>
+        <div class="ds-form-footer">
+            <a href="{{ route('admin.mess.client-types.index') }}" class="btn ds-btn-cancel">Cancel</a>
+            <button type="submit" class="btn ds-btn-submit">Save</button>
         </div>
-    </div>
+    </form>
 </div>
 @endsection

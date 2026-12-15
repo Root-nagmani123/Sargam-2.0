@@ -37,11 +37,10 @@
         </ul>
 
         <div class="d-flex flex-wrap align-items-center gap-2">
-            <a href="{{ route('master.election.drive.export') }}" id="edDownloadBtn"
-               class="btn programme-dt-btn-columns border-0 text-primary" title="Download as Excel">
-                <i class="bi bi-download" aria-hidden="true"></i>
-                <span>Download</span>
-            </a>
+            @include('admin.master.partials.download_menu', [
+                'excelHref' => route('master.election.drive.export'), 'excelId' => 'edDownloadBtn',
+                'pdfHref' => route('master.election.drive.print', ['format' => 'pdf']), 'pdfId' => 'edPdfBtn',
+            ])
             <a href="{{ route('master.election.drive.print') }}" id="edPrintBtn"
                target="_blank" rel="noopener" class="btn programme-dt-btn-columns" title="Print">
                 <i class="bi bi-printer" aria-hidden="true"></i>
@@ -130,6 +129,7 @@
                             <label for="edDate" class="form-label fw-semibold">Date <span class="text-danger">*</span></label>
                             <input type="date" class="form-control" id="edDate" name="drive_date" required>
                             <div class="invalid-feedback" data-field="drive_date"></div>
+                            <div class="form-text d-none" id="edDateHint"></div>
                         </div>
                         <div class="col-12 col-md-4">
                             <label for="edStartTime" class="form-label fw-semibold">Start Time <span class="text-danger">*</span></label>
@@ -296,6 +296,7 @@
                    + (edCourse ? '&course_master_pk=' + encodeURIComponent(edCourse) : '');
             $('#edDownloadBtn').attr('href', "{{ route('master.election.drive.export') }}" + qs);
             $('#edPrintBtn').attr('href', "{{ route('master.election.drive.print') }}" + qs);
+            $('#edPdfBtn').attr('href', "{{ route('master.election.drive.print') }}" + qs + '&format=pdf');
         }
         syncExportLinks();
 
@@ -411,7 +412,24 @@
             return $tr;
         }
 
+        /* The election is held after nominations close (QA sheet 14): the earliest date
+           the pickers offer is the day after the nomination drive's last day. The server
+           checks the same rule. */
+        function edApplyMinDate(nominationEnd) {
+            var min = '';
+            if (nominationEnd) {
+                var d = new Date(nominationEnd + 'T00:00:00');
+                d.setDate(d.getDate() + 1);
+                min = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+            }
+            $('#edDate, #edSocietyBody .ed-society-date').attr('min', min || null);
+            var shown = nominationEnd.split('-').reverse().join('/');
+            $('#edDateHint').toggleClass('d-none', !min)
+                .text(min ? 'Nominations close on ' + shown + '. The election must be on a later date.' : '');
+        }
+
         function loadSocieties(token, onDone) {
+            if (!token) { edApplyMinDate(''); }
             var $body = $('#edSocietyBody');
             $body.html('<tr><td colspan="5" class="text-center text-body-secondary py-4">Loading societies…</td></tr>');
 
@@ -432,6 +450,7 @@
                     } else {
                         res.societies.forEach(function (s) { $body.append(buildSocietyRow(s)); });
                     }
+                    edApplyMinDate(res.nomination_end_date || '');
                     syncAllSocietyRows();
                     if (onDone) { onDone(); }
                 },

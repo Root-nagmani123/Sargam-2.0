@@ -297,6 +297,10 @@ class FcDescriptiveDataQuery
      */
     public function applyFilters(Builder $query, array $fields, Request $request): void
     {
+        // Registration Complete / Incomplete, exactly as the form report counts it. Here, so
+        // the table, its counts and every export (Excel, CSV, PDF, Photos) all honour it.
+        app(FcRegistrationCompletionFilter::class)->apply($query, $request);
+
         foreach ($fields as $key => $field) {
             $filter = $field['filter'] ?? null;
             if ($filter === null || ($field['type'] ?? '') === 'child') {

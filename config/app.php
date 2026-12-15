@@ -186,6 +186,7 @@ return [
         App\Providers\RouteServiceProvider::class,
         Yajra\DataTables\DataTablesServiceProvider::class,
         Modules\Protocol\Providers\ProtocolServiceProvider::class,
+        Modules\ECM\Providers\ECMServiceProvider::class,
     ],
 
     /*

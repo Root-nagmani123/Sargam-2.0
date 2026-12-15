@@ -212,6 +212,7 @@
                                 @foreach ($exemptionCategories as $cat)
                                     <option value="{{ $cat->Pk }}"
                                         data-is-medical="{{ str_contains(strtolower($cat->Exemption_name), 'medical') ? '1' : '0' }}"
+                                        data-is-prev-fc="{{ str_contains(strtolower($cat->Exemption_name), 'completed foundation course') ? '1' : '0' }}"
                                         {{ (string) old('exemption_category', $registration->fc_exemption_master_pk) === (string) $cat->Pk ? 'selected' : '' }}>
                                         {{ $cat->Exemption_name }}
                                     </option>
@@ -224,10 +225,12 @@
 
                         @php
                             $isMedicalSelected = false;
+                            $isPrevFcSelected = false;
                             if (old('application_type', $registration->application_type) == 2) {
                                 $selectedCatPk = old('exemption_category', $registration->fc_exemption_master_pk);
                                 $selectedCat = $exemptionCategories->firstWhere('Pk', $selectedCatPk);
                                 $isMedicalSelected = $selectedCat && str_contains(strtolower($selectedCat->Exemption_name), 'medical');
+                                $isPrevFcSelected = $selectedCat && str_contains(strtolower($selectedCat->Exemption_name), 'completed foundation course');
                             }
                         @endphp
                         <div class="col-md-6" id="exemption_doc_wrapper"
@@ -248,6 +251,29 @@
                                 accept=".pdf,.jpg,.jpeg,.png">
                             <div class="form-text">PDF, JPG, JPEG or PNG — max 5 MB</div>
                             @error('exemption_doc')
+                                <div class="invalid-feedback">{{ $message }}</div>
+                            @enderror
+                        </div>
+
+                        {{-- Foundation Course completion certificate (shown only for "Previously Completed Foundation Course") --}}
+                        <div class="col-md-6" id="prev_fc_doc_wrapper"
+                            style="{{ $isPrevFcSelected ? '' : 'display:none;' }}">
+                            <label for="fc_prev_comp_doc" class="form-label">Foundation Course Completion Certificate</label>
+                            @if ($registration->fc_Prev_comp_doc ?? null)
+                                <div class="mb-2">
+                                    <a href="{{ asset('storage/' . $registration->fc_Prev_comp_doc) }}"
+                                        target="_blank" class="btn btn-sm btn-outline-info">
+                                        <iconify-icon icon="solar:document-line-duotone" class="me-1"></iconify-icon>
+                                        View Uploaded Certificate
+                                    </a>
+                                    <small class="text-muted ms-2">Upload a new file to replace it</small>
+                                </div>
+                            @endif
+                            <input type="file" id="fc_prev_comp_doc" name="fc_prev_comp_doc"
+                                class="form-control @error('fc_prev_comp_doc') is-invalid @enderror"
+                                accept=".pdf,.doc,.docx,.jpg,.jpeg,.png">
+                            <div class="form-text">PDF, Word, JPG, JPEG or PNG — max 5 MB</div>
+                            @error('fc_prev_comp_doc')
                                 <div class="invalid-feedback">{{ $message }}</div>
                             @enderror
                         </div>
@@ -274,10 +300,17 @@
         const docWrapper = document.getElementById('exemption_doc_wrapper');
         const categorySelect = document.getElementById('exemption_category');
         const docInput = document.getElementById('exemption_doc');
+        const prevFcWrapper = document.getElementById('prev_fc_doc_wrapper');
+        const prevFcInput = document.getElementById('fc_prev_comp_doc');
 
         function isMedicalSelected() {
             const opt = categorySelect.options[categorySelect.selectedIndex];
             return opt && opt.getAttribute('data-is-medical') === '1';
+        }
+
+        function isPrevFcSelected() {
+            const opt = categorySelect.options[categorySelect.selectedIndex];
+            return opt && opt.getAttribute('data-is-prev-fc') === '1';
         }
 
         function toggleExemptionFields() {
@@ -295,6 +328,10 @@
             const show = appTypeSelect.value === '2' && isMedicalSelected();
             docWrapper.style.display = show ? '' : 'none';
             if (!show) docInput.value = '';
+
+            const showPrevFc = appTypeSelect.value === '2' && isPrevFcSelected();
+            prevFcWrapper.style.display = showPrevFc ? '' : 'none';
+            if (!showPrevFc) prevFcInput.value = '';
         }
 
         appTypeSelect.addEventListener('change', toggleExemptionFields);

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin\Master;
 use App\DataTables\Master\ClubSocietyProgrammeMappingDataTable;
 use App\Exports\ClubSocietyProgrammeMappingExport;
 use App\Http\Controllers\Concerns\AuditsClubSocietyActions;
+use App\Http\Controllers\Concerns\PrintViewAsPdf;
 use App\Http\Controllers\Controller;
 use App\Models\ClubSocietyMaster;
 use App\Models\ClubSocietyProgrammeMapping;
@@ -22,6 +23,7 @@ use Maatwebsite\Excel\Facades\Excel;
 class ClubSocietyProgrammeMappingController extends Controller
 {
     use AuditsClubSocietyActions;
+    use PrintViewAsPdf;
 
     public function index(ClubSocietyProgrammeMappingDataTable $dataTable)
     {
@@ -163,11 +165,11 @@ class ClubSocietyProgrammeMappingController extends Controller
             }
         }
 
-        return view('admin.master.club_society_programme_mapping.export_print', [
+        return $this->printOrPdf($request, view('admin.master.club_society_programme_mapping.export_print', [
             'rows'       => $rows,
-            'exportDate' => now()->format('d M Y, h:i A'),
+            'exportDate' => now()->format('d/m/Y, h:i A'),
             'filterLine' => implode(' &nbsp;|&nbsp; ', $filterBits),
-        ]);
+        ]), 'ClubSocietyProgrammeMapping');
     }
 
     /**
@@ -195,7 +197,9 @@ class ClubSocietyProgrammeMappingController extends Controller
                 DB::raw("COALESCE(NULLIF(c.couse_short_name, ''), c.course_name) as course_name"),
                 DB::raw("GROUP_CONCAT(cs.club_society_name ORDER BY cs.pk SEPARATOR ', ') as club_names"),
             ])
-            ->groupBy('m.course_master_pk', DB::raw("COALESCE(NULLIF(c.couse_short_name, ''), c.course_name)"))
+            // The raw columns, not the COALESCE: under ONLY_FULL_GROUP_BY (strict mode)
+            // MariaDB does not match an expression in GROUP BY to the same one in SELECT.
+            ->groupBy('m.course_master_pk', 'c.couse_short_name', 'c.course_name')
             ->orderBy(DB::raw("COALESCE(NULLIF(c.couse_short_name, ''), c.course_name)"));
 
         if (filled($coursePk)) {

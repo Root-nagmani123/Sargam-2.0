@@ -133,8 +133,8 @@
         .inst-sub { font-size: 7.5pt; color: #486581; text-align: center; }
 
         .report-title {
-            text-align: center; font-size: 11.5pt; font-weight: bold; color: #004a93;
-            margin: 5px 0 3px; padding-bottom: 3px; border-bottom: 2px solid #004a93;
+            text-align: center; font-size: 11.5pt; font-weight: bold; color: #004384;
+            margin: 5px 0 3px; padding-bottom: 3px; border-bottom: 2px solid #004384;
         }
 
         .meta {

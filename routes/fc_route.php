@@ -240,11 +240,11 @@ Route::get('/admin/fc/joining-documents/{formId}', [FcJoiningDocumentController:
 Route::post('/admin/fc/joining-documents/upload', [FcJoiningDocumentController::class, 'store'])->name('fc.joining.upload');
 
 //joining document list
-Route::get('/admin/reports/joining-documents/{formId}', [FcJoiningDocumentController::class, 'fc_report_index'])->name('admin.joining-documents.index');
-Route::get('/admin/reports/joining-documents/download-all/{userId}', [FcJoiningDocumentController::class, 'downloadAll'])->name('admin.joining-documents.download-all');
+Route::get('/admin/reports/joining-documents/{formId}', [FcJoiningDocumentController::class, 'fc_report_index'])->middleware('menu.permission:joining_documents_admin')->name('admin.joining-documents.index');
+Route::get('/admin/reports/joining-documents/download-all/{userId}', [FcJoiningDocumentController::class, 'downloadAll'])->middleware('menu.permission:joining_documents_admin')->name('admin.joining-documents.download-all');
 
 //remark
-Route::post('/admin/joining-documents/save-remark/{user_id}', [FcJoiningDocumentController::class, 'saveRemark'])->name('admin.joining-documents.save-remark');
+Route::post('/admin/joining-documents/save-remark/{user_id}', [FcJoiningDocumentController::class, 'saveRemark'])->middleware('menu.permission:joining_documents_admin')->name('admin.joining-documents.save-remark');
 
 //student page status
 

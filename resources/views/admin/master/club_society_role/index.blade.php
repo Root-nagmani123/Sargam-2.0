@@ -20,19 +20,15 @@
     </x-breadcrum>
 
     <x-session_message />
+    {{-- The shared .status-toggle handler (admin_assets/js/custom.js) writes its message here. --}}
+    <div id="status-msg"></div>
 
-    {{-- Secondary actions (Download / Print) --}}
-    <div class="d-flex flex-wrap justify-content-end gap-2 mb-3">
-        <a href="{{ route('master.club.society.role.export') }}" class="btn programme-dt-btn-columns border-0 text-primary" title="Download as Excel">
-            <i class="bi bi-download" aria-hidden="true"></i>
-            <span>Download</span>
-        </a>
-        <a href="{{ route('master.club.society.role.print') }}" target="_blank" rel="noopener"
-           class="btn programme-dt-btn-columns border-0 text-primary" title="Print">
-            <i class="bi bi-printer" aria-hidden="true"></i>
-            <span>Print</span>
-        </a>
-    </div>
+    {{-- Secondary actions (Download / Print). ?cols= is stamped on by the script below,
+         so the file and the print sheet carry only the columns the grid is showing. --}}
+    @include('admin.master.partials.grid_export_buttons', [
+        'exportRoute' => 'master.club.society.role.export',
+        'printRoute'  => 'master.club.society.role.print',
+    ])
 
     <div class="card overflow-hidden rounded-3">
         <div class="card-body p-3 p-md-4">
@@ -125,7 +121,25 @@
            second enhancer duplicates the global one and can race it. */
 
         /* ---- Column show / hide (DataTables API) ---- */
-        var csrColStorageKey = 'csrGrid:hiddenColumns:v1';
+        /* v2: the Status column moved Action to index 3, so indices saved by v1 are stale. */
+        var csrColStorageKey = 'csrGrid:hiddenColumns:v2';
+
+        /* Export key of each grid column, by position (ClubSocietyRoleMasterDataTable::getColumns).
+           Action has none: it is never exported. */
+        var CSR_EXPORT_KEYS = ['sno', 'name', 'status'];
+
+        function csrUpdateExportLinks(dt) {
+            var keys = [];
+            dt.columns().every(function () {
+                var key = CSR_EXPORT_KEYS[this.index()];
+                if (key && this.visible()) { keys.push(key); }
+            });
+            document.querySelectorAll('[data-grid-export]').forEach(function (link) {
+                var url = new URL(link.href, window.location.origin);
+                url.searchParams.set('cols', keys.join(','));
+                link.href = url.toString();
+            });
+        }
 
         function csrGetHiddenCols() {
             try {
@@ -152,6 +166,7 @@
                 this.visible(hidden.indexOf(idx) === -1, false);
             });
             dt.columns.adjust();
+            csrUpdateExportLinks(dt);
 
             var $grid = $('#csrColumnToggleGrid');
             if (!$grid.length) {
@@ -185,6 +200,7 @@
                     csrPersistHiddenCols(h);
                     dt.column(idx).visible(this.checked, false);
                     dt.columns.adjust();
+                    csrUpdateExportLinks(dt);
                 });
 
                 $label.append($cb).append($('<span></span>').text(title));

@@ -167,6 +167,74 @@ class NoticeAudienceTest extends TestCase
     }
 
     /**
+     * A staff login that may not author notices. The first staff logins on the dev
+     * databases all hold the authoring menu, and the author-only middleware passes
+     * them whether or not markRead is exempt from it (PR #394 F-003).
+     */
+    private function nonAuthorEmployeeLogin(): User
+    {
+        $pks = DB::table('user_credentials as u')
+            ->join('employee_master as e', 'e.pk', '=', 'u.user_id')
+            ->where('u.user_category', 'E')
+            ->where('e.department_master_pk', '>', 0)
+            ->orderBy('u.pk')
+            ->pluck('u.pk');
+
+        foreach ($pks as $pk) {
+            $this->actingAs($user = User::findOrFail($pk));
+            session(['user_roles' => []]);
+            if (! canAuthorNotices()) {
+                return $user;
+            }
+        }
+
+        $this->markTestSkipped('no staff login without the notice authoring menu');
+    }
+
+    public function test_only_an_audience_member_can_mark_a_notice_read_and_marking_twice_keeps_one_row(): void
+    {
+        $recipient = $this->nonAuthorEmployeeLogin();
+        $department = (int) DB::table('employee_master')
+            ->join('user_credentials', 'user_credentials.user_id', '=', 'employee_master.pk')
+            ->where('user_credentials.pk', $recipient->pk)
+            ->value('employee_master.department_master_pk');
+        $otherDepartment = (int) DB::table('department_master')
+            ->where('pk', '>', 0)->where('pk', '!=', $department)->orderBy('pk')->value('pk');
+
+        $title = 'Read state probe ' . Str::random(8);
+        $this->postStaffNotice([(string) $department], $title)->assertSessionHasNoErrors();
+        $notice = DB::table('notices_notification')->where('notice_title', $title)->first();
+        $this->assertNotNull($notice);
+
+        $elsewhereTitle = 'Read state probe elsewhere ' . Str::random(8);
+        $this->postStaffNotice([(string) $otherDepartment], $elsewhereTitle)->assertSessionHasNoErrors();
+        $elsewhere = DB::table('notices_notification')->where('notice_title', $elsewhereTitle)->first();
+        $this->assertNotNull($elsewhere);
+
+        // Not an author: only markRead's exemption from the author-only middleware lets this login in.
+        $this->as($recipient, [])->get(route('admin.notice.index'))->assertForbidden();
+
+        $this->as($recipient, [])->postJson(route('admin.notice.read', $notice->pk))->assertOk();
+        $this->as($recipient, [])->postJson(route('admin.notice.read', $notice->pk))->assertOk();
+        $this->assertSame(1, DB::table('notice_reads')
+            ->where('user_id', $recipient->pk)->where('notice_pk', $notice->pk)->count());
+
+        // An id too long for an int is a 404 from the route, not a 500 from markRead(int $id).
+        $this->as($recipient, [])->postJson('/admin/notice/99999999999999999999/read')->assertNotFound();
+
+        // Same category, another department's notice: not in this login's feed.
+        $this->as($recipient, [])->postJson(route('admin.notice.read', $elsewhere->pk))->assertNotFound();
+        $this->assertFalse(DB::table('notice_reads')
+            ->where('user_id', $recipient->pk)->where('notice_pk', $elsewhere->pk)->exists());
+
+        $trainee = $this->officerTrainee();
+        $this->as($trainee, ['Student-OT'])
+            ->postJson(route('admin.notice.read', $notice->pk))
+            ->assertNotFound();
+        $this->assertFalse(DB::table('notice_reads')->where('user_id', $trainee->pk)->exists());
+    }
+
+    /**
      * An upload through store() lands on the public disk (client requirement) and
      * is still read only through the audience-gated route. Blocking the direct
      * /storage/notice_docs/ URL is web-server config: the test kernel never serves

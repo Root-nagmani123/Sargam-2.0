@@ -7,94 +7,81 @@
     <form action="{{ route('admin.security.duplicate_vehicle_pass.store') }}" method="POST" enctype="multipart/form-data" class="needs-validation" id="dupVehPassForm" novalidate>
         @csrf
 
-        <div class="card border-0 shadow-sm mb-4">
-            <div class="card-body p-4">
-                <h6 class="fw-semibold mb-4">Request details</h6>
-                <div class="row g-3">
-                    <div class="col-md-6">
-                        <label for="vehicle_number" class="form-label">Vehicle Number <span class="text-danger">*</span></label>
-                        <input type="text" name="vehicle_number" id="vehicle_number" class="form-control" value="{{ old('vehicle_number') }}" placeholder="Enter Vehicle Number" required>
-                        <small class="text-muted d-block mt-1">
-                            <i class="material-icons material-symbols-rounded" style="font-size:14px;vertical-align:middle;">info</i>
-                            Press Tab or click outside the field to auto-fill details
-                        </small>
-                        @error('vehicle_number')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                    </div>
-                    <div class="col-md-6">
-                        <label for="vehicle_pass_no" class="form-label">Vehicle Pass No: <span class="text-danger">*</span></label>
-                        <input type="text" name="vehicle_pass_no" id="vehicle_pass_no" class="form-control" value="{{ old('vehicle_pass_no') }}" placeholder="Vehicle Pass Number" required>
-                        @error('vehicle_pass_no')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                    </div>
-                    <div class="col-md-6">
-                        <label for="id_card_number" class="form-label">Id Card Number <span class="text-danger">*</span></label>
-                        <input type="text" name="id_card_number" id="id_card_number" class="form-control" value="{{ old('id_card_number') }}" placeholder="Enter Id Card Number">
-                        @error('id_card_number')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                    </div>
-                    <div class="col-md-6">
-                        <label for="employee_name_display" class="form-label">Name <span class="text-danger">*</span></label>
-                        <input type="text" id="employee_name_display" class="form-control" value="{{ old('employee_name_display') }}" placeholder="Enter Employee Name" readonly>
-                        <input type="hidden" name="emp_master_pk" id="emp_master_pk" value="{{ old('emp_master_pk') }}" required>
-                        @error('emp_master_pk')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label" for="designation">Designation</label>
-                        <input type="text" id="designation" class="form-control bg-light" placeholder="Auto-filled from employee" readonly>
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label" for="department">Department</label>
-                        <input type="text" id="department" class="form-control bg-light" placeholder="Auto-filled from employee" readonly>
-                    </div>
-                    <div class="col-md-6">
-                        <label for="vehicle_type" class="form-label">Vehicle Type <span class="text-danger">*</span></label>
-                        <select name="vehicle_type" id="vehicle_type" class="form-select" required>
-                            <option value="">-- Select --</option>
-                            @foreach($vehicleTypes as $vt)
-                                <option value="{{ $vt->pk }}" {{ (string)old('vehicle_type') === (string)$vt->pk ? 'selected' : '' }}>{{ $vt->vehicle_type }}</option>
-                            @endforeach
-                        </select>
-                        @error('vehicle_type')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                    </div>
-                     <div class="col-6">
-                        <label for="reason_for_duplicate" class="form-label">Reason For Duplicate Card <span class="text-danger">*</span></label>
-                        <p class="small text-muted mb-1">Enter Reason For Duplicate Card</p>
-                        <select name="reason_for_duplicate" id="reason_for_duplicate" class="form-select" required>
-                            <option value="">-- Select --</option>
-                            @foreach(\App\Models\VehiclePassDuplicateApplyTwfw::reasonOptions() as $val => $label)
-                                <option value="{{ $val }}" {{ old('reason_for_duplicate') === $val ? 'selected' : '' }}>{{ $label }}</option>
-                            @endforeach
-                        </select>
-                        @error('reason_for_duplicate')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                    </div>
-                    <div class="col-6">
-                        <label for="doc_upload" class="form-label">Upload Document</label>
-                        <input type="file" name="doc_upload" id="doc_upload" class="form-control" accept=".pdf,.jpg,.jpeg,.png">
-                        <small class="text-muted d-block">Allowed: PDF, JPG, PNG. Max size: 2 MB</small>
-                        @error('doc_upload')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                    </div>
-                    <div class="col-md-6">
-                        <label for="start_date" class="form-label">Start Date <span class="text-danger">*</span></label>
-                        <input type="date" name="start_date" id="start_date" class="form-control" value="{{ old('start_date') }}" required>
-                        @error('start_date')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                    </div>
-                    <div class="col-md-6">
-                        <label for="end_date" class="form-label">End Date <span class="text-danger">*</span></label>
-                        <input type="date" name="end_date" id="end_date" class="form-control" value="{{ old('end_date') }}" required>
-                        @error('end_date')<div class="invalid-feedback d-block">{{ $message }}</div>@enderror
-                    </div>
-                   
+        <div class="ds-form-section">
+            <h2 class="ds-form-section-title">Request details</h2>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label for="vehicle_number" class="ds-form-label">Vehicle Number <span class="ds-req" aria-hidden="true">*</span></label>
+                    <input type="text" name="vehicle_number" id="vehicle_number" class="form-control ds-control @error('vehicle_number') is-invalid @enderror" value="{{ old('vehicle_number') }}" placeholder="Enter Vehicle Number" required aria-required="true" aria-describedby="vehicle_number_help @error('vehicle_number')vehicle_number_error @enderror" @error('vehicle_number') aria-invalid="true" @enderror>
+                    <div id="vehicle_number_help" class="ds-form-help"><i class="bi bi-info-circle" aria-hidden="true"></i> Press Tab or click outside the field to auto-fill details</div>
+                    @error('vehicle_number')<div id="vehicle_number_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
                 </div>
-
-                <div class="d-flex gap-2 mt-4">
-                    <button type="submit" class="btn btn-success">
-                        <i class="material-icons material-symbols-rounded align-middle me-1" style="font-size:20px;">send</i>
-                        Send
-                    </button>
-                    <a href="{{ route('admin.security.duplicate_vehicle_pass.index') }}" class="btn btn-secondary">
-                        <i class="material-icons material-symbols-rounded align-middle me-1" style="font-size:20px;">close</i>
-                        Cancel
-                    </a>
+                <div class="col-md-6">
+                    <label for="vehicle_pass_no" class="ds-form-label">Vehicle Pass No: <span class="ds-req" aria-hidden="true">*</span></label>
+                    <input type="text" name="vehicle_pass_no" id="vehicle_pass_no" class="form-control ds-control @error('vehicle_pass_no') is-invalid @enderror" value="{{ old('vehicle_pass_no') }}" placeholder="Vehicle Pass Number" required aria-required="true" @error('vehicle_pass_no') aria-invalid="true" aria-describedby="vehicle_pass_no_error" @enderror>
+                    @error('vehicle_pass_no')<div id="vehicle_pass_no_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                </div>
+                <div class="col-md-6">
+                    <label for="id_card_number" class="ds-form-label">Id Card Number <span class="ds-req" aria-hidden="true">*</span></label>
+                    <input type="text" name="id_card_number" id="id_card_number" class="form-control ds-control @error('id_card_number') is-invalid @enderror" value="{{ old('id_card_number') }}" placeholder="Enter Id Card Number" aria-required="true" @error('id_card_number') aria-invalid="true" aria-describedby="id_card_number_error" @enderror>
+                    @error('id_card_number')<div id="id_card_number_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                </div>
+                <div class="col-md-6">
+                    <label for="employee_name_display" class="ds-form-label">Name <span class="ds-req" aria-hidden="true">*</span></label>
+                    <input type="text" id="employee_name_display" class="form-control ds-control @error('emp_master_pk') is-invalid @enderror" value="{{ old('employee_name_display') }}" placeholder="Enter Employee Name" readonly aria-required="true" @error('emp_master_pk') aria-invalid="true" aria-describedby="emp_master_pk_error" @enderror>
+                    <input type="hidden" name="emp_master_pk" id="emp_master_pk" value="{{ old('emp_master_pk') }}" required>
+                    @error('emp_master_pk')<div id="emp_master_pk_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                </div>
+                <div class="col-md-6">
+                    <label class="ds-form-label" for="designation">Designation</label>
+                    <input type="text" id="designation" class="form-control ds-control" placeholder="Auto-filled from employee" readonly>
+                </div>
+                <div class="col-md-6">
+                    <label class="ds-form-label" for="department">Department</label>
+                    <input type="text" id="department" class="form-control ds-control" placeholder="Auto-filled from employee" readonly>
+                </div>
+                <div class="col-md-6">
+                    <label for="vehicle_type" class="ds-form-label">Vehicle Type <span class="ds-req" aria-hidden="true">*</span></label>
+                    <select name="vehicle_type" id="vehicle_type" class="form-select ds-control @error('vehicle_type') is-invalid @enderror" required aria-required="true" @error('vehicle_type') aria-invalid="true" aria-describedby="vehicle_type_error" @enderror>
+                        <option value="">-- Select --</option>
+                        @foreach($vehicleTypes as $vt)
+                            <option value="{{ $vt->pk }}" {{ (string)old('vehicle_type') === (string)$vt->pk ? 'selected' : '' }}>{{ $vt->vehicle_type }}</option>
+                        @endforeach
+                    </select>
+                    @error('vehicle_type')<div id="vehicle_type_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                </div>
+                <div class="col-md-6">
+                    <label for="reason_for_duplicate" class="ds-form-label">Reason For Duplicate Card <span class="ds-req" aria-hidden="true">*</span></label>
+                    <select name="reason_for_duplicate" id="reason_for_duplicate" class="form-select ds-control @error('reason_for_duplicate') is-invalid @enderror" required aria-required="true" @error('reason_for_duplicate') aria-invalid="true" aria-describedby="reason_for_duplicate_error" @enderror>
+                        <option value="">-- Select --</option>
+                        @foreach(\App\Models\VehiclePassDuplicateApplyTwfw::reasonOptions() as $val => $label)
+                            <option value="{{ $val }}" {{ old('reason_for_duplicate') === $val ? 'selected' : '' }}>{{ $label }}</option>
+                        @endforeach
+                    </select>
+                    @error('reason_for_duplicate')<div id="reason_for_duplicate_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                </div>
+                <div class="col-md-6">
+                    <label for="doc_upload" class="ds-form-label">Upload Document</label>
+                    <input type="file" name="doc_upload" id="doc_upload" class="form-control ds-control @error('doc_upload') is-invalid @enderror" accept=".pdf,.jpg,.jpeg,.png" aria-describedby="doc_upload_help @error('doc_upload')doc_upload_error @enderror" @error('doc_upload') aria-invalid="true" @enderror>
+                    <div id="doc_upload_help" class="ds-form-help">Allowed: PDF, JPG, PNG. Max size: 2 MB</div>
+                    @error('doc_upload')<div id="doc_upload_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                </div>
+                <div class="col-md-6">
+                    <label for="start_date" class="ds-form-label">Start Date <span class="ds-req" aria-hidden="true">*</span></label>
+                    <input type="date" name="start_date" id="start_date" class="form-control ds-control @error('start_date') is-invalid @enderror" value="{{ old('start_date') }}" required aria-required="true" @error('start_date') aria-invalid="true" aria-describedby="start_date_error" @enderror>
+                    @error('start_date')<div id="start_date_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
+                </div>
+                <div class="col-md-6">
+                    <label for="end_date" class="ds-form-label">End Date <span class="ds-req" aria-hidden="true">*</span></label>
+                    <input type="date" name="end_date" id="end_date" class="form-control ds-control @error('end_date') is-invalid @enderror" value="{{ old('end_date') }}" required aria-required="true" @error('end_date') aria-invalid="true" aria-describedby="end_date_error" @enderror>
+                    @error('end_date')<div id="end_date_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
                 </div>
             </div>
+        </div>
+
+        <div class="ds-form-footer">
+            <a href="{{ route('admin.security.duplicate_vehicle_pass.index') }}" class="btn ds-btn-cancel">Cancel</a>
+            <button type="submit" class="btn ds-btn-submit">Send</button>
         </div>
     </form>
 </div>
@@ -179,12 +166,12 @@
     // No need for fillFromEmployee since it's now a text input
     // Employee details are handled by vehicle autofill
 
-    document.getElementById('dupVehPassForm')?.addEventListener('submit', function() {
+    document.getElementById('dupVehPassForm')?.addEventListener('submit', function(e) {
         var end = document.getElementById('end_date').value;
         var start = document.getElementById('start_date').value;
         if (end && start && new Date(end) < new Date(start)) {
             alert('End Date must be on or after Start Date.');
-            return false;
+            e.preventDefault(); return false;
         }
         return true;
     });

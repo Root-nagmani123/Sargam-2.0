@@ -177,7 +177,10 @@ class ToggleStatusEndpointTest extends TestCase
             $this->markTestSkipped("{$table} is not present on this connection");
         }
 
-        $row = DB::table($table)->first();
+        // An author may flip their own notice, so target one someone else created.
+        $row = DB::table($table)
+            ->when($table === 'notices_notification', fn ($q) => $q->where('created_by', '!=', $actor->getKey()))
+            ->first();
 
         if (! $row) {
             $this->markTestSkipped("no {$table} row to target");

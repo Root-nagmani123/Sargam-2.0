@@ -14,7 +14,7 @@
 </style>
 <div class="modal fade cal-event-modal" id="eventModal" tabindex="-1" aria-labelledby="eventModalTitle" aria-hidden="true">
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable cal-event-modal-dialog">
-        <div class="modal-content border-0 shadow-lg rounded-3 overflow-hidden">
+        <div class="modal-content ds-modal border-0 shadow-lg overflow-hidden">
             <form id="eventForm" class="cal-event-modal-form d-flex flex-column" novalidate>
             @csrf
                 <div class="modal-header cal-event-modal-header border-0">
@@ -26,10 +26,10 @@
                     <div class="d-flex justify-content-end align-items-center mb-2">
                         <span id="eventModalStepPercent" class="cal-event-modal-percent small fw-semibold text-secondary" aria-live="polite">30%</span>
                     </div>
-                    <div class="progress cal-event-progress rounded-pill mb-0" role="progressbar"
+                    <div class="progress cal-event-progress rounded-1 mb-0" role="progressbar"
                         aria-valuenow="30" aria-valuemin="0" aria-valuemax="100"
                         aria-labelledby="eventModalStepLabel" id="eventModalProgressWrap">
-                        <div class="progress-bar rounded-pill" id="eventModalProgressBar" style="width: 30%;"></div>
+                        <div class="progress-bar rounded-1" id="eventModalProgressBar" style="width: 30%;"></div>
                     </div>
                     <span id="eventModalStepLabel" class="visually-hidden">Basic Information.</span>
                 </div>
@@ -39,12 +39,12 @@
                         <h3 id="basicInfoHeading" class="cal-modal-section-title h6 fw-bold mb-0 pb-3">Basic Information</h3>
                         <div class="row g-3 cal-modal-fields pt-1">
                             <div class="col-md-6 col-lg-4">
-                                <label for="start_datetime" class="form-label required mb-2">Date</label>
+                                <label for="start_datetime" class="ds-form-label">Date <span class="ds-req" aria-hidden="true">*</span></label>
                                 <input type="date" name="start_datetime" id="start_datetime"
                                     class="form-control cal-modal-input" required aria-required="true">
                             </div>
                             <div class="col-md-6 col-lg-4">
-                                <label for="Course_name" class="form-label required mb-2">Course Name</label>
+                                <label for="Course_name" class="ds-form-label">Course Name <span class="ds-req" aria-hidden="true">*</span></label>
                                 <select name="Course_name" id="Course_name" class="form-select form-control cal-modal-input" required
                                     aria-required="true">
                                     <option value="">Select Course Name</option>
@@ -54,15 +54,15 @@
                                 </select>
                             </div>
                             <div class="col-md-6 col-lg-4">
-                                <label for="group_type" class="form-label required mb-2">Group Type</label>
+                                <label for="group_type" class="ds-form-label">Group Type <span class="ds-req" aria-hidden="true">*</span></label>
                                 <select name="group_type" id="group_type" class="form-select form-control cal-modal-input" required
                                     aria-required="true">
                                     <option value="">Select Group Type</option>
                                 </select>
                             </div>
                             <div class="col-12">
-                                <label class="form-label required mb-2">Group Type Name</label>
-                                <div id="type_name_container" class="cal-modal-group-names">
+                                <span class="ds-form-label" id="modal_type_name_label">Group Type Name <span class="ds-req" aria-hidden="true">*</span></span>
+                                <div id="type_name_container" class="cal-modal-group-names" role="group" aria-labelledby="modal_type_name_label">
                                     <div class="text-center text-muted small py-2" id="groupTypePlaceholder">
                                         Select a Group Type first
                                     </div>
@@ -72,7 +72,7 @@
                                 </div>
                             </div>
                             <div class="col-md-6">
-                                <label for="subject_module" class="form-label required mb-2">Module Name</label>
+                                <label for="subject_module" class="ds-form-label">Module Name <span class="ds-req" aria-hidden="true">*</span></label>
                                 <select name="subject_module" id="subject_module" class="form-select form-control cal-modal-input" required
                                     aria-required="true">
                                     <option value="">Select Module Name</option>
@@ -84,14 +84,14 @@
                                 </select>
                             </div>
                             <div class="col-md-6">
-                                <label for="subject_name" class="form-label required mb-2">Subject Name</label>
+                                <label for="subject_name" class="ds-form-label">Subject Name <span class="ds-req" aria-hidden="true">*</span></label>
                                 <select name="subject_name" id="subject_name" class="form-select form-control cal-modal-input" required
                                     aria-required="true">
                                     <option value="">Select Subject Name</option>
                                 </select>
                             </div>
                             <div class="col-md-6">
-                                <label for="sector" class="form-label mb-2">Sector Name</label>
+                                <label for="sector" class="ds-form-label">Sector Name</label>
                                 <select name="sector" id="sector" class="form-select form-control cal-modal-input">
                                     <option value="">Select Sector</option>
                                     @foreach($sectors as $sector)
@@ -100,7 +100,7 @@
                                 </select>
                             </div>
                             <div class="col-12">
-                                <label for="topic" class="form-label required mb-2">Topic</label>
+                                <label for="topic" class="ds-form-label">Topic <span class="ds-req" aria-hidden="true">*</span></label>
                                 <input type="text" name="topic" id="topic" class="form-control cal-modal-input"
                                     placeholder="eg. Lorem ipsum dolor sit amet" required aria-required="true">
                             </div>
@@ -111,7 +111,7 @@
                         <h3 id="facultyVenueHeading" class="cal-modal-section-title h6 fw-bold mb-0 pb-3">Faculty &amp; Venue</h3>
                         <div class="row g-3 cal-modal-fields pt-1">
                             <div class="col-12">
-                                <label for="vanue" class="form-label required mb-2">Location</label>
+                                <label for="vanue" class="ds-form-label">Location <span class="ds-req" aria-hidden="true">*</span></label>
                                 <select name="vanue" id="vanue" class="form-select form-control cal-modal-input" required aria-required="true">
                                     <option value="">Select Location</option>
                                     @foreach($venueMaster as $loc)
@@ -123,8 +123,8 @@
                                 <div id="modalFacultyRows"></div>
                                 <div class="d-flex justify-content-end mt-2">
                                     <button type="button" id="btnModalAddFaculty"
-                                        class="btn btn-outline-primary btn-sm d-inline-flex align-items-center gap-1 rounded-2">
-                                        <i class="material-icons material-symbols-rounded fs-6 lh-1" aria-hidden="true">add</i>
+                                        class="btn btn-outline-primary btn-sm d-inline-flex align-items-center gap-1">
+                                        <i class="bi bi-plus-lg" aria-hidden="true"></i>
                                         <span>Add Faculty</span>
                                     </button>
                                 </div>
@@ -145,8 +145,8 @@
                         <h3 id="scheduleHeading" class="cal-modal-section-title h6 fw-bold mb-0 pb-3">Schedule</h3>
                         <div class="row g-3 cal-modal-fields pt-1 mb-4">
                             <div class="col-12">
-                                <span class="form-label required d-block mb-2">Shift Type</span>
-                                <div class="d-flex flex-wrap gap-4 cal-modal-radio-row">
+                                <span class="ds-form-label" id="modal_shift_type_label">Shift Type <span class="ds-req" aria-hidden="true">*</span></span>
+                                <div class="d-flex flex-wrap gap-4 cal-modal-radio-row" role="radiogroup" aria-labelledby="modal_shift_type_label">
                                     <div class="form-check mb-0">
                                         <input type="radio" name="shift_type" id="normalShift" value="1"
                                             class="form-check-input" checked aria-controls="shiftSelect">
@@ -161,7 +161,7 @@
                             </div>
 
                             <div class="col-md-6" id="shiftSelect">
-                                <label for="shift" class="form-label required mb-2">Shift</label>
+                                <label for="shift" class="ds-form-label">Shift <span class="ds-req" aria-hidden="true">*</span></label>
                                 <select name="shift" id="shift" class="form-select form-control cal-modal-input" required aria-required="true">
                                     <option value="">Select Shift</option>
                                     @foreach($classSessionMaster as $shift)
@@ -182,15 +182,15 @@
                                 </div>
                                 <div id="dateTimeFields" class="row g-3">
                                     <div class="col-md-6">
-                                        <label for="start_time" class="form-label required mb-2">Start Time</label>
+                                        <label for="start_time" class="ds-form-label">Start Time <span class="ds-req" aria-hidden="true">*</span></label>
                                         <input type="time" name="start_time" id="start_time" class="form-control cal-modal-input"
                                             aria-describedby="startTimeHelp">
-                                        <small id="startTimeHelp" class="form-text text-muted">
+                                        <small id="startTimeHelp" class="ds-form-help d-block">
                                             Must be at least 1 hour from now
                                         </small>
                                     </div>
                                     <div class="col-md-6">
-                                        <label for="end_time" class="form-label required mb-2">End Time</label>
+                                        <label for="end_time" class="ds-form-label">End Time <span class="ds-req" aria-hidden="true">*</span></label>
                                         <input type="time" name="end_time" id="end_time" class="form-control cal-modal-input">
                                     </div>
                                 </div>
@@ -201,8 +201,8 @@
                         <h3 class="cal-modal-section-title h6 fw-bold mb-0 pb-3">Break (Tea/Lunch/Snacks)</h3>
                         <div class="row g-3 cal-modal-fields pt-1 mb-3">
                             <div class="col-12">
-                                <span class="form-label d-block mb-2">Break Type</span>
-                                <div class="d-flex flex-wrap gap-4">
+                                <span class="ds-form-label" id="modal_break_type_label">Break Type</span>
+                                <div class="d-flex flex-wrap gap-4" role="radiogroup" aria-labelledby="modal_break_type_label">
                                     <div class="form-check mb-0">
                                         <input type="radio" name="break_type" id="modal_breakTea" value="tea" class="form-check-input">
                                         <label class="form-check-label" for="modal_breakTea">Tea</label>
@@ -218,11 +218,11 @@
                                 </div>
                             </div>
                             <div class="col-md-6">
-                                <label for="modal_break_start_time" class="form-label mb-2">Break Start Time</label>
+                                <label for="modal_break_start_time" class="ds-form-label">Break Start Time</label>
                                 <input type="time" name="break_start_time" id="modal_break_start_time" class="form-control cal-modal-input">
                             </div>
                             <div class="col-md-6">
-                                <label for="modal_break_end_time" class="form-label mb-2">Break End Time</label>
+                                <label for="modal_break_end_time" class="ds-form-label">Break End Time</label>
                                 <input type="time" name="break_end_time" id="modal_break_end_time" class="form-control cal-modal-input">
                             </div>
                         </div>
@@ -280,8 +280,8 @@
     <div class="border rounded-3 p-3 mb-3" data-modal-faculty-row>
         <div class="row g-3 align-items-end">
             <div class="col-md-4">
-                <label class="form-label required">Faculty Name</label>
-                <select name="faculty[__IDX__]" class="form-select modal-ce-faculty-select" required>
+                <label for="mfac___IDX__" class="ds-form-label">Faculty Name <span class="ds-req" aria-hidden="true">*</span></label>
+                <select name="faculty[__IDX__]" id="mfac___IDX__" class="form-select ds-control modal-ce-faculty-select" required aria-required="true">
                     <option value="">Select Faculty</option>
                     @foreach($facultyMaster as $faculty)
                         <option value="{{ $faculty->pk }}" data-faculty_type="{{ $faculty->faculty_type }}">{{ $faculty->full_name }}</option>
@@ -289,8 +289,8 @@
                 </select>
             </div>
             <div class="col-md-4">
-                <label class="form-label required">Faculty Type</label>
-                <select name="faculty_row_type[__IDX__]" class="form-select" required>
+                <label for="mfac_type___IDX__" class="ds-form-label">Faculty Type <span class="ds-req" aria-hidden="true">*</span></label>
+                <select name="faculty_row_type[__IDX__]" id="mfac_type___IDX__" class="form-select ds-control" required aria-required="true">
                     <option value="">Select Type</option>
                     <option value="1">Internal</option>
                     <option value="2">Guest</option>
@@ -298,8 +298,8 @@
                 </select>
             </div>
             <div class="col-md-4">
-                <label class="form-label required">Role</label>
-                <select name="faculty_role[__IDX__]" class="form-select" required>
+                <label for="mfac_role___IDX__" class="ds-form-label">Role <span class="ds-req" aria-hidden="true">*</span></label>
+                <select name="faculty_role[__IDX__]" id="mfac_role___IDX__" class="form-select ds-control" required aria-required="true">
                     <option value="">Select Role</option>
                     @foreach($facultyRoles as $role)
                         <option value="{{ $role }}">{{ $role }}</option>
@@ -322,7 +322,7 @@
                         <label class="form-check-label" for="mfb_none___IDX__">None</label>
                     </div>
                     <button type="button" class="btn btn-outline-danger btn-sm ms-auto modal-remove-faculty d-inline-flex align-items-center justify-content-center" aria-label="Remove faculty">
-                        <i class="material-icons material-symbols-rounded fs-6 lh-1" aria-hidden="true">remove</i>
+                        <i class="bi bi-dash-lg" aria-hidden="true"></i>
                     </button>
                 </div>
             </div>

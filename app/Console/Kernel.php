@@ -24,6 +24,10 @@ class Kernel extends ConsoleKernel
 
         // Notices with a future display date are announced on that date.
         $schedule->command('notices:send-due-bells')->everyFifteenMinutes()->withoutOverlapping();
+
+        // Club/ Society nominations: expire requests left pending at the close, and
+        // remind nominees 12 hours before it (BRD BR-D7).
+        $schedule->command('club-society:nomination-sweep')->everyFifteenMinutes()->withoutOverlapping();
     }
 
     /**

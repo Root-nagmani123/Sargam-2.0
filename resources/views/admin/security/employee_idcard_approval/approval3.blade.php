@@ -3,7 +3,7 @@
 @section('setup_content')
 <div class="container-fluid">
     @include('components.breadcrum', ['title' => 'Approval III - Employee ID Card'])
-    <div class="card" style="border-left:4px solid #004a93;">
+    <div class="card" style="border-left:4px solid #004384;">
         <div class="card-body">
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
                 <h4 class="mb-0">Approval III (Final Approval)</h4>
@@ -24,7 +24,19 @@
                     <h6 class="mb-0 fw-semibold">Filters & Search</h6>
                 </div>
                 <div class="card-body">
+                    @php
+                        $cardTypeLabels = ['perm' => 'permanent ID card', 'cont' => 'contractual ID card', 'dup_perm' => 'permanent duplicate ID card', 'dup_cont' => 'contractual duplicate ID card'];
+                        $cardType = is_string(request('type')) ? ($cardTypeLabels[request('type')] ?? null) : null;
+                    @endphp
+                    @if($cardType)
+                    {{-- Opened from a dashboard card: New Request holds only this type. --}}
+                    <p class="small text-body-secondary mb-3">
+                        New Request shows only {{ $cardType }} requests.
+                        <a href="{{ route('admin.security.employee_idcard_approval.approval3') }}">Show all types</a>
+                    </p>
+                    @endif
                     <form method="GET" action="{{ route('admin.security.employee_idcard_approval.approval3') }}" id="filterForm3" class="mb-0">
+                        @if($cardType)<input type="hidden" name="type" value="{{ request('type') }}">@endif
                         <div class="row g-3 align-items-end">
                             <div class="col-md-4">
                                 <label for="search" class="form-label">Search</label>
@@ -189,17 +201,17 @@
     font-weight: 500;
 }
 .approval2-tabs .nav-link:hover {
-    color: #004a93;
+    color: #004384;
     background-color: #f1f5f9;
 }
 .approval2-tabs .nav-link.active {
-    background-color: #004a93;
+    background-color: #004384;
     color: #fff;
-    border-color: #004a93;
+    border-color: #004384;
 }
 .approval2-tabs .nav-link.active .badge {
     background-color: #fff !important;
-    color: #004a93 !important;
+    color: #004384 !important;
 }
 </style>
 @endpush

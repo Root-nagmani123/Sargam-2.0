@@ -40,13 +40,13 @@
             @endif --}}
             <form class="row g-3" method="POST" action="{{ route('credential.registration.store') }}">
                 @csrf
-                <h3 class="text-center mb-4 fw-bold" style="color: #004a93;">Create Your Login Credentials
+                <h3 class="text-center mb-4 fw-bold" style="color: #004384;">Create Your Login Credentials
                 </h3>
                 <hr>
 
                 <!-- Username -->
                 <div class="col-md-12">
-                    <label class="form-label">User Name</label>
+                    <label class="form-label">Generate Username</label>
                     <input type="text" class="form-control" placeholder="Enter your User Name" name="reg_name"
                         id="reg_name" value="{{ strtolower((string) old('reg_name', '')) }}" required
                         autocomplete="username" autocapitalize="none" spellcheck="false"
@@ -74,7 +74,7 @@
                         <input type="password" class="form-control" placeholder="Enter Password" name="reg_password"
                             id="password" required autocomplete="new-password">
                         <button type="button" class="btn btn-primary" onclick="togglePassword('password', this)"
-                            style="background-color: #004a93;border-color: #004a93;">
+                            style="background-color: #004384;border-color: #004384;">
                             <i class="material-icons menu-icon me-3 fs-3">visibility</i>
                         </button>
                     </div>
@@ -87,7 +87,7 @@
                         <input type="password" class="form-control" placeholder="Enter Confirm Password"
                             name="reg_confirm_password" id="confirm_password" required autocomplete="new-password">
                         <button type="button" class="btn btn-primary" onclick="togglePassword('confirm_password', this)"
-                            style="background-color: #004a93;border-color: #004a93;">
+                            style="background-color: #004384;border-color: #004384;">
                             <i class="material-icons menu-icon me-3 fs-3">visibility</i>
                         </button>
                     </div>
@@ -102,7 +102,7 @@
                 <!-- Submit -->
                 <div class="col-12">
                     <button type="submit" class="btn btn-primary w-100"
-                        style="background-color: #004a93;border-color: #004a93;">Submit</button>
+                        style="background-color: #004384;border-color: #004384;">Submit</button>
                 </div>
             </form>
         </div>
@@ -209,7 +209,7 @@ Swal.fire({
     title: 'Success!',
     text: '{{ session('sweet_success') }}',
     icon: 'success',
-    confirmButtonColor: '#004a93',
+    confirmButtonColor: '#004384',
     confirmButtonText: 'OK'
 });
 </script>
@@ -226,7 +226,7 @@ Swal.fire({
     title: 'Validation Error',
     text: errorMessages.trim(),
     icon: 'error',
-    confirmButtonColor: '#004a93',
+    confirmButtonColor: '#004384',
     confirmButtonText: 'OK'
 });
 </script>

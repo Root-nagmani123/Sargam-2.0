@@ -416,6 +416,12 @@ class RegistrationImportController extends Controller
         if ($isExemption) {
             $rules['exemption_category'] = 'required|exists:fc_exemption_master,Pk';
             $rules['exemption_doc'] = 'nullable|file|mimes:pdf,jpg,jpeg,png|max:4096';
+            // Same file rules as the public exemption form's completion certificate upload.
+            $rules['fc_prev_comp_doc'] = [
+                'nullable', 'file', 'mimes:pdf,doc,docx,jpg,jpeg,png', 'max:5120',
+                new \App\Rules\SingleFileExtension(),
+                new \App\Rules\SafeUploadedDocument(['pdf', 'doc', 'docx', 'jpg', 'jpeg', 'png']),
+            ];
         }
 
         $request->validate($rules);
@@ -432,6 +438,17 @@ class RegistrationImportController extends Controller
             $docPath = $request->file('exemption_doc')->store('medical_docs', 'public');
         } elseif (!$isExemption) {
             $docPath = null;
+        }
+
+        // Foundation Course completion certificate — same handling as the medical document.
+        // Only touched when the column exists (code is deployed ahead of migrations here).
+        $prevFcDocValues = [];
+        if (fc_schema_has_column('fc_registration_master', 'fc_Prev_comp_doc')) {
+            if ($isExemption && $request->hasFile('fc_prev_comp_doc') && $request->file('fc_prev_comp_doc')->isValid()) {
+                $prevFcDocValues['fc_Prev_comp_doc'] = $request->file('fc_prev_comp_doc')->store('previous_fc_docs', 'public');
+            } elseif (!$isExemption) {
+                $prevFcDocValues['fc_Prev_comp_doc'] = null;
+            }
         }
 
         $record->update(array_merge(
@@ -451,7 +468,8 @@ class RegistrationImportController extends Controller
                 'cadre_master_pk',
             ]),
             $statusPayload,
-            ['medical_exemption_doc' => $docPath]
+            ['medical_exemption_doc' => $docPath],
+            $prevFcDocValues
         ));
 
         return redirect()->route('admin.registration.index')->with('success', 'Record updated successfully.');

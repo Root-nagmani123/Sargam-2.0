@@ -102,16 +102,23 @@ class FcJoiningDocumentFormController extends Controller
         $pdfPath = $this->generateAndStorePdf($template, $formField, $userId, $data);
 
         // 2) Write the PDF path into the document's target column — identical to an upload.
+        //    Under the trainee's lock, and EVERY row of the trainee updated. updateOrInsert()
+        //    raced with simultaneous uploads (two inserts), and its LIMIT 1 then wrote the PDF
+        //    to only the first of the duplicate rows — see FcJoiningUploads.
         $uCol = fc_user_col($targetTable);
         $uVal = fc_user_val($targetTable, $userId);
-        DB::table($targetTable)->updateOrInsert(
-            [$uCol => $uVal],
-            [$targetCol => $pdfPath, 'updated_at' => now()]
-        );
-        $existing = DB::table($targetTable)->where($uCol, $uVal)->first();
-        if ($existing && empty($existing->created_at)) {
-            DB::table($targetTable)->where($uCol, $uVal)->update(['created_at' => now()]);
-        }
+        \App\Support\FC\FcJoiningUploads::withUserLock($userId, function () use ($targetTable, $targetCol, $pdfPath, $uCol, $uVal) {
+            $write    = [$targetCol => $pdfPath, 'updated_at' => now()];
+            $existing = DB::table($targetTable)->where($uCol, $uVal)->first();
+            if ($existing) {
+                if (empty($existing->created_at)) {
+                    $write['created_at'] = now();
+                }
+                DB::table($targetTable)->where($uCol, $uVal)->update($write);
+            } else {
+                DB::table($targetTable)->insert($write + [$uCol => $uVal, 'created_at' => now()]);
+            }
+        });
 
         // 3) Persist the editable structured data.
         FcJoiningDocumentForm::updateOrCreate(

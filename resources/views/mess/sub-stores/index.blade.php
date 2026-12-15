@@ -2,40 +2,42 @@
 @section('title', 'Sub Store Master')
 @section('content')
 <div class="container-fluid">
-    <x-breadcrum title="Sub Store Master"></x-breadcrum>
-    <div class="datatables">
-        <div class="card border-0 shadow-sm rounded-3">
-            <div class="card-header border-0 bg-body-tertiary d-flex justify-content-between align-items-center flex-wrap gap-2">
-                <div>
-                    <h4 class="mb-0 fw-semibold">Sub Store Master</h4>
-                    <p class="mb-0 text-muted small">Manage all mess sub stores in one place.</p>
+    <x-breadcrum title="Sub Store Master">
+        <button type="button" class="btn btn-primary d-inline-flex align-items-center gap-2 px-4 rounded-1 fw-semibold" data-bs-toggle="modal" data-bs-target="#createSubStoreModal">
+            <i class="bi bi-plus-lg" aria-hidden="true"></i>
+            <span>Add Sub Store</span>
+        </button>
+    </x-breadcrum>
+
+    <div class="card border-0 shadow-sm rounded-2">
+        <div class="card-body">
+            @if(session('success'))
+                <div class="alert alert-success alert-dismissible fade show mb-3" role="alert">
+                    {{ session('success') }}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
                 </div>
-                <button type="button" class="btn btn-primary d-inline-flex align-items-center gap-2" data-bs-toggle="modal" data-bs-target="#createSubStoreModal">
-                    <i class="material-symbols-rounded" style="font-size: 1.1rem;">add</i>
-                    <span>Add Sub Store</span>
-                </button>
+            @endif
+
+            <div class="d-flex flex-wrap align-items-center justify-content-end gap-2 mb-4 programme-dt-toolbar">
+                <div data-mess-cols-for="subStoresTable"></div>
+                <div class="programme-dt-search" data-dt-search-for="subStoresTable"></div>
             </div>
 
-            <div class="card-body">
-                @if(session('success'))
-                    <div class="alert alert-success alert-dismissible fade show mb-3" role="alert">
-                        {{ session('success') }}
-                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-                    </div>
-                @endif
-
-            <div class="table-responsive">
-                <table id="subStoresTable" class="table  align-middle w-100">
-                    <thead>
-                        <tr>
-                            <th>Sub Store Name</th>
-                            <th>Status</th>
-                            <th>Action</th>
-                        </tr>
-                    </thead>
-                    <tbody></tbody>
-                </table>
+            <div class="programme-dt-panel">
+                <div class="table-responsive">
+                    <table id="subStoresTable" class="table table-hover align-middle mb-0 w-100 programme-dt-table">
+                        <thead>
+                            <tr>
+                                <th>Sub Store Name</th>
+                                <th>Status</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
             </div>
+            <div class="programme-dt-footer d-flex flex-wrap align-items-center justify-content-between gap-3 mt-3" data-dt-footer-for="subStoresTable"></div>
         </div>
     </div>
 </div>
@@ -43,34 +45,34 @@
 {{-- Create Sub Store Modal --}}
 <div class="modal fade" id="createSubStoreModal" tabindex="-1" aria-labelledby="createSubStoreModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-        <div class="modal-content border-0 shadow-lg rounded-3">
+        <div class="modal-content ds-modal border-0 shadow">
             <form method="POST" action="{{ route('admin.mess.sub-stores.store') }}">
                 @csrf
-                <div class="modal-header border-0 bg-body-tertiary">
+                <div class="modal-header">
                     <h5 class="modal-title fw-semibold" id="createSubStoreModalLabel">Add Sub Store</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
                     <div class="row g-3">
                         <div class="col-12">
-                            <label class="form-label">Sub Store Name <span class="text-danger">*</span></label>
-                            <input type="text" name="sub_store_name" class="form-control" required value="{{ old('sub_store_name') }}">
-                            @error('sub_store_name')<div class="text-danger small">{{ $message }}</div>@enderror
+                            <label for="create_sub_store_name" class="ds-form-label">Sub Store Name <span class="ds-req" aria-hidden="true">*</span></label>
+                            <input type="text" name="sub_store_name" id="create_sub_store_name" class="form-control ds-control @error('sub_store_name') is-invalid @enderror" required aria-required="true" value="{{ old('sub_store_name') }}" @error('sub_store_name') aria-invalid="true" aria-describedby="create_sub_store_name_error" @enderror>
+                            @error('sub_store_name')<div id="create_sub_store_name_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
                         </div>
                         <div class="col-12">
-                            <label class="form-label">Status</label>
-                            <select name="status" class="form-select">
+                            <label for="create_status" class="ds-form-label">Status</label>
+                            <select name="status" id="create_status" class="form-select ds-control @error('status') is-invalid @enderror" aria-describedby="create_status_help @error('status') create_status_error @enderror">
                                 <option value="active" {{ old('status', 'active') === 'active' ? 'selected' : '' }}>Active</option>
                                 <option value="inactive" {{ old('status') === 'inactive' ? 'selected' : '' }}>Inactive</option>
                             </select>
-                            <div class="text-muted small mt-1">Default is Active.</div>
-                            @error('status')<div class="text-danger small">{{ $message }}</div>@enderror
+                            <div id="create_status_help" class="ds-form-help">Default is Active.</div>
+                            @error('status')<div id="create_status_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer border-0 bg-body-tertiary">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary">Save</button>
+                <div class="modal-footer ds-form-footer mt-0">
+                    <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn ds-btn-submit">Save</button>
                 </div>
             </form>
         </div>
@@ -80,32 +82,32 @@
 {{-- Edit Sub Store Modal --}}
 <div class="modal fade" id="editSubStoreModal" tabindex="-1" aria-labelledby="editSubStoreModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-        <div class="modal-content border-0 shadow-lg rounded-3">
+        <div class="modal-content ds-modal border-0 shadow">
             <form id="editSubStoreForm" method="POST" action="">
                 @csrf
                 @method('PUT')
-                <div class="modal-header border-0 bg-body-tertiary">
+                <div class="modal-header">
                     <h5 class="modal-title fw-semibold" id="editSubStoreModalLabel">Edit Sub Store</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
                     <div class="row g-3">
                         <div class="col-12">
-                            <label class="form-label">Sub Store Name <span class="text-danger">*</span></label>
-                            <input type="text" name="sub_store_name" id="edit_sub_store_name" class="form-control" required>
+                            <label for="edit_sub_store_name" class="ds-form-label">Sub Store Name <span class="ds-req" aria-hidden="true">*</span></label>
+                            <input type="text" name="sub_store_name" id="edit_sub_store_name" class="form-control ds-control" required aria-required="true">
                         </div>
                         <div class="col-12">
-                            <label class="form-label">Status</label>
-                            <select name="status" id="edit_status" class="form-select">
+                            <label for="edit_status" class="ds-form-label">Status</label>
+                            <select name="status" id="edit_status" class="form-select ds-control">
                                 <option value="active">Active</option>
                                 <option value="inactive">Inactive</option>
                             </select>
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer border-0 bg-body-tertiary">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-primary">Update</button>
+                <div class="modal-footer ds-form-footer mt-0">
+                    <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn ds-btn-submit">Update</button>
                 </div>
             </form>
         </div>
@@ -124,6 +126,10 @@
 @push('scripts')
 <script>
 document.addEventListener('DOMContentLoaded', function() {
+    {{-- Edit posts carry _method=PUT; reopening Create with them would turn a failed update into a new record. --}}
+    @if($errors->isNotEmpty() && old('_method') !== 'PUT')
+    new bootstrap.Modal(document.getElementById('createSubStoreModal')).show();
+    @endif
     document.addEventListener('mousedown', function(e) {
         var btn = e.target.closest('.btn-edit-substore');
         if (!btn) return;
@@ -136,12 +142,6 @@ document.addEventListener('DOMContentLoaded', function() {
     }, true);
 });
 </script>
+@include('mess.partials.dt-columns-button', ['tableId' => 'subStoresTable'])
 @endpush
-
-<style>
-.table thead th {
-    background-color: var(--bs-primary) !important;
-    color: #fff !important;
-}
-</style>
 @endsection

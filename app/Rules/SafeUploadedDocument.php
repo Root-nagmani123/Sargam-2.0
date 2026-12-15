@@ -390,15 +390,63 @@ class SafeUploadedDocument implements Rule
             return false;
         }
 
-        if ($this->bytesContainAny($bytes, $markers)) {
+        if ($ext !== 'pdf') {
+            return $this->bytesContainAny($bytes, $markers);
+        }
+
+        // PDF: match markers only as real PDF *name tokens*, and never inside
+        // image data. A raw substring scan flagged scanned documents at random —
+        // JPEG/pixel bytes contain "/JS" by chance (measured: ~1 in 2 random 3 MB
+        // blobs), which is exactly what a phone-scanned certificate is made of.
+        $names = array_map(fn ($m) => ltrim($m, '/'), $markers);
+
+        // Split with strpos, not a regex: a lazy `stream.*?endstream` PCRE match hits
+        // pcre.backtrack_limit on any stream over ~1 MB and returns null/false, which
+        // both re-scanned image bytes (false positives) and silently skipped every
+        // compressed stream (a 3 MB padding stream hid JavaScript in an ObjStm).
+        [$structure, $streams] = $this->splitPdfStreams($bytes);
+
+        // 1. The object structure outside every stream body.
+        if ($this->pdfHasAnyName($structure, $names)) {
             return true;
         }
 
-        if ($ext === 'pdf') {
-            foreach ($this->inflatedPdfStreams($bytes) as $chunk) {
-                if ($this->bytesContainAny($chunk, $markers)) {
-                    return true;
-                }
+        // 2. Compressed streams that can carry objects (object streams) or other
+        //    non-image content. Image XObjects are pixel/JPEG data a reader never
+        //    parses as PDF syntax, so they are skipped — unless the dictionary also
+        //    claims /ObjStm, which is the one stream type a reader does parse.
+        foreach ($this->inflatedPdfStreams($bytes, $streams) as $chunk) {
+            if ($this->pdfHasAnyName($chunk, $names)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * True when $text holds a PDF name token exactly equal to one of $names.
+     * Names are case-sensitive and end at a delimiter (PDF 32000 §7.3.5), so
+     * "/JSON" or "/JS\xD2" in binary noise is not "/JS"; "#xx" escapes are decoded
+     * so "/J#53" (an evasion spelling of /JS) still matches.
+     *
+     * @param list<string> $names marker names without the leading slash
+     */
+    private function pdfHasAnyName(string $text, array $names): bool
+    {
+        if (! preg_match_all('~/([^\x00\x09\x0A\x0C\x0D\x20()<>\[\]{}/%]*)~', $text, $m)) {
+            return false;
+        }
+
+        $wanted = array_flip($names);
+
+        foreach (array_unique($m[1]) as $raw) {
+            $name = str_contains($raw, '#')
+                ? preg_replace_callback('/#([0-9A-Fa-f]{2})/', fn ($h) => chr(hexdec($h[1])), $raw)
+                : $raw;
+
+            if (isset($wanted[$name])) {
+                return true;
             }
         }
 
@@ -431,20 +479,103 @@ class SafeUploadedDocument implements Rule
     }
 
     /**
+     * One linear pass over a PDF: returns the bytes OUTSIDE every stream body
+     * (the object structure, with each body replaced by nothing) and the
+     * [offset, length] of each body. strpos-based so it has no PCRE backtrack or
+     * JIT-stack limit — a regex silently fails on streams over ~1 MB.
+     *
+     * An unterminated stream leaves the rest of the file in the structure, which
+     * only widens what gets scanned (fail-closed).
+     *
+     * @return array{0:string, 1:list<array{0:int,1:int}>}
+     */
+    private function splitPdfStreams(string $bytes): array
+    {
+        $structure = '';
+        $streams   = [];
+        $pos       = 0;
+
+        while (($s = strpos($bytes, 'stream', $pos)) !== false) {
+            $afterKeyword = $s + 6;
+
+            // "endstream" is not a stream start; neither is "stream" without the EOL
+            // the spec requires after the keyword (e.g. inside a name or string).
+            if (($s >= 3 && substr($bytes, $s - 3, 3) === 'end')) {
+                $structure .= substr($bytes, $pos, $afterKeyword - $pos);
+                $pos = $afterKeyword;
+                continue;
+            }
+
+            if (substr($bytes, $afterKeyword, 2) === "\r\n") {
+                $bodyStart = $afterKeyword + 2;
+            } elseif (($bytes[$afterKeyword] ?? '') === "\n") {
+                $bodyStart = $afterKeyword + 1;
+            } else {
+                $structure .= substr($bytes, $pos, $afterKeyword - $pos);
+                $pos = $afterKeyword;
+                continue;
+            }
+
+            $end = strpos($bytes, 'endstream', $bodyStart);
+            if ($end === false) {
+                break;
+            }
+
+            $bodyEnd = $end;
+            if ($bodyEnd > $bodyStart && $bytes[$bodyEnd - 1] === "\n") {
+                $bodyEnd--;
+                if ($bodyEnd > $bodyStart && $bytes[$bodyEnd - 1] === "\r") {
+                    $bodyEnd--;
+                }
+            } elseif ($bodyEnd > $bodyStart && $bytes[$bodyEnd - 1] === "\r") {
+                $bodyEnd--;
+            }
+
+            $structure .= substr($bytes, $pos, $afterKeyword - $pos) . "\n";
+            $streams[]  = [$bodyStart, $bodyEnd - $bodyStart];
+            $pos        = $end;
+        }
+
+        $structure .= substr($bytes, $pos);
+
+        return [$structure, $streams];
+    }
+
+    /**
      * Yield the inflated body of each `stream … endstream` block that is
      * zlib/raw-deflate compressed. Non-compressed or undecodable streams are
      * skipped. Bounded by ACTIVE_SCAN_MAX_STREAMS so a file packed with tiny
      * streams cannot turn the scan into a CPU sink.
      *
+     * Image XObjects are skipped (their inflated bytes are pixels/JPEG, never PDF
+     * syntax) — but only when nothing in the dictionary says object stream. A
+     * reader finds an object stream through the xref, not through its /Type, so
+     * /N or /First (both mandatory on an ObjStm, absent on images) also keep a
+     * stream in scope; an attacker can't hide one by labelling it /Image.
+     *
+     * @param list<array{0:int,1:int}> $streams [bodyOffset, bodyLength] from splitPdfStreams()
      * @return \Generator<int, string>
      */
-    private function inflatedPdfStreams(string $bytes): \Generator
+    private function inflatedPdfStreams(string $bytes, array $streams): \Generator
     {
-        if (! preg_match_all('/stream\r?\n(.*?)\r?\nendstream/s', $bytes, $matches)) {
-            return;
-        }
+        $attempted = 0;
 
-        foreach (array_slice($matches[1], 0, self::ACTIVE_SCAN_MAX_STREAMS) as $raw) {
+        foreach ($streams as [$offset, $length]) {
+            // The stream's dictionary: text between the preceding "obj" keyword and "stream".
+            $before = substr($bytes, max(0, $offset - 4096), min(4096, $offset));
+            $objPos = strrpos($before, 'obj');
+            $dict   = $objPos === false ? $before : substr($before, $objPos);
+
+            if ($this->pdfHasAnyName($dict, ['Image'])
+                && ! $this->pdfHasAnyName($dict, ['ObjStm', 'N', 'First'])) {
+                continue;
+            }
+
+            if (++$attempted > self::ACTIVE_SCAN_MAX_STREAMS) {
+                return;
+            }
+
+            $raw = substr($bytes, $offset, $length);
             $out = @gzuncompress($raw);
             if ($out === false) {
                 $out = @gzinflate($raw);

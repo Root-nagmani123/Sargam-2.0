@@ -448,6 +448,11 @@ abstract class FcStepReport
             });
         }
 
+        // Registration Complete / Incomplete (whole registration, as the form report counts
+        // it) — separate from f_status above, which is about this one step. Here, so the
+        // table and every export (Excel, PDF, Documents ZIP) honour it.
+        app(FcRegistrationCompletionFilter::class)->apply($query, $request);
+
         $this->applySearch($query, $request);
     }
 

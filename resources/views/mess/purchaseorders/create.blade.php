@@ -2,15 +2,7 @@
 @section('title', 'Create Purchase Order')
 @section('setup_content')
 <div class="container-fluid">
-    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-        <div>
-            <h4 class="mb-0">Create Purchase Order</h4>
-            <p class="mb-0 text-muted small">Capture order details and add items for the mess store.</p>
-        </div>
-        <a href="{{ route('admin.mess.purchaseorders.index') }}" class="btn btn-outline-secondary btn-sm">
-            Back to list
-        </a>
-    </div>
+    <x-breadcrum title="Create Purchase Order" />
 
     <form method="POST" action="{{ route('admin.mess.purchaseorders.store') }}" enctype="multipart/form-data">
         @csrf
@@ -24,38 +16,43 @@
                     <div class="card-body">
                         <div class="row g-3">
                             <div class="col-md-3">
-                                <label class="form-label">PO Number <span class="text-danger">*</span></label>
-                                <input type="text" name="po_number" class="form-control form-control-sm bg-light" value="{{ $po_number }}" readonly required>
+                                <label for="poc_po_number" class="ds-form-label">PO Number <span class="ds-req" aria-hidden="true">*</span></label>
+                                <input type="text" name="po_number" id="poc_po_number" class="form-control ds-control @error('po_number') is-invalid @enderror" value="{{ $po_number }}" readonly required aria-required="true" @error('po_number') aria-invalid="true" aria-describedby="poc_po_number_error" @enderror>
+                                @error('po_number')<div id="poc_po_number_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
                             </div>
                             <div class="col-md-3">
-                                <label class="form-label">PO Date <span class="text-danger">*</span></label>
-                                <input type="date" name="po_date" class="form-control form-control-sm" value="{{ date('Y-m-d') }}" max="{{ date('Y-m-d') }}" required>
+                                <label for="poc_po_date" class="ds-form-label">PO Date <span class="ds-req" aria-hidden="true">*</span></label>
+                                <input type="date" name="po_date" id="poc_po_date" class="form-control ds-control @error('po_date') is-invalid @enderror" value="{{ date('Y-m-d') }}" max="{{ date('Y-m-d') }}" required aria-required="true" @error('po_date') aria-invalid="true" aria-describedby="poc_po_date_error" @enderror>
+                                @error('po_date')<div id="poc_po_date_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
                             </div>
                             <div class="col-md-3">
-                                <label class="form-label">Delivery Date</label>
-                                <input type="date" name="delivery_date" class="form-control form-control-sm">
+                                <label for="poc_delivery_date" class="ds-form-label">Delivery Date</label>
+                                <input type="date" name="delivery_date" id="poc_delivery_date" class="form-control ds-control @error('delivery_date') is-invalid @enderror" @error('delivery_date') aria-invalid="true" aria-describedby="poc_delivery_date_error" @enderror>
+                                @error('delivery_date')<div id="poc_delivery_date_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
                             </div>
                             <div class="col-md-3">
-                                <label class="form-label">Vendor <span class="text-danger">*</span></label>
-                                <select name="vendor_id" class="form-select form-select-sm" required>
+                                <label for="poc_vendor_id" class="ds-form-label">Vendor <span class="ds-req" aria-hidden="true">*</span></label>
+                                <select name="vendor_id" id="poc_vendor_id" class="form-select ds-control @error('vendor_id') is-invalid @enderror" required aria-required="true" @error('vendor_id') aria-invalid="true" aria-describedby="poc_vendor_id_error" @enderror>
                                     <option value="">Select Vendor</option>
                                     @foreach($vendors as $vendor)
                                         <option value="{{ $vendor->id }}">{{ $vendor->name }}</option>
                                     @endforeach
                                 </select>
+                                @error('vendor_id')<div id="poc_vendor_id_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
                             </div>
                             <div class="col-md-6">
-                                <label class="form-label">Store <span class="text-danger">*</span></label>
-                                <select name="store_id" class="form-select form-select-sm" required>
+                                <label for="poc_store_id" class="ds-form-label">Store <span class="ds-req" aria-hidden="true">*</span></label>
+                                <select name="store_id" id="poc_store_id" class="form-select ds-control @error('store_id') is-invalid @enderror" required aria-required="true" @error('store_id') aria-invalid="true" aria-describedby="poc_store_id_error" @enderror>
                                     <option value="">Select Store</option>
                                     @foreach($stores as $store)
                                         <option value="{{ $store->id }}">{{ $store->store_name }}</option>
                                     @endforeach
                                 </select>
+                                @error('store_id')<div id="poc_store_id_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
                             </div>
                             <div class="col-md-6">
-                                <label class="form-label">Remarks</label>
-                                <textarea name="remarks" class="form-control form-control-sm" rows="2" placeholder="Optional remarks about this order"></textarea>
+                                <label for="poc_remarks" class="ds-form-label">Remarks</label>
+                                <textarea name="remarks" id="poc_remarks" class="form-control ds-control" rows="2" placeholder="Optional remarks about this order"></textarea>
                             </div>
                         </div>
                     </div>
@@ -67,9 +64,10 @@
                         <h6 class="mb-0 fw-semibold text-primary">Upload Bill (PDF / Image)</h6>
                     </div>
                     <div class="card-body">
-                        <label class="form-label">Bill / Attachment <small class="text-muted">(Optional)</small></label>
-                        <input type="file" name="bill_file" class="form-control form-control-sm" accept=".pdf,.jpg,.jpeg,.png,.webp">
-                        <small class="text-muted d-block mt-1">PDF, JPG, JPEG, PNG or WEBP. Max 5 MB.</small>
+                        <label for="poc_bill_file" class="ds-form-label">Bill / Attachment <span class="fw-normal text-body-secondary">(Optional)</span></label>
+                        <input type="file" name="bill_file" id="poc_bill_file" class="form-control ds-control @error('bill_file') is-invalid @enderror" accept=".pdf,.jpg,.jpeg,.png,.webp" aria-describedby="poc_bill_file_help @error('bill_file') poc_bill_file_error @enderror">
+                        <div id="poc_bill_file_help" class="ds-form-help">PDF, JPG, JPEG, PNG or WEBP. Max 5 MB.</div>
+                        @error('bill_file')<div id="poc_bill_file_error" class="ds-field-error" role="alert">{{ $message }}</div>@enderror
                     </div>
                 </div>
             </div>
@@ -112,11 +110,9 @@
             </div>
         </div>
 
-        <div class="d-flex gap-2 justify-content-end">
-            <button type="submit" class="btn btn-success">
-                Create PO
-            </button>
-            <a href="{{ route('admin.mess.purchaseorders.index') }}" class="btn btn-secondary">Cancel</a>
+        <div class="ds-form-footer">
+            <a href="{{ route('admin.mess.purchaseorders.index') }}" class="btn ds-btn-cancel">Cancel</a>
+            <button type="submit" class="btn ds-btn-submit">Create PO</button>
         </div>
     </form>
 </div>

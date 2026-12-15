@@ -37,6 +37,8 @@
         <div class="d-flex align-items-center gap-2 flex-wrap">
             @if(request('form_id'))
                 <a href="{{ route('admin.reports.documents.export') }}?form_id={{ request('form_id') }}"
+                   id="btnExportDocs"
+                   data-parts-url="{{ route('admin.reports.documents.export.parts') }}?form_id={{ request('form_id') }}"
                    class="btn btn-sm btn-success"
                    title="Download all uploaded documents as a ZIP, organised by student">
                     <i class="bi bi-file-zip me-1"></i>Export Docs
@@ -44,6 +46,22 @@
             @endif
             @include('fc.report.partials.scoped-form-back', ['scopedForm' => $scopedForm ?? null])
         </div>
+    </div>
+
+    {{-- Export Docs progress. The archive is fetched in parts (~200 MB each), each streamed
+         as it is built, so no request runs long enough for the gateway to time it out; a part
+         that arrives short is retried automatically. --}}
+    <div id="docsProgress" class="alert alert-info d-none mb-3" role="status" aria-live="polite">
+        <div class="d-flex justify-content-between align-items-center mb-2 gap-2">
+            <span id="docsProgressText" class="fw-semibold">Preparing documents…</span>
+            <button type="button" id="docsCancel" class="btn btn-sm btn-outline-secondary">Cancel</button>
+        </div>
+        <div class="progress" style="height: 10px;">
+            <div id="docsProgressBar" class="progress-bar progress-bar-striped progress-bar-animated" style="width: 0%"></div>
+        </div>
+        <small class="text-muted d-block mt-2">
+            Please keep this page open until every part has downloaded. If the browser asks to allow multiple downloads, choose Allow.
+        </small>
     </div>
 
     {{-- Filters --}}
@@ -54,8 +72,20 @@
                 <label class="form-label small mb-1">Doc Status</label>
                 <select name="doc_status" class="form-select form-select-sm">
                     <option value="">All</option>
-                    <option value="complete"   {{ request('doc_status')=='complete'   ? 'selected' : '' }}>All Mandatory Done</option>
-                    <option value="incomplete" {{ request('doc_status')=='incomplete' ? 'selected' : '' }}>Pending Documents</option>
+                    @php
+                        $docStatusSel = request('doc_status') === 'incomplete' ? 'mandatory_pending' : request('doc_status');
+                        $docStatusOptions = [
+                            'complete'          => 'Complete (all uploaded)',
+                            'optional_pending'  => 'Optional Pending',
+                            'mandatory_pending' => 'Mandatory Pending',
+                            'nothing'           => 'Nothing Uploaded',
+                            'partial'           => 'Partially Uploaded',
+                            'mandatory_done'    => 'Mandatory Done (any optional)',
+                        ];
+                    @endphp
+                    @foreach($docStatusOptions as $value => $label)
+                        <option value="{{ $value }}" {{ $docStatusSel === $value ? 'selected' : '' }}>{{ $label }}</option>
+                    @endforeach
                 </select>
             </div>
             <div class="col-auto">
@@ -231,3 +261,150 @@
 
 </div>
 @endsection
+
+@push('scripts')
+<script>
+(function () {
+    var btn = document.getElementById('btnExportDocs');
+    if (!btn || !window.fetch || !window.AbortController) { return; }   // plain link still works
+
+    var box = document.getElementById('docsProgress');
+    var text = document.getElementById('docsProgressText');
+    var bar = document.getElementById('docsProgressBar');
+    var cancelBtn = document.getElementById('docsCancel');
+    var run = null;
+
+    function mb(b) { return (b / 1048576).toFixed(1) + ' MB'; }
+    function ui(msg, pct, state) {
+        box.classList.remove('d-none', 'alert-info', 'alert-danger', 'alert-success', 'alert-warning');
+        box.classList.add('alert-' + (state || 'info'));
+        text.textContent = msg;
+        bar.style.width = Math.max(0, Math.min(100, pct || 0)) + '%';
+        bar.classList.toggle('progress-bar-animated', !state || state === 'info');
+        cancelBtn.classList.toggle('d-none', !!state && state !== 'info');
+    }
+    function busy(on) { btn.classList.toggle('disabled', on); btn.setAttribute('aria-disabled', on ? 'true' : 'false'); }
+    function saveBlob(blob, name) {
+        var url = URL.createObjectURL(blob), a = document.createElement('a');
+        a.href = url; a.download = name; a.style.display = 'none';
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+    }
+    function fileName(disposition, fallback) {
+        var m = /filename\*=UTF-8''([^;]+)/i.exec(disposition || '');
+        if (m) { try { return decodeURIComponent(m[1]); } catch (e) {} }
+        m = /filename="?([^";]+)"?/i.exec(disposition || '');
+        return m ? m[1] : fallback;
+    }
+    function wait(ms, signal) {
+        return new Promise(function (resolve, reject) {
+            var t = setTimeout(resolve, ms);
+            signal.addEventListener('abort', function () { clearTimeout(t); reject({ name: 'AbortError' }); }, { once: true });
+        });
+    }
+
+    // One attempt at one part: {fatal:true} for a refusal the server meant, {fatal:false} for
+    // a transfer problem worth retrying (dropped, short, gateway error).
+    async function fetchPart(url, signal, onBytes) {
+        var res;
+        try {
+            res = await fetch(url, { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' }, signal: signal });
+        } catch (e) {
+            if (e && e.name === 'AbortError') { throw e; }
+            throw { fatal: false, message: 'Connection lost.' };
+        }
+        if (!res.ok) {
+            var msg = '';
+            try { msg = (await res.json()).message || ''; } catch (e) {}
+            if (res.status >= 500 || res.status === 408 || res.status === 429) {
+                throw { fatal: false, message: msg || ('Server error ' + res.status + '.') };
+            }
+            throw { fatal: true, message: msg || ('The server refused the download (' + res.status + ').') };
+        }
+        if ((res.headers.get('Content-Type') || '').indexOf('zip') === -1) {
+            throw { fatal: true, message: 'The server did not return a ZIP. Your session may have expired — reload the page and try again.' };
+        }
+        var expected = parseInt(res.headers.get('Content-Length') || '0', 10) || 0;
+        var reader = res.body.getReader(), chunks = [], got = 0;
+        try {
+            for (;;) {
+                var step = await reader.read();
+                if (step.done) { break; }
+                chunks.push(step.value); got += step.value.length; onBytes(got, expected);
+            }
+        } catch (e) {
+            if (e && e.name === 'AbortError') { throw e; }
+            throw { fatal: false, message: 'Connection lost after ' + mb(got) + '.' };
+        }
+        if (expected && got !== expected) {
+            throw { fatal: false, message: 'Incomplete: ' + mb(got) + ' of ' + mb(expected) + ' received.' };
+        }
+        return { blob: new Blob(chunks, { type: 'application/zip' }), name: fileName(res.headers.get('Content-Disposition'), 'documents.zip') };
+    }
+
+    async function exportDocs() {
+        if (run) { return; }
+        var me = run = { ctrl: new AbortController() }, signal = me.ctrl.signal;
+        busy(true);
+        ui('Collecting documents…', 0);
+        try {
+            var planRes = await fetch(btn.dataset.partsUrl, { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }, signal: signal });
+            var plan = await planRes.json().catch(function () { return {}; });
+            if (!planRes.ok || !plan.parts) {
+                ui(plan.message || 'Could not prepare the document download.', 0, planRes.status === 422 ? 'warning' : 'danger');
+                return;
+            }
+            var parts = plan.parts, n = parts.length, total = plan.bytes || 1, done = 0, saved = 0;
+            for (var i = 0; i < n; i++) {
+                var part = parts[i], label = n > 1 ? ('Part ' + part.part + ' of ' + n + ' — ') : '';
+                var url = new URL(btn.href, window.location.href);
+                if (part.after !== null) { url.searchParams.set('after', part.after); }
+                if (part.upto !== null) { url.searchParams.set('upto', part.upto); }
+                if (n > 1) { url.searchParams.set('part', part.part); url.searchParams.set('parts', n); }
+                var result = null, lastErr = null;
+                for (var attempt = 1; attempt <= 3 && !result; attempt++) {
+                    try {
+                        ui(label + (attempt > 1 ? 'retrying (' + attempt + '/3)… ' : 'preparing… ') + mb(done) + ' of ' + mb(total), done * 100 / total);
+                        result = await fetchPart(url.toString(), signal, function (got, expected) {
+                            ui(label + 'downloading ' + mb(got) + (expected ? ' of ' + mb(expected) : '') + ' — ' + mb(done + got) + ' of ' + mb(total) + ' total',
+                               (done + got) * 100 / total);
+                        });
+                    } catch (e) {
+                        if (e && e.name === 'AbortError') { throw e; }
+                        lastErr = e;
+                        if (e.fatal) { break; }
+                        if (attempt < 3) { await wait(3000, signal); }
+                    }
+                }
+                if (!result) {
+                    ui(label + 'failed: ' + ((lastErr && lastErr.message) || 'Download failed.') + ' '
+                        + (saved ? saved + ' earlier part(s) were saved. ' : '') + 'Click Export Docs to try again.', done * 100 / total, 'danger');
+                    return;
+                }
+                saveBlob(result.blob, result.name);
+                saved++;
+                done += part.bytes;
+            }
+            ui('Done — ' + saved + (saved === 1 ? ' ZIP' : ' ZIP files') + ' saved (' + plan.students + ' students, ' + plan.files + ' documents).', 100, 'success');
+            setTimeout(function () { if (!run) { box.classList.add('d-none'); } }, 10000);
+        } catch (e) {
+            if (e && e.name === 'AbortError') { box.classList.add('d-none'); }
+            else { ui((e && e.message) || 'Could not prepare the document download.', 0, 'danger'); }
+        } finally {
+            run = null;
+            busy(false);
+        }
+    }
+
+    btn.addEventListener('click', function (e) {
+        e.preventDefault();
+        if (btn.classList.contains('disabled')) { return; }
+        exportDocs();
+    });
+    cancelBtn.addEventListener('click', function () {
+        if (run) { run.ctrl.abort(); }
+        box.classList.add('d-none');
+    });
+})();
+</script>
+@endpush
