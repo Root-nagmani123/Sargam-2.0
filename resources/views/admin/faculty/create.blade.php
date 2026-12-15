@@ -67,7 +67,7 @@ input.is-invalid {
         <form class="facultyForm">
 			  @csrf
 			  <input type="hidden" name="faculty_id" id="faculty_id" value="">
-              <div class="mst-wizard">
+              <div class="mst-wizard" data-mst-final-last>
                 <aside class="mst-wizard__rail">
                     <ol class="mst-steps" role="tablist" aria-label="Faculty form steps">
                         @foreach ([
@@ -777,10 +777,9 @@ input.is-invalid {
 			<button type="button" class="btn mst-btn-submit d-inline-flex align-items-center gap-2 px-4" data-mst-next>
 				<span>Save &amp; Next</span>
 			</button>
-			{{-- No `d-none`: the submit stays reachable on every step. See
-			     master-form-wizard.js — hiding it until the last step left a record
-			     that cannot clear an earlier step's `required` fields with no way
-			     to save at all. --}}
+			{{-- Shown on the last step only: the wizard has data-mst-final-last.
+			     The edit page leaves that off and keeps the submit on every step.
+			     See master-form-wizard.js. --}}
 			<button class="btn mst-btn-submit d-inline-flex align-items-center gap-2 px-4"
 					type="button" id="saveFacultyForm" data-mst-final>
 				<i class="material-icons material-symbols-rounded" style="font-size:18px;" aria-hidden="true">save</i>

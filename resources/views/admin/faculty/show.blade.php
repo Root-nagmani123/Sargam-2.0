@@ -281,7 +281,19 @@
             </div>
             <div>
                 <span class="mst-fact__label">Reference / Recommendation</span>
-                <span class="mst-fact__value">{{ $faculty->Reference_Recommendation ?: '-' }}</span>
+                <span class="mst-fact__value">
+                    @if(!empty($faculty->Reference_Recommendation))
+                        <a href="{{ asset('storage/'.$faculty->Reference_Recommendation) }}"
+                           target="_blank" rel="noopener"
+                           class="d-inline-flex align-items-center gap-1"
+                           title="View uploaded Reference / Recommendation document">
+                            <i class="material-icons material-symbols-rounded" style="font-size:18px;" aria-hidden="true">picture_as_pdf</i>
+                            View Document
+                        </a>
+                    @else
+                        -
+                    @endif
+                </span>
             </div>
         </div>
     </section>
