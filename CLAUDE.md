@@ -19,8 +19,16 @@ Each COE change gets a line here; the details live in its section below.
   `$(".select2").select2()` wraps the Select2 box in a second, empty one ("No results found");
   `CoeGrid` filters avoid it the same way;
   "— Any / not linked —" is gone (leaving Drive empty still saves an exam not linked to a drive). The
-  page's change handlers are jQuery-bound (Select2 fires a jQuery change). The OMR exam list and
-  results header still show "Drive <id>". View only (`omr/resources/views/exams/form.blade.php`).
+  page's change handlers are jQuery-bound (Select2 fires a jQuery change). Round 3: picking a drive
+  **fills its course** (`examination_drives.course_master_pk`, `master_json.driveCourses`): the Course
+  list narrows to it and the Course text follows. Round 4: the Course list holds **active courses
+  only**, as Course Master's Active tab (`CourseMaster::activeRunning()`: `active_inactive` 1 and
+  `end_date` ≥ today; it was `active_inactive` 1 alone, 147 vs 4 on dev), plus the edited exam's own
+  course; a drive whose course has ended still fills it in (`extraCourses`, offered only then). On save a linked exam always takes the drive's
+  course (`applyMaster()`; it did only when Course was empty). OMR master names decode twice-encoded
+  entities (`MasterModel::clean()`, "UT &amp;amp; NE States"). The OMR exam list and
+  results header still show "Drive <id>". Files: `omr/resources/views/exams/form.blade.php`,
+  `ExamController::masterData()` / `applyMaster()`, `MasterModel::clean()`.
 
 - **2026-12-09: Faculty question paper list reads only what it shows.** Optimization report #7.
   `QuestionPaperService::facultyEntries()` (every faculty question-paper request) loads the drive,

@@ -42,6 +42,7 @@
                 $componentNames = $components->mapWithKeys(fn ($x) => [$x->pk => $x->name()]);
                 $driveIds = $maps->pluck('examination_drive_id')->unique()->sortDesc()->values();
                 $driveNames = $driveIds->mapWithKeys(fn ($d) => [$d => ($drives[$d]['name'] ?? null) ?: 'Drive '.$d]);
+                $driveCourses = $driveIds->mapWithKeys(fn ($d) => [$d => $drives[$d]['course'] ?? null])->filter();
                 $curMap = $maps->firstWhere('id', (int) old('drive_component_map_id', $exam->drive_component_map_id));
             @endphp
             <input type="hidden" name="drive_component_map_id" id="drive_component_map_id" value="{{ old('drive_component_map_id', $exam->drive_component_map_id) }}">
@@ -79,7 +80,7 @@
                         @endforeach
                     </select></div>
             </div>
-            <script type="application/json" id="master_json">{!! json_encode(['maps' => $mapRows, 'subjects' => $subjectNames, 'components' => $componentNames, 'drives' => $driveNames], JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) !!}</script>
+            <script type="application/json" id="master_json">{!! json_encode(['maps' => $mapRows, 'subjects' => $subjectNames, 'components' => $componentNames, 'drives' => $driveNames, 'driveCourses' => $driveCourses, 'extraCourses' => $extraCourses->mapWithKeys(fn ($c) => [$c->pk => [$c->label(), $c->shortName()]])], JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) !!}</script>
             <div class="row">
                 <div class="field"><label for="max_marks">Maximum marks of the component</label>
                     <input id="max_marks" type="number" step="0.01" min="0" name="max_marks" value="{{ old('max_marks', $exam->max_marks) }}">
@@ -194,6 +195,8 @@
     const courseSel = $('course_master_pk'), courseText = $('course'), nameInput = $('name');
     const allSubjects = [...subject.options].map(o => [o.value, o.text]);
     const allComponents = [...component.options].map(o => [o.value, o.text]);
+    const allCourses = [...courseSel.options].map(o => [o.value, o.text]);
+    const courseShort = Object.fromEntries([...courseSel.options].map(o => [o.value, o.dataset.short || '']));
 
     const rows = () => M.maps.filter(r => !omrOnly.checked || r.omr);
     const fill = (sel, list, keep) => {
@@ -220,6 +223,17 @@
         if (!drive.value) { fill(component, allComponents, keep); return; }
         const ids = [...new Set(rows().filter(r => String(r.drive) === drive.value && (!subject.value || String(r.subject) === subject.value)).map(r => String(r.component)))];
         fill(component, [['', 'Select Component'], ...ids.map(id => [id, M.components[id] || 'Component ' + id])], keep);
+    }
+
+    // 1 → course: a drive belongs to one course, so its course fills in (no drive: the active courses)
+    const extra = M.extraCourses || {};                              // drives' courses that are not active
+    Object.keys(extra).forEach(pk => { courseShort[pk] = extra[pk][1]; });
+    function refreshCourse(keep) {
+        const pk = drive.value ? String((M.driveCourses || {})[drive.value] || '') : '';
+        const one = pk && (allCourses.find(([v]) => v === pk) || (extra[pk] ? [pk, extra[pk][0]] : null));
+        if (!one) { fill(courseSel, allCourses, keep); return; }
+        fill(courseSel, [allCourses[0], one], false);                 // placeholder + the drive's course, picked
+        if (courseShort[pk]) courseText.value = courseShort[pk];
     }
 
     // 3 → record: drive + subject + component is one row of examination_drive_component_maps
@@ -253,13 +267,13 @@
     }
     nameInput.addEventListener('input', () => { manualName = nameInput.value.trim() !== '' && nameInput.value !== autoText(); });
 
-    onChange(drive, () => { refreshSubjects(false); refreshComponents(false); applyRecord(); });
+    onChange(drive, () => { refreshCourse(false); refreshSubjects(false); refreshComponents(false); applyRecord(); });
     onChange(subject, () => { refreshComponents(true); applyRecord(); });
     onChange(component, applyRecord);
     omrOnly.addEventListener('change', () => { refreshSubjects(true); refreshComponents(true); applyRecord(); });
-    onChange(courseSel, () => { const o = courseSel.selectedOptions[0]; if (o && o.value) courseText.value = o.dataset.short; });
+    onChange(courseSel, () => { const v = courseSel.value; if (v && courseShort[v]) courseText.value = courseShort[v]; });
 
-    refreshSubjects(true); refreshComponents(true);
+    refreshCourse(true); refreshSubjects(true); refreshComponents(true);
     manualName = nameInput.value.trim() !== '' && nameInput.value !== autoText();   // editing: keep a name you typed before
     applyRecord();
 

@@ -14,6 +14,12 @@ class CourseMaster extends MasterModel
         return $q->where('active_inactive', 1);
     }
 
+    /** Sargam's active course (Course Master's Active tab): enabled and not ended yet, as App\Models\CourseMaster::activeRunning. */
+    public function scopeActiveRunning($q)
+    {
+        return $q->where('active_inactive', 1)->where('end_date', '>=', now()->toDateString());
+    }
+
     public function label(): string
     {
         $short = self::clean($this->couse_short_name);

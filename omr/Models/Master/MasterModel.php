@@ -23,10 +23,19 @@ abstract class MasterModel extends Model
     {
     }
 
-    /** Names in the master tables sometimes contain HTML entities such as "&amp;". */
+    /** Names in the master tables sometimes contain HTML entities such as "&amp;", some encoded twice ("&amp;amp;"). */
     protected static function clean(?string $v): string
     {
-        return trim(html_entity_decode((string) $v, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        $v = (string) $v;
+        for ($i = 0; $i < 3 && str_contains($v, '&'); $i++) {
+            $decoded = html_entity_decode($v, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            if ($decoded === $v) {
+                break;
+            }
+            $v = $decoded;
+        }
+
+        return trim($v);
     }
 
     /** True when the master database can be reached (the exam form still works without it). */

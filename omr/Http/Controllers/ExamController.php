@@ -48,20 +48,31 @@ class ExamController extends Controller
 
     public function edit(Exam $exam)
     {
-        return view('omr::exams.form', compact('exam') + $this->masterData());
+        return view('omr::exams.form', compact('exam') + $this->masterData($exam->course_master_pk));
     }
 
-    /** Lists from the LBSNAA master tables for the exam form (empty when the master database is unreachable). */
-    private function masterData(): array
+    /**
+     * Lists from the LBSNAA master tables for the exam form (empty when the master database is unreachable).
+     * Course list = active courses only (Course Master's Active tab: enabled, end date today or later), plus
+     * the edited exam's own course. `extraCourses` = drives' courses that are not active: offered only once
+     * their drive is picked, so the drive still fills its course in.
+     */
+    private function masterData(?int $keepCourse = null): array
     {
         if (! MasterModel::available()) {
-            return ['master' => false, 'courses' => collect(), 'subjects' => collect(), 'components' => collect(), 'maps' => collect(), 'drives' => []];
+            return ['master' => false, 'courses' => collect(), 'subjects' => collect(), 'components' => collect(), 'maps' => collect(), 'drives' => [], 'extraCourses' => collect()];
         }
+
+        $drives = \Omr\Models\Master\DriveCourseLink::all();
+        $courses = CourseMaster::where(fn ($q) => $q->activeRunning()->when($keepCourse, fn ($q) => $q->orWhere('pk', $keepCourse)))
+            ->orderByDesc('start_year')->orderBy('course_name')->get();
+        $missing = collect($drives)->pluck('course')->filter()->unique()->diff($courses->pluck('pk'))->values()->all();
 
         return [
             'master' => true,
-            'drives' => \Omr\Models\Master\DriveCourseLink::all(),
-            'courses' => CourseMaster::active()->orderByDesc('start_year')->orderBy('course_name')->get(),
+            'drives' => $drives,
+            'courses' => $courses,
+            'extraCourses' => $missing ? CourseMaster::whereIn('pk', $missing)->get() : collect(),
             'subjects' => SubjectMaster::active()->orderBy('subject_name')->get(),
             'components' => ComponentMaster::active()->orderBy('component_name')->get(),
             'maps' => DriveComponentMap::with(['subject', 'component'])->orderByDesc('examination_drive_id')->orderBy('id')->get(),
@@ -76,9 +87,9 @@ class ExamController extends Controller
         }
         if (! empty($data['drive_component_map_id']) && ($map = DriveComponentMap::find($data['drive_component_map_id']))) {
             $data['examination_drive_id'] = $map->examination_drive_id;
-            // the drive's own course (from examination_drives) when the form did not choose one
+            // a linked exam always belongs to its drive's course (from examination_drives)
             $driveCourse = \Omr\Models\Master\DriveCourseLink::all()[$map->examination_drive_id]['course'] ?? null;
-            if (empty($data['course_master_pk']) && $driveCourse) {
+            if ($driveCourse) {
                 $data['course_master_pk'] = $driveCourse;
             }
             $data['subject_master_pk'] = $data['subject_master_pk'] ?? $map->subject_master_pk;
