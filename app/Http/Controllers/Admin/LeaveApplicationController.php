@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Exports\LbsnaaTableExport;
 use App\Http\Controllers\Controller;
+use App\Models\CourseMaster;
 use App\Models\LeaveApplication;
 use App\Models\LeaveApplicationAttachment;
 use App\Models\LeaveNatureMaster;
@@ -30,7 +31,10 @@ class LeaveApplicationController extends Controller
     public function __construct(protected LeaveApplicationService $leaveService)
     {
         $this->middleware(function ($request, $next) {
-            if (! isOfficerTraineeUser()) {
+            // Super Admin may open Apply Leave by URL, as a preview only (see apply()).
+            // Every other action still resolves the logged-in officer trainee and
+            // refuses anyone else, so Super Admin cannot save anything here.
+            if (! isOfficerTraineeUser() && ! ($this->isSuperAdminPreview() && $request->routeIs('leave.apply'))) {
                 abort(403, 'Only officer trainees can access leave applications.');
             }
 
@@ -38,8 +42,18 @@ class LeaveApplicationController extends Controller
         });
     }
 
+    /** Super Admin who is not also an officer trainee: Apply Leave opens as a preview. */
+    protected function isSuperAdminPreview(): bool
+    {
+        return hasRole('Super Admin') && ! isOfficerTraineeUser();
+    }
+
     public function apply(Request $request)
     {
+        if ($this->isSuperAdminPreview()) {
+            return $this->superAdminPreview($request);
+        }
+
         $context = $this->leaveService->resolveStudentContext((int) Auth::user()->pk);
         // ?leave_type[]= reached getNatures(string) as an array and returned 500
         // (PR #334 F-037); anything but a known type falls back to the default.
@@ -57,6 +71,40 @@ class LeaveApplicationController extends Controller
         return view('admin.leave.apply', array_merge($context, $this->leaveFormViewData($context, $leaveType, $natures, $ptBalance, null, false)));
     }
 
+    /**
+     * The Apply Leave page as Super Admin sees it: the officer trainee's form with
+     * no officer trainee behind it — no course, no PT balance, no submit. Super
+     * Admin has no student record, so there is nothing to apply against.
+     */
+    protected function superAdminPreview(Request $request)
+    {
+        $leaveType = $request->query('leave_type');
+        if (! in_array($leaveType, [LeaveApplication::TYPE_PT_EXEMPTION, LeaveApplication::TYPE_STATIONED_LEAVE], true)) {
+            $leaveType = LeaveApplication::TYPE_PT_EXEMPTION;
+        }
+
+        $context = [
+            'student' => new StudentMaster(),
+            'course' => new CourseMaster(),
+            'student_pk' => 0,
+            'course_pk' => 0,
+            'course_is_running' => true,
+        ];
+        $ptBalance = [
+            'allocated' => 0,
+            'used' => 0,
+            'pending' => 0,
+            'remaining' => 0,
+            'as_on' => now()->format('d M Y'),
+        ];
+
+        return view('admin.leave.apply', array_merge(
+            $context,
+            $this->leaveFormViewData($context, $leaveType, $this->getNatures($leaveType), $ptBalance, null, false),
+            ['previewOnly' => true]
+        ));
+    }
+
     public function store(Request $request)
     {
         return $this->saveApplication($request);
@@ -68,7 +116,32 @@ class LeaveApplicationController extends Controller
             return $this->myLeaveDatatable($request);
         }
 
-        return view('admin.leave.my_leave');
+        return view('admin.leave.my_leave', [
+            'courses' => $this->myLeaveFilterCourses('active'),
+            'archivedCourses' => $this->myLeaveFilterCourses('archive'),
+        ]);
+    }
+
+    /**
+     * The OT's own courses that have at least one of their leaves, for the
+     * Course Name filter: running ones for the Active tab, the rest for Archived.
+     */
+    protected function myLeaveFilterCourses(string $status)
+    {
+        $studentPk = $this->leaveService->resolveStudentContext((int) Auth::user()->pk)['student_pk'];
+
+        $ids = LeaveApplication::where('student_master_pk', $studentPk)
+            ->distinct()
+            ->pluck('course_master_pk')
+            ->all();
+
+        if (empty($ids)) {
+            return collect();
+        }
+
+        $courses = $status === 'archive' ? CourseMaster::archived() : CourseMaster::activeRunning();
+
+        return $courses->whereIn('pk', $ids)->orderBy('course_name')->pluck('course_name', 'pk');
     }
 
     public function balance()
@@ -224,19 +297,22 @@ class LeaveApplicationController extends Controller
             ]);
         }
 
-        // Leave is deliberately one day at a time (requirement OT-PT, commit 24d7ee80): a
-        // trainee files a separate application per day and each is approved on its own.
-        // The apply screen already enforces this on the client — to_date is readonly and
-        // mirrors from_date — so reaching this branch means the form was bypassed.
+        // PT exemption is deliberately one day at a time (requirement OT-PT, commit
+        // 24d7ee80): a trainee files a separate application per day and each is approved
+        // on its own. The apply screen already enforces this on the client — for PT,
+        // to_date is readonly and mirrors from_date — so reaching this branch means the
+        // form was bypassed. Stationed leave has no day limit: it may span several days
+        // (Date From → Date To), like a leave recorded on the trainee's behalf.
         //
         // LOAD-BEARING for the monthly PT-exemption cap below. getPtMonthlyUsage() sums
         // each overlapping application's whole total_days, which double-counts any leave
         // straddling a month boundary. This guard is what stops such a row being created.
         // Before relaxing it, fix that query to count only the days falling inside the
         // month being checked.
-        if (! Carbon::parse($validated['from_date'])->isSameDay(Carbon::parse($validated['to_date']))) {
+        if (! $isStationed
+            && ! Carbon::parse($validated['from_date'])->isSameDay(Carbon::parse($validated['to_date']))) {
             return back()->withInput()->withErrors([
-                'to_date' => 'Leave can only be applied for one day at a time. Please submit a separate application for additional days.',
+                'to_date' => 'PT exemption can only be applied for one day at a time. Please submit a separate application for additional days.',
             ]);
         }
 
@@ -552,6 +628,20 @@ class LeaveApplicationController extends Controller
             $query->where('status', (int) $request->status);
         }
 
+        // Active / Archived course tabs: running courses vs the rest
+        // (CourseMaster::activeRunning / archived), as on Leave Approval.
+        $courseStatus = $this->myLeaveCourseStatus($request);
+        if ($courseStatus === 'active') {
+            $query->whereHas('course', fn ($q) => $q->activeRunning());
+        } elseif ($courseStatus === 'archive') {
+            $query->whereHas('course', fn ($q) => $q->archived());
+        }
+
+        $courseFilter = $request->input('course_filter');
+        if (is_scalar($courseFilter) && (int) $courseFilter > 0) {
+            $query->where('course_master_pk', (int) $courseFilter);
+        }
+
         if ($request->filled('from_date')) {
             $query->whereDate('from_date', '>=', $request->input('from_date'));
         }
@@ -561,6 +651,18 @@ class LeaveApplicationController extends Controller
         }
 
         return $query;
+    }
+
+    /**
+     * The Active / Archived course tab on My Leave: 'active', 'archive', or ''
+     * when not sent or not one of the two.
+     */
+    protected function myLeaveCourseStatus(Request $request): string
+    {
+        $value = $request->input('course_status');
+        $value = is_scalar($value) ? strtolower((string) $value) : '';
+
+        return in_array($value, ['active', 'archive'], true) ? $value : '';
     }
 
     protected function myLeaveDatatable(Request $request)
@@ -688,6 +790,16 @@ class LeaveApplicationController extends Controller
                 LeaveApplication::STATUS_REJECTED => 'Rejected',
             ];
             $parts[] = 'Status: ' . ($labels[(int) $request->input('status')] ?? 'All');
+        }
+
+        if ($this->myLeaveCourseStatus($request) !== '') {
+            $parts[] = 'Course Status: ' . ($this->myLeaveCourseStatus($request) === 'archive' ? 'Archived' : 'Active');
+        }
+
+        $courseFilter = $request->input('course_filter');
+        if (is_scalar($courseFilter) && (int) $courseFilter > 0
+            && ($courseName = CourseMaster::where('pk', (int) $courseFilter)->value('course_name'))) {
+            $parts[] = 'Course: ' . $courseName;
         }
 
         $from = is_scalar($request->input('from_date')) ? (string) $request->input('from_date') : '';

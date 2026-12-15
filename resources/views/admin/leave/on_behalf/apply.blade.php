@@ -176,9 +176,9 @@
                             {{-- Time From / Time To — when the officer trainee leaves the
                                  station and when they report back. --}}
                             <div class="col-12 col-md-6">
-                                <label for="time_from" class="leave-grid-label d-block">Time From <span class="text-danger">*</span></label>
+                                <label for="time_from" class="leave-grid-label d-block">Time From</label>
                                 <input type="time" name="time_from" id="time_from"
-                                    class="form-control @error('time_from') is-invalid @enderror" required
+                                    class="form-control @error('time_from') is-invalid @enderror"
                                     value="{{ $scalarOld('time_from') }}">
                                 @error('time_from')
                                     <div class="text-danger small mt-1">{{ $message }}</div>
@@ -187,9 +187,9 @@
                             </div>
 
                             <div class="col-12 col-md-6">
-                                <label for="time_to" class="leave-grid-label d-block">Time To <span class="text-danger">*</span></label>
+                                <label for="time_to" class="leave-grid-label d-block">Time To</label>
                                 <input type="time" name="time_to" id="time_to"
-                                    class="form-control @error('time_to') is-invalid @enderror" required
+                                    class="form-control @error('time_to') is-invalid @enderror"
                                     value="{{ $scalarOld('time_to') }}">
                                 @error('time_to')
                                     <div class="text-danger small mt-1">{{ $message }}</div>
