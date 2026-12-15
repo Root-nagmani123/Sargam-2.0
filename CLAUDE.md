@@ -8,6 +8,20 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-15: OMR New / Edit exam: the Examination drive list shows the drive name.** Tester:
+  it read "Drive 55 · 4 components · …". Now only `examination_drives.drive_name` (already read by
+  `DriveCourseLink::all()`, view data `$drives`; no component count or dates, decided); a drive
+  without a name still reads "Drive <id>". The "Linked to …" line under the pickers names the drive
+  too (`master_json.drives`). Tester, round 2: Drive / Subject / Component / Course are now the standard
+  searchable Select2 dropdowns (placeholders "Select Drive" / "Select Subject" / "Select Component" /
+  "Select Course", × to clear; the native list opened over the page header). Started by the page's
+  own jQuery ready handler, **not** `data-searchable`: that hook runs before `custom.js`, whose
+  `$(".select2").select2()` wraps the Select2 box in a second, empty one ("No results found");
+  `CoeGrid` filters avoid it the same way;
+  "— Any / not linked —" is gone (leaving Drive empty still saves an exam not linked to a drive). The
+  page's change handlers are jQuery-bound (Select2 fires a jQuery change). The OMR exam list and
+  results header still show "Drive <id>". View only (`omr/resources/views/exams/form.blade.php`).
+
 - **2026-12-09: Faculty question paper list reads only what it shows.** Optimization report #7.
   `QuestionPaperService::facultyEntries()` (every faculty question-paper request) loads the drive,
   its course and term and the subject with only the columns `toRow()` reads (drive keeps

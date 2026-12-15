@@ -1,5 +1,8 @@
 @extends('omr::layout')
 @section('title', $exam->exists ? 'Edit exam' : 'New exam')
+@push('styles')
+@include('admin.layouts.partials.select2-assets')
+@endpush
 @section('omr_content')
 <div class="head">
     <div><h1>{{ $exam->exists ? 'Edit '.$exam->name : 'New exam' }}</h1>
@@ -38,30 +41,28 @@
                 $subjectNames = $subjects->mapWithKeys(fn ($x) => [$x->pk => $x->label()]);
                 $componentNames = $components->mapWithKeys(fn ($x) => [$x->pk => $x->name()]);
                 $driveIds = $maps->pluck('examination_drive_id')->unique()->sortDesc()->values();
+                $driveNames = $driveIds->mapWithKeys(fn ($d) => [$d => ($drives[$d]['name'] ?? null) ?: 'Drive '.$d]);
                 $curMap = $maps->firstWhere('id', (int) old('drive_component_map_id', $exam->drive_component_map_id));
             @endphp
             <input type="hidden" name="drive_component_map_id" id="drive_component_map_id" value="{{ old('drive_component_map_id', $exam->drive_component_map_id) }}">
             <div class="row">
                 <div class="field"><label for="drive_pick">1 · Examination drive</label>
-                    <select id="drive_pick">
-                        <option value="">— Any / not linked —</option>
+                    <select id="drive_pick" data-placeholder="Select Drive" data-allow-clear="true">
+                        <option value="">Select Drive</option>
                         @foreach ($driveIds as $d)
-                            @php $rows = $maps->where('examination_drive_id', $d); $first = $rows->min('exam_date'); $last = $rows->max('exam_end_date') ?? $rows->max('exam_date'); @endphp
-                            <option value="{{ $d }}" @selected((string) ($curMap?->examination_drive_id) === (string) $d)>
-                                Drive {{ $d }} · {{ $rows->count() }} {{ \Illuminate\Support\Str::plural('component', $rows->count()) }}@if ($first) · {{ $first->format('d/m/Y') }}{{ $last && ! $last->equalTo($first) ? '–'.$last->format('d/m/Y') : '' }}@endif
-                            </option>
+                            <option value="{{ $d }}" @selected((string) ($curMap?->examination_drive_id) === (string) $d)>{{ $driveNames[$d] }}</option>
                         @endforeach
                     </select></div>
                 <div class="field"><label for="subject_master_pk">2 · Subject</label>
-                    <select id="subject_master_pk" name="subject_master_pk">
-                        <option value="">— Choose subject —</option>
+                    <select id="subject_master_pk" name="subject_master_pk" data-placeholder="Select Subject" data-allow-clear="true">
+                        <option value="">Select Subject</option>
                         @foreach ($subjects as $sub)
                             <option value="{{ $sub->pk }}" @selected((string) old('subject_master_pk', $exam->subject_master_pk) === (string) $sub->pk)>{{ $sub->label() }}</option>
                         @endforeach
                     </select></div>
                 <div class="field"><label for="component_master_pk">3 · Component</label>
-                    <select id="component_master_pk" name="component_master_pk">
-                        <option value="">— Choose component —</option>
+                    <select id="component_master_pk" name="component_master_pk" data-placeholder="Select Component" data-allow-clear="true">
+                        <option value="">Select Component</option>
                         @foreach ($components as $cm)
                             <option value="{{ $cm->pk }}" @selected((string) old('component_master_pk', $exam->component_master_pk) === (string) $cm->pk)>{{ $cm->name() }}</option>
                         @endforeach
@@ -71,14 +72,14 @@
             <div class="hint" id="link_info" style="margin:-4px 0 14px"></div>
             <div class="row">
                 <div class="field"><label for="course_master_pk">Course <span class="muted small">(sets the course name below)</span></label>
-                    <select id="course_master_pk" name="course_master_pk">
-                        <option value="">— Choose course —</option>
+                    <select id="course_master_pk" name="course_master_pk" data-placeholder="Select Course" data-allow-clear="true">
+                        <option value="">Select Course</option>
                         @foreach ($courses as $c)
                             <option value="{{ $c->pk }}" data-short="{{ $c->shortName() }}" @selected((string) old('course_master_pk', $exam->course_master_pk) === (string) $c->pk)>{{ $c->label() }}</option>
                         @endforeach
                     </select></div>
             </div>
-            <script type="application/json" id="master_json">{!! json_encode(['maps' => $mapRows, 'subjects' => $subjectNames, 'components' => $componentNames], JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) !!}</script>
+            <script type="application/json" id="master_json">{!! json_encode(['maps' => $mapRows, 'subjects' => $subjectNames, 'components' => $componentNames, 'drives' => $driveNames], JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) !!}</script>
             <div class="row">
                 <div class="field"><label for="max_marks">Maximum marks of the component</label>
                     <input id="max_marks" type="number" step="0.01" min="0" name="max_marks" value="{{ old('max_marks', $exam->max_marks) }}">
@@ -202,20 +203,23 @@
         sel.value = list.some(([v]) => String(v) === String(cur)) ? cur : '';
         const real = list.filter(([v]) => v !== '');
         if (!sel.value && real.length === 1 && drive.value) sel.value = real[0][0];   // only one choice: take it
+        if (window.jQuery) window.jQuery(sel).trigger('change.select2');              // searchable dropdown shows the new value
     };
+    // the dropdowns are Select2 (searchable): a pick fires a jQuery change, which addEventListener never hears
+    const onChange = (el, fn) => window.jQuery ? window.jQuery(el).on('change', fn) : el.addEventListener('change', fn);
 
     // 1 → 2: subjects of the chosen drive
     function refreshSubjects(keep) {
         if (!drive.value) { fill(subject, allSubjects, keep); return; }
         const ids = [...new Set(rows().filter(r => String(r.drive) === drive.value).map(r => String(r.subject)))];
-        fill(subject, [['', '— Choose subject —'], ...ids.map(id => [id, M.subjects[id] || 'Subject ' + id])], keep);
+        fill(subject, [['', 'Select Subject'], ...ids.map(id => [id, M.subjects[id] || 'Subject ' + id])], keep);
     }
 
     // 2 → 3: components of the chosen drive + subject
     function refreshComponents(keep) {
         if (!drive.value) { fill(component, allComponents, keep); return; }
         const ids = [...new Set(rows().filter(r => String(r.drive) === drive.value && (!subject.value || String(r.subject) === subject.value)).map(r => String(r.component)))];
-        fill(component, [['', '— Choose component —'], ...ids.map(id => [id, M.components[id] || 'Component ' + id])], keep);
+        fill(component, [['', 'Select Component'], ...ids.map(id => [id, M.components[id] || 'Component ' + id])], keep);
     }
 
     // 3 → record: drive + subject + component is one row of examination_drive_component_maps
@@ -228,10 +232,10 @@
             if (r.max !== null) $('max_marks').value = r.max;
             if (r.pass !== null) $('passing_marks').value = r.pass;
             if (r.date) $('exam_date').value = r.date;
-            info.textContent = 'Linked to drive ' + r.drive + ' · ' + (r.type || 'type not set') + ' · max ' + r.max + ' · pass ' + r.pass
+            info.textContent = 'Linked to ' + ((M.drives || {})[r.drive] || ('drive ' + r.drive)) + ' · ' + (r.type || 'type not set') + ' · max ' + r.max + ' · pass ' + r.pass
                 + (r.date ? ' · ' + r.date.split('-').reverse().join('/') + (r.end && r.end !== r.date ? '–' + r.end.split('-').reverse().join('/') : '') : '');
         } else {
-            info.textContent = drive.value ? 'Choose the subject and component to link this exam to the drive.' : 'Not linked to a drive. Subject and component can still be chosen.';
+            info.textContent = drive.value ? 'Select the subject and component of this drive.' : 'Select the drive, subject and component of this OMR paper.';
         }
         updateName();
     }
@@ -249,15 +253,27 @@
     }
     nameInput.addEventListener('input', () => { manualName = nameInput.value.trim() !== '' && nameInput.value !== autoText(); });
 
-    drive.addEventListener('change', () => { refreshSubjects(false); refreshComponents(false); applyRecord(); });
-    subject.addEventListener('change', () => { refreshComponents(true); applyRecord(); });
-    component.addEventListener('change', applyRecord);
+    onChange(drive, () => { refreshSubjects(false); refreshComponents(false); applyRecord(); });
+    onChange(subject, () => { refreshComponents(true); applyRecord(); });
+    onChange(component, applyRecord);
     omrOnly.addEventListener('change', () => { refreshSubjects(true); refreshComponents(true); applyRecord(); });
-    courseSel.addEventListener('change', () => { const o = courseSel.selectedOptions[0]; if (o && o.value) courseText.value = o.dataset.short; });
+    onChange(courseSel, () => { const o = courseSel.selectedOptions[0]; if (o && o.value) courseText.value = o.dataset.short; });
 
     refreshSubjects(true); refreshComponents(true);
     manualName = nameInput.value.trim() !== '' && nameInput.value !== autoText();   // editing: keep a name you typed before
     applyRecord();
+
+    // Searchable dropdowns, started here and not by the global data-searchable hook: that one runs
+    // before admin_assets/js/custom.js, whose $(".select2").select2() then wraps Select2's own box
+    // (class "select2") in a second, empty one ("No results found"). This ready handler runs after
+    // custom.js's (as CoeGrid's filters do).
+    if (window.jQuery && window.jQuery.fn.select2) {
+        window.jQuery(function () {
+            [drive, subject, component, courseSel].forEach(el => window.jQuery(el).select2({
+                width: '100%', placeholder: el.dataset.placeholder, allowClear: true,
+            }));
+        });
+    }
 })();
 </script>
 @endpush
