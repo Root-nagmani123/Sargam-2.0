@@ -1068,7 +1068,26 @@ function fillFacultyForm(faculty) {
             );
 
             // Auto-fill remaining fields
-           $("select[name='facultytype']").val(faculty.faculty_type).trigger('change');
+           // The dropdown lists active types only. An existing faculty may hold a
+           // type that has since been deactivated: add that one type back so the
+           // record keeps its type (and its faculty code) when saved.
+           var $facultyTypeSelect = $("select[name='facultytype']");
+           $facultyTypeSelect.find("option[data-loaded-record-type]").remove();
+           if (faculty.faculty_type !== null && faculty.faculty_type !== undefined && faculty.faculty_type !== '') {
+               var typeVal = String(faculty.faculty_type);
+               var hasOption = $facultyTypeSelect.find("option").filter(function () {
+                   return this.value === typeVal;
+               }).length > 0;
+               if (!hasOption) {
+                   var typeName = (faculty.faculty_type_master && faculty.faculty_type_master.faculty_type_name)
+                       ? faculty.faculty_type_master.faculty_type_name
+                       : 'Type ' + typeVal;
+                   $('<option>', { value: typeVal, text: typeName + ' (inactive)' })
+                       .attr('data-loaded-record-type', '1')
+                       .appendTo($facultyTypeSelect);
+               }
+           }
+           $facultyTypeSelect.val(faculty.faculty_type).trigger('change');
            $("select[name='appellation']").val(faculty.appellation ?? '').trigger('change');
 
            $("input[name='faculty_pa']").val(faculty.faculty_pa ?? '');
