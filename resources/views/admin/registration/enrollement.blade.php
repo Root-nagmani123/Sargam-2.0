@@ -245,6 +245,7 @@
                                 <tr>
                                     <th width="50">#</th>
                                     <th>Student Name</th>
+                                    <th>OT Code</th>
                                     <th>Email</th>
                                     <th>Phone</th>
                                     <th>Course</th>
@@ -254,7 +255,7 @@
                             </thead>
                             <tbody id="enrolledTableBody">
                                 <tr>
-                                    <td colspan="7" class="text-center text-muted">
+                                    <td colspan="8" class="text-center text-muted">
                                         Select a course or keep "All Active Courses" to load students
                                     </td>
                                 </tr>
@@ -442,7 +443,7 @@
                 order: [[1, 'asc']],
                 columnDefs: [{
                     orderable: false,
-                    targets: [0, 6]
+                    targets: [0, 7]
                 }],
                 dom: 'rt'
             });
@@ -517,7 +518,7 @@
         function loadEnrolledStudents() {
             destroyEnrolledDataTableIfAny();
             $('#enrolledTableBody').html(
-                '<tr><td colspan="7" class="text-center"><div class="spinner-border spinner-border-sm me-2" role="status"></div>Loading students...</td></tr>'
+                '<tr><td colspan="8" class="text-center"><div class="spinner-border spinner-border-sm me-2" role="status"></div>Loading students...</td></tr>'
             );
 
             $.ajax({
@@ -538,13 +539,13 @@
                         updateStats(response.total || 0);
                     } else {
                         destroyEnrolledDataTableIfAny();
-                        $('#enrolledTableBody').html('<tr><td colspan="7" class="text-center text-danger">' + (response.message || 'Error loading data') + '</td></tr>');
+                        $('#enrolledTableBody').html('<tr><td colspan="8" class="text-center text-danger">' + (response.message || 'Error loading data') + '</td></tr>');
                     }
                 },
                 error: function(xhr, status, error) {
                     console.error('Enrolled Students AJAX Error:', error, xhr.responseText); // Debug
                     destroyEnrolledDataTableIfAny();
-                    $('#enrolledTableBody').html('<tr><td colspan="7" class="text-center text-danger">Error loading students data. Please try again.</td></tr>');
+                    $('#enrolledTableBody').html('<tr><td colspan="8" class="text-center text-danger">Error loading students data. Please try again.</td></tr>');
                 }
             });
         }
@@ -555,7 +556,7 @@
             tableBody.empty();
 
             if (!students || students.length === 0) {
-                tableBody.html('<tr><td colspan="7" class="text-center text-muted">No enrolled students found for the selected filters</td></tr>');
+                tableBody.html('<tr><td colspan="8" class="text-center text-muted">No enrolled students found for the selected filters</td></tr>');
                 return;
             }
 
@@ -568,6 +569,7 @@
                 const row = `<tr>
                     <td>${rowNumber}</td>
                     <td>${student.name || '-'}</td>
+                    <td>${student.ot_code || '-'}</td>
                     <td>${student.email || '-'}</td>
                     <td>${student.phone || '-'}</td>
                     <td>${courseName}</td>
