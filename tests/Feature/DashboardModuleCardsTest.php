@@ -2,10 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Http\Middleware\RecordRecentMenu;
 use App\Models\SidebarMenu\SidebarCategory;
 use App\Models\User;
 use App\Services\SidebarMenu\MenuRouteMatcher;
 use App\Services\SidebarMenu\SidebarMenuTree;
+use App\Services\SidebarMenu\SidebarNavResolver;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Spatie\Permission\Models\Permission;
@@ -75,6 +77,8 @@ class DashboardModuleCardsTest extends TestCase
         $ids['parent'] = $menu(['name' => 'Parent', 'route' => null, 'permission_name' => 'card_test_parent', 'order' => 4]);
         $ids['child'] = $menu(['name' => 'Child one', 'route' => 'card-test/child', 'parent_id' => $ids['parent'], 'permission_name' => 'card_test_child', 'order' => 1]);
         $ids['hidden'] = $menu(['name' => 'Hidden child', 'route' => 'card-test/hidden', 'parent_id' => $ids['parent'], 'is_active' => 0, 'permission_name' => 'card_test_hidden', 'order' => 2]);
+        // As the menu screens do after a change: the nav resolver's cached menu map must see these rows.
+        SidebarNavResolver::clearCache();
 
         return $ids;
     }
@@ -421,5 +425,118 @@ class DashboardModuleCardsTest extends TestCase
 
         $this->star($ids['target'])->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'up to '.SidebarMenuTree::MAX_FAVOURITES));
         $this->star($ids['child'])->assertOk(); // one already kept is not a new one
+    }
+
+    /** A real full page (Country list: 200, HTML) counted as $menuId's: ?menu= tells the nav resolver which. */
+    private function openPageOf(int $menuId, array $extra = []): TestResponse
+    {
+        return $this->get(url('master/country').'?'.http_build_query(['menu' => $menuId] + $extra))->assertOk();
+    }
+
+    private function recentRows(User $user): array
+    {
+        return DB::table('user_recent_menus')->where('user_id', $user->pk)->orderByDesc('used_at')->orderByDesc('id')
+            ->pluck('used_at', 'menu_id')->all();
+    }
+
+    private function recentStrip(string $html): string
+    {
+        preg_match('#<section class="dashboard-recent.*?</section>#s', $html, $m);
+
+        return $m[0] ?? '';
+    }
+
+    public function test_a_page_view_shows_as_recently_used_until_it_is_a_favourite(): void
+    {
+        $ids = $this->fixtureGroup();
+        $user = $this->staffWithRole('Super Admin');
+        DB::table('user_recent_menus')->where('user_id', $user->pk)->delete();
+        DB::table('user_favourite_menus')->where('user_id', $user->pk)->delete();
+        $this->as($user, ['Super Admin']);
+
+        $this->openPageOf($ids['target']);
+        $this->assertArrayHasKey($ids['target'], $this->recentRows($user));
+
+        $strip = $this->recentStrip($this->get(route('admin.dashboard', ['category' => $this->setupId]))->assertOk()->getContent());
+        $this->assertStringContainsString('Recently used', $strip);
+        $this->assertStringContainsString('Target', $strip);
+        $this->assertStringContainsString('Card Test Group', $strip);
+        $this->assertStringContainsString('data-menu-id="'.$ids['target'].'"', $strip, 'it can be starred from here');
+
+        $this->star($ids['target'])->assertOk();
+        $this->assertSame('', $this->recentStrip($this->get(route('admin.dashboard'))->getContent()), 'a favourite is not repeated here');
+    }
+
+    public function test_only_full_page_views_count(): void
+    {
+        $ids = $this->fixtureGroup();
+        $user = $this->staffWithRole('Super Admin');
+        DB::table('user_recent_menus')->where('user_id', $user->pk)->delete();
+        $this->as($user, ['Super Admin']);
+
+        $this->withHeaders(['X-Requested-With' => 'XMLHttpRequest'])->get(url('master/country').'?menu='.$ids['target']);
+        $this->getJson(url('master/country').'?menu='.$ids['target']);
+        $this->openPageOf($ids['target'], ['embed' => 1]);
+        $this->flushHeaders();
+        $this->get(route('admin.dashboard'))->assertOk();
+
+        $this->assertSame([], $this->recentRows($user));
+    }
+
+    public function test_staying_in_one_menu_writes_once_and_another_menu_moves_it_up(): void
+    {
+        $ids = $this->fixtureGroup();
+        $user = $this->staffWithRole('Super Admin');
+        DB::table('user_recent_menus')->where('user_id', $user->pk)->delete();
+        $this->as($user, ['Super Admin']);
+        $old = '2020-01-01 00:00:00';
+
+        $this->openPageOf($ids['target']);
+        DB::table('user_recent_menus')->where('user_id', $user->pk)->update(['used_at' => $old]);
+        $this->openPageOf($ids['target']);
+        $this->assertStringStartsWith($old, $this->recentRows($user)[$ids['target']], 'more pages in the same menu: not written again');
+
+        $this->openPageOf($ids['child']);
+        $this->openPageOf($ids['target']);
+        $rows = $this->recentRows($user);
+        $this->assertStringStartsNotWith($old, $rows[$ids['target']]);
+        $this->assertSame([$ids['target'], $ids['child']], array_keys($rows), 'newest first');
+    }
+
+    public function test_clear_empties_the_history_and_it_is_kept_short(): void
+    {
+        $ids = $this->fixtureGroup();
+        $user = $this->staffWithRole('Super Admin');
+        DB::table('user_recent_menus')->where('user_id', $user->pk)->delete();
+        DB::table('user_recent_menus')->insert(collect(range(1, 25))
+            ->map(fn ($n) => ['user_id' => $user->pk, 'menu_id' => 800000000 + $n, 'used_at' => now()->subDays(30)->addMinutes($n)])->all());
+        $this->as($user, ['Super Admin']);
+
+        $this->openPageOf($ids['target']);
+        $rows = $this->recentRows($user);
+        $this->assertCount(RecordRecentMenu::KEEP, $rows);
+        $this->assertSame($ids['target'], array_key_first($rows), 'the new one stays, the oldest go');
+
+        $this->deleteJson(route('admin.dashboard.recent.destroy'))->assertOk();
+        $this->assertSame([], $this->recentRows($user));
+        $this->assertSame('', $this->recentStrip($this->get(route('admin.dashboard'))->getContent()));
+    }
+
+    public function test_a_menu_the_sidebar_does_not_show_is_not_listed(): void
+    {
+        $ids = $this->fixtureGroup();
+        $user = $this->restrictedUser(['card_test_child']);
+        DB::table('user_recent_menus')->where('user_id', $user->pk)->delete();
+        DB::table('user_recent_menus')->insert([
+            ['user_id' => $user->pk, 'menu_id' => $ids['target'], 'used_at' => now()],        // no permission
+            ['user_id' => $user->pk, 'menu_id' => $ids['hidden'], 'used_at' => now()],        // inactive
+            ['user_id' => $user->pk, 'menu_id' => $ids['child'], 'used_at' => now()->subMinute()],
+        ]);
+
+        $strip = $this->recentStrip($this->get(route('admin.dashboard'))->assertOk()->getContent());
+
+        $this->assertStringContainsString('Child one', $strip);
+        $this->assertStringNotContainsString('>Target<', $strip);
+        $this->assertStringNotContainsString('Hidden child', $strip);
     }
 }

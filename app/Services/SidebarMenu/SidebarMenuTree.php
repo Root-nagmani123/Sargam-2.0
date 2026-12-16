@@ -5,6 +5,7 @@ namespace App\Services\SidebarMenu;
 use App\Models\SidebarMenu\Menu;
 use App\Models\SidebarMenu\MenuGroup;
 use App\Models\SidebarMenu\SidebarCategory;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -234,6 +235,34 @@ class SidebarMenuTree
                 'module' => $row['group']->name,
                 'icon' => $this->icon(filled($row['menu']->icon) ? $row['menu']->icon : $row['group']->icon),
             ])
+            ->values();
+    }
+
+    /**
+     * The menus the login opened lately (RecordRecentMenu), newest first, as link() rows plus
+     * their module's name, an icon and 'used_at'. Favourites are left out (they have their own
+     * strip), and so is anything its sidebar no longer shows.
+     *
+     * @param  array<int>  $exceptIds  menu ids not to repeat (the login's favourites)
+     */
+    public function recent(int $userId, array $exceptIds = [], int $limit = 6): Collection
+    {
+        $rows = DB::table('user_recent_menus')->where('user_id', $userId)
+            ->orderByDesc('used_at')->orderByDesc('id')->get(['menu_id', 'used_at']);
+        if ($rows->isEmpty()) {
+            return collect();
+        }
+
+        $visible = $this->allVisibleLinks()->keyBy(fn (array $row) => (int) $row['menu']->id);
+
+        return $rows->reject(fn ($r) => in_array((int) $r->menu_id, $exceptIds, true))
+            ->map(fn ($r) => ($row = $visible->get((int) $r->menu_id)) ? $this->link($row['menu']) + [
+                'module' => $row['group']->name,
+                'icon' => $this->icon(filled($row['menu']->icon) ? $row['menu']->icon : $row['group']->icon),
+                'used_at' => Carbon::parse($r->used_at),
+            ] : null)
+            ->filter()
+            ->take($limit)
             ->values();
     }
 

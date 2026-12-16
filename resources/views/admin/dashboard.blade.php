@@ -361,6 +361,8 @@ $greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good
         </div>
         <p id="dashboardFavouritesStatus" class="visually-hidden" role="status" aria-live="polite"></p>
 
+        @include('admin.dashboard.partials.recent')
+
         @include('admin.dashboard.partials.module-cards')
         <script>
             (function () {
