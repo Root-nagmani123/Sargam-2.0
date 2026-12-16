@@ -71,11 +71,18 @@ class MDOEscrotExemptionImport implements ToCollection, WithHeadingRow, WithEven
      * but only into rows that hold data of their own.
      *
      * A merge's declared area is one attribute in the sheet XML and is not bounded
-     * by the upload size: a Date column merged from C2 to the last row of the sheet
-     * covers a million cells in a 6 KB file. Expanding it in full created a cell per
-     * coordinate and exhausted memory. So the copy is limited to the rows that hold a
-     * value in the file, and to the columns up to the last one holding a value, and
-     * the cost tracks the cells actually stored in the file.
+     * by the upload size (a Date column merged from C2 to the last row of the sheet
+     * covers a million cells in a 6 KB file), and nothing stops a file declaring
+     * thousands of ranges over the same cells. So the work is bounded by the cells
+     * written, not by the ranges declared:
+     *  - each range visits only the rows inside it that hold a value in the file
+     *    (found by binary search in the sorted data rows), and only the columns up
+     *    to the last one holding a value;
+     *  - each cell is written at most once. A range that overlaps a range already
+     *    copied is left as it is. Excel cannot save overlapping merges, so only a
+     *    crafted file has one, and it reads as it would without merge copying.
+     * Total work is therefore at most (data rows x last data column), plus a binary
+     * search per range.
      *
      * Rows of a merge that hold nothing else stay blank, as they were before merged
      * cells were copied, so collection() still skips them as empty rows instead of
@@ -105,28 +112,57 @@ class MDOEscrotExemptionImport implements ToCollection, WithHeadingRow, WithEven
         if (empty($rowsWithData)) {
             return;
         }
-        $lastDataRow = max(array_keys($rowsWithData));
+        $dataRows = array_keys($rowsWithData);
+        sort($dataRows);
+        $dataRowCount = count($dataRows);
+
+        /** @var array<int, array<int, true>> row => [column => true] for cells already copied. */
+        $covered = [];
 
         foreach ($mergeRanges as $range) {
             [[$firstColumn, $firstRow], [$lastColumn, $lastRow]] = Coordinate::rangeBoundaries($range);
             $firstColumn = (int) $firstColumn;
             $firstRow = (int) $firstRow;
             $lastColumn = min((int) $lastColumn, $lastDataColumn);
-            $lastRow = min((int) $lastRow, $lastDataRow);
+            $lastRow = (int) $lastRow;
+            if ($firstColumn > $lastColumn) {
+                continue;
+            }
+
+            // First data row at or after $firstRow (binary search).
+            $low = 0;
+            $high = $dataRowCount;
+            while ($low < $high) {
+                $mid = intdiv($low + $high, 2);
+                if ($dataRows[$mid] < $firstRow) {
+                    $low = $mid + 1;
+                } else {
+                    $high = $mid;
+                }
+            }
+
+            // Collect the range's cells in data rows; give up on the range at the
+            // first cell another range has already copied into.
+            $targets = [];
+            for ($i = $low; $i < $dataRowCount && $dataRows[$i] <= $lastRow; $i++) {
+                $row = $dataRows[$i];
+                for ($column = $firstColumn; $column <= $lastColumn; $column++) {
+                    if (isset($covered[$row][$column])) {
+                        continue 3;
+                    }
+                    $targets[] = [$row, $column];
+                }
+            }
 
             $topLeft = Coordinate::stringFromColumnIndex($firstColumn) . $firstRow;
             $value = $sheet->getCell($topLeft)->getValue();
 
-            for ($row = $firstRow; $row <= $lastRow; $row++) {
-                if (!isset($rowsWithData[$row])) {
+            foreach ($targets as [$row, $column]) {
+                $covered[$row][$column] = true;
+                if ($row === $firstRow && $column === $firstColumn) {
                     continue;
                 }
-                for ($column = $firstColumn; $column <= $lastColumn; $column++) {
-                    if ($row === $firstRow && $column === $firstColumn) {
-                        continue;
-                    }
-                    $sheet->getCell(Coordinate::stringFromColumnIndex($column) . $row)->setValue($value);
-                }
+                $sheet->getCell(Coordinate::stringFromColumnIndex($column) . $row)->setValue($value);
             }
         }
     }

@@ -121,6 +121,35 @@ class MDOEscortBulkImportMergedCellsTest extends TestCase
         $this->assertSame(['OT1', 'OT2', 'OT4'], array_column($this->readRows($path), 1));
     }
 
+    public function test_thousands_of_overlapping_merges_are_copied_once_and_quickly(): void
+    {
+        // 5,000 filled rows; the Date is typed once in C2 and merged C2:C5001,
+        // followed by 2,000 crafted ranges C3:C5001, C4:C5001, ... over the same cells.
+        $rows = [];
+        for ($row = 2; $row <= 5001; $row++) {
+            $rows[$row] = ['Name '.$row, 'OT'.$row, $row === 2 ? '15-12-2026' : null, 'Morning'];
+        }
+        $merges = [];
+        for ($start = 2; $start <= 2001; $start++) {
+            $merges[] = 'C'.$start.':C5001';
+        }
+        $path = $this->writeSheet($rows, $merges);
+
+        $limit = ini_get('memory_limit');
+        ini_set('memory_limit', '128M');
+        try {
+            $start = microtime(true);
+            $read = $this->readRows($path);
+            $elapsed = microtime(true) - $start;
+        } finally {
+            ini_set('memory_limit', $limit);
+        }
+
+        $this->assertCount(5000, $read);
+        $this->assertSame(['15-12-2026'], array_values(array_unique(array_column($read, 2))));
+        $this->assertLessThan(2, $elapsed, 'Overlapping merges were walked range by range.');
+    }
+
     public function test_date_column_merged_to_the_end_of_the_sheet_stays_within_memory(): void
     {
         $path = $this->writeSheet([
