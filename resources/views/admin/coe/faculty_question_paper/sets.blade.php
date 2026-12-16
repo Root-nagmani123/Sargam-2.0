@@ -163,6 +163,7 @@
 @endsection
 
 @push('scripts')
+@include('admin.coe.partials.idle_timeout', ['screen' => $idleScreen ?? 'faculty_paper_sets'])
 <script>
 $(function () {
     'use strict';

@@ -2009,6 +2009,10 @@ Route::middleware(['auth'])->prefix('sidebar')->name('sidebar.')->group(function
 // COE -> Question Paper Management. Each screen is gated by its sidebar menu
 // permission (Super Admin always passes); the services also scope every row.
 Route::middleware(['auth'])->prefix('admin/coe')->name('admin.coe.')->group(function () {
+    // Inactivity screen-out (CoeIdleTimeout, partials/idle_timeout): signs out the idle user.
+    Route::post('idle-timeout/sign-out', [\App\Http\Controllers\Admin\COE\IdleTimeoutController::class, 'signOut'])
+        ->middleware('throttle:10,1')->name('idle-timeout.sign-out');
+
     // My Question Paper (Rajbhasha)
     Route::middleware('menu.permission:coe_my_question_paper_rajbhasha')->group(function () {
         Route::get('my-question-paper', [\App\Http\Controllers\Admin\COE\MyQuestionPaperController::class, 'index'])

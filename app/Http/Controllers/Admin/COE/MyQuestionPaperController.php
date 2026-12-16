@@ -130,6 +130,7 @@ class MyQuestionPaperController extends Controller
             'saveUrl' => route('admin.coe.my-question-paper.translation.store', $paper),
             'hiddenUrl' => route('admin.coe.my-question-paper.hidden', $paper),
             'watermark' => $this->paperStamp($request),
+            'idleScreen' => 'rajbhasha_translate',   // inactivity screen-out, config/coe.php
         ]);
     }
 

@@ -8,6 +8,29 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-16: Inactivity screen-out on question paper screens (first: faculty My Question Paper
+  list, 2 minutes).** Client: screen-out time reduced to 2 minutes on the question paper screens of
+  faculty, Rajbhasha and COE; rolled out one screen first for testing. Reusable: a screen adds
+  `@include('admin.coe.partials.idle_timeout', ['screen' => '<key>'])` in its `@push('scripts')`;
+  minutes per key in `config/coe.php` → `idle_timeout.screens` (env `COE_IDLE_FACULTY_QUESTION_PAPER`,
+  fractions allowed, 0 / missing = off; `warn_seconds` 30). `public/js/coe-idle-timeout.js`
+  (`CoeIdleTimeout.start`): activity = mouse / key / scroll / touch / typing in any tab of the app
+  (last activity shared in `localStorage`), a countdown warning ("Stay signed in"), then the screen
+  is covered, `POST admin/coe/idle-timeout/sign-out` (`IdleTimeoutController::signOut`, logs out,
+  logged in `laravel.log` "COE idle screen-out") and the sign-in page says why (`session('error')`);
+  other tabs follow. Browser-side timer only (deters; the server session lifetime is unchanged).
+  `App\Support\COE\IdleTimeout` (`minutes`, `label`, `options`). **On every question paper screen,
+  2 min each, own key / env** (`COE_IDLE_<KEY>`): faculty `faculty_question_paper` (list),
+  `faculty_add_question_paper`, `faculty_self_translate`, `faculty_edit_translation` (editor),
+  `faculty_paper_sets`; Rajbhasha `rajbhasha_question_paper` (list), `rajbhasha_translate` (editor);
+  COE `coe_question_paper` (list). View Original / Translated, Unfreeze open as popups on the lists,
+  so the lists cover them. The shared `question_paper_editor` takes its key from the controller
+  (`idleScreen` view data; none = no screen-out). Typing in the editor counts as activity; on
+  screen-out the page gets `coe-idle:signed-out` and the editor drops its "leave page?" prompt, so
+  **unsaved editor text is lost** (decided: the client's 2 minutes apply to the editors too).
+  Question Paper Logs has no screen-out (no paper on it). Tests: `CoeIdleTimeoutTest`,
+  `FacultyQuestionPaperUploadTest::test_every_question_paper_screen_signs_out_when_idle_on_its_own_time`.
+
 - **2026-12-16: OMR: series read on more sheets, exam list search.** Ported from Prerna's standalone
   OMR app (her 10 files, 16 Dec), additive only: nothing existing removed or hidden. (1) **Series
   bubbles printed in another count** (2–6) are still found: `Exam::omrTemplates()` adds

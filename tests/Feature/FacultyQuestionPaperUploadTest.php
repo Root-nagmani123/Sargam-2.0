@@ -684,6 +684,54 @@ class FacultyQuestionPaperUploadTest extends TestCase
         $this->assertLessThanOrEqual(100, mb_strlen($detail));
     }
 
+    /**
+     * Inactivity screen-out on every question paper screen of every role (config/coe.php):
+     * each page starts CoeIdleTimeout with its own key and minutes. Every key gets a different
+     * time here, so a page showing another screen's key or time fails.
+     */
+    public function test_every_question_paper_screen_signs_out_when_idle_on_its_own_time(): void
+    {
+        $admin = User::role('Super Admin')->first() ?? $this->markTestSkipped('Needs a Super Admin.');
+        $keys = [
+            'faculty_question_paper', 'faculty_add_question_paper', 'faculty_paper_sets', 'faculty_self_translate',
+            'faculty_edit_translation', 'rajbhasha_question_paper', 'rajbhasha_translate', 'coe_question_paper',
+        ];
+        foreach ($keys as $i => $key) {
+            config(['coe.idle_timeout.screens.'.$key => $i + 1]);
+        }
+        $timedOut = function ($response, string $key) use ($keys) {
+            $minutes = array_search($key, $keys, true) + 1;
+            $response->assertOk()
+                ->assertSee('CoeIdleTimeout.start(', false)
+                ->assertSee('"screen":"'.$key.'"', false)
+                ->assertSee('"label":"'.$minutes.' '.($minutes === 1 ? 'minute' : 'minutes').'"', false);
+        };
+
+        // Faculty: list, Add Question Paper, Paper Sets.
+        $timedOut($this->actingAs($this->faculty)->get(route('admin.coe.faculty-question-paper.index')), 'faculty_question_paper');
+        $timedOut($this->actingAs($this->faculty)->get(route('admin.coe.faculty-question-paper.create', $this->paperId)), 'faculty_add_question_paper');
+        $timedOut($this->actingAs($this->faculty)->get(route('admin.coe.faculty-question-paper.sets', $this->paperId)), 'faculty_paper_sets');
+
+        // Rajbhasha: list and Translate, once the paper is with them.
+        $this->write()->assertOk();
+        $rajbhasha = $this->nonFaculty();
+        $rajbhasha->givePermissionTo(RajbhashaPaperService::PERMISSION);   // rolled back with the test
+        $timedOut($this->actingAs($rajbhasha)->get(route('admin.coe.my-question-paper.index')), 'rajbhasha_question_paper');
+        $timedOut($this->actingAs($rajbhasha)->get(route('admin.coe.my-question-paper.translate', $this->paper()->id)), 'rajbhasha_translate');
+
+        // Faculty: Edit & Self-Translate and Edit Translated Paper, once the translation is back.
+        $this->sentBackTranslated();
+        $timedOut($this->actingAs($this->faculty)->get(route('admin.coe.faculty-question-paper.self.edit', $this->paperId)), 'faculty_self_translate');
+        $timedOut($this->actingAs($this->faculty)->get(route('admin.coe.faculty-question-paper.translation.edit', $this->paperId)), 'faculty_edit_translation');
+
+        // COE: Question Paper list.
+        $timedOut($this->actingAs($admin)->get(route('admin.coe.question-paper.index')), 'coe_question_paper');
+
+        // The editor drops its "leave page?" prompt once signed out for inactivity.
+        $this->actingAs($this->faculty)->get(route('admin.coe.faculty-question-paper.create', $this->paperId))
+            ->assertSee("addEventListener('coe-idle:signed-out'", false);
+    }
+
     public function test_the_unfreeze_remarks_show_on_both_lists_until_the_faculty_acts(): void
     {
         $admin = User::role('Super Admin')->first() ?? $this->markTestSkipped('Needs a Super Admin.');

@@ -159,6 +159,7 @@ class FacultyQuestionPaperController extends Controller
             'hiddenUrl' => route('admin.coe.faculty-question-paper.hidden', $paper),
             'setsUrl' => route('admin.coe.faculty-question-paper.sets', $paper),
             'watermark' => $this->paperStamp($request),
+            'idleScreen' => 'faculty_add_question_paper',   // inactivity screen-out, config/coe.php
         ]);
     }
 
@@ -186,6 +187,7 @@ class FacultyQuestionPaperController extends Controller
             'mode' => $request->query('mode') === 'independent' ? 'independent' : 'shuffled',
             'editorUrl' => route('admin.coe.faculty-question-paper.create', $paper),
             'sample' => $this->sampleSets(),
+            'idleScreen' => 'faculty_paper_sets',   // inactivity screen-out, config/coe.php
         ]);
     }
 
@@ -314,6 +316,7 @@ class FacultyQuestionPaperController extends Controller
             'saveUrl' => route('admin.coe.faculty-question-paper.self.store', $paper),
             'hiddenUrl' => route('admin.coe.faculty-question-paper.hidden', $paper),
             'watermark' => $this->paperStamp($request),
+            'idleScreen' => 'faculty_self_translate',   // inactivity screen-out, config/coe.php
         ]);
     }
 
@@ -365,6 +368,7 @@ class FacultyQuestionPaperController extends Controller
             'saveUrl' => route('admin.coe.faculty-question-paper.translation.store', $paper),
             'hiddenUrl' => route('admin.coe.faculty-question-paper.hidden', $paper),
             'watermark' => $this->paperStamp($request),
+            'idleScreen' => 'faculty_edit_translation',   // inactivity screen-out, config/coe.php
         ]);
     }
 
