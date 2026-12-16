@@ -142,7 +142,7 @@
                                     <td>{{ $row['course_name'] }}</td>
                                     <td class="coe-col-center">{{ $row['batch'] }}</td>
                                     <td>{{ $row['subject_name'] }}</td>
-                                    <td class="coe-strong">{{ $row['unique_code'] }}</td>
+                                    <td class="coe-strong upc-cell-code">{{ $row['unique_code'] }}</td>
                                     <td class="coe-col-center upc-cell-status"
                                         data-order="{{ $row['status'] === 'Frozen' ? 1 : 0 }}"
                                         data-search="{{ $row['status'] }}">
@@ -151,12 +151,17 @@
                                         </span>
                                     </td>
                                     <td class="upc-cell-actions">
-                                        {{-- A frozen code cannot be deleted (the server refuses it).
-                                             No Edit: a hand-typed code broke the subject's sequence. --}}
+                                        {{-- A frozen code cannot be edited or deleted (the server refuses both). --}}
                                         @if ($row['status'] === 'Frozen')
                                             <span class="text-body-secondary">—</span>
                                         @else
                                             <div class="coe-act-group" role="group" aria-label="Row actions">
+                                                <button type="button" class="coe-act coe-act--edit"
+                                                        data-course="{{ $row['course_name'] }}" data-batch="{{ $row['batch'] }}"
+                                                        data-subject="{{ $row['subject_name'] }}">
+                                                    <span class="coe-act__icon"><i class="bi bi-pencil" aria-hidden="true"></i></span>
+                                                    <span class="coe-act__label">Edit</span>
+                                                </button>
                                                 <button type="button" class="coe-act coe-act--freeze">
                                                     <span class="coe-act__icon"><i class="bi bi-snow2" aria-hidden="true"></i></span>
                                                     <span class="coe-act__label">Freeze</span>
@@ -186,6 +191,47 @@
 
 @include('admin.coe.partials.confirm_delete_modal', ['id' => 'upcDeleteModal', 'confirmId' => 'upcDeleteConfirm'])
 
+{{-- Edit: only the code changes; course, batch and subject are shown for reference. --}}
+<div class="modal fade" id="upcEditModal" tabindex="-1" aria-labelledby="upcEditModalLabel" aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content coe-modal border-0 shadow">
+            <form id="upcEditForm" novalidate>
+                <div class="modal-header coe-modal-header coe-modal-header--rule">
+                    <h5 class="modal-title" id="upcEditModalLabel">Edit Unique Code</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body coe-modal-body">
+                    <div class="row g-3">
+                        <div class="col-12">
+                            <label class="coe-form-label" for="upcEditCourse">Course Name</label>
+                            <input type="text" id="upcEditCourse" class="form-control coe-control" readonly>
+                        </div>
+                        <div class="col-sm-4">
+                            <label class="coe-form-label" for="upcEditBatch">Batch</label>
+                            <input type="text" id="upcEditBatch" class="form-control coe-control" readonly>
+                        </div>
+                        <div class="col-sm-8">
+                            <label class="coe-form-label" for="upcEditSubject">Subject Name</label>
+                            <input type="text" id="upcEditSubject" class="form-control coe-control" readonly>
+                        </div>
+                        <div class="col-12">
+                            <label class="coe-form-label" for="upcEditCode">Unique Code<span class="coe-req">*</span></label>
+                            <input type="text" id="upcEditCode" name="unique_code" class="form-control coe-control"
+                                   maxlength="50" autocomplete="off" required aria-describedby="upcEditCodeHint upcEditCodeError">
+                            <div class="form-text" id="upcEditCodeHint">Letters, digits, - and / only. No other OT may have this code for the subject.</div>
+                            <div class="invalid-feedback" id="upcEditCodeError"></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer coe-modal-footer">
+                    <button type="button" class="btn coe-btn coe-btn-cancel" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn coe-btn coe-btn-primary" id="upcEditSubmit">Update</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
 {{-- Column Visibility --}}
 <div class="modal fade" id="upcColumnVisibilityModal" tabindex="-1" aria-labelledby="upcColumnVisibilityLabel" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered">
@@ -214,7 +260,9 @@ $(function () {
 
     var ROUTES = {
         freeze: @json(route('admin.coe.unique-participant-code.freeze')),
-        destroy: @json(route('admin.coe.unique-participant-code.bulk-destroy'))
+        destroy: @json(route('admin.coe.unique-participant-code.bulk-destroy')),
+        // {id} is replaced with the code's id.
+        update: @json(route('admin.coe.unique-participant-code.update', ['code' => '__ID__']))
     };
 
     /* Column indexes — keep in step with the <thead>. */
@@ -306,6 +354,58 @@ $(function () {
     }
 
     $table.on('click', '.coe-act--freeze', function () { freeze($(this).closest('tr')); });
+
+    /* ── Edit ────────────────────────────────────────────────────────── */
+    var $editModal = $('#upcEditModal');
+    var $editCode = $('#upcEditCode');
+    var $editingRow = null;
+
+    function editError(text) {
+        $editCode.toggleClass('is-invalid', !!text);
+        $('#upcEditCodeError').text(text || '');
+    }
+
+    $table.on('click', '.coe-act--edit', function () {
+        var $btn = $(this);
+        $editingRow = $btn.closest('tr');
+        $('#upcEditCourse').val($btn.attr('data-course'));
+        $('#upcEditBatch').val($btn.attr('data-batch'));
+        $('#upcEditSubject').val($btn.attr('data-subject'));
+        $editCode.val($.trim($editingRow.find('.upc-cell-code').text()));
+        editError('');
+        bootstrap.Modal.getOrCreateInstance($editModal[0]).show();
+    });
+    $editModal.on('shown.bs.modal', function () { $editCode.trigger('focus').trigger('select'); });
+    $editModal.on('hidden.bs.modal', function () { $editingRow = null; editError(''); });
+    $editCode.on('input', function () { editError(''); });
+
+    $('#upcEditForm').on('submit', function (e) {
+        e.preventDefault();
+        if (!$editingRow) { return; }
+        var value = $.trim($editCode.val());
+        // Same rules as the server, said before sending.
+        if (!value) { editError('Enter the unique code.'); return; }
+        if (!/^[A-Za-z0-9\-\/]+$/.test(value)) { editError('The unique code may contain letters, digits, - and / only.'); return; }
+
+        var $row = $editingRow;
+        var $submit = $('#upcEditSubmit').prop('disabled', true);
+        send(ROUTES.update.replace('__ID__', idOf($row)), { _method: 'PUT', unique_code: value })
+            .done(function (res) {
+                $row.find('.upc-cell-code').text(res.unique_code);
+                dt.row($row).invalidate('dom').draw(false);
+                bootstrap.Modal.getOrCreateInstance($editModal[0]).hide();
+                Swal.fire({ icon: 'success', title: 'Updated', text: res.message });
+            })
+            .fail(function (xhr) {
+                // A refusal is shown under the box, so the code can be changed and sent again.
+                if (xhr.status === 422 && xhr.responseJSON && xhr.responseJSON.message) {
+                    editError(xhr.responseJSON.message);
+                } else {
+                    showError(xhr);
+                }
+            })
+            .always(function () { $submit.prop('disabled', false); });
+    });
 
     // The bulk buttons are always shown; with nothing ticked they say so instead of acting.
     // Bound before CoeGrid.confirmDelete so this runs first and can stop its handler.

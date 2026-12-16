@@ -26,14 +26,13 @@ use Illuminate\Support\Facades\Validator;
  *   index — one row per OT: OT Name, User Name, per course the number of subject codes
  *           held, Status, View.
  *   ot    — one OT's codes (opened by a count, preset to that course, or by View):
- *           Course, Subject, Unique Code, Status, with Freeze / Delete.
+ *           Course, Subject, Unique Code, Status, with Edit / Freeze / Delete.
  *
  * Codes are generated per course + batch + subject, in name order, as prefix + a running
  * number whose width is the width of "Count Start from" as typed (UC- + 0324 → UC-0324).
  * Generating again never changes a code already given: only OTs without a code for that
- * subject get one, numbered on from the subject's highest code of that prefix. Codes are
- * never edited by hand: delete a pending code and generate again. A frozen code cannot be
- * deleted.
+ * subject get one, numbered on from the subject's highest code of that prefix. A pending
+ * code can be corrected by hand (Edit, update()); a frozen code cannot be edited or deleted.
  *
  * Scopes: `active` — courses that are active and not past their end date; `archived` — the rest.
  */
@@ -382,6 +381,125 @@ class UniqueParticipantCodeController extends Controller
         }
 
         return response()->json(['message' => $message, 'deleted_ids' => $deletable]);
+    }
+
+    /**
+     * Edit (one OT's codes): correct a pending code by hand. Only the code changes; course,
+     * batch, subject and OT stay. Refused when the code is frozen, when another OT already has
+     * the new code for this course + batch + subject, or when the code is already given to a
+     * faculty on a drive of the course (Assign Faculty → Select Unique Codes stores the code
+     * text, so renaming it would drop the OT from that faculty's list; decided: refuse, unassign
+     * it on the drive first). Marks are kept by OT, not by code, so they are not affected.
+     */
+    public function update(Request $request, int $code): JsonResponse
+    {
+        $validator = Validator::make($request->all(), [
+            'unique_code' => ['required', 'string', 'max:50', self::PREFIX_REGEX],
+        ], [
+            'unique_code.required' => 'Enter the unique code.',
+            'unique_code.max' => 'The unique code may be at most 50 characters.',
+            'unique_code.regex' => 'The unique code may contain letters, digits, - and / only.',
+        ]);
+        if ($validator->fails()) {
+            return $this->fail($validator->errors()->first());
+        }
+        $value = trim($validator->validated()['unique_code']);
+
+        try {
+            $old = DB::transaction(function () use ($code, $value) {
+                $record = ParticipantCode::whereKey($code)->lockForUpdate()->first();
+                if ($record === null) {
+                    throw new \DomainException('That code no longer exists. Reload the page.');
+                }
+                if ($record->isFrozen()) {
+                    throw new \DomainException('This code is frozen and can no longer be edited.');
+                }
+
+                $old = trim((string) $record->unique_code);
+                if ($value === $old) {
+                    return $old;
+                }
+
+                $taken = ParticipantCode::where('course_master_pk', $record->course_master_pk)
+                    ->where('batch', $record->batch)
+                    ->where('subject_master_pk', $record->subject_master_pk)
+                    ->where('unique_code', $value)
+                    ->whereKeyNot($record->pk)
+                    ->exists();
+                if ($taken) {
+                    throw new \DomainException("Code {$value} is already used by another OT for this subject. Choose a different code.");
+                }
+
+                if (($assigned = $this->assignedOnDrive($record, $old)) !== null) {
+                    throw new \DomainException($assigned);
+                }
+
+                $record->fill([
+                    'unique_code' => $value,
+                    'modified_by' => Auth::id(),
+                    'modified_date' => now(),
+                ])->save();
+
+                return $old;
+            });
+        } catch (\DomainException $e) {
+            return $this->fail($e->getMessage());
+        } catch (\Illuminate\Database\QueryException $e) {
+            // 1062: someone else gave that code in the same course + batch + subject meanwhile.
+            if ((int) ($e->errorInfo[1] ?? 0) === 1062) {
+                return $this->fail("Code {$value} was just given to another OT for this subject. Choose a different code.");
+            }
+            Log::error('COE participant code edit failed', ['pk' => $code, 'exception' => $e->getMessage()]);
+
+            return $this->fail('The code could not be updated. Nothing was changed.', 500);
+        }
+
+        if ($old !== $value) {
+            Log::info('COE participant code edited', ['pk' => $code, 'from' => $old, 'to' => $value, 'by' => Auth::id()]);
+        }
+
+        return response()->json([
+            'message' => $old === $value ? "The code is unchanged ({$value})." : "Code {$old} changed to {$value}.",
+            'unique_code' => $value,
+        ]);
+    }
+
+    /**
+     * Where a code is given to a faculty on a drive of its course and subject (not Closed),
+     * as the refusal message; null when it is given nowhere. faculty_unique_codes is
+     * {faculty name: [codes]} (or a single code on older rows).
+     */
+    private function assignedOnDrive(ParticipantCode $record, string $code): ?string
+    {
+        $maps = DB::table('examination_drive_component_maps as m')
+            ->join('examination_drives as d', 'd.id', '=', 'm.examination_drive_id')
+            ->leftJoin('component_master as c', 'c.pk', '=', 'm.component_master_pk')
+            ->where('d.course_master_pk', $record->course_master_pk)
+            ->where('m.subject_master_pk', $record->subject_master_pk)
+            ->where('d.status', '!=', \App\Models\ExaminationDrive::STATUS_CLOSED)
+            ->whereNotNull('m.faculty_unique_codes')
+            ->orderBy('d.drive_name')
+            ->get(['m.faculty_unique_codes', 'd.drive_name', 'c.component_name']);
+
+        foreach ($maps as $map) {
+            $assigned = json_decode((string) $map->faculty_unique_codes, true);
+            if (! is_array($assigned)) {
+                continue;
+            }
+            foreach ($assigned as $faculty => $codes) {
+                foreach ((array) $codes as $given) {
+                    if (is_scalar($given) && strcasecmp(trim((string) $given), $code) === 0) {
+                        $where = $this->clean($map->drive_name)
+                            . ($map->component_name ? ' (' . $this->clean($map->component_name) . ')' : '');
+
+                        return "Code {$code} is already given to {$this->clean((string) $faculty)} on the examination drive {$where}. "
+                            . 'Remove it from that faculty on the drive setup first, then edit it.';
+                    }
+                }
+            }
+        }
+
+        return null;
     }
 
     /** @return Collection<int, array<string, mixed>> */

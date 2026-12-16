@@ -8,6 +8,21 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-16: Unique Participant Code: Edit a pending code (one OT's codes).** Design: Action =
+  Edit · Freeze · Delete. Brings back hand edit (removed 2026-11-23 in `5128593df`, "it broke the
+  sequence"; the client's design asks for it). `PUT unique-participant-code/{code}`
+  (`unique-participant-code.update`, `UniqueParticipantCodeController::update`): only the code
+  changes (course, batch, subject, OT, status kept), same characters as a prefix (letters, digits,
+  `-`, `/`, max 50), run under `lockForUpdate`. Refused (422, shown under the box): frozen; another
+  OT has it in the same course + batch + subject; **already given to a faculty on a drive of the
+  course + subject that is not Closed** (`assignedOnDrive()`, reads `faculty_unique_codes`;
+  decided: refuse, "Remove it from that faculty on the drive setup first"; renaming would drop the
+  OT from that faculty's list). Marks are kept by OT, so they are untouched. Edit dialog
+  `#upcEditModal` (Course / Batch / Subject read-only). Logged (`COE participant code edited`).
+  Not done: the design's Delete on a Frozen row (a frozen code still can't be deleted). Tests:
+  `CoeParticipantCodeEditTest` (own fixture: `CoeParticipantCodeFlowTest` skips on dev, needing a
+  cohort with no codes).
+
 - **2026-12-16: Inactivity screen-out on question paper screens (first: faculty My Question Paper
   list, 2 minutes).** Client: screen-out time reduced to 2 minutes on the question paper screens of
   faculty, Rajbhasha and COE; rolled out one screen first for testing. Reusable: a screen adds
@@ -1206,12 +1221,13 @@ system row excluded); the subject's faculty writes them all.
   in-service course's OTs spread over many batches, so each batch is generated separately, on
   both Roll Numbers and UPC. Freeze is per row; no unfreeze. **Generating again never
   changes a code already given**: only OTs without a code for the subject get one, numbered on
-  from the course + batch + subject's highest code of that prefix. **No hand edit**: delete a pending code and
-  Generate again. Two screens: the OT list (`index`: OT Name, User Name from `user_credentials`,
+  from the course + batch + subject's highest code of that prefix. **Hand edit of a pending code**
+  (2026-12-16, one OT's codes → Edit; refused when frozen, taken in the subject, or given to a
+  faculty on a not-Closed drive). Two screens: the OT list (`index`: OT Name, User Name from `user_credentials`,
   one column per course with the OT's code count, Status = Frozen once all their codes are,
   View; filters Course, Status; a checkbox per OT, and Delete / Freeze Selected act on every code
   of the ticked OTs, frozen ones kept) and one OT's codes (`ot`, opened by a count with `?course=` or by
-  View: Course, Subject, Unique Code, Status, Freeze / Delete, Delete / Freeze Selected). The
+  View: Course, Subject, Unique Code, Status, Edit / Freeze / Delete, Delete / Freeze Selected). The
   Generate modal is the shared partial `unique_participant_code/_generate`.
 - **Roll No ↔ Unique Code Mapping** (`RollCodeMapping`): read-only, confidential (undoes
   the anonymity), COE only. One row per OT per subject code (+ one "Unique code missing" row

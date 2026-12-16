@@ -11,7 +11,7 @@ use Tests\TestCase;
 
 /**
  * COE → Unique Participant Code, one code per OT per subject: generate, regenerate,
- * per-subject independence, the in-subject clash check, freeze, delete, no hand edit,
+ * per-subject independence, the in-subject clash check, freeze, delete (hand edit: CoeParticipantCodeEditTest),
  * the grid's columns and the By OT view. Development database, in a transaction.
  */
 class CoeParticipantCodeFlowTest extends TestCase
@@ -215,15 +215,10 @@ class CoeParticipantCodeFlowTest extends TestCase
             ->where('subject_master_pk', $this->subject)->where('unique_code', 'ZZT-0325')->value('student_master_pk'));
     }
 
-    public function test_freeze_and_delete_and_no_hand_edit(): void
+    public function test_freeze_and_delete(): void
     {
         $this->generate()->assertOk();
         [$a, $b, $c] = $this->codes()->take(3)->all();
-
-        // No hand edit: it broke the sequence. The route is gone.
-        $this->actingAs($this->admin)->putJson('/admin/coe/unique-participant-code/'.$a->pk, ['unique_code' => 'ZZE-1'])
-            ->assertNotFound();
-        $this->assertSame($a->unique_code, $a->fresh()->unique_code);
 
         // Freeze, idempotently.
         $this->actingAs($this->admin)->postJson(route('admin.coe.unique-participant-code.freeze'), ['ids' => [$a->pk, $b->pk]])
@@ -287,7 +282,7 @@ class CoeParticipantCodeFlowTest extends TestCase
         $screen->assertSee('<th scope="col">Subject Name</th>', false)
                ->assertSee('<th scope="col">Unique Code</th>', false)
                ->assertSee('id="upcFreezeAllBtn"', false)
-               ->assertDontSee('coe-act--edit', false);
+               ->assertDontSee('class="coe-act coe-act--edit"', false);   // both codes were frozen above: no Edit
 
         $this->actingAs($this->admin)->get(route('admin.coe.unique-participant-code.ot', ['student' => 999999999]))->assertNotFound();
     }
