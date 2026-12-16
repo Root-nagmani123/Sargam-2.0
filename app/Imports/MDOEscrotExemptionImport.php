@@ -9,7 +9,9 @@ use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Events\BeforeSheet;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
+use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 /**
  * Bulk import for MDO/Escort Exemption duty assignments.
@@ -59,18 +61,74 @@ class MDOEscrotExemptionImport implements ToCollection, WithHeadingRow, WithEven
     {
         return [
             BeforeSheet::class => function (BeforeSheet $event) {
-                $sheet = $event->getDelegate();
-
-                foreach ($sheet->getMergeCells() as $range) {
-                    $cells = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::extractAllCellReferencesInRange($range);
-                    $value = $sheet->getCell($cells[0])->getValue();
-
-                    foreach (array_slice($cells, 1) as $coordinate) {
-                        $sheet->getCell($coordinate)->setValue($value);
-                    }
-                }
+                $this->fillMergedCells($event->getSheet()->getDelegate());
             },
         ];
+    }
+
+    /**
+     * Copy each merged range's top-left value into the other cells of the range,
+     * but only into rows that hold data of their own.
+     *
+     * A merge's declared area is one attribute in the sheet XML and is not bounded
+     * by the upload size: a Date column merged from C2 to the last row of the sheet
+     * covers a million cells in a 6 KB file. Expanding it in full created a cell per
+     * coordinate and exhausted memory. So the copy is limited to the rows that hold a
+     * value in the file, and to the columns up to the last one holding a value, and
+     * the cost tracks the cells actually stored in the file.
+     *
+     * Rows of a merge that hold nothing else stay blank, as they were before merged
+     * cells were copied, so collection() still skips them as empty rows instead of
+     * reporting "OT Code is required" for rows the user never filled.
+     */
+    private function fillMergedCells(Worksheet $sheet): void
+    {
+        $mergeRanges = $sheet->getMergeCells();
+        if (empty($mergeRanges)) {
+            return;
+        }
+
+        // Rows holding at least one non-blank value, read before anything is copied.
+        $rowsWithData = [];
+        $lastDataColumn = 0;
+        $cells = $sheet->getCellCollection();
+        foreach ($cells->getCoordinates() as $coordinate) {
+            $cell = $cells->get($coordinate);
+            $value = $cell ? $cell->getValue() : null;
+            if ($value === null || trim((string) $value) === '') {
+                continue;
+            }
+            [$column, $row] = Coordinate::indexesFromString($coordinate);
+            $rowsWithData[$row] = true;
+            $lastDataColumn = max($lastDataColumn, $column);
+        }
+        if (empty($rowsWithData)) {
+            return;
+        }
+        $lastDataRow = max(array_keys($rowsWithData));
+
+        foreach ($mergeRanges as $range) {
+            [[$firstColumn, $firstRow], [$lastColumn, $lastRow]] = Coordinate::rangeBoundaries($range);
+            $firstColumn = (int) $firstColumn;
+            $firstRow = (int) $firstRow;
+            $lastColumn = min((int) $lastColumn, $lastDataColumn);
+            $lastRow = min((int) $lastRow, $lastDataRow);
+
+            $topLeft = Coordinate::stringFromColumnIndex($firstColumn) . $firstRow;
+            $value = $sheet->getCell($topLeft)->getValue();
+
+            for ($row = $firstRow; $row <= $lastRow; $row++) {
+                if (!isset($rowsWithData[$row])) {
+                    continue;
+                }
+                for ($column = $firstColumn; $column <= $lastColumn; $column++) {
+                    if ($row === $firstRow && $column === $firstColumn) {
+                        continue;
+                    }
+                    $sheet->getCell(Coordinate::stringFromColumnIndex($column) . $row)->setValue($value);
+                }
+            }
+        }
     }
 
     public function collection(Collection $rows)

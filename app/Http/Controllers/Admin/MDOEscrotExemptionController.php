@@ -316,7 +316,9 @@ class MDOEscrotExemptionController extends Controller
 
             // Read-only mode skips merged-cell ranges, so a Date merged across
             // several rows reached the importer blank. Turn it off for this
-            // import only (files are capped at 5 MB) and restore it afterwards.
+            // import only and restore it afterwards. The 5 MB upload cap does
+            // not bound a merge's declared area; the importer's merged-cell
+            // copy limits itself to the rows that hold data.
             $readOnly = config('excel.imports.read_only', true);
             config(['excel.imports.read_only' => false]);
             try {
