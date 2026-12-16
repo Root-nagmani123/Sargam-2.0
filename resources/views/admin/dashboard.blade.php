@@ -225,7 +225,7 @@ $greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good
                     </div>
                 </div>
                 <div class="dashboard-hero-tools ms-auto d-flex flex-wrap align-items-center gap-2">
-                    @if($customiseCards->isNotEmpty() || $customisePanels->isNotEmpty())
+                    @if($customiseCards->isNotEmpty() || ($customiseModules ?? collect())->isNotEmpty() || $customisePanels->isNotEmpty())
                     <button type="button" class="btn btn-outline-primary dashboard-hero-btn d-inline-flex align-items-center gap-2"
                         data-bs-toggle="modal" data-bs-target="#dashboardCustomiseModal">
                         <i class="bi bi-sliders" aria-hidden="true"></i> Customise

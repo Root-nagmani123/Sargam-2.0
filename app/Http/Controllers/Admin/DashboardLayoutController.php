@@ -4,15 +4,17 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\DashboardCard;
+use App\Services\SidebarMenu\SidebarMenuTree;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Customise on the dashboard: a login reorders and hides the cards and panels its roles have
- * on one module's dashboard. Only keys assigned to the login's roles on that module are kept,
- * so a layout can hide or reorder what Assign Dashboard gave, never add to it.
+ * Customise on the dashboard: a login reorders and hides the cards, panels and module cards it
+ * has on one module's dashboard. Only keys it has there are kept: the cards assigned to its roles
+ * on that module, and the module cards its sidebar gives it there (SidebarMenuTree). So a layout
+ * can hide or reorder what the login already sees, never add to it.
  */
 class DashboardLayoutController extends Controller
 {
@@ -26,7 +28,10 @@ class DashboardLayoutController extends Controller
             'hidden.*' => ['string', 'max:100', 'distinct'],
         ]);
         $module = $this->module($data['category']);
-        $assigned = DashboardCard::assignedTo($this->roleIds(), $module->id)->pluck('key')->all();
+        $assigned = array_merge(
+            DashboardCard::assignedTo($this->roleIds(), $module->id)->pluck('key')->all(),
+            app(SidebarMenuTree::class)->moduleCards($module)->pluck('key')->all()
+        );
         $keep = fn (array $keys) => array_values(array_intersect($keys, $assigned));
 
         // One atomic INSERT ... ON DUPLICATE KEY UPDATE on the (user_id, sidebar_category_id) unique

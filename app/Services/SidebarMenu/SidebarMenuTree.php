@@ -128,7 +128,7 @@ class SidebarMenuTree
      * top-level menu instead). Built from the sidebar's own rows and rules, so a
      * menu added, disabled, re-routed or re-permissioned changes both at once.
      *
-     * @return Collection<int, array{title: string, icon: string, description: string, href: string, target: string, count: int, links: Collection}>
+     * @return Collection<int, array{key: string, title: string, icon: string, description: string, href: string, target: string, count: int, links: Collection}>
      */
     public function moduleCards(?SidebarCategory $category): Collection
     {
@@ -146,13 +146,16 @@ class SidebarMenuTree
         foreach ($category->groups()->with('menus.children')->get() as $group) {
             $units = $perMenu
                 ? $this->visibleMenus($group, $isAdmin, $permissions)->map(fn (array $row) => [
+                    'module-menu:'.$row['menu']->id,
                     $row['menu']->name,
                     $row['menu']->icon,
                     $row['children']->isNotEmpty() ? $row['children'] : collect([$row['menu']]),
                 ])
-                : collect([[$group->name, $group->icon, $this->visibleLinks($group, $isAdmin, $permissions)]]);
+                : collect([['module:'.$group->id, $group->name, $group->icon, $this->visibleLinks($group, $isAdmin, $permissions)]]);
 
-            foreach ($units as [$title, $icon, $menus]) {
+            // The key is the card's Customise key (user_dashboard_layouts). The colon keeps it apart
+            // from dashboard_cards keys, which are Str::slug($label, '_') and so never hold one.
+            foreach ($units as [$key, $title, $icon, $menus]) {
                 $links = $menus
                     ->reject(fn (Menu $m) => $this->isDashboardLink($m))
                     ->map(fn (Menu $m) => $this->link($m))
@@ -167,6 +170,7 @@ class SidebarMenuTree
                 $open = $links->first(fn (array $l) => ! str_starts_with($l['href'], $errorPrefix)) ?? $links->first();
 
                 $cards->push([
+                    'key' => $key,
                     'group_id' => $group->id,
                     'title' => $title,
                     'icon' => $this->icon($icon),

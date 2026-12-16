@@ -290,4 +290,54 @@ class DashboardModuleCardsTest extends TestCase
         $this->assertSame(['pending_bills'], $result[0]['queue_keys']);
         $this->assertSame(['pending_requests'], $result[1]['queue_keys']);
     }
+
+    private function saveLayout(int $category, array $order, array $hidden): void
+    {
+        $this->postJson(route('admin.dashboard.layout.store'), ['category' => $category, 'order' => $order, 'hidden' => $hidden])->assertOk();
+    }
+
+    private function savedLayout(User $user): array
+    {
+        $row = DB::table('user_dashboard_layouts')->where('user_id', $user->pk)->where('sidebar_category_id', $this->setupId)->first();
+
+        return [json_decode($row->card_order, true), json_decode($row->hidden_cards, true)];
+    }
+
+    public function test_customise_hides_and_reorders_module_cards(): void
+    {
+        $ids = $this->fixtureGroup();
+        $user = $this->staffWithRole('Super Admin');
+        DB::table('user_dashboard_layouts')->where('user_id', $user->pk)->delete();
+        $this->as($user, ['Super Admin']);
+        $fixture = 'module:'.$ids['group'];
+        $first = $this->cards()->first()['key'];
+        $homeGroup = 'module:'.DB::table('menu_groups')->where('category_id', '!=', $this->setupId)->where('is_active', '1')->value('id');
+
+        // Another tab's module and a made-up key are dropped; this tab's are kept.
+        $this->saveLayout($this->setupId, [$fixture, $homeGroup], [$first, 'module:999999']);
+        $this->assertSame([[$fixture], [$first]], $this->savedLayout($user));
+
+        $page = $this->get(route('admin.dashboard', ['category' => $this->setupId]))->assertOk();
+        $shown = $page->viewData('moduleCards')->pluck('key');
+        $this->assertSame($fixture, $shown->first(), 'the saved order puts it first');
+        $this->assertNotContains($first, $shown->all(), 'a hidden module card is not drawn');
+        // Customise still lists it, unticked, so it can be brought back.
+        $this->assertTrue($page->viewData('customiseModules')->firstWhere('key', $first)['hidden']);
+        $page->assertSee('id="dashboardCustomiseModules"', false);
+        $page->assertSee('id="dashboard-customise-'.$fixture.'"', false);
+    }
+
+    public function test_a_layout_keeps_only_module_cards_the_login_sees(): void
+    {
+        $ids = $this->fixtureGroup();
+        $user = $this->restrictedUser(['card_test_child']);
+        $other = 'module:'.DB::table('menu_groups')->where('category_id', $this->setupId)->where('id', '!=', $ids['group'])->where('is_active', '1')->value('id');
+
+        $this->saveLayout($this->setupId, [], [$other, 'module:'.$ids['group']]);
+
+        $this->assertSame([[], ['module:'.$ids['group']]], $this->savedLayout($user));
+        $html = $this->get(route('admin.dashboard', ['category' => $this->setupId]))->assertOk()->getContent();
+        $this->assertSame(0, substr_count($html, 'class="card module-card'));
+        $this->assertStringContainsString('You have hidden every card here', $html, 'the way back is offered');
+    }
 }

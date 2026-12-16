@@ -370,6 +370,9 @@ body.custom-loaded {
 #facultyColumnToggleGrid .colvis-item,
 #rpCardColumnToggleGrid .colvis-item,
 #noticeColumnToggleGrid .colvis-item,
+#dashboardCustomiseCards .colvis-item,
+#dashboardCustomiseModules .colvis-item,
+#dashboardCustomisePanels .colvis-item,
 #smeColumnToggleGrid .colvis-item {
     cursor: pointer;
     transition: border-color 0.15s ease, background-color 0.15s ease;
@@ -403,6 +406,9 @@ body.custom-loaded {
 #facultyColumnToggleGrid .colvis-item:hover,
 #rpCardColumnToggleGrid .colvis-item:hover,
 #noticeColumnToggleGrid .colvis-item:hover,
+#dashboardCustomiseCards .colvis-item:hover,
+#dashboardCustomiseModules .colvis-item:hover,
+#dashboardCustomisePanels .colvis-item:hover,
 #smeColumnToggleGrid .colvis-item:hover {
     border-color: #004384 !important;
     background-color: rgba(0, 67, 132, 0.04);
@@ -436,6 +442,9 @@ body.custom-loaded {
 #facultyColumnToggleGrid .colvis-item .form-check-input,
 #rpCardColumnToggleGrid .colvis-item .form-check-input,
 #noticeColumnToggleGrid .colvis-item .form-check-input,
+#dashboardCustomiseCards .colvis-item .form-check-input,
+#dashboardCustomiseModules .colvis-item .form-check-input,
+#dashboardCustomisePanels .colvis-item .form-check-input,
 #smeColumnToggleGrid .colvis-item .form-check-input {
     cursor: pointer;
     flex-shrink: 0;

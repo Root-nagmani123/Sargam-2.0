@@ -114,12 +114,15 @@ class DashboardCard extends Model
         return ['order' => $row ? $keys($row->card_order) : [], 'hidden' => $row ? $keys($row->hidden_cards) : []];
     }
 
-    /** $cards in the login's chosen order: ordered keys first, the rest after them in their default order. */
+    /**
+     * $cards in the login's chosen order: ordered keys first, the rest after them in their default order.
+     * A card is a DashboardCard or a module card row (SidebarMenuTree::moduleCards()): both carry a key.
+     */
     public static function orderByLayout(Collection $cards, array $layout): Collection
     {
         $position = array_flip($layout['order']);
 
-        return $cards->values()->sortBy(fn ($card, $i) => $position[$card->key] ?? count($position) + $i)->values();
+        return $cards->values()->sortBy(fn ($card, $i) => $position[data_get($card, 'key')] ?? count($position) + $i)->values();
     }
 
     /** Cards any of $roleIds has on module $moduleId's dashboard. */
