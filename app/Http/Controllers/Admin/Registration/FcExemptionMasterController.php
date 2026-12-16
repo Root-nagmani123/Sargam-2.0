@@ -207,18 +207,34 @@ class FcExemptionMasterController extends Controller
      * OT code for a roster row. user_id is the login username (the roster's own
      * generated_OT_code is never filled). A row with no username falls back to the trainee
      * whose phone AND email both match it; either alone is not taken as the same person.
+     * Needs joinContactOtCode() on the same query.
      */
     private function rosterOtCodeSql(string $alias): string
     {
         $byLogin = fc_report_ot_code_sql("NULLIF(TRIM({$alias}.user_id), '')");
-        $byContact = "(SELECT NULLIF(TRIM(fb.generated_OT_code), '') FROM student_master fb"
-            ." WHERE NULLIF(TRIM({$alias}.user_id), '') IS NULL"
-            ." AND NULLIF(TRIM({$alias}.contact_no), '') IS NOT NULL AND NULLIF(TRIM({$alias}.email), '') IS NOT NULL"
-            ." AND TRIM(fb.contact_no) = TRIM({$alias}.contact_no)"
-            ." AND LOWER(TRIM(fb.email)) = LOWER(TRIM({$alias}.email))"
-            ." AND NULLIF(TRIM(fb.generated_OT_code), '') IS NOT NULL LIMIT 1)";
 
-        return "COALESCE({$byLogin}, {$byContact})";
+        return "COALESCE({$byLogin}, CASE WHEN NULLIF(TRIM({$alias}.user_id), '') IS NULL THEN otfb.code END)";
+    }
+
+    /**
+     * Joins `otfb`: one row per phone+email pair in student_master that maps to exactly one
+     * OT code, built once per query instead of scanning student_master for every roster row.
+     * A pair shared by trainees with different codes is left out, so it never resolves.
+     */
+    private function joinContactOtCode($query, string $alias): void
+    {
+        $pairs = DB::table('student_master')
+            ->selectRaw('TRIM(contact_no) AS contact, LOWER(TRIM(email)) AS email, MIN(TRIM(generated_OT_code)) AS code')
+            ->whereRaw("NULLIF(TRIM(contact_no), '') IS NOT NULL")
+            ->whereRaw("NULLIF(TRIM(email), '') IS NOT NULL")
+            ->whereRaw("NULLIF(TRIM(generated_OT_code), '') IS NOT NULL")
+            ->groupByRaw('TRIM(contact_no), LOWER(TRIM(email))')
+            ->havingRaw('COUNT(DISTINCT TRIM(generated_OT_code)) = 1');
+
+        $query->leftJoinSub($pairs, 'otfb', function ($join) use ($alias) {
+            $join->on('otfb.contact', '=', DB::raw("TRIM({$alias}.contact_no)"))
+                ->on('otfb.email', '=', DB::raw("LOWER(TRIM({$alias}.email))"));
+        });
     }
 
     private function exemptionListQuery($filter, $typeFilter)
@@ -249,6 +265,7 @@ class FcExemptionMasterController extends Controller
             )
             ->orderBy('r.created_date')
             ->whereIn('r.application_type', [1, 2]);  // Only show records with either registration or exemption
+        $this->joinContactOtCode($query, 'r');
         // ->where('e.visible', 1);
         // ->where('r.fc_exemption_master_pk', '!=', 0);
 
@@ -305,6 +322,7 @@ class FcExemptionMasterController extends Controller
                 return $query->where('d.application_type', $appType);
             })
             ->orderBy('d.created_date', 'desc')
+            ->tap(fn ($q) => $this->joinContactOtCode($q, 'd'))
             ->get();
 
 
