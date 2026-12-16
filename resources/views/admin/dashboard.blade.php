@@ -355,7 +355,64 @@ $greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good
 
         @include('admin.dashboard.partials.ot-drive-banner-slider', ['driveSlides' => $driveSlides ?? []])
 
+        {{-- Favourites: re-rendered by DashboardFavouriteController after each star / unstar. --}}
+        <div id="dashboardFavourites" data-url="{{ route('admin.dashboard.favourites.store') }}">
+            @include('admin.dashboard.partials.favourites')
+        </div>
+        <p id="dashboardFavouritesStatus" class="visually-hidden" role="status" aria-live="polite"></p>
+
         @include('admin.dashboard.partials.module-cards')
+        <script>
+            (function () {
+                'use strict';
+                var box = document.getElementById('dashboardFavourites');
+                if (!box) { return; }
+                var status = document.getElementById('dashboardFavouritesStatus');
+                var token = (document.querySelector('meta[name="csrf-token"]') || {}).content || '{{ csrf_token() }}';
+                var setState = function (btn, on) {
+                    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+                    btn.title = on ? 'Remove from favourites' : 'Add to favourites';
+                    btn.querySelector('.bi').className = 'bi ' + (on ? 'bi-star-fill' : 'bi-star');
+                };
+
+                // Every star on the page (strip, card menus, one-menu cards) goes through here.
+                document.addEventListener('click', function (e) {
+                    var btn = e.target.closest('.dashboard-fav-toggle');
+                    if (!btn || btn.disabled) { return; }
+                    e.preventDefault();
+                    var id = btn.getAttribute('data-menu-id');
+                    var name = btn.getAttribute('data-menu-name');
+                    var on = btn.getAttribute('aria-pressed') !== 'true';
+                    var fromStrip = box.contains(btn);
+                    btn.disabled = true;
+                    fetch(box.getAttribute('data-url'), {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': token, 'X-Requested-With': 'XMLHttpRequest' },
+                        body: JSON.stringify({ menu_id: Number(id), favourite: on })
+                    }).then(function (r) {
+                        return r.json().catch(function () { return {}; }).then(function (data) {
+                            if (!r.ok) { throw new Error(data.message || 'Could not update your favourites. Please try again.'); }
+                            return data;
+                        });
+                    }).then(function (data) {
+                        box.innerHTML = data.html;
+                        document.querySelectorAll('.dashboard-fav-toggle[data-menu-id="' + id + '"]').forEach(function (b) { setState(b, data.favourite); });
+                        status.textContent = data.favourite ? name + ' added to favourites' : name + ' removed from favourites';
+                        // The pressed star was in the strip and is gone: keep focus in the strip, or move on to the modules.
+                        if (fromStrip) {
+                            var next = box.querySelector('.dashboard-fav-toggle') || document.querySelector('#dashboardModuleGrid .stretched-link');
+                            if (next) { next.focus(); }
+                        }
+                    }).catch(function (err) {
+                        status.textContent = err.message;
+                        if (window.Swal) { Swal.fire({ icon: 'error', title: 'Favourites', text: err.message }); }
+                    }).finally(function () {
+                        btn.disabled = false;
+                    });
+                });
+            })();
+        </script>
 
         {{-- Module cards fill the page, but a login that hid every card still needs the way back. --}}
         @php $noModuleCards = ($moduleCards ?? collect())->isEmpty(); @endphp

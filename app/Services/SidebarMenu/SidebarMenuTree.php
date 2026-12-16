@@ -6,6 +6,7 @@ use App\Models\SidebarMenu\Menu;
 use App\Models\SidebarMenu\MenuGroup;
 use App\Models\SidebarMenu\SidebarCategory;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Which sidebar menus the signed-in user sees, and where each one links.
@@ -15,6 +16,12 @@ use Illuminate\Support\Collection;
  */
 class SidebarMenuTree
 {
+    /** Most favourites one login keeps: the strip is a shortcut row, not a second sidebar. */
+    public const MAX_FAVOURITES = 24;
+
+    /** allVisibleLinks() for this instance's request, built once. */
+    private ?Collection $allLinks = null;
+
     public function __construct(
         protected MenuRouteMatcher $routeMatcher
     ) {}
@@ -74,10 +81,11 @@ class SidebarMenuTree
             ->values();
     }
 
-    /** ['name', 'href', 'target', 'route'] for one menu, exactly as the sidebar renders its link. */
+    /** ['id', 'name', 'href', 'target', 'route'] for one menu, exactly as the sidebar renders its link. */
     public function link(Menu $menu): array
     {
         return [
+            'id' => (int) $menu->id,
             'name' => $menu->name,
             'href' => $this->routeMatcher->resolveHref($menu->route, $menu->id, $menu->attachment ?? null),
             'target' => $this->linkTarget($menu),
@@ -193,22 +201,68 @@ class SidebarMenuTree
      */
     public function categoryIdsWithCards(): array
     {
-        $viewer = $this->viewer();
-        if (! $viewer) {
-            return [];
-        }
-        [$isAdmin, $permissions] = $viewer;
-
-        return MenuGroup::where('is_active', '1') // enum('1','0')
-            ->with('menus.children')
-            ->get()
-            ->filter(fn (MenuGroup $group) => $this->visibleLinks($group, $isAdmin, $permissions)
-                ->contains(fn (Menu $m) => ! $this->isDashboardLink($m)))
-            ->pluck('category_id')
-            ->map(fn ($id) => (int) $id)
+        return $this->allVisibleLinks()
+            ->map(fn (array $row) => (int) $row['group']->category_id)
             ->unique()
             ->values()
             ->all();
+    }
+
+    /** Whether this login may keep $menuId as a favourite: it is a link its sidebar shows. */
+    public function isFavouritable(int $menuId): bool
+    {
+        return $this->allVisibleLinks()->contains(fn (array $row) => (int) $row['menu']->id === $menuId);
+    }
+
+    /**
+     * The login's favourite menus, oldest first, as link() rows plus their module's
+     * name and an icon. Only those its sidebar still shows: a revoked permission or a
+     * disabled menu drops out here while its user_favourite_menus row stays.
+     */
+    public function favourites(int $userId): Collection
+    {
+        $ids = DB::table('user_favourite_menus')->where('user_id', $userId)->orderBy('id')->pluck('menu_id');
+        if ($ids->isEmpty()) {
+            return collect();
+        }
+
+        $visible = $this->allVisibleLinks()->keyBy(fn (array $row) => (int) $row['menu']->id);
+
+        return $ids->map(fn ($id) => $visible->get((int) $id))
+            ->filter()
+            ->map(fn (array $row) => $this->link($row['menu']) + [
+                'module' => $row['group']->name,
+                'icon' => $this->icon(filled($row['menu']->icon) ? $row['menu']->icon : $row['group']->icon),
+            ])
+            ->values();
+    }
+
+    /**
+     * Every link this login's sidebar shows, as ['menu' => Menu, 'group' => MenuGroup],
+     * the dashboard's own menu left out. One pass over every group of every live tab
+     * (a handful of queries, not one set per tab): the header runs it on every page.
+     */
+    private function allVisibleLinks(): Collection
+    {
+        if ($this->allLinks !== null) {
+            return $this->allLinks;
+        }
+
+        $viewer = $this->viewer();
+        if (! $viewer) {
+            return $this->allLinks = collect();
+        }
+        [$isAdmin, $permissions] = $viewer;
+
+        return $this->allLinks = MenuGroup::where('is_active', '1') // enum('1','0')
+            ->whereIn('category_id', SidebarCategory::where('is_active', '1')->select('id'))
+            ->orderBy('order')
+            ->with('menus.children')
+            ->get()
+            ->flatMap(fn (MenuGroup $group) => $this->visibleLinks($group, $isAdmin, $permissions)
+                ->reject(fn (Menu $m) => $this->isDashboardLink($m))
+                ->map(fn (Menu $m) => ['menu' => $m, 'group' => $group]))
+            ->values();
     }
 
     /** The dashboard's own menu: as a card it would open the page it sits on. */

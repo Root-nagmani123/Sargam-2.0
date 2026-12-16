@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Services\SidebarMenu\MenuRouteMatcher;
 use App\Services\SidebarMenu\SidebarMenuTree;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Testing\TestResponse;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
@@ -339,5 +340,86 @@ class DashboardModuleCardsTest extends TestCase
         $html = $this->get(route('admin.dashboard', ['category' => $this->setupId]))->assertOk()->getContent();
         $this->assertSame(0, substr_count($html, 'class="card module-card'));
         $this->assertStringContainsString('You have hidden every card here', $html, 'the way back is offered');
+    }
+
+    private function star(int $menuId, bool $on = true): TestResponse
+    {
+        return $this->postJson(route('admin.dashboard.favourites.store'), ['menu_id' => $menuId, 'favourite' => $on]);
+    }
+
+    private function favouriteRows(User $user): array
+    {
+        return DB::table('user_favourite_menus')->where('user_id', $user->pk)->orderBy('id')->pluck('menu_id')->map(fn ($v) => (int) $v)->all();
+    }
+
+    public function test_a_visible_menu_is_starred_shown_on_every_dashboard_and_unstarred(): void
+    {
+        $ids = $this->fixtureGroup();
+        $user = $this->staffWithRole('Super Admin');
+        DB::table('user_favourite_menus')->where('user_id', $user->pk)->delete();
+        $this->as($user, ['Super Admin']);
+
+        $this->star($ids['target'])->assertOk()->assertJson(['favourite' => true])
+            ->assertJsonPath('html', fn ($html) => str_contains($html, 'Target') && str_contains($html, 'Card Test Group'));
+        $this->star($ids['target'])->assertOk(); // starring twice keeps one row
+        $this->assertSame([$ids['target']], $this->favouriteRows($user));
+
+        $setup = $this->get(route('admin.dashboard', ['category' => $this->setupId]))->assertOk()->getContent();
+        $this->assertStringContainsString('id="dashboardFavouritesTitle"', $setup);
+        $this->assertMatchesRegularExpression('#data-menu-id="'.$ids['target'].'" data-menu-name="Target"\s+aria-pressed="true"#', $setup, 'the card menu shows it starred');
+        $this->assertMatchesRegularExpression('#data-menu-id="'.$ids['child'].'" data-menu-name="Child one"\s+aria-pressed="false"#', $setup);
+        $home = $this->get(route('admin.dashboard'))->assertOk()->getContent();
+        $this->assertStringContainsString('id="dashboardFavouritesTitle"', $home, 'favourites show on every tab');
+
+        $this->star($ids['target'], false)->assertOk()->assertJson(['favourite' => false]);
+        $this->assertSame([], $this->favouriteRows($user));
+        $this->assertStringNotContainsString('id="dashboardFavouritesTitle"', $this->get(route('admin.dashboard'))->getContent());
+    }
+
+    public function test_only_a_menu_the_sidebar_shows_can_be_starred(): void
+    {
+        // The dashboard's own menu is never a favourite, even for Super Admin.
+        $dashboardMenu = (int) DB::table('menus')->where('route', 'dashboard')->where('is_active', 1)->whereNull('deleted_at')->value('id');
+        $this->assertGreaterThan(0, $dashboardMenu, 'the Dashboard menu row exists');
+        $this->as($this->staffWithRole('Super Admin'), ['Super Admin']);
+        $this->star($dashboardMenu)->assertStatus(422);
+
+        $ids = $this->fixtureGroup();
+        $user = $this->restrictedUser(['card_test_child']);
+        DB::table('user_favourite_menus')->where('user_id', $user->pk)->delete();
+
+        $this->star($ids['target'])->assertStatus(422);   // no permission
+        $this->star($ids['hidden'])->assertStatus(422);   // inactive
+        $this->star($ids['box'])->assertStatus(422);      // empty container, not a link
+        $this->star(999999999)->assertStatus(422);        // no such menu
+        $this->star($ids['child'])->assertOk();
+        $this->assertSame([$ids['child']], $this->favouriteRows($user));
+    }
+
+    public function test_a_favourite_the_sidebar_no_longer_shows_drops_out(): void
+    {
+        $ids = $this->fixtureGroup();
+        $user = $this->restrictedUser(['card_test_child']);
+        DB::table('user_favourite_menus')->where('user_id', $user->pk)->delete();
+        $this->star($ids['child'])->assertOk();
+
+        DB::table('menus')->where('id', $ids['child'])->update(['is_active' => 0]);
+
+        $html = $this->get(route('admin.dashboard'))->assertOk()->getContent();
+        $this->assertStringNotContainsString('id="dashboardFavouritesTitle"', $html);
+        $this->assertSame([$ids['child']], $this->favouriteRows($user), 'the choice is kept; it shows again if the menu comes back');
+    }
+
+    public function test_favourites_are_capped(): void
+    {
+        $ids = $this->fixtureGroup();
+        $user = $this->restrictedUser(['card_test_child', 'card_test_target']);
+        DB::table('user_favourite_menus')->where('user_id', $user->pk)->delete();
+        $this->star($ids['child'])->assertOk();
+        DB::table('user_favourite_menus')->insert(collect(range(1, SidebarMenuTree::MAX_FAVOURITES - 1))
+            ->map(fn ($n) => ['user_id' => $user->pk, 'menu_id' => 900000000 + $n])->all());
+
+        $this->star($ids['target'])->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'up to '.SidebarMenuTree::MAX_FAVOURITES));
+        $this->star($ids['child'])->assertOk(); // one already kept is not a new one
     }
 }

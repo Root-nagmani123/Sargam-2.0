@@ -267,6 +267,8 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/dashboard/cards', [UserController::class, 'dashboardCards'])->name('admin.dashboard.cards');
     Route::post('/dashboard/layout', [\App\Http\Controllers\Admin\DashboardLayoutController::class, 'store'])->middleware('throttle:30,1')->name('admin.dashboard.layout.store');
     Route::delete('/dashboard/layout', [\App\Http\Controllers\Admin\DashboardLayoutController::class, 'destroy'])->middleware('throttle:30,1')->name('admin.dashboard.layout.destroy');
+    // Star / unstar a sidebar menu as a dashboard favourite (answers with the re-rendered strip).
+    Route::post('/dashboard/favourites', [\App\Http\Controllers\Admin\DashboardFavouriteController::class, 'store'])->middleware('throttle:60,1')->name('admin.dashboard.favourites.store');
     Route::get('/dashboard/feed', [UserController::class, 'dashboardFeed'])->name('admin.dashboard.feed');
     Route::get('/dashboard/students', [UserController::class, 'studentList'])->name('admin.dashboard.students');
     Route::get('/dashboard/ot-participants', [UserController::class, 'otParticipantsList'])->name('admin.dashboard.ot-participants');

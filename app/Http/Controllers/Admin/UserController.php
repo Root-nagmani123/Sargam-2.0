@@ -356,6 +356,9 @@ class UserController extends Controller
         $customiseModules = $allModuleCards
             ->map(fn ($c) => ['key' => $c['key'], 'label' => $c['title'], 'hidden' => in_array($c['key'], $layout['hidden'], true)]);
         $moduleCards = $allModuleCards->reject(fn ($c) => in_array($c['key'], $layout['hidden'], true))->values();
+        // The login's starred menus (shown on every dashboard), and their ids for the cards' star toggles.
+        $favourites = $menuTree->favourites((int) Auth::id());
+        $favouriteIds = $favourites->pluck('id')->all();
         $hiddenCardCount = count(array_intersect($layout['hidden'], array_merge($allCards->pluck('key')->all(), $allModuleCards->pluck('key')->all())));
 
         // An OT's drive cards (Club/ Society election, ECM), on Home only.
@@ -408,7 +411,9 @@ class UserController extends Controller
             'customisePanels',
             'hiddenCardCount',
             'moduleCards',
-            'customiseModules'
+            'customiseModules',
+            'favourites',
+            'favouriteIds'
         ));
     }
 
