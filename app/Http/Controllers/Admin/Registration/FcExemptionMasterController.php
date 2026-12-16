@@ -311,6 +311,9 @@ class FcExemptionMasterController extends Controller
         if ($format === 'xlsx' || $format === 'csv') {
             return Excel::download(new ExemptionDataExport($submissions), "exemption_data.$format");
         } elseif ($format === 'pdf') {
+            // DomPDF lays out every row at once: the full list peaks around 540 MB (939 rows),
+            // past the 512M default, so give this one export room.
+            @ini_set('memory_limit', '1024M');
             $pdf = Pdf::loadView('admin.forms.export.exemption_pdf', compact('submissions', 'filter', 'appType'));
             $pdf->setPaper('a4', 'landscape');
 
