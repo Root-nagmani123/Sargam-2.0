@@ -300,7 +300,7 @@
                                                 <td>{{ ($students->currentPage() - 1) * $students->perPage() + $loop->iteration }}
                                                 </td>
                                                 <td>{{ $student->full_name }}</td>
-                                                <td>{{ $student->ot_code ?: '—' }}</td>
+                                                <td>{{ $student->ot_code ? $student->ot_code . ($student->ot_course ? ' · ' . $student->ot_course : '') : '—' }}</td>
                                                 <td>{{ $student->pk }}</td>
 
                                                 @foreach ($fields as $fieldKey => $fieldLabel)

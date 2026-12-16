@@ -61,7 +61,7 @@ class IssueReportController extends Controller
             $reporterName = $reporter->user_name ?? ('User #' . $report->reported_by);
         }
         $otCode = DB::table('issue_reports')->where('id', $report->id)
-            ->value(DB::raw(IssueReport::reporterOtCodeSql()));
+            ->value(DB::raw(IssueReport::reporterOtLabelSql()));
         if ($otCode) {
             $reporterName .= ' (' . $otCode . ')';
         }

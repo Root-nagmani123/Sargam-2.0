@@ -24,7 +24,7 @@
                 <tr>
                     <td>{{ $users->firstItem() + $index }}</td>
                     <td>{{ $user->user_name }}</td>
-                    <td>{{ $user->ot_code ?: '—' }}</td>
+                    <td>{{ $user->ot_code ? $user->ot_code . ($user->ot_course ? ' · ' . $user->ot_course : '') : '—' }}</td>
                     <td>{{ trim($user->first_name . ' ' . $user->last_name) }}</td>
                     <td>{{ $user->email_id }}</td>
                     <td>{{ $user->mobile_no ?: '—' }}</td>

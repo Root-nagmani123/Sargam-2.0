@@ -104,7 +104,7 @@ class IssueReportDataTable extends DataTable
                 'uc.first_name as reporter_first',
                 'uc.last_name  as reporter_last',
                 'uc.user_name  as reporter_username',
-                DB::raw(IssueReport::reporterOtCodeSql().' as reporter_ot_code'),
+                DB::raw(IssueReport::reporterOtLabelSql().' as reporter_ot_code'),
             ]);
 
         $statusFilter = request('status_filter');

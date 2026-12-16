@@ -162,6 +162,13 @@ class FcJoiningDocumentController extends Controller
                 ->whereRaw("user_credentials.user_category = 'S'")
                 ->select('generated_OT_code')
                 ->limit(1)])
+            // OT codes repeat across courses, so the list shows the code's course beside it.
+            ->addSelect(['ot_course' => DB::table('student_master')
+                ->join('course_master', 'course_master.pk', '=', 'student_master.course_master_pk')
+                ->whereColumn('student_master.pk', 'user_credentials.user_id')
+                ->whereRaw("user_credentials.user_category = 'S'")
+                ->select('course_master.couse_short_name')
+                ->limit(1)])
             ->orderByRaw("CONCAT(user_name, ' ', last_name)");
 
 

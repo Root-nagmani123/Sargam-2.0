@@ -8100,7 +8100,7 @@ class UserController extends Controller
         $user_type = trim((string) $request->input('User_type', ''));
 
         $epoch = DataTableRedisCache::readListEpoch(self::ADMIN_USERS_INDEX_LIST_EPOCH_KEY);
-        $cacheKey = 'admin_users_index:v6:'.md5(json_encode([
+        $cacheKey = 'admin_users_index:v7:'.md5(json_encode([
             'epoch' => $epoch,
             'search' => $search,
             'user_type' => $user_type,
@@ -8175,6 +8175,8 @@ class UserController extends Controller
             ->leftJoin('student_master as sm', function ($join) {
                 $join->on('sm.pk', '=', 'uc.user_id')->where('uc.user_category', '=', 'S');
             })
+            // OT codes repeat across courses, so the list shows the code's course beside it.
+            ->leftJoin('course_master as smc', 'smc.pk', '=', 'sm.course_master_pk')
             ->select(
                 'uc.pk',
                 'uc.user_name',
@@ -8184,6 +8186,7 @@ class UserController extends Controller
                 'uc.mobile_no',
                 'uc.user_category as User_type',
                 'sm.generated_OT_code as ot_code',
+                'smc.couse_short_name as ot_course',
                 DB::raw("GROUP_CONCAT(DISTINCT r.name ORDER BY r.name SEPARATOR ', ') as roles")
             )
             ->groupBy(
@@ -8194,7 +8197,8 @@ class UserController extends Controller
                 'uc.email_id',
                 'uc.mobile_no',
                 'uc.user_category',
-                'sm.generated_OT_code'
+                'sm.generated_OT_code',
+                'smc.couse_short_name'
             );
 
         $search = trim((string) ($search ?? ''));
