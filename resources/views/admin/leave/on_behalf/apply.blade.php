@@ -5,6 +5,8 @@
 @push('styles')
 <link rel="stylesheet" href="{{ asset('admin_assets/libs/select2/dist/css/select2.min.css') }}">
 <link rel="stylesheet" href="{{ asset('css/select2-theme.css') }}">
+{{-- flatpickr: same pinned version the feedback and discipline pages use. --}}
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.css">
 @endpush
 
 @section('setup_content')
@@ -148,8 +150,9 @@
                             <div class="col-12 col-md-6">
                                 <label for="from_date" class="leave-grid-label d-block">Date From <span class="text-danger">*</span></label>
                                 <div class="leave-date-wrap">
-                                    <input type="date" name="from_date" id="from_date"
+                                    <input type="text" name="from_date" id="from_date"
                                         class="form-control @error('from_date') is-invalid @enderror" required
+                                        placeholder="DD/MM/YYYY" autocomplete="off"
                                         value="{{ $fromDateValue }}">
                                     <i class="material-icons material-symbols-rounded leave-date-icon">calendar_month</i>
                                 </div>
@@ -162,8 +165,9 @@
                             <div class="col-12 col-md-6">
                                 <label for="to_date" class="leave-grid-label d-block">Date To <span class="text-danger">*</span></label>
                                 <div class="leave-date-wrap">
-                                    <input type="date" name="to_date" id="to_date"
+                                    <input type="text" name="to_date" id="to_date"
                                         class="form-control @error('to_date') is-invalid @enderror" required
+                                        placeholder="DD/MM/YYYY" autocomplete="off"
                                         value="{{ $toDateValue }}">
                                     <i class="material-icons material-symbols-rounded leave-date-icon">calendar_month</i>
                                 </div>
@@ -290,8 +294,36 @@
 
 @push('scripts')
 {{-- select2.full.min.js is already loaded globally in the admin footer. --}}
+<script src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13"></script>
 <script>
 $(function () {
+    /* ── Date pickers: shown and typed as DD/MM/YYYY; the field itself keeps
+       YYYY-MM-DD, which is what the server validates and stores. A native
+       <input type="date"> follows the browser locale (often MM/DD/YYYY), so it
+       cannot give one format to everyone. ── */
+    const fpOptions = {
+        dateFormat: 'Y-m-d',
+        altInput: true,
+        altFormat: 'd/m/Y',
+        allowInput: true,
+        disableMobile: true, // mobile would otherwise fall back to the native locale picker
+    };
+    // flatpickr fires a native 'change' on #from_date / #to_date, so the existing
+    // change handlers below keep driving the end-date floor and Total Days.
+    const fromPicker = window.flatpickr ? flatpickr('#from_date', fpOptions) : null;
+    const toPicker = window.flatpickr ? flatpickr('#to_date', fpOptions) : null;
+
+    // Earliest selectable date for a field, through the picker when present.
+    function setMinDate(picker, $input, value) {
+        if (picker) {
+            picker.set('minDate', value || null);
+        } else if (value) {
+            $input.attr('min', value);
+        } else {
+            $input.removeAttr('min');
+        }
+    }
+
     const studentsUrl = '{{ route('admin.leave-on-behalf.students') }}';
     const contextUrl = '{{ route('admin.leave-on-behalf.context') }}';
     const allowedExtensions = ['pdf', 'jpg', 'jpeg', 'png', 'doc', 'docx'];
@@ -371,11 +403,7 @@ $(function () {
         // Earliest date the configuration covers. Back-entry is allowed down to that
         // date, so no "today" floor here — unlike the officer trainee's own page.
         const minDate = block && block.configured ? block.min_date : null;
-        if (minDate) {
-            $('#from_date').attr('min', minDate);
-        } else {
-            $('#from_date').removeAttr('min');
-        }
+        setMinDate(fromPicker, $('#from_date'), minDate);
         syncEndDateMin();
         updateTotalDays();
     }
@@ -388,13 +416,17 @@ $(function () {
         const from = $('#from_date').val();
         const $to = $('#to_date');
         if (!from) {
-            $to.removeAttr('min');
+            setMinDate(toPicker, $to, null);
             return;
         }
-        $to.attr('min', from);
+        setMinDate(toPicker, $to, from);
         const to = $to.val();
         if (!to || to < from) {
-            $to.val(from);
+            if (toPicker) {
+                toPicker.setDate(from, false); // false: no change event; Total Days is recalculated by the caller
+            } else {
+                $to.val(from);
+            }
         }
     }
 

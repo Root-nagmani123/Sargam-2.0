@@ -124,8 +124,8 @@ class LeaveOnBehalfController extends Controller
             ->addColumn('ot_code', fn ($row) => (string) ($row->student->generated_OT_code ?: '-'))
             ->addColumn('ot_name', fn ($row) => (string) ($this->studentName($row->student)))
             ->addColumn('nature_name', fn ($row) => (string) ($row->nature->nature_name ?? '-'))
-            ->addColumn('from_date_display', fn ($row) => $row->from_date?->format('d-m-Y') ?? '-')
-            ->addColumn('to_date_display', fn ($row) => $row->to_date?->format('d-m-Y') ?? '-')
+            ->addColumn('from_date_display', fn ($row) => $row->from_date?->format('d/m/Y') ?? '-')
+            ->addColumn('to_date_display', fn ($row) => $row->to_date?->format('d/m/Y') ?? '-')
             ->addColumn('time_from_display', fn ($row) => (string) ($row->time_from_display))
             ->addColumn('time_to_display', fn ($row) => (string) ($row->time_to_display))
             ->addColumn('total_days_display', fn ($row) => number_format((float) $row->total_days, 0))
@@ -212,8 +212,8 @@ class LeaveOnBehalfController extends Controller
             $row->student->generated_OT_code ?: '-',
             $this->studentName($row->student),
             $row->nature->nature_name ?? '-',
-            $row->from_date?->format('d-m-Y') ?? '-',
-            $row->to_date?->format('d-m-Y') ?? '-',
+            $row->from_date?->format('d/m/Y') ?? '-',
+            $row->to_date?->format('d/m/Y') ?? '-',
             $row->time_from_display,
             $row->time_to_display,
             number_format((float) $row->total_days, 0),
@@ -262,7 +262,13 @@ class LeaveOnBehalfController extends Controller
         $from = is_scalar($request->input('from_date')) ? (string) $request->input('from_date') : '';
         $to = is_scalar($request->input('to_date')) ? (string) $request->input('to_date') : '';
         if ($from !== '' || $to !== '') {
-            $parts[] = 'Period: ' . ($from ?: '…') . ' to ' . ($to ?: '…');
+            // Same DD/MM/YYYY as the rest of the page; anything that is not a clean
+            // Y-m-d date is printed as it came.
+            $show = function (string $value): string {
+                $date = \DateTime::createFromFormat('!Y-m-d', $value);
+                return ($date && $date->format('Y-m-d') === $value) ? $date->format('d/m/Y') : $value;
+            };
+            $parts[] = 'Period: ' . ($from !== '' ? $show($from) : '…') . ' to ' . ($to !== '' ? $show($to) : '…');
         }
 
         return implode(' | ', $parts);
@@ -412,7 +418,7 @@ class LeaveOnBehalfController extends Controller
         if ($course->end_date && $validated['to_date'] > Carbon::parse($course->end_date)->toDateString()) {
             return back()->withInput()->withErrors([
                 'to_date' => 'End date cannot be after the course end date ('
-                    . Carbon::parse($course->end_date)->format('d-m-Y') . ').',
+                    . Carbon::parse($course->end_date)->format('d/m/Y') . ').',
             ]);
         }
 
@@ -542,7 +548,7 @@ class LeaveOnBehalfController extends Controller
         return redirect()->route('admin.leave-on-behalf.index')->with(
             'success',
             $label . ' recorded and approved for ' . $name . ' — '
-                . $application->from_date->format('d-m-Y') . ' to ' . $application->to_date->format('d-m-Y')
+                . $application->from_date->format('d/m/Y') . ' to ' . $application->to_date->format('d/m/Y')
                 . ' (' . number_format($totalDays, 0) . ' day' . ($totalDays == 1 ? '' : 's') . ').'
         );
     }
