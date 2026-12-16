@@ -8100,7 +8100,7 @@ class UserController extends Controller
         $user_type = trim((string) $request->input('User_type', ''));
 
         $epoch = DataTableRedisCache::readListEpoch(self::ADMIN_USERS_INDEX_LIST_EPOCH_KEY);
-        $cacheKey = 'admin_users_index:v5:'.md5(json_encode([
+        $cacheKey = 'admin_users_index:v6:'.md5(json_encode([
             'epoch' => $epoch,
             'search' => $search,
             'user_type' => $user_type,
@@ -8171,6 +8171,10 @@ class UserController extends Controller
                     ->where('mhr.model_type', '=', User::class);
             })
             ->leftJoin('roles as r', 'r.id', '=', 'mhr.role_id')
+            // OT code of a trainee login: only a category-S login's user_id is a student_master pk.
+            ->leftJoin('student_master as sm', function ($join) {
+                $join->on('sm.pk', '=', 'uc.user_id')->where('uc.user_category', '=', 'S');
+            })
             ->select(
                 'uc.pk',
                 'uc.user_name',
@@ -8179,6 +8183,7 @@ class UserController extends Controller
                 'uc.email_id',
                 'uc.mobile_no',
                 'uc.user_category as User_type',
+                'sm.generated_OT_code as ot_code',
                 DB::raw("GROUP_CONCAT(DISTINCT r.name ORDER BY r.name SEPARATOR ', ') as roles")
             )
             ->groupBy(
@@ -8188,7 +8193,8 @@ class UserController extends Controller
                 'uc.last_name',
                 'uc.email_id',
                 'uc.mobile_no',
-                'uc.user_category'
+                'uc.user_category',
+                'sm.generated_OT_code'
             );
 
         $search = trim((string) ($search ?? ''));
@@ -8206,6 +8212,7 @@ class UserController extends Controller
                     $like = "%{$term}%";
                     $outer->where(function ($q) use ($like) {
                         $q->whereRaw("LOWER(TRIM(COALESCE(uc.user_name, ''))) LIKE ?", [$like])
+                            ->orWhereRaw("LOWER(TRIM(COALESCE(sm.generated_OT_code, ''))) LIKE ?", [$like])
                             ->orWhereRaw('LOWER(TRIM(uc.first_name)) LIKE ?', [$like])
                             ->orWhereRaw('LOWER(TRIM(uc.last_name)) LIKE ?', [$like])
                             ->orWhereRaw('LOWER(TRIM(uc.email_id)) LIKE ?', [$like])
@@ -8238,9 +8245,11 @@ class UserController extends Controller
         return [
             'username' => ['label' => 'User Name', 'width' => '13%', 'centre' => false,
                 'value' => fn ($u) => $u->user_name ?? ''],
-            'name' => ['label' => 'Name', 'width' => '19%', 'centre' => false,
+            'ot_code' => ['label' => 'OT Code', 'width' => '7%', 'centre' => true,
+                'value' => fn ($u) => $u->ot_code ?: '—'],
+            'name' => ['label' => 'Name', 'width' => '18%', 'centre' => false,
                 'value' => fn ($u) => trim(($u->first_name ?? '') . ' ' . ($u->last_name ?? ''))],
-            'email' => ['label' => 'Email', 'width' => '22%', 'centre' => false,
+            'email' => ['label' => 'Email', 'width' => '19%', 'centre' => false,
                 'value' => fn ($u) => $u->email_id ?? ''],
             'mobile' => ['label' => 'Contact Number', 'width' => '12%', 'centre' => true,
                 'value' => fn ($u) => $u->mobile_no ?: '—'],

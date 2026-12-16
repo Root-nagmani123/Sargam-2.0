@@ -6,6 +6,7 @@
                 <tr>
                     <th scope="col">S. No.</th>
                     <th scope="col">User Name</th>
+                    <th scope="col">OT Code</th>
                     <th scope="col">Name</th>
                     <th scope="col">Email</th>
                     <th scope="col">Contact Number</th>
@@ -23,6 +24,7 @@
                 <tr>
                     <td>{{ $users->firstItem() + $index }}</td>
                     <td>{{ $user->user_name }}</td>
+                    <td>{{ $user->ot_code ?: '—' }}</td>
                     <td>{{ trim($user->first_name . ' ' . $user->last_name) }}</td>
                     <td>{{ $user->email_id }}</td>
                     <td>{{ $user->mobile_no ?: '—' }}</td>
@@ -41,7 +43,7 @@
                 </tr>
                 @empty
                 <tr>
-                    <td colspan="8">
+                    <td colspan="9">
                         <div class="ds-empty-state">
                             <i class="bi bi-people" aria-hidden="true"></i>
                             <p class="mb-0">No users found. Try adjusting your search or filters.</p>

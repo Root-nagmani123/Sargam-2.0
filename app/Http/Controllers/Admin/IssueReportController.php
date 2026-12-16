@@ -52,13 +52,19 @@ class IssueReportController extends Controller
 
         $reporter = DB::table('user_credentials')
             ->where('user_id', $report->reported_by)
-            ->first(['first_name', 'last_name', 'user_name', 'email_id', 'mobile_no']);
+            ->first(['first_name', 'last_name', 'user_name', 'email_id', 'mobile_no', 'user_category', 'user_id']);
 
         $reporterName = $reporter
             ? trim(($reporter->first_name ?? '') . ' ' . ($reporter->last_name ?? ''))
             : '';
         if ($reporterName === '') {
             $reporterName = $reporter->user_name ?? ('User #' . $report->reported_by);
+        }
+        if (($reporter->user_category ?? null) === 'S') {
+            $otCode = trim((string) DB::table('student_master')->where('pk', $reporter->user_id)->value('generated_OT_code'));
+            if ($otCode !== '') {
+                $reporterName .= ' (' . $otCode . ')';
+            }
         }
 
         return response()->json([
@@ -341,11 +347,16 @@ class IssueReportController extends Controller
 
         $query = IssueReport::query()
             ->leftJoin('user_credentials as uc', 'uc.user_id', '=', 'issue_reports.reported_by')
+            // A trainee reporter's OT code: only a category-S login's user_id is a student_master pk.
+            ->leftJoin('student_master as rsm', function ($join) {
+                $join->on('rsm.pk', '=', 'uc.user_id')->where('uc.user_category', '=', 'S');
+            })
             ->select([
                 'issue_reports.*',
                 'uc.first_name as reporter_first',
                 'uc.last_name  as reporter_last',
                 'uc.user_name  as reporter_username',
+                'rsm.generated_OT_code as reporter_ot_code',
             ]);
 
         if ($statusFilter === 'active') {
@@ -386,6 +397,7 @@ class IssueReportController extends Controller
                 $i++;
                 $name  = trim(($r->reporter_first ?? '') . ' ' . ($r->reporter_last ?? ''));
                 if ($name === '') $name = $r->reporter_username ?? ('User #' . $r->reported_by);
+                if ($r->reporter_ot_code) $name .= ' (' . $r->reporter_ot_code . ')';
                 $label = in_array((int) $r->status, [IssueReport::STATUS_OPEN, IssueReport::STATUS_IN_PROGRESS])
                     ? 'Active' : 'Fixed Issue';
                 $row = [
@@ -485,6 +497,9 @@ class IssueReportController extends Controller
                     : '';
                 if ($reporterName === '') {
                     $reporterName = $reporter->user_name ?? ('User #' . $senderId);
+                }
+                if ($otCode = auth_ot_code()) {
+                    $reporterName .= ' (' . $otCode . ')';
                 }
 
                 $adminUserIds = app(\App\Services\NotificationReceiverService::class)->getIssueReportAdminReceivers();

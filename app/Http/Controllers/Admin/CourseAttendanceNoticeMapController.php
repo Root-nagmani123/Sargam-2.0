@@ -2137,6 +2137,7 @@ public function noticedeleteMessage($id,$type)
         'student_notice_status.mark_of_deduction',
         'ncm.discussion_name',
         'sm.display_name as student_name',
+        'sm.generated_OT_code',
         'sm.pk as student_id',
         't.subject_topic as topic_name'
     );
@@ -2176,6 +2177,7 @@ public function noticedeleteMessage($id,$type)
                 'student_memo_status.mark_of_deduction',
                 'mcm.discussion_name',
                 'sm.display_name as student_name',
+                'sm.generated_OT_code',
                 'sm.pk as student_id',
                 't.subject_topic as topic_name',
                 DB::raw('"Memo" as type_notice_memo')
