@@ -8,6 +8,27 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-16: OMR: series read on more sheets, exam list search.** Ported from Prerna's standalone
+  OMR app (her 10 files, 16 Dec), additive only: nothing existing removed or hidden. (1) **Series
+  bubbles printed in another count** (2–6) are still found: `Exam::omrTemplates()` adds
+  `series_variants` per layout; `OmrEngine::printedSeries()` / `ringScore()` take the largest variant
+  whose every bubble outline is on the scan, else the template's own. Dev: exams 143 / 145 (design
+  A–D, sheets printed A–E) read series "" before, "A" now; answers unchanged; scores unchanged (only
+  a main key). (2) **Faint series bubble** taken when ≥ 0.28 dark and ≥ 0.15 darker than the next
+  (`series_note` = `faint`); engine also returns `series_fills` (% per label). (3)
+  `ProcessOmrSheet`, upload without a series only: review notes "no series bubbles", "series could
+  not be read (darkness …)" (only when there is no main key), "series marked lightly". (4) **Exams
+  list**: search (name, course, subject, component, drive id, course master name), course filter
+  (courses exams are linked to, ended included; Select2 from `select2-assets`, no CDN), key filter
+  (`answer_key` null = no key, as the Key column); still 20 per page, all columns kept.
+  (5) `designer-custom`: `$d` = `SheetDesign::defaults()` + saved design, so an older design opens.
+  **Not taken** from her files: `casts()` / `Foundation\Queue\Queueable` (Laravel 11, Sargam is 9),
+  `_key_scans` in `sheet_design` (would make a standard-sheet exam "custom"), her multi-series key
+  scan (wrong template, no error handling), the form rewrite (removed key entry, Select2,
+  drive → course), hidden Candidate list / standard-sheet buttons, upload series dropdown removal.
+  Files: `omr/Services/OmrEngine.php`, `omr/Models/Exam.php`, `omr/Jobs/ProcessOmrSheet.php`,
+  `ExamController::index()`, `omr/resources/views/exams/index.blade.php`, `designer-custom.blade.php`.
+
 - **2026-12-15: OMR New / Edit exam: the Examination drive list shows the drive name.** Tester:
   it read "Drive 55 · 4 components · …". Now only `examination_drives.drive_name` (already read by
   `DriveCourseLink::all()`, view data `$drives`; no component count or dates, decided); a drive

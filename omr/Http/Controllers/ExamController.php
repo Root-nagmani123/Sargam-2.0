@@ -20,11 +20,48 @@ class ExamController extends Controller
 {
     public const SERIES = ['default', 'A', 'B', 'C', 'D'];
 
-    public function index()
+    /** Exam list with search, course filter and key filter (all optional: no filter = every exam, as before). */
+    public function index(Request $request)
     {
-        $exams = Exam::withCount('sheets')->latest()->paginate(20);
+        $master = MasterModel::available();
+        $query = Exam::withCount('sheets');
 
-        return view('omr::exams.index', compact('exams'));
+        if ($request->filled('q')) {
+            $q = trim((string) $request->input('q'));
+            $like = '%'.addcslashes($q, '%_\\').'%';
+            $courseHits = $master
+                ? CourseMaster::where('course_name', 'like', $like)->orWhere('couse_short_name', 'like', $like)->pluck('pk')
+                : collect();
+            $query->where(function ($w) use ($like, $courseHits) {
+                $w->where('name', 'like', $like)
+                    ->orWhere('course', 'like', $like)
+                    ->orWhere('subject_name', 'like', $like)
+                    ->orWhere('component_name', 'like', $like)
+                    ->orWhere('examination_drive_id', 'like', $like);
+                if ($courseHits->isNotEmpty()) {
+                    $w->orWhereIn('course_master_pk', $courseHits);
+                }
+            });
+        }
+        if ($request->filled('course_master_pk')) {
+            $query->where('course_master_pk', (int) $request->input('course_master_pk'));
+        }
+        // same test as the Key column: an exam with no key has answer_key null
+        if ($request->input('key') === 'yes') {
+            $query->whereNotNull('answer_key');
+        } elseif ($request->input('key') === 'no') {
+            $query->whereNull('answer_key');
+        }
+
+        $exams = $query->latest()->paginate(20)->withQueryString();
+
+        // course filter: the courses that exams are linked to (ended courses included, so old exams can be found)
+        $courses = $master
+            ? CourseMaster::whereIn('pk', Exam::whereNotNull('course_master_pk')->distinct()->pluck('course_master_pk'))
+                ->orderByDesc('start_year')->orderBy('course_name')->get()
+            : collect();
+
+        return view('omr::exams.index', compact('exams', 'courses'));
     }
 
     public function create()

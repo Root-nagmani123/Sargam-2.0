@@ -1,7 +1,7 @@
 @extends('omr::layout')
 @section('title', 'Sheet designer · '.$exam->name)
 @section('omr_content')
-@php $d = $design; @endphp
+@php $d = array_merge(\Omr\Services\SheetDesign::defaults(), (array) $design); /* a design saved before newer options existed still opens */ @endphp
 <div class="head">
     <div><h1>OMR sheet designer</h1>
         <p class="muted">{{ $exam->course ? $exam->course.' · ' : '' }}{{ $exam->name }} — switch boxes on or off, change the text and the number of questions, then click the correct answers on the sheet.</p></div>

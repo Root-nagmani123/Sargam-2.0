@@ -122,6 +122,19 @@ class ProcessOmrSheet implements ShouldQueue
                 $notes[] = 'Some name letters have more than one bubble marked.';
             }
             $bubbled = $result['series'] ?: null;
+            if (! $sheet->upload_series) {
+                $fills = $result['series_fills'] ?? [];
+                $seen = implode(', ', array_map(fn ($k, $v) => "{$k} {$v}%", array_keys($fills), $fills));
+                if (! $fills) {
+                    if ($exam->answer_key && empty($exam->answer_key['default'])) {
+                        $notes[] = 'This sheet design has no booklet series bubbles. Tick “Booklet series” in the sheet designer.';
+                    }
+                } elseif (! $bubbled && empty($exam->answer_key['default'])) {
+                    $notes[] = "Booklet series could not be read (darkness: {$seen}). Select it on this sheet, otherwise the score stays 0.";
+                } elseif ($bubbled && ($result['series_note'] ?? null) === 'faint') {
+                    $notes[] = "Series {$bubbled} is marked lightly (darkness: {$seen}). Check it against the scan.";
+                }
+            }
             if ($sheet->upload_series && $bubbled && $bubbled !== $sheet->upload_series) {
                 $notes[] = "Uploaded as series {$sheet->upload_series}, but series {$bubbled} is marked on the sheet. Check which is right.";
             }

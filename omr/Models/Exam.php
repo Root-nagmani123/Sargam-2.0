@@ -43,6 +43,12 @@ class Exam extends Model
                 foreach ([false, true] as $legacy) {
                     $tpl = $gen->build($design, ['legacy' => $legacy])['template'];
                     $tpl['layout_label'] = ($i === 0 ? 'current layout' : 'earlier layout '.$i).($legacy ? ' (first print style)' : '');
+                    // same design with 2–6 series bubbles: a sheet printed with another series count is still read
+                    foreach (range(2, 6) as $n) {
+                        $labels = array_slice(range('A', 'Z'), 0, $n);
+                        $alt = $gen->build(array_merge($design, ['series_labels' => implode(',', $labels)]), ['legacy' => $legacy])['template'];
+                        $tpl['series_variants'][] = ['labels' => $alt['series_labels'], 'points' => $alt['series']];
+                    }
                     $out[md5(json_encode([$tpl['questions'], $tpl['codes'] ?? null, $tpl['roll'], $tpl['series']]))] = $tpl;
                 }
             }

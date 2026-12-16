@@ -115,12 +115,27 @@ class OmrEngine
 
         $f = [];
         $dSer = $this->template['bubble_diameter']['series'];
-        foreach ($this->template['series'] as $b) {
+        [$seriesPoints, $labels] = $this->printedSeries($corners);
+        foreach ($seriesPoints as $b) {
             $f[] = $this->fillAt($corners, $b[0], $b[1], $dSer);
         }
-        [$series] = $this->decide($f, $this->template['series_labels'] ?? ['A', 'B', 'C', 'D']);
-        if (strlen($series) > 1) {
+        [$series, $seriesNote, $marked] = $this->decide($f, $labels);
+        if (count($marked) > 1) {
             $series = '';
+        } elseif (! $marked && $f) {
+            // light or partly filled bubble: take it only when it is clearly darker than all the others
+            $sorted = $f;
+            arsort($sorted);
+            $keys = array_keys($sorted);
+            $next = count($keys) > 1 ? $sorted[$keys[1]] : 0.0;
+            if ($sorted[$keys[0]] >= 0.28 && $sorted[$keys[0]] - $next >= 0.15) {
+                $series = $labels[$keys[0]];
+                $seriesNote = 'faint';
+            }
+        }
+        $seriesFills = [];
+        foreach ($f as $i => $v) {
+            $seriesFills[$labels[$i] ?? $i] = (int) round($v * 100);
         }
 
         return [
@@ -134,10 +149,61 @@ class OmrEngine
             'name_detail' => $nameDetail,
             'name_crop' => ! empty($this->template['name_box']) ? $this->crop($corners, $this->template['name_box']) : null,
             'series'    => $series,
+            'series_note' => $seriesNote,
+            'series_fills' => $seriesFills,
             'corners'   => $corners,
             'threshold' => $this->threshold,
             'fit'       => $this->fit($corners),
         ];
+    }
+
+    /**
+     * Series bubbles actually printed on this sheet. The bubbles are centred in their box, so a sheet printed
+     * with 5 series does not line up with a 4-series template. Take the largest layout whose every bubble
+     * outline is found on the scan; otherwise keep the template's own positions.
+     *
+     * @return array{0: array, 1: array} bubble points and their labels
+     */
+    private function printedSeries(array $corners): array
+    {
+        $best = [$this->template['series'], ($this->template['series_labels'] ?? []) ?: ['A', 'B', 'C', 'D']];
+        if (! $this->template['series'] || empty($this->template['series_variants'])) {
+            return $best;
+        }
+        $width = (($corners['tr'][0] - $corners['tl'][0]) + ($corners['br'][0] - $corners['bl'][0])) / 2;
+        $r = $this->template['bubble_diameter']['series'] * $width / 2;
+        $found = 0;
+        foreach ($this->template['series_variants'] as $variant) {
+            if (count($variant['points']) <= $found) {
+                continue;
+            }
+            foreach ($variant['points'] as $p) {
+                if ($this->ringScore($corners, $p, $r) < 0.15) {
+                    continue 2;
+                }
+            }
+            $found = count($variant['points']);
+            $best = [$variant['points'], $variant['labels']];
+        }
+
+        return $best;
+    }
+
+    /** How clearly a bubble outline (or a filled bubble) sits at this point. */
+    private function ringScore(array $corners, array $point, float $r): float
+    {
+        [$x, $y] = $this->map($corners, $point[0], $point[1]);
+        $ring = 0;
+        $out = 0;
+        for ($a = 0; $a < 16; $a++) {
+            $t = $a * M_PI / 8;
+            for ($d = -1; $d <= 1; $d++) {
+                $ring += $this->dark((int) round($x + ($r + $d) * cos($t)), (int) round($y + ($r + $d) * sin($t))) ? 1 : 0;
+            }
+            $out += $this->dark((int) round($x + ($r + 4) * cos($t)), (int) round($y + ($r + 4) * sin($t))) ? 1 : 0;
+        }
+
+        return $ring / 48 - $out / 16;
     }
 
     /** @return array{0:string,1:?string} value (''=blank, 'AC'=multiple) and review note */
