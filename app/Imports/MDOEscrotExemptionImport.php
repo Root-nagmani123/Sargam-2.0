@@ -73,20 +73,26 @@ class MDOEscrotExemptionImport implements ToCollection, WithHeadingRow, WithEven
      * A merge's declared area is one attribute in the sheet XML and is not bounded
      * by the upload size (a Date column merged from C2 to the last row of the sheet
      * covers a million cells in a 6 KB file), and nothing stops a file declaring
-     * thousands of ranges over the same cells. So the work is bounded by the cells
-     * written, not by the ranges declared:
+     * thousands of ranges over the same cells. So:
      *  - each range visits only the rows inside it that hold a value in the file
      *    (found by binary search in the sorted data rows), and only the columns up
      *    to the last one holding a value;
-     *  - each cell is written at most once. A range that overlaps a range already
-     *    copied is left as it is. Excel cannot save overlapping merges, so only a
-     *    crafted file has one, and it reads as it would without merge copying.
-     * Total work is therefore at most (data rows x last data column), plus a binary
-     * search per range.
+     *  - each cell is written at most once. A range that reaches a cell another
+     *    range has already copied into is left as it is;
+     *  - one counter covers every cell visited, across all ranges, including the
+     *    walk of a range that is then left as it is. Merges that do not overlap
+     *    visit each (data row, column) cell at most once, so they never visit more
+     *    than (data rows x last data column) cells. The counter allows twice that
+     *    and, past it, the file is refused as a whole with a message to unmerge the
+     *    cells, before any row is read or saved.
+     * Total work is therefore at most 2 x (data rows x last data column) cell
+     * visits, plus a binary search per merge range.
      *
      * Rows of a merge that hold nothing else stay blank, as they were before merged
      * cells were copied, so collection() still skips them as empty rows instead of
      * reporting "OT Code is required" for rows the user never filled.
+     *
+     * @throws \RuntimeException when the merged ranges overlap past the budget above.
      */
     private function fillMergedCells(Worksheet $sheet): void
     {
@@ -118,6 +124,8 @@ class MDOEscrotExemptionImport implements ToCollection, WithHeadingRow, WithEven
 
         /** @var array<int, array<int, true>> row => [column => true] for cells already copied. */
         $covered = [];
+        $visitBudget = 2 * $dataRowCount * $lastDataColumn;
+        $visited = 0;
 
         foreach ($mergeRanges as $range) {
             [[$firstColumn, $firstRow], [$lastColumn, $lastRow]] = Coordinate::rangeBoundaries($range);
@@ -142,11 +150,17 @@ class MDOEscrotExemptionImport implements ToCollection, WithHeadingRow, WithEven
             }
 
             // Collect the range's cells in data rows; give up on the range at the
-            // first cell another range has already copied into.
+            // first cell another range has already copied into. Every cell looked
+            // at counts against the budget, whether or not the range is then kept.
             $targets = [];
             for ($i = $low; $i < $dataRowCount && $dataRows[$i] <= $lastRow; $i++) {
                 $row = $dataRows[$i];
                 for ($column = $firstColumn; $column <= $lastColumn; $column++) {
+                    if (++$visited > $visitBudget) {
+                        throw new \RuntimeException(
+                            'Merged cells in the sheet overlap each other. Unmerge the cells and upload the file again.'
+                        );
+                    }
                     if (isset($covered[$row][$column])) {
                         continue 3;
                     }
@@ -165,6 +179,149 @@ class MDOEscrotExemptionImport implements ToCollection, WithHeadingRow, WithEven
                 $sheet->getCell(Coordinate::stringFromColumnIndex($column) . $row)->setValue($value);
             }
         }
+    }
+
+    /**
+     * Most merged ranges an upload may declare. With read-only mode off,
+     * PhpSpreadsheet stores every <mergeCell> while it loads the file, before
+     * any event of ours runs, and a 2.7 MB .xlsx can declare a million of them.
+     * A filled template needs at most a few per data row, far below this.
+     */
+    public const MAX_MERGED_RANGES = 50000;
+
+    /**
+     * Refuse an .xlsx that declares more than MAX_MERGED_RANGES merged ranges,
+     * before it is loaded. Call this before turning read-only mode off.
+     *
+     * The worksheets are found the way PhpSpreadsheet finds them (package and
+     * workbook relationships) and streamed with XMLReader, so no cells are
+     * built and the scan stops as soon as the limit is passed. A file that is
+     * not a zip package (.xls, .csv) is left to the reader as before.
+     *
+     * @throws \RuntimeException
+     */
+    public static function assertMergedRangesWithinLimit(string $path): void
+    {
+        if (self::countMergedRanges($path, self::MAX_MERGED_RANGES) > self::MAX_MERGED_RANGES) {
+            throw new \RuntimeException(
+                'The sheet has too many merged cells (more than ' . number_format(self::MAX_MERGED_RANGES)
+                . '). Unmerge the cells and upload the file again.'
+            );
+        }
+    }
+
+    /**
+     * Count <mergeCell> elements across the workbook's worksheets, stopping once
+     * the count passes $stopAfter. Returns 0 for a file that is not an .xlsx package.
+     */
+    public static function countMergedRanges(string $path, int $stopAfter): int
+    {
+        $zip = new \ZipArchive;
+        if ($zip->open($path, \ZipArchive::RDONLY) !== true) {
+            return 0;
+        }
+        $parts = self::worksheetParts($zip);
+        $zip->close();
+
+        $count = 0;
+        foreach ($parts as $part) {
+            $reader = new \XMLReader;
+            if (!@$reader->open('zip://' . $path . '#' . $part, null, LIBXML_NONET)) {
+                continue;
+            }
+            while (@$reader->read()) {
+                if ($reader->nodeType === \XMLReader::ELEMENT && $reader->localName === 'mergeCell') {
+                    if (++$count > $stopAfter) {
+                        $reader->close();
+
+                        return $count;
+                    }
+                }
+            }
+            $reader->close();
+        }
+
+        return $count;
+    }
+
+    /**
+     * Zip paths of the worksheets, resolved from _rels/.rels (officeDocument)
+     * and the workbook's own relationships (worksheet), as the Xlsx reader does.
+     *
+     * @return string[]
+     */
+    private static function worksheetParts(\ZipArchive $zip): array
+    {
+        $workbook = null;
+        foreach (self::relationships($zip, '_rels/.rels', '') as [$type, $target]) {
+            if (str_ends_with($type, '/officeDocument')) {
+                $workbook = $target;
+                break;
+            }
+        }
+        if ($workbook === null) {
+            return [];
+        }
+
+        $directory = dirname($workbook) === '.' ? '' : dirname($workbook) . '/';
+        $relsPath = $directory . '_rels/' . basename($workbook) . '.rels';
+
+        $parts = [];
+        foreach (self::relationships($zip, $relsPath, $directory) as [$type, $target]) {
+            if (str_ends_with($type, '/worksheet')) {
+                $parts[] = $target;
+            }
+        }
+
+        return $parts;
+    }
+
+    /**
+     * Relationships of one .rels part as [type, zip path of the target].
+     *
+     * @return array<int, array{0: string, 1: string}>
+     */
+    private static function relationships(\ZipArchive $zip, string $relsPath, string $baseDirectory): array
+    {
+        $xml = $zip->getFromName($relsPath);
+        if ($xml === false) {
+            return [];
+        }
+        $document = @simplexml_load_string($xml, \SimpleXMLElement::class, LIBXML_NONET);
+        if ($document === false) {
+            return [];
+        }
+
+        $relationships = [];
+        foreach ($document->children() as $relationship) {
+            $type = (string) $relationship['Type'];
+            $target = (string) $relationship['Target'];
+            if ($target === '' || (string) $relationship['TargetMode'] === 'External') {
+                continue;
+            }
+            $target = str_starts_with($target, '/') ? ltrim($target, '/') : $baseDirectory . $target;
+            $relationships[] = [$type, self::normalizeZipPath($target)];
+        }
+
+        return $relationships;
+    }
+
+    /** Resolve "." and ".." segments of a zip path ("xl/../xl/sheet.xml" -> "xl/sheet.xml"). */
+    private static function normalizeZipPath(string $path): string
+    {
+        $segments = [];
+        foreach (explode('/', $path) as $segment) {
+            if ($segment === '' || $segment === '.') {
+                continue;
+            }
+            if ($segment === '..') {
+                array_pop($segments);
+                continue;
+            }
+            $segments[] = $segment;
+        }
+
+        return implode('/', $segments);
     }
 
     public function collection(Collection $rows)

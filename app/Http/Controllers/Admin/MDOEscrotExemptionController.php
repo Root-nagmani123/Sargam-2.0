@@ -317,9 +317,16 @@ class MDOEscrotExemptionController extends Controller
             // Read-only mode skips merged-cell ranges, so a Date merged across
             // several rows reached the importer blank. Turn it off for this
             // import only and restore it afterwards. The 5 MB upload cap does
-            // not bound a merge's declared area or the number of merges; the
-            // importer's merged-cell copy bounds itself to the cells it writes
-            // (data rows only, each cell once, overlapping merges skipped).
+            // not bound a merge's declared area or the number of merges, so:
+            //  - an .xlsx declaring more than MAX_MERGED_RANGES merges is
+            //    refused before it is loaded (PhpSpreadsheet stores every merge
+            //    while loading, before any import event runs);
+            //  - the importer's merged-cell copy visits only data rows, writes
+            //    each cell once, and stops after 2 x (data rows x last data
+            //    column) cell visits, refusing a file whose merges overlap past it.
+            // Both refusals are reported through the catch below.
+            MDOEscrotExemptionImport::assertMergedRangesWithinLimit($request->file('bulk_file')->getRealPath());
+
             $readOnly = config('excel.imports.read_only', true);
             config(['excel.imports.read_only' => false]);
             try {
