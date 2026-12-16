@@ -28,6 +28,7 @@
         <div class="card-body p-4">
             <dl class="row small mb-0">
                 <dt class="col-sm-3">Name</dt><dd class="col-sm-9">{{ $displayName ?? '—' }}</dd>
+                <dt class="col-sm-3">OT Code</dt><dd class="col-sm-9">{{ $otCode ?? '—' }}</dd>
                 <dt class="col-sm-3">Code</dt><dd class="col-sm-9">{{ $displayCode ?? '—' }}</dd>
                 <dt class="col-sm-3">Mobile</dt><dd class="col-sm-9">{{ $displayMobile ?? '—' }}</dd>
                 <dt class="col-sm-3">Arrival date</dt><dd class="col-sm-9">{{ $plan->joining_date?->format('d M Y') ?? '—' }}</dd>

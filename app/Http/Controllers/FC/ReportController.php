@@ -300,8 +300,10 @@ class ReportController extends Controller
         // Form sections for the detail view (same data as PDF, no sanitisation needed for HTML)
         $sections = app(RegistrationService::class)->buildPdfSectionsFromFormDefinition((int) $username, $reportForm);
 
+        $otCode = fc_report_ot_code_for_id($username);
+
         return view('fc.report.student-detail', compact(
-            'username','userId','displayName',
+            'username','userId','displayName','otCode',
             'photoUrl','signatureUrl','courseHeader','lbsnaaLogoUrl',
             'reportForm','headerMeta','registrationComplete',
             'sections',
@@ -349,8 +351,10 @@ class ReportController extends Controller
             $documents = app(RegistrationService::class)->joiningDocumentChecklistForDisplay((int) $username);
         }
 
+        $otCode = fc_report_ot_code_for_id($username);
+
         return view('fc.report.student-documents', compact(
-            'username', 'userId', 'displayName', 'reportForm', 'documents', 'documentSource'
+            'username', 'userId', 'displayName', 'otCode', 'reportForm', 'documents', 'documentSource'
         ));
     }
 
@@ -1685,7 +1689,7 @@ class ReportController extends Controller
                 }
             });
 
-        $otCodeSql = $this->bankOtCodeSql($query, $s1Col, $hasFrm);
+        $otCodeSql = $this->bankOtCodeSql($query, $s1Col);
 
         $query->when($request->filled('search'), function ($q) use ($request, $s1Col, $otCodeSql) {
                 $s = '%' . $request->search . '%';
@@ -1804,20 +1808,12 @@ class ReportController extends Controller
         fclose($out);
     }
 
-    /**
-     * Joins the login on its pk (1:1) and returns the row's OT code SQL. The s1 id is a
-     * credentials pk or a roster pk, so the username is resolved roster-first, the same
-     * rule as fc_report_login_username_sql(); `frm` is already joined by the caller.
-     */
-    private function bankOtCodeSql(\Illuminate\Database\Query\Builder $query, string $s1Col, bool $hasFrm): string
+    /** Joins the login on its pk (1:1; `frm` is joined by the caller) and returns the row's OT code SQL. */
+    private function bankOtCodeSql(\Illuminate\Database\Query\Builder $query, string $s1Col): string
     {
         $query->leftJoin('user_credentials as uc', 'uc.pk', '=', "s1.{$s1Col}");
 
-        $username = $hasFrm
-            ? 'COALESCE('.fc_report_roster_username_case('frm').", NULLIF(TRIM(uc.user_name),''), NULLIF(TRIM(frm.user_id),''))"
-            : "NULLIF(TRIM(uc.user_name),'')";
-
-        return fc_report_ot_code_sql($username);
+        return fc_report_ot_code_sql(fc_report_pk_username_sql());
     }
 
     private function exportBankCsv(Request $request): void
@@ -1846,7 +1842,7 @@ class ReportController extends Controller
             ? "COALESCE(NULLIF(TRIM(svc.service_code),''), NULLIF(TRIM(svc_frm.service_short_name),''), NULLIF(TRIM(svc_frm.service_name),''))"
             : "NULLIF(TRIM(svc.service_code),'')";
 
-        $otCodeSql = $this->bankOtCodeSql($query, $s1Col, $hasFrm);
+        $otCodeSql = $this->bankOtCodeSql($query, $s1Col);
 
         $query->whereNotNull('b.account_no')
             ->when($request->filled('form_id'), fn ($q) => $q->where('sm.form_id', (int) $request->form_id))
@@ -2888,6 +2884,7 @@ class ReportController extends Controller
             'username'       => $this->fcPdfSanitizeText($username),
             'userId'         => $this->fcPdfSanitizeText($username),
             'pdfFullName'    => $this->fcPdfSanitizeText($this->fcPdfDisplayName($step1)),
+            'otCode'         => $this->fcPdfSanitizeText(fc_report_ot_code_for_id($username) ?? ''),
             'printedAt'      => $this->fcPdfSanitizeText(now()->format('d/m/Y H:i')),
             'photoDataUri'   => $this->fcRegistrationPhotoDataUri($step1->photo_path),
             'signatureDataUri' => $this->fcRegistrationPhotoDataUri(
@@ -3079,6 +3076,7 @@ class ReportController extends Controller
             'sections'     => $sections,
             'userId'       => $this->fcPdfSanitizeText($username),
             'pdfFullName'  => $this->fcPdfSanitizeText($this->fcPdfDisplayName($step1)),
+            'otCode'       => $this->fcPdfSanitizeText(fc_report_ot_code_for_id($username) ?? ''),
             'printedAt'    => $this->fcPdfSanitizeText(now()->format('d/m/Y H:i')),
             'photoDataUri' => $this->fcRegistrationPhotoDataUri($step1->photo_path),
             'signatureDataUri' => $this->fcRegistrationPhotoDataUri(

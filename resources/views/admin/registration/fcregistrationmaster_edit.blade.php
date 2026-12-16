@@ -50,6 +50,11 @@
                         </div>
 
                         <div class="col-md-6">
+                            <span class="form-label d-block" id="otCodeLabel">OT Code</span>
+                            <div class="form-control-plaintext fw-semibold" aria-labelledby="otCodeLabel">{{ $otCode ?: '—' }}</div>
+                        </div>
+
+                        <div class="col-md-6">
                             <label for="schema_id" class="form-label">Schema ID</label>
                             <input type="text" id="schema_id" name="schema_id"
                                 class="form-control @error('schema_id') is-invalid @enderror"

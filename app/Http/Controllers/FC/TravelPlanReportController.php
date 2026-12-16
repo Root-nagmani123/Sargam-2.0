@@ -83,7 +83,7 @@ class TravelPlanReportController extends Controller
             'displayCode',
             'displayName',
             'displayMobile'
-        ));
+        ) + ['otCode' => fc_report_ot_code_for_id($userId)]);
     }
 
     public function edit(int $userId)
@@ -115,6 +115,7 @@ class TravelPlanReportController extends Controller
             'availableDates',
             'displayName'
         ) + [
+            'otCode' => fc_report_ot_code_for_id($userId),
             'travelModes' => MctpTravelModeMaster::choicesIncluding(
                 old('mode_of_journey', $plan->mode_of_journey)
             ),

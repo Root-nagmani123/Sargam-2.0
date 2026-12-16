@@ -4071,6 +4071,9 @@ class UserController extends Controller
 
         $studentName = $student->display_name
             ?? trim(($student->first_name ?? '') . ' ' . ($student->last_name ?? ''));
+        if ($studentName !== '' && trim((string) $student->generated_OT_code) !== '') {
+            $studentName .= ' (' . trim((string) $student->generated_OT_code) . ')';
+        }
 
         return view('admin.dashboard.ot_participant_comments', [
             'student' => $student,
@@ -4190,6 +4193,9 @@ class UserController extends Controller
 
         $studentName = $student->display_name
             ?? trim(($student->first_name ?? '') . ' ' . ($student->last_name ?? ''));
+        if ($studentName !== '' && trim((string) $student->generated_OT_code) !== '') {
+            $studentName .= ' (' . trim((string) $student->generated_OT_code) . ')';
+        }
 
         $rows = $this->otParticipantCommentRows($request, $studentPk);
 

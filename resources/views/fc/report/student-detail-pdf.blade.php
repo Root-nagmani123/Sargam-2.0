@@ -485,6 +485,9 @@
     $metaRows = [
         ['Name / नाम', ($pdfFullName ?? '') !== '' ? $pdfFullName : '-', true],
     ];
+    if (!empty($otCode)) {
+        $metaRows[] = ['OT Code / ओटी कोड', $otCode, false];
+    }
     // The internal user id is meaningful to the academy, not to the trainee, so it stays on
     // the admin profile PDF and is left off the Descriptive Roll the trainee downloads.
     if (empty($isDescriptiveRoll)) {

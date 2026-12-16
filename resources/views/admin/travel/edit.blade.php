@@ -1,11 +1,11 @@
 @extends('admin.layouts.master')
-@section('title', 'Edit Travel Plan — '.($displayName ?? $userId))
+@section('title', 'Edit Travel Plan — '.($displayName ?? $userId).(!empty($otCode) ? ' ('.$otCode.')' : ''))
 
 @section('setup_content')
 <div class="container-fluid">
     <x-breadcrum title="Edit Travel Plan" :items="[
         ['label' => 'Travel Plans', 'url' => route('admin.travel.index')],
-        ['label' => $displayName ?? $userId, 'url' => route('admin.travel.show', $userId)],
+        ['label' => ($displayName ?? $userId).(!empty($otCode) ? ' ('.$otCode.')' : ''), 'url' => route('admin.travel.show', $userId)],
         ['label' => 'Edit Travel Plan', 'url' => null],
     ]" />
 
