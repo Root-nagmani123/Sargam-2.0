@@ -18,6 +18,10 @@
             <a href="{{ $card['href'] }}" class="stretched-link" @if($newTab) target="_blank" rel="noopener" @endif>{{ $card['title'] }}@if($newTab)<span class="visually-hidden"> (opens in a new tab)</span>@endif</a>
         </h3>
         <p class="module-card__desc mb-0">{{ $card['description'] }}</p>
+        @if($card['count'] > 1)
+        {{-- Filled by the module search (module-cards.blade.php) with the menus a search found in here. --}}
+        <p class="module-card__matches mb-0" hidden></p>
+        @endif
         <div class="module-card__foot mt-auto d-flex align-items-center justify-content-between gap-2 pt-2">
             @if($card['count'] > 1)
             <div class="dropdown module-card__menus">

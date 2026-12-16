@@ -185,6 +185,7 @@ class DashboardModuleCardsTest extends TestCase
         $html = $this->get(route('admin.dashboard', ['category' => $this->setupId]))->assertOk()->getContent();
         $this->assertSame(1, substr_count($html, 'class="card module-card'));
         $this->assertStringContainsString('Card Test Group', $html);
+        $this->assertStringNotContainsString('id="dashboardModuleSearch"', $html, 'one card: no search box');
         $this->assertStringNotContainsString('Nothing on this dashboard yet', $html);
 
         // Disable the one menu it could open: the card goes, and the empty state shows.
@@ -258,6 +259,11 @@ class DashboardModuleCardsTest extends TestCase
         $this->assertNotEmpty($list, 'the card has a menus dropdown');
         preg_match_all('#class="dropdown-item" href="[^"]*"[^>]*>([^<]+)#', $list[0], $items);
         $this->assertSame(['Broken', 'Target', 'Child one'], $items[1]);
+
+        // More than four cards: a search box, and each card is searchable by its menus' names too.
+        $this->assertGreaterThan(4, substr_count($html, 'class="card module-card'));
+        $this->assertStringContainsString('id="dashboardModuleSearch"', $html);
+        $this->assertStringContainsString('data-module-search="card test group broken target child one"', $html);
     }
 
     public function test_queue_cards_go_to_the_module_card_holding_the_most_specific_menu(): void

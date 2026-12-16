@@ -810,3 +810,29 @@
 }
 
 .module-card__menu-list .dropdown-item { white-space: normal; overflow-wrap: anywhere; }
+
+/* Module search (partials/module-cards): full width on phones, a fixed width beside the heading otherwise. */
+.dashboard-module-search { width: 100%; }
+@media (min-width: 576px) { .dashboard-module-search { width: 20rem; } }
+
+/* The menus a search found inside a card, as links above the card's stretched link. */
+.module-card__matches {
+    position: relative;
+    z-index: 2;
+    font-size: 0.8125rem;
+    color: var(--ds-ink-muted, #667085);
+    overflow-wrap: anywhere;
+}
+
+.module-card__match-link {
+    color: var(--ds-primary, #004384);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.module-card__match-link:focus-visible {
+    outline: 2px solid var(--ds-primary, #004384);
+    outline-offset: 1px;
+    box-shadow: none;
+}
