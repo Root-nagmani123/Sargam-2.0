@@ -87,6 +87,22 @@ class FacultyMasterHistory extends Model
         'nature_of_work' => 'nature_of_work',
     ];
 
+    /**
+     * The record as it was BEFORE this change, keyed like FIELD_LABELS (experience fields are
+     * lists). Filled by FacultyController::facultyHistory(). Not a database column.
+     *
+     * @var array<string, string|list<string|null>|null>
+     */
+    public array $beforeValues = [];
+
+    /**
+     * Changed fields whose value before the change was never recorded (rows written before
+     * 2026-12-16 stored only the value after the change). Not a database column.
+     *
+     * @var list<string>
+     */
+    public array $unknownFields = [];
+
     private static ?bool $tableExists = null;
 
     public static function tableExists(): bool
@@ -143,6 +159,21 @@ class FacultyMasterHistory extends Model
             'current_sector' => $this->current_sector,
             default => null,
         });
+    }
+
+    /**
+     * Every FIELD_LABELS value of this row as stored, via displayValue().
+     *
+     * @return array<string, string|list<string|null>|null>
+     */
+    public function displayValues(): array
+    {
+        $values = [];
+        foreach (array_keys(self::FIELD_LABELS) as $key) {
+            $values[$key] = $this->displayValue($key);
+        }
+
+        return $values;
     }
 
     /**

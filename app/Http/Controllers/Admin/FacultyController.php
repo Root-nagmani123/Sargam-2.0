@@ -971,16 +971,114 @@ class FacultyController extends Controller
             ? DB::table('service_master')->where('pk', $faculty->service_master_pk)->value('service_name')
             : null;
 
-        // Latest 50 Change History rows; empty when faculty_master_history is not migrated here.
-        $history = FacultyMasterHistory::tableExists()
-            ? FacultyMasterHistory::with('changedBy:pk,user_name,first_name,last_name')
-                ->where('faculty_master_pk', $faculty->pk)
-                ->orderByDesc('pk')
-                ->limit(50)
-                ->get()
-            : collect();
+        $history = $this->facultyHistory($faculty);
 
         return view('admin.faculty.show', compact('faculty', 'sectorName', 'serviceName', 'history'));
+    }
+
+    /**
+     * Latest 50 Change History entries, newest first, each holding the record as it was BEFORE
+     * that change (the View page shows the current values). Empty when faculty_master_history
+     * is not migrated here.
+     */
+    private function facultyHistory(FacultyMaster $faculty): \Illuminate\Support\Collection
+    {
+        if (! FacultyMasterHistory::tableExists()) {
+            return collect();
+        }
+
+        // A few more rows than are shown, so the oldest shown save still has an older row to work
+        // out its values from (a save is at most two rows).
+        $rows = FacultyMasterHistory::with('changedBy:pk,user_name,first_name,last_name')
+            ->where('faculty_master_pk', $faculty->pk)
+            ->orderByDesc('pk')
+            ->limit(102)
+            ->get();
+
+        $this->fillFacultyBeforeValues($rows);
+
+        return $this->mergeSameSaveFacultyHistory($rows)->take(50)->values();
+    }
+
+    /**
+     * Give each history row the record as it was BEFORE that change. $rows is newest first.
+     *
+     * Rows with snapshot = 'before' (2026_12_16_000002 onward) already hold exactly that. Older
+     * rows hold the values AFTER the change: a changed field's earlier value is taken from the
+     * history row written just before it (every row is a full snapshot); with no earlier row it
+     * was never recorded, and the field is listed in unknownFields. field_changes keeps both the
+     * old and the new value in either kind of row, so it needs nothing here.
+     */
+    private function fillFacultyBeforeValues(\Illuminate\Support\Collection $rows): void
+    {
+        $olderAfterState = null;
+
+        foreach ($rows->reverse() as $row) {
+            $values = $row->displayValues();
+            $unknown = [];
+
+            if (($row->snapshot ?? 'after') !== 'before') {
+                foreach ($row->changedFieldList() as $field) {
+                    if (! array_key_exists($field, $values)) {
+                        continue;
+                    }
+                    if ($olderAfterState !== null) {
+                        $values[$field] = $olderAfterState[$field];
+                    } else {
+                        $values[$field] = null;
+                        $unknown[] = $field;
+                    }
+                }
+                $olderAfterState = $row->displayValues();
+            }
+
+            $row->beforeValues = $values;
+            $row->unknownFields = $unknown;
+        }
+    }
+
+    /**
+     * One Save of the Faculty edit form writes faculty_master and then rewrites
+     * faculty_experience_map, and each has its own history row, so a save that changes both has
+     * two rows. Show them as one.
+     *
+     * $rows is newest first. A row is folded into the newer row above it when both have the same
+     * user, were written within a few seconds, and come from different tables. The older of the
+     * two (faculty_master, written before the experience rows) holds the state before the whole
+     * save, so its before-values are kept, with the changed fields of both and its field_changes.
+     * Display only: the stored rows are not touched.
+     */
+    private function mergeSameSaveFacultyHistory(\Illuminate\Support\Collection $rows): \Illuminate\Support\Collection
+    {
+        $merged = [];
+        $group = null;
+        $groupSources = [];
+
+        foreach ($rows as $row) {
+            if ($group
+                && $group->changed_by === $row->changed_by
+                && $group->changed_at && $row->changed_at
+                && abs($group->changed_at->diffInSeconds($row->changed_at, false)) <= 5
+                && ! in_array($row->change_source, $groupSources, true)) {
+                $group->setAttribute('changed_fields', implode(',', array_unique(array_merge(
+                    $group->changedFieldList(),
+                    $row->changedFieldList()
+                ))));
+                $group->beforeValues = $row->beforeValues;
+                $group->unknownFields = $row->unknownFields;
+                if (empty($group->field_changes) && ! empty($row->field_changes)) {
+                    $group->field_changes = $row->field_changes;
+                }
+                $groupSources[] = $row->change_source;
+
+                continue;
+            }
+
+            $merged[] = $group = $row;
+            $groupSources = [$row->change_source];
+        }
+
+        return collect($merged);
     }
 
     /**
