@@ -26,7 +26,7 @@
             <div class="col-md-4">
                 <label class="form-label small mb-1">Search</label>
                 <div class="input-group input-group-sm">
-                    <input type="text" name="search" class="form-control" placeholder="Name / Username"
+                    <input type="text" name="search" class="form-control" placeholder="Name / Username / OT Code"
                            value="{{ request('search') }}">
                     <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-search"></i></button>
                     <a href="{{ route('admin.reports.bank') }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-x"></i></a>
@@ -42,13 +42,14 @@
         <div class="table-responsive">
             <table class="table table-hover table-sm mb-0" style="font-size:12px;">
                 <thead class="table-dark">
-                    <tr><th class="px-3">#</th><th>User ID</th><th>Full Name</th><th>Service</th><th>Bank Name</th><th>IFSC</th><th>Account No</th><th>Holder Name</th></tr>
+                    <tr><th class="px-3">#</th><th>User ID</th><th>OT Code</th><th>Full Name</th><th>Service</th><th>Bank Name</th><th>IFSC</th><th>Account No</th><th>Holder Name</th></tr>
                 </thead>
                 <tbody>
                 @forelse($students as $idx => $s)
                     <tr>
                         <td class="px-3">{{ $students->firstItem() + $idx }}</td>
                         <td><code style="font-size:10px">{{ $s->user_id }}</code></td>
+                        <td>{{ $s->ot_code ?? '—' }}</td>
                         <td>{{ $s->full_name }}</td>
                         <td><span class="badge bg-primary-subtle text-primary" style="font-size:10px;">{{ $s->service_code ?? '—' }}</span></td>
                         <td>{{ $s->bank_name ?? '—' }}</td>
@@ -57,7 +58,7 @@
                         <td>{{ $s->account_holder_name ?? '—' }}</td>
                     </tr>
                 @empty
-                    <tr><td colspan="8" class="text-center text-muted py-3">No records found.</td></tr>
+                    <tr><td colspan="9" class="text-center text-muted py-3">No records found.</td></tr>
                 @endforelse
                 </tbody>
             </table>

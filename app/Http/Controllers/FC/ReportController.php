@@ -1527,6 +1527,7 @@ class ReportController extends Controller
                         DB::raw("COALESCE(NULLIF(TRIM(sm.cadre),''), NULLIF(TRIM(s1.cadre),'')) as cadre")
                     )
                     ->addSelect(DB::raw(fc_report_login_username_sql('student_masters', 'sm').' as login_username'))
+                    ->addSelect(DB::raw(fc_report_ot_code_sql(fc_report_login_username_sql('student_masters', 'sm')).' as ot_code'))
                     ->addSelect(DB::raw(fc_report_route_user_id_sql('student_masters', 'sm').' as route_user_id'))
                     ->orderBy('full_name')
                     ->get();
@@ -1682,18 +1683,23 @@ class ReportController extends Controller
                 } else {
                     $q->whereNull('b.account_no');
                 }
-            })
-            ->when($request->filled('search'), function ($q) use ($request, $s1Col) {
+            });
+
+        $otCodeSql = $this->bankOtCodeSql($query, $s1Col, $hasFrm);
+
+        $query->when($request->filled('search'), function ($q) use ($request, $s1Col, $otCodeSql) {
                 $s = '%' . $request->search . '%';
-                $q->where(function ($qq) use ($s, $s1Col) {
+                $q->where(function ($qq) use ($s, $s1Col, $otCodeSql) {
                     $qq->where('s1.full_name', 'like', $s)
                        ->orWhere('s1.first_name', 'like', $s)
                        ->orWhere('s1.last_name', 'like', $s)
-                       ->orWhere("s1.{$s1Col}", 'like', $s);
+                       ->orWhere("s1.{$s1Col}", 'like', $s)
+                       ->orWhereRaw($otCodeSql.' LIKE ?', [$s]);
                 });
             })
             ->select([
                 DB::raw("s1.{$s1Col} as user_id"),
+                DB::raw("{$otCodeSql} as ot_code"),
                 DB::raw("NULLIF(TRIM(COALESCE(NULLIF(TRIM(s1.full_name),''), CONCAT(COALESCE(s1.first_name,''),' ',COALESCE(s1.last_name,'')))), '') as full_name"),
                 DB::raw("{$serviceExpr} as service_code"),
                 's1.cadre',
@@ -1798,6 +1804,22 @@ class ReportController extends Controller
         fclose($out);
     }
 
+    /**
+     * Joins the login on its pk (1:1) and returns the row's OT code SQL. The s1 id is a
+     * credentials pk or a roster pk, so the username is resolved roster-first, the same
+     * rule as fc_report_login_username_sql(); `frm` is already joined by the caller.
+     */
+    private function bankOtCodeSql(\Illuminate\Database\Query\Builder $query, string $s1Col, bool $hasFrm): string
+    {
+        $query->leftJoin('user_credentials as uc', 'uc.pk', '=', "s1.{$s1Col}");
+
+        $username = $hasFrm
+            ? 'COALESCE('.fc_report_roster_username_case('frm').", NULLIF(TRIM(uc.user_name),''), NULLIF(TRIM(frm.user_id),''))"
+            : "NULLIF(TRIM(uc.user_name),'')";
+
+        return fc_report_ot_code_sql($username);
+    }
+
     private function exportBankCsv(Request $request): void
     {
         // Mirror the bank report query (bankDetails): these tables key on user_id,
@@ -1808,7 +1830,7 @@ class ReportController extends Controller
         $hasFrm = fc_schema_has_table('fc_registration_master');
 
         $out = fopen('php://output','w');
-        fputcsv($out, ['User ID','Full Name','Service','Bank Name','IFSC','Account No','Holder Name']);
+        fputcsv($out, ['User ID','OT Code','Full Name','Service','Bank Name','IFSC','Account No','Holder Name']);
 
         $query = DB::table('student_master_firsts as s1')
             ->leftJoin('student_masters as sm', "sm.{$smCol}", '=', "s1.{$s1Col}")
@@ -1824,10 +1846,13 @@ class ReportController extends Controller
             ? "COALESCE(NULLIF(TRIM(svc.service_code),''), NULLIF(TRIM(svc_frm.service_short_name),''), NULLIF(TRIM(svc_frm.service_name),''))"
             : "NULLIF(TRIM(svc.service_code),'')";
 
+        $otCodeSql = $this->bankOtCodeSql($query, $s1Col, $hasFrm);
+
         $query->whereNotNull('b.account_no')
             ->when($request->filled('form_id'), fn ($q) => $q->where('sm.form_id', (int) $request->form_id))
             ->select([
                 DB::raw("s1.{$s1Col} as user_id"),
+                DB::raw("{$otCodeSql} as ot_code"),
                 DB::raw("NULLIF(TRIM(COALESCE(NULLIF(TRIM(s1.full_name),''), CONCAT(COALESCE(s1.first_name,''),' ',COALESCE(s1.last_name,'')))), '') as full_name"),
                 DB::raw("{$serviceExpr} as service_code"),
                 'b.bank_name', 'b.ifsc_code',
@@ -1835,7 +1860,7 @@ class ReportController extends Controller
             ])
             ->orderBy('s1.full_name')
             ->each(fn ($r) => fputcsv($out, [
-                $r->user_id, $r->full_name ?? '', $r->service_code ?? '',
+                $r->user_id, $r->ot_code ?? '', $r->full_name ?? '', $r->service_code ?? '',
                 $r->bank_name ?? '', $r->ifsc_code ?? '',
                 $r->account_no ?? '', $r->account_holder_name ?? '',
             ]));

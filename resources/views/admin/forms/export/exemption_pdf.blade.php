@@ -38,6 +38,7 @@
             <tr>
                 <th>S.No</th>
                 <th>User Name</th>
+                <th>OT Code</th>
                 <th>Contact No</th>
                 <th>Web Code</th>
                 <th>Exemption Category</th>
@@ -52,6 +53,7 @@
                 <tr>
                     <td>{{ $index + 1 }}</td>
                     <td>{{ $data->user_name ?? 'N/A' }}</td>
+                    <td>{{ $data->ot_code ?? '-' }}</td>
                     <td>{{ $data->contact_no ?? 'N/A' }}</td>
                     <td>{{ $data->web_auth ?? 'N/A' }}</td>
                     <td>{{ $data->Exemption_name ?? 'N/A' }}</td>

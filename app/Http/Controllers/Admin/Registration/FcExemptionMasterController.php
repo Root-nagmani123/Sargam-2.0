@@ -220,7 +220,9 @@ class FcExemptionMasterController extends Controller
                 'e.Exemption_name',
                 'r.application_type',
                 'e.Exemption_name',
-                'r.exemption_count'
+                'r.exemption_count',
+                // r.user_id is the login username; the roster's own generated_OT_code is never filled.
+                DB::raw(fc_report_ot_code_sql("NULLIF(TRIM(r.user_id), '')").' as ot_code')
             )
             // Selected conditionally: naming it outright throws SQLSTATE[42S22] wherever
             // 2026_08_02_000000_add_fc_prev_comp_doc_to_fc_registration_master has not run.
@@ -274,7 +276,8 @@ class FcExemptionMasterController extends Controller
                 'd.created_date',
                 'd.application_type',
                 'd.exemption_count',
-                DB::raw("COALESCE(CONCAT_WS(' ', d.first_name, d.middle_name, d.last_name)) as user_name")
+                DB::raw("COALESCE(CONCAT_WS(' ', d.first_name, d.middle_name, d.last_name)) as user_name"),
+                DB::raw(fc_report_ot_code_sql("NULLIF(TRIM(d.user_id), '')").' as ot_code')
             )
             // ->where('d.fc_exemption_master_pk', '!=', 0)
             ->whereIn('d.application_type', [1, 2]) // Always restrict to valid types
