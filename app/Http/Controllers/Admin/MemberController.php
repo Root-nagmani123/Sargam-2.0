@@ -1585,11 +1585,96 @@ class MemberController extends Controller
             return collect();
         }
 
-        return EmployeeMasterHistory::with('changedBy:pk,user_name,first_name,last_name')
+        // A few more rows than are shown, so the oldest shown save still has an older row to work
+        // out its values from (a save is at most two rows).
+        $rows = EmployeeMasterHistory::with('changedBy:pk,user_name,first_name,last_name')
             ->where('employee_master_pk', $member->pk)
             ->orderByDesc('pk')
-            ->limit(50)
+            ->limit(102)
             ->get();
+
+        $this->fillBeforeValues($rows);
+
+        return $this->mergeSameSaveHistory($rows)->take(50)->values();
+    }
+
+    /**
+     * Give each history row the record as it was BEFORE that change (the View page shows the
+     * values after the latest one). $rows is newest first.
+     *
+     * Rows with snapshot = 'before' (2026_12_16_000001 onward) already hold exactly that.
+     * Older rows hold the values AFTER the change: for those, a changed field's earlier value is
+     * taken from the history row written just before it (every row is a full snapshot); with no
+     * earlier row the value was never recorded, and the field is listed in unknownFields.
+     */
+    private function fillBeforeValues(Collection $rows): void
+    {
+        $olderAfterState = null;
+
+        foreach ($rows->reverse() as $row) {
+            $values = $row->displayValues();
+            $unknown = [];
+
+            if (($row->snapshot ?? 'after') !== 'before') {
+                foreach ($row->changedFieldList() as $field) {
+                    if (! array_key_exists($field, $values)) {
+                        continue;
+                    }
+                    if ($olderAfterState !== null) {
+                        $values[$field] = $olderAfterState[$field];
+                    } else {
+                        $values[$field] = null;
+                        $unknown[] = $field;
+                    }
+                }
+                $olderAfterState = $row->displayValues();
+            }
+
+            $row->beforeValues = $values;
+            $row->unknownFields = $unknown;
+        }
+    }
+
+    /**
+     * One Save of the Member edit form writes employee_master and then payroll_salary_master,
+     * and each table's trigger adds its own history row, so a save that touches both has two
+     * rows. Show them as one.
+     *
+     * $rows is newest first. A row is folded into the newer row above it when both have the same
+     * user, were written within a few seconds, and come from different tables (one save writes each
+     * table at most once). The older of the two (employee_master, written before the pay was saved)
+     * holds the state before the whole save, so its before-values are kept, with the changed fields
+     * of both. Display only: the stored rows are not touched.
+     */
+    private function mergeSameSaveHistory(Collection $rows): Collection
+    {
+        $merged = [];
+        $group = null;
+        $groupSources = [];
+
+        foreach ($rows as $row) {
+            if ($group
+                && $group->changed_by === $row->changed_by
+                && $group->changed_at && $row->changed_at
+                && abs($group->changed_at->diffInSeconds($row->changed_at, false)) <= 5
+                && ! in_array($row->change_source, $groupSources, true)) {
+                $group->setAttribute('changed_fields', implode(',', array_unique(array_merge(
+                    $group->changedFieldList(),
+                    $row->changedFieldList()
+                ))));
+                // The older row holds the state before the whole save.
+                $group->beforeValues = $row->beforeValues;
+                $group->unknownFields = $row->unknownFields;
+                $groupSources[] = $row->change_source;
+
+                continue;
+            }
+
+            $merged[] = $group = $row;
+            $groupSources = [$row->change_source];
+        }
+
+        return collect($merged);
     }
 
     /**

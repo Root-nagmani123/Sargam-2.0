@@ -96,12 +96,19 @@
             </div>
         @endforeach
 
-        {{-- Rows come from employee_master_history (DB triggers). Highlighted cells are the
-             fields that changed in that version. --}}
+        {{-- Rows come from employee_master_history (DB triggers). Each row is the record as it
+             was BEFORE the change made on that date; the cards above show the current values.
+             Highlighted cells are the fields that were changed. --}}
         <div class="mbrw-card">
             <div class="mbrw-section">
                 <h2 class="mbrw-section-title">Change History</h2>
             </div>
+            @if (($history ?? collect())->isNotEmpty())
+                <p class="small text-muted mb-2">
+                    Each row shows the values before the change made on that date. Highlighted cells
+                    were changed. Current values are shown above.
+                </p>
+            @endif
             @if (($history ?? collect())->isEmpty())
                 <div class="mbrw-fact__value is-empty">No changes recorded</div>
             @else
@@ -120,23 +127,19 @@
                             @foreach ($history as $row)
                                 @php
                                     $changed = $row->changedFieldList();
-                                    $values = [
-                                        'emp_id' => $row->emp_id,
-                                        'designation' => $row->designation_name,
-                                        'department' => $row->department_name,
-                                        'current_address' => $row->current_address,
-                                        'grade_pay' => $row->grade_pay,
-                                        'employee_category' => $row->employee_category,
-                                        'basic_pay' => $row->basic_pay,
-                                        'status' => $row->statusLabel(),
-                                    ];
+                                    $values = $row->beforeValues;
                                 @endphp
                                 <tr>
                                     <td class="text-nowrap">{{ optional($row->changed_at)->format('d-m-Y H:i') }}</td>
                                     <td>{{ $row->changedByName() ?? '—' }}</td>
                                     @foreach (array_keys(\App\Models\EmployeeMasterHistory::FIELD_LABELS) as $key)
-                                        <td class="{{ in_array($key, $changed, true) && $row->action === 'UPDATE' ? 'table-warning fw-semibold' : '' }}">
-                                            {{ filled($values[$key]) ? $values[$key] : '—' }}
+                                        @php $isChanged = in_array($key, $changed, true) && $row->action === 'UPDATE'; @endphp
+                                        <td class="{{ $isChanged ? 'table-warning fw-semibold' : '' }}">
+                                            @if (in_array($key, $row->unknownFields, true))
+                                                <span class="text-muted fw-normal fst-italic">Not recorded</span>
+                                            @else
+                                                {{ filled($values[$key] ?? null) ? $values[$key] : '—' }}
+                                            @endif
                                         </td>
                                     @endforeach
                                 </tr>

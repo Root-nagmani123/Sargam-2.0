@@ -36,6 +36,41 @@ class EmployeeMasterHistory extends Model
         'status' => 'Status',
     ];
 
+    /**
+     * The record as it was BEFORE this change, keyed like FIELD_LABELS. Filled by
+     * MemberController::memberHistory(). Not a database column.
+     *
+     * @var array<string, string|null>
+     */
+    public array $beforeValues = [];
+
+    /**
+     * Changed fields whose value before the change was never recorded (rows written before
+     * 2026-12-16 stored only the value after the change). Not a database column.
+     *
+     * @var list<string>
+     */
+    public array $unknownFields = [];
+
+    /**
+     * The tracked fields as shown on the Change History card, keyed like FIELD_LABELS.
+     *
+     * @return array<string, string|null>
+     */
+    public function displayValues(): array
+    {
+        return [
+            'emp_id' => $this->emp_id,
+            'designation' => $this->designation_name,
+            'department' => $this->department_name,
+            'current_address' => $this->current_address,
+            'grade_pay' => $this->grade_pay,
+            'employee_category' => $this->employee_category,
+            'basic_pay' => $this->basic_pay,
+            'status' => $this->statusLabel(),
+        ];
+    }
+
     public function changedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'changed_by', 'pk');
