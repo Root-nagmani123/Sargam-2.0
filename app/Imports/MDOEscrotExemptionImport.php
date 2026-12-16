@@ -5,6 +5,8 @@ namespace App\Imports;
 use App\Models\{MDOEscotDutyMap, StudentMaster, StudentMasterCourseMap, ClassSessionMaster};
 use Maatwebsite\Excel\Concerns\ToCollection;
 use Maatwebsite\Excel\Concerns\WithHeadingRow;
+use Maatwebsite\Excel\Concerns\WithEvents;
+use Maatwebsite\Excel\Events\BeforeSheet;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
@@ -18,7 +20,7 @@ use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
  *  - Date     -> mdo_date.
  *  - Session  -> matched to class_session_master.shift_name to derive Time_from/Time_to.
  */
-class MDOEscrotExemptionImport implements ToCollection, WithHeadingRow
+class MDOEscrotExemptionImport implements ToCollection, WithHeadingRow, WithEvents
 {
     private int $importedCount = 0;
     private int $skippedCount = 0;
@@ -43,6 +45,33 @@ class MDOEscrotExemptionImport implements ToCollection, WithHeadingRow
         private ?string $remark = null,
         private ?string $facultyPksCsv = null
     ) {}
+
+    /**
+     * A merged cell (e.g. one Date spanning the rows of every OT on duty that day)
+     * holds its value only in the top-left cell; the other rows read as blank and
+     * were rejected as "Date is missing". Copy the value into every cell of each
+     * merged range before the rows are read.
+     *
+     * Merge ranges are only loaded when the reader is not in read-only mode, so
+     * MDOEscrotExemptionController::bulkStore() turns read_only off for this import.
+     */
+    public function registerEvents(): array
+    {
+        return [
+            BeforeSheet::class => function (BeforeSheet $event) {
+                $sheet = $event->getDelegate();
+
+                foreach ($sheet->getMergeCells() as $range) {
+                    $cells = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::extractAllCellReferencesInRange($range);
+                    $value = $sheet->getCell($cells[0])->getValue();
+
+                    foreach (array_slice($cells, 1) as $coordinate) {
+                        $sheet->getCell($coordinate)->setValue($value);
+                    }
+                }
+            },
+        ];
+    }
 
     public function collection(Collection $rows)
     {
@@ -267,36 +296,71 @@ class MDOEscrotExemptionImport implements ToCollection, WithHeadingRow
         return $this->parseRange($session);
     }
 
+    /**
+     * Parse the Date cell into Y-m-d, or null when it cannot be read unambiguously.
+     *
+     * Day-first only (the template is DD-MM-YYYY). There is deliberately no
+     * strtotime() fallback: it reads "05/12/26" month-first (12 May), "07-12-26"
+     * as 2007-12-26, "11.12.26" as today at 11:12, and rolls "31-11-2026" over
+     * to 1 Dec — each of those saved a duty on the wrong day without any error.
+     * A date we cannot read is reported as a row error instead.
+     */
     private function parseDate($value): ?string
     {
         if ($value === null || $value === '') {
             return null;
         }
 
-        // Excel may deliver dates as serial numbers.
-        if (is_numeric($value)) {
+        // A real Excel date cell arrives as a serial number.
+        if (is_int($value) || is_float($value) || (is_string($value) && preg_match('/^\d+(\.\d+)?$/', trim($value)))) {
             try {
                 return ExcelDate::excelToDateTimeObject((float) $value)->format('Y-m-d');
             } catch (\Throwable $e) {
-                // fall through to string parsing
+                return null;
             }
         }
 
-        $value = trim((string) $value);
+        if ($value instanceof \DateTimeInterface) {
+            return $value->format('Y-m-d');
+        }
 
-        // Prefer day-first formats (DD-MM-YYYY / DD/MM/YYYY) to match the template.
-        // strtotime() reads slash dates as US month-first, so parse these explicitly.
-        if (preg_match('/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})$/', $value, $m)) {
-            $day = (int) $m[1];
-            $month = (int) $m[2];
-            $year = (int) $m[3];
-            if (checkdate($month, $day, $year)) {
-                return sprintf('%04d-%02d-%02d', $year, $month, $day);
+        // Strip ordinary and invisible spaces (NBSP, zero-width, BOM) and normalise
+        // the en/em dash and minus sign that Word / WhatsApp substitute for "-".
+        $value = preg_replace('/^[\s\x{00A0}\x{200B}\x{FEFF}]+|[\s\x{00A0}\x{200B}\x{FEFF}]+$/u', '', (string) $value);
+        $value = preg_replace('/[\x{2010}-\x{2015}\x{2212}]/u', '-', $value);
+        // A trailing time ("15-12-2026 00:00", "15/12/2026 10:00:00") is not part of the date.
+        $value = preg_replace('/\s+\d{1,2}:\d{2}(:\d{2})?(\s*[ap]\.?m\.?)?$/i', '', $value);
+
+        // DD-MM-YYYY, DD/MM/YYYY, DD.MM.YYYY, and the same with a two-digit year
+        // (read as 20YY). Spaces around the separator are tolerated.
+        if (preg_match('/^(\d{1,2})\s*([-\/.])\s*(\d{1,2})\s*\2\s*(\d{2}|\d{4})$/', $value, $m)) {
+            $day   = (int) $m[1];
+            $month = (int) $m[3];
+            $year  = strlen($m[4]) === 2 ? 2000 + (int) $m[4] : (int) $m[4];
+
+            return checkdate($month, $day, $year) ? sprintf('%04d-%02d-%02d', $year, $month, $day) : null;
+        }
+
+        // ISO YYYY-MM-DD.
+        if (preg_match('/^(\d{4})-(\d{1,2})-(\d{1,2})$/', $value, $m)) {
+            return checkdate((int) $m[2], (int) $m[3], (int) $m[1])
+                ? sprintf('%04d-%02d-%02d', $m[1], $m[2], $m[3])
+                : null;
+        }
+
+        // Month written as a word: "15-Dec-2026", "15 Dec 26", "15 December 2026", "Dec 15, 2026".
+        // Two-digit-year formats first: "Y" also accepts "26" and would give year 0026,
+        // while "y" rejects a four-digit year as trailing data.
+        $formats = ['j-M-y', 'j M y', 'j-F-y', 'j F y', 'j-M-Y', 'j M Y', 'j-F-Y', 'j F Y', 'M j, Y', 'F j, Y', 'M j Y', 'F j Y'];
+        foreach ($formats as $format) {
+            $date = \DateTime::createFromFormat('!' . $format, $value);
+            $problems = \DateTime::getLastErrors();
+            if ($date && ($problems === false || ($problems['warning_count'] === 0 && $problems['error_count'] === 0))) {
+                return $date->format('Y-m-d');
             }
         }
 
-        $ts = strtotime($value);
-        return $ts !== false ? date('Y-m-d', $ts) : null;
+        return null;
     }
 
     /**

@@ -314,7 +314,16 @@ class MDOEscrotExemptionController extends Controller
                 $facultyPksCsv
             );
 
-            Excel::import($import, $request->file('bulk_file'));
+            // Read-only mode skips merged-cell ranges, so a Date merged across
+            // several rows reached the importer blank. Turn it off for this
+            // import only (files are capped at 5 MB) and restore it afterwards.
+            $readOnly = config('excel.imports.read_only', true);
+            config(['excel.imports.read_only' => false]);
+            try {
+                Excel::import($import, $request->file('bulk_file'));
+            } finally {
+                config(['excel.imports.read_only' => $readOnly]);
+            }
 
             $imported = $import->getImportedCount();
             $skipped  = $import->getSkippedCount();
