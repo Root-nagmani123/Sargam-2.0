@@ -906,7 +906,7 @@ class EnrollementController extends Controller
                 });
             }
 
-            $perPage = $request->per_page ?? 10;
+            $perPage = min(max((int) ($request->per_page ?? 10), 1), 100);
             $students = $query->paginate($perPage);
 
             // Format the data

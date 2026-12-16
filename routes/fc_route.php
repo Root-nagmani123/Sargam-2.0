@@ -268,9 +268,12 @@ Route::middleware(['auth', EnsureMenuPermission::class.':data_migration_students
 
 // course enrollment route
 // routes/web.php
-Route::get('/enrollment/create', [EnrollementController::class, 'create'])->name('enrollment.create');
-Route::post('/enrollment/store', [EnrollementController::class, 'store'])->name('enrollment.store');
-Route::post('/enrollment/filter-students', [EnrollementController::class, 'filterStudents'])->name('enrollment.filterStudents');
+// Behind auth: these read and write the trainee roster (names, emails, mobiles).
+Route::middleware('auth')->group(function () {
+    Route::get('/enrollment/create', [EnrollementController::class, 'create'])->name('enrollment.create');
+    Route::post('/enrollment/store', [EnrollementController::class, 'store'])->name('enrollment.store');
+    Route::post('/enrollment/filter-students', [EnrollementController::class, 'filterStudents'])->name('enrollment.filterStudents');
+});
 // Server-side DataTables feed + full pk list for the enrolment student picker.
 // Behind auth — they return the full student roster / all matching pks, so they must
 // never be reachable without a session (callers are the admin enrolment page only).
@@ -291,13 +294,13 @@ Route::get('admin/student-report', [EnrollementController::class, 'StudenEnroll_
 Route::get('admin/student-report/export', [EnrollementController::class, 'StudenEnroll_export'])->name('studentEnroll.report.export');
 
 //ajax list enrolled students
-// Get enrolled students with filtering
-Route::get('/enrollment/enrolled-students', [EnrollementController::class, 'getEnrolledStudents'])
-    ->name('enrollment.getEnrolled');
-
-// Export enrolled students
-Route::get('/enrollment/export-enrolled', [EnrollementController::class, 'exportEnrolledStudents'])
-    ->name('enrollment.exportEnrolled');
+// Get enrolled students with filtering, and export them
+Route::middleware('auth')->group(function () {
+    Route::get('/enrollment/enrolled-students', [EnrollementController::class, 'getEnrolledStudents'])
+        ->name('enrollment.getEnrolled');
+    Route::get('/enrollment/export-enrolled', [EnrollementController::class, 'exportEnrolledStudents'])
+        ->name('enrollment.exportEnrolled');
+});
 
 // Inactive forms list
 Route::get('/forms/inactive', [FormController::class, 'inactive'])->name('forms.inactive');
@@ -451,8 +454,11 @@ Route::post('/admin/peer/reflection/delete/{id}', [PeerEvaluationController::cla
 Route::get('/admin/peer/courses/{eventId}', [PeerEvaluationController::class, 'getCoursesByEvent']); // Keep if used elsewhere
 
 // Enrollment edit routes
-Route::get('/enrollment/{student}/edit', [EnrollementController::class, 'edit'])->name('enrollment.edit');
-Route::post('/enrollment/{student}', [EnrollementController::class, 'update'])->name('enrollment.update');
+// Registered last: /enrollment/{student} would otherwise capture /enrollment/store.
+Route::middleware('auth')->group(function () {
+    Route::get('/enrollment/{student}/edit', [EnrollementController::class, 'edit'])->name('enrollment.edit');
+    Route::post('/enrollment/{student}', [EnrollementController::class, 'update'])->name('enrollment.update');
+});
 
 // Import to OT List
 Route::post('/student-enrollment/import-to-ot-list', [EnrollementController::class, 'import'])
