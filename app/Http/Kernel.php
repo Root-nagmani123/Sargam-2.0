@@ -84,6 +84,9 @@ class Kernel extends HttpKernel
             VerifyCsrfToken::class,
             SubstituteBindings::class,
             SecurityHeaders::class,
+            // Innermost: remembers which sidebar menu a full page view belongs to, for the
+            // dashboard's "Recently used" strip (inside StartSession, so it can use the session).
+            \App\Http\Middleware\RecordRecentMenu::class,
         ],
 
         'api' => [

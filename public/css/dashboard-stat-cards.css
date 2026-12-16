@@ -570,23 +570,42 @@
 /* ============================================================
    Customise modal
    ============================================================ */
-.dashboard-customise-list {
-    display: flex;
-    flex-direction: column;
-    gap: var(--ds-space-1);
+/* The tiles are the Columns modal's .colvis-item cards (custom.css); these are the extras. */
+.dashboard-customise-name {
+    font-size: 0.875rem;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
 }
 
-.dashboard-customise-item {
-    display: flex;
+.dashboard-customise-move {
+    flex: 0 0 auto;
+    display: inline-flex;
     align-items: center;
-    gap: var(--ds-space-2);
-    padding: var(--ds-space-2) var(--ds-space-3);
-    border: 1px solid var(--ds-line);
-    border-radius: var(--ds-radius-2);
-    background: var(--ds-surface);
+    justify-content: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    padding: 0;
+    border: 1px solid var(--ds-line, #e5e7eb);
+    border-radius: 0.375rem;
+    background: var(--ds-surface, #fff);
+    color: var(--ds-ink-muted, #667085);
 }
 
-.dashboard-customise-item .form-check-label { font-size: 0.875rem; }
+.dashboard-customise-move:hover {
+    border-color: var(--ds-primary, #004384);
+    color: var(--ds-primary, #004384);
+}
+
+.dashboard-customise-move:focus-visible {
+    outline: 2px solid var(--ds-primary, #004384);
+    outline-offset: 1px;
+    box-shadow: none;
+}
+
+/* One tile a row on phones: "earlier / later" is up / down there. */
+@media (max-width: 575.98px) {
+    .dashboard-customise-move .bi { transform: rotate(90deg); }
+}
 
 .dashboard-card-group-count {
     font-weight: 600;
@@ -659,3 +678,266 @@
 
     .dashboard-widget-row > .dashboard-side-col > .card { margin-bottom: 0 !important; }
 }
+
+/* Module cards: the sidebar's groups for this header tab (partials/module-cards).
+   Columns follow the section's own width, not the window (the sidebar takes a
+   varying share of it): 1 / 2 / 3 / 4 a row. */
+.dashboard-module-cards { container-type: inline-size; }
+
+.dashboard-module-cards__title {
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--ds-ink, #1f2937);
+    margin-bottom: 0.75rem;
+}
+
+.dashboard-module-cards__grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+    padding-left: 0;
+}
+
+@container (min-width: 480px) { .dashboard-module-cards__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (min-width: 760px) { .dashboard-module-cards__grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container (min-width: 1000px) { .dashboard-module-cards__grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+
+.module-card {
+    border: 1px solid var(--ds-line, #e5e7eb) !important;
+    background: var(--ds-surface, #fff);
+    box-shadow: var(--ds-shadow-sm, 0 1px 2px rgba(16, 24, 40, 0.05));
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.module-card:hover {
+    border-color: rgba(var(--bs-primary-rgb, 0, 67, 132), 0.4) !important;
+    box-shadow: var(--ds-shadow, 0 1px 3px rgba(16, 24, 40, 0.08));
+}
+
+.module-card__icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    background: rgba(var(--bs-primary-rgb, 0, 67, 132), 0.08);
+    color: var(--ds-primary, #004384);
+}
+
+.module-card__icon .material-symbols-rounded { font-size: 1.375rem; }
+
+.module-card__title {
+    font-size: 0.9375rem;
+    font-weight: 600;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+}
+
+.module-card__title a { color: var(--ds-ink, #1f2937); text-decoration: none; }
+
+/* The stretched link covers the card, so its focus ring is drawn around the card. */
+.module-card .stretched-link:focus-visible { outline: none; box-shadow: none; }
+.module-card .stretched-link:focus-visible::after {
+    outline: 2px solid var(--ds-primary, #004384);
+    outline-offset: 2px;
+    border-radius: inherit;
+}
+
+.module-card__desc {
+    font-size: 0.8125rem;
+    line-height: 1.4;
+    color: var(--ds-ink-muted, #667085);
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.module-card__foot {
+    font-size: 0.8125rem;
+    color: var(--ds-ink-muted, #667085);
+    border-top: 1px solid var(--ds-line, #e5e7eb);
+}
+
+.module-card__open {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    color: var(--ds-primary, #004384);
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.module-card__open .material-symbols-rounded { font-size: 1rem; transition: transform 0.2s ease; }
+.module-card:hover .module-card__open .material-symbols-rounded { transform: translateX(2px); }
+
+@media (prefers-reduced-motion: reduce) {
+    .module-card,
+    .module-card__open .material-symbols-rounded { transition: none; }
+}
+
+/* Module card: "N pending" (sum of this dashboard's queue cards that point into the module).
+   Same amber as the stat cards' "Needs action" badge. */
+.module-card__pending {
+    padding: 0.125rem 0.5rem;
+    background: rgba(232, 163, 23, 0.14);
+    color: #8a5d00;
+    font-size: 0.75rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+/* The menus button and its list sit above the stretched link; an open list rises above
+   the neighbouring cards' buttons. */
+.module-card__menus { position: relative; z-index: 2; }
+.module-card__menus:focus-within,
+.module-card__menus:has(.dropdown-menu.show) { z-index: 3; }
+
+.module-card__menus-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.125rem;
+    padding: 0.125rem 0.25rem;
+    margin-left: -0.25rem;
+    border: 0;
+    background: transparent;
+    color: var(--ds-ink-muted, #667085);
+    font-size: 0.8125rem;
+}
+
+.module-card__menus-btn:hover,
+.module-card__menus-btn[aria-expanded="true"] {
+    color: var(--ds-primary, #004384);
+    background: rgba(var(--bs-primary-rgb, 0, 67, 132), 0.06);
+}
+
+.module-card__menus-btn:focus-visible {
+    outline: 2px solid var(--ds-primary, #004384);
+    outline-offset: 1px;
+    box-shadow: none;
+}
+
+.module-card__menus-btn .material-symbols-rounded { font-size: 1.125rem; }
+
+.module-card__menu-list {
+    max-height: 18rem;
+    overflow-y: auto;
+    min-width: 14rem;
+    max-width: min(20rem, calc(100vw - 2rem));
+    font-size: 0.875rem;
+}
+
+.module-card__menu-list .dropdown-item { white-space: normal; overflow-wrap: anywhere; }
+
+/* Module search (partials/module-cards): full width on phones, a fixed width beside the heading otherwise. */
+.dashboard-module-search { width: 100%; }
+@media (min-width: 576px) { .dashboard-module-search { width: 20rem; } }
+
+/* The menus a search found inside a card, as links above the card's stretched link. */
+.module-card__matches {
+    position: relative;
+    z-index: 2;
+    font-size: 0.8125rem;
+    color: var(--ds-ink-muted, #667085);
+    overflow-wrap: anywhere;
+}
+
+.module-card__match-link {
+    color: var(--ds-primary, #004384);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.module-card__match-link:focus-visible {
+    outline: 2px solid var(--ds-primary, #004384);
+    outline-offset: 1px;
+    box-shadow: none;
+}
+
+/* Favourites strip (partials/favourites): one compact tile per starred menu. */
+.dashboard-favourites__grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+    gap: 0.75rem;
+    padding-left: 0;
+}
+
+.dashboard-favourite {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 0.5rem 0.5rem 0.75rem;
+    border: 1px solid var(--ds-line, #e5e7eb);
+    background: var(--ds-surface, #fff);
+    box-shadow: var(--ds-shadow-sm, 0 1px 2px rgba(16, 24, 40, 0.05));
+    transition: border-color 0.2s ease;
+}
+
+.dashboard-favourite:hover { border-color: rgba(var(--bs-primary-rgb, 0, 67, 132), 0.4); }
+
+.dashboard-favourite__link {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    flex: 1 1 auto;
+    min-width: 0;
+    color: var(--ds-ink, #1f2937);
+    text-decoration: none;
+    border-radius: 0.375rem;
+}
+
+.dashboard-favourite__link:hover { color: var(--ds-primary, #004384); }
+
+.dashboard-favourite__link:focus-visible {
+    outline: 2px solid var(--ds-primary, #004384);
+    outline-offset: 2px;
+    box-shadow: none;
+}
+
+.dashboard-favourite .module-card__icon { width: 2rem; height: 2rem; flex: 0 0 auto; }
+.dashboard-favourite .module-card__icon .material-symbols-rounded { font-size: 1.125rem; }
+
+.dashboard-favourite__name {
+    display: block;
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+}
+
+.dashboard-favourite__module {
+    display: block;
+    font-size: 0.75rem;
+    color: var(--ds-ink-muted, #667085);
+}
+
+/* Star toggle (partials/fav-toggle), in the strip, the card menus and one-menu cards. */
+.dashboard-fav-toggle {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    padding: 0;
+    border: 0;
+    border-radius: 0.375rem;
+    background: transparent;
+    color: var(--ds-ink-muted, #667085);
+}
+
+.dashboard-fav-toggle[aria-pressed="true"] { color: #b54708; }
+.dashboard-fav-toggle:hover { background: rgba(var(--bs-primary-rgb, 0, 67, 132), 0.06); }
+.dashboard-fav-toggle:disabled { opacity: 0.5; }
+
+.dashboard-fav-toggle:focus-visible {
+    outline: 2px solid var(--ds-primary, #004384);
+    outline-offset: 1px;
+    box-shadow: none;
+}
+
+/* In a card's menu list: the link takes the row, the star sits at its end. */
+.module-card__menu-list > li { display: flex; align-items: center; padding-right: 0.25rem; }
+.module-card__menu-list > li > .dropdown-item { flex: 1 1 auto; min-width: 0; }

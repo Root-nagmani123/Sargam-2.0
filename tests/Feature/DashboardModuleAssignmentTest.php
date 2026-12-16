@@ -110,7 +110,9 @@ class DashboardModuleAssignmentTest extends TestCase
         $user = $this->staffWithRole('Super Admin');
         DB::table('model_has_roles')->insert(['role_id' => $this->roleId, 'model_type' => User::class, 'model_id' => $user->pk]);
         $landing = json_encode(route('admin.dashboard', ['category' => $this->setupId]));
-        // Start from "no Setup cards" whatever the live data holds (rolled back).
+        // Start from "no Setup cards" whatever the live data holds (rolled back). Module cards
+        // (Setup's sidebar groups) also make a landing (DashboardModuleCardsTest), so switch them off.
+        DB::table('menu_groups')->where('category_id', $this->setupId)->update(['is_active' => '0']); // enum('1','0')
         DB::table('role_dashboard_cards')->where('sidebar_category_id', $this->setupId)
             ->whereIn('role_id', DB::table('model_has_roles')->where('model_type', User::class)->where('model_id', $user->pk)->pluck('role_id'))
             ->delete();
@@ -390,6 +392,8 @@ class DashboardModuleAssignmentTest extends TestCase
             'role_id' => $this->roleId, 'dashboard_card_id' => $gatedId, 'sidebar_category_id' => $this->setupId,
         ]);
         $landing = json_encode(route('admin.dashboard', ['category' => $this->setupId]));
+        // Module cards (Setup's sidebar groups) would make it a landing on their own: switch them off.
+        DB::table('menu_groups')->where('category_id', $this->setupId)->update(['is_active' => '0']); // enum('1','0')
 
         $this->assertSame([], $this->renderedKeys($user, ['category' => $this->setupId]), 'the gated card is filtered from the dashboard');
         $this->as($user, [])->get(route('admin.dashboard'))->assertOk()->assertDontSee($landing, false);

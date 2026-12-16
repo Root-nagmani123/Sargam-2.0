@@ -21,12 +21,12 @@ class MenuGroup extends Model
 
     protected $guarded = [];
     
-    public function category()
+    public function category(): \Illuminate\Database\Eloquent\Relations\BelongsTo
     {
         return $this->belongsTo(SidebarCategory::class, 'category_id');
     }
 
-    public function menus()
+    public function menus(): \Illuminate\Database\Eloquent\Relations\HasMany
     {
         return $this->hasMany(Menu::class,'group_id')
             ->whereNull('parent_id')

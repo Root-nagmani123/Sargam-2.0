@@ -343,7 +343,25 @@ class UserController extends Controller
         $customisePanels = $allCards->filter(fn ($c) => str_starts_with($c->key, 'widget_'))
             ->map(fn ($c) => ['key' => $c->key, 'label' => $c->label, 'hidden' => in_array($c->key, $layout['hidden'], true)])
             ->values();
-        $hiddenCardCount = count(array_intersect($layout['hidden'], $allCards->pluck('key')->all()));
+
+        // This header tab's sidebar groups as cards, from the sidebar's own rows and permission rules.
+        // Each card also learns which of this dashboard's queue cards point into it, for its "N pending"
+        // badge: before hidden cards are dropped, so hiding one never moves its queue to another card.
+        // Customise lists every one in the login's order; the page draws the ones not hidden.
+        $menuTree = app(\App\Services\SidebarMenu\SidebarMenuTree::class);
+        $allModuleCards = DashboardCard::orderByLayout(
+            $menuTree->withQueueKeys($menuTree->moduleCards($dashboardModule), $cardsToRender),
+            $layout
+        );
+        $customiseModules = $allModuleCards
+            ->map(fn ($c) => ['key' => $c['key'], 'label' => $c['title'], 'hidden' => in_array($c['key'], $layout['hidden'], true)]);
+        $moduleCards = $allModuleCards->reject(fn ($c) => in_array($c['key'], $layout['hidden'], true))->values();
+        // The login's starred menus (shown on every dashboard), and their ids for the cards' star toggles.
+        $favourites = $menuTree->favourites((int) Auth::id());
+        $favouriteIds = $favourites->pluck('id')->all();
+        // The menus it opened lately (RecordRecentMenu), favourites left out.
+        $recentMenus = $menuTree->recent((int) Auth::id(), $favouriteIds);
+        $hiddenCardCount = count(array_intersect($layout['hidden'], array_merge($allCards->pluck('key')->all(), $allModuleCards->pluck('key')->all())));
 
         // An OT's drive cards (Club/ Society election, ECM), on Home only.
         $otHome      = (! $dashboardModule || $dashboardModule->slug === 'home') && isTraineeLogin();
@@ -393,7 +411,12 @@ class UserController extends Controller
             'hasCountedCards',
             'customiseCards',
             'customisePanels',
-            'hiddenCardCount'
+            'hiddenCardCount',
+            'moduleCards',
+            'customiseModules',
+            'favourites',
+            'favouriteIds',
+            'recentMenus'
         ));
     }
 

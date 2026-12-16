@@ -6,24 +6,25 @@ use App\Models\SidebarMenu\Menu;
 use App\Models\SidebarMenu\MenuGroup;
 use App\Models\SidebarMenu\SidebarCategory;
 use App\Services\SidebarMenu\MenuRouteMatcher;
+use App\Services\SidebarMenu\SidebarMenuTree;
 use Illuminate\Http\Request;
 
 class SidebarController extends Controller
 {
     public function __construct(
-        protected MenuRouteMatcher $routeMatcher
+        protected MenuRouteMatcher $routeMatcher,
+        protected SidebarMenuTree $tree
     ) {}
 
     public function getGroups(Request $request)
     {
-        $user = auth()->user();
-        $isAdmin = isSidebarPrivilegedUser();
+        $viewer = $this->tree->viewer();
 
-        if (! $isAdmin && ! userHasAssignedRoles()) {
+        if (! $viewer) {
             return '<ul class="sidebar-groups-list"><li>No groups found.</li></ul>';
         }
 
-        $permissions = $isAdmin ? [] : $user->getAllPermissions()->pluck('name')->toArray();
+        [$isAdmin, $permissions] = $viewer;
 
         $category = SidebarCategory::with(['groups.menus.children'])->find($request->category_id);
 
@@ -76,14 +77,13 @@ class SidebarController extends Controller
 
     public function sidebarMenus(Request $request)
     {
-        $user = auth()->user();
-        $isAdmin = isSidebarPrivilegedUser();
+        $viewer = $this->tree->viewer();
 
-        if (! $isAdmin && ! userHasAssignedRoles()) {
+        if (! $viewer) {
             return $this->renderNoActiveMenuMessage();
         }
 
-        $permissions = $isAdmin ? [] : $user->getAllPermissions()->pluck('name')->toArray();
+        [$isAdmin, $permissions] = $viewer;
 
         $groupId = $request->group_id;
         $currentPath = $this->resolveCurrentPath($request);
@@ -113,35 +113,10 @@ class SidebarController extends Controller
 
         $html = '';
 
-        foreach ($group->menus as $menu) {
-            if ($isAdmin && $menu->exclude_from_admin) {
-                continue;
-            }
-
-            $children = $menu->children->filter(function ($child) use ($permissions, $isAdmin) {
-                if ($isAdmin) {
-                    return true;
-                }
-
-                return $this->menuVisibleToUser($child->permission_name, $permissions);
-            });
-
-            $hasMenuPermission = $isAdmin || $this->menuVisibleToUser($menu->permission_name, $permissions);
-
-            if (!$hasMenuPermission && $children->isEmpty()) {
-                continue;
-            }
-
+        // Visibility (permissions, exclude_from_admin, empty containers) lives in
+        // SidebarMenuTree, which the dashboard's module cards read too.
+        foreach ($this->tree->visibleMenus($group, $isAdmin, $permissions) as ['menu' => $menu, 'children' => $children]) {
             $hasChild = $children->count() > 0;
-
-            // A container has no destination of its own — it exists to hold the
-            // sub-menus rendered below. With none of them visible to this user
-            // there is nothing to open, and rendering it anyway produced a link
-            // straight to the navigation-error page ("Centcom Links" did exactly
-            // that for any role without its children). Drop the empty shell.
-            if (!$hasChild && $menu->is_container && blank($menu->route) && blank($menu->attachment)) {
-                continue;
-            }
             $collapseId = 'menu_' . $menu->id;
             $childActive = false;
 
@@ -172,8 +147,7 @@ class SidebarController extends Controller
 
                 foreach ($children as $submenu) {
                     $activeClass = $this->isWinningLink($submenu->route, $currentPath, $currentRouteName, $bestScore) ? ' active' : '';
-                    $href = $this->routeMatcher->resolveHref($submenu->route, $submenu->id, $submenu->attachment ?? null);
-                    $target = $this->linkTarget($submenu);
+                    ['href' => $href, 'target' => $target] = $this->tree->link($submenu);
                     $html .= '
                 <li class="sidebar-item">
                     <a class="sidebar-link'.$activeClass.'" href="'.e($href).'" target="'.$target.'"'.($target === '_blank' ? ' rel="noopener"' : '').'>
@@ -186,18 +160,16 @@ class SidebarController extends Controller
                 $html .= '</ul>
                 </li>';
             } else {
-                if ($hasMenuPermission) {
-                    $activeClass = $this->isWinningLink($menu->route, $currentPath, $currentRouteName, $bestScore) ? ' active' : '';
-                    $href = $this->routeMatcher->resolveHref($menu->route, $menu->id, $menu->attachment ?? null);
-                    $target = $this->linkTarget($menu);
-                    $html .= '
+                // No visible sub-menu: visibleMenus() only kept it because the user holds its own permission.
+                $activeClass = $this->isWinningLink($menu->route, $currentPath, $currentRouteName, $bestScore) ? ' active' : '';
+                ['href' => $href, 'target' => $target] = $this->tree->link($menu);
+                $html .= '
                 <li class="sidebar-item">
                     <a class="sidebar-link'.$activeClass.'" href="'.e($href).'" target="'.$target.'"'.($target === '_blank' ? ' rel="noopener"' : '').'>
                         <i class="material-icons material-symbols-rounded" aria-hidden="true">'.e($this->menuIcon($menu)).'</i>
                         <span class="hide-menu">'.e($menu->name).'</span>
                     </a>
                 </li>';
-                }
             }
         }
 
@@ -214,20 +186,8 @@ class SidebarController extends Controller
     {
         $best = -1;
 
-        foreach ($group->menus as $menu) {
-            $children = $menu->children->filter(function ($child) use ($permissions, $isAdmin) {
-                return $isAdmin || $this->menuVisibleToUser($child->permission_name, $permissions);
-            });
-
-            $hasMenuPermission = $isAdmin || $this->menuVisibleToUser($menu->permission_name, $permissions);
-
-            if ($children->isNotEmpty()) {
-                foreach ($children as $submenu) {
-                    $best = max($best, $this->routeMatcher->matchScore($submenu->route, $currentPath, $currentRouteName));
-                }
-            } elseif ($hasMenuPermission) {
-                $best = max($best, $this->routeMatcher->matchScore($menu->route, $currentPath, $currentRouteName));
-            }
+        foreach ($this->tree->visibleLinks($group, $isAdmin, $permissions) as $link) {
+            $best = max($best, $this->routeMatcher->matchScore($link->route, $currentPath, $currentRouteName));
         }
 
         return $best;
@@ -251,9 +211,7 @@ class SidebarController extends Controller
      */
     protected function menuIcon($menu): string
     {
-        $icon = trim((string) ($menu->icon ?? ''));
-
-        return $icon !== '' ? $icon : 'label';
+        return $this->tree->icon($menu->icon ?? null);
     }
 
     protected function renderNoActiveMenuMessage(): string
@@ -321,30 +279,8 @@ class SidebarController extends Controller
         ]);
     }
 
-    /**
-     * Where a menu's link opens.
-     *
-     * Honours the menu's own "Opens in" setting, except that an attachment always
-     * opens in a new tab: it is a document, and letting a PDF replace the admin
-     * shell means the user loses their place and has to navigate back in. Matches
-     * Useful Links, which also defaults its file links to a new tab.
-     */
-    protected function linkTarget($menu): string
-    {
-        $isAttachmentOnly = blank($menu->route ?? null) && filled($menu->attachment ?? null);
-
-        return ($isAttachmentOnly || ($menu->target ?? null) == 1) ? '_blank' : '_self';
-    }
-
-    /**
-     * Non-admin users must have an explicit permission; empty permission_name is not public.
-     */
     protected function menuVisibleToUser(?string $permissionName, array $permissions): bool
     {
-        if ($permissionName === null || $permissionName === '') {
-            return false;
-        }
-
-        return in_array($permissionName, $permissions, true);
+        return $this->tree->menuVisibleToUser($permissionName, $permissions);
     }
 }

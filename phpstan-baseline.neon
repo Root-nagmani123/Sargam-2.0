@@ -1271,21 +1271,6 @@ parameters:
 			path: app/Http/Controllers/RoleController.php
 
 		-
-			message: "#^Relation 'groups' is not found in App\\\\Models\\\\SidebarMenu\\\\SidebarCategory model\\.$#"
-			count: 1
-			path: app/Http/Controllers/RoleController.php
-
-		-
-			message: "#^Relation 'groups' is not found in App\\\\Models\\\\SidebarMenu\\\\SidebarCategory model\\.$#"
-			count: 1
-			path: app/Http/Controllers/SidebarController.php
-
-		-
-			message: "#^Relation 'menus' is not found in App\\\\Models\\\\SidebarMenu\\\\MenuGroup model\\.$#"
-			count: 1
-			path: app/Http/Controllers/SidebarController.php
-
-		-
 			message: "#^Result of method App\\\\Http\\\\Middleware\\\\Authenticate\\:\\:unauthenticated\\(\\) \\(void\\) is used\\.$#"
 			count: 1
 			path: app/Http/Middleware/Authenticate.php
@@ -1456,16 +1441,6 @@ parameters:
 			path: app/Models/Mess/ItemSubcategory.php
 
 		-
-			message: "#^Relation 'children' is not found in App\\\\Models\\\\SidebarMenu\\\\Menu model\\.$#"
-			count: 1
-			path: app/Models/SidebarMenu/Menu.php
-
-		-
-			message: "#^Relation 'children' is not found in App\\\\Models\\\\SidebarMenu\\\\Menu model\\.$#"
-			count: 1
-			path: app/Models/SidebarMenu/MenuGroup.php
-
-		-
 			message: "#^Called 'pluck' on Laravel collection, but could have been retrieved as a query\\.$#"
 			count: 1
 			path: app/Models/State.php
@@ -1529,31 +1504,6 @@ parameters:
 			message: "#^Call to an undefined method App\\\\Services\\\\RoleService\\:\\:find\\(\\)\\.$#"
 			count: 2
 			path: app/Services/RoleService.php
-
-		-
-			message: "#^Relation 'category' is not found in App\\\\Models\\\\SidebarMenu\\\\MenuGroup model\\.$#"
-			count: 1
-			path: app/Services/SidebarMenu/MenuGroupService.php
-
-		-
-			message: "#^Relation 'group' is not found in App\\\\Models\\\\SidebarMenu\\\\Menu model\\.$#"
-			count: 1
-			path: app/Services/SidebarMenu/MenuService.php
-
-		-
-			message: "#^Relation 'groups' is not found in App\\\\Models\\\\SidebarMenu\\\\SidebarCategory model\\.$#"
-			count: 1
-			path: app/Services/SidebarMenu/MenuService.php
-
-		-
-			message: "#^Relation 'parent' is not found in App\\\\Models\\\\SidebarMenu\\\\Menu model\\.$#"
-			count: 1
-			path: app/Services/SidebarMenu/MenuService.php
-
-		-
-			message: "#^Relation 'group' is not found in App\\\\Models\\\\SidebarMenu\\\\Menu model\\.$#"
-			count: 1
-			path: app/Services/SidebarMenu/SidebarNavResolver.php
 
 		-
 			message: "#^Class Database\\\\Seeders\\\\FC\\\\AdminUserSeeder not found\\.$#"

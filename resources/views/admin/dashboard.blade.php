@@ -225,7 +225,7 @@ $greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good
                     </div>
                 </div>
                 <div class="dashboard-hero-tools ms-auto d-flex flex-wrap align-items-center gap-2">
-                    @if($customiseCards->isNotEmpty() || $customisePanels->isNotEmpty())
+                    @if($customiseCards->isNotEmpty() || ($customiseModules ?? collect())->isNotEmpty() || $customisePanels->isNotEmpty())
                     <button type="button" class="btn btn-outline-primary dashboard-hero-btn d-inline-flex align-items-center gap-2"
                         data-bs-toggle="modal" data-bs-target="#dashboardCustomiseModal">
                         <i class="bi bi-sliders" aria-hidden="true"></i> Customise
@@ -323,6 +323,23 @@ $greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good
                             el.classList.toggle('is-action', el.hasAttribute('data-actionable') && n > 0);
                             el.hidden = false;
                         });
+                        // Module cards: "N pending" = the sum of the queue cards that point into them.
+                        // They sit below this script, so wait for the page if it is still parsing.
+                        var fillPending = function () {
+                            document.querySelectorAll('[data-queue-keys]').forEach(function (el) {
+                                var total = el.getAttribute('data-queue-keys').split(',').reduce(function (sum, key) {
+                                    var n = Number((data.counts || {})[key]);
+                                    return isFinite(n) ? sum + n : sum;
+                                }, 0);
+                                el.textContent = total.toLocaleString('en-IN') + ' pending';
+                                el.hidden = total <= 0;
+                            });
+                        };
+                        if (document.readyState === 'loading') {
+                            document.addEventListener('DOMContentLoaded', fillPending);
+                        } else {
+                            fillPending();
+                        }
                     }).catch(function () {
                         // A lapsed session answers with the login page, which is not JSON: lands here too.
                         grid.querySelectorAll('.stat-value-skeleton').forEach(function (el) { el.parentNode.textContent = '–'; });
@@ -338,10 +355,73 @@ $greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good
 
         @include('admin.dashboard.partials.ot-drive-banner-slider', ['driveSlides' => $driveSlides ?? []])
 
-        @if($cardsToRender->isEmpty() && empty($enabledWidgetKeys))
+        {{-- Favourites: re-rendered by DashboardFavouriteController after each star / unstar. --}}
+        <div id="dashboardFavourites" data-url="{{ route('admin.dashboard.favourites.store') }}">
+            @include('admin.dashboard.partials.favourites')
+        </div>
+        <p id="dashboardFavouritesStatus" class="visually-hidden" role="status" aria-live="polite"></p>
+
+        @include('admin.dashboard.partials.recent')
+
+        @include('admin.dashboard.partials.module-cards')
+        <script>
+            (function () {
+                'use strict';
+                var box = document.getElementById('dashboardFavourites');
+                if (!box) { return; }
+                var status = document.getElementById('dashboardFavouritesStatus');
+                var token = (document.querySelector('meta[name="csrf-token"]') || {}).content || '{{ csrf_token() }}';
+                var setState = function (btn, on) {
+                    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+                    btn.title = on ? 'Remove from favourites' : 'Add to favourites';
+                    btn.querySelector('.bi').className = 'bi ' + (on ? 'bi-star-fill' : 'bi-star');
+                };
+
+                // Every star on the page (strip, card menus, one-menu cards) goes through here.
+                document.addEventListener('click', function (e) {
+                    var btn = e.target.closest('.dashboard-fav-toggle');
+                    if (!btn || btn.disabled) { return; }
+                    e.preventDefault();
+                    var id = btn.getAttribute('data-menu-id');
+                    var name = btn.getAttribute('data-menu-name');
+                    var on = btn.getAttribute('aria-pressed') !== 'true';
+                    var fromStrip = box.contains(btn);
+                    btn.disabled = true;
+                    fetch(box.getAttribute('data-url'), {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': token, 'X-Requested-With': 'XMLHttpRequest' },
+                        body: JSON.stringify({ menu_id: Number(id), favourite: on })
+                    }).then(function (r) {
+                        return r.json().catch(function () { return {}; }).then(function (data) {
+                            if (!r.ok) { throw new Error(data.message || 'Could not update your favourites. Please try again.'); }
+                            return data;
+                        });
+                    }).then(function (data) {
+                        box.innerHTML = data.html;
+                        document.querySelectorAll('.dashboard-fav-toggle[data-menu-id="' + id + '"]').forEach(function (b) { setState(b, data.favourite); });
+                        status.textContent = data.favourite ? name + ' added to favourites' : name + ' removed from favourites';
+                        // The pressed star was in the strip and is gone: keep focus in the strip, or move on to the modules.
+                        if (fromStrip) {
+                            var next = box.querySelector('.dashboard-fav-toggle') || document.querySelector('#dashboardModuleGrid .stretched-link');
+                            if (next) { next.focus(); }
+                        }
+                    }).catch(function (err) {
+                        status.textContent = err.message;
+                        if (window.Swal) { Swal.fire({ icon: 'error', title: 'Favourites', text: err.message }); }
+                    }).finally(function () {
+                        btn.disabled = false;
+                    });
+                });
+            })();
+        </script>
+
+        {{-- Module cards fill the page, but a login that hid every card still needs the way back. --}}
+        @php $noModuleCards = ($moduleCards ?? collect())->isEmpty(); @endphp
+        @if($cardsToRender->isEmpty() && empty($enabledWidgetKeys) && ($noModuleCards || $hiddenCardCount > 0))
         <div class="ds-empty-state mb-4">
             <i class="bi bi-grid-3x3-gap fs-2 d-block mb-2 opacity-50" aria-hidden="true"></i>
-            <p class="fw-semibold text-body mb-1">Nothing on this dashboard yet</p>
+            <p class="fw-semibold text-body mb-1">{{ $noModuleCards ? 'Nothing on this dashboard yet' : 'Your dashboard cards are hidden' }}</p>
             @if($hiddenCardCount > 0)
             <p class="small mb-0">You have hidden every card here. Use <strong>Customise</strong> to show them again.</p>
             @else
