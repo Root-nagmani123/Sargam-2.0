@@ -203,6 +203,24 @@ class FcExemptionMasterController extends Controller
         return $this->exemptionListQuery(null, $type)->count();
     }
 
+    /**
+     * OT code for a roster row. user_id is the login username (the roster's own
+     * generated_OT_code is never filled). A row with no username falls back to the trainee
+     * whose phone AND email both match it; either alone is not taken as the same person.
+     */
+    private function rosterOtCodeSql(string $alias): string
+    {
+        $byLogin = fc_report_ot_code_sql("NULLIF(TRIM({$alias}.user_id), '')");
+        $byContact = "(SELECT NULLIF(TRIM(fb.generated_OT_code), '') FROM student_master fb"
+            ." WHERE NULLIF(TRIM({$alias}.user_id), '') IS NULL"
+            ." AND NULLIF(TRIM({$alias}.contact_no), '') IS NOT NULL AND NULLIF(TRIM({$alias}.email), '') IS NOT NULL"
+            ." AND TRIM(fb.contact_no) = TRIM({$alias}.contact_no)"
+            ." AND LOWER(TRIM(fb.email)) = LOWER(TRIM({$alias}.email))"
+            ." AND NULLIF(TRIM(fb.generated_OT_code), '') IS NOT NULL LIMIT 1)";
+
+        return "COALESCE({$byLogin}, {$byContact})";
+    }
+
     private function exemptionListQuery($filter, $typeFilter)
     {
         // Base query
@@ -221,8 +239,7 @@ class FcExemptionMasterController extends Controller
                 'r.application_type',
                 'e.Exemption_name',
                 'r.exemption_count',
-                // r.user_id is the login username; the roster's own generated_OT_code is never filled.
-                DB::raw(fc_report_ot_code_sql("NULLIF(TRIM(r.user_id), '')").' as ot_code')
+                DB::raw($this->rosterOtCodeSql('r').' as ot_code')
             )
             // Selected conditionally: naming it outright throws SQLSTATE[42S22] wherever
             // 2026_08_02_000000_add_fc_prev_comp_doc_to_fc_registration_master has not run.
@@ -277,7 +294,7 @@ class FcExemptionMasterController extends Controller
                 'd.application_type',
                 'd.exemption_count',
                 DB::raw("COALESCE(CONCAT_WS(' ', d.first_name, d.middle_name, d.last_name)) as user_name"),
-                DB::raw(fc_report_ot_code_sql("NULLIF(TRIM(d.user_id), '')").' as ot_code')
+                DB::raw($this->rosterOtCodeSql('d').' as ot_code')
             )
             // ->where('d.fc_exemption_master_pk', '!=', 0)
             ->whereIn('d.application_type', [1, 2]) // Always restrict to valid types
