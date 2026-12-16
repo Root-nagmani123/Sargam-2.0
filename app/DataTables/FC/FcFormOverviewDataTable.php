@@ -118,6 +118,7 @@ class FcFormOverviewDataTable extends DataTable
                 DB::raw("`{$t}`.`{$u}` as login_username"),
             ]);
         }
+        $query->addSelect(DB::raw(fc_report_ot_code_sql(fc_report_login_username_sql($t, $t)).' as ot_code'));
 
         // Add one boolean column per trackable step, plus a waived flag for the steps that
         // can be gated off, so the cell can render "—" instead of a misleading empty circle.
@@ -272,7 +273,8 @@ class FcFormOverviewDataTable extends DataTable
                         ->orWhere('s1.last_name', 'like', $term)
                         ->orWhere('s1.mobile_no', 'like', $term)
                         ->orWhere('uc.user_name', 'like', $term)
-                        ->orWhere("{$t}.{$userKey}", 'like', $term);
+                        ->orWhere("{$t}.{$userKey}", 'like', $term)
+                        ->orWhereRaw(fc_report_ot_code_sql(fc_report_login_username_sql($t, $t)).' LIKE ?', [$term]);
                     if ($hasFrm) {
                         $sub->orWhere('frm.user_id', 'like', $term)
                             ->orWhere('uc_frm.user_name', 'like', $term);
@@ -310,7 +312,7 @@ class FcFormOverviewDataTable extends DataTable
                 'searching'    => false,   // We use our own filter form
                 'lengthChange' => true,
                 'pageLength'   => 25,
-                'order'        => [[2, 'asc']], // full_name default
+                'order'        => [[3, 'asc']], // full_name default
                 'lengthMenu'   => [[10, 25, 50, 100, -1], [10, 25, 50, 100, 'All']],
                 'processing'   => true,
                 'serverSide'   => true,
@@ -331,6 +333,10 @@ class FcFormOverviewDataTable extends DataTable
 
             Column::make($this->userKey)
                 ->title('Username'),
+
+            Column::make('ot_code')
+                ->title('OT Code')
+                ->orderable(false),
 
             Column::make('full_name')
                 ->title('Full Name'),

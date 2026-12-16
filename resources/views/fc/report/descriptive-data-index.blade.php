@@ -217,7 +217,7 @@ $(function () {
         if (!table) {
             var hidden = savedHiddenColumns();
             if (!hidden || !hidden.length) { return []; }
-            return ['login_username']
+            return ['login_username', 'ot_code']
                 .concat(META.fields.map(function (f) { return f.key; }))
                 .filter(function (k) { return hidden.indexOf(k) === -1; });
         }
@@ -299,7 +299,8 @@ $(function () {
 
         var cols = [
             { data: 'DT_RowIndex',    name: 'DT_RowIndex',    orderable: false, searchable: false, className: 'text-center', width: '50px' },
-            { data: 'login_username', name: 'login_username', orderable: false, searchable: false, visible: shown('login_username') }
+            { data: 'login_username', name: 'login_username', orderable: false, searchable: false, visible: shown('login_username') },
+            { data: 'ot_code',        name: 'ot_code',        orderable: false, searchable: false, visible: shown('ot_code'), defaultContent: '—' }
         ];
         META.fields.forEach(function (f) {
             cols.push({ data: f.key, name: f.key, searchable: false, orderable: !!f.orderable, visible: shown(f.key) });

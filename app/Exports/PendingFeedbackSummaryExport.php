@@ -39,6 +39,7 @@ class PendingFeedbackSummaryExport implements FromCollection, WithHeadings, With
     {
         $headings = [
             'S.No.',
+            'OT Code',
             'User Name',
             'Email',
             'Contact No.',
@@ -65,6 +66,7 @@ class PendingFeedbackSummaryExport implements FromCollection, WithHeadings, With
 
         $mapped = [
             $rowNumber,
+            $row->ot_code ?? '—',
             $row->user_name ?? '—',
             $row->email ?? '—',
             $row->contact_no ?? '—',
@@ -85,7 +87,7 @@ class PendingFeedbackSummaryExport implements FromCollection, WithHeadings, With
     public function styles(Worksheet $sheet)
     {
         $highestRow = $sheet->getHighestRow();
-        $lastCol = $this->withSessionDetails ? 'J' : 'H';
+        $lastCol = $this->withSessionDetails ? 'K' : 'I';
 
         // Style for header row
         $sheet->getStyle('A1:' . $lastCol . '1')->applyFromArray([
@@ -123,8 +125,8 @@ class PendingFeedbackSummaryExport implements FromCollection, WithHeadings, With
             ],
         ]);
 
-        // Special styling for pending count column (Column H)
-        $sheet->getStyle('H2:H' . $highestRow)->applyFromArray([
+        // Special styling for pending count column (Column I)
+        $sheet->getStyle('I2:I' . $highestRow)->applyFromArray([
             'alignment' => [
                 'horizontal' => Alignment::HORIZONTAL_CENTER,
             ],
@@ -135,17 +137,17 @@ class PendingFeedbackSummaryExport implements FromCollection, WithHeadings, With
 
         // Color code pending count based on value
         for ($row = 2; $row <= $highestRow; $row++) {
-            $pendingCount = $sheet->getCell('H' . $row)->getValue();
+            $pendingCount = $sheet->getCell('I' . $row)->getValue();
             if ($pendingCount > 10) {
-                $sheet->getStyle('H' . $row)->applyFromArray([
+                $sheet->getStyle('I' . $row)->applyFromArray([
                     'font' => ['color' => ['rgb' => 'DC3545']],
                 ]);
             } elseif ($pendingCount > 5) {
-                $sheet->getStyle('H' . $row)->applyFromArray([
+                $sheet->getStyle('I' . $row)->applyFromArray([
                     'font' => ['color' => ['rgb' => 'FFC107']],
                 ]);
             } else {
-                $sheet->getStyle('H' . $row)->applyFromArray([
+                $sheet->getStyle('I' . $row)->applyFromArray([
                     'font' => ['color' => ['rgb' => '17A2B8']],
                 ]);
             }
@@ -161,18 +163,19 @@ class PendingFeedbackSummaryExport implements FromCollection, WithHeadings, With
     {
         $widths = [
             'A' => 8,
-            'B' => 30,
-            'C' => 35,
-            'D' => 15,
-            'E' => 25,
+            'B' => 12,
+            'C' => 30,
+            'D' => 35,
+            'E' => 15,
             'F' => 25,
             'G' => 25,
-            'H' => 20,
+            'H' => 25,
+            'I' => 20,
         ];
 
         if ($this->withSessionDetails) {
-            $widths['I'] = 22;
-            $widths['J'] = 14;
+            $widths['J'] = 22;
+            $widths['K'] = 14;
         }
 
         return $widths;

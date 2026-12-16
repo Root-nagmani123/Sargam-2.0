@@ -251,7 +251,7 @@ class DescriptiveDataReportController extends Controller
         $filename = 'Descriptive_Data_'.$this->slug($form->form_name).'_'.now()->format('Ymd_His').'.xlsx';
 
         return Excel::download(
-            new FcDescriptiveDataExport($form, $fields, $request, $this->showsUsername($request, $all)),
+            new FcDescriptiveDataExport($form, $fields, $request, $this->showsUsername($request, $all), $this->showsOtCode($request, $all)),
             $filename
         );
     }
@@ -276,6 +276,7 @@ class DescriptiveDataReportController extends Controller
         $selection = $this->selection($all, $request);
         $fields = $selection['fields'];
         $withUsername = $selection['username'];
+        $withOtCode = $selection['ot_code'];
 
         $service = app(FcDescriptiveDataQuery::class);
         // SELECT only the columns actually written, but FILTER on the full set: a column the
@@ -289,7 +290,7 @@ class DescriptiveDataReportController extends Controller
 
         $filename = 'Descriptive_Data_'.$this->slug($form->form_name).'_'.now()->format('Ymd_His').'.csv';
 
-        return response()->streamDownload(function () use ($query, $fields, $withUsername) {
+        return response()->streamDownload(function () use ($query, $fields, $withUsername, $withOtCode) {
             $out = fopen('php://output', 'w');
 
             // UTF-8 BOM: without it Excel reads the file as ANSI and the Devanagari values
@@ -299,6 +300,9 @@ class DescriptiveDataReportController extends Controller
             $headings = ['S.No.'];
             if ($withUsername) {
                 $headings[] = 'Username';
+            }
+            if ($withOtCode) {
+                $headings[] = 'OT Code';
             }
             foreach ($fields as $field) {
                 $headings[] = $field['label'];
@@ -313,7 +317,7 @@ class DescriptiveDataReportController extends Controller
             $loader = app(FcDescriptiveDataChildLoader::class);
             $childrenNeeded = $loader->needed($fields);
 
-            $flushChunk = function (array $chunk) use (&$serial, $out, $fields, $withUsername, $loader, $childrenNeeded) {
+            $flushChunk = function (array $chunk) use (&$serial, $out, $fields, $withUsername, $withOtCode, $loader, $childrenNeeded) {
                 if ($chunk === []) {
                     return;
                 }
@@ -326,6 +330,9 @@ class DescriptiveDataReportController extends Controller
                     $line = [$serial];
                     if ($withUsername) {
                         $line[] = (string) ($row->login_username ?? '');
+                    }
+                    if ($withOtCode) {
+                        $line[] = (string) ($row->ot_code ?? '');
                     }
 
                     foreach ($fields as $key => $field) {
@@ -856,6 +863,7 @@ class DescriptiveDataReportController extends Controller
             'form' => $form,
             'fields' => $fields,
             'showUsername' => $this->showsUsername($request, $allFields),
+            'showOtCode' => $this->showsOtCode($request, $allFields),
             'truncated' => $truncated,
             'maxRows' => self::PDF_MAX_ROWS,
             'total' => count($rows),
@@ -934,6 +942,11 @@ class DescriptiveDataReportController extends Controller
         return $this->selection($fields, $request)['username'];
     }
 
+    private function showsOtCode(Request $request, array $fields = []): bool
+    {
+        return $this->selection($fields, $request)['ot_code'];
+    }
+
     /**
      * Resolve `cols` into the field subset AND whether Username survives, together — the two
      * answers have to agree. Deciding them separately meant an unrecognised `cols` value fell
@@ -941,27 +954,28 @@ class DescriptiveDataReportController extends Controller
      * produce.
      *
      * @param  array<string,array<string,mixed>>  $fields
-     * @return array{fields: array<string,array<string,mixed>>, username: bool}
+     * @return array{fields: array<string,array<string,mixed>>, username: bool, ot_code: bool}
      */
     private function selection(array $fields, Request $request): array
     {
         $requested = $this->requestedColumns($request);
         if ($requested === null) {
-            return ['fields' => $fields, 'username' => true];
+            return ['fields' => $fields, 'username' => true, 'ot_code' => true];
         }
 
         // array_intersect_key keeps the DEFINITION order, not the order the browser happened
         // to send, so the export columns always read in the report's own sequence.
         $visible = array_intersect_key($fields, array_flip($requested));
         $wantsUsername = in_array('login_username', $requested, true);
+        $wantsOtCode = in_array('ot_code', $requested, true);
 
         // Nothing recognised at all (a hand-edited or stale link): fall back to the whole
         // report rather than emit a sheet of nothing but S.No.
-        if ($visible === [] && ! $wantsUsername) {
-            return ['fields' => $fields, 'username' => true];
+        if ($visible === [] && ! $wantsUsername && ! $wantsOtCode) {
+            return ['fields' => $fields, 'username' => true, 'ot_code' => true];
         }
 
-        return ['fields' => $visible, 'username' => $wantsUsername];
+        return ['fields' => $visible, 'username' => $wantsUsername, 'ot_code' => $wantsOtCode];
     }
 
     /**

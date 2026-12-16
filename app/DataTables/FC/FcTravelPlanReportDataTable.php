@@ -143,6 +143,7 @@ class FcTravelPlanReportDataTable extends DataTable
         return [
             Column::computed('DT_RowIndex')->title('S.No.')->addClass('text-center')->orderable(false)->searchable(false)->width('48px'),
             Column::make('login_username')->title('Username'),
+            Column::make('ot_code')->title('OT Code')->orderable(false)->searchable(false)->defaultContent('—'),
             Column::make('full_name')->title('Name'),
             Column::make('roll_no')->title('Code'),
             Column::make('mobile_no')->title('Mobile'),

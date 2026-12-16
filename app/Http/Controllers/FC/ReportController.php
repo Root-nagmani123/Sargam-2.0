@@ -1854,7 +1854,7 @@ class ReportController extends Controller
 
         $stepHeaders = $steps->pluck('step_name')->toArray();
         $headers = array_merge(
-            ['S.No.', 'Username', 'Full Name', 'Service', 'Cadre', 'State', 'Mobile'],
+            ['S.No.', 'Username', 'OT Code', 'Full Name', 'Service', 'Cadre', 'State', 'Mobile'],
             $stepHeaders,
             ['Progress', 'Status']
         );
@@ -1896,6 +1896,7 @@ class ReportController extends Controller
                         [
                             ++$i,
                             $r->login_username ?? '',
+                            $r->ot_code ?? '',
                             $r->full_name ?? '',
                             $r->service_code ?? '',
                             $r->cadre ?? '',
@@ -1955,7 +1956,8 @@ class ReportController extends Controller
                   ->orWhereRaw("CONCAT(COALESCE(s1.first_name,''), ' ', COALESCE(s1.last_name,'')) LIKE ?", [$term])
                   ->orWhere('s1.mobile_no', 'like', $term)
                   ->orWhere('uc.user_name', 'like', $term)
-                  ->orWhere("{$trackerTable}.{$userKey}", 'like', $term);
+                  ->orWhere("{$trackerTable}.{$userKey}", 'like', $term)
+                  ->orWhereRaw(fc_report_ot_code_sql(fc_report_login_username_sql($trackerTable, $trackerTable)).' LIKE ?', [$term]);
                 if ($hasFrm) {
                     $q->orWhere('frm.user_id', 'like', $term);
                 }
@@ -2159,7 +2161,7 @@ class ReportController extends Controller
 
         // Export columns in the same order as the on-screen DataTable.
         $columnHeaders = array_merge(
-            ['s_no' => 'S.No.', 'username' => 'Username', 'full_name' => 'Full Name', 'service' => 'Service'],
+            ['s_no' => 'S.No.', 'username' => 'Username', 'ot_code' => 'OT Code', 'full_name' => 'Full Name', 'service' => 'Service'],
             FcHealthRiskReportDataTable::HEALTH_COLUMNS
         );
         $allKeys = array_keys($columnHeaders);
@@ -2196,7 +2198,8 @@ class ReportController extends Controller
                         ->orWhere('s1.last_name', 'like', $like)
                         ->orWhere('s1.mobile_no', 'like', $like)
                         ->orWhere('uc.user_name', 'like', $like)
-                        ->orWhere("{$t}.{$userKey}", 'like', $like);
+                        ->orWhere("{$t}.{$userKey}", 'like', $like)
+                        ->orWhereRaw(fc_report_ot_code_sql(fc_report_login_username_sql($t, $t)).' LIKE ?', [$like]);
                     if ($hasFrm) {
                         $sub->orWhere('frm.user_id', 'like', $like);
                     }
@@ -2213,6 +2216,7 @@ class ReportController extends Controller
             $full = [
                 's_no'      => $i + 1,
                 'username'  => $r->login_username ?? '—',
+                'ot_code'   => $r->ot_code ?? '—',
                 'full_name' => $r->full_name ?? '—',
                 'service'   => $r->service_code ?? '—',
             ];

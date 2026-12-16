@@ -210,6 +210,7 @@ $(function () {
         columns: [
             { data: 'DT_RowIndex',    name: 'DT_RowIndex',    orderable: false, searchable: false, className: 'text-center', width: '40px' },
             { data: '{{ $userKey }}', name: '{{ $userKey }}', orderable: false },
+            { data: 'ot_code',        name: 'ot_code',        orderable: false, defaultContent: '—' },
             { data: 'full_name',      name: 'full_name' },
             { data: 'service_code',   name: 'service_code',   orderable: false, searchable: false },
             { data: 'cadre',          name: 'cadre',          orderable: false, searchable: false },

@@ -13,6 +13,22 @@ class FcTravelPlanReportService
     /**
      * Base query for FC travel plan report (matches admin export & DataTable).
      */
+    /**
+     * The Username column's SQL. Roster-first when the id is demonstrably a roster pk — same
+     * rule as fc_report_login_username_sql(), shared so the two cannot drift. Reading uc first
+     * unconditionally rendered a STRANGER's username wherever the two id spaces collide.
+     * The shared CASE names only `frm`, so it is safe without the uc_frm join.
+     */
+    public static function loginUsernameSql(): string
+    {
+        $tpCol = fc_user_col('student_travel_plan_masters');
+
+        return fc_schema_has_table('fc_registration_master')
+            ? 'COALESCE('.fc_report_roster_username_case('frm').", NULLIF(TRIM(uc.user_name),''), "
+                ."NULLIF(TRIM(frm.user_id),''), CAST(tp.{$tpCol} AS CHAR))"
+            : "COALESCE(NULLIF(TRIM(uc.user_name),''), CAST(tp.{$tpCol} AS CHAR))";
+    }
+
     public static function baseQuery(): Builder
     {
         $tpCol = fc_user_col('student_travel_plan_masters');
@@ -53,19 +69,13 @@ class FcTravelPlanReportService
             $query->leftJoin('fc_registration_master as frm', 'frm.pk', '=', "tp.{$tpCol}");
         }
 
-        // Roster-first when the id is demonstrably a roster pk — same rule as
-        // fc_report_login_username_sql(), shared so the two cannot drift. Reading uc first
-        // unconditionally rendered a STRANGER's username wherever the two id spaces collide.
-        // The shared CASE names only `frm`, so it is safe without the uc_frm join above.
-        $usernameSql = $hasRoster
-            ? 'COALESCE('.fc_report_roster_username_case('frm').", NULLIF(TRIM(uc.user_name),''), "
-                ."NULLIF(TRIM(frm.user_id),''), CAST(tp.{$tpCol} AS CHAR))"
-            : "COALESCE(NULLIF(TRIM(uc.user_name),''), CAST(tp.{$tpCol} AS CHAR))";
+        $usernameSql = self::loginUsernameSql();
 
         return $query
             ->select([
                 "tp.{$tpCol} as user_id",
                 DB::raw($usernameSql.' as login_username'),
+                DB::raw(fc_report_ot_code_sql($usernameSql).' as ot_code'),
                 'tp.joining_date',
                 'tp.mode_of_journey',
                 'tp.journey_vehicle_no',
@@ -155,6 +165,7 @@ class FcTravelPlanReportService
             $query->where(function ($q) use ($like, $rosterJoined) {
                 $q->where('tp.' . fc_user_col('student_travel_plan_masters'), 'like', $like)
                     ->orWhere('uc.user_name', 'like', $like)
+                    ->orWhereRaw(fc_report_ot_code_sql(self::loginUsernameSql()).' LIKE ?', [$like])
                     ->orWhere('s1.full_name', 'like', $like)
                     ->orWhere('sm.full_name', 'like', $like)
                     ->orWhere('s1.roll_no', 'like', $like)

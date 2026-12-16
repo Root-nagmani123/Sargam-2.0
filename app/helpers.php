@@ -976,6 +976,25 @@ function auth_student_master_pk(): ?string
 }
 
 /**
+ * The signed-in trainee's own OT code (student_master.generated_OT_code), or null for
+ * any other login. Shown in the page header on every screen; memoised per login since
+ * the header asks more than once per page.
+ */
+function auth_ot_code(): ?string
+{
+    static $codes = [];
+    $key = (string) Auth::id();
+    if (! array_key_exists($key, $codes)) {
+        $pk = auth_student_master_pk();
+        $code = $pk === null ? null
+            : trim((string) DB::table('student_master')->where('pk', $pk)->value('generated_OT_code'));
+        $codes[$key] = $code !== '' ? $code : null;
+    }
+
+    return $codes[$key];
+}
+
+/**
  * A staff screen gated on the sidebar's own rule (hasMenuPermission(): Super Admin,
  * or holding one of the menu permissions that link to it), with trainee logins
  * refused first, whatever they hold. The route then agrees with the menu by
@@ -2650,6 +2669,24 @@ if (! function_exists('fc_report_login_username_sql')) {
         return 'COALESCE('.implode(', ', $parts).')';
     }
 }
+
+if (! function_exists('fc_report_ot_code_sql')) {
+    /**
+     * The trainee's OT code for an FC report row, keyed on the SQL of the login username the row
+     * already resolves to (normally fc_report_login_username_sql()), because the tracker id alone
+     * mixes two id spaces. Read from student_master: fc_registration_master.generated_OT_code is
+     * never filled.
+     */
+    function fc_report_ot_code_sql(string $loginUsernameSql): string
+    {
+        return '(SELECT NULLIF(TRIM(ot_sm.generated_OT_code), \'\') FROM user_credentials ot_uc'
+            .' JOIN student_master ot_sm ON ot_sm.pk = ot_uc.user_id'
+            ." WHERE ot_uc.user_category = 'S'"
+            .' AND ot_uc.user_name = '.$loginUsernameSql
+            .' LIMIT 1)';
+    }
+}
+
 
 if (! function_exists('fc_archive_entry_stem')) {
     /**

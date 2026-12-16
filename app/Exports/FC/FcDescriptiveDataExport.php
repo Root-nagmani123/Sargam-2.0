@@ -76,7 +76,8 @@ class FcDescriptiveDataExport implements FromQuery, WithChunkReading, WithCustom
         private array $fields,
         private Request $request,
         /** Username is toggleable in the report's Columns menu like any other column. */
-        private bool $includeUsername = true
+        private bool $includeUsername = true,
+        private bool $includeOtCode = true
     ) {
     }
 
@@ -132,6 +133,9 @@ class FcDescriptiveDataExport implements FromQuery, WithChunkReading, WithCustom
         if ($this->includeUsername) {
             $headings[] = 'Username';
         }
+        if ($this->includeOtCode) {
+            $headings[] = 'OT Code';
+        }
         foreach ($this->fields as $field) {
             $headings[] = $field['label'];
         }
@@ -160,6 +164,9 @@ class FcDescriptiveDataExport implements FromQuery, WithChunkReading, WithCustom
         $out = [$this->serial];
         if ($this->includeUsername) {
             $out[] = (string) ($row->login_username ?? '');
+        }
+        if ($this->includeOtCode) {
+            $out[] = (string) ($row->ot_code ?? '');
         }
 
         foreach ($this->fields as $key => $field) {
@@ -225,6 +232,9 @@ class FcDescriptiveDataExport implements FromQuery, WithChunkReading, WithCustom
         $index = 1;
         if ($this->includeUsername) {
             $widths[++$index] = self::COLUMN_WIDTH;
+        }
+        if ($this->includeOtCode) {
+            $widths[++$index] = self::COLUMN_WIDTH_NARROW;
         }
 
         foreach ($this->fields as $field) {
@@ -485,7 +495,7 @@ class FcDescriptiveDataExport implements FromQuery, WithChunkReading, WithCustom
     private function columnLettersFor(callable $matches): array
     {
         $letters = [];
-        $index = $this->includeUsername ? 2 : 1;
+        $index = 1 + (int) $this->includeUsername + (int) $this->includeOtCode;
 
         foreach ($this->fields as $field) {
             $index++;

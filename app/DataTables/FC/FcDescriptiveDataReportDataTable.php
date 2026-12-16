@@ -276,6 +276,7 @@ class FcDescriptiveDataReportDataTable extends DataTable
             Column::computed('DT_RowIndex')->title('S.No.')->addClass('text-center')
                 ->orderable(false)->searchable(false)->width('50px'),
             Column::make('login_username')->title('Username')->orderable(false),
+            Column::make('ot_code')->title('OT Code')->orderable(false),
         ];
 
         foreach ($this->fields as $key => $field) {

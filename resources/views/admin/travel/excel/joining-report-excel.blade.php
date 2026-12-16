@@ -20,6 +20,7 @@
     <tr>
         <th>S.No.</th>
         <th>Username</th>
+        <th>OT Code</th>
         <th>Name</th>
         <th>Code</th>
         <th>Mobile</th>
@@ -37,6 +38,7 @@
         <tr>
             <td>{{ $row['sno'] }}</td>
             <td>{{ $row['username'] }}</td>
+            <td>{{ $row['ot_code'] }}</td>
             <td>{{ $row['name'] }}</td>
             <td>{{ $row['code'] }}</td>
             <td>{{ $row['mobile'] }}</td>

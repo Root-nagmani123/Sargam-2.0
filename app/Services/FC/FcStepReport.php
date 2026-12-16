@@ -220,6 +220,7 @@ abstract class FcStepReport
     {
         return [
             'login_username' => ['label' => 'Username',     'orderable' => false],
+            'ot_code'        => ['label' => 'OT Code',      'orderable' => false],
             'display_name'   => ['label' => 'Display Name', 'orderable' => true],
             'service'        => ['label' => 'Service',      'orderable' => true],
             'rank'           => ['label' => 'Rank',         'orderable' => true],
@@ -347,6 +348,7 @@ abstract class FcStepReport
 
         return [
             'login_username' => fc_report_login_username_sql($tracker, $tracker),
+            'ot_code' => fc_report_ot_code_sql(fc_report_login_username_sql($tracker, $tracker)),
             'display_name' => $this->displayNameSql(),
             'service' => $this->serviceSql($form),
             'rank' => $this->rankSql($form),
@@ -471,7 +473,10 @@ abstract class FcStepReport
         $extra = $this->extraSearchColumns();
         $rosterJoined = fc_report_roster_alias_joined($query);
 
-        $query->where(function ($sub) use ($like, $extra, $rosterJoined) {
+        // The query starts from the tracker table (scopedBase), so this is the Username column's SQL.
+        $usernameSql = fc_report_login_username_sql($query->from, $query->from);
+
+        $query->where(function ($sub) use ($like, $extra, $rosterJoined, $usernameSql) {
             foreach (['first_name', 'middle_name', 'last_name', 'full_name', 'email', 'mobile_no'] as $column) {
                 if (fc_schema_has_column('student_master_firsts', $column)) {
                     $sub->orWhere("s1.{$column}", 'like', $like);
@@ -480,7 +485,8 @@ abstract class FcStepReport
             foreach ($extra as $qualified) {
                 $sub->orWhere($qualified, 'like', $like);
             }
-            $sub->orWhere('uc.user_name', 'like', $like);
+            $sub->orWhere('uc.user_name', 'like', $like)
+                ->orWhereRaw(fc_report_ot_code_sql($usernameSql).' LIKE ?', [$like]);
 
             // The Username column is not always uc.user_name: an unmigrated trainee's
             // tracker id is an fc_registration_master.pk, so the roster username is what

@@ -157,6 +157,7 @@ $(function () {
             { data: 'select',         name: 'select',         orderable: false, searchable: false, className: 'text-center', width: '36px' },
             { data: 'DT_RowIndex',   name: 'DT_RowIndex',    orderable: false, searchable: false, className: 'text-center', width: '50px' },
             { data: 'login_username', name: 'login_username', orderable: false },
+            { data: 'ot_code',        name: 'ot_code',        orderable: false, searchable: false, defaultContent: '—' },
             { data: 'full_name',      name: 'full_name' },
             { data: 'service_code',   name: 'service_code',   searchable: false },
             { data: 'allotted_state', name: 'allotted_state', searchable: false },

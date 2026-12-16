@@ -18,7 +18,7 @@ use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 class FcTravelJoiningReportExport implements FromView, WithStyles, WithEvents, WithTitle
 {
-    public const COL_COUNT = 13;
+    public const COL_COUNT = 14;
 
     /** Rows before the table column-header row (titles + blank spacer). */
     protected int $headerRows = 6;
@@ -54,6 +54,7 @@ class FcTravelJoiningReportExport implements FromView, WithStyles, WithEvents, W
             return [
                 'sno'              => $idx + 1,
                 'username'         => (string) ($r->login_username ?? $r->user_id ?? ''),
+                'ot_code'          => (string) ($r->ot_code ?? ''),
                 'name'             => $name !== '' ? $name : (string) ($r->login_username ?? $r->user_id ?? ''),
                 'code'             => (string) ($r->roll_no ?? ''),
                 'mobile'           => (string) ($r->mobile_no ?? ''),
@@ -114,9 +115,9 @@ class FcTravelJoiningReportExport implements FromView, WithStyles, WithEvents, W
             ]);
         }
 
-        // S.No.(A), arrival date(F), mode(H), require vehicle(K), submitted(M).
+        // S.No.(A), OT code(C), arrival date(G), mode(I), require vehicle(L), submitted(N).
         // These are column LETTERS, so they move whenever a column is added or removed.
-        $centerCols = ['A', 'F', 'H', 'K', 'M'];
+        $centerCols = ['A', 'C', 'G', 'I', 'L', 'N'];
         foreach ($centerCols as $col) {
             if ($lastRow >= $dataStart) {
                 $sheet->getStyle("{$col}{$dataStart}:{$col}{$lastRow}")
@@ -126,7 +127,7 @@ class FcTravelJoiningReportExport implements FromView, WithStyles, WithEvents, W
 
         $sheet->getStyle("A{$dataRowStart}:{$lastCol}{$lastRow}")->getFont()->setSize(10);
 
-        $widths = [6, 16, 22, 12, 14, 13, 20, 16, 24, 24, 26, 12, 10];
+        $widths = [6, 16, 10, 22, 12, 14, 13, 20, 16, 24, 24, 26, 12, 10];
         foreach ($widths as $i => $w) {
             $sheet->getColumnDimension(Coordinate::stringFromColumnIndex($i + 1))->setWidth($w);
         }
@@ -153,10 +154,10 @@ class FcTravelJoiningReportExport implements FromView, WithStyles, WithEvents, W
                     ->setOrientation(\PhpOffice\PhpSpreadsheet\Worksheet\PageSetup::ORIENTATION_LANDSCAPE)
                     ->setPrintArea("A1:{$lastCol}{$lastRow}");
 
-                // Force Username (B), Name (C), Code (D) to text so numeric-looking
+                // Force Username (B), OT Code (C), Name (D), Code (E) to text so numeric-looking
                 // values like "3200" stay left-aligned and are not treated as numbers.
                 for ($row = $dataRowStart; $row <= $lastRow; $row++) {
-                    foreach (['B', 'C', 'D'] as $col) {
+                    foreach (['B', 'C', 'D', 'E'] as $col) {
                         $cell = $sheet->getCell("{$col}{$row}");
                         $cell->setValueExplicit(
                             (string) $cell->getValue(),
