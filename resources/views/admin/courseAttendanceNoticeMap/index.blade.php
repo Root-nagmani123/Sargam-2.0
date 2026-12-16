@@ -693,6 +693,7 @@
                             <hr>
                             <p class="mb-1"><strong>Date:</strong> <span id="memoPvDate"></span></p>
                             <div id="memoPvContent" class="mb-3"></div>
+                            <p class="mb-3" id="memoPvStudentLine" style="display:none;"><strong id="memoPvStudent"></strong></p>
                             <div id="memoPvSignature" class="text-end mb-2"></div>
                             <p class="text-end mb-0"><strong id="memoPvDirector"></strong><br><span id="memoPvDesig"></span></p>
                         </div>
@@ -926,12 +927,21 @@ $(document).ready(function() {
     initMemoChoices();
 
     var memoTemplateCache = []; // Memo templates for the currently-loaded course (+ memo type)
+    var memoPvStudent = { name: '', otCode: '' }; // Addressee shown in the memo preview
+
+    function setMemoPreviewStudent(name, otCode) {
+        memoPvStudent = { name: name || '', otCode: otCode || '' };
+        var parts = [memoPvStudent.name, memoPvStudent.otCode].filter(Boolean);
+        $('#memoPvStudent').text(parts.join(', '));
+        $('#memoPvStudentLine').toggle(parts.length > 0);
+    }
 
     function renderMemoTemplatePreview(tpl) {
         if (tpl && (tpl.content || tpl.director_name)) {
             $('#memoPvCourse').text($('#course_master_name').val() || '');
             $('#memoPvDate').text($('#memo_date').val() || $('#date_memo_notice').val() || '');
             $('#memoPvContent').html(tpl.content || '');
+            setMemoPreviewStudent(memoPvStudent.name, memoPvStudent.otCode);
             $('#memoPvDirector').text(tpl.director_name || '');
             $('#memoPvDesig').text(tpl.director_designation || '');
             $('#memoPvSignature').html(tpl.signature_image
@@ -1029,6 +1039,7 @@ $(document).ready(function() {
                 $('#faculty_name').val(res.faculty_name);
                 $('#student_pk').val(res.student_pk);
                 $('#memo_number').val(res.memo_number);
+                setMemoPreviewStudent(res.student_name, res.generated_OT_code);
 
                 // Set memo_date to the notice date by default
                 const today = new Date().toISOString().split('T')[0];
@@ -1080,6 +1091,7 @@ $(document).ready(function() {
                 $('#faculty_name').val(res.faculty_name || '');
                 $('#student_pk').val(res.student_pk || '');
                 $('#memo_number').val(res.memo_number || '');
+                setMemoPreviewStudent(res.student_name, res.generated_OT_code);
 
                 // Populate memo-specific fields
                 if (res.memo_type_master_pk) {
@@ -1123,11 +1135,21 @@ $(document).ready(function() {
             .done(function (res) {
                 (res || []).forEach(function (s) {
                     var label = s.display_name + (s.generated_OT_code ? ' (' + s.generated_OT_code + ')' : '');
-                    $sel.append($('<option>').val(s.pk).text(label));
+                    $sel.append($('<option>').val(s.pk).text(label)
+                        .attr('data-name', s.display_name || '')
+                        .attr('data-ot-code', s.generated_OT_code || ''));
                 });
                 if (selectedStudentPk) { $sel.val(String(selectedStudentPk)); }
             });
     }
+
+    // Reassigning the student in Edit mode updates the addressee in the preview.
+    $('#student_pk_select').on('change', function () {
+        var $opt = $(this).find('option:selected');
+        if ($opt.val()) {
+            setMemoPreviewStudent($opt.attr('data-name'), $opt.attr('data-ot-code'));
+        }
+    });
 
     // Handle Edit Memo button (editable mode, existing memo)
     $(document).on('click', '.edit-memo-btn', function() {
@@ -1162,6 +1184,7 @@ $(document).ready(function() {
                 $('#faculty_name').val(res.faculty_name || '');
                 $('#student_pk').val(res.student_pk || '');
                 $('#memo_number').val(res.memo_number || '');
+                setMemoPreviewStudent(res.student_name, res.generated_OT_code);
 
                 if (res.memo_type_master_pk) {
                     $('#memo_type_master_pk').val(res.memo_type_master_pk);
