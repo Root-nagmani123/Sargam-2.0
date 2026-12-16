@@ -73,6 +73,7 @@ class CourseAttendanceNoticeMapController extends Controller
             'sns.mark_of_deduction',
             'ncm.discussion_name',
             'sm.display_name as student_name',
+            'sm.generated_OT_code',
             'sm.pk as student_id',
             't.subject_topic as topic_name',
             DB::raw('COALESCE(t.START_DATE, sns.date_) as session_date'),
@@ -166,6 +167,7 @@ class CourseAttendanceNoticeMapController extends Controller
                 DB::raw('2 as notice_memo'),
                 'student_memo_status.status',
                 'sm.display_name as student_name',
+                'sm.generated_OT_code',
                 'sm.pk as student_id',
                 't.subject_topic as topic_name',
                 't.START_DATE as session_date',
@@ -232,6 +234,7 @@ class CourseAttendanceNoticeMapController extends Controller
                     DB::raw('2 as notice_memo'),
                     'student_memo_status.status',
                     'sm.display_name as student_name',
+                    'sm.generated_OT_code',
                     'sm.pk as student_id',
                     't.subject_topic as topic_name',
                     't.START_DATE as session_date',
@@ -283,6 +286,7 @@ class CourseAttendanceNoticeMapController extends Controller
         if ($searchFilter !== null && $searchFilter !== '') {
             $memos = $memos->filter(function($item) use ($searchFilter) {
                 return (isset($item->student_name) && stripos($item->student_name, $searchFilter) !== false)
+                    || (isset($item->generated_OT_code) && stripos($item->generated_OT_code, $searchFilter) !== false)
                     || (isset($item->course_name) && stripos($item->course_name, $searchFilter) !== false)
                     || (isset($item->topic_name) && stripos($item->topic_name, $searchFilter) !== false)
                     || (isset($item->type_notice_memo) && stripos($item->type_notice_memo, $searchFilter) !== false)

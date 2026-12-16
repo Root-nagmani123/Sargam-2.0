@@ -194,6 +194,9 @@ class EnrollementController extends Controller
                 // Get student name for error message
                 $student = StudentMaster::find($studentId);
                 $studentName = $student ? trim($student->first_name . ' ' . $student->last_name) : "Student ID: {$studentId}";
+                if ($student && trim((string) $student->generated_OT_code) !== '') {
+                    $studentName .= ' (' . trim((string) $student->generated_OT_code) . ')';
+                }
 
                 $endDateFormatted = $activeCourse['end_date']
                     ? date('d-m-Y', strtotime($activeCourse['end_date']))

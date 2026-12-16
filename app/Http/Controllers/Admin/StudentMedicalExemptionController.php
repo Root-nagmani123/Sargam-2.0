@@ -627,6 +627,9 @@ class StudentMedicalExemptionController extends Controller
             $course = CourseMaster::find($validated['course_master_pk']);
 
             $studentName = $student ? $student->display_name : 'Student';
+            if ($student && trim((string) $student->generated_OT_code) !== '') {
+                $studentName .= ' (' . trim((string) $student->generated_OT_code) . ')';
+            }
             $courseName = $course ? $course->course_name : 'Course';
             $fromDate = date('d M Y', strtotime($validated['from_date']));
             $toDate = $validated['to_date'] ? date('d M Y', strtotime($validated['to_date'])) : 'Ongoing';
@@ -843,6 +846,9 @@ class StudentMedicalExemptionController extends Controller
             $course = CourseMaster::find($validated['course_master_pk']);
 
             $studentName = $student ? $student->display_name : 'Student';
+            if ($student && trim((string) $student->generated_OT_code) !== '') {
+                $studentName .= ' (' . trim((string) $student->generated_OT_code) . ')';
+            }
             $courseName = $course ? $course->course_name : 'Course';
             $fromDate = date('d M Y', strtotime($validated['from_date']));
             $toDate = $validated['to_date'] ? date('d M Y', strtotime($validated['to_date'])) : 'Ongoing';
