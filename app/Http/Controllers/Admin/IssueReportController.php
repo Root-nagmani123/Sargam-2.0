@@ -52,7 +52,7 @@ class IssueReportController extends Controller
 
         $reporter = DB::table('user_credentials')
             ->where('user_id', $report->reported_by)
-            ->first(['first_name', 'last_name', 'user_name', 'email_id', 'mobile_no', 'user_category', 'user_id']);
+            ->first(['first_name', 'last_name', 'user_name', 'email_id', 'mobile_no']);
 
         $reporterName = $reporter
             ? trim(($reporter->first_name ?? '') . ' ' . ($reporter->last_name ?? ''))
@@ -60,11 +60,10 @@ class IssueReportController extends Controller
         if ($reporterName === '') {
             $reporterName = $reporter->user_name ?? ('User #' . $report->reported_by);
         }
-        if (($reporter->user_category ?? null) === 'S') {
-            $otCode = trim((string) DB::table('student_master')->where('pk', $reporter->user_id)->value('generated_OT_code'));
-            if ($otCode !== '') {
-                $reporterName .= ' (' . $otCode . ')';
-            }
+        $otCode = DB::table('issue_reports')->where('id', $report->id)
+            ->value(DB::raw(IssueReport::reporterOtCodeSql()));
+        if ($otCode) {
+            $reporterName .= ' (' . $otCode . ')';
         }
 
         return response()->json([
@@ -347,16 +346,12 @@ class IssueReportController extends Controller
 
         $query = IssueReport::query()
             ->leftJoin('user_credentials as uc', 'uc.user_id', '=', 'issue_reports.reported_by')
-            // A trainee reporter's OT code: only a category-S login's user_id is a student_master pk.
-            ->leftJoin('student_master as rsm', function ($join) {
-                $join->on('rsm.pk', '=', 'uc.user_id')->where('uc.user_category', '=', 'S');
-            })
             ->select([
                 'issue_reports.*',
                 'uc.first_name as reporter_first',
                 'uc.last_name  as reporter_last',
                 'uc.user_name  as reporter_username',
-                'rsm.generated_OT_code as reporter_ot_code',
+                DB::raw(IssueReport::reporterOtCodeSql().' as reporter_ot_code'),
             ]);
 
         if ($statusFilter === 'active') {
@@ -490,13 +485,12 @@ class IssueReportController extends Controller
 
             try {
                 $senderId = (int) (Auth::user()->user_id ?? Auth::id() ?? 0);
-                $reporter = DB::table('user_credentials')->where('user_id', $senderId)
-                    ->first(['first_name', 'last_name', 'user_name']);
-                $reporterName = $reporter
-                    ? trim(($reporter->first_name ?? '') . ' ' . ($reporter->last_name ?? ''))
-                    : '';
+                // Name the signed-in login itself: its user_id can be shared with another login,
+                // and the OT code below belongs to this login, not to whichever one a lookup finds.
+                $sender = Auth::user();
+                $reporterName = trim(($sender->first_name ?? '') . ' ' . ($sender->last_name ?? ''));
                 if ($reporterName === '') {
-                    $reporterName = $reporter->user_name ?? ('User #' . $senderId);
+                    $reporterName = $sender->user_name ?? ('User #' . $senderId);
                 }
                 if ($otCode = auth_ot_code()) {
                     $reporterName .= ' (' . $otCode . ')';

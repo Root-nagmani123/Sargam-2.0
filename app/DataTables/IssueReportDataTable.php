@@ -5,6 +5,7 @@ namespace App\DataTables;
 use App\Models\IssueReport;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder as QueryBuilder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Yajra\DataTables\EloquentDataTable;
@@ -98,16 +99,12 @@ class IssueReportDataTable extends DataTable
     {
         $query = $model->newQuery()
             ->leftJoin('user_credentials as uc', 'uc.user_id', '=', 'issue_reports.reported_by')
-            // A trainee reporter's OT code: only a category-S login's user_id is a student_master pk.
-            ->leftJoin('student_master as rsm', function ($join) {
-                $join->on('rsm.pk', '=', 'uc.user_id')->where('uc.user_category', '=', 'S');
-            })
             ->select([
                 'issue_reports.*',
                 'uc.first_name as reporter_first',
                 'uc.last_name  as reporter_last',
                 'uc.user_name  as reporter_username',
-                'rsm.generated_OT_code as reporter_ot_code',
+                DB::raw(IssueReport::reporterOtCodeSql().' as reporter_ot_code'),
             ]);
 
         $statusFilter = request('status_filter');
