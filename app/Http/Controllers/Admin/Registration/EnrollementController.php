@@ -1019,6 +1019,10 @@ class EnrollementController extends Controller
         // \Log::info("Starting PDF generation for course: $courseName");
 
         try {
+            // DomPDF keeps every page in memory: all active enrolments (~3,750 rows, ~80 pages)
+            // peak around 660 MB and take ~45 s on dev, past the 512M default.
+            @set_time_limit(300);
+            @ini_set('memory_limit', '1024M');
             $pdf = Pdf::loadView('admin.export.enrolled_students_pdf', [
                 'enrollments' => $enrollments,
                 'courseName' => $courseName,
