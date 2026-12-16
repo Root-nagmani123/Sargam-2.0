@@ -346,7 +346,9 @@ class UserController extends Controller
         $hiddenCardCount = count(array_intersect($layout['hidden'], $allCards->pluck('key')->all()));
 
         // This header tab's sidebar groups as cards, from the sidebar's own rows and permission rules.
-        $moduleCards = app(\App\Services\SidebarMenu\SidebarMenuTree::class)->moduleCards($dashboardModule);
+        // Each card also learns which of this dashboard's queue cards point into it, for its "N pending" badge.
+        $menuTree = app(\App\Services\SidebarMenu\SidebarMenuTree::class);
+        $moduleCards = $menuTree->withQueueKeys($menuTree->moduleCards($dashboardModule), $cardsToRender);
 
         // An OT's drive cards (Club/ Society election, ECM), on Home only.
         $otHome      = (! $dashboardModule || $dashboardModule->slug === 'home') && isTraineeLogin();

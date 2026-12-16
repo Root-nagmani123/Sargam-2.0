@@ -252,5 +252,36 @@ class DashboardModuleCardsTest extends TestCase
 
         $this->assertStringContainsString('aria-labelledby="dashboardModuleCardsTitle"', $html);
         $this->assertMatchesRegularExpression('#<h3 class="module-card__title mb-0">\s*<a href="[^"]*card-test/target[^"]*" class="stretched-link"\s*>Card Test Group</a>#', $html);
+
+        // The menus button lists every link the card holds, in sidebar order.
+        preg_match('#aria-label="3 menus in Card Test Group">.*?</ul>#s', $html, $list);
+        $this->assertNotEmpty($list, 'the card has a menus dropdown');
+        preg_match_all('#class="dropdown-item" href="[^"]*"[^>]*>([^<]+)#', $list[0], $items);
+        $this->assertSame(['Broken', 'Target', 'Child one'], $items[1]);
+    }
+
+    public function test_queue_cards_go_to_the_module_card_holding_the_most_specific_menu(): void
+    {
+        $tree = app(SidebarMenuTree::class);
+        $card = fn (string $title, array $routes) => [
+            'title' => $title,
+            'links' => collect($routes)->map(fn ($r) => ['name' => $r, 'href' => url($r), 'target' => '_self', 'route' => $r]),
+        ];
+        $cards = collect([$card('Estate', ['estate', 'estate/other']), $card('Requests', ['estate/request-for-estate'])]);
+        $stat = fn (string $key, ?string $link, bool $actionable = true, bool $counted = true) => [
+            'key' => $key, 'link' => $link, 'actionable' => $actionable, 'show_count' => $counted,
+        ];
+
+        $result = $tree->withQueueKeys($cards, collect([
+            $stat('pending_requests', url('estate/request-for-estate?status=pending')), // the longer menu wins
+            $stat('pending_bills', url('estate/bills')),                                 // only "estate" matches
+            $stat('not_a_queue', url('estate/request-for-estate'), false),               // not actionable
+            $stat('no_figure', url('estate/bills'), true, false),                        // no count to add up
+            $stat('elsewhere', url('mess/orders')),                                      // no menu here
+            $stat('no_link', null),
+        ]));
+
+        $this->assertSame(['pending_bills'], $result[0]['queue_keys']);
+        $this->assertSame(['pending_requests'], $result[1]['queue_keys']);
     }
 }

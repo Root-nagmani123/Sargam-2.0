@@ -323,6 +323,23 @@ $greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good
                             el.classList.toggle('is-action', el.hasAttribute('data-actionable') && n > 0);
                             el.hidden = false;
                         });
+                        // Module cards: "N pending" = the sum of the queue cards that point into them.
+                        // They sit below this script, so wait for the page if it is still parsing.
+                        var fillPending = function () {
+                            document.querySelectorAll('[data-queue-keys]').forEach(function (el) {
+                                var total = el.getAttribute('data-queue-keys').split(',').reduce(function (sum, key) {
+                                    var n = Number((data.counts || {})[key]);
+                                    return isFinite(n) ? sum + n : sum;
+                                }, 0);
+                                el.textContent = total.toLocaleString('en-IN') + ' pending';
+                                el.hidden = total <= 0;
+                            });
+                        };
+                        if (document.readyState === 'loading') {
+                            document.addEventListener('DOMContentLoaded', fillPending);
+                        } else {
+                            fillPending();
+                        }
                     }).catch(function () {
                         // A lapsed session answers with the login page, which is not JSON: lands here too.
                         grid.querySelectorAll('.stat-value-skeleton').forEach(function (el) { el.parentNode.textContent = '–'; });

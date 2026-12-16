@@ -74,14 +74,52 @@ class SidebarMenuTree
             ->values();
     }
 
-    /** ['name', 'href', 'target'] for one menu, exactly as the sidebar renders its link. */
+    /** ['name', 'href', 'target', 'route'] for one menu, exactly as the sidebar renders its link. */
     public function link(Menu $menu): array
     {
         return [
             'name' => $menu->name,
             'href' => $this->routeMatcher->resolveHref($menu->route, $menu->id, $menu->attachment ?? null),
             'target' => $this->linkTarget($menu),
+            'route' => $menu->route,
         ];
+    }
+
+    /**
+     * Adds 'queue_keys' to each module card: the keys of the actionable stat cards
+     * whose page sits under one of the card's menus. The most specific menu wins,
+     * as for the sidebar's highlight. The page sums those keys' figures (which the
+     * stat grid already fetches) into the card's "N pending" badge.
+     *
+     * @param  Collection  $statCards  rows of UserController::dashboardStatCards()
+     */
+    public function withQueueKeys(Collection $cards, Collection $statCards): Collection
+    {
+        $keys = [];
+
+        foreach ($statCards as $stat) {
+            if (! ($stat['actionable'] ?? false) || ! ($stat['show_count'] ?? true) || blank($stat['link'] ?? null)) {
+                continue;
+            }
+
+            $path = $this->routeMatcher->normalizePath((string) $stat['link']);
+            [$best, $owner] = [-1, null];
+
+            foreach ($cards as $i => $card) {
+                foreach ($card['links'] as $link) {
+                    $score = $this->routeMatcher->matchScore($link['route'] ?? null, $path);
+                    if ($score > $best) {
+                        [$best, $owner] = [$score, $i];
+                    }
+                }
+            }
+
+            if ($owner !== null) {
+                $keys[$owner][] = $stat['key'];
+            }
+        }
+
+        return $cards->map(fn (array $card, $i) => $card + ['queue_keys' => $keys[$i] ?? []]);
     }
 
     /**

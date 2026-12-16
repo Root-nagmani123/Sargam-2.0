@@ -757,3 +757,56 @@
     .module-card,
     .module-card__open .material-symbols-rounded { transition: none; }
 }
+
+/* Module card: "N pending" (sum of this dashboard's queue cards that point into the module).
+   Same amber as the stat cards' "Needs action" badge. */
+.module-card__pending {
+    padding: 0.125rem 0.5rem;
+    background: rgba(232, 163, 23, 0.14);
+    color: #8a5d00;
+    font-size: 0.75rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+/* The menus button and its list sit above the stretched link; an open list rises above
+   the neighbouring cards' buttons. */
+.module-card__menus { position: relative; z-index: 2; }
+.module-card__menus:focus-within,
+.module-card__menus:has(.dropdown-menu.show) { z-index: 3; }
+
+.module-card__menus-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.125rem;
+    padding: 0.125rem 0.25rem;
+    margin-left: -0.25rem;
+    border: 0;
+    background: transparent;
+    color: var(--ds-ink-muted, #667085);
+    font-size: 0.8125rem;
+}
+
+.module-card__menus-btn:hover,
+.module-card__menus-btn[aria-expanded="true"] {
+    color: var(--ds-primary, #004384);
+    background: rgba(var(--bs-primary-rgb, 0, 67, 132), 0.06);
+}
+
+.module-card__menus-btn:focus-visible {
+    outline: 2px solid var(--ds-primary, #004384);
+    outline-offset: 1px;
+    box-shadow: none;
+}
+
+.module-card__menus-btn .material-symbols-rounded { font-size: 1.125rem; }
+
+.module-card__menu-list {
+    max-height: 18rem;
+    overflow-y: auto;
+    min-width: 14rem;
+    max-width: min(20rem, calc(100vw - 2rem));
+    font-size: 0.875rem;
+}
+
+.module-card__menu-list .dropdown-item { white-space: normal; overflow-wrap: anywhere; }
