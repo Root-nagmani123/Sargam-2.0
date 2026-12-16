@@ -11,13 +11,12 @@ use Illuminate\Database\Query\Builder;
 class FcTravelPlanReportService
 {
     /**
-     * Base query for FC travel plan report (matches admin export & DataTable).
-     */
-    /**
      * The Username column's SQL. Roster-first when the id is demonstrably a roster pk — same
      * rule as fc_report_login_username_sql(), shared so the two cannot drift. Reading uc first
      * unconditionally rendered a STRANGER's username wherever the two id spaces collide.
-     * The shared CASE names only `frm`, so it is safe without the uc_frm join.
+     * Reads `tp`, `uc`, `frm` and `s1` (the shared CASE checks the roster row against s1's
+     * mobile and email), so use it only on baseQuery(), which joins all four; it does not
+     * need the `uc_frm` join.
      */
     public static function loginUsernameSql(): string
     {
@@ -29,6 +28,9 @@ class FcTravelPlanReportService
             : "COALESCE(NULLIF(TRIM(uc.user_name),''), CAST(tp.{$tpCol} AS CHAR))";
     }
 
+    /**
+     * Base query for FC travel plan report (matches admin export & DataTable).
+     */
     public static function baseQuery(): Builder
     {
         $tpCol = fc_user_col('student_travel_plan_masters');
