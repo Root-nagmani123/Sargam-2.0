@@ -142,7 +142,7 @@ class MyQuestionPaperController extends Controller
             'editorHtml' => $editorHtml,
             // A first translation starts from the faculty's own paper: it must be changed before upload.
             'startsFromCopy' => $qp->translated_file_path === null,
-            'templates' => FacultyQuestionPaperController::TEMPLATES,
+            'templates' => self::templates(),
             'listUrl' => route('admin.coe.my-question-paper.index'),
             'saveUrl' => route('admin.coe.my-question-paper.translation.store', $paper),
             'hiddenUrl' => route('admin.coe.my-question-paper.hidden', $paper),
@@ -189,7 +189,7 @@ class MyQuestionPaperController extends Controller
             'set_html' => $data['set_html'] ?? [],
             // The sets are the faculty's: the draft follows the paper's.
             'sets' => $qp->sets(),
-            'template' => is_string($template) && array_key_exists($template, FacultyQuestionPaperController::TEMPLATES) ? $template : null,
+            'template' => is_string($template) && array_key_exists($template, self::templates()) ? $template : null,
             'pristine' => json_decode((string) ($data['pristine'] ?? ''), true),
         ]);
         $this->log->record(QuestionPaperLogger::ROLE_RAJBHASHA, QuestionPaperLogger::MODULE_TRANSLATION, QuestionPaperLogger::DRAFT_SAVED, $qp, 'of V'.$qp->version);
@@ -198,6 +198,12 @@ class MyQuestionPaperController extends Controller
             'message' => 'Draft saved. It opens here again until you upload the translation.',
             'saved_at' => $savedAt->format('d/m/Y h:i A'),
         ]);
+    }
+
+    /** The templates Translate offers: the faculty's, without the OMR Answer Sheet (tester, 2026-12-18). */
+    private static function templates(): array
+    {
+        return array_diff_key(FacultyQuestionPaperController::TEMPLATES, ['omr' => true]);
     }
 
     /** Each Rajbhasha translator keeps their own drafts. */

@@ -8,6 +8,11 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-18: Rajbhasha's Translate Question Paper offers no OMR Answer Sheet template.** Tester.
+  Standard / Multi-Section / Case Study only (`MyQuestionPaperController::templates()` =
+  `FacultyQuestionPaperController::TEMPLATES` without `omr`; a draft saved with `omr` reopens with no
+  template ticked). The faculty's pages keep all four. Screen only.
+
 - **2026-12-18: The faculty chooses who can see the answer key.** Figma "Question Paper" (2796:25835):
   under the set cards of an objective paper (Add Question Paper / Edit Original Paper / Edit &
   Self-Translate) a row **Who can see your answer Key**: LDC (COE Section), UDC (COE Section), AAO
