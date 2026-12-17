@@ -1058,13 +1058,22 @@ class EnrollementController extends Controller
             // Use the correct view path
             return view('admin.registration.enrol_edit', compact('student', 'services'));
         } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
-            return redirect()->route('enrollment.create')
+            return redirect()->route($this->editFallbackRoute())
                 ->with('error', 'Student not found.');
         } catch (\Exception $e) {
             \Log::error('Error in edit method: ' . $e->getMessage());
-            return redirect()->route('enrollment.create')
+            return redirect()->route($this->editFallbackRoute())
                 ->with('error', 'Error loading student: ' . $e->getMessage());
         }
+    }
+
+    /**
+     * Where edit() sends its errors. Course wise OTs List holders may open edit but not
+     * New Course Enrollment, so they go back to their own list instead of a 403.
+     */
+    private function editFallbackRoute(): string
+    {
+        return hasMenuPermission('new_course_enrollment') ? 'enrollment.create' : 'student.courses';
     }
     /**
      * Update student information.

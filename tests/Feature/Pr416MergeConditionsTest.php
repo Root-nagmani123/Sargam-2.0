@@ -100,6 +100,21 @@ class Pr416MergeConditionsTest extends TestCase
         $this->as($staff, [])->getJson('/enrollment/enrolled-students?per_page=5')->assertForbidden();
     }
 
+    public function test_editing_a_missing_student_returns_each_holder_to_a_screen_they_can_open(): void
+    {
+        $missing = (int) DB::table('student_master')->max('pk') + 1000;
+
+        // Before the fix both went to enrollment.create, which answers 403 to this holder.
+        $courseWise = $this->staffHolding('course_wise_ots_list', 'new_course_enrollment');
+        $this->as($courseWise, [])->get("/enrollment/{$missing}/edit")
+            ->assertRedirect(route('student.courses'))->assertSessionHas('error', 'Student not found.');
+
+        app('auth')->forgetGuards();
+        $enroller = $this->staffHolding('new_course_enrollment');
+        $this->as($enroller, [])->get("/enrollment/{$missing}/edit")
+            ->assertRedirect(route('enrollment.create'))->assertSessionHas('error', 'Student not found.');
+    }
+
     /** @return list<array{0: string, 1: string}> */
     private function enrolmentRequests(int $student): array
     {
