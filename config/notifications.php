@@ -224,6 +224,36 @@ return [
         ],
     ],
 
+    // Peer Evaluation Notifications — "you can fill your peer evaluation".
+    // group_id is not a segment of the peer.index URI, so route() appends it as
+    // a query string: /peer-evaluation?group_id=<reference_pk>. That lands the
+    // OT on the very group the notification was raised for, rather than on
+    // whichever group the page would otherwise default to.
+    'peer_evaluation' => [
+        'PeerEvaluation' => [
+            'route' => 'peer.index',
+            'params' => ['group_id' => 'reference_pk'],
+        ],
+    ],
+
+    // "You have been added to this evaluation" and "it has been closed" land on
+    // the same page as the open notice. Both are about a form the OT cannot fill
+    // yet (or any more), and peer.index says which of the two it is, in the
+    // group's own words - see PeerEvaluationForm::closedReason.
+    'peer_evaluation_assigned' => [
+        'PeerEvaluation' => [
+            'route' => 'peer.index',
+            'params' => ['group_id' => 'reference_pk'],
+        ],
+    ],
+
+    'peer_evaluation_closed' => [
+        'PeerEvaluation' => [
+            'route' => 'peer.index',
+            'params' => ['group_id' => 'reference_pk'],
+        ],
+    ],
+
     // Default fallback route
     'default' => [
         'route' => 'admin.dashboard',
