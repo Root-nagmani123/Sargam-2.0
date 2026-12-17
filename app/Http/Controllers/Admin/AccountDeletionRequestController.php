@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\AccountDeletionRequest as Req;
 use App\Models\User;
+use App\Support\DeviceSessionGuard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -92,6 +93,9 @@ class AccountDeletionRequestController extends Controller
                 DB::table('user_credentials')
                     ->where('pk', $deletionRequest->user_credentials_pk)
                     ->update(['remember_token' => null]);
+                DB::table(DeviceSessionGuard::TABLE)
+                    ->where('user_id', $deletionRequest->user_credentials_pk)
+                    ->delete();
             }
 
             return $rows;

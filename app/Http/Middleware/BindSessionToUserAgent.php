@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Support\SargamApp;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -38,6 +39,14 @@ class BindSessionToUserAgent
 
         if ($stored === null) {
             // First request on this session — bind it to the current browser.
+            $request->session()->put(self::KEY, $fingerprint);
+        } elseif (! hash_equals($stored, $fingerprint) && SargamApp::isApp($request)) {
+            // The app's WebView was updated (a new Chrome version in its User-Agent).
+            // Drop the session but keep this device's remember cookie, which signs it
+            // back in (AppRememberedLogin). A copied session cookie still gets nothing.
+            Auth::guard()->forgetUser();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
             $request->session()->put(self::KEY, $fingerprint);
         } elseif (! hash_equals($stored, $fingerprint)) {
             // Cookie is being replayed from a different browser than it was issued

@@ -388,6 +388,7 @@
     </style>
 </head>
 <body>
+    @include('app.partials.error-chrome', ['title' => 'Under Maintenance'])
     <header class="gov-bar" role="banner">
         <div class="gov-bar-inner">
             <div class="gov-left">

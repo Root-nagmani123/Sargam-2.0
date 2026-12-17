@@ -41,4 +41,10 @@ return [
         'iv'  => env('MOODLE_SHARED_IV'),
     ],
 
+    // Android app push notifications (App\Services\PushService): path to the Firebase
+    // service-account JSON. Unset = no pushes are sent.
+    'fcm' => [
+        'credentials' => env('FCM_CREDENTIALS'),
+    ],
+
 ];

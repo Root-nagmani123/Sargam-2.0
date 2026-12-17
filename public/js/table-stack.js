@@ -18,10 +18,25 @@
 (function () {
     'use strict';
 
-    var SELECTOR = 'table.programme-dt-table';
+    // Once per page: the Android app loads it again for layouts whose footer does not.
+    if (window.__dsTableStack) return;
+    window.__dsTableStack = true;
+
+    // The Android app stacks every list table (public/js/app-pages.js sets this first).
+    var SELECTOR = window.DS_STACK_SELECTOR || 'table.programme-dt-table';
+    var APP = !!window.DS_STACK_SELECTOR;
+
+    /** The header the cells belong to: the table's own, or (app only) the scrollX clone's. */
+    function headerOf(table) {
+        if (table.tHead && table.tHead.rows.length) return table.tHead;
+        var scroll = APP && table.closest('.dataTables_scroll');
+        var clone = scroll && scroll.querySelector('.dataTables_scrollHead table');
+        return clone && clone.tHead;
+    }
 
     function headerLabels(table) {
-        var rows = table.tHead ? table.tHead.rows : [];
+        var head = headerOf(table);
+        var rows = head ? head.rows : [];
         if (!rows.length) return null;
         var cells = rows[rows.length - 1].cells;
         var labels = [];
@@ -34,9 +49,13 @@
 
     function skipped(table) {
         return !!(table.closest('[data-ds-stack="false"]')
-            || table.closest('.dataTables_scroll')
-            || table.classList.contains('dtr-inline')
-            || table.classList.contains('dtr-column'));
+            // The web leaves scrollX tables alone; the app stacks them with the clone's labels.
+            || (!APP && table.closest('.dataTables_scroll'))
+            || table.closest('.dataTables_scrollHead, .dataTables_scrollFoot, .fc')
+            // DataTables Responsive collapses columns into child rows on the web; the app shows
+            // every column in the card instead (app-pages.css unhides them).
+            || (!APP && table.classList.contains('dtr-inline'))
+            || (!APP && table.classList.contains('dtr-column')));
     }
 
     function label(table) {
@@ -69,7 +88,8 @@
     }
 
     function watch(table) {
-        if (table.__dsStackWatched) return;
+        // DataTables' header/footer clones: never stacked, and labelling one would unstack its table.
+        if (table.__dsStackWatched || table.closest('.dataTables_scrollHead, .dataTables_scrollFoot')) return;
         table.__dsStackWatched = true;
         label(table);
         var queued = false;

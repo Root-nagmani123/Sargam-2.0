@@ -8,6 +8,8 @@
   src: url('../fonts/material-icons-latin-400-normal.woff2') format('woff2');
 }
 
+/* Instanced at wght 400, GRAD 0, opsz 24 (what pre_header.blade.php pins everywhere); only FILL
+   still varies. 528 KB instead of 5.2 MB with all four axes. Every icon is still in it. */
 @font-face {
   font-family: 'Material Symbols Rounded';
   font-style: normal;

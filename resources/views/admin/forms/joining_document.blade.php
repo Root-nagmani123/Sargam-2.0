@@ -1,7 +1,13 @@
 <!doctype html>
 <html lang="en" class="admin-force-light">
+@php
+    // The Android app (App\Support\SargamApp), signed in: the app's own bars around the page.
+    $sargamAppChrome = \App\Support\SargamApp::isApp() && Auth::check() && request()->query('embed') !== '1';
+@endphp
 
 <head>
+    @include('partials.app-file-links')
+    @includeWhen($sargamAppChrome, 'partials.app-chrome')
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     
@@ -124,7 +130,11 @@
     </style>
 </head>
 
-<body class="admin-force-light">
+<body @class(['admin-force-light', 'sargam-app-chrome app-standalone' => $sargamAppChrome])>
+    @if ($sargamAppChrome)
+    @php $appUnread = notification()->getUnreadCount((int) (Auth::user()->user_id ?? 0), hasRole('Admin') ? 10 : null); @endphp
+    @include('app.partials.topbar', ['title' => 'Joining Documents', 'appUnread' => $appUnread])
+    @endif
     <!-- Top Blue Bar (Govt of India) -->
     <div class="top-header d-flex justify-content-between align-items-center d-none d-md-block">
         <div class="container">
@@ -912,6 +922,7 @@
             });
         });
     </script>
+    @includeWhen($sargamAppChrome, 'app.partials.inner-page-end', ['appUnread' => $appUnread ?? 0])
 </body>
 
 </html>

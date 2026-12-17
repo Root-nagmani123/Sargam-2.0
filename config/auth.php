@@ -37,7 +37,8 @@ return [
 
     'guards' => [
         'web' => [
-            'driver' => 'session',
+            // Laravel's session guard with one remember token per device (App\Support\DeviceSessionGuard).
+            'driver' => 'device-session',
             'provider' => 'users',
         ],
     ],

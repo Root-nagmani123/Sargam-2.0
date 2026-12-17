@@ -119,6 +119,10 @@ class Authenticate extends Middleware
             return route('fc.login', $this->fcLoginFormQuery($request));
         }
 
+        if ($request->is('app', 'app/*')) {
+            return route('app.login');
+        }
+
         return route('login');
     }
 

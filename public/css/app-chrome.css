@@ -1,0 +1,144 @@
+/*
+ * Sargam Android app: the header and bottom bar shown on every page in the app, the app's
+ * own screens and the existing pages alike (resources/views/app/partials/topbar|tabbar).
+ * Modelled on the web's mobile header and tab bar (public/css/admin-header.css), with
+ * the web's tokens (public/css/sargam-app.css) and fonts.
+ */
+:root {
+    --app-chrome-ink: #1f2937;
+    --app-chrome-muted: #475569;
+    --app-chrome-line: #e5e7eb;
+    --app-chrome-primary: #004384;
+    --app-chrome-active-bg: #e8f0fa;
+    --app-chrome-bar-h: 60px;
+    --app-chrome-tab-h: 64px;
+    --app-chrome-safe-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+    --app-chrome-safe-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+}
+
+/* Existing pages are not drawn edge to edge (no viewport-fit=cover): Android already keeps
+   them clear of the system bars, so the bars add no inset of their own there. The app's own
+   screens (body.app-shell) are edge to edge and keep the insets. */
+body.sargam-app-chrome:not(.app-shell) {
+    --app-chrome-safe-top: 0px;
+    --app-chrome-safe-bottom: 0px;
+}
+
+/* Room for the bars: content never sits under them. */
+body.sargam-app-chrome { padding-bottom: calc(var(--app-chrome-tab-h) + var(--app-chrome-safe-bottom)) !important; }
+
+/* ---------- Top bar ---------- */
+.app-topbar {
+    position: sticky; top: 0; z-index: 1035;
+    display: flex; align-items: center; gap: 4px;
+    min-height: calc(var(--app-chrome-bar-h) + var(--app-chrome-safe-top));
+    padding: var(--app-chrome-safe-top) 8px 0;
+    background: #fff; color: var(--app-chrome-ink);
+    border-bottom: 1px solid var(--app-chrome-line);
+    box-shadow: 0 1px 3px rgba(16, 24, 40, .06);
+    font-family: "Noto Sans", system-ui, -apple-system, Roboto, sans-serif;
+}
+.app-topbar__brand { display: flex; align-items: center; min-width: 0; padding: 0 6px; text-decoration: none; }
+.app-topbar__brand img { display: block; width: auto; object-fit: contain; }
+.app-topbar__emblem { height: 38px; }
+/* Large text (Android's font size; the WebView scales every font with it, not boxes sized in px).
+   Measured at 1.3x and 2x on 412 and 360 px wide screens. */
+/* min-w-0 is a Tailwind class Bootstrap does not have: views use it so a flex child can shrink
+   (Profile's name and roles pushed the whole page wider than the screen at 2x). */
+body.sargam-app-chrome .min-w-0 { min-width: 0; }
+/* The dashboard clock (time | date) was one unbreakable line, cut off at 1.3x: the date wraps. */
+body.sargam-app-chrome .dashboard-hero-clock { white-space: normal; flex-wrap: wrap; max-width: 100%; padding-block: .25rem; }
+/* The Report a Problem disc was a fixed 96px around text that grows: it grows with the text
+   (--app-text-zoom, set by app-native.js; em does not follow Android's font size). */
+body.sargam-app-chrome .dash-report-fab { --dash-report-size: calc(96px * var(--app-text-zoom, 1)); }
+
+/* Standalone pages (no admin layout: FC layout, joining documents): their own web header and
+   footer give way to the app's bars. */
+body.app-standalone > .top-header,
+body.app-standalone > .header.sticky-top,
+body.app-standalone > footer { display: none !important; }
+
+/* Dark mode (the phone's; MainActivity lets the WebView darken the pages, which leaves images
+   alone): the emblem is black line art on solid white, a white square on the dark bar. Show
+   it as white lines with the background blended away. The WebView reports dark only where it
+   also darkens the page, so a light page never gets the inverted emblem. */
+@media (prefers-color-scheme: dark) {
+    .app-topbar__emblem { filter: invert(1); mix-blend-mode: screen; }
+}
+.app-topbar__divider { width: 1px; height: 32px; margin: 0 10px; background: #d1d5db; flex: none; }
+.app-topbar__logo { height: 30px; max-width: 150px; }
+.app-topbar .app-topbar__title {
+    flex: 1; min-width: 0; margin: 0 4px !important; padding: 0 !important;
+    color: var(--app-chrome-ink) !important;
+    font: 700 18px/1.25 Montserrat, "Noto Sans", system-ui, sans-serif !important;
+    letter-spacing: normal !important; text-transform: none !important;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.app-topbar__spacer { flex: 1; }
+.app-topbar__btn {
+    position: relative; flex: none;
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%;
+    background: transparent; color: var(--app-chrome-muted); text-decoration: none; cursor: pointer;
+    font-size: 22px; line-height: 1;
+}
+.app-topbar__btn:hover, .app-topbar__btn:active { background: #f1f5f9; color: var(--app-chrome-primary); }
+.app-topbar__btn:focus-visible, .app-tabbar__item:focus-visible { outline: 3px solid #ffbf47; outline-offset: -2px; }
+.app-topbar__btn[hidden] { display: none; }
+
+/* Unread count (top bar bell and bottom bar Alerts) */
+.app-badge {
+    position: absolute; top: 4px; right: 2px;
+    min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+    background: #b12923; color: #fff; border: 2px solid #fff;
+    font: 700 10px/14px "Noto Sans", system-ui, sans-serif; text-align: center;
+}
+.app-badge[hidden] { display: none; }
+
+/* ---------- Bottom bar (as the web's .mobile-tabbar) ---------- */
+.app-tabbar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 1035;
+    display: flex; align-items: stretch; justify-content: space-around; gap: 2px;
+    height: calc(var(--app-chrome-tab-h) + var(--app-chrome-safe-bottom));
+    margin: 0; padding: 6px 4px calc(6px + var(--app-chrome-safe-bottom));
+    background: #fff; border-top: 1px solid rgba(0, 0, 0, .08); box-shadow: 0 -4px 12px rgba(0, 0, 0, .06);
+    list-style: none;
+    font-family: "Noto Sans", system-ui, -apple-system, Roboto, sans-serif;
+}
+.app-tabbar__item {
+    position: relative; flex: 1 1 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    padding: 4px; border-radius: 10px;
+    color: #475569; font-size: 11px; font-weight: 500; text-decoration: none;
+    -webkit-tap-highlight-color: rgba(29, 78, 216, .1);
+}
+.app-tabbar__item i { font-size: 20px; line-height: 1; }
+.app-tabbar__item[aria-current="page"] { background: var(--app-chrome-active-bg); color: var(--app-chrome-primary); font-weight: 600; }
+.app-tabbar__item .app-badge { top: 0; right: calc(50% - 22px); }
+
+/* The web's "Report a Problem" button sits above the app's bar, not under it. */
+body.sargam-app-chrome .dash-report-fab { bottom: calc(var(--app-chrome-tab-h) + var(--app-chrome-safe-bottom) + 12px) !important; }
+
+/* ---------- Home (the web dashboard, app.partials.dashboard-home) ---------- */
+/* Dashboard switcher under the hero card, in place of the web header's module tabs. */
+.app-chips {
+    display: flex; gap: .5rem; overflow-x: auto; scrollbar-width: none;
+    margin: 0 0 1rem; padding: 2px 0;
+}
+.app-chips::-webkit-scrollbar { display: none; }
+.app-chips .btn { flex: none; display: inline-flex; align-items: center; min-height: 40px; white-space: nowrap; }
+
+/* Bottom sheet ("Exit Sargam?") */
+.app-sheet {
+    width: 100%; max-width: 560px; margin: auto auto 0; padding: 1.5rem 1rem calc(1rem + var(--app-chrome-safe-bottom));
+    border: 0; border-radius: 1rem 1rem 0 0; background: #fff; color: var(--app-chrome-ink);
+}
+.app-sheet::backdrop { background: rgba(10, 18, 28, .5); }
+.app-sheet__actions { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+.app-sheet__actions .btn { min-height: 48px; font-weight: 600; }
+
+/* Stat tiles two to a row on phones (the web drops to one below 576px); the tiles stack their
+   icon above the label at that width, so two fit. */
+@media (max-width: 575.98px) {
+    body.sargam-app-chrome .dashboard-stats-grid.row { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+}
