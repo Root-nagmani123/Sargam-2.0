@@ -468,47 +468,6 @@ class StudentMedicalExemptionController extends Controller
 }
 
     /**
-     * Check if a date-time range overlaps with an existing exemption of the SAME
-     * exemption type (opd_category) for the same student. Different exemption types
-     * (e.g. PT Exemption vs OPD vs Referral) are allowed to overlap - a student can be
-     * referred to a hospital and separately marked PT Exempt for the same dates.
-     * Two ranges overlap if: new_start < existing_end AND new_end > existing_start
-     */
-    private function checkOverlap($studentId, $fromDate, $toDate, $exemptionType, $excludeId = null)
-    {
-        $query = StudentMedicalExemption::where('student_master_pk', $studentId)
-            ->where('opd_category', $exemptionType);
-
-        // Exclude current record when updating
-        if ($excludeId !== null) {
-            $query->where('pk', '!=', $excludeId);
-        }
-
-        $existingExemptions = $query->get();
-
-        $newFrom = \Carbon\Carbon::parse($fromDate);
-        // Use a far future date if to_date is null (ongoing exemption)
-        $newTo = $toDate ? \Carbon\Carbon::parse($toDate) : \Carbon\Carbon::create(2099, 12, 31, 23, 59, 59);
-
-        foreach ($existingExemptions as $exemption) {
-            $existingFrom = \Carbon\Carbon::parse($exemption->from_date);
-            // Use a far future date if to_date is null (ongoing exemption)
-            $existingTo = $exemption->to_date ? \Carbon\Carbon::parse($exemption->to_date) : \Carbon\Carbon::create(2099, 12, 31, 23, 59, 59);
-
-            // Check for overlap: new_start < existing_end AND new_end > existing_start
-            $overlaps = $newFrom < $existingTo && $newTo > $existingFrom;
-
-            if ($overlaps) {
-                $existingFromFormatted = $existingFrom->format('d M Y H:i');
-                $existingToFormatted = $exemption->to_date ? \Carbon\Carbon::parse($exemption->to_date)->format('d M Y H:i') : 'Ongoing';
-                return "This time range overlaps with an existing '{$exemptionType}' exemption for this student (from {$existingFromFormatted} to {$existingToFormatted}).";
-            }
-        }
-
-        return null;
-    }
-
-    /**
      * Invalidate every cached DataTable ID list by bumping the version prefix.
      * Called after any create / update / delete so new rows appear immediately.
      */
@@ -575,27 +534,7 @@ class StudentMedicalExemptionController extends Controller
         // Strip the split-input helpers (not table columns).
         unset($validated['arrival_date'], $validated['arrival_time'], $validated['departure_date'], $validated['departure_time']);
 
-        // Check for overlapping time ranges for the same student and same exemption type
-        $overlapError = $this->checkOverlap(
-            $validated['student_master_pk'],
-            $validated['from_date'],
-            $validated['to_date'],
-            $validated['opd_category']
-        );
-
-        if ($overlapError) {
-            // Modal (AJAX) submits expect 422 JSON so the error surfaces inline.
-            if ($request->ajax() || $request->wantsJson()) {
-                return response()->json([
-                    'message' => $overlapError,
-                    'errors'  => ['from_date' => [$overlapError]],
-                ], 422);
-            }
-            return redirect()
-                ->back()
-                ->withInput()
-                ->withErrors(['from_date' => $overlapError]);
-        }
+        // No overlap check: any type of exemption may share the same time frame (client requirement).
 
         // Set default status to Active (1) if not provided
         if (!isset($validated['active_inactive'])) {
@@ -799,28 +738,7 @@ class StudentMedicalExemptionController extends Controller
 
         $record = StudentMedicalExemption::findOrFail(decrypt($id));
 
-        // Check for overlapping time ranges for the same student and same exemption type (excluding current record)
-        $overlapError = $this->checkOverlap(
-            $validated['student_master_pk'],
-            $validated['from_date'],
-            $validated['to_date'],
-            $validated['opd_category'],
-            $record->pk
-        );
-
-        if ($overlapError) {
-            // Modal (AJAX) submits expect 422 JSON so the error surfaces inline.
-            if ($request->ajax() || $request->wantsJson()) {
-                return response()->json([
-                    'message' => $overlapError,
-                    'errors'  => ['from_date' => [$overlapError]],
-                ], 422);
-            }
-            return redirect()
-                ->back()
-                ->withInput()
-                ->withErrors(['from_date' => $overlapError]);
-        }
+        // No overlap check: any type of exemption may share the same time frame (client requirement).
 
         if ($request->hasFile('Doc_upload')) {
             $file = $request->file('Doc_upload');
