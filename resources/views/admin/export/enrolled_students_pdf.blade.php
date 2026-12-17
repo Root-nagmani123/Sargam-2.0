@@ -81,7 +81,10 @@
     </div>
 
     @if($enrollments->count() > 0)
-        <table>
+        {{-- One table per 100 rows: DomPDF lays out a table as a whole, and a single
+             3,700-row table needed over 3 GB. chunk() keeps keys, so # stays continuous. --}}
+        @foreach($enrollments->chunk(100) as $chunk)
+        <table @if(! $loop->first) style="margin-top: 0;" @endif>
             <thead>
                 <tr>
                     <th width="5%" class="text-center">#</th>
@@ -94,7 +97,7 @@
                 </tr>
             </thead>
             <tbody>
-                @foreach($enrollments as $index => $enrollment)
+                @foreach($chunk as $index => $enrollment)
                     @php
                         $student = $enrollment->studentMaster;
                         $course = $enrollment->course;
@@ -124,6 +127,7 @@
                 @endforeach
             </tbody>
         </table>
+        @endforeach
     @else
         <div style="text-align: center; padding: 40px; color: #666; font-size: 14px;">
             No enrolled students found for the selected criteria.
