@@ -15,7 +15,9 @@
      translation editor it is shown read-only), $keySets (optional: the paper's sets, for a
      translation editor's key), $translationSets (optional, translation editors: the paper's
      sets as editorSetsFor() gives them for the translation; shown as the faculty's set cards,
-     locked). Guarded like the viewer: CoePaperGuard. --}}
+     locked), $draftUrl (optional: where Save as Draft posts; the faculty's own paper and
+     Rajbhasha's Translate), $draft (optional: the saved draft the page opens on, QuestionPaperDrafts;
+     its sets / key / HTML are already in $editorHtml, $paperSets / $translationSets and $answerKey). Guarded like the viewer: CoePaperGuard. --}}
 @extends('admin.layouts.master')
 
 @section('title', $pageTitle)
@@ -30,10 +32,14 @@
 
 @php
     // A new paper starts from the Standard template, ticked; an edit starts from
-    // the saved paper, with no template ticked.
-    $startTemplate = empty($editorHtml) ? array_key_first($templates) : null;
-    $startsFromCopy = ($startsFromCopy ?? false) && ! empty($editorHtml);
+    // the saved paper, with no template ticked; a draft with the template it had ticked.
     $setsEditor = $setsEditor ?? false;
+    $draftUrl = $draftUrl ?? null;   // the faculty's own paper, and Rajbhasha's Translate
+    $draft = $draftUrl ? ($draft ?? null) : null;
+    $startTemplate = $draft
+        ? (array_key_exists((string) ($draft['template'] ?? ''), $templates) ? $draft['template'] : null)
+        : (empty($editorHtml) ? array_key_first($templates) : null);
+    $startsFromCopy = ($startsFromCopy ?? false) && ! empty($editorHtml);
     // A translation editor shows the paper's sets as the faculty made them, locked (2026-12-17):
     // the same cards, previews and order panel; only the translation is written here.
     $setsLocked = ! $setsEditor && ! empty($translationSets);
@@ -60,6 +66,10 @@
 
     @if (! empty($setsNote))
         <p class="coe-qp-sets-note" role="note"><i class="bi bi-files" aria-hidden="true"></i> {{ $setsNote }}</p>
+    @endif
+    @if ($draft)
+        <p class="coe-qp-sets-note" role="note"><i class="bi bi-floppy" aria-hidden="true"></i>
+            Opened on your draft saved on {{ $draft['saved_at'] }}. It is not uploaded yet: Upload Paper sends it.</p>
     @endif
 
     {{-- The paper being added --}}
@@ -239,8 +249,15 @@
             </div>
 
             <div class="coe-qp-actions">
+                @if ($draftUrl)
+                    <span class="small text-muted align-self-center me-auto {{ $draft ? '' : 'd-none' }}" id="qpaperDraftStatus" aria-live="polite">{{ $draft ? 'Draft saved on '.$draft['saved_at'] : '' }}</span>
+                @endif
                 <a href="{{ $listUrl }}" id="qpaperCancel"
                    class="btn coe-btn coe-btn-cancel coe-btn-cancel--brand">Cancel</a>
+                @if ($draftUrl)
+                    {{-- Save as Draft: every set and the answers so far, kept until Upload Paper (QuestionPaperDrafts). --}}
+                    <button type="button" id="qpaperDraft" class="btn coe-btn coe-btn-cancel coe-btn-cancel--brand">Save as Draft</button>
+                @endif
                 <button type="submit" id="qpaperSubmit" class="btn coe-btn coe-btn-primary" disabled>Upload Paper</button>
             </div>
         </div>
@@ -270,6 +287,8 @@ $(function () {
     var SETS_LOCKED = @json($setsLocked); // a translation editor: the sets are the faculty's, not changed here
     var ADD_QUESTIONS = @json($setsEditor); // the faculty's own paper: + Question / − Question (never on a translation)
     var SAVED_SETS = @json($paperSets);
+    var DRAFT_URL = @json($draftUrl);   // Save as Draft (the faculty's own paper)
+    var DRAFT = @json($draft);          // the draft the page opened on (its sets / key are SAVED_SETS / SAVED_KEY)
 
     // Upload Paper with the starting document untouched: why that is refused.
     var UNTOUCHED = {
@@ -514,7 +533,9 @@ $(function () {
 
     // Start: the ticked template for a new paper; the saved paper for an edit
     // (or, for a first translation, the faculty's paper to translate).
-    if (current) { load(templateHtml(current), 'template'); } else { load(code(), STARTS_FROM_COPY ? 'copy' : 'saved'); }
+    // A draft opens as it was saved: a set still the template as loaded stays "not written".
+    if (DRAFT) { load(code(), (DRAFT.pristine && DRAFT.pristine[0]) || 'saved'); }
+    else if (current) { load(templateHtml(current), 'template'); } else { load(code(), STARTS_FROM_COPY ? 'copy' : 'saved'); }
 
     /* ── Sets A, B, C … (Add Question Paper / Edit & Self-Translate; Figma "Add Question Paper") ──
        Always 2–8 sets (Figma has no single-paper switch). Same questions: the editor holds Set A, the master;
@@ -538,7 +559,10 @@ $(function () {
     };
     if (SAVED_SETS && SAVED_SETS.html) {
         // Rajbhasha's first translation starts from the faculty's sets: each must be changed (as Set A).
-        for (var k = 1; k < SAVED_SETS.html.length; k++) { S.html[k] = SAVED_SETS.html[k]; S.base[k] = null; S.kind[k] = STARTS_FROM_COPY ? 'copy' : 'saved'; }
+        for (var k = 1; k < SAVED_SETS.html.length; k++) {
+            S.html[k] = SAVED_SETS.html[k]; S.base[k] = null;
+            S.kind[k] = DRAFT ? ((DRAFT.pristine && DRAFT.pristine[k]) || 'saved') : (STARTS_FROM_COPY ? 'copy' : 'saved');
+        }
     }
     // Orders saved for more sets than the paper has are not kept.
     if (Array.isArray(S.orders)) { S.orders = {}; }
@@ -626,9 +650,10 @@ $(function () {
         return ko.qs.length > 0 && ko.answers.every(Boolean);
     }
 
-    // A new set (different questions) starts from the ticked template, or a blank page.
+    // A new set (different questions) starts from the ticked template, else the first one.
     function newSet(k) {
-        S.html[k] = current ? templateHtml(current) : BLANK;
+        // No template ticked (a saved paper or a draft reopened): the first template (Standard), never an empty page.
+        S.html[k] = templateHtml(current || @json(array_key_first($templates)));
         S.base[k] = null;               // set to the editor's version of it when first opened
         S.kind[k] = 'template';
     }
@@ -1016,6 +1041,8 @@ $(function () {
 
     // Anything not uploaded: the editor's set, another set, or the sets' settings.
     function anyEdited() {
+        // Nothing changed since Save as Draft: nothing is lost by leaving.
+        if (draftSig !== null && JSON.stringify(draftPayload()) === draftSig) { return false; }
         if (isEdited()) { return true; }
         if (!SETS_EDITOR) { return false; }
         if (S.changed || K.changed) { return true; }
@@ -1030,18 +1057,88 @@ $(function () {
     // Signed out for inactivity: the session is gone, so no "leave page?" prompt in front of sign-in.
     document.addEventListener('coe-idle:signed-out', function () { submitting = true; });
 
+    /* ── Save as Draft (the faculty's own paper, 2026-12-17) ──
+       Everything as it stands, half done or not: every set, the sets' settings, the answers
+       marked so far (null = not yet) and which sets are still the template as loaded. None of
+       Upload Paper's checks; the server keeps it for this faculty until Upload Paper. */
+    var draftSig = null;        // what the last Save as Draft sent: leaving after it loses nothing
+    var savingDraft = false;
+
+    function draftPayload() {
+        stash();
+        // The sets' orders are the page's own only where the sets are made (not a locked translation).
+        if (SETS_EDITOR && !SETS_LOCKED) { ensureOrders(); }
+        var n = S.mode === 'shuffled' ? 1 : S.count, orders = {}, pristine = [], key = {};
+        for (var o = 1; o < S.count; o++) { if (S.orders[letterOf(o)]) { orders[letterOf(o)] = S.orders[letterOf(o)]; } }
+        for (var k = 0; k < n; k++) {
+            // Still the template / the faculty's copy as loaded: reopens as not written (Pending).
+            pristine.push(UNTOUCHED[kindOf(k)] && !edited(k) ? kindOf(k) : null);
+            if (KEY_EDITOR) { key[letterOf(k)] = keyOf(k).answers; }
+        }
+        var data = {
+            paper_html: S.html[0],
+            sets: JSON.stringify({ mode: S.mode, count: S.count, shuffle: S.shuffle, keep_linked: S.keepLinked, orders: orders }),
+            template: current || '',
+            pristine: JSON.stringify(pristine)
+        };
+        if (S.mode !== 'shuffled') { data.set_html = S.html.slice(1, S.count); }
+        if (KEY_EDITOR) { data.answer_key = JSON.stringify(key); }
+        return data;
+    }
+
+    // Saves the draft; resolves true once it is kept.
+    function saveDraft() {
+        if (!DRAFT_URL || savingDraft || submitting) { return $.Deferred().resolve(false).promise(); }
+        var data = draftPayload(), sig = JSON.stringify(data), $btn = $('#qpaperDraft');
+        savingDraft = true;
+        $btn.prop('disabled', true);
+        return $.ajax({
+            url: DRAFT_URL,
+            method: 'POST',
+            data: data,
+            headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}', 'Accept': 'application/json' }
+        }).then(function (res) {
+            draftSig = sig;
+            $('#qpaperDraftStatus').text('Draft saved on ' + ((res && res.saved_at) || '')).removeClass('d-none');
+            return true;
+        }, function (xhr) {
+            var r = xhr.responseJSON || {};
+            var firstError = r.errors && Object.keys(r.errors).length ? r.errors[Object.keys(r.errors)[0]][0] : null;
+            Swal.fire({ icon: 'error', title: 'Error', text: firstError || r.message || 'Could not save the draft.' });
+            return $.Deferred().resolve(false).promise();
+        }).always(function () {
+            savingDraft = false;
+            $btn.prop('disabled', false);
+        });
+    }
+
+    $('#qpaperDraft').on('click', function () {
+        saveDraft().then(function (ok) {
+            if (ok) {
+                Swal.fire({ icon: 'success', title: 'Draft saved', text: 'It opens here again until you upload the paper.', timer: 2500, showConfirmButton: false });
+            }
+        });
+    });
+
     $('#qpaperCancel').on('click', function (e) {
         if (!anyEdited()) { return; }
         e.preventDefault();
         Swal.fire({
             icon: 'warning',
             title: 'Discard this question paper?',
-            text: 'Your changes in the editor will be lost.',
+            text: 'Your changes in the editor will be lost.' + (DRAFT_URL ? ' Save them as a draft to carry on later.' : ''),
             showCancelButton: true,
+            showDenyButton: !!DRAFT_URL,
             confirmButtonText: 'Discard',
+            denyButtonText: 'Save as Draft & Leave',
             cancelButtonText: 'Keep editing'
         }).then(function (r) {
-            if (r.isConfirmed) { submitting = true; window.location.href = LIST_URL; }
+            if (r.isConfirmed) { submitting = true; window.location.href = LIST_URL; return; }
+            if (r.isDenied) {
+                saveDraft().then(function (ok) {
+                    if (ok) { submitting = true; window.location.href = LIST_URL; }
+                });
+            }
         });
     });
 

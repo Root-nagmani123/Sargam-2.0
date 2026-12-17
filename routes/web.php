@@ -2030,6 +2030,9 @@ Route::middleware(['auth'])->prefix('admin/coe')->name('admin.coe.')->group(func
             ->whereNumber('paper')->name('my-question-paper.translate');
         Route::post('my-question-paper/{paper}/translation', [\App\Http\Controllers\Admin\COE\MyQuestionPaperController::class, 'storeTranslation'])
             ->whereNumber('paper')->name('my-question-paper.translation.store');
+        // Save as Draft on Translate Question Paper: kept for the translator until Upload Paper.
+        Route::post('my-question-paper/{paper}/translation/draft', [\App\Http\Controllers\Admin\COE\MyQuestionPaperController::class, 'saveDraft'])
+            ->whereNumber('paper')->middleware('throttle:30,1')->name('my-question-paper.translation.draft');
         Route::post('my-question-paper/{paper}/hidden', [\App\Http\Controllers\Admin\COE\MyQuestionPaperController::class, 'hidden'])
             ->whereNumber('paper')->middleware('throttle:60,1')->name('my-question-paper.hidden');
         Route::delete('my-question-paper/{paper}/translation', [\App\Http\Controllers\Admin\COE\MyQuestionPaperController::class, 'destroyTranslation'])
@@ -2074,6 +2077,9 @@ Route::middleware(['auth'])->prefix('admin/coe')->name('admin.coe.')->group(func
             ->whereNumber('paper')->name('faculty-question-paper.sets');
         Route::post('faculty-question-paper/{paper}/upload', [\App\Http\Controllers\Admin\COE\FacultyQuestionPaperController::class, 'upload'])
             ->whereNumber('paper')->name('faculty-question-paper.upload');
+        // Save as Draft (Add Question Paper / Edit Original Paper): kept until Upload Paper.
+        Route::post('faculty-question-paper/{paper}/draft', [\App\Http\Controllers\Admin\COE\FacultyQuestionPaperController::class, 'saveDraft'])
+            ->whereNumber('paper')->middleware('throttle:30,1')->name('faculty-question-paper.draft');
         Route::post('faculty-question-paper/{paper}/hidden', [\App\Http\Controllers\Admin\COE\FacultyQuestionPaperController::class, 'hidden'])
             ->whereNumber('paper')->middleware('throttle:60,1')->name('faculty-question-paper.hidden');
         Route::get('faculty-question-paper/{paper}/original', [\App\Http\Controllers\Admin\COE\FacultyQuestionPaperController::class, 'original'])
@@ -2093,6 +2099,8 @@ Route::middleware(['auth'])->prefix('admin/coe')->name('admin.coe.')->group(func
             ->whereNumber('paper')->name('faculty-question-paper.self.edit');
         Route::post('faculty-question-paper/{paper}/self-edit', [\App\Http\Controllers\Admin\COE\FacultyQuestionPaperController::class, 'storeSelfEdit'])
             ->whereNumber('paper')->name('faculty-question-paper.self.store');
+        Route::post('faculty-question-paper/{paper}/self-edit/draft', [\App\Http\Controllers\Admin\COE\FacultyQuestionPaperController::class, 'saveSelfDraft'])
+            ->whereNumber('paper')->middleware('throttle:30,1')->name('faculty-question-paper.self.draft');
         // Throttled per user on top of FreezeOtpService's own per-paper limits.
         Route::post('faculty-question-paper/{paper}/freeze-otp', [\App\Http\Controllers\Admin\COE\FacultyQuestionPaperController::class, 'freezeOtp'])
             ->whereNumber('paper')->middleware('throttle:10,1')->name('faculty-question-paper.freeze-otp');

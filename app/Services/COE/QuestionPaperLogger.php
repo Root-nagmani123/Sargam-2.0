@@ -40,6 +40,9 @@ class QuestionPaperLogger
 
     public const UPDATED = 'Updated';
 
+    /** Save as Draft on the faculty's editor: kept for them, not a version (QuestionPaperDrafts). */
+    public const DRAFT_SAVED = 'Draft Saved';
+
     public const DELETED = 'Deleted';
 
     public const SENT = 'Sent for Approval';
@@ -68,6 +71,7 @@ class QuestionPaperLogger
         self::OPENED => 'blue',
         self::CREATED => 'green',
         self::UPDATED => 'amber',
+        self::DRAFT_SAVED => 'amber',
         self::SENT => 'green',
         self::SENT_BACK => 'amber',
         self::FROZEN => 'teal',

@@ -7,6 +7,8 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\COE\FreezeQuestionPaperRequest;
 use App\Http\Requests\Admin\COE\UploadQuestionPaperRequest;
 use App\Http\Requests\Admin\COE\UploadTranslationRequest;
+use App\Models\QuestionPaper;
+use App\Services\COE\QuestionPaperDrafts;
 use App\Services\COE\QuestionPaperLogger;
 use App\Services\COE\QuestionPaperNotifier;
 use App\Services\COE\QuestionPaperService;
@@ -70,6 +72,7 @@ class FacultyQuestionPaperController extends Controller
         private QuestionPaperService $papers,
         private QuestionPaperLogger $log,
         private QuestionPaperNotifier $notify,
+        private QuestionPaperDrafts $drafts,
     ) {
     }
 
@@ -152,7 +155,7 @@ class FacultyQuestionPaperController extends Controller
 
         $editorHtml = $this->papers->editorHtmlFor($facultyPk, $paper, $found);
 
-        return view('admin.coe.question_paper_editor', [
+        return view('admin.coe.question_paper_editor', $this->withDraft([
             'pageTitle' => 'Add Question Paper',
             'paper' => $row,
             'editorHtml' => $editorHtml,
@@ -167,7 +170,9 @@ class FacultyQuestionPaperController extends Controller
             // Online / Offline Objective: the answer key is given with the paper (AnswerKey).
             'keyEditor' => $row['objective'],
             'answerKey' => $found['paper']?->answerKey(),
-        ]);
+            // Save as Draft (2026-12-17): kept until Upload Paper, opened again here.
+            'draftUrl' => route('admin.coe.faculty-question-paper.draft', $paper),
+        ], $facultyPk, $paper, QuestionPaperDrafts::ADD, $found['paper']));
     }
 
     /**
@@ -205,8 +210,11 @@ class FacultyQuestionPaperController extends Controller
      */
     public function upload(UploadQuestionPaperRequest $request, int $paper): JsonResponse
     {
-        $qp = $this->papers->saveOriginalPaper($this->facultyPk(), $paper, $request->input('paper_html'),
+        $facultyPk = $this->facultyPk();
+        $qp = $this->papers->saveOriginalPaper($facultyPk, $paper, $request->input('paper_html'),
             $request->setsInput(), $request->setHtml(), $request->answerKeyInput());
+        // Uploaded: the draft has done its work.
+        $this->drafts->forget(QuestionPaperDrafts::facultyOwner($facultyPk), $paper, QuestionPaperDrafts::ADD);
         $this->log->record(QuestionPaperLogger::ROLE_FACULTY, QuestionPaperLogger::MODULE_PAPER,
             $qp->version > 1 ? QuestionPaperLogger::UPDATED : QuestionPaperLogger::CREATED, $qp, 'V'.$qp->version.$this->setsDetail($qp));
         $this->notify->sentForTranslation($qp);
@@ -255,7 +263,7 @@ class FacultyQuestionPaperController extends Controller
 
         $editorHtml = $this->papers->editorHtmlFor($facultyPk, $paper, $found);
 
-        return view('admin.coe.question_paper_editor', [
+        return view('admin.coe.question_paper_editor', $this->withDraft([
             'pageTitle' => 'Edit & Self-Translate',
             'paper' => $found['row'],
             'editorHtml' => $editorHtml,
@@ -268,7 +276,8 @@ class FacultyQuestionPaperController extends Controller
             'paperSets' => $this->papers->editorSetsFor($found['paper'], $editorHtml),
             'keyEditor' => $found['row']['objective'],
             'answerKey' => $found['paper']?->answerKey(),
-        ]);
+            'draftUrl' => route('admin.coe.faculty-question-paper.self.draft', $paper),
+        ], $facultyPk, $paper, QuestionPaperDrafts::SELF, $found['paper']));
     }
 
     /**
@@ -277,14 +286,103 @@ class FacultyQuestionPaperController extends Controller
      */
     public function storeSelfEdit(UploadQuestionPaperRequest $request, int $paper): JsonResponse
     {
-        $qp = $this->papers->saveOriginalSelf($this->facultyPk(), $paper, $request->input('paper_html'),
+        $facultyPk = $this->facultyPk();
+        $qp = $this->papers->saveOriginalSelf($facultyPk, $paper, $request->input('paper_html'),
             $request->setsInput(), $request->setHtml(), $request->answerKeyInput());
+        $this->drafts->forget(QuestionPaperDrafts::facultyOwner($facultyPk), $paper, QuestionPaperDrafts::SELF);
         $this->log->record(QuestionPaperLogger::ROLE_FACULTY, QuestionPaperLogger::MODULE_PAPER,
             QuestionPaperLogger::UPDATED, $qp, 'V'.$qp->version.$this->setsDetail($qp).' · self-translate');
 
         return response()->json([
             'message' => 'Question paper updated (V'.$qp->version.'). It stays with you: update the translation now, then freeze it.',
             'redirect' => route('admin.coe.faculty-question-paper.translation.edit', $paper),
+        ]);
+    }
+
+    /** Save as Draft on Add Question Paper / Edit Original Paper. */
+    public function saveDraft(Request $request, int $paper): JsonResponse
+    {
+        return $this->storeDraft($request, $paper, QuestionPaperDrafts::ADD);
+    }
+
+    /** Save as Draft on Edit & Self-Translate. */
+    public function saveSelfDraft(Request $request, int $paper): JsonResponse
+    {
+        return $this->storeDraft($request, $paper, QuestionPaperDrafts::SELF);
+    }
+
+    /**
+     * Save as Draft (2026-12-17): the paper as it stands (every set, the sets' settings, the
+     * answer key marked so far) is kept for the faculty, with none of Upload Paper's checks; no
+     * version, no status change, no bell. Open only where the page itself is (the paper editable,
+     * or Edit & Self-Translate open on it).
+     */
+    private function storeDraft(Request $request, int $paper, string $kind): JsonResponse
+    {
+        $data = $request->validate([
+            'paper_html' => ['nullable', 'string', 'max:2000000'],
+            'set_html' => ['nullable', 'array', 'max:'.(PaperSets::MAX - 1)],
+            'set_html.*' => ['nullable', 'string', 'max:2000000'],
+            'sets' => ['nullable', 'string', 'max:20000'],
+            'answer_key' => ['nullable', 'string', 'max:20000'],
+            'template' => ['nullable', 'string', 'max:50'],
+            'pristine' => ['nullable', 'string', 'max:200'],
+        ]);
+
+        $facultyPk = $this->facultyPk();
+        $found = $this->papers->lookup($facultyPk, $paper);
+        abort_if($found === null, 404);
+        $open = $kind === QuestionPaperDrafts::ADD
+            ? $found['row']['editable']
+            : $this->papers->selfEditable($facultyPk, $paper, $found);
+        if (! $open) {
+            throw ValidationException::withMessages(['paper' => $kind === QuestionPaperDrafts::ADD
+                ? $this->papers->lockedMessage($found['row'])
+                : QuestionPaperService::TRANSLATION_LOCKED_MESSAGE]);
+        }
+
+        $template = $data['template'] ?? null;
+        $savedAt = $this->drafts->save(QuestionPaperDrafts::facultyOwner($facultyPk), $paper, $kind, QuestionPaperDrafts::basis($found['paper']), [
+            'paper_html' => $data['paper_html'] ?? '',
+            'set_html' => $data['set_html'] ?? [],
+            'sets' => json_decode((string) ($data['sets'] ?? ''), true),
+            'answer_key' => json_decode((string) ($data['answer_key'] ?? ''), true),
+            'template' => is_string($template) && array_key_exists($template, self::TEMPLATES) ? $template : null,
+            'pristine' => json_decode((string) ($data['pristine'] ?? ''), true),
+        ]);
+
+        $qp = $found['paper'];
+        $this->log->record(QuestionPaperLogger::ROLE_FACULTY, QuestionPaperLogger::MODULE_PAPER, QuestionPaperLogger::DRAFT_SAVED,
+            $qp, $qp ? 'of V'.$qp->version.($kind === QuestionPaperDrafts::SELF ? ' · self-translate' : '') : $found['row']['code']);
+
+        return response()->json([
+            'message' => 'Draft saved. It opens here again until you upload the paper.',
+            'saved_at' => $savedAt->format('d/m/Y h:i A'),
+        ]);
+    }
+
+    /**
+     * The editor's view data, opened on the faculty's draft when they saved one for this page
+     * (QuestionPaperDrafts): its sets, its answers so far, its ticked template.
+     */
+    private function withDraft(array $view, int $facultyPk, int $paper, string $kind, ?QuestionPaper $qp): array
+    {
+        $draft = $this->drafts->find(QuestionPaperDrafts::facultyOwner($facultyPk), $paper, $kind, QuestionPaperDrafts::basis($qp));
+        if ($draft === null) {
+            return $view;
+        }
+
+        $independent = $draft['sets']['mode'] === PaperSets::INDEPENDENT;
+
+        return array_merge($view, [
+            'editorHtml' => $draft['html'][0],
+            'paperSets' => ['sets' => $draft['sets'], 'html' => $independent ? $draft['html'] : null],
+            'answerKey' => $view['keyEditor'] ? $draft['answer_key'] : null,
+            'draft' => [
+                'saved_at' => $draft['saved_at']->format('d/m/Y h:i A'),
+                'template' => $draft['template'],
+                'pristine' => $draft['pristine'],
+            ],
         ]);
     }
 

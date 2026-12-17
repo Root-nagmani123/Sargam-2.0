@@ -319,6 +319,59 @@ class RajbhashaQuestionPaperTest extends TestCase
         $this->assertCount(1, Storage::disk(QuestionPaper::DISK)->allFiles());   // only the original is left
     }
 
+    public function test_a_half_done_translation_is_saved_as_a_draft_set_by_set_until_it_is_uploaded(): void
+    {
+        // A paper with different questions in each set: translated set by set.
+        $original = app(\App\Support\COE\PaperSets::class)->combine(['<p>Q1 Set A question.</p>', '<p>Q1 Set B question.</p>']);
+        $path = 'coe/question-papers/'.$this->paper->examination_drive_id.'/orig.html';
+        Storage::disk(QuestionPaper::DISK)->put($path, '<!DOCTYPE html><html><body>'.$original.'</body></html>');
+        $this->paper->update(['original_file_path' => $path, 'original_file_name' => $this->paper->paper_code.'_v1.html',
+            'paper_sets' => ['mode' => 'independent', 'count' => 2, 'shuffle' => true, 'keep_linked' => true, 'orders' => []]]);
+        $file = 'coe/question-paper-drafts/rajbhasha-'.$this->rajbhasha->getAuthIdentifier().'/'.$this->paper->id.'-translate.json';
+        $url = route('admin.coe.my-question-paper.translate', $this->paper->id);
+
+        $this->actingAs($this->rajbhasha)->get($url)->assertOk()->assertSee('Save as Draft')->assertDontSee('Opened on your draft');
+
+        // Set A translated, Set B still the faculty's copy: kept, nothing else changes.
+        $this->rajbhashaAction('translation.draft', [
+            'paper_html' => '<p>प्रश्न 1 सेट A<script>x</script></p>',
+            'set_html' => ['<p>Q1 Set B question.</p>'],
+            'pristine' => json_encode([null, 'copy']),
+        ])->assertOk()->assertJsonStructure(['message', 'saved_at']);
+        $this->assertSame(QuestionPaper::STATUS_PENDING_RAJBHASHA, $this->paper->fresh()->status);
+        $this->assertNull($this->paper->fresh()->translated_file_path);
+        Storage::disk(QuestionPaper::DISK)->assertExists($file);
+        $log = QuestionPaperLog::latest('id')->first();
+        $this->assertSame(['Rajbhasha', 'Translation', 'Draft Saved'], [$log->role, $log->module, $log->action]);
+
+        // The page opens on it, set by set; Set B reopens as not translated yet.
+        $this->actingAs($this->rajbhasha)->get($url)
+            ->assertOk()
+            ->assertSee('Opened on your draft saved on')
+            ->assertSee('प्रश्न 1 सेट A')
+            ->assertDontSee('<script>x', false)
+            ->assertSee('"pristine":[null,"copy"]', false)
+            ->assertSee('data-mode="independent"', false);
+        // Nobody else's.
+        $this->actingAs($this->outsider)
+            ->postJson(route('admin.coe.my-question-paper.translation.draft', $this->paper->id), ['paper_html' => '<p>x</p>'])
+            ->assertForbidden();
+
+        // Upload Paper stores the translation and the draft is gone.
+        $this->rajbhashaAction('translation.store', ['paper_html' => '<p>प्रश्न 1 सेट A</p>', 'set_html' => ['<p>प्रश्न 1 सेट B</p>']])->assertOk();
+        Storage::disk(QuestionPaper::DISK)->assertMissing($file);
+
+        // A draft on that translation, then the translation changes (another save): the draft is dropped.
+        $this->rajbhashaAction('translation.draft', ['paper_html' => '<p>पुराना मसौदा</p>', 'set_html' => ['<p>ख</p>']])->assertOk();
+        $this->paper->fresh()->update(['translated_file_path' => $this->paper->fresh()->translated_file_path.'.changed']);
+        $this->actingAs($this->rajbhasha)->get($url)->assertOk()->assertDontSee('पुराना मसौदा');
+        Storage::disk(QuestionPaper::DISK)->assertMissing($file);
+
+        // Once sent, no draft.
+        $this->paper->fresh()->update(['status' => QuestionPaper::STATUS_SENT_FOR_APPROVAL]);
+        $this->rajbhashaAction('translation.draft', ['paper_html' => '<p>देर से</p>'])->assertStatus(422);
+    }
+
     public function test_translation_must_have_text_and_a_file_is_not_accepted(): void
     {
         $this->rajbhashaAction('translation.store', ['paper_html' => '<p>&nbsp;</p>'])

@@ -16,6 +16,7 @@ use App\Models\SubjectMaster;
 use App\Models\TermMaster;
 use App\Models\User;
 use App\Services\COE\AdminPaperService;
+use App\Services\COE\QuestionPaperLogger;
 use App\Services\COE\QuestionPaperNotifier;
 use App\Services\COE\RajbhashaPaperService;
 use App\Services\NotificationService;
@@ -527,6 +528,69 @@ class FacultyQuestionPaperUploadTest extends TestCase
             ->getJson(route('admin.coe.faculty-question-paper.original', $this->paperId))
             ->assertOk()->json('content');
         $this->assertStringNotContainsString('coe-paper-key', $content);
+    }
+
+    public function test_a_half_done_paper_is_saved_as_a_draft_and_opens_again_until_it_is_uploaded(): void
+    {
+        $this->component->update(['exam_type' => 'Online Objective']);
+        $draft = fn (array $data) => $this->actingAs($this->faculty)
+            ->postJson(route('admin.coe.faculty-question-paper.draft', $this->paperId), $data);
+        $file = 'coe/question-paper-drafts/'.$this->map->faculty_master_pk.'/'.$this->paperId.'-add.json';
+
+        // Nothing written: nothing to keep.
+        $draft(['paper_html' => '<p> </p>'])->assertStatus(422)->assertJsonValidationErrors('paper_html');
+
+        // Half done: Set C still the template, Set B's key not marked. No checks, no paper, no bell.
+        $draft([
+            'paper_html' => $this->questions(['Alpha', 'Beta']),
+            'set_html' => [$this->questions(['Draft B one<script>x</script>']), '<p>Template C</p>'],
+            'sets' => json_encode(['mode' => 'independent', 'count' => 3]),
+            'answer_key' => json_encode(['A' => ['C', null], 'B' => [null], 'C' => []]),
+            'template' => 'standard',
+            'pristine' => json_encode([null, null, 'template']),
+        ])->assertOk()->assertJsonStructure(['message', 'saved_at']);
+        $this->assertNull($this->paper());
+        Storage::disk(QuestionPaper::DISK)->assertExists($file);
+        $this->assertDatabaseHas('question_paper_logs', ['action' => QuestionPaperLogger::DRAFT_SAVED, 'detail' => $this->code()]);
+
+        // Add Question Paper opens on the draft: its sets, its answers so far, its template, cleaned.
+        $this->actingAs($this->faculty)->get(route('admin.coe.faculty-question-paper.create', $this->paperId))
+            ->assertOk()
+            ->assertSee('Opened on your draft saved on')
+            ->assertSee('data-mode="independent"', false)
+            ->assertSee('Draft B one')
+            ->assertDontSee('<script>x', false)
+            ->assertSee('"A":["C",null]', false)
+            ->assertSee('"pristine":[null,null,"template"]', false)
+            ->assertSee('Save as Draft');
+
+        // Upload Paper sends it, and the draft is gone.
+        $this->upload([
+            'paper_html' => $this->questions(['Alpha', 'Beta']),
+            'answer_key' => json_encode(['A' => ['C', 'D']]),
+        ])->assertOk();
+        Storage::disk(QuestionPaper::DISK)->assertMissing($file);
+        $this->actingAs($this->faculty)->get(route('admin.coe.faculty-question-paper.create', $this->paperId))
+            ->assertOk()->assertDontSee('Opened on your draft');
+
+        // A draft is the faculty's own: nobody else can save one.
+        $this->actingAs($this->nonFaculty())
+            ->postJson(route('admin.coe.faculty-question-paper.draft', $this->paperId), ['paper_html' => '<p>Q1</p>'])
+            ->assertForbidden();
+    }
+
+    public function test_a_draft_made_on_an_older_version_of_the_paper_is_dropped(): void
+    {
+        $this->write()->assertOk();   // V1
+        $this->actingAs($this->faculty)
+            ->postJson(route('admin.coe.faculty-question-paper.draft', $this->paperId), ['paper_html' => '<p>Draft on V1</p>'])
+            ->assertOk();
+        // V2 is uploaded without it (another tab): the draft no longer fits the paper.
+        QuestionPaper::where('id', $this->paper()->id)->update(['version' => 2]);
+
+        $this->actingAs($this->faculty)->get(route('admin.coe.faculty-question-paper.create', $this->paperId))
+            ->assertOk()->assertDontSee('Opened on your draft')->assertDontSee('Draft on V1');
+        Storage::disk(QuestionPaper::DISK)->assertMissing('coe/question-paper-drafts/'.$this->map->faculty_master_pk.'/'.$this->paperId.'-add.json');
     }
 
     /** The answer key after a paper as the viewer gets it: set letter => [question text => filled option]. */

@@ -8,6 +8,37 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-17: Faculty saves the question paper as a draft before uploading.** Tester: writing every
+  set and its answer key in one go is too much. Add Question Paper / Edit Original Paper / Edit &
+  Self-Translate (`$setsEditor` pages only) have **Save as Draft** beside Upload Paper, and Cancel's
+  "Discard?" popup offers **Save as Draft & Leave**. The draft keeps everything as it stands, half done
+  or not: every set (different questions: each set's paper), mode / count / options / orders, the
+  answers marked so far (null = not yet), the ticked template and which sets are still the template
+  untouched (`pristine`: per set `'template'` / `'copy'` while still as loaded, else null, so they reopen
+  as Pending). None of Upload Paper's checks (only "not all
+  blank"); no version, no status change, no bell; logged as **Draft Saved** (`QuestionPaperLogger::DRAFT_SAVED`).
+  Reopening the page opens on the draft with "Opened on your draft saved on …"; Upload Paper deletes it.
+  Stored server-side, no table / migration (decided: not the browser, the paper is confidential):
+  `local` disk `coe/question-paper-drafts/{owner}/{paper}-{add|self|translate}.json`, HTML cleaned on
+  write and read; a draft is tied to the paper as it was (`QuestionPaperDrafts::basis()`: its version) and
+  dropped when the page opens on a changed paper. Routes `POST faculty-question-paper/{paper}/draft` and
+  `…/self-edit/draft` (`throttle:30,1`), allowed only where the page itself is (row editable /
+  `selfEditable()`). **Rajbhasha's Translate Question Paper has it too** (tester: "same on the Rajbhasha
+  side"): the translation so far, Set A or set by set (the sets stay the paper's; sets still the
+  faculty's untouched copy reopen as not translated), per translator (owner `rajbhasha-<user id>`,
+  paper = `question_papers.id`), tied to the version **and** the translation file (dropped once the
+  translation is replaced, e.g. the faculty's Edit Translated Paper), refused once sent; Upload Paper
+  deletes it; `POST my-question-paper/{paper}/translation/draft`, `MyQuestionPaperController::saveDraft()`.
+  The faculty's Edit Translated Paper has no draft. Code: `App\Services\COE\QuestionPaperDrafts`,
+  `FacultyQuestionPaperController::storeDraft()` / `withDraft()`, editor `draftPayload()` / `saveDraft()`.
+  Tests: `FacultyQuestionPaperUploadTest::test_a_half_done_paper_is_saved_as_a_draft_and_opens_again_until_it_is_uploaded`,
+  `test_a_draft_made_on_an_older_version_of_the_paper_is_dropped`,
+  `RajbhashaQuestionPaperTest::test_a_half_done_translation_is_saved_as_a_draft_set_by_set_until_it_is_uploaded`.
+  Same day, tester: a new set (Different questions; a set added, or the mode switched) opened as an
+  empty page when no template was ticked (Edit Original Paper, Edit & Self-Translate, a reopened draft).
+  It now starts from the ticked template, else the first one (Standard) (`newSet()`); unticking the
+  template on purpose still gives a blank page.
+
 - **2026-12-17: Faculty adds / removes questions; the answer key follows.** Tester: a template has 10
   questions, the faculty wants 15, and the answer key must show 15. Add Question Paper / Edit Original
   Paper / Edit & Self-Translate (the faculty's own paper, `$setsEditor`; never Rajbhasha's Translate or
@@ -1259,6 +1290,9 @@ system row excluded); the subject's faculty writes them all.
   The faculty adds / removes questions with **+ Question / − Question** (2026-12-17); the answers
   move with their questions. Doing that after a translation exists (Edit & Self-Translate) makes the
   translation no longer fit, so Freeze is refused until it is corrected.
+- **Drafts** (2026-12-17): Save as Draft on the faculty's own editor pages and on Rajbhasha's
+  Translate keeps the editor's whole state in `coe/question-paper-drafts/` (`QuestionPaperDrafts`)
+  until Upload Paper; it is not a version and no list shows it.
 - Storage: `local` disk `coe/question-papers/{drive}/…html`, not encrypted. HTML is
   cleaned by `PaperHtmlSanitizer` on write **and** on every read. Legacy `.docx` papers
   are view-only.

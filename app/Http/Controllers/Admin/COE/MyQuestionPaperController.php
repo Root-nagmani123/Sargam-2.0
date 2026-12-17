@@ -5,12 +5,14 @@ namespace App\Http\Controllers\Admin\COE;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\COE\FreezeQuestionPaperRequest;
 use App\Http\Requests\Admin\COE\UploadTranslationRequest;
+use App\Services\COE\QuestionPaperDrafts;
 use App\Services\COE\QuestionPaperLogger;
 use App\Services\COE\QuestionPaperNotifier;
 use App\Services\COE\RajbhashaPaperService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Validation\ValidationException;
 
 /**
  * COE → Question Paper Management → My Question Paper (Rajbhasha).
@@ -45,8 +47,11 @@ class MyQuestionPaperController extends Controller
         private RajbhashaPaperService $papers,
         private QuestionPaperLogger $log,
         private QuestionPaperNotifier $notify,
+        private QuestionPaperDrafts $drafts,
     ) {
     }
+
+    private const SENT_MESSAGE = 'This translation has already been sent for approval, so it can no longer be changed.';
 
     public function index()
     {
@@ -113,16 +118,27 @@ class MyQuestionPaperController extends Controller
 
         if (! $this->papers->isTranslatable($qp)) {
             return redirect()->route('admin.coe.my-question-paper.index')
-                ->with('error', 'This translation has already been sent for approval, so it can no longer be changed.');
+                ->with('error', self::SENT_MESSAGE);
         }
 
         // The page holds the paper (or the translation so far): logged like a view.
         $this->log->record(QuestionPaperLogger::ROLE_RAJBHASHA, QuestionPaperLogger::MODULE_TRANSLATION, QuestionPaperLogger::OPENED, $qp, 'V'.$qp->version);
 
+        $editorHtml = $this->papers->editorHtmlFor($qp);
+        $translationSets = app(\App\Services\COE\QuestionPaperService::class)->editorSetsFor($qp, $editorHtml);
+        // Save as Draft (2026-12-17): the translator's draft, when they saved one on this paper as it is now.
+        $draft = $this->drafts->find($this->draftOwner(), $qp->id, QuestionPaperDrafts::TRANSLATE, QuestionPaperDrafts::basis($qp, true));
+        if ($draft !== null) {
+            $editorHtml = $draft['html'][0];
+            if ($translationSets !== null) {
+                $translationSets['html'] = $translationSets['sets']['mode'] === \App\Support\COE\PaperSets::INDEPENDENT ? $draft['html'] : null;
+            }
+        }
+
         return view('admin.coe.question_paper_editor', [
             'pageTitle' => 'Translate Question Paper',
             'paper' => $this->papers->editorRow($qp),
-            'editorHtml' => $editorHtml = $this->papers->editorHtmlFor($qp),
+            'editorHtml' => $editorHtml,
             // A first translation starts from the faculty's own paper: it must be changed before upload.
             'startsFromCopy' => $qp->translated_file_path === null,
             'templates' => FacultyQuestionPaperController::TEMPLATES,
@@ -133,9 +149,57 @@ class MyQuestionPaperController extends Controller
             'setsNote' => \App\Support\COE\PaperSets::translationNote($qp->sets()),
             // The set cards as the faculty sees them, locked (2026-12-17): Set A to translate,
             // Sets B … previews (same questions), or each set in turn (different questions).
-            'translationSets' => app(\App\Services\COE\QuestionPaperService::class)->editorSetsFor($qp, $editorHtml),
+            'translationSets' => $translationSets,
             // No answer key: Rajbhasha never sees it (2026-12-17), it is not translated.
+            'draftUrl' => route('admin.coe.my-question-paper.translation.draft', $paper),
+            'draft' => $draft === null ? null : [
+                'saved_at' => $draft['saved_at']->format('d/m/Y h:i A'),
+                'template' => $draft['template'],
+                'pristine' => $draft['pristine'],
+            ],
         ]);
+    }
+
+    /**
+     * Save as Draft on Translate Question Paper (2026-12-17): the translation so far, set by set,
+     * kept for this translator until Upload Paper (QuestionPaperDrafts). None of Upload Paper's
+     * checks; the paper's status does not change and nobody is told.
+     */
+    public function saveDraft(Request $request, int $paper): JsonResponse
+    {
+        $data = $request->validate([
+            'paper_html' => ['nullable', 'string', 'max:2000000'],
+            'set_html' => ['nullable', 'array', 'max:'.(\App\Support\COE\PaperSets::MAX - 1)],
+            'set_html.*' => ['nullable', 'string', 'max:2000000'],
+            'template' => ['nullable', 'string', 'max:50'],
+            'pristine' => ['nullable', 'string', 'max:200'],
+        ]);
+        $qp = $this->papers->find($paper);
+        if (! $this->papers->isTranslatable($qp)) {
+            throw ValidationException::withMessages(['paper' => self::SENT_MESSAGE]);
+        }
+
+        $template = $data['template'] ?? null;
+        $savedAt = $this->drafts->save($this->draftOwner(), $qp->id, QuestionPaperDrafts::TRANSLATE, QuestionPaperDrafts::basis($qp, true), [
+            'paper_html' => $data['paper_html'] ?? '',
+            'set_html' => $data['set_html'] ?? [],
+            // The sets are the faculty's: the draft follows the paper's.
+            'sets' => $qp->sets(),
+            'template' => is_string($template) && array_key_exists($template, FacultyQuestionPaperController::TEMPLATES) ? $template : null,
+            'pristine' => json_decode((string) ($data['pristine'] ?? ''), true),
+        ]);
+        $this->log->record(QuestionPaperLogger::ROLE_RAJBHASHA, QuestionPaperLogger::MODULE_TRANSLATION, QuestionPaperLogger::DRAFT_SAVED, $qp, 'of V'.$qp->version);
+
+        return response()->json([
+            'message' => 'Draft saved. It opens here again until you upload the translation.',
+            'saved_at' => $savedAt->format('d/m/Y h:i A'),
+        ]);
+    }
+
+    /** Each Rajbhasha translator keeps their own drafts. */
+    private function draftOwner(): string
+    {
+        return QuestionPaperDrafts::rajbhashaOwner((int) auth()->id());
     }
 
     /** The editor covered the paper (window left / PrintScreen) - logged, as on the faculty's editor. */
@@ -154,6 +218,8 @@ class MyQuestionPaperController extends Controller
     {
         $wasTranslated = $this->papers->find($paper)->translated_file_path !== null;
         $qp = $this->papers->saveTranslation($paper, $request->input('paper_html'), $request->setHtml());
+        // Uploaded: the draft has done its work.
+        $this->drafts->forget($this->draftOwner(), $qp->id, QuestionPaperDrafts::TRANSLATE);
         $this->log->record(QuestionPaperLogger::ROLE_RAJBHASHA, QuestionPaperLogger::MODULE_TRANSLATION,
             $wasTranslated ? QuestionPaperLogger::UPDATED : QuestionPaperLogger::CREATED, $qp, 'of V'.$qp->version);
 
