@@ -100,6 +100,8 @@ class QuestionPaperDrafts
             'answer_key' => $this->answerKey($input['answer_key'] ?? null, $count),
             'template' => $input['template'] ?? null,
             'pristine' => $this->pristine($input['pristine'] ?? null, count($html)),
+            // "Who can see your answer Key" ticks (already AnswerKeyAccess::normalize()d), or null.
+            'key_viewers' => isset($input['key_viewers']) ? \App\Support\COE\AnswerKeyAccess::normalize($input['key_viewers']) : null,
         ];
 
         Storage::disk(QuestionPaper::DISK)->put($this->path($owner, $paperId, $kind), json_encode($draft));
@@ -111,7 +113,7 @@ class QuestionPaperDrafts
      * The draft to open the page on, cleaned again, or null (none, unreadable, or made on the
      * paper as it was before: then it is removed).
      *
-     * @return array{saved_at: Carbon, sets: array, html: list<string>, answer_key: array, template: ?string, pristine: list<?string>}|null
+     * @return array{saved_at: Carbon, sets: array, html: list<string>, answer_key: array, template: ?string, pristine: list<?string>, key_viewers: list<string>|null}|null
      */
     public function find(string $owner, int $paperId, string $kind, string $basis): ?array
     {
@@ -143,6 +145,7 @@ class QuestionPaperDrafts
             'answer_key' => $this->answerKey($draft['answer_key'] ?? null, $count),
             'template' => is_string($draft['template'] ?? null) ? $draft['template'] : null,
             'pristine' => $this->pristine($draft['pristine'] ?? null, count($html)),
+            'key_viewers' => is_array($draft['key_viewers'] ?? null) ? \App\Support\COE\AnswerKeyAccess::normalize($draft['key_viewers']) : null,
         ];
     }
 

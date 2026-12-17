@@ -5,7 +5,14 @@ namespace App\Http\Controllers\Admin\COE;
 use App\Exports\COE\EvaluationMarksTemplateExport;
 use App\Http\Controllers\Controller;
 use App\Imports\COE\EvaluationMarksImport;
+use App\Models\QuestionPaper;
+use App\Services\COE\QuestionPaperLogger;
+use App\Services\COE\QuestionPaperService;
+use App\Services\COE\QuestionPaperStorage;
 use App\Services\COE\ResultMarksService;
+use App\Support\COE\AnswerKey;
+use App\Support\COE\AnswerKeyAccess;
+use App\Support\COE\PaperHtmlSanitizer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -36,6 +43,8 @@ class FacultyResultEntryController extends Controller
         $sheet = $this->sheet($request);
 
         return view('admin.coe.faculty_result_entry.index', $sheet + [
+            // Objective papers whose faculty let the evaluating faculty see the answer key (2026-12-17).
+            'answerKeys' => $this->answerKeys($request, $sheet['columns']),
             'tab' => $request->query('tab') === 'completed' ? 'completed' : 'pending',
             'marksHead' => $this->marksHead($sheet['entries']),
             'withRemarks' => ResultMarksService::remarksEnabled(),
@@ -155,6 +164,63 @@ class FacultyResultEntryController extends Controller
                 .' Approve them once checked.',
             'saved' => $result['saved'],
         ]);
+    }
+
+    /**
+     * Answer Key (2026-12-17, Figma "Who can see your answer Key" → Evaluating Faculty): the key of
+     * one component's objective paper, read-only, for a faculty who evaluates that component (it is
+     * on their sheet, so its exam is over) when its faculty ticked Evaluating Faculty (or it is their
+     * own paper). JSON {title, content}; no question paper beyond the key's question lines.
+     */
+    public function answerKey(Request $request, int $map): JsonResponse
+    {
+        $column = collect($this->results->entryColumns($request->user()))->firstWhere('map_id', $map);
+        abort_if($column === null, 404);
+        $qp = QuestionPaper::where('examination_drive_component_map_id', $map)->first();
+        abort_unless($qp && $qp->answerKey() && AnswerKeyAccess::forEvaluator($qp, $request->user(), $this->facultyPk()), 404);
+
+        $document = app(QuestionPaperStorage::class)->contents($qp->original_file_path);
+        abort_if($document === null || ! str_ends_with(strtolower((string) $qp->original_file_name), '.html'), 404);
+        $html = app(PaperHtmlSanitizer::class)->fromDocument($document);
+
+        app(QuestionPaperLogger::class)->record(QuestionPaperLogger::ROLE_FACULTY, QuestionPaperLogger::MODULE_PAPER,
+            QuestionPaperLogger::VIEWED, $qp, 'Answer key · Result Entry');
+
+        return response()->json([
+            'title' => $column['subject'].' — '.$column['component'].' · '.$column['drive'],
+            'content' => app(AnswerKey::class)->render($html, $qp->sets(), $qp->answerKey()),
+        ])->header('Cache-Control', 'no-store, private');
+    }
+
+    /** The sheet's components with an answer key this user may open: list of {url, label}. */
+    private function answerKeys(Request $request, array $columns): array
+    {
+        $byMap = collect($columns)->keyBy('map_id');
+        if ($byMap->isEmpty()) {
+            return [];
+        }
+        $facultyPk = $this->facultyPk();
+
+        return QuestionPaper::whereIn('examination_drive_component_map_id', $byMap->keys()->all())
+            ->whereNotNull('answer_key')
+            ->get()
+            ->filter(fn (QuestionPaper $qp) => $qp->answerKey() && AnswerKeyAccess::forEvaluator($qp, $request->user(), $facultyPk))
+            ->map(function (QuestionPaper $qp) use ($byMap) {
+                $col = $byMap[(int) $qp->examination_drive_component_map_id];
+
+                return [
+                    'url' => route('admin.coe.faculty-result-entry.answer-key', $col['map_id']),
+                    'label' => $col['subject'].' — '.$col['component'].' · '.$col['drive'],
+                ];
+            })
+            ->sortBy('label', SORT_NATURAL | SORT_FLAG_CASE)
+            ->values()
+            ->all();
+    }
+
+    private function facultyPk(): ?int
+    {
+        return app(QuestionPaperService::class)->currentFacultyPk();
     }
 
     /** "Marks / 50" when every row of the sheet shares one maximum, as on most sheets. */

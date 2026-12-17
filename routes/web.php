@@ -2414,6 +2414,9 @@ Route::middleware(['auth'])->prefix('admin/coe')->name('admin.coe.')->group(func
             ->name('faculty-result-entry.template');
         Route::post('faculty-result-entry/import', [\App\Http\Controllers\Admin\COE\FacultyResultEntryController::class, 'import'])
             ->middleware('throttle:10,1')->name('faculty-result-entry.import');
+        // Answer Key of an objective paper, when its faculty ticked Evaluating Faculty (2026-12-17).
+        Route::get('faculty-result-entry/answer-key/{map}', [\App\Http\Controllers\Admin\COE\FacultyResultEntryController::class, 'answerKey'])
+            ->whereNumber('map')->middleware('throttle:60,1')->name('faculty-result-entry.answer-key');
     });
     Route::get('merit-ranking', [\App\Http\Controllers\Admin\COE\MeritRankingController::class, 'index'])
         ->middleware('menu.permission:coe_merit_ranking')->name('merit-ranking.index');

@@ -12,6 +12,7 @@ use App\Services\COE\QuestionPaperDrafts;
 use App\Services\COE\QuestionPaperLogger;
 use App\Services\COE\QuestionPaperNotifier;
 use App\Services\COE\QuestionPaperService;
+use App\Support\COE\AnswerKeyAccess;
 use App\Support\COE\PaperSets;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -170,6 +171,8 @@ class FacultyQuestionPaperController extends Controller
             // Online / Offline Objective: the answer key is given with the paper (AnswerKey).
             'keyEditor' => $row['objective'],
             'answerKey' => $found['paper']?->answerKey(),
+            // Who can see your answer Key (Figma, 2026-12-17): the paper's ticks.
+            'keyViewers' => AnswerKeyAccess::editorTicks($found['paper']),
             // Save as Draft (2026-12-17): kept until Upload Paper, opened again here.
             'draftUrl' => route('admin.coe.faculty-question-paper.draft', $paper),
         ], $facultyPk, $paper, QuestionPaperDrafts::ADD, $found['paper']));
@@ -212,7 +215,7 @@ class FacultyQuestionPaperController extends Controller
     {
         $facultyPk = $this->facultyPk();
         $qp = $this->papers->saveOriginalPaper($facultyPk, $paper, $request->input('paper_html'),
-            $request->setsInput(), $request->setHtml(), $request->answerKeyInput());
+            $request->setsInput(), $request->setHtml(), $request->answerKeyInput(), $request->input('key_viewers'));
         // Uploaded: the draft has done its work.
         $this->drafts->forget(QuestionPaperDrafts::facultyOwner($facultyPk), $paper, QuestionPaperDrafts::ADD);
         $this->log->record(QuestionPaperLogger::ROLE_FACULTY, QuestionPaperLogger::MODULE_PAPER,
@@ -276,6 +279,7 @@ class FacultyQuestionPaperController extends Controller
             'paperSets' => $this->papers->editorSetsFor($found['paper'], $editorHtml),
             'keyEditor' => $found['row']['objective'],
             'answerKey' => $found['paper']?->answerKey(),
+            'keyViewers' => AnswerKeyAccess::editorTicks($found['paper']),
             'draftUrl' => route('admin.coe.faculty-question-paper.self.draft', $paper),
         ], $facultyPk, $paper, QuestionPaperDrafts::SELF, $found['paper']));
     }
@@ -288,7 +292,7 @@ class FacultyQuestionPaperController extends Controller
     {
         $facultyPk = $this->facultyPk();
         $qp = $this->papers->saveOriginalSelf($facultyPk, $paper, $request->input('paper_html'),
-            $request->setsInput(), $request->setHtml(), $request->answerKeyInput());
+            $request->setsInput(), $request->setHtml(), $request->answerKeyInput(), $request->input('key_viewers'));
         $this->drafts->forget(QuestionPaperDrafts::facultyOwner($facultyPk), $paper, QuestionPaperDrafts::SELF);
         $this->log->record(QuestionPaperLogger::ROLE_FACULTY, QuestionPaperLogger::MODULE_PAPER,
             QuestionPaperLogger::UPDATED, $qp, 'V'.$qp->version.$this->setsDetail($qp).' · self-translate');
@@ -327,6 +331,7 @@ class FacultyQuestionPaperController extends Controller
             'answer_key' => ['nullable', 'string', 'max:20000'],
             'template' => ['nullable', 'string', 'max:50'],
             'pristine' => ['nullable', 'string', 'max:200'],
+            'key_viewers' => ['nullable', 'string', 'max:500'],
         ]);
 
         $facultyPk = $this->facultyPk();
@@ -349,6 +354,7 @@ class FacultyQuestionPaperController extends Controller
             'answer_key' => json_decode((string) ($data['answer_key'] ?? ''), true),
             'template' => is_string($template) && array_key_exists($template, self::TEMPLATES) ? $template : null,
             'pristine' => json_decode((string) ($data['pristine'] ?? ''), true),
+            'key_viewers' => AnswerKeyAccess::normalize($data['key_viewers'] ?? null),
         ]);
 
         $qp = $found['paper'];
@@ -378,6 +384,7 @@ class FacultyQuestionPaperController extends Controller
             'editorHtml' => $draft['html'][0],
             'paperSets' => ['sets' => $draft['sets'], 'html' => $independent ? $draft['html'] : null],
             'answerKey' => $view['keyEditor'] ? $draft['answer_key'] : null,
+            'keyViewers' => $draft['key_viewers'] ?? $view['keyViewers'],
             'draft' => [
                 'saved_at' => $draft['saved_at']->format('d/m/Y h:i A'),
                 'template' => $draft['template'],

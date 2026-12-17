@@ -8,6 +8,28 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-18: The faculty chooses who can see the answer key.** Figma "Question Paper" (2796:25835):
+  under the set cards of an objective paper (Add Question Paper / Edit Original Paper / Edit &
+  Self-Translate) a row **Who can see your answer Key**: LDC (COE Section), UDC (COE Section), AAO
+  (COE Section), Evaluating Faculty, Rajbhasha; **nothing ticked to start with** (decided: only whom the
+  faculty ticks sees it). In the different-questions mode the row stands where the Shuffle / Keep linked
+  options were (they show in the same-questions mode only, as Figma). Real control (decided):
+  LDC = Spatie role **COE**, UDC / AAO = their roles (decided "LDC is COE"); on COE's Question Paper
+  list (View Original / Translated, print) the key shows after the paper only to a ticked role;
+  **Rajbhasha** sees it (read-only on Translate, after View Original / Translated) only when ticked
+  (replaces 2026-12-17's "never" for those papers); **Evaluating Faculty** get an **Answer Key**
+  button on Evaluation & Marks Entry (Faculty) for each component they evaluate whose paper has a key
+  (`GET faculty-result-entry/answer-key/{map}`, `FacultyResultEntryController::answerKey`, read-only
+  modal, logged "Answer key · Result Entry"). The paper's own faculty and Super Admin always see it.
+  The paper flow is unchanged (decided). Stored in `question_papers.answer_key_viewers` (**migration
+  `2026_12_17_000001_add_answer_key_viewers_to_question_papers_table`**, run on dev by `--path`, JSON
+  list of `coe` / `udc` / `aao` / `evaluator` / `rajbhasha`; posted as `key_viewers`, also kept in a
+  draft). A paper saved before (NULL) keeps the old rule: everyone on COE's list, not Rajbhasha, not
+  evaluators; its editor opens with LDC / UDC / AAO ticked. Code: `App\Support\COE\AnswerKeyAccess`.
+  Tests: `FacultyQuestionPaperUploadTest::test_the_answer_key_is_seen_only_by_whom_the_faculty_ticks`.
+  Dev DB note: `model_has_permissions` has its primary key on `permission_id` only, so one permission
+  can be held directly by one user only; tests give permissions through a role.
+
 - **2026-12-17: Faculty saves the question paper as a draft before uploading.** Tester: writing every
   set and its answer key in one go is too much. Add Question Paper / Edit Original Paper / Edit &
   Self-Translate (`$setsEditor` pages only) have **Save as Draft** beside Upload Paper, and Cancel's
@@ -1284,8 +1306,9 @@ system row excluded); the subject's faculty writes them all.
   different questions, set by set (`set_html[]`).
 - **Answer key** (2026-12-16): Online / Offline Objective components only, required on upload,
   `question_papers.answer_key` (set letter => A–D per numbered question; Set A only for same
-  questions). Pass `$qp->answerKey()` to every faculty / COE viewer with the sets, **never to
-  Rajbhasha's** (2026-12-17: pass null); a translation must keep every numbered question
+  questions). **Who sees it is the faculty's choice** (2026-12-18, `question_papers.answer_key_viewers`):
+  ask `AnswerKeyAccess` (`onCoeList()` / `forRajbhasha()` / `forEvaluator()`) before passing
+  `$qp->answerKey()` to a viewer, else pass null; the faculty's own views always get it; a translation must keep every numbered question
   (`AnswerKey::checkTranslation()`, message without the key, also checked at freeze).
   The faculty adds / removes questions with **+ Question / − Question** (2026-12-17); the answers
   move with their questions. Doing that after a translation exists (Edit & Self-Translate) makes the

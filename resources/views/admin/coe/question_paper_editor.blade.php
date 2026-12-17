@@ -17,7 +17,8 @@
      sets as editorSetsFor() gives them for the translation; shown as the faculty's set cards,
      locked), $draftUrl (optional: where Save as Draft posts; the faculty's own paper and
      Rajbhasha's Translate), $draft (optional: the saved draft the page opens on, QuestionPaperDrafts;
-     its sets / key / HTML are already in $editorHtml, $paperSets / $translationSets and $answerKey). Guarded like the viewer: CoePaperGuard. --}}
+     its sets / key / HTML are already in $editorHtml, $paperSets / $translationSets and $answerKey),
+     $keyViewers (optional, with $keyEditor: the "Who can see your answer Key" ticks, AnswerKeyAccess). Guarded like the viewer: CoePaperGuard. --}}
 @extends('admin.layouts.master')
 
 @section('title', $pageTitle)
@@ -52,6 +53,8 @@
     // beside a translation.
     $keyEditor = $setsEditor && ($keyEditor ?? false);
     $answerKey = $answerKey ?? null;
+    // Who can see your answer Key: the ticks the page opens with (AnswerKeyAccess::editorTicks()).
+    $keyViewers = $keyViewers ?? [];
     $keyView = ! $setsEditor && ! empty($answerKey);
     $keySets = $keySets ?? null;
 @endphp
@@ -184,7 +187,8 @@
                         </div>
                         <p class="coe-sets__hint">{{ \App\Support\COE\PaperSets::MIN }}–{{ \App\Support\COE\PaperSets::MAX }} sets per paper</p>
 
-                        <div class="coe-sets-options">
+                        {{-- They shape the same-questions sets only (Figma shows them only there). --}}
+                        <div class="coe-sets-options" data-only="shuffled">
                             <div class="form-check">
                                 <input class="form-check-input" type="checkbox" id="setsShuffle" @disabled($setsLocked) @checked($paperSets['sets']['shuffle'] ?? true)>
                                 <label class="form-check-label" for="setsShuffle">Shuffle questions within each section</label>
@@ -194,6 +198,22 @@
                                 <label class="form-check-label" for="setsKeepLinked">Keep linked questions and subparts together</label>
                             </div>
                         </div>
+                        @if ($keyEditor)
+                            {{-- Who can see your answer Key (Figma, 2026-12-17): only whom the faculty ticks, besides
+                                 themselves (App\Support\COE\AnswerKeyAccess). The paper's own flow does not change. --}}
+                            <div class="mt-4" role="group" aria-labelledby="keyViewersLabel">
+                                <span class="coe-sets__label" id="keyViewersLabel">Who can see your answer Key</span>
+                                <div class="coe-sets-options justify-content-start mt-2">
+                                    @foreach (\App\Support\COE\AnswerKeyAccess::VIEWERS as $viewer => $viewerLabel)
+                                        <div class="form-check">
+                                            <input class="form-check-input" type="checkbox" name="keyViewers" value="{{ $viewer }}"
+                                                   id="keyViewer_{{ $viewer }}" @checked(in_array($viewer, $keyViewers, true))>
+                                            <label class="form-check-label" for="keyViewer_{{ $viewer }}">{{ $viewerLabel }}</label>
+                                        </div>
+                                    @endforeach
+                                </div>
+                            </div>
+                        @endif
                     </div>
                 </div>
             </section>
@@ -581,6 +601,12 @@ $(function () {
     var K = { tab: 'paper', ans: [], changed: false };
 
     function qKey(q) { return q.table + '-' + q.no; }
+
+    // Who can see your answer Key: the ticked groups (App\Support\COE\AnswerKeyAccess::VIEWERS keys).
+    function keyViewers() {
+        return $('input[name="keyViewers"]:checked').map(function () { return this.value; }).get();
+    }
+    $('input[name="keyViewers"]').on('change', function () { K.changed = true; });
 
     if (KEY_EDITOR && SAVED_KEY) {
         for (var ks = 0; ks < (S.mode === 'shuffled' ? 1 : S.count); ks++) {
@@ -1082,7 +1108,7 @@ $(function () {
             pristine: JSON.stringify(pristine)
         };
         if (S.mode !== 'shuffled') { data.set_html = S.html.slice(1, S.count); }
-        if (KEY_EDITOR) { data.answer_key = JSON.stringify(key); }
+        if (KEY_EDITOR) { data.answer_key = JSON.stringify(key); data.key_viewers = JSON.stringify(keyViewers()); }
         return data;
     }
 
@@ -1196,6 +1222,7 @@ $(function () {
                     return;
                 }
                 payload.data.answer_key = kp.key;
+                payload.data.key_viewers = JSON.stringify(keyViewers());
             }
         }
 

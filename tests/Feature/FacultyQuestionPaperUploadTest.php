@@ -20,6 +20,7 @@ use App\Services\COE\QuestionPaperLogger;
 use App\Services\COE\QuestionPaperNotifier;
 use App\Services\COE\RajbhashaPaperService;
 use App\Services\NotificationService;
+use App\Support\COE\AnswerKeyAccess;
 use App\Support\COE\PaperHtmlSanitizer;
 use App\Support\COE\PaperSets;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
@@ -514,6 +515,62 @@ class FacultyQuestionPaperUploadTest extends TestCase
             ->getJson(route('admin.coe.faculty-question-paper.original', $this->paperId))
             ->assertOk()->json('content');
         $this->assertSame(['A' => ['Alpha' => 'A', 'Beta' => 'B'], 'B' => ['One' => 'C', 'Two' => 'D', 'Three' => 'A']], $this->keyIn($content));
+    }
+
+    public function test_the_answer_key_is_seen_only_by_whom_the_faculty_ticks(): void
+    {
+        $this->component->update(['exam_type' => 'Online Objective']);
+        $create = route('admin.coe.faculty-question-paper.create', $this->paperId);
+
+        // Who can see your answer Key: on an objective paper, nobody ticked to start with.
+        $this->actingAs($this->faculty)->get($create)->assertOk()
+            ->assertSee('Who can see your answer Key')
+            ->assertSee('LDC (COE Section)')
+            ->assertDontSee('id="keyViewer_udc" checked', false);
+
+        $this->upload(['paper_html' => $this->questions(['Alpha', 'Beta']), 'answer_key' => json_encode(['A' => ['A', 'B']]),
+            'key_viewers' => json_encode(['udc', 'rajbhasha', 'bogus'])])->assertOk();
+        $paper = $this->paper();
+        $this->assertSame(['udc', 'rajbhasha'], $paper->keyViewers());
+        $this->actingAs($this->faculty)->get($create)->assertOk()
+            ->assertSee('id="keyViewer_udc" checked', false)
+            ->assertDontSee('id="keyViewer_aao" checked', false);
+
+        // COE's Question Paper list: a UDC sees the key after the paper, an AAO does not.
+        $staff = User::whereDoesntHave('roles', fn ($q) => $q->whereIn('name', ['Faculty', 'Internal Faculty', 'Guest Faculty', 'CC', 'ACC', 'Super Admin', 'COE', 'UDC', 'AAO']))
+            ->where('user_category', '!=', 'F')->take(2)->get();
+        if ($staff->count() < 2) {
+            $this->markTestSkipped('Two non-faculty users without a COE Section role are needed.');
+        }
+        [$udc, $aao] = [$staff[0], $staff[1]];
+        $udc->assignRole('UDC');
+        $aao->assignRole('AAO');
+        // Through a role: on the dev DB a permission can be held directly by one user only.
+        $lister = \Spatie\Permission\Models\Role::create(['name' => 'QP key test '.uniqid(), 'guard_name' => 'web']);
+        $lister->givePermissionTo('coe_question_paper');
+        $udc->assignRole($lister);
+        $aao->assignRole($lister);
+        $coeView = route('admin.coe.question-paper.original', $paper->id);
+        $this->assertStringContainsString('coe-paper-key', $this->actingAs($udc->fresh())->getJson($coeView)->assertOk()->json('content'));
+        $this->assertStringNotContainsString('coe-paper-key', $this->actingAs($aao->fresh())->getJson($coeView)->assertOk()->json('content'));
+
+        // Rajbhasha ticked: the key shows, read-only, on Translate.
+        $lister->givePermissionTo(RajbhashaPaperService::PERMISSION);
+        $this->actingAs($aao->fresh())->get(route('admin.coe.my-question-paper.translate', $paper->id))
+            ->assertOk()->assertSee('data-qp-tab="key"', false)->assertSee('var SAVED_KEY = {"A":["A","B"]}', false);
+
+        // Evaluating Faculty not ticked: the paper's own faculty still has it on Result Entry.
+        $this->assertFalse(AnswerKeyAccess::forEvaluator($paper, $udc, -1));
+        $this->assertTrue(AnswerKeyAccess::forEvaluator($paper, $udc, (int) $this->map->faculty_master_pk));
+        $paper->update(['answer_key_viewers' => ['evaluator']]);
+        $this->assertTrue(AnswerKeyAccess::forEvaluator($paper->fresh(), $udc, -1));
+        $this->assertFalse(AnswerKeyAccess::forRajbhasha($paper->fresh()));
+
+        // A paper saved before the choice keeps its rule: everyone on COE's list, not Rajbhasha.
+        $paper->update(['answer_key_viewers' => null]);
+        $this->assertTrue(AnswerKeyAccess::onCoeList($paper->fresh(), $aao->fresh()));
+        $this->assertFalse(AnswerKeyAccess::forRajbhasha($paper->fresh()));
+        $this->assertSame(['coe', 'udc', 'aao'], AnswerKeyAccess::editorTicks($paper->fresh()));
     }
 
     public function test_a_descriptive_paper_takes_no_answer_key(): void

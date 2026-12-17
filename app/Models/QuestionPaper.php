@@ -52,6 +52,8 @@ class QuestionPaper extends Model
         'paper_sets' => 'array',
         // An objective paper's answer key (App\Support\COE\AnswerKey); null = none.
         'answer_key' => 'array',
+        // Who besides the faculty sees the key (App\Support\COE\AnswerKeyAccess); null = saved before the choice.
+        'answer_key_viewers' => 'array',
     ];
 
     /** The paper's sets, or null for a single paper (see App\Support\COE\PaperSets). */
@@ -64,6 +66,17 @@ class QuestionPaper extends Model
     public function answerKey(): ?array
     {
         return is_array($this->answer_key) && $this->answer_key !== [] ? $this->answer_key : null;
+    }
+
+    /**
+     * "Who can see your answer Key": the ticked groups (AnswerKeyAccess::VIEWERS keys, may be
+     * none), or null for a paper saved before the choice (2026-12-17).
+     *
+     * @return list<string>|null
+     */
+    public function keyViewers(): ?array
+    {
+        return is_array($this->answer_key_viewers) ? array_values($this->answer_key_viewers) : null;
     }
 
     public function drive(): BelongsTo

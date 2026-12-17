@@ -46,6 +46,23 @@
 <div class="container-fluid coe-page">
     <x-breadcrum title="Evaluation & Marks Entry" :showBack="false"
                  :items="['Setup', 'COE', 'Examination Management', 'Evaluation & Marks Entry']">
+        {{-- Answer Key: objective papers whose faculty let the evaluating faculty see it (AnswerKeyAccess). --}}
+        @if (count($answerKeys ?? []) === 1)
+            <button type="button" class="btn coe-btn-header coe-btn-header--outline" data-rre-key="{{ $answerKeys[0]['url'] }}" title="{{ $answerKeys[0]['label'] }}">
+                <i class="bi bi-key" aria-hidden="true"></i><span>Answer Key</span>
+            </button>
+        @elseif (count($answerKeys ?? []) > 1)
+            <div class="dropdown">
+                <button type="button" class="btn coe-btn-header coe-btn-header--outline dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
+                    <i class="bi bi-key" aria-hidden="true"></i><span>Answer Key</span>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end">
+                    @foreach ($answerKeys as $k)
+                        <li><button type="button" class="dropdown-item" data-rre-key="{{ $k['url'] }}">{{ $k['label'] }}</button></li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
         @if ($editable)
             <button type="button" id="rreDraftBtn" class="btn coe-btn-header coe-btn-header--outline">
                 <i class="bi bi-folder-symlink" aria-hidden="true"></i><span>Save as Draft</span>
@@ -249,6 +266,26 @@
     </div>
 </div>
 @endif
+
+@if (! empty($answerKeys))
+{{-- Answer Key (read-only): the component's objective paper, as its faculty marked it. --}}
+<div class="modal fade coe-modal" id="rreKeyModal" tabindex="-1" aria-labelledby="rreKeyTitle" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="rreKeyTitle">Answer Key</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="coe-paper-view" id="rreKeyBody" aria-live="polite"></div>
+            </div>
+            <div class="modal-footer coe-modal-footer">
+                <button type="button" class="btn coe-btn coe-btn-cancel coe-btn-cancel--brand" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+@endif
 @endsection
 
 @push('scripts')
@@ -259,6 +296,18 @@ $(function () {
 
     var WITH_REMARKS = @json($withRemarks);
     var CSRF = { 'X-CSRF-TOKEN': '{{ csrf_token() }}', 'Accept': 'application/json' };
+
+    /* Answer Key: the component's key, read-only, in a dialog (the server escapes its texts). */
+    $(document).on('click', '[data-rre-key]', function () {
+        var $body = $('#rreKeyBody').html('<p class="text-muted mb-0">Loading…</p>');
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('rreKeyModal')).show();
+        $.ajax({ url: $(this).data('rre-key'), headers: { 'Accept': 'application/json' } })
+            .done(function (res) {
+                $('#rreKeyTitle').text('Answer Key · ' + (res.title || ''));
+                $body.html(res.content || '<p class="mb-0">No answer key.</p>');
+            })
+            .fail(function () { $body.html('<p class="text-danger mb-0">The answer key could not be opened.</p>'); });
+    });
 
     var dt = CoeGrid.init({
         table: '#rreTable',

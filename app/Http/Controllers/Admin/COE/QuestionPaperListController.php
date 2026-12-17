@@ -7,6 +7,7 @@ use App\Models\QuestionPaper;
 use App\Services\COE\AdminPaperService;
 use App\Services\COE\QuestionPaperLogger;
 use App\Services\COE\QuestionPaperNotifier;
+use App\Support\COE\AnswerKeyAccess;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -71,7 +72,7 @@ class QuestionPaperListController extends Controller
     public function original(Request $request, int $paper): JsonResponse
     {
         $qp = $this->papers->originalFor($paper);
-        $response = $this->paperViewer($request, $qp->original_file_path, $qp->original_file_name, $qp->sets(), $qp->answerKey());
+        $response = $this->paperViewer($request, $qp->original_file_path, $qp->original_file_name, $qp->sets(), $this->keyFor($qp, $request));
         $this->log->record(QuestionPaperLogger::ROLE_COE, QuestionPaperLogger::MODULE_PAPER, $this->viewAction($request), $qp, 'V'.$qp->version);
 
         return $response;
@@ -81,10 +82,19 @@ class QuestionPaperListController extends Controller
     public function translated(Request $request, int $paper): JsonResponse
     {
         $qp = $this->papers->translationFor($paper);
-        $response = $this->paperViewer($request, $qp->translated_file_path, $qp->translated_file_name, $qp->sets(), $qp->answerKey());
+        $response = $this->paperViewer($request, $qp->translated_file_path, $qp->translated_file_name, $qp->sets(), $this->keyFor($qp, $request));
         $this->log->record(QuestionPaperLogger::ROLE_COE, QuestionPaperLogger::MODULE_TRANSLATION, $this->viewAction($request), $qp);
 
         return $response;
+    }
+
+    /**
+     * The answer key after the paper, only for whom the faculty ticked (LDC = COE, UDC, AAO;
+     * Super Admin always; a paper saved before the choice: everyone here, as before).
+     */
+    private function keyFor(QuestionPaper $qp, Request $request): ?array
+    {
+        return AnswerKeyAccess::onCoeList($qp, $request->user()) ? $qp->answerKey() : null;
     }
 
     /** Unfreeze (Published only, remarks required) → back to the faculty's Pending Verification. */

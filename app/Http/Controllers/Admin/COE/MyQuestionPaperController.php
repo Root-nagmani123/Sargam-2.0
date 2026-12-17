@@ -9,6 +9,7 @@ use App\Services\COE\QuestionPaperDrafts;
 use App\Services\COE\QuestionPaperLogger;
 use App\Services\COE\QuestionPaperNotifier;
 use App\Services\COE\RajbhashaPaperService;
+use App\Support\COE\AnswerKeyAccess;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -91,7 +92,7 @@ class MyQuestionPaperController extends Controller
         $qp = $this->papers->find($paper);
         abort_unless($request->expectsJson(), 404);
         abort_unless($this->papers->takeViewPass($qp->id), 403, 'Verify the OTP to view the original paper.');
-        $response = $this->paperViewer($request, $qp->original_file_path, $qp->original_file_name, $qp->sets(), null);
+        $response = $this->paperViewer($request, $qp->original_file_path, $qp->original_file_name, $qp->sets(), AnswerKeyAccess::forRajbhasha($qp) ? $qp->answerKey() : null);
         $this->log->record(QuestionPaperLogger::ROLE_RAJBHASHA, QuestionPaperLogger::MODULE_PAPER, QuestionPaperLogger::VIEWED, $qp, 'V'.$qp->version);
 
         return $response;
@@ -102,7 +103,7 @@ class MyQuestionPaperController extends Controller
     {
         $qp = $this->papers->find($paper);
         abort_unless($qp->translated_file_path, 404);
-        $response = $this->paperViewer($request, $qp->translated_file_path, $qp->translated_file_name, $qp->sets(), null);
+        $response = $this->paperViewer($request, $qp->translated_file_path, $qp->translated_file_name, $qp->sets(), AnswerKeyAccess::forRajbhasha($qp) ? $qp->answerKey() : null);
         $this->log->record(QuestionPaperLogger::ROLE_RAJBHASHA, QuestionPaperLogger::MODULE_TRANSLATION, QuestionPaperLogger::VIEWED, $qp);
 
         return $response;
@@ -150,7 +151,10 @@ class MyQuestionPaperController extends Controller
             // The set cards as the faculty sees them, locked (2026-12-17): Set A to translate,
             // Sets B … previews (same questions), or each set in turn (different questions).
             'translationSets' => $translationSets,
-            // No answer key: Rajbhasha never sees it (2026-12-17), it is not translated.
+            // The answer key, read-only, only when the faculty ticked Rajbhasha (AnswerKeyAccess);
+            // it is not translated: the translation must keep every numbered question.
+            'answerKey' => AnswerKeyAccess::forRajbhasha($qp) ? $qp->answerKey() : null,
+            'keySets' => $qp->sets(),
             'draftUrl' => route('admin.coe.my-question-paper.translation.draft', $paper),
             'draft' => $draft === null ? null : [
                 'saved_at' => $draft['saved_at']->format('d/m/Y h:i A'),

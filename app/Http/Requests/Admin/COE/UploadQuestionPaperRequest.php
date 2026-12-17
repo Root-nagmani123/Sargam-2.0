@@ -31,6 +31,8 @@ class UploadQuestionPaperRequest extends FormRequest
             'set_html.*' => ['nullable', 'string', 'max:2000000'],
             // An objective paper's answer key (App\Support\COE\AnswerKey): JSON, checked by the service.
             'answer_key' => ['nullable', 'string', 'max:20000'],
+            // "Who can see your answer Key" (App\Support\COE\AnswerKeyAccess): JSON list, checked by the service.
+            'key_viewers' => ['nullable', 'string', 'max:500'],
         ];
     }
 

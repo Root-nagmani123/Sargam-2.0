@@ -8,6 +8,7 @@ use App\Models\ExaminationDriveFacultyMap;
 use App\Models\FacultyMaster;
 use App\Models\QuestionPaper;
 use App\Support\COE\AnswerKey;
+use App\Support\COE\AnswerKeyAccess;
 use App\Support\COE\PaperHtmlSanitizer;
 use App\Support\COE\PaperSets;
 use Carbon\Carbon;
@@ -288,11 +289,12 @@ class QuestionPaperService
      * $sets / $setHtml: the paper's sets (PaperSets::normalize(); none = a single paper) and,
      * for different questions in each set, Sets B, C … ($html is Set A). $answerKey: the posted
      * answer key, required on an objective component (AnswerKey::normalize()), dropped otherwise.
+     * $keyViewers: "Who can see your answer Key" (AnswerKeyAccess::VIEWERS keys), kept with the key.
      *
      * @throws ModelNotFoundException when the paper is not this faculty's
      * @throws ValidationException when it cannot be edited now, the paper is blank, or the key is incomplete
      */
-    public function saveOriginalPaper(int $facultyPk, int $paperId, string $html, ?array $sets = null, array $setHtml = [], ?array $answerKey = null): QuestionPaper
+    public function saveOriginalPaper(int $facultyPk, int $paperId, string $html, ?array $sets = null, array $setHtml = [], ?array $answerKey = null, $keyViewers = null): QuestionPaper
     {
         $found = $this->lookup($facultyPk, $paperId);
         if ($found === null) {
@@ -305,11 +307,13 @@ class QuestionPaperService
 
         [$clean, $sets] = $this->paperWithSets($html, $sets, $setHtml);
         $key = $row['objective'] ? $this->keys->normalize($answerKey, $clean, $sets) : null;
+        // "Who can see your answer Key" (AnswerKeyAccess): the ticks, with the key only.
+        $viewers = $key ? AnswerKeyAccess::normalize($keyViewers) : null;
         $contents = $this->sanitizer->toDocument($row['name'], $clean);
 
         return $row['status'] === QuestionPaper::STATUS_PENDING_FACULTY
-            ? $this->addFirstVersion($facultyPk, $paperId, $row, $contents, $sets, $key)
-            : $this->addNextVersion($this->ownPaper($facultyPk, $paperId, $found), $contents, true, $sets, $key);
+            ? $this->addFirstVersion($facultyPk, $paperId, $row, $contents, $sets, $key, $viewers)
+            : $this->addNextVersion($this->ownPaper($facultyPk, $paperId, $found), $contents, true, $sets, $key, $viewers);
     }
 
     /**
@@ -450,7 +454,7 @@ class QuestionPaperService
      * @throws ModelNotFoundException when the paper is not this faculty's
      * @throws ValidationException when it is not Pending Verification with an editor translation, or blank
      */
-    public function saveOriginalSelf(int $facultyPk, int $paperId, string $html, ?array $sets = null, array $setHtml = [], ?array $answerKey = null): QuestionPaper
+    public function saveOriginalSelf(int $facultyPk, int $paperId, string $html, ?array $sets = null, array $setHtml = [], ?array $answerKey = null, $keyViewers = null): QuestionPaper
     {
         $found = $this->lookup($facultyPk, $paperId);
         if ($found === null) {
@@ -463,8 +467,9 @@ class QuestionPaperService
 
         [$clean, $sets] = $this->paperWithSets($html, $sets, $setHtml);
         $key = $found['row']['objective'] ? $this->keys->normalize($answerKey, $clean, $sets) : null;
+        $viewers = $key ? AnswerKeyAccess::normalize($keyViewers) : null;
 
-        return $this->addNextVersion($paper, $this->sanitizer->toDocument($found['row']['name'], $clean), false, $sets, $key);
+        return $this->addNextVersion($paper, $this->sanitizer->toDocument($found['row']['name'], $clean), false, $sets, $key, $viewers);
     }
 
     /**
@@ -505,13 +510,13 @@ class QuestionPaperService
         return $this->translationEditable($this->paperFor($facultyPk, $paperId, $found));
     }
 
-    private function addFirstVersion(int $facultyPk, int $paperId, array $row, string $contents, ?array $sets = null, ?array $key = null): QuestionPaper
+    private function addFirstVersion(int $facultyPk, int $paperId, array $row, string $contents, ?array $sets = null, ?array $key = null, ?array $viewers = null): QuestionPaper
     {
         $component = ExaminationDriveComponentMap::findOrFail($paperId);
         $path = $this->files->store($component->examination_drive_id, $row['code'].'_v1', 'html', null, $contents);
 
         try {
-            return DB::transaction(function () use ($component, $facultyPk, $row, $path, $sets, $key) {
+            return DB::transaction(function () use ($component, $facultyPk, $row, $path, $sets, $key, $viewers) {
                 // A row the admin soft-deleted is reused (one paper per component),
                 // starting over: nothing of the deleted paper's progress carries across.
                 $paper = QuestionPaper::withTrashed()->firstOrNew([
@@ -534,6 +539,7 @@ class QuestionPaperService
                     'version' => 1,
                     'paper_sets' => $sets,
                     'answer_key' => $key,
+                    'answer_key_viewers' => $viewers,
                     'original_uploaded_at' => now(),
                     'status' => QuestionPaper::STATUS_PENDING_RAJBHASHA,
                     'comments' => null,
@@ -563,14 +569,14 @@ class QuestionPaperService
      * With $toRajbhasha false (Edit & Self-Translate) it stays Pending Verification with
      * the faculty instead. The previous version's file is removed once the new one is recorded.
      */
-    private function addNextVersion(QuestionPaper $paper, string $contents, bool $toRajbhasha = true, ?array $sets = null, ?array $key = null): QuestionPaper
+    private function addNextVersion(QuestionPaper $paper, string $contents, bool $toRajbhasha = true, ?array $sets = null, ?array $key = null, ?array $viewers = null): QuestionPaper
     {
         // $paper is the faculty's own (ownPaper()); its state is checked again on the locked row below.
         $version = (int) $paper->version + 1;
         $path = $this->files->store($paper->examination_drive_id, $paper->paper_code.'_v'.$version, 'html', null, $contents);
 
         try {
-            $oldPath = DB::transaction(function () use ($paper, $path, $version, $toRajbhasha, $sets, $key) {
+            $oldPath = DB::transaction(function () use ($paper, $path, $version, $toRajbhasha, $sets, $key, $viewers) {
                 $locked = QuestionPaper::lockForUpdate()->findOrFail($paper->id);
                 if (! $toRajbhasha && ! $this->translationEditable($locked)) {
                     throw ValidationException::withMessages(['paper' => self::TRANSLATION_LOCKED_MESSAGE]);
@@ -593,6 +599,7 @@ class QuestionPaperService
                         'version' => $version,
                         'paper_sets' => $sets,
                         'answer_key' => $key,
+                        'answer_key_viewers' => $viewers,
                         'original_uploaded_at' => now(),
                     ]);
 
@@ -606,6 +613,7 @@ class QuestionPaperService
                     'version' => $version,
                     'paper_sets' => $sets,
                     'answer_key' => $key,
+                    'answer_key_viewers' => $viewers,
                     'original_uploaded_at' => now(),
                     'status' => QuestionPaper::STATUS_PENDING_RAJBHASHA,
                     'sent_for_approval_at' => null,
