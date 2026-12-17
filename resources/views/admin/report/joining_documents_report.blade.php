@@ -246,9 +246,9 @@
                         <div class="card-body">
                             <form method="GET" class="row align-items-end">
                                 <div class="col-md-4">
-                                    <label class="form-label">Search OT Name / Code</label>
+                                    <label class="form-label">Search OT Name</label>
                                     <input type="text" name="search" class="form-control"
-                                        placeholder="Search OT Name or Code..." value="{{ request('search') }}">
+                                        placeholder="Search OT Name..." value="{{ request('search') }}">
                                 </div>
                                 <div class="col-md-3">
                                     <label class="form-label">Status</label>
@@ -281,7 +281,6 @@
                                         <tr>
                                             <th>Serial Number</th>
                                             <th>OT Name</th>
-                                            <th>OT Code</th>
                                             <th>Programme Structure</th>
                                             @foreach ($fields as $label)
                                                 <th>{{ $label }}</th>
@@ -300,7 +299,6 @@
                                                 <td>{{ ($students->currentPage() - 1) * $students->perPage() + $loop->iteration }}
                                                 </td>
                                                 <td>{{ $student->full_name }}</td>
-                                                <td>{{ $student->ot_code ? $student->ot_code . ($student->ot_course ? ' · ' . $student->ot_course : '') : '—' }}</td>
                                                 <td>{{ $student->pk }}</td>
 
                                                 @foreach ($fields as $fieldKey => $fieldLabel)

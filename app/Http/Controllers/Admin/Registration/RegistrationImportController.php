@@ -377,11 +377,7 @@ class RegistrationImportController extends Controller
             ->orderBy('Exemption_name')
             ->get();
 
-        // The roster's own generated_OT_code is never filled; user_id is the login username.
-        $otCode = DB::selectOne('SELECT '.fc_report_ot_code_sql('?').' AS code', [trim((string) $registration->user_id)])->code ?? null;
-
         return view('admin.registration.fcregistrationmaster_edit', compact(
-            'otCode',
             'registration',
             'serviceMasters',
             'cadres',

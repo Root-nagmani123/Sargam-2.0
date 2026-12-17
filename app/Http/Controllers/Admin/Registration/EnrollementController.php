@@ -194,9 +194,6 @@ class EnrollementController extends Controller
                 // Get student name for error message
                 $student = StudentMaster::find($studentId);
                 $studentName = $student ? trim($student->first_name . ' ' . $student->last_name) : "Student ID: {$studentId}";
-                if ($student && trim((string) $student->generated_OT_code) !== '') {
-                    $studentName .= ' (' . trim((string) $student->generated_OT_code) . ')';
-                }
 
                 $endDateFormatted = $activeCourse['end_date']
                     ? date('d-m-Y', strtotime($activeCourse['end_date']))
@@ -901,8 +898,7 @@ class EnrollementController extends Controller
                 $query->where(function ($q) use ($searchTerm) {
                     $q->where('first_name', 'like', "%{$searchTerm}%")
                         ->orWhere('last_name', 'like', "%{$searchTerm}%")
-                        ->orWhere('email', 'like', "%{$searchTerm}%")
-                        ->orWhere('generated_OT_code', 'like', "%{$searchTerm}%");
+                        ->orWhere('email', 'like', "%{$searchTerm}%");
                 });
             }
 
@@ -916,7 +912,6 @@ class EnrollementController extends Controller
                 return [
                     'id' => $student->pk,
                     'name' => trim($student->first_name . ' ' . $student->last_name),
-                    'ot_code' => $student->generated_OT_code,
                     'email' => $student->email,
                     'phone' => $student->contact_no,
                     'course_name' => $latestCourse->course_name ?? null,

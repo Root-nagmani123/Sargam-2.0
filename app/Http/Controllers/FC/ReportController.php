@@ -300,10 +300,8 @@ class ReportController extends Controller
         // Form sections for the detail view (same data as PDF, no sanitisation needed for HTML)
         $sections = app(RegistrationService::class)->buildPdfSectionsFromFormDefinition((int) $username, $reportForm);
 
-        $otCode = fc_report_ot_code_for_id($username);
-
         return view('fc.report.student-detail', compact(
-            'username','userId','displayName','otCode',
+            'username','userId','displayName',
             'photoUrl','signatureUrl','courseHeader','lbsnaaLogoUrl',
             'reportForm','headerMeta','registrationComplete',
             'sections',
@@ -351,10 +349,8 @@ class ReportController extends Controller
             $documents = app(RegistrationService::class)->joiningDocumentChecklistForDisplay((int) $username);
         }
 
-        $otCode = fc_report_ot_code_for_id($username);
-
         return view('fc.report.student-documents', compact(
-            'username', 'userId', 'displayName', 'otCode', 'reportForm', 'documents', 'documentSource'
+            'username', 'userId', 'displayName', 'reportForm', 'documents', 'documentSource'
         ));
     }
 
@@ -1531,7 +1527,6 @@ class ReportController extends Controller
                         DB::raw("COALESCE(NULLIF(TRIM(sm.cadre),''), NULLIF(TRIM(s1.cadre),'')) as cadre")
                     )
                     ->addSelect(DB::raw(fc_report_login_username_sql('student_masters', 'sm').' as login_username'))
-                    ->addSelect(DB::raw(fc_report_ot_code_sql(fc_report_login_username_sql('student_masters', 'sm')).' as ot_code'))
                     ->addSelect(DB::raw(fc_report_route_user_id_sql('student_masters', 'sm').' as route_user_id'))
                     ->orderBy('full_name')
                     ->get();
@@ -1687,23 +1682,18 @@ class ReportController extends Controller
                 } else {
                     $q->whereNull('b.account_no');
                 }
-            });
-
-        $otCodeSql = $this->bankOtCodeSql($query, $s1Col);
-
-        $query->when($request->filled('search'), function ($q) use ($request, $s1Col, $otCodeSql) {
+            })
+            ->when($request->filled('search'), function ($q) use ($request, $s1Col) {
                 $s = '%' . $request->search . '%';
-                $q->where(function ($qq) use ($s, $s1Col, $otCodeSql) {
+                $q->where(function ($qq) use ($s, $s1Col) {
                     $qq->where('s1.full_name', 'like', $s)
                        ->orWhere('s1.first_name', 'like', $s)
                        ->orWhere('s1.last_name', 'like', $s)
-                       ->orWhere("s1.{$s1Col}", 'like', $s)
-                       ->orWhereRaw($otCodeSql.' LIKE ?', [$s]);
+                       ->orWhere("s1.{$s1Col}", 'like', $s);
                 });
             })
             ->select([
                 DB::raw("s1.{$s1Col} as user_id"),
-                DB::raw("{$otCodeSql} as ot_code"),
                 DB::raw("NULLIF(TRIM(COALESCE(NULLIF(TRIM(s1.full_name),''), CONCAT(COALESCE(s1.first_name,''),' ',COALESCE(s1.last_name,'')))), '') as full_name"),
                 DB::raw("{$serviceExpr} as service_code"),
                 's1.cadre',
@@ -1808,14 +1798,6 @@ class ReportController extends Controller
         fclose($out);
     }
 
-    /** Joins the login on its pk (1:1; `frm` is joined by the caller) and returns the row's OT code SQL. */
-    private function bankOtCodeSql(\Illuminate\Database\Query\Builder $query, string $s1Col): string
-    {
-        $query->leftJoin('user_credentials as uc', 'uc.pk', '=', "s1.{$s1Col}");
-
-        return fc_report_ot_code_sql(fc_report_pk_username_sql());
-    }
-
     private function exportBankCsv(Request $request): void
     {
         // Mirror the bank report query (bankDetails): these tables key on user_id,
@@ -1826,7 +1808,7 @@ class ReportController extends Controller
         $hasFrm = fc_schema_has_table('fc_registration_master');
 
         $out = fopen('php://output','w');
-        fputcsv($out, ['User ID','OT Code','Full Name','Service','Bank Name','IFSC','Account No','Holder Name']);
+        fputcsv($out, ['User ID','Full Name','Service','Bank Name','IFSC','Account No','Holder Name']);
 
         $query = DB::table('student_master_firsts as s1')
             ->leftJoin('student_masters as sm', "sm.{$smCol}", '=', "s1.{$s1Col}")
@@ -1842,13 +1824,10 @@ class ReportController extends Controller
             ? "COALESCE(NULLIF(TRIM(svc.service_code),''), NULLIF(TRIM(svc_frm.service_short_name),''), NULLIF(TRIM(svc_frm.service_name),''))"
             : "NULLIF(TRIM(svc.service_code),'')";
 
-        $otCodeSql = $this->bankOtCodeSql($query, $s1Col);
-
         $query->whereNotNull('b.account_no')
             ->when($request->filled('form_id'), fn ($q) => $q->where('sm.form_id', (int) $request->form_id))
             ->select([
                 DB::raw("s1.{$s1Col} as user_id"),
-                DB::raw("{$otCodeSql} as ot_code"),
                 DB::raw("NULLIF(TRIM(COALESCE(NULLIF(TRIM(s1.full_name),''), CONCAT(COALESCE(s1.first_name,''),' ',COALESCE(s1.last_name,'')))), '') as full_name"),
                 DB::raw("{$serviceExpr} as service_code"),
                 'b.bank_name', 'b.ifsc_code',
@@ -1856,7 +1835,7 @@ class ReportController extends Controller
             ])
             ->orderBy('s1.full_name')
             ->each(fn ($r) => fputcsv($out, [
-                $r->user_id, $r->ot_code ?? '', $r->full_name ?? '', $r->service_code ?? '',
+                $r->user_id, $r->full_name ?? '', $r->service_code ?? '',
                 $r->bank_name ?? '', $r->ifsc_code ?? '',
                 $r->account_no ?? '', $r->account_holder_name ?? '',
             ]));
@@ -1875,7 +1854,7 @@ class ReportController extends Controller
 
         $stepHeaders = $steps->pluck('step_name')->toArray();
         $headers = array_merge(
-            ['S.No.', 'Username', 'OT Code', 'Full Name', 'Service', 'Cadre', 'State', 'Mobile'],
+            ['S.No.', 'Username', 'Full Name', 'Service', 'Cadre', 'State', 'Mobile'],
             $stepHeaders,
             ['Progress', 'Status']
         );
@@ -1917,7 +1896,6 @@ class ReportController extends Controller
                         [
                             ++$i,
                             $r->login_username ?? '',
-                            $r->ot_code ?? '',
                             $r->full_name ?? '',
                             $r->service_code ?? '',
                             $r->cadre ?? '',
@@ -1977,8 +1955,7 @@ class ReportController extends Controller
                   ->orWhereRaw("CONCAT(COALESCE(s1.first_name,''), ' ', COALESCE(s1.last_name,'')) LIKE ?", [$term])
                   ->orWhere('s1.mobile_no', 'like', $term)
                   ->orWhere('uc.user_name', 'like', $term)
-                  ->orWhere("{$trackerTable}.{$userKey}", 'like', $term)
-                  ->orWhereRaw(fc_report_ot_code_sql(fc_report_login_username_sql($trackerTable, $trackerTable)).' LIKE ?', [$term]);
+                  ->orWhere("{$trackerTable}.{$userKey}", 'like', $term);
                 if ($hasFrm) {
                     $q->orWhere('frm.user_id', 'like', $term);
                 }
@@ -2182,7 +2159,7 @@ class ReportController extends Controller
 
         // Export columns in the same order as the on-screen DataTable.
         $columnHeaders = array_merge(
-            ['s_no' => 'S.No.', 'username' => 'Username', 'ot_code' => 'OT Code', 'full_name' => 'Full Name', 'service' => 'Service'],
+            ['s_no' => 'S.No.', 'username' => 'Username', 'full_name' => 'Full Name', 'service' => 'Service'],
             FcHealthRiskReportDataTable::HEALTH_COLUMNS
         );
         $allKeys = array_keys($columnHeaders);
@@ -2219,8 +2196,7 @@ class ReportController extends Controller
                         ->orWhere('s1.last_name', 'like', $like)
                         ->orWhere('s1.mobile_no', 'like', $like)
                         ->orWhere('uc.user_name', 'like', $like)
-                        ->orWhere("{$t}.{$userKey}", 'like', $like)
-                        ->orWhereRaw(fc_report_ot_code_sql(fc_report_login_username_sql($t, $t)).' LIKE ?', [$like]);
+                        ->orWhere("{$t}.{$userKey}", 'like', $like);
                     if ($hasFrm) {
                         $sub->orWhere('frm.user_id', 'like', $like);
                     }
@@ -2237,7 +2213,6 @@ class ReportController extends Controller
             $full = [
                 's_no'      => $i + 1,
                 'username'  => $r->login_username ?? '—',
-                'ot_code'   => $r->ot_code ?? '—',
                 'full_name' => $r->full_name ?? '—',
                 'service'   => $r->service_code ?? '—',
             ];
@@ -2884,7 +2859,6 @@ class ReportController extends Controller
             'username'       => $this->fcPdfSanitizeText($username),
             'userId'         => $this->fcPdfSanitizeText($username),
             'pdfFullName'    => $this->fcPdfSanitizeText($this->fcPdfDisplayName($step1)),
-            'otCode'         => $this->fcPdfSanitizeText(fc_report_ot_code_for_id($username) ?? ''),
             'printedAt'      => $this->fcPdfSanitizeText(now()->format('d/m/Y H:i')),
             'photoDataUri'   => $this->fcRegistrationPhotoDataUri($step1->photo_path),
             'signatureDataUri' => $this->fcRegistrationPhotoDataUri(
@@ -3076,7 +3050,6 @@ class ReportController extends Controller
             'sections'     => $sections,
             'userId'       => $this->fcPdfSanitizeText($username),
             'pdfFullName'  => $this->fcPdfSanitizeText($this->fcPdfDisplayName($step1)),
-            'otCode'       => $this->fcPdfSanitizeText(fc_report_ot_code_for_id($username) ?? ''),
             'printedAt'    => $this->fcPdfSanitizeText(now()->format('d/m/Y H:i')),
             'photoDataUri' => $this->fcRegistrationPhotoDataUri($step1->photo_path),
             'signatureDataUri' => $this->fcRegistrationPhotoDataUri(

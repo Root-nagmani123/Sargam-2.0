@@ -97,8 +97,7 @@ class FcHealthRiskReportDataTable extends DataTable
                     ->orWhere('s1.last_name', 'like', $like)
                     ->orWhere('s1.mobile_no', 'like', $like)
                     ->orWhere('uc.user_name', 'like', $like)
-                    ->orWhere("{$t}.{$userKey}", 'like', $like)
-                    ->orWhereRaw(fc_report_ot_code_sql(fc_report_login_username_sql($t, $t)).' LIKE ?', [$like]);
+                    ->orWhere("{$t}.{$userKey}", 'like', $like);
                 if ($hasFrm) {
                     $sub->orWhere('frm.user_id', 'like', $like);
                 }
@@ -129,7 +128,6 @@ class FcHealthRiskReportDataTable extends DataTable
         $cols = [
             Column::computed('DT_RowIndex')->title('S.No.')->addClass('text-center')->orderable(false)->searchable(false)->width('50px'),
             Column::make('login_username')->title('Username')->orderable(false),
-            Column::make('ot_code')->title('OT Code')->orderable(false)->searchable(false),
             Column::make('full_name')->title('Full Name'),
             Column::make('service_code')->title('Service')->searchable(false),
         ];

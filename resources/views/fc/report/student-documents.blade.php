@@ -24,7 +24,7 @@
     <div class="card border-0 shadow-sm" style="border-radius:8px;">
         <div class="card-header bg-white border-bottom py-2 px-3 fw-semibold small d-flex justify-content-between align-items-center" style="color:#1a3c6e;">
             <span><i class="bi bi-file-earmark-check me-1"></i>Document Upload Status &amp; Verification</span>
-            <span class="text-muted fw-normal">{{ $displayName ?: $userId }}@if(!empty($otCode)) &middot; OT Code {{ $otCode }}@endif &middot; <code>{{ $userId }}</code></span>
+            <span class="text-muted fw-normal">{{ $displayName ?: $userId }} &middot; <code>{{ $userId }}</code></span>
         </div>
 
         @if(session('success'))

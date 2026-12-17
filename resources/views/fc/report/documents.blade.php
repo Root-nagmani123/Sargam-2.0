@@ -167,7 +167,6 @@
                     <tr style="background:#1e3a5f; color:#fff;">
                         <th style="padding:8px 10px; white-space:nowrap; vertical-align:middle; width:32px;">#</th>
                         <th style="padding:8px 10px; white-space:nowrap; vertical-align:middle; min-width:80px;">ID</th>
-                        <th style="padding:8px 10px; white-space:nowrap; vertical-align:middle; min-width:60px;">OT Code</th>
                         <th style="padding:8px 10px; white-space:nowrap; vertical-align:middle; min-width:150px;">Full Name</th>
                         <th style="padding:8px 10px; white-space:nowrap; vertical-align:middle; min-width:70px;">Service</th>
                         {{-- Document number headers --}}
@@ -205,7 +204,6 @@
                                 {{ $s->login_username ?? $s->user_id }}
                             </a>
                         </td>
-                        <td style="padding:6px 10px; vertical-align:middle;">{{ $s->ot_code ?? '—' }}</td>
                         <td style="padding:6px 10px; vertical-align:middle; white-space:nowrap; font-weight:500; color:#111827;">
                             {{ $s->full_name ?: '—' }}
                         </td>
@@ -243,7 +241,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="{{ 6 + $docMasters->count() }}" class="text-center py-5 text-muted">
+                        <td colspan="{{ 5 + $docMasters->count() }}" class="text-center py-5 text-muted">
                             <i class="bi bi-inbox" style="font-size:2rem; display:block; margin-bottom:6px; opacity:.4;"></i>
                             No students found for the selected filters.
                         </td>

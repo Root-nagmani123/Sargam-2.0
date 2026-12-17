@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Http\Controllers\Admin\Registration\FcExemptionMasterController;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Concerns\RollsBackAgainstAppDatabase;
@@ -12,7 +11,6 @@ use Tests\TestCase;
  * Closure evidence for the PR #416 merge conditions: each test fails against the pre-fix
  * head 3569cd811 and passes once the fix is in.
  *
- * Condition 1 (F-001): the full Exemption Data PDF renders under a 512M limit.
  * Condition 2 (F-002): no enrolment route answers without a session or to a login without the
  * New Course Enrollment permission (a trainee included); per_page is capped.
  * Condition 3 (F-003): an issue whose reported_by is shared by two logins carries no OT code.
@@ -188,51 +186,6 @@ class Pr416MergeConditionsTest extends TestCase
         $csv = $this->as($admin, ['Super Admin'])->get('/issue-reports/export')->assertOk()->streamedContent();
         $this->assertStringNotContainsString('Z416', $csv);
         $this->assertStringContainsString('(Z417)', $csv);
-    }
-
-    public function test_the_full_exemption_pdf_renders_under_a_512m_limit(): void
-    {
-        if (DB::table('fc_registration_master')->whereIn('application_type', [1, 2])->count() < 500) {
-            $this->markTestSkipped('needs a full exemption list (500+ rows) to reach the memory ceiling');
-        }
-        $staff = $this->staffWithRole('Super Admin');
-
-        $previous = ini_get('memory_limit');
-        try {
-            // Before the fix this request exhausted 512M inside DomPDF (a fatal, so the run dies).
-            ini_set('memory_limit', '512M');
-            $response = $this->as($staff, ['Super Admin'])
-                ->get('/registration/admin/exemption-data/export?format=pdf');
-        } finally {
-            ini_set('memory_limit', $previous);
-        }
-
-        $response->assertOk();
-        $this->assertStringStartsWith('%PDF', $response->getContent());
-    }
-
-    public function test_the_exemption_dashboard_counts_skip_the_ot_code_join(): void
-    {
-        $controller = app(FcExemptionMasterController::class);
-
-        foreach ([1, 2] as $type) {
-            DB::flushQueryLog();
-            DB::enableQueryLog();
-            $count = $controller->dashboardApplicationCount($type);
-            $sql = collect(DB::getQueryLog())->pluck('query')->implode("\n");
-            DB::disableQueryLog();
-
-            // Review F-010: the count discards ot_code, so it must not build the student_master join.
-            $this->assertStringNotContainsString('otfb', $sql, "dashboard count, application_type {$type}");
-
-            // ...and it still counts the rows the list page shows, which keeps its OT codes.
-            app('auth')->forgetGuards();
-            $this->as($this->staffWithRole('Super Admin'), ['Super Admin'])
-                ->get(route('exemptions.datalist', ['application_type' => $type]))
-                ->assertOk()
-                ->assertViewHas('submissions', fn ($rows) => $rows->count() === $count
-                    && $rows->every(fn ($row) => property_exists($row, 'ot_code')));
-        }
     }
 
     private function student(string $code): int

@@ -373,9 +373,6 @@
                 {{-- Name, course and email only. The service / state / session chips printed a
                      bare "—" whenever the trainee had none, which was most of the header. --}}
                 <div class="hero-meta">
-                    @if(!empty($otCode))
-                        <span><i class="bi bi-person-badge me-1"></i>OT Code: {{ $otCode }}</span>
-                    @endif
                     @if($reportForm)
                         <span><i class="bi bi-file-earmark-text me-1"></i>{{ $reportForm->form_name }}</span>
                     @endif

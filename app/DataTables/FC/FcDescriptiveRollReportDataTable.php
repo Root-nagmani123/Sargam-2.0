@@ -127,8 +127,7 @@ class FcDescriptiveRollReportDataTable extends DataTable
                     ->orWhereRaw("CONCAT(COALESCE(s1.first_name,''),' ',COALESCE(s1.last_name,'')) LIKE ?", [$like])
                     ->orWhere('s1.mobile_no', 'like', $like)
                     ->orWhere('uc.user_name', 'like', $like)
-                    ->orWhere("{$t}.{$userKey}", 'like', $like)
-                    ->orWhereRaw(fc_report_ot_code_sql(fc_report_login_username_sql($t, $t)).' LIKE ?', [$like]);
+                    ->orWhere("{$t}.{$userKey}", 'like', $like);
                 if ($hasFrm) {
                     $sub->orWhere('frm.user_id', 'like', $like);
                 }
@@ -179,7 +178,6 @@ class FcDescriptiveRollReportDataTable extends DataTable
                 ->width('50px'),
 
             Column::make('login_username')->title('Username')->orderable(false),
-            Column::make('ot_code')->title('OT Code')->orderable(false)->searchable(false),
             Column::make('full_name')->title('Full Name'),
             Column::make('service_code')->title('Service')->searchable(false),
             Column::make('allotted_state')->title('State')->searchable(false),

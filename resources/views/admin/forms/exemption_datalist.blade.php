@@ -76,7 +76,6 @@
                                     <tr>
                                         <th>S.No</th>
                                         <th>User Name</th>
-                                        <th>OT Code</th>
                                         <th>Mobile No</th>
                                         <th>Web Code</th>
                                         <th>Exemption Category</th>
@@ -93,7 +92,6 @@
                                             <td>
                                                 {{ $data->username ?? trim(($data->first_name ?? '') . ' ' . ($data->middle_name ?? '') . ' ' . ($data->last_name ?? '')) ?: 'N/A' }}
                                             </td>
-                                            <td>{{ $data->ot_code ?? '—' }}</td>
                                             <td>{{ $data->contact_no }}</td>
                                             <td>{{ $data->web_auth }}</td>
                                             <td>
@@ -148,7 +146,7 @@
                                         </tr>
                                     @empty
                                         <tr>
-                                            <td colspan="10" class="text-center text-muted">No data found.</td>
+                                            <td colspan="8" class="text-center text-muted">No data found.</td>
                                         </tr>
                                     @endforelse
                                 </tbody>

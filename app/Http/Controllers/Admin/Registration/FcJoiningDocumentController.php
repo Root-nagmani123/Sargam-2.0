@@ -155,20 +155,6 @@ class FcJoiningDocumentController extends Controller
         // $query = DB::table('users')->select('id', 'name', 'id');
         $query = DB::table('user_credentials')
             ->select('pk', DB::raw("CONCAT(user_name, ' ', last_name) as full_name"))
-            // Subquery, not a join: student_master also has first_name/last_name, which the
-            // unqualified search and ordering here would then find ambiguous.
-            ->addSelect(['ot_code' => DB::table('student_master')
-                ->whereColumn('student_master.pk', 'user_credentials.user_id')
-                ->whereRaw("user_credentials.user_category = 'S'")
-                ->select('generated_OT_code')
-                ->limit(1)])
-            // OT codes repeat across courses, so the list shows the code's course beside it.
-            ->addSelect(['ot_course' => DB::table('student_master')
-                ->join('course_master', 'course_master.pk', '=', 'student_master.course_master_pk')
-                ->whereColumn('student_master.pk', 'user_credentials.user_id')
-                ->whereRaw("user_credentials.user_category = 'S'")
-                ->select('course_master.couse_short_name')
-                ->limit(1)])
             ->orderByRaw("CONCAT(user_name, ' ', last_name)");
 
 
@@ -181,12 +167,7 @@ class FcJoiningDocumentController extends Controller
         // }
 
         if ($search) {
-            $query->where(function ($q) use ($search) {
-                $q->where(DB::raw("CONCAT(first_name, ' ', last_name)"), 'like', '%' . $search . '%')
-                    ->orWhere(fn ($ot) => $ot->where('user_category', 'S')
-                        ->whereIn('user_id', DB::table('student_master')
-                            ->where('generated_OT_code', 'like', '%' . $search . '%')->select('pk')));
-            });
+            $query->where(DB::raw("CONCAT(first_name, ' ', last_name)"), 'like', '%' . $search . '%');
         }
 
 

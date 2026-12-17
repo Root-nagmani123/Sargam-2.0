@@ -189,62 +189,18 @@ class FcExemptionMasterController extends Controller
             ->orderBy('Exemption_name')
             ->get();
 
-        $query = $this->exemptionListQuery($filter, $typeFilter);
-        $this->addRosterOtCode($query, 'r');
-        $submissions = $query->get();
+        $submissions = $this->exemptionListQuery($filter, $typeFilter)->get();
 
         return view('admin.forms.exemption_datalist', compact('submissions', 'categories', 'filter', 'typeFilter'));
     }
 
     /**
      * FC dashboard cards: the rows exemption_list() shows for ?application_type=$type
-     * (1 = Registration, 2 = Exemption), on that page's own query. The count never reads
-     * ot_code, so it does not pay for addRosterOtCode()'s student_master join.
+     * (1 = Registration, 2 = Exemption), on that page's own query.
      */
     public function dashboardApplicationCount(int $type): int
     {
         return $this->exemptionListQuery(null, $type)->count();
-    }
-
-    /**
-     * OT code for a roster row. user_id is the login username (the roster's own
-     * generated_OT_code is never filled). A row with no username falls back to the trainee
-     * whose phone AND email both match it; either alone is not taken as the same person.
-     * Needs joinContactOtCode() on the same query.
-     */
-    private function rosterOtCodeSql(string $alias): string
-    {
-        $byLogin = fc_report_ot_code_sql("NULLIF(TRIM({$alias}.user_id), '')");
-
-        return "COALESCE({$byLogin}, CASE WHEN NULLIF(TRIM({$alias}.user_id), '') IS NULL THEN otfb.code END)";
-    }
-
-    /**
-     * Joins `otfb`: one row per phone+email pair in student_master that maps to exactly one
-     * OT code, built once per query instead of scanning student_master for every roster row.
-     * A pair shared by trainees with different codes is left out, so it never resolves.
-     */
-    private function joinContactOtCode($query, string $alias): void
-    {
-        $pairs = DB::table('student_master')
-            ->selectRaw('TRIM(contact_no) AS contact, LOWER(TRIM(email)) AS email, MIN(TRIM(generated_OT_code)) AS code')
-            ->whereRaw("NULLIF(TRIM(contact_no), '') IS NOT NULL")
-            ->whereRaw("NULLIF(TRIM(email), '') IS NOT NULL")
-            ->whereRaw("NULLIF(TRIM(generated_OT_code), '') IS NOT NULL")
-            ->groupByRaw('TRIM(contact_no), LOWER(TRIM(email))')
-            ->havingRaw('COUNT(DISTINCT TRIM(generated_OT_code)) = 1');
-
-        $query->leftJoinSub($pairs, 'otfb', function ($join) use ($alias) {
-            $join->on('otfb.contact', '=', DB::raw("TRIM({$alias}.contact_no)"))
-                ->on('otfb.email', '=', DB::raw("LOWER(TRIM({$alias}.email))"));
-        });
-    }
-
-    /** Adds `ot_code` (rosterOtCodeSql()) and the join it reads to a roster query aliased $alias. */
-    private function addRosterOtCode($query, string $alias): void
-    {
-        $query->addSelect(DB::raw($this->rosterOtCodeSql($alias).' as ot_code'));
-        $this->joinContactOtCode($query, $alias);
     }
 
     private function exemptionListQuery($filter, $typeFilter)
@@ -318,8 +274,7 @@ class FcExemptionMasterController extends Controller
                 'd.created_date',
                 'd.application_type',
                 'd.exemption_count',
-                DB::raw("COALESCE(CONCAT_WS(' ', d.first_name, d.middle_name, d.last_name)) as user_name"),
-                DB::raw($this->rosterOtCodeSql('d').' as ot_code')
+                DB::raw("COALESCE(CONCAT_WS(' ', d.first_name, d.middle_name, d.last_name)) as user_name")
             )
             // ->where('d.fc_exemption_master_pk', '!=', 0)
             ->whereIn('d.application_type', [1, 2]) // Always restrict to valid types
@@ -330,16 +285,12 @@ class FcExemptionMasterController extends Controller
                 return $query->where('d.application_type', $appType);
             })
             ->orderBy('d.created_date', 'desc')
-            ->tap(fn ($q) => $this->joinContactOtCode($q, 'd'))
             ->get();
 
 
         if ($format === 'xlsx' || $format === 'csv') {
             return Excel::download(new ExemptionDataExport($submissions), "exemption_data.$format");
         } elseif ($format === 'pdf') {
-            // DomPDF lays out every row at once: the full list peaks around 540 MB (939 rows),
-            // past the 512M default, so give this one export room.
-            @ini_set('memory_limit', '1024M');
             $pdf = Pdf::loadView('admin.forms.export.exemption_pdf', compact('submissions', 'filter', 'appType'));
             $pdf->setPaper('a4', 'landscape');
 

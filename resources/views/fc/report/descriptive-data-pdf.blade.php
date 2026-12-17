@@ -53,7 +53,6 @@
         <tr>
             <th style="width:22px;">#</th>
             @if($showUsername ?? true)<th>Username</th>@endif
-            @if($showOtCode ?? true)<th>OT Code</th>@endif
             @foreach($fields as $field)
                 <th>{{ $field['label'] }}</th>
             @endforeach
@@ -64,7 +63,6 @@
             <tr>
                 <td>{{ ($offset ?? 0) + $i + 1 }}</td>
                 @if($showUsername ?? true)<td>{{ $row->login_username ?? '-' }}</td>@endif
-                @if($showOtCode ?? true)<td>{{ $row->ot_code ?? '-' }}</td>@endif
                 @foreach($fields as $key => $field)
                     @php
                         $value = $row->{$key} ?? null;

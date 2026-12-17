@@ -2673,59 +2673,6 @@ if (! function_exists('fc_report_login_username_sql')) {
     }
 }
 
-if (! function_exists('fc_report_ot_code_sql')) {
-    /**
-     * The trainee's OT code for an FC report row, keyed on the SQL of the login username the row
-     * already resolves to (normally fc_report_login_username_sql()), because the tracker id alone
-     * mixes two id spaces. Read from student_master: fc_registration_master.generated_OT_code is
-     * never filled.
-     */
-    function fc_report_ot_code_sql(string $loginUsernameSql): string
-    {
-        return '(SELECT NULLIF(TRIM(ot_sm.generated_OT_code), \'\') FROM user_credentials ot_uc'
-            .' JOIN student_master ot_sm ON ot_sm.pk = ot_uc.user_id'
-            ." WHERE ot_uc.user_category = 'S'"
-            .' AND ot_uc.user_name = '.$loginUsernameSql
-            .' LIMIT 1)';
-    }
-}
-
-if (! function_exists('fc_report_pk_username_sql')) {
-    /**
-     * The login username for an FC row whose id is ALSO joined as `uc` (user_credentials.pk),
-     * `frm` (fc_registration_master.pk) and `s1`. That id is a credentials pk or a roster pk,
-     * so it is resolved roster-first, the same rule as fc_report_login_username_sql().
-     */
-    function fc_report_pk_username_sql(): string
-    {
-        return fc_schema_has_table('fc_registration_master')
-            ? 'COALESCE('.fc_report_roster_username_case('frm').", NULLIF(TRIM(uc.user_name),''), NULLIF(TRIM(frm.user_id),''))"
-            : "NULLIF(TRIM(uc.user_name),'')";
-    }
-}
-
-if (! function_exists('fc_report_ot_code_for_id')) {
-    /** OT code of the trainee an FC report id (student_master_firsts' user key) names, or null. */
-    function fc_report_ot_code_for_id($id): ?string
-    {
-        if ($id === null || (string) $id === '') {
-            return null;
-        }
-
-        $query = DB::query()->fromSub(DB::query()->selectRaw('? as id', [(string) $id]), 'x')
-            ->leftJoin('student_master_firsts as s1', 's1.'.fc_user_col('student_master_firsts'), '=', 'x.id')
-            ->leftJoin('user_credentials as uc', 'uc.pk', '=', 'x.id');
-        if (fc_schema_has_table('fc_registration_master')) {
-            $query->leftJoin('fc_registration_master as frm', 'frm.pk', '=', 'x.id');
-        }
-
-        $code = $query->value(DB::raw(fc_report_ot_code_sql(fc_report_pk_username_sql())));
-
-        return $code !== null && $code !== '' ? (string) $code : null;
-    }
-}
-
-
 if (! function_exists('fc_archive_entry_stem')) {
     /**
      * The ONE archive naming rule: <username>_<rank>_<exam year>.

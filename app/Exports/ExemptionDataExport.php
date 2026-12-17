@@ -25,7 +25,6 @@ class ExemptionDataExport implements FromArray, WithHeadings, ShouldAutoSize, Wi
         // Fields to extract from each record
         $this->fields = [
             'user_name',
-            'ot_code',
             'contact_no',
             'web_auth',
             'Exemption_name',
@@ -38,7 +37,6 @@ class ExemptionDataExport implements FromArray, WithHeadings, ShouldAutoSize, Wi
         // Column headings for Excel export
         $this->headings = [
             'User Name',
-            'OT Code',
             'Contact No',
             'Web Code',
             'Exemption Category',
