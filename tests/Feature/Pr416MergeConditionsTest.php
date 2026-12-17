@@ -1,0 +1,136 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Tests\Feature\Concerns\RollsBackAgainstAppDatabase;
+use Tests\TestCase;
+
+/**
+ * Closure evidence for the PR #416 merge conditions: each test fails against the pre-fix
+ * head 3569cd811 and passes once the fix is in.
+ *
+ * Condition 1 (F-001): the full Exemption Data PDF renders under a 512M limit.
+ * Condition 2 (F-002): no enrolment route answers without a session; per_page is capped.
+ * Condition 3 (F-003): an issue whose reported_by is shared by two logins carries no OT code.
+ */
+class Pr416MergeConditionsTest extends TestCase
+{
+    use RollsBackAgainstAppDatabase;
+
+    public function test_enrolment_routes_refuse_an_anonymous_request(): void
+    {
+        $student = (int) DB::table('student_master')->min('pk');
+
+        $requests = [
+            ['GET', '/enrollment/create'],
+            ['POST', '/enrollment/store'],
+            ['POST', '/enrollment/filter-students'],
+            ['GET', '/enrollment/enrolled-students?per_page=100000'],
+            ['GET', '/enrollment/export-enrolled?type=excel'],
+            ['GET', "/enrollment/{$student}/edit"],
+            ['POST', "/enrollment/{$student}"],
+        ];
+
+        // As JSON, the login wall answers 401; a request that reached the controller answers
+        // anything else (200 data, 422 validation, 500) - a redirect would hide the difference.
+        foreach ($requests as [$method, $uri]) {
+            $this->json($method, $uri)->assertStatus(401);
+        }
+    }
+
+    public function test_the_enrolled_students_feed_caps_per_page_for_a_signed_in_user(): void
+    {
+        $staff = $this->staffWithRole('Super Admin');
+
+        $response = $this->as($staff, ['Super Admin'])
+            ->getJson('/enrollment/enrolled-students?per_page=100000')
+            ->assertOk();
+
+        if ((int) $response->json('total') <= 100) {
+            $this->markTestSkipped('needs more than 100 enrolled students to show the cap');
+        }
+        $this->assertCount(100, $response->json('data'));
+    }
+
+    public function test_an_issue_whose_reporter_id_is_shared_by_two_logins_carries_no_ot_code(): void
+    {
+        $admin = $this->staffWithRole('Super Admin');
+
+        // Two logins share one user_id: a trainee login and a staff login.
+        $shared = $this->student('Z416');
+        $this->login('S', $shared, 'Shared', 'Trainee');
+        $this->login('E', $shared, 'Other', 'Person');
+        $ambiguous = $this->issue($shared);
+
+        // Control: a trainee whose user_id belongs to that login alone.
+        $single = $this->student('Z417');
+        $this->login('S', $single, 'Single', 'Trainee');
+        $clear = $this->issue($single);
+
+        $reporter = fn (int $id) => $this->as($admin, ['Super Admin'])
+            ->getJson("/issue-reports/{$id}")->assertOk()->json('issue.reporter');
+
+        $this->assertStringNotContainsString('Z416', $reporter($ambiguous));
+        $this->assertStringContainsString('Z417', $reporter($clear));
+
+        $csv = $this->as($admin, ['Super Admin'])->get('/issue-reports/export')->assertOk()->streamedContent();
+        $this->assertStringNotContainsString('Z416', $csv);
+        $this->assertStringContainsString('(Z417)', $csv);
+    }
+
+    public function test_the_full_exemption_pdf_renders_under_a_512m_limit(): void
+    {
+        if (DB::table('fc_registration_master')->whereIn('application_type', [1, 2])->count() < 500) {
+            $this->markTestSkipped('needs a full exemption list (500+ rows) to reach the memory ceiling');
+        }
+        $staff = $this->staffWithRole('Super Admin');
+
+        $previous = ini_get('memory_limit');
+        try {
+            // Before the fix this request exhausted 512M inside DomPDF (a fatal, so the run dies).
+            ini_set('memory_limit', '512M');
+            $response = $this->as($staff, ['Super Admin'])
+                ->get('/registration/admin/exemption-data/export?format=pdf');
+        } finally {
+            ini_set('memory_limit', $previous);
+        }
+
+        $response->assertOk();
+        $this->assertStringStartsWith('%PDF', $response->getContent());
+    }
+
+    private function student(string $code): int
+    {
+        return (int) DB::table('student_master')->insertGetId([
+            'user_id' => 'pr416-'.bin2hex(random_bytes(6)), // UNIQUE, defaults to ''
+            'display_name' => 'PR416 Probe',
+            'generated_OT_code' => $code,
+            'service_master_pk' => (int) DB::table('service_master')->min('pk'),
+        ]);
+    }
+
+    private function login(string $category, int $studentPk, string $first, string $last): User
+    {
+        return User::findOrFail(DB::table('user_credentials')->insertGetId([
+            'user_name' => 'pr416-'.strtolower($category).'-'.bin2hex(random_bytes(4)),
+            'user_category' => $category,
+            'user_id' => $studentPk,
+            'first_name' => $first,
+            'last_name' => $last,
+        ]));
+    }
+
+    private function issue(int $reportedBy): int
+    {
+        return (int) DB::table('issue_reports')->insertGetId([
+            'reported_by' => $reportedBy,
+            'module_name' => 'PR416 probe',
+            'description' => 'PR416 merge-condition test (rolled back)',
+            'status' => 0,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    }
+}
