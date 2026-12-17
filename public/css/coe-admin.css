@@ -1266,6 +1266,15 @@
     font-size: 0.8125rem;
 }
 
+/* "+ Question" / "− Question" (the faculty's own paper): icon and word, as small as the style select. */
+.coe-qp-add .coe-qp-editor .note-toolbar .note-btn.coe-qp-qbtn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    font-size: 0.8125rem;
+    white-space: nowrap;
+}
+
 /* The 'more' group (table, line, undo, redo) shows once "…" is pressed. */
 .coe-qp-add .coe-qp-editor .note-toolbar .note-more {
     display: none;

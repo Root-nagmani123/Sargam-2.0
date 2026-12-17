@@ -268,6 +268,7 @@ $(function () {
     var BLANK = '<p><br></p>';
     var SETS_EDITOR = @json($setsUi);     // the set cards are shown (Add Question Paper, or a translation editor)
     var SETS_LOCKED = @json($setsLocked); // a translation editor: the sets are the faculty's, not changed here
+    var ADD_QUESTIONS = @json($setsEditor); // the faculty's own paper: + Question / − Question (never on a translation)
     var SAVED_SETS = @json($paperSets);
 
     // Upload Paper with the starting document untouched: why that is refused.
@@ -351,6 +352,35 @@ $(function () {
         }).render();
     }
 
+    // + Question / − Question: see editQuestion().
+    function questionButton(add) {
+        return function (context) {
+            var ui = $.summernote.ui;
+            return ui.button({
+                className: 'coe-qp-qbtn',
+                contents: '<i class="bi bi-' + (add ? 'plus' : 'dash') + '-lg" aria-hidden="true"></i> Question',
+                tooltip: add ? 'Add a question below the one the cursor is in' : 'Remove the question the cursor is in',
+                container: context.options.container,
+                click: function () { editQuestion(add); }
+            }).render();
+        };
+    }
+
+    // The element the cursor was last in, inside the sheet (a toolbar click may take the selection).
+    var lastCaret = null;
+    function editableEl() { return $editor.next('.note-editor').find('.note-editable')[0]; }
+    function rememberCaret() {
+        var sel = window.getSelection(), root = editableEl();
+        if (sel && sel.anchorNode && root && root.contains(sel.anchorNode)) {
+            lastCaret = sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentNode;
+        }
+    }
+    function caretEl() {
+        rememberCaret();
+        var root = editableEl();
+        return lastCaret && root && root.contains(lastCaret) ? lastCaret : null;
+    }
+
     // Keeps "Normal ▾" naming the block the caret is in.
     function syncStyleLabel() {
         var sel = window.getSelection();
@@ -361,6 +391,17 @@ $(function () {
         $('.coe-qp-style__label').text(style.title);
     }
 
+    var TOOLBAR = [
+        ['style', ['qpStyle']],
+        ['font', ['bold', 'italic', 'underline', 'strikethrough']],
+        ['para', ['qpAlignLeft', 'qpAlignCenter', 'qpAlignRight', 'qpAlignJustify']],
+        ['list', ['ol', 'ul']],
+        ['insert', ['link']],
+        ['more', ['table', 'hr', 'undo', 'redo']],
+        ['toggle', ['qpMore']]
+    ];
+    if (ADD_QUESTIONS) { TOOLBAR.splice(5, 0, ['question', ['qpAddQuestion', 'qpRemoveQuestion']]); }
+
     $editor.summernote({
         minHeight: 520,
         disableResizeEditor: true,
@@ -370,21 +411,15 @@ $(function () {
             qpAlignCenter: alignButton('justifyCenter', 'alignCenter', 'Align center'),
             qpAlignRight: alignButton('justifyRight', 'alignRight', 'Align right'),
             qpAlignJustify: alignButton('justifyFull', 'alignJustify', 'Justify'),
-            qpMore: moreButton
+            qpMore: moreButton,
+            qpAddQuestion: questionButton(true),
+            qpRemoveQuestion: questionButton(false)
         },
-        toolbar: [
-            ['style', ['qpStyle']],
-            ['font', ['bold', 'italic', 'underline', 'strikethrough']],
-            ['para', ['qpAlignLeft', 'qpAlignCenter', 'qpAlignRight', 'qpAlignJustify']],
-            ['list', ['ol', 'ul']],
-            ['insert', ['link']],
-            ['more', ['table', 'hr', 'undo', 'redo']],
-            ['toggle', ['qpMore']]
-        ],
+        toolbar: TOOLBAR,
         callbacks: {
-            onChange: function () { $('#qpaperEditorError').addClass('d-none'); refresh(); renderSoon(); },
-            onKeyup: syncStyleLabel,
-            onMouseup: syncStyleLabel
+            onChange: function () { $('#qpaperEditorError').addClass('d-none'); followUndo(); refresh(); renderSoon(); },
+            onKeyup: function () { syncStyleLabel(); rememberCaret(); },
+            onMouseup: function () { syncStyleLabel(); rememberCaret(); }
         }
     });
 
@@ -797,6 +832,108 @@ $(function () {
         render();
         $('#qpaperKey [data-q="' + i + '"][data-opt="' + opt + '"]').trigger('focus');
     });
+
+    /* ── + Question / − Question (the faculty's own paper, 2026-12-17) ──
+       Adds a question below the one the cursor is in, or removes that question with its subparts;
+       CoePaperSets numbers every question again and the section heading follows the count. The
+       answers move with their questions (an answer is kept by table + number, so each one is
+       moved to its question's new number), also when the change is undone / redone (K.ops: the
+       paper before and after, and how the numbers moved). The answer key and the set cards follow
+       on the change, as for any edit. */
+    K.ops = [];
+
+    // The sheet's numbered rows with the key of their answer ("0-3"), as CoePaperSets.questions() reads them.
+    function keyedRows(root) {
+        var out = [];
+        root.querySelectorAll('table.coe-paper-questions').forEach(function (table, t) {
+            Array.prototype.forEach.call(table.rows, function (row) {
+                var no = CPS.numberOf(row);
+                if (no !== null) { out.push({ row: row, key: t + '-' + no }); }
+            });
+        });
+        return out;
+    }
+    // answers moved by `map` (old key → new key), and the answers it has no place for.
+    function moveAnswers(ans, map) {
+        var out = {}, rest = {};
+        Object.keys(ans || {}).forEach(function (key) {
+            if (map[key]) { out[map[key]] = ans[key]; } else { rest[key] = ans[key]; }
+        });
+        return { out: out, rest: rest };
+    }
+    function withAnswers(extra, ans) { return $.extend({}, extra || {}, ans); }
+
+    // Undo / Redo of a + / − Question: the answers go back to the numbers of the paper shown.
+    function followUndo() {
+        if (!K || !K.ops || !K.ops.length) { return; }
+        var html = code();
+        for (var i = K.ops.length - 1; i >= 0; i--) {
+            var op = K.ops[i], moved;
+            if (op.k !== S.inEditor || op.after === null) { continue; }
+            if (op.done && html === op.before) {
+                moved = moveAnswers(K.ans[op.k], op.back);
+                K.ans[op.k] = withAnswers(op.lost, moved.out);
+                op.gained = moved.rest; op.done = false;
+                return;
+            }
+            if (!op.done && html === op.after) {
+                moved = moveAnswers(K.ans[op.k], op.fwd);
+                K.ans[op.k] = withAnswers(op.gained, moved.out);
+                op.lost = moved.rest; op.done = true;
+                return;
+            }
+        }
+    }
+
+    function editQuestion(add) {
+        if (!ADD_QUESTIONS || !CPS || isPreview() || K.tab === 'key') { return; }
+        var root = editableEl(), at = caretEl();
+        var check = add ? CPS.addQuestion(root, at, true) : CPS.removeQuestion(root, at, true);
+        if (check.error) {
+            Swal.fire({ icon: 'info', title: add ? 'Add a question' : 'Remove a question', text: check.error });
+            return;
+        }
+        var apply = function () {
+            var k = S.inEditor < 0 ? 0 : S.inEditor;     // the set in the editor (same questions: Set A)
+            $editor.summernote('editor.afterCommand', true);   // the paper as it was, for Undo
+            var before = keyedRows(root), html = code();
+            var res = add ? CPS.addQuestion(root, at) : CPS.removeQuestion(root, at);
+            if (res.error) { return; }
+            var after = keyedRows(root), afterRows = after.map(function (a) { return a.row; });
+            var fwd = {}, back = {};
+            before.forEach(function (b) {
+                var n = afterRows.indexOf(b.row);
+                if (n >= 0) { fwd[b.key] = after[n].key; back[after[n].key] = b.key; }
+            });
+            var moved = moveAnswers(K.ans[k], fwd);
+            K.ans[k] = moved.out;
+            if (KEY_EDITOR) { K.changed = true; }
+            var op = { k: k, before: html, after: null, fwd: fwd, back: back, lost: moved.rest, gained: {}, done: true };
+            K.ops.push(op);
+            $editor.summernote('editor.afterCommand');          // for Redo; the change redraws the cards and key
+            op.after = code();
+            if (res.row) {
+                // The cursor into the new question, to type over its placeholder.
+                var cell = res.row.cells[1] || res.row.cells[0], range = document.createRange(), sel = window.getSelection();
+                range.selectNodeContents(cell);
+                range.collapse(true);
+                sel.removeAllRanges();
+                sel.addRange(range);
+                lastCaret = cell;
+                res.row.scrollIntoView({ block: 'nearest' });
+            }
+        };
+        if (add) { apply(); return; }
+        Swal.fire({
+            icon: 'warning',
+            title: 'Remove Question ' + check.no + '?',
+            text: 'Its text' + (KEY_EDITOR ? ' and its answer in the answer key' : '') +
+                ' will be removed, and the questions after it numbered again.',
+            showCancelButton: true,
+            confirmButtonText: 'Remove',
+            cancelButtonText: 'Keep it'
+        }).then(function (r) { if (r.isConfirmed) { apply(); } });
+    }
 
     /* The key to upload: { key } (JSON, set letter => options) or { error, set }. */
     function keyPayload() {

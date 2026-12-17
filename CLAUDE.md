@@ -8,6 +8,23 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-17: Faculty adds / removes questions; the answer key follows.** Tester: a template has 10
+  questions, the faculty wants 15, and the answer key must show 15. Add Question Paper / Edit Original
+  Paper / Edit & Self-Translate (the faculty's own paper, `$setsEditor`; never Rajbhasha's Translate or
+  Edit Translated Paper, which must keep every question) have **+ Question / − Question** in the
+  editor toolbar (decided: toolbar, not per-row buttons). + adds a numbered row below the question
+  the cursor is in, shaped like it (number cell, "Type question N here." / Hindi placeholder, the
+  (a)–(d) line when that question has options, its marks cell); − removes that question with its
+  subparts after a confirm, refused for a section's only question. Then every question is numbered
+  again in order (a table whose first question was 1 restarts at 1, others continue) and the section
+  heading's "(10 × 2 = 20 Marks)" / "(… अंक)" follows the count (decided; the header's Maximum Marks is
+  left to the faculty). Each answer moves to its question's new number (answers are kept by table +
+  number), also on Undo / Redo (`K.ops` in the editor); a new question is unmarked, so its set card
+  reads Pending. Same questions: Sets B … orders are drawn again (counts changed). Browser only:
+  the server reads the paper as uploaded (no PHP twin, no migration). Code: `coe-paper-sets.js`
+  `addQuestion()` / `removeQuestion()` (`numberOf` exported), `question_paper_editor.blade.php`
+  `editQuestion()` / `followUndo()`, CSS `.coe-qp-qbtn`.
+
 - **2026-12-17: Rajbhasha translates in the set cards; the answer key is never shown to Rajbhasha.**
   Tester: Rajbhasha's Translate page showed one paper, not the sets the faculty sees. (1) Rajbhasha's
   **Translate** and the faculty's **Edit Translated Paper** show the faculty's set cards, **locked**
@@ -1239,6 +1256,9 @@ system row excluded); the subject's faculty writes them all.
   questions). Pass `$qp->answerKey()` to every faculty / COE viewer with the sets, **never to
   Rajbhasha's** (2026-12-17: pass null); a translation must keep every numbered question
   (`AnswerKey::checkTranslation()`, message without the key, also checked at freeze).
+  The faculty adds / removes questions with **+ Question / − Question** (2026-12-17); the answers
+  move with their questions. Doing that after a translation exists (Edit & Self-Translate) makes the
+  translation no longer fit, so Freeze is refused until it is corrected.
 - Storage: `local` disk `coe/question-papers/{drive}/…html`, not encrypted. HTML is
   cleaned by `PaperHtmlSanitizer` on write **and** on every read. Legacy `.docx` papers
   are view-only.
