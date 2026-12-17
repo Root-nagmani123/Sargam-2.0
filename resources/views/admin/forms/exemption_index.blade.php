@@ -360,6 +360,11 @@
                                     <div class="center-wrap">
                                         <div class="section text-center">
                                             <h4 class="mb-4 pb-3">Registration</h4>
+                                            {{-- exemptionstore() returns here after a submit when the
+                                                 user cannot open the (permission-gated) exemption list. --}}
+                                            @if (session('success'))
+                                                <div class="alert alert-success mb-3">{{ session('success') }}</div>
+                                            @endif
                                             <!--display errors if any -->
                                             @if ($errors->any())
                                                 <div class="alert alert-danger mb-3">

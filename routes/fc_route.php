@@ -99,13 +99,19 @@ Route::middleware(['auth'])->prefix('/registration')->group(function () {
     Route::get('/exemption-create', [FcExemptionMasterController::class, 'exemptioncreate'])->name('exemption.create');
     Route::post('/exemption-store', [FcExemptionMasterController::class, 'exemptionstore'])->name('exemption.store');
 
-    // user exemption listing 
-    Route::get('/exemptions_data', [FcExemptionMasterController::class, 'exemption_list'])->name('exemptions.datalist');
+    // user exemption listing, and its export. Every registrant's mobile number and web
+    // authentication code (with which the FC password reset starts): staff holding the
+    // screen's menu permission (Applications Registration Exemption) only, not every login.
+    Route::get('/exemptions_data', [FcExemptionMasterController::class, 'exemption_list'])
+        ->middleware(EnsureMenuPermission::class.':applications_registration_exemption')
+        ->name('exemptions.datalist');
 
 
 
     //exemption datalist export
-    Route::get('/admin/exemption-data/export', [FcExemptionMasterController::class, 'exemptionexport'])->name('admin.exemption.export');
+    Route::get('/admin/exemption-data/export', [FcExemptionMasterController::class, 'exemptionexport'])
+        ->middleware(EnsureMenuPermission::class.':applications_registration_exemption')
+        ->name('admin.exemption.export');
 
     // toggle exemption php
     Route::post('/admin/fc_exemption/{id}/toggle-visible', [FcExemptionMasterController::class, 'toggleVisible'])
