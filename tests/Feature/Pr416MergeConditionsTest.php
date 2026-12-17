@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\Admin\Registration\FcExemptionMasterController;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Concerns\RollsBackAgainstAppDatabase;
@@ -208,6 +209,30 @@ class Pr416MergeConditionsTest extends TestCase
 
         $response->assertOk();
         $this->assertStringStartsWith('%PDF', $response->getContent());
+    }
+
+    public function test_the_exemption_dashboard_counts_skip_the_ot_code_join(): void
+    {
+        $controller = app(FcExemptionMasterController::class);
+
+        foreach ([1, 2] as $type) {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            $count = $controller->dashboardApplicationCount($type);
+            $sql = collect(DB::getQueryLog())->pluck('query')->implode("\n");
+            DB::disableQueryLog();
+
+            // Review F-010: the count discards ot_code, so it must not build the student_master join.
+            $this->assertStringNotContainsString('otfb', $sql, "dashboard count, application_type {$type}");
+
+            // ...and it still counts the rows the list page shows, which keeps its OT codes.
+            app('auth')->forgetGuards();
+            $this->as($this->staffWithRole('Super Admin'), ['Super Admin'])
+                ->get(route('exemptions.datalist', ['application_type' => $type]))
+                ->assertOk()
+                ->assertViewHas('submissions', fn ($rows) => $rows->count() === $count
+                    && $rows->every(fn ($row) => property_exists($row, 'ot_code')));
+        }
     }
 
     private function student(string $code): int

@@ -189,14 +189,17 @@ class FcExemptionMasterController extends Controller
             ->orderBy('Exemption_name')
             ->get();
 
-        $submissions = $this->exemptionListQuery($filter, $typeFilter)->get();
+        $query = $this->exemptionListQuery($filter, $typeFilter);
+        $this->addRosterOtCode($query, 'r');
+        $submissions = $query->get();
 
         return view('admin.forms.exemption_datalist', compact('submissions', 'categories', 'filter', 'typeFilter'));
     }
 
     /**
      * FC dashboard cards: the rows exemption_list() shows for ?application_type=$type
-     * (1 = Registration, 2 = Exemption), on that page's own query.
+     * (1 = Registration, 2 = Exemption), on that page's own query. The count never reads
+     * ot_code, so it does not pay for addRosterOtCode()'s student_master join.
      */
     public function dashboardApplicationCount(int $type): int
     {
@@ -237,6 +240,13 @@ class FcExemptionMasterController extends Controller
         });
     }
 
+    /** Adds `ot_code` (rosterOtCodeSql()) and the join it reads to a roster query aliased $alias. */
+    private function addRosterOtCode($query, string $alias): void
+    {
+        $query->addSelect(DB::raw($this->rosterOtCodeSql($alias).' as ot_code'));
+        $this->joinContactOtCode($query, $alias);
+    }
+
     private function exemptionListQuery($filter, $typeFilter)
     {
         // Base query
@@ -254,8 +264,7 @@ class FcExemptionMasterController extends Controller
                 'e.Exemption_name',
                 'r.application_type',
                 'e.Exemption_name',
-                'r.exemption_count',
-                DB::raw($this->rosterOtCodeSql('r').' as ot_code')
+                'r.exemption_count'
             )
             // Selected conditionally: naming it outright throws SQLSTATE[42S22] wherever
             // 2026_08_02_000000_add_fc_prev_comp_doc_to_fc_registration_master has not run.
@@ -265,7 +274,6 @@ class FcExemptionMasterController extends Controller
             )
             ->orderBy('r.created_date')
             ->whereIn('r.application_type', [1, 2]);  // Only show records with either registration or exemption
-        $this->joinContactOtCode($query, 'r');
         // ->where('e.visible', 1);
         // ->where('r.fc_exemption_master_pk', '!=', 0);
 
