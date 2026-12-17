@@ -366,8 +366,8 @@
         }
     </script>
 
-    {{-- UX4G accessibility widget (latest build per doc.ux4g.gov.in; floating button, no markup needed) --}}
-    <script src="https://cdn.ux4g.gov.in/tools/accessibility-widget.js" async></script>
+    {{-- UX4G accessibility widget v3.0 (latest, as loaded by ux4g.gov.in itself); host allowed in SecurityHeaders CSP --}}
+    <script src="https://cdn.ux4g.gov.in/accessibility-v3.0/accessibility-widget.js" defer></script>
     @stack('scripts')
     @yield('scripts')
 

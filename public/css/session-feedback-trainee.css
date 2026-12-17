@@ -1,0 +1,229 @@
+/* =====================================================================
+   Session Feedback (trainee) — page layer for
+   admin/feedback/student_feedback.blade.php and student_feedback_url.blade.php.
+
+   Chrome (status pills, toolbar, table panel, footer) comes from the shared
+   programme-dt-* classes in custom.css; tokens from sargam-app.css. This file
+   holds only what those don't: the interactive stars, remarks box, Time Period
+   input, search toggle, identity chip, loader, column modal and Flatpickr skin.
+   Scoped to .sf-page / .sf-modal / .sf-flatpickr so nothing leaks.
+   ===================================================================== */
+
+/* ---- Identity chip (whose listing this is) — breadcrumb action slot ---- */
+.sf-page .sf-identity {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--ds-space-2);
+    min-height: var(--ds-control-h);
+    padding: 0 var(--ds-space-3);
+    border: 1px solid var(--ds-line);
+    border-radius: var(--ds-radius-1);
+    background: var(--ds-surface);
+    color: var(--ds-ink);
+    font-weight: 600;
+    box-shadow: var(--ds-shadow-sm);
+}
+.sf-page .sf-identity i { color: var(--ds-primary); font-size: 1.1rem; }
+
+/* ---- Status pills: count badge ---- */
+.sf-page .programme-status-pill .badge {
+    background: var(--ds-primary);
+    color: #fff;
+    font-weight: 600;
+}
+.sf-page .programme-status-pill.active .badge {
+    background: rgba(255, 255, 255, .25);
+}
+
+/* Bulk submit: same 40px height as the pills beside it */
+.sf-page .sf-bulk-btn {
+    min-height: var(--ds-control-h);
+    font-weight: 600;
+}
+
+/* ---- Toolbar: Time Period (same box as Attendance's) ---- */
+.sf-page .sf-daterange-wrap { position: relative; width: 215px; }
+.sf-page .sf-daterange-input {
+    width: 100%;
+    height: var(--ds-control-h);
+    padding: var(--ds-space-2) .875rem var(--ds-space-2) 2.25rem;
+    border: 1px solid #d0d5dd;
+    border-radius: var(--ds-radius-2);
+    font-size: .9375rem;
+    color: #344054;
+    cursor: pointer;
+    background: var(--ds-surface);
+}
+.sf-page .sf-daterange-input::placeholder { color: var(--ds-ink-muted); }
+.sf-page .sf-daterange-input:focus,
+.sf-page .sf-search-input:focus,
+.sf-page .programme-dt-filter-select .form-select:focus {
+    border-color: var(--ds-primary);
+    box-shadow: var(--ds-focus-ring);
+    outline: 0;
+}
+.sf-page .sf-daterange-icon {
+    position: absolute;
+    left: .75rem;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--ds-ink-muted);
+    pointer-events: none;
+}
+
+/* Native select inside the shared 180px filter wrapper (theme pads it to 45px) */
+.sf-page .programme-dt-filter-select .form-select {
+    height: var(--ds-control-h);
+    padding-top: 0;
+    padding-bottom: 0;
+    border: 1px solid #d0d5dd;
+    border-radius: var(--ds-radius-2);
+    font-size: .9375rem;
+    color: #344054;
+}
+
+/* Search: icon toggle reveals the input (client-side filter, not DataTables) */
+.sf-page .sf-search-toggle { width: var(--ds-control-h); justify-content: center; padding: 0; }
+.sf-page .sf-search-input {
+    width: 260px;
+    height: var(--ds-control-h);
+    border: 1px solid #d0d5dd;
+    border-radius: var(--ds-radius-2);
+    font-size: .9375rem;
+}
+
+/* ---- Table ---- */
+.sf-page .sf-table-wrap { position: relative; }
+/* Only column 2 wraps in .programme-dt-table; Topic (col 3) and Remarks need it too */
+.sf-page .programme-dt-table td.sf-col-wrap { white-space: normal; min-width: 180px; max-width: 420px; }
+/* Long faculty names wrap instead of pushing the table into a sideways scroll */
+.sf-page .programme-dt-table td.sf-col-name { white-space: normal; min-width: 140px; max-width: 240px; }
+.sf-page .programme-dt-table td.sf-col-remark { min-width: 200px; }
+
+/* Interactive stars (pending rows) */
+.sf-page .star-rating { display: inline-flex; flex-direction: row-reverse; }
+.sf-page .star-rating input { position: absolute; opacity: 0; width: 0; height: 0; }
+.sf-page .star-rating label {
+    font-size: 1.4rem;
+    line-height: 1;
+    cursor: pointer;
+    padding: 0 .1rem;
+    margin: 0;
+    color: #d8dde4;
+    transition: color .15s ease;
+}
+.sf-page .star-rating label:hover,
+.sf-page .star-rating label:hover ~ label,
+.sf-page .star-rating input:checked ~ label { color: #f5b301; }
+/* Radios are visually hidden, so show keyboard focus on the star itself */
+.sf-page .star-rating input:focus-visible + label {
+    outline: 2px solid var(--ds-primary);
+    outline-offset: 2px;
+    border-radius: var(--ds-radius-1);
+}
+
+/* Keep all five stars on one line when the column narrows */
+.sf-page .star-rating-display { white-space: nowrap; }
+.sf-page .star-rating-display .bi { font-size: 1rem; }
+
+/* One line to start; the page script grows it with the text, so it never scrolls inside */
+.sf-page .sf-remark {
+    min-width: 180px;
+    width: 100%;
+    height: var(--ds-control-h);
+    overflow-y: hidden;
+    resize: none;
+    font-size: .85rem;
+    line-height: 1.4;
+}
+
+.sf-page .give-feedback-btn { white-space: nowrap; font-weight: 600; }
+
+/* Submitting overlay over the pending table (jQuery .show() makes it display:block) */
+.sf-page .sf-loader {
+    display: none;
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    background: rgba(255, 255, 255, .7);
+    color: var(--ds-primary);
+}
+.sf-page .sf-loader-inner {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    text-align: center;
+}
+.sf-page .sf-loader p { margin: var(--ds-space-2) 0 0; font-weight: 500; color: var(--ds-ink); }
+
+/* Hand-built pager (no DataTables): footer select needs the shared look */
+.sf-page .programme-dt-count .dataTables_length select { display: inline-block; }
+
+/* ---- Empty states ---- */
+.sf-page .ds-empty-state { margin: var(--ds-space-3); }
+.sf-page .ds-empty-state .sf-empty-icon { font-size: 2.25rem; line-height: 1; }
+
+/* ---- Column Visibility modal ---- */
+.sf-modal .modal-content { border: 0; border-radius: var(--ds-radius-2); box-shadow: var(--ds-shadow-lg); }
+.sf-modal .modal-title { color: var(--ds-ink); }
+.sf-modal .sf-cols-grid { display: flex; flex-wrap: wrap; gap: var(--ds-space-2); }
+.sf-modal .sf-col-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--ds-space-2);
+    flex: 0 0 calc((100% - 2 * var(--ds-space-2)) / 3);
+    margin: 0;
+    padding: var(--ds-space-2) var(--ds-space-3);
+    border: 1px solid #d0d5dd;
+    border-radius: var(--ds-radius-1);
+    background: var(--ds-surface);
+    color: #344054;
+    font-size: .875rem;
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: background-color .12s ease, border-color .12s ease;
+}
+.sf-modal .sf-col-chip:hover { background: var(--ds-surface-2); }
+.sf-modal .sf-col-chip input { margin: 0; flex: 0 0 auto; }
+.sf-modal .sf-col-chip:has(input:checked) { border-color: var(--ds-primary); background: #f2f7fc; }
+
+/* ---- Flatpickr (appended to <body>) ---- */
+.flatpickr-calendar.sf-flatpickr { box-shadow: var(--ds-shadow-lg); border-radius: var(--ds-radius-2); }
+.sf-flatpickr .flatpickr-day.selected,
+.sf-flatpickr .flatpickr-day.startRange,
+.sf-flatpickr .flatpickr-day.endRange {
+    background: var(--ds-primary);
+    border-color: var(--ds-primary);
+    color: #fff;
+}
+.sf-flatpickr .flatpickr-day.inRange {
+    background: #e7f0fa;
+    border-color: #e7f0fa;
+    box-shadow: -5px 0 0 #e7f0fa, 5px 0 0 #e7f0fa;
+}
+.sf-flatpickr .flatpickr-day.today { border-color: var(--ds-primary); }
+.sf-flatpickr .flatpickr-day:hover { background: #eef3f9; }
+
+/* ---- Responsive ---- */
+@media (max-width: 991.98px) {
+    .sf-page .sf-status-row > * { width: 100%; }
+    .sf-page .programme-status-tabs { width: 100%; }
+}
+
+@media (max-width: 767.98px) {
+    .sf-page .sf-daterange-wrap,
+    .sf-page .programme-dt-filter-select,
+    .sf-page .sf-search-input { width: 100%; }
+    .sf-page .sf-toolbar-actions { width: 100%; }
+    .sf-page .sf-toolbar-actions .sf-search-input { flex: 1 1 100%; }
+}
+
+@media (max-width: 575.98px) {
+    .sf-page .programme-status-pill { flex: 1 1 auto; text-align: center; }
+    /* A full row of 5 stars must never overflow its cell */
+    .sf-page .star-rating label { font-size: 1.15rem; }
+    .sf-modal .sf-col-chip { flex-basis: calc((100% - var(--ds-space-2)) / 2); }
+}

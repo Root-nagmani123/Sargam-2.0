@@ -65,6 +65,8 @@ class SecurityHeaders
                 'https://translate.google.com',
                 'https://translate.googleapis.com',
                 'https://www.gstatic.com',
+                // UX4G (Govt. of India) accessibility widget, see admin.layouts.timetable.
+                'https://cdn.ux4g.gov.in',
             ];
 
             $headers->set('Content-Security-Policy', implode('; ', [
