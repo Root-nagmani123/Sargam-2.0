@@ -51,35 +51,6 @@
                 <!-- Accessibility toolbar -->
                 <div class="d-flex align-items-center flex-wrap govt-acc-toolbar small">
                     <a href="#main-content" class="govt-acc-item text-white text-decoration-none">Skip to Main Content</a>
-                    <span class="govt-divider"></span>
-                    <button type="button" class="govt-acc-item btn btn-link text-white text-decoration-none d-inline-flex align-items-center gap-1" aria-label="Screen Reader Access">
-                        <i class="bi bi-volume-up-fill"></i><span>Screen Reader</span>
-                    </button>
-                    <span class="govt-divider"></span>
-                    <div class="govt-acc-item d-inline-flex align-items-center gap-1" role="group" aria-label="Adjust font size">
-                        <button type="button" class="btn btn-link text-white text-decoration-none p-0 fw-semibold lh-1" aria-label="Decrease font size">A&#8722;</button>
-                        <button type="button" class="btn btn-link text-white text-decoration-none fw-bold lh-1 govt-font-active" aria-label="Normal font size">A</button>
-                        <button type="button" class="btn btn-link text-white text-decoration-none p-0 fw-semibold lh-1" aria-label="Increase font size">A+</button>
-                    </div>
-                    <span class="govt-divider"></span>
-                    <button type="button" class="govt-acc-item btn btn-link text-white p-0 d-inline-flex align-items-center" aria-label="Toggle high contrast">
-                        <i class="bi bi-circle-half"></i>
-                    </button>
-                    <span class="govt-divider"></span>
-                    <div class="dropdown govt-acc-item">
-                        <button class="btn btn-link text-white text-decoration-none p-0 dropdown-toggle d-inline-flex align-items-center gap-1"
-                                type="button" id="languageDropdown" data-bs-toggle="dropdown" aria-expanded="false">
-                            <i class="bi bi-globe2"></i><span>English</span>
-                        </button>
-                        <ul class="dropdown-menu dropdown-menu-end shadow rounded-3" aria-labelledby="languageDropdown">
-                            <li><a class="dropdown-item" href="#">English</a></li>
-                            <li><a class="dropdown-item" href="#">हिंदी</a></li>
-                        </ul>
-                    </div>
-                    <span class="govt-divider"></span>
-                    <button type="button" class="govt-acc-item btn btn-link text-white text-decoration-none d-inline-flex align-items-center gap-1" aria-label="More options">
-                        <i class="bi bi-universal-access"></i><span>More</span>
-                    </button>
                 </div>
             </div>
         </div>
@@ -195,18 +166,6 @@
             white-space: nowrap;
         }
 
-        .govt-acc-toolbar .btn-link {
-            font-size: inherit;
-            opacity: .92;
-            transition: opacity .15s ease, transform .15s ease;
-        }
-
-        .govt-acc-toolbar .btn-link:hover,
-        .govt-acc-toolbar .btn-link:focus-visible {
-            opacity: 1;
-            transform: translateY(-1px);
-        }
-
         .govt-acc-toolbar a.govt-acc-item {
             opacity: .92;
             transition: opacity .15s ease;
@@ -215,19 +174,6 @@
         .govt-acc-toolbar a.govt-acc-item:hover {
             opacity: 1;
             text-decoration: underline !important;
-        }
-
-        .govt-divider {
-            width: 1px;
-            height: 18px;
-            background-color: rgba(255, 255, 255, .45);
-            display: inline-block;
-        }
-
-        .govt-font-active {
-            border: 1px solid rgba(255, 255, 255, .6);
-            border-radius: .25rem;
-            padding: 0 .4rem !important;
         }
 
         /* Brand bar */
@@ -420,6 +366,8 @@
         }
     </script>
 
+    {{-- UX4G accessibility widget (latest build per doc.ux4g.gov.in; floating button, no markup needed) --}}
+    <script src="https://cdn.ux4g.gov.in/tools/accessibility-widget.js" async></script>
     @stack('scripts')
     @yield('scripts')
 
