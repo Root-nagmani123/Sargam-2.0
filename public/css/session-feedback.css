@@ -1,6 +1,6 @@
 /* =====================================================================
-   Session Feedback (trainee) — page layer for
-   admin/feedback/student_feedback.blade.php and student_feedback_url.blade.php.
+   Session Feedback — page layer for admin/feedback/student_feedback.blade.php,
+   student_feedback_url.blade.php and faculty_internal_feedback.blade.php.
 
    Chrome (status pills, toolbar, table panel, footer) comes from the shared
    programme-dt-* classes in custom.css; tokens from sargam-app.css. This file
@@ -95,7 +95,7 @@
 /* ---- Table ---- */
 .sf-page .sf-table-wrap { position: relative; }
 /* Only column 2 wraps in .programme-dt-table; Topic (col 3) and Remarks need it too */
-.sf-page .programme-dt-table td.sf-col-wrap { white-space: normal; min-width: 180px; max-width: 420px; }
+.sf-page .programme-dt-table td.sf-col-wrap { white-space: normal; min-width: 160px; max-width: 420px; }
 /* Long faculty names wrap instead of pushing the table into a sideways scroll */
 .sf-page .programme-dt-table td.sf-col-name { white-space: normal; min-width: 140px; max-width: 240px; }
 .sf-page .programme-dt-table td.sf-col-remark { min-width: 200px; }

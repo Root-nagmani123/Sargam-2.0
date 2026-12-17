@@ -858,7 +858,7 @@ Page CSS is namespaced under a page-root class (`.disc-page .disc-tab`,
 | `sm-*` | Subject Master / Module |
 | `attendance-*` | Attendance |
 | `ic-*` | Centcom / Issue Management — **all** its index pages: categories, sub-categories, priorities (`public/css/issue-management-admin.css`) |
-| `sf-*` | Session Feedback (trainee) — `student_feedback` + `student_feedback_url` (`public/css/session-feedback-trainee.css`, scoped `.sf-page` / `.sf-modal`) |
+| `sf-*` | Session Feedback — `student_feedback`, `student_feedback_url` and `faculty_internal_feedback` (`public/css/session-feedback.css`, scoped `.sf-page` / `.sf-modal`) |
 
 Within a prefix, the row-action stack uses BEM-ish element names — `.ic-act` /
 `.ic-act__icon` / `.ic-act__label`, modifiers `--edit` / `--toggle` / `--del`

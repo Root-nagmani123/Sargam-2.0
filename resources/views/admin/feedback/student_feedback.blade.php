@@ -278,7 +278,7 @@
                                                     <br>
                                                     <small class="text-muted">{{ $feedback->class_session }}</small>
                                                 </td>
-                                                <td class="fw-medium">{{ $feedback->subject_topic }}</td>
+                                                <td class="fw-medium sf-col-wrap">{{ $feedback->subject_topic }}</td>
                                                 <td class="sf-col-name">{{ $feedback->faculty_name }}</td>
 
                                                 {{-- Content Rating --}}
