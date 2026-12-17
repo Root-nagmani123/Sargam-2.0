@@ -204,6 +204,7 @@
 @endsection
 
 @push('scripts')
+@include('admin.coe.partials.idle_timeout', ['screen' => 'rajbhasha_question_paper'])
 <script src="{{ asset('js/coe-grid.js') }}?v={{ @filemtime(public_path('js/coe-grid.js')) ?: time() }}"></script>
 <script src="{{ asset('js/coe-paper-viewer.js') }}?v={{ @filemtime(public_path('js/coe-paper-viewer.js')) ?: time() }}"></script>
 <script>

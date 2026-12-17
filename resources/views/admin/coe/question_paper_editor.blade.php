@@ -249,6 +249,8 @@
 @endsection
 
 @push('scripts')
+{{-- Inactivity screen-out: each page that uses this editor names its own key (config/coe.php). --}}
+@include('admin.coe.partials.idle_timeout', ['screen' => $idleScreen ?? ''])
 <script src="https://cdnjs.cloudflare.com/ajax/libs/summernote/0.8.18/summernote-lite.min.js"></script>
 <script src="{{ asset('js/coe-paper-viewer.js') }}?v={{ @filemtime(public_path('js/coe-paper-viewer.js')) ?: time() }}"></script>
 @if ($setsUi || $keyView)
@@ -888,6 +890,8 @@ $(function () {
     window.addEventListener('beforeunload', function (e) {
         if (!submitting && anyEdited()) { e.preventDefault(); e.returnValue = ''; }
     });
+    // Signed out for inactivity: the session is gone, so no "leave page?" prompt in front of sign-in.
+    document.addEventListener('coe-idle:signed-out', function () { submitting = true; });
 
     $('#qpaperCancel').on('click', function (e) {
         if (!anyEdited()) { return; }

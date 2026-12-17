@@ -65,7 +65,7 @@ Each COE change gets a line here; the details live in its section below.
   single paper) until it is uploaded again, then it gets sets. Two modes. **Same questions, different order**: only Set A (the
   master) is stored; `question_papers.paper_sets` (**migration
   `2026_12_16_000001_add_paper_sets_to_question_papers_table`**, run on dev by `--path`, JSON) keeps
-  mode, count, shuffle, keep_linked and each set's order; Sets B … are previews (read-only) with a
+  mode, count, shuffle, keep*linked and each set's order; Sets B … are previews (read-only) with a
   **Question order** panel (Set X question ↔ master; orders are drawn when the page opens, kept on
   reopen; Figma's foot line "Regenerating changes the order …" is kept, with no button). A paper with
   no question table uploads with every set in the master order. Questions move only inside their question table (`table.coe-paper-questions` = a
@@ -88,9 +88,9 @@ Each COE change gets a line here; the details live in its section below.
   decided.
   Code: `App\Support\COE\PaperSets` (server) = `public/js/coe-paper-sets.js` (browser), keep in step;
   `QuestionPaperService::paperWithSets()` / `editorSetsFor()`, `UploadQuestionPaperRequest` (`sets`
-  JSON, `set_html[]` = Sets B …). Tests: `FacultyQuestionPaperUploadTest::test_sets_are_made_on_add_question_paper_*`,
-  `test_same_question_sets_store_the_master_*`, `test_an_order_that_does_not_fit_the_master_is_refused`,
-  `test_different_question_sets_are_stored_together_and_open_set_by_set`.
+  JSON, `set_html[]` = Sets B …). Tests: `FacultyQuestionPaperUploadTest::test_sets_are_made_on_add_question_paper*_`,
+`test*same_question_sets_store_the_master*_`, `test_an_order_that_does_not_fit_the_master_is_refused`,
+`test_different_question_sets_are_stored_together_and_open_set_by_set`.
 
 - **2026-12-16: OMR: series read on more sheets, exam list search.** Ported from Prerna's standalone
   OMR app (her 10 files, 16 Dec), additive only: nothing existing removed or hidden. (1) **Series
@@ -222,7 +222,7 @@ Each COE change gets a line here; the details live in its section below.
   `summary`, `cadre`, `course_from` / `course_to`, `pass_percent`, `earlier`. A marksheet published
   before keeps the dummy layout (no `template` in its snapshot). Signature Master designation
   **"ASSISTANT"** now signs as Compared By (`SIGNATORY_ALIASES`). Re-exam marksheet unchanged (the
-  FC sample's "* qualified in re-examination" footnote is not done). Tests:
+  FC sample's "\* qualified in re-examination" footnote is not done). Tests:
   `CoeMarksheetTemplateFlowTest`.
 
 - **2026-12-07: Re-exam dates may not include a day with another exam of the course.** Tester: a
@@ -336,7 +336,7 @@ Each COE change gets a line here; the details live in its section below.
 - **2026-12-07: Select Unique Codes shows what Generate Unique Code chose for the faculty.**
   Tester: the faculty setup's Assign Faculty (Multi Faculty → Select codes) listed bare codes. Each
   code now carries the fields ticked under "What information would show to the Faculty?" for its
-  course + batch + subject (OT Code / Roll Number / OT Name / User Name, under the code as "OT Code: E44   Roll
+  course + batch + subject (OT Code / Roll Number / OT Name / User Name, under the code as "OT Code: E44 Roll
   Number: FC-786"); a code whose subject ticked nothing shows alone.
   `ExaminationDriveController::uniqueCodeDetails()` (same batch as `courseUniqueCodes()`, the page's
   subject wins a shared code) via `ResultMarksService::withFacultyDisplay()` (now public); view
@@ -366,16 +366,15 @@ Each COE change gets a line here; the details live in its section below.
   `2026_12_04_000001_add_employee_master_pk_to_coe_signature_master_table`**, run on dev; existing
   rows filled from name + designation where exactly one employee matches) is set on save
   (`SignatureMasterController::store`, refused when two employees of the designation share the
-  name). `MarksheetService::signatureOfUser()`: the login's own Active row (user_id =
+  name). `MarksheetService::signatureOfUser()`: the login's own Active row (user*id =
   employee_master_pk, not an OT); `signerRole()` = its designation. **Roles UDC / AAO / COE no
   longer decide signing, and Super Admin signs only when assigned** (decided). Several Active UDCs
   are allowed, each signs with their own row (`signed[UDC].signature` = that row). Verify shows only
   for an assigned person (`can_verify` false otherwise; the server answers 403 `NOT_ASSIGNED`);
   the ready bell goes only to the assigned next signers. Main and re-exam. Assigned people need
   `coe_marksheet_generation` (via a role) to open the page. Tests:
-  `CoeMarksheetSigningFlowTest::test_only_the_person_assigned_in_signature_master_*`,
-  `test_the_ready_bell_goes_only_to_the_assigned_next_signer`, `test_super_admin_signs_only_when_assigned`
-  (signers from `tests/Feature/Concerns/SignsCoeMarksheets`).
+  `CoeMarksheetSigningFlowTest::test_only_the_person_assigned_in_signature_master*\*`,
+`test_the_ready_bell_goes_only_to_the_assigned_next_signer`, `test_super_admin_signs_only_when_assigned`(signers from`tests/Feature/Concerns/SignsCoeMarksheets`).
 
 - **2026-12-04: My Question Paper (Faculty): branded Print; Download offers CSV / Excel / PDF.**
   Tester: Print opened a bare "My Question Paper" table (about:blank), and Download gave Excel only.
@@ -773,7 +772,7 @@ Each COE change gets a line here; the details live in its section below.
   numbered separately). Generate / Add Single Record (Roll Numbers) and UPC Generate now say
   "Service Batch" with a hint. Views only.
 
-- **2026-11-29: Venue Allocation marks re-exams (design).** *(Removed 2026-12-07: re-exams are not seated.)* Map Seating Plan's Drive Name list
+- **2026-11-29: Venue Allocation marks re-exams (design).** _(Removed 2026-12-07: re-exams are not seated.)_ Map Seating Plan's Drive Name list
   reads "Law (Re-open)" for a re-exam drive (tag in blue, select2 template; `mappableDrives()`
   `reexam`). The list's Subject cell reads "Law (Re-exam)" for a re-exam plan, the tag a link to
   the re-exam drive's Coordinates & Components (`allocationRows()` `reexam_drive_id`); the Subject
@@ -837,7 +836,7 @@ Each COE change gets a line here; the details live in its section below.
   pages had no menu). MTS invigilators still reach their page only by the bell. (2) Edit Seating
   Plan: Change Room is always clickable; with nothing ticked it says to tick OTs first.
   (3) Add / Edit Invigilators has an **Exam Time** column (`COALESCE(proposed_start_at,
-  exam_start_at)` – end, `examTimeLabel()`), and marks a person already in another room on that
+exam_start_at)` – end, `examTimeLabel()`), and marks a person already in another room on that
   date (saved before the one-room-a-day rule, or busy in another drive) when it opens.
   (4) View / Print / export: the seat list's "Remarks" column is "Seat Type" (it only shows
   Laptop / Scriber / Moved; nothing to enter). (5) Course / subject / component / drive names
@@ -919,7 +918,7 @@ Each COE change gets a line here; the details live in its section below.
   auth only, own duties on frozen plans only) lists date, Today/Upcoming/Completed, role, drive,
   course, paper, room, OTs, with View Seating / Print. Sidebar entry: since 2026-11-25 (`coe_my_invigilation_duty`).
   Tests: `CoeVenueAllocationFlowTest::test_freeze_notifies_invigilators_and_lists_their_duty`.
-- **2026-11-20: Freezing a seating plan locks its invigilators.** *(Since 2026-12-07 an empty role on a frozen plan can be filled; who is assigned stays locked.)* Frozen rows lose Add / Edit
+- **2026-11-20: Freezing a seating plan locks its invigilators.** _(Since 2026-12-07 an empty role on a frozen plan can be filled; who is assigned stays locked.)_ Frozen rows lose Add / Edit
   Invigilators; the dialog refuses to open from one (422) and shows a drive's frozen rooms
   read-only (`frozen`, not sent on save); `storeInvigilators` refuses a frozen room. Assign
   invigilators before freezing. Tests: `CoeVenueAllocationFlowTest::test_a_frozen_plan_locks_its_invigilators`.
@@ -927,7 +926,7 @@ Each COE change gets a line here; the details live in its section below.
   person (any role; faculty and MTS separately) in any room on a date is hidden from every other
   room that day, across papers and drives (`busy` in the `invigilators` JSON), and the save
   refuses it (`storeInvigilators`, `dayRoomsOutside()`, day = `COALESCE(dcm.exam_date,
-  sp.exam_date)`). Tests: `CoeVenueAllocationFlowTest::test_one_person_invigilates_one_room_a_day_across_papers`.
+sp.exam_date)`). Tests: `CoeVenueAllocationFlowTest::test_one_person_invigilates_one_room_a_day_across_papers`.
 - **2026-11-20: Add / Edit Invigilators pickers show full names.** The open list is 340–440px
   wide (`.va-inv-dd`, one name per line) and slides left to stay inside the dialog; the chosen
   name wraps to two lines (full name in the tooltip). `invSelect2()` in `venue_allocation/index`.
@@ -991,7 +990,7 @@ Each COE change gets a line here; the details live in its section below.
   2026-11-30** (table and migration kept; nothing reads or writes it).
 - **2026-11-19: Marksheet shows Remarks, not the number.** On the printed marksheet
   (`marksheet/show.blade.php`) the "Marksheet No." line is replaced by a blank
-  "Remarks: ____" line, filled by hand. View only: nothing stored; the number is still
+  "Remarks: \_\_\_\_" line, filled by hand. View only: nothing stored; the number is still
   generated and shown in the Generation / Verified lists.
 - **2026-11-19: Unfreeze needs remarks.** COE must enter a reason (required, max 500) in
   the Unfreeze popup; the server refuses it without one. Saved on the paper
@@ -1027,19 +1026,19 @@ Each COE change gets a line here; the details live in its section below.
 
 ## Where the code lives
 
-| Kind | Path |
-|---|---|
-| Controllers | `app/Http/Controllers/Admin/COE/` (+ `Concerns/`) |
-| Services (business rules) | `app/Services/COE/` |
-| Models | `app/Models/COE/` **and** `app/Models/` (`ExaminationDrive`, `ExaminationDriveFacultyMap`, `ExaminationDriveComponentMap`, `QuestionPaper`, `QuestionPaperLog`, masters) |
-| Imports / Exports | `app/Imports/COE/`, `app/Exports/COE/` |
-| DataTables | `app/DataTables/Coe*`, `ExaminationDrive*DataTable`, `Concerns/CoeMasterCells` |
-| Sanitizer | `app/Support/COE/PaperHtmlSanitizer.php` |
-| Views | `resources/views/admin/coe/<screen>/`, shared bits in `admin/coe/partials/` |
-| JS / CSS | `public/js/coe-grid.js`, `coe-paper-viewer.js`, `coe-seat-map.js`, `public/css/coe-admin.css` |
-| Routes | `routes/web.php`, one block `prefix('admin/coe')->name('admin.coe.')` (starts at the `// COE -> Question Paper Management` comment) |
-| Migrations | `database/migrations/*coe*`, `*question_paper*`, `*examination_drive*` |
-| OMR module | `omr/` (namespace `Omr\`: controllers, models, services, views, routes, its migration; see `omr/README.md`) |
+| Kind                      | Path                                                                                                                                                                     |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Controllers               | `app/Http/Controllers/Admin/COE/` (+ `Concerns/`)                                                                                                                        |
+| Services (business rules) | `app/Services/COE/`                                                                                                                                                      |
+| Models                    | `app/Models/COE/` **and** `app/Models/` (`ExaminationDrive`, `ExaminationDriveFacultyMap`, `ExaminationDriveComponentMap`, `QuestionPaper`, `QuestionPaperLog`, masters) |
+| Imports / Exports         | `app/Imports/COE/`, `app/Exports/COE/`                                                                                                                                   |
+| DataTables                | `app/DataTables/Coe*`, `ExaminationDrive*DataTable`, `Concerns/CoeMasterCells`                                                                                           |
+| Sanitizer                 | `app/Support/COE/PaperHtmlSanitizer.php`                                                                                                                                 |
+| Views                     | `resources/views/admin/coe/<screen>/`, shared bits in `admin/coe/partials/`                                                                                              |
+| JS / CSS                  | `public/js/coe-grid.js`, `coe-paper-viewer.js`, `coe-seat-map.js`, `public/css/coe-admin.css`                                                                            |
+| Routes                    | `routes/web.php`, one block `prefix('admin/coe')->name('admin.coe.')` (starts at the `// COE -> Question Paper Management` comment)                                      |
+| Migrations                | `database/migrations/*coe*`, `*question_paper*`, `*examination_drive*`                                                                                                   |
+| OMR module                | `omr/` (namespace `Omr\`: controllers, models, services, views, routes, its migration; see `omr/README.md`)                                                              |
 
 ## End-to-end flow
 
@@ -1117,23 +1116,23 @@ Masters (type, term, component, building/floor/room, subject max marks,
   `phase` is written from `academic_session`.
 - **Faculty** (`facultyIndex`, `facultySetup`, `saveComponents`, `assignFaculty`): never
   sees Draft drives; a mapped faculty sees only their subjects. Save rules:
-  - `passing_marks` is forced to the drive service's active **Service Passing Marks**.
-  - Sum of a subject's component `max_marks` ≤ its active **Subject Max Marks**;
-    total weightage ≤ 100. Missing master value = save fails.
-  - Exam range must fall inside the drive dates.
-  - **OT codes:** within one **component**, a roll number / UPC belongs to only one faculty
-    (`sharedCodesCheck()` / `sharedCodesError`); another component of the subject may give the
-    same OTs to a different faculty. Every drive since 2026-12-03 (was per subject; Director
-    Assessment drives per component since 2026-12-02).
-  - Course codes come from the batch equal to `academic_session`, else the latest batch.
-  - When every mapped subject has components, the drive goes to the CC
-    (`sendToCoordinator`, `cc_status=pending`). An admin save never sends it.
-  - A component saved again is **updated in place** (keyed on component), so its
-    `examination_drive_component_maps.id` stays the same; components left out are
-    deleted; the same component twice in one save is refused. The id is what the OMR
-    app stores as `exams.drive_component_map_id` (shown as "OMR Exam ID" on an OMR row).
-  - Evaluation Through (`source`, `SOURCES`): `Faculty`, `Sargam`, `Sargam 2.0` (no
-    faculty), `OMR` (`OmrMarks::SOURCE`; faculty optional, marks from OMR sheets).
+    - `passing_marks` is forced to the drive service's active **Service Passing Marks**.
+    - Sum of a subject's component `max_marks` ≤ its active **Subject Max Marks**;
+      total weightage ≤ 100. Missing master value = save fails.
+    - Exam range must fall inside the drive dates.
+    - **OT codes:** within one **component**, a roll number / UPC belongs to only one faculty
+      (`sharedCodesCheck()` / `sharedCodesError`); another component of the subject may give the
+      same OTs to a different faculty. Every drive since 2026-12-03 (was per subject; Director
+      Assessment drives per component since 2026-12-02).
+    - Course codes come from the batch equal to `academic_session`, else the latest batch.
+    - When every mapped subject has components, the drive goes to the CC
+      (`sendToCoordinator`, `cc_status=pending`). An admin save never sends it.
+    - A component saved again is **updated in place** (keyed on component), so its
+      `examination_drive_component_maps.id` stays the same; components left out are
+      deleted; the same component twice in one save is refused. The id is what the OMR
+      app stores as `exams.drive_component_map_id` (shown as "OMR Exam ID" on an OMR row).
+    - Evaluation Through (`source`, `SOURCES`): `Faculty`, `Sargam`, `Sargam 2.0` (no
+      faculty), `OMR` (`OmrMarks::SOURCE`; faculty optional, marks from OMR sheets).
 - **CC** (`ccIndex`, `ccApprove`, `ccReject`): approve sets proposed start/end dates
   (inside course dates) as the drive dates; reject needs remarks, faculty can re-save.
   A mapped faculty is locked after approval; admins are not.
@@ -1145,17 +1144,17 @@ All server-side masters share the view `admin.coe.examination_term.index`, drive
 `$master` config array and `CoeGrid.simpleMasterServerSide()`. Row ids are `encrypt()`ed;
 store with `pk` = edit. Delete is allowed only for **inactive** rows that nothing uses.
 
-| Master | Table | Key rules |
-|---|---|---|
-| Examination Type / Term / Component | `examination_type_master`, `term_master`, `component_master` | name unique, max 100 |
-| Building | shared `building_master`, `building_type='Classroom'` only | name unique among Classroom buildings; inactive = **2** |
-| Floor | shared `floor_master` | name unique; inactive = 2 |
-| Room | shared `building_floor_room_mapping` | `room_name` = active `venue_master.venue_short_name`; `room_type` frozen to Classroom; laptop/scriber count ≤ capacity; `faulty_laptop_count` only if the DBA column exists |
-| Subject Max Marks | `subject_max_marks_master` | one active row per subject; caps component max totals |
-| Service Passing Marks | `service_passing_marks_master` | one per service; **labelled "Passing Percentage" but compared as raw marks** |
-| Grade | `coe_grade_master` | active ranges may not overlap; **not used by any result calculation yet** |
-| Scriber's Master | `coe_scriber_master` | phone 10 digits, unique email, role 1 Primary / 2 Secondary; can't change role / delete while assigned |
-| Signature Master | `coe_signature_master` | designation from `designation_master`, person from active `employee_master`; jpg/png ≤ 2 MB on `local` disk `coe/signatures`; served via `signature-master/{id}/file` |
+| Master                              | Table                                                        | Key rules                                                                                                                                                                   |
+| ----------------------------------- | ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Examination Type / Term / Component | `examination_type_master`, `term_master`, `component_master` | name unique, max 100                                                                                                                                                        |
+| Building                            | shared `building_master`, `building_type='Classroom'` only   | name unique among Classroom buildings; inactive = **2**                                                                                                                     |
+| Floor                               | shared `floor_master`                                        | name unique; inactive = 2                                                                                                                                                   |
+| Room                                | shared `building_floor_room_mapping`                         | `room_name` = active `venue_master.venue_short_name`; `room_type` frozen to Classroom; laptop/scriber count ≤ capacity; `faulty_laptop_count` only if the DBA column exists |
+| Subject Max Marks                   | `subject_max_marks_master`                                   | one active row per subject; caps component max totals                                                                                                                       |
+| Service Passing Marks               | `service_passing_marks_master`                               | one per service; **labelled "Passing Percentage" but compared as raw marks**                                                                                                |
+| Grade                               | `coe_grade_master`                                           | active ranges may not overlap; **not used by any result calculation yet**                                                                                                   |
+| Scriber's Master                    | `coe_scriber_master`                                         | phone 10 digits, unique email, role 1 Primary / 2 Secondary; can't change role / delete while assigned                                                                      |
+| Signature Master                    | `coe_signature_master`                                       | designation from `designation_master`, person from active `employee_master`; jpg/png ≤ 2 MB on `local` disk `coe/signatures`; served via `signature-master/{id}/file`       |
 
 Exports: `Concerns/ExportsCoeMaster` → `ExportsMasterGrid::renderMasterExport`
 (csv / excel / pdf / print, audit-logged). Client-side grids print with
@@ -1208,21 +1207,21 @@ system row excluded); the subject's faculty writes them all.
   `PURPOSE_FREEZE` (default, keys `coe_freeze_otp:*`, unchanged) and `PURPOSE_VIEW`.
 - **Rajbhasha View Original Paper needs an OTP, every time** (`RajbhashaPaperService`
   `sendViewOtp` / `verifyViewOtp` / `takeViewPass`):
-  1. View Original Paper or the original's See Attachment opens the shared OTP modal
-     (`partials/freeze_modal`, retitled "Verify OTP"), which sends
-     `POST my-question-paper/{paper}/original-otp`. The number is the login's
-     `user_credentials.mobile_no`, else `employee_master.mobile`.
-  2. `POST …/original-otp/verify` with the right code puts a one-time pass for that
-     paper in the session (`coe_qp_view_pass.{id}`, 10 min).
-  3. `GET …/original` uses the pass up; without one → 403. So every view needs a new OTP,
-     and an OTP opens only its own paper. A browser (non-JSON) GET is 404 and doesn't
-     use the pass. Both POSTs are `throttle:10,1`; the code is checked by
-     `FreezeQuestionPaperRequest`.
-  The pass lives in the session only: logout (`session()->invalidate()`) or session
-  expiry drops it, so after a new login the OTP is asked for again (tested in
-  `test_a_new_login_needs_the_otp_again`). An OTP *code* sent before is in the cache by
-  user + paper and still works for its 10 min.
-  View Translated Paper, and the faculty / admin original views, need no OTP.
+    1. View Original Paper or the original's See Attachment opens the shared OTP modal
+       (`partials/freeze_modal`, retitled "Verify OTP"), which sends
+       `POST my-question-paper/{paper}/original-otp`. The number is the login's
+       `user_credentials.mobile_no`, else `employee_master.mobile`.
+    2. `POST …/original-otp/verify` with the right code puts a one-time pass for that
+       paper in the session (`coe_qp_view_pass.{id}`, 10 min).
+    3. `GET …/original` uses the pass up; without one → 403. So every view needs a new OTP,
+       and an OTP opens only its own paper. A browser (non-JSON) GET is 404 and doesn't
+       use the pass. Both POSTs are `throttle:10,1`; the code is checked by
+       `FreezeQuestionPaperRequest`.
+       The pass lives in the session only: logout (`session()->invalidate()`) or session
+       expiry drops it, so after a new login the OTP is asked for again (tested in
+       `test_a_new_login_needs_the_otp_again`). An OTP _code_ sent before is in the cache by
+       user + paper and still works for its 10 min.
+       View Translated Paper, and the faculty / admin original views, need no OTP.
 - **Templates are Blade files** in `faculty_question_paper/templates/` (`standard`,
   `multi_section`, `case_study`, `omr`, shared `_head`, `_section`), registered in
   `FacultyQuestionPaperController::TEMPLATES`. COE sends templates as .docx; convert them
@@ -1278,12 +1277,13 @@ system row excluded); the subject's faculty writes them all.
   in-service course's OTs spread over many batches, so each batch is generated separately, on
   both Roll Numbers and UPC. Freeze is per row; no unfreeze. **Generating again never
   changes a code already given**: only OTs without a code for the subject get one, numbered on
-  from the course + batch + subject's highest code of that prefix. **No hand edit**: delete a pending code and
-  Generate again. Two screens: the OT list (`index`: OT Name, User Name from `user_credentials`,
+  from the course + batch + subject's highest code of that prefix. **Hand edit of a pending code**
+  (2026-12-16, one OT's codes → Edit; refused when frozen, taken in the subject, or given to a
+  faculty on a not-Closed drive). Two screens: the OT list (`index`: OT Name, User Name from `user_credentials`,
   one column per course with the OT's code count, Status = Frozen once all their codes are,
   View; filters Course, Status; a checkbox per OT, and Delete / Freeze Selected act on every code
   of the ticked OTs, frozen ones kept) and one OT's codes (`ot`, opened by a count with `?course=` or by
-  View: Course, Subject, Unique Code, Status, Freeze / Delete, Delete / Freeze Selected). The
+  View: Course, Subject, Unique Code, Status, Edit / Freeze / Delete, Delete / Freeze Selected). The
   Generate modal is the shared partial `unique_participant_code/_generate`.
 - **Roll No ↔ Unique Code Mapping** (`RollCodeMapping`): read-only, confidential (undoes
   the anonymity), COE only. One row per OT per subject code (+ one "Unique code missing" row
@@ -1400,14 +1400,14 @@ All rules in `ResultMarksService` (RMS) and `MarksModeration`.
 ## Marksheets and signatures (`MarksheetService`)
 
 - **One marksheet per OT per examination drive** (2026-11-27): `coe_marksheets.examination_drive_id`
-  + unique (drive, OT), migration `2026_11_27_000001_make_coe_marksheets_per_drive` (deleted the
-  unpublished course-wise rows; published ones stay as legacy, drive NULL). Generated **on GET**
-  for every OT with a Pass/Fail on that drive's merit (`meritSheets()` is per drive), number
-  `MS/{COURSE}/{year}/{0001}` with the serial running on **per course** across its drives.
-  A marksheet is addressed by its **sheet key**: the drive id, or `c<course pk>` for a legacy
-  one (`marksheet-generation/view/{sheet}/{ot}`, `?sheet=` on Verify, `sheet` on publish).
-  View & Verify Selected takes one drive at a time. Re-exam: opens once the main **drive's** merit
-  shows Pass / Fail; `reexamMerit()` uses the main drive's ranking and columns.
+    - unique (drive, OT), migration `2026_11_27_000001_make_coe_marksheets_per_drive` (deleted the
+      unpublished course-wise rows; published ones stay as legacy, drive NULL). Generated **on GET**
+      for every OT with a Pass/Fail on that drive's merit (`meritSheets()` is per drive), number
+      `MS/{COURSE}/{year}/{0001}` with the serial running on **per course** across its drives.
+      A marksheet is addressed by its **sheet key**: the drive id, or `c<course pk>` for a legacy
+      one (`marksheet-generation/view/{sheet}/{ot}`, `?sheet=` on Verify, `sheet` on publish).
+      View & Verify Selected takes one drive at a time. Re-exam: opens once the main **drive's** merit
+      shows Pass / Fail; `reexamMerit()` uses the main drive's ranking and columns.
 - Signing in strict order **UDC (Prepared By) → AAO (Compared By) → COE (Controller of
   Examination)**. **Signer = the person assigned in Signature Master** (2026-12-04): the login
   whose `user_id` is an Active row's `employee_master_pk` signs as that row's designation
@@ -1428,7 +1428,7 @@ All rules in `ResultMarksService` (RMS) and `MarksModeration`.
   into the subject drive's marksheet (see New functionality). Dummy courses are drive-wise as above.
 - Print: `marksheet/show.blade.php` prints A4 via `window.print()` with `@page { margin: 0 }`, so the browser adds no date / title / URL (the sheet pads 12mm itself). The sheet
   itself doesn't print the marksheet number; under the table it has a blank
-  "Remarks: ____" line (handwritten) next to Result. The LBSNAA logo
+  "Remarks: \_\_\_\_" line (handwritten) next to Result. The LBSNAA logo
   (`images/lbsnaa_logo.jpg`) sits centred behind the sheet as a 12% opacity watermark
   (`.ms-watermark`, also printed). View Marksheet's Download is a server PDF
   (`MarksheetDocument`, 2026-12-09) from the same templates, so a template change shows in both.
