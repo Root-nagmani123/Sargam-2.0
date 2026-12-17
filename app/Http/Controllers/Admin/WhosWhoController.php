@@ -482,8 +482,11 @@ class WhosWhoController extends Controller
             ->filter()
             ->unique()
             ->values();
+        // student_master.highest_stream_pk holds ids of `highest_stream` (the FC form's
+        // "Highest Qualification Stream": 1 Engineering … 10 Engineering & Management), not of
+        // stream_master (ids from 10, a degree's subject), so stream_master showed N/A (or, for 10, "GENERAL").
         $streamsByPk = $streamPks->isNotEmpty()
-            ? DB::table('stream_master')->whereIn('pk', $streamPks)->pluck('stream_name', 'pk')
+            ? DB::table('highest_stream')->whereIn('pk', $streamPks)->pluck('highest_stream', 'pk')
             : collect();
 
         // Log results
