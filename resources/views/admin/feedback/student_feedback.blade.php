@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.css">
 <script src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13"></script>
 {{-- Page layer shared with the sibling Session Feedback view; chrome is programme-dt (custom.css) --}}
-<link rel="stylesheet" href="{{ asset('css/session-feedback-trainee.css') }}?v={{ @filemtime(public_path('css/session-feedback-trainee.css')) ?: time() }}">
+<link rel="stylesheet" href="{{ asset('css/session-feedback.css') }}?v={{ @filemtime(public_path('css/session-feedback.css')) ?: time() }}">
 
     <div class="container-fluid sf-page py-3">
         <x-breadcrum title="Session Feedback" :showBack="false">
