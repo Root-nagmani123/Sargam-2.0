@@ -12,8 +12,10 @@ Each COE change gets a line here; the details live in its section below.
   under the set cards of an objective paper (Add Question Paper / Edit Original Paper / Edit &
   Self-Translate) a row **Who can see your answer Key**: LDC (COE Section), UDC (COE Section), AAO
   (COE Section), Evaluating Faculty, Rajbhasha; **nothing ticked to start with** (decided: only whom the
-  faculty ticks sees it). In the different-questions mode the row stands where the Shuffle / Keep linked
-  options were (they show in the same-questions mode only, as Figma). Real control (decided):
+  faculty ticks sees it). The row stands where the Shuffle / Keep linked options were: those two are
+  **no longer on the screen** for faculty or Rajbhasha, in either mode (tester, screen only: they stay
+  in the page hidden, `d-none`, with their saved values, on by default, so Sets B … are made as before).
+  Real control (decided):
   LDC = Spatie role **COE**, UDC / AAO = their roles (decided "LDC is COE"); on COE's Question Paper
   list (View Original / Translated, print) the key shows after the paper only to a ticked role;
   **Rajbhasha** sees it (read-only on Translate, after View Original / Translated) only when ticked

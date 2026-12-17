@@ -187,8 +187,10 @@
                         </div>
                         <p class="coe-sets__hint">{{ \App\Support\COE\PaperSets::MIN }}–{{ \App\Support\COE\PaperSets::MAX }} sets per paper</p>
 
-                        {{-- They shape the same-questions sets only (Figma shows them only there). --}}
-                        <div class="coe-sets-options" data-only="shuffled">
+                        {{-- Not shown (tester, 2026-12-18: off the screen for faculty and Rajbhasha, in both
+                             modes). Still in the page with their saved values (on by default), so the
+                             same-questions sets are made as before. --}}
+                        <div class="coe-sets-options d-none" data-only="shuffled" aria-hidden="true">
                             <div class="form-check">
                                 <input class="form-check-input" type="checkbox" id="setsShuffle" @disabled($setsLocked) @checked($paperSets['sets']['shuffle'] ?? true)>
                                 <label class="form-check-label" for="setsShuffle">Shuffle questions within each section</label>
