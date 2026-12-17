@@ -268,8 +268,9 @@ Route::middleware(['auth', EnsureMenuPermission::class.':data_migration_students
 
 // course enrollment route
 // routes/web.php
-// Behind auth: these read and write the trainee roster (names, emails, mobiles).
-Route::middleware('auth')->group(function () {
+// These read and write the trainee roster (names, emails, mobiles): staff holding the
+// New Course Enrollment menu permission only, not every signed-in login.
+Route::middleware(['auth', EnsureMenuPermission::class.':new_course_enrollment'])->group(function () {
     Route::get('/enrollment/create', [EnrollementController::class, 'create'])->name('enrollment.create');
     Route::post('/enrollment/store', [EnrollementController::class, 'store'])->name('enrollment.store');
     Route::post('/enrollment/filter-students', [EnrollementController::class, 'filterStudents'])->name('enrollment.filterStudents');
@@ -277,7 +278,7 @@ Route::middleware('auth')->group(function () {
 // Server-side DataTables feed + full pk list for the enrolment student picker.
 // Behind auth — they return the full student roster / all matching pks, so they must
 // never be reachable without a session (callers are the admin enrolment page only).
-Route::middleware('auth')->group(function () {
+Route::middleware(['auth', EnsureMenuPermission::class.':new_course_enrollment'])->group(function () {
     Route::get('/enrollment/students-data', [EnrollementController::class, 'studentsData'])->name('enrollment.studentsData');
     Route::get('/enrollment/students-all-pks', [EnrollementController::class, 'studentsAllPks'])->name('enrollment.studentsAllPks');
 });
@@ -295,7 +296,7 @@ Route::get('admin/student-report/export', [EnrollementController::class, 'Studen
 
 //ajax list enrolled students
 // Get enrolled students with filtering, and export them
-Route::middleware('auth')->group(function () {
+Route::middleware(['auth', EnsureMenuPermission::class.':new_course_enrollment'])->group(function () {
     Route::get('/enrollment/enrolled-students', [EnrollementController::class, 'getEnrolledStudents'])
         ->name('enrollment.getEnrolled');
     Route::get('/enrollment/export-enrolled', [EnrollementController::class, 'exportEnrolledStudents'])
@@ -455,7 +456,8 @@ Route::get('/admin/peer/courses/{eventId}', [PeerEvaluationController::class, 'g
 
 // Enrollment edit routes
 // Registered last: /enrollment/{student} would otherwise capture /enrollment/store.
-Route::middleware('auth')->group(function () {
+// Course wise OTs List (student-courses) also links to edit, so its holders keep it.
+Route::middleware(['auth', EnsureMenuPermission::class.':new_course_enrollment,course_wise_ots_list'])->group(function () {
     Route::get('/enrollment/{student}/edit', [EnrollementController::class, 'edit'])->name('enrollment.edit');
     Route::post('/enrollment/{student}', [EnrollementController::class, 'update'])->name('enrollment.update');
 });

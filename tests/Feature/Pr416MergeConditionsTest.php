@@ -12,7 +12,8 @@ use Tests\TestCase;
  * head 3569cd811 and passes once the fix is in.
  *
  * Condition 1 (F-001): the full Exemption Data PDF renders under a 512M limit.
- * Condition 2 (F-002): no enrolment route answers without a session; per_page is capped.
+ * Condition 2 (F-002): no enrolment route answers without a session or to a login without the
+ * New Course Enrollment permission (a trainee included); per_page is capped.
  * Condition 3 (F-003): an issue whose reported_by is shared by two logins carries no OT code.
  */
 class Pr416MergeConditionsTest extends TestCase
@@ -52,6 +53,99 @@ class Pr416MergeConditionsTest extends TestCase
             $this->markTestSkipped('needs more than 100 enrolled students to show the cap');
         }
         $this->assertCount(100, $response->json('data'));
+    }
+
+    public function test_a_trainee_login_is_refused_on_every_enrolment_route(): void
+    {
+        $trainee = $this->officerTrainee();
+        $victim = DB::table('student_master')->whereNotNull('generated_OT_code')
+            ->where('generated_OT_code', '!=', '')->orderBy('pk')->first();
+        if (! $victim) {
+            $this->markTestSkipped('needs a coded student');
+        }
+
+        foreach ($this->enrolmentRequests((int) $victim->pk) as [$method, $uri]) {
+            app('auth')->forgetGuards();
+            $this->as($trainee, ['Officer Trainee'])->json($method, $uri)->assertForbidden();
+        }
+
+        // The write the gate exists for: before it, this changed another trainee's OT code.
+        app('auth')->forgetGuards();
+        $this->as($trainee, ['Officer Trainee'])->post("/enrollment/{$victim->pk}", [
+            'first_name' => 'X', 'last_name' => 'Y', 'email' => 'pr416-'.$victim->pk.'@example.invalid',
+            'contact_no' => '9000000000', 'service_master_pk' => (int) DB::table('service_master')->min('pk'),
+            'user_id' => (string) $victim->user_id, 'generated_OT_code' => 'ZZ416',
+        ])->assertForbidden();
+        $this->assertSame($victim->generated_OT_code, DB::table('student_master')->where('pk', $victim->pk)->value('generated_OT_code'));
+    }
+
+    public function test_a_new_course_enrollment_holder_reaches_the_enrolment_routes(): void
+    {
+        $staff = $this->staffHolding('new_course_enrollment');
+        $student = (int) DB::table('student_master')->min('pk');
+
+        $this->as($staff, [])->getJson('/enrollment/enrolled-students?per_page=5')->assertOk();
+        app('auth')->forgetGuards();
+        $this->as($staff, [])->get("/enrollment/{$student}/edit")->assertOk();
+    }
+
+    public function test_a_course_wise_ots_list_holder_keeps_only_the_edit_screen(): void
+    {
+        $staff = $this->staffHolding('course_wise_ots_list', 'new_course_enrollment');
+        $student = (int) DB::table('student_master')->min('pk');
+
+        // Course wise OTs List links each row to the edit screen.
+        $this->as($staff, [])->get("/enrollment/{$student}/edit")->assertOk();
+        app('auth')->forgetGuards();
+        $this->as($staff, [])->getJson('/enrollment/enrolled-students?per_page=5')->assertForbidden();
+    }
+
+    /** @return list<array{0: string, 1: string}> */
+    private function enrolmentRequests(int $student): array
+    {
+        return [
+            ['GET', '/enrollment/create'],
+            ['POST', '/enrollment/store'],
+            ['POST', '/enrollment/filter-students'],
+            ['GET', '/enrollment/students-data'],
+            ['GET', '/enrollment/students-all-pks'],
+            ['GET', '/enrollment/enrolled-students?per_page=100'],
+            ['GET', '/enrollment/export-enrolled?type=excel'],
+            ['GET', "/enrollment/{$student}/edit"],
+            ['POST', "/enrollment/{$student}"],
+        ];
+    }
+
+    /**
+     * A fresh staff login given an existing role that grants $permission (and, when named,
+     * not $without), so the test never depends on a real account's other roles.
+     */
+    private function staffHolding(string $permission, ?string $without = null): User
+    {
+        $roles = DB::table('roles as r')
+            ->join('role_has_permissions as rp', 'rp.role_id', '=', 'r.id')
+            ->join('permissions as p', 'p.id', '=', 'rp.permission_id')
+            ->where('p.name', $permission)->where('r.name', '!=', 'Super Admin')
+            ->pluck('r.name', 'r.id');
+        $role = $roles->first(function ($name, $id) use ($without) {
+            return $without === null || ! DB::table('role_has_permissions as rp')
+                ->join('permissions as p', 'p.id', '=', 'rp.permission_id')
+                ->where('rp.role_id', $id)->where('p.name', $without)->exists();
+        });
+        if ($role === null) {
+            $this->markTestSkipped("no role grants {$permission}".($without ? " without {$without}" : ''));
+        }
+
+        $user = User::findOrFail(DB::table('user_credentials')->insertGetId([
+            'user_name' => 'pr416-staff-'.bin2hex(random_bytes(4)),
+            'user_category' => 'E',
+            'user_id' => 0,
+            'first_name' => 'PR416',
+            'last_name' => 'Staff',
+        ]));
+        $user->assignRole($role);
+
+        return $user;
     }
 
     public function test_an_issue_whose_reporter_id_is_shared_by_two_logins_carries_no_ot_code(): void
