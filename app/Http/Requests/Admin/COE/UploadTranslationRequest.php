@@ -23,7 +23,16 @@ class UploadTranslationRequest extends FormRequest
     {
         return [
             'paper_html' => ['required', 'string', 'max:2000000'],
+            // Different questions in each set, translated set by set: Sets B, C … (paper_html is Set A).
+            'set_html' => ['nullable', 'array', 'max:'.(\App\Support\COE\PaperSets::MAX - 1)],
+            'set_html.*' => ['nullable', 'string', 'max:2000000'],
         ];
+    }
+
+    /** @return list<string> */
+    public function setHtml(): array
+    {
+        return array_values(array_map('strval', (array) $this->input('set_html', [])));
     }
 
     /**

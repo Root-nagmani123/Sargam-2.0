@@ -10,6 +10,7 @@ use App\Http\Requests\Admin\COE\UploadTranslationRequest;
 use App\Services\COE\QuestionPaperLogger;
 use App\Services\COE\QuestionPaperNotifier;
 use App\Services\COE\QuestionPaperService;
+use App\Support\COE\PaperSets;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -149,87 +150,33 @@ class FacultyQuestionPaperController extends Controller
                 ->with('error', $this->papers->lockedMessage($row));
         }
 
+        $editorHtml = $this->papers->editorHtmlFor($facultyPk, $paper, $found);
+
         return view('admin.coe.question_paper_editor', [
             'pageTitle' => 'Add Question Paper',
             'paper' => $row,
-            'editorHtml' => $this->papers->editorHtmlFor($facultyPk, $paper, $found),
+            'editorHtml' => $editorHtml,
             'templates' => self::TEMPLATES,
             'listUrl' => route('admin.coe.faculty-question-paper.index'),
             'saveUrl' => route('admin.coe.faculty-question-paper.upload', $paper),
             'hiddenUrl' => route('admin.coe.faculty-question-paper.hidden', $paper),
-            'setsUrl' => route('admin.coe.faculty-question-paper.sets', $paper),
             'watermark' => $this->paperStamp($request),
+            // Sets A, B, C … are made here (Figma "Add Question Paper", 2026-12-16).
+            'setsEditor' => true,
+            'paperSets' => $this->papers->editorSetsFor($found['paper'], $editorHtml),
+            // Online / Offline Objective: the answer key is given with the paper (AnswerKey).
+            'keyEditor' => $row['objective'],
+            'answerKey' => $found['paper']?->answerKey(),
         ]);
     }
 
     /**
-     * Create multiple paper sets: one master paper shuffled per set, or
-     * different questions in each set. ?mode=independent opens the second.
-     * Same access as Add Question Paper.
-     *
-     * shortcut: design-first - the paper's facts are real but the questions are
-     * SAMPLE data and nothing is saved; replace sampleSets() with stored
-     * sections/questions (and guard the page like the editor) when sets are wired.
+     * The old Create multiple paper sets page (design only, sample questions): the sets are
+     * made on Add Question Paper since 2026-12-16, so its address opens that page.
      */
-    public function sets(Request $request, int $paper)
+    public function sets(int $paper)
     {
-        $row = $this->papers->findForFaculty($this->facultyPk(), $paper);
-        abort_if($row === null, 404);
-
-        if (! $row['editable']) {
-            return redirect()->route('admin.coe.faculty-question-paper.index')
-                ->with('error', $this->papers->lockedMessage($row));
-        }
-
-        return view('admin.coe.faculty_question_paper.sets', [
-            'paper' => $row,
-            'mode' => $request->query('mode') === 'independent' ? 'independent' : 'shuffled',
-            'editorUrl' => route('admin.coe.faculty-question-paper.create', $paper),
-            'sample' => $this->sampleSets(),
-        ]);
-    }
-
-    /**
-     * SAMPLE blueprint and questions for the sets page (see sets()).
-     *
-     * @return array{sections: list<array{title:string, kind:string, count:int, marks:int}>, master: list<array{s:int, text:string}>, independent: list<list<array{s:int, text:string}>>}
-     */
-    private function sampleSets(): array
-    {
-        $master = [
-            ['s' => 0, 'text' => 'Explain the relationship between law and ethics.'],
-            ['s' => 0, 'text' => 'What is meant by integrity in public service?'],
-            ['s' => 0, 'text' => 'Define conflict of interest with one example.'],
-            ['s' => 0, 'text' => 'Distinguish between accountability and responsibility.'],
-            ['s' => 0, 'text' => 'What is the role of a code of conduct?'],
-            ['s' => 1, 'text' => 'Discuss ethical decision-making in public administration.'],
-            ['s' => 1, 'text' => 'Examine how transparency strengthens institutional accountability.'],
-            ['s' => 1, 'text' => 'Analyse a conflict between legal duty and moral judgement.'],
-            ['s' => 1, 'text' => 'Evaluate the role of integrity in preventing corruption.'],
-            ['s' => 1, 'text' => 'Explain the principles of natural justice with suitable examples.'],
-        ];
-
-        return [
-            'sections' => [
-                ['title' => 'Section A · Short answers', 'kind' => 'short-answer', 'count' => 5, 'marks' => 4],
-                ['title' => 'Section B · Long answers', 'kind' => 'long-answer', 'count' => 5, 'marks' => 16],
-            ],
-            'master' => $master,
-            // Independent mode: Set A complete, Set B part-built, the rest empty.
-            'independent' => [
-                $master,
-                [
-                    ['s' => 0, 'text' => 'Define the concept of administrative discretion.'],
-                    ['s' => 0, 'text' => 'Explain the importance of impartiality in public service.'],
-                    ['s' => 0, 'text' => 'What is meant by the rule of law?'],
-                    ['s' => 0, 'text' => 'Describe one safeguard against misuse of public office.'],
-                    ['s' => 0, 'text' => 'How does a citizen charter promote accountability?'],
-                    ['s' => 1, 'text' => 'Discuss the ethical challenges of using discretion in governance.'],
-                    ['s' => 1, 'text' => 'Evaluate the relationship between civil service neutrality and democracy.'],
-                    ['s' => 1, 'text' => 'Analyse the role of ethical leadership in organisational culture.'],
-                ],
-            ],
-        ];
+        return redirect()->route('admin.coe.faculty-question-paper.create', $paper);
     }
 
     /**
@@ -258,9 +205,10 @@ class FacultyQuestionPaperController extends Controller
      */
     public function upload(UploadQuestionPaperRequest $request, int $paper): JsonResponse
     {
-        $qp = $this->papers->saveOriginalPaper($this->facultyPk(), $paper, $request->input('paper_html'));
+        $qp = $this->papers->saveOriginalPaper($this->facultyPk(), $paper, $request->input('paper_html'),
+            $request->setsInput(), $request->setHtml(), $request->answerKeyInput());
         $this->log->record(QuestionPaperLogger::ROLE_FACULTY, QuestionPaperLogger::MODULE_PAPER,
-            $qp->version > 1 ? QuestionPaperLogger::UPDATED : QuestionPaperLogger::CREATED, $qp, 'V'.$qp->version);
+            $qp->version > 1 ? QuestionPaperLogger::UPDATED : QuestionPaperLogger::CREATED, $qp, 'V'.$qp->version.$this->setsDetail($qp));
         $this->notify->sentForTranslation($qp);
 
         return response()->json(['message' => $qp->version > 1
@@ -305,15 +253,21 @@ class FacultyQuestionPaperController extends Controller
                 ->with('error', QuestionPaperService::TRANSLATION_LOCKED_MESSAGE);
         }
 
+        $editorHtml = $this->papers->editorHtmlFor($facultyPk, $paper, $found);
+
         return view('admin.coe.question_paper_editor', [
             'pageTitle' => 'Edit & Self-Translate',
             'paper' => $found['row'],
-            'editorHtml' => $this->papers->editorHtmlFor($facultyPk, $paper, $found),
+            'editorHtml' => $editorHtml,
             'templates' => self::TEMPLATES,
             'listUrl' => route('admin.coe.faculty-question-paper.index'),
             'saveUrl' => route('admin.coe.faculty-question-paper.self.store', $paper),
             'hiddenUrl' => route('admin.coe.faculty-question-paper.hidden', $paper),
             'watermark' => $this->paperStamp($request),
+            'setsEditor' => true,
+            'paperSets' => $this->papers->editorSetsFor($found['paper'], $editorHtml),
+            'keyEditor' => $found['row']['objective'],
+            'answerKey' => $found['paper']?->answerKey(),
         ]);
     }
 
@@ -323,9 +277,10 @@ class FacultyQuestionPaperController extends Controller
      */
     public function storeSelfEdit(UploadQuestionPaperRequest $request, int $paper): JsonResponse
     {
-        $qp = $this->papers->saveOriginalSelf($this->facultyPk(), $paper, $request->input('paper_html'));
+        $qp = $this->papers->saveOriginalSelf($this->facultyPk(), $paper, $request->input('paper_html'),
+            $request->setsInput(), $request->setHtml(), $request->answerKeyInput());
         $this->log->record(QuestionPaperLogger::ROLE_FACULTY, QuestionPaperLogger::MODULE_PAPER,
-            QuestionPaperLogger::UPDATED, $qp, 'V'.$qp->version.' · self-translate');
+            QuestionPaperLogger::UPDATED, $qp, 'V'.$qp->version.$this->setsDetail($qp).' · self-translate');
 
         return response()->json([
             'message' => 'Question paper updated (V'.$qp->version.'). It stays with you: update the translation now, then freeze it.',
@@ -365,13 +320,19 @@ class FacultyQuestionPaperController extends Controller
             'saveUrl' => route('admin.coe.faculty-question-paper.translation.store', $paper),
             'hiddenUrl' => route('admin.coe.faculty-question-paper.hidden', $paper),
             'watermark' => $this->paperStamp($request),
+            'setsNote' => PaperSets::translationNote($qp->sets()),
+            // The set cards, locked, as on Rajbhasha's Translate page (2026-12-17).
+            'translationSets' => $this->papers->editorSetsFor($qp, $html),
+            // An objective paper's key, shown read-only on the translation (AnswerKey).
+            'answerKey' => $qp->answerKey(),
+            'keySets' => $qp->sets(),
         ]);
     }
 
     /** Upload Paper on Edit Translated Paper: still Pending Verification, to freeze. */
     public function storeTranslation(UploadTranslationRequest $request, int $paper): JsonResponse
     {
-        $qp = $this->papers->saveTranslatedPaper($this->facultyPk(), $paper, $request->input('paper_html'));
+        $qp = $this->papers->saveTranslatedPaper($this->facultyPk(), $paper, $request->input('paper_html'), $request->setHtml());
         $this->log->record(QuestionPaperLogger::ROLE_FACULTY, QuestionPaperLogger::MODULE_TRANSLATION, QuestionPaperLogger::UPDATED, $qp, 'of V'.$qp->version);
 
         return response()->json(['message' => 'Translated question paper updated. Freeze it to publish.']);
@@ -399,7 +360,7 @@ class FacultyQuestionPaperController extends Controller
     public function original(Request $request, int $paper): JsonResponse
     {
         $qp = $this->papers->originalPaperFor($this->facultyPk(), $paper);
-        $response = $this->paperViewer($request, $qp->original_file_path, $qp->original_file_name);
+        $response = $this->paperViewer($request, $qp->original_file_path, $qp->original_file_name, $qp->sets(), $qp->answerKey());
         $this->log->record(QuestionPaperLogger::ROLE_FACULTY, QuestionPaperLogger::MODULE_PAPER, QuestionPaperLogger::VIEWED, $qp, 'V'.$qp->version);
 
         return $response;
@@ -409,10 +370,18 @@ class FacultyQuestionPaperController extends Controller
     public function translated(Request $request, int $paper): JsonResponse
     {
         $qp = $this->papers->translatedPaperFor($this->facultyPk(), $paper);
-        $response = $this->paperViewer($request, $qp->translated_file_path, $qp->translated_file_name);
+        $response = $this->paperViewer($request, $qp->translated_file_path, $qp->translated_file_name, $qp->sets(), $qp->answerKey());
         $this->log->record(QuestionPaperLogger::ROLE_FACULTY, QuestionPaperLogger::MODULE_TRANSLATION, QuestionPaperLogger::VIEWED, $qp);
 
         return $response;
+    }
+
+    /** " · 4 sets, same questions · with answer key" after the version in the logs; nothing for a single paper. */
+    private function setsDetail(\App\Models\QuestionPaper $qp): string
+    {
+        $summary = PaperSets::summary($qp->sets());
+
+        return ($summary === '' ? '' : ' · '.$summary).\App\Support\COE\AnswerKey::summary($qp->answerKey());
     }
 
     /** The logged-in faculty, or 404: no one else has papers here. */

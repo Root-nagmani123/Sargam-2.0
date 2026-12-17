@@ -3,7 +3,9 @@
 namespace App\Services\COE;
 
 use App\Models\QuestionPaper;
+use App\Support\COE\AnswerKey;
 use App\Support\COE\PaperHtmlSanitizer;
+use App\Support\COE\PaperSets;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -15,7 +17,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  */
 class QuestionPaperStorage
 {
-    public function __construct(private PaperHtmlSanitizer $sanitizer)
+    public function __construct(private PaperHtmlSanitizer $sanitizer, private PaperSets $sets, private AnswerKey $keys)
     {
     }
 
@@ -58,17 +60,20 @@ class QuestionPaperStorage
     /**
      * A stored paper for the read-only viewer, never as a file: an editor paper
      * as its cleaned HTML, a Word file (an older upload or translation) as base64
-     * for the browser to lay out.
+     * for the browser to lay out. A paper with sets ($sets, QuestionPaper::sets()) shows every
+     * set one after another: a shuffled paper's Sets B, C … are built from the stored master.
      *
      * @return array{format:string, content:string}
      */
-    public function forViewer(?string $path, string $name): array
+    public function forViewer(?string $path, string $name, ?array $sets = null, ?array $answerKey = null): array
     {
         $contents = $this->contents($path);
         abort_if($contents === null, 404);
 
         return str_ends_with(strtolower($name), '.html')
-            ? ['format' => 'html', 'content' => $this->sanitizer->fromDocument($contents)]
+            ? ['format' => 'html', 'content' => $this->sets->expand($html = $this->sanitizer->fromDocument($contents), $sets)
+                // An objective paper's answer key after it (built here, every text escaped).
+                .$this->keys->render($html, $sets, $answerKey)]
             : ['format' => 'docx', 'content' => base64_encode($contents)];
     }
 

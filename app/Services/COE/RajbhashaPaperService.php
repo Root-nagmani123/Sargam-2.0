@@ -3,7 +3,9 @@
 namespace App\Services\COE;
 
 use App\Models\QuestionPaper;
+use App\Support\COE\AnswerKey;
 use App\Support\COE\PaperHtmlSanitizer;
+use App\Support\COE\PaperSets;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -47,6 +49,8 @@ class RajbhashaPaperService
         private QuestionPaperStorage $files,
         private PaperHtmlSanitizer $sanitizer,
         private FreezeOtpService $otp,
+        private AnswerKey $keys,
+        private PaperSets $sets,
     ) {
     }
 
@@ -205,7 +209,7 @@ class RajbhashaPaperService
      *
      * @throws ValidationException when it has been sent already, or the translation is blank
      */
-    public function saveTranslation(int $paperId, string $html): QuestionPaper
+    public function saveTranslation(int $paperId, string $html, array $setHtml = []): QuestionPaper
     {
         $paper = $this->find($paperId);
         if (! $this->isTranslatable($paper)) {
@@ -216,24 +220,42 @@ class RajbhashaPaperService
             'translated_by' => auth()->id(),
             'translated_at' => now(),
             'status' => QuestionPaper::STATUS_TRANSLATED,
-        ]);
+        ], $setHtml);
     }
 
     /**
      * Stores the translation written in the editor as .html in place of the
      * paper's current one - for Rajbhasha, and for the faculty while it is Pending
      * Verification. $allowed is checked again on the locked row; $changes go on the row too.
+     * $setHtml: a paper with different questions in each set, translated set by set in the
+     * editor (2026-12-17): $html is Set A, these Sets B, C …; they are stored together again
+     * (PaperSets::combine()). Without them $html is the whole paper.
      *
      * @param  callable(QuestionPaper): bool  $allowed
      *
      * @throws ValidationException when $allowed fails ($lockedMessage), or the translation is blank
      */
-    public function replaceTranslation(QuestionPaper $paper, string $html, callable $allowed, string $lockedMessage, array $changes = []): QuestionPaper
+    public function replaceTranslation(QuestionPaper $paper, string $html, callable $allowed, string $lockedMessage, array $changes = [], array $setHtml = []): QuestionPaper
     {
         $clean = $this->sanitizer->clean($html);
         if ($this->sanitizer->isBlank($clean)) {
             throw ValidationException::withMessages(['paper_html' => 'Write the translated paper before uploading it.']);
         }
+        $sets = $paper->sets();
+        if ($setHtml !== [] && ($sets['mode'] ?? null) === PaperSets::INDEPENDENT) {
+            $all = [$clean];
+            for ($k = 1; $k < (int) $sets['count']; $k++) {
+                $set = $this->sanitizer->clean((string) ($setHtml[$k - 1] ?? ''));
+                if ($this->sanitizer->isBlank($set)) {
+                    throw ValidationException::withMessages(['set_html' => 'Translate Set '.PaperSets::letter($k).' before uploading the paper.']);
+                }
+                $all[] = $set;
+            }
+            $clean = $this->sets->combine($all);
+        }
+        // An objective paper's key follows its questions: the translation must keep every numbered one
+        // (Rajbhasha does not see the key, so the message does not name it).
+        $this->keys->checkTranslation($clean, $paper->sets(), $paper->answerKey());
 
         $path = $this->files->store($paper->examination_drive_id, $paper->paper_code.'_hindi', 'html', null,
             $this->sanitizer->toDocument($paper->paper_name.' (Hindi)', $clean));

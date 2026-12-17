@@ -20,6 +20,7 @@ use App\Services\COE\QuestionPaperNotifier;
 use App\Services\COE\RajbhashaPaperService;
 use App\Services\NotificationService;
 use App\Support\COE\PaperHtmlSanitizer;
+use App\Support\COE\PaperSets;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Log\Events\MessageLogged;
@@ -251,33 +252,330 @@ class FacultyQuestionPaperUploadTest extends TestCase
             ->assertDontSee('name="question_paper"', false);
     }
 
-    public function test_sets_page_opens_from_the_editor_in_either_mode_and_locks_with_it(): void
+    public function test_sets_are_made_on_add_question_paper_and_the_old_sets_page_opens_it(): void
     {
-        $sets = route('admin.coe.faculty-question-paper.sets', $this->paperId);
+        $create = route('admin.coe.faculty-question-paper.create', $this->paperId);
 
-        $this->actingAs($this->faculty)
-            ->get(route('admin.coe.faculty-question-paper.create', $this->paperId))
-            ->assertSee($sets, false);
-
-        $this->actingAs($this->faculty)->get($sets)
+        // Template beside "1. Configure your sets"; always sets (no single-paper switch, as in Figma), same questions to start with.
+        $this->actingAs($this->faculty)->get($create)
             ->assertOk()
-            ->assertSee('Create multiple paper sets')
-            ->assertSee('data-mode="shuffled"', false);
-        $this->actingAs($this->faculty)->get($sets.'?mode=independent')
-            ->assertSee('data-mode="independent"', false);
-        $this->actingAs($this->faculty)->get($sets.'?mode=other')
-            ->assertSee('data-mode="shuffled"', false);
+            ->assertSee('1. Configure your sets')
+            ->assertDontSee('id="setsOn"', false)
+            ->assertSee('data-mode="shuffled"', false)
+            ->assertSee('Same questions, different order')
+            ->assertSee('Different questions in each set')
+            ->assertDontSee('Create multiple sets');
 
-        $this->actingAs($this->faculty)
-            ->get(route('admin.coe.faculty-question-paper.sets', $this->paperId + 100000))
-            ->assertNotFound();
-        $this->actingAs($this->nonFaculty())->get($sets)->assertForbidden();
+        $this->actingAs($this->faculty)->get(route('admin.coe.faculty-question-paper.sets', $this->paperId))
+            ->assertRedirect($create);
 
-        // Locked exactly when the editor is (here: the CC has not approved the drive).
-        $this->map->drive->update(['cc_status' => ExaminationDrive::CC_PENDING]);
-        $this->actingAs($this->faculty)->get($sets)
-            ->assertRedirect(route('admin.coe.faculty-question-paper.index'))
-            ->assertSessionHas('error', fn ($m) => str_contains($m, 'Course Coordinator has not approved'));
+        // Rajbhasha's Translate Question Paper has no sets of its own.
+        $this->write()->assertOk();
+        $rajbhasha = $this->nonFaculty();
+        $rajbhasha->givePermissionTo(RajbhashaPaperService::PERMISSION);   // rolled back with the test
+        $this->actingAs($rajbhasha)->get(route('admin.coe.my-question-paper.translate', $this->paper()->id))
+            ->assertOk()
+            ->assertDontSee('1. Configure your sets');
+    }
+
+    public function test_same_question_sets_store_the_master_and_every_view_shows_each_set_in_its_order(): void
+    {
+        $sets = ['mode' => 'shuffled', 'count' => 3, 'shuffle' => true, 'keep_linked' => true,
+            'orders' => ['B' => [[2, 0, 1]], 'C' => [[1, 2, 0]]]];
+        $this->upload(['paper_html' => $this->questions(['Alpha', 'Beta', 'Gamma']), 'sets' => json_encode($sets)])
+            ->assertOk();
+
+        $paper = $this->paper();
+        $this->assertSame('shuffled', $paper->sets()['mode']);
+        $this->assertSame(3, $paper->sets()['count']);
+        $this->assertSame([[2, 0, 1]], $paper->sets()['orders']['B']);
+        // Only the master is stored: Sets B and C are built when the paper is shown.
+        $stored = Storage::disk(QuestionPaper::DISK)->get($paper->original_file_path);
+        $this->assertSame(1, substr_count($stored, 'Alpha'));
+        $this->assertTrue(QuestionPaperLog::where('question_paper_id', $paper->id)->where('detail', 'like', 'V1 · 3 sets, same questions%')->exists());
+
+        $content = $this->actingAs($this->faculty)
+            ->getJson(route('admin.coe.faculty-question-paper.original', $this->paperId))
+            ->assertOk()->json('content');
+        $this->assertSame(['A' => ['Alpha', 'Beta', 'Gamma'], 'B' => ['Gamma', 'Alpha', 'Beta'], 'C' => ['Beta', 'Gamma', 'Alpha']],
+            $this->setsIn($content));
+        // Numbered again from the top in every set.
+        $this->assertStringContainsString('<strong>1.</strong></td><td>Gamma', $this->setsIn($content, true)['B']);
+
+        // Rajbhasha translates the master only: the translation goes into every set.
+        $path = 'coe/question-papers/'.$this->map->examination_drive_id.'/'.$this->code().'_hindi_sets.html';
+        Storage::disk(QuestionPaper::DISK)->put($path, app(PaperHtmlSanitizer::class)->toDocument('Hindi', $this->questions(['अल्फा', 'बीटा', 'गामा'])));
+        $paper->update(['status' => QuestionPaper::STATUS_SENT_FOR_APPROVAL, 'translated_file_path' => $path,
+            'translated_file_name' => $this->code().'_hindi.html', 'translated_at' => now(), 'sent_for_approval_at' => now()]);
+        $translated = $this->actingAs($this->faculty)
+            ->getJson(route('admin.coe.faculty-question-paper.translated', $this->paperId))
+            ->assertOk()->json('content');
+        $this->assertSame(['अल्फा', 'बीटा', 'गामा'], $this->setsIn($translated)['A']);
+        $this->assertSame(['गामा', 'अल्फा', 'बीटा'], $this->setsIn($translated)['B']);
+
+        // Edit Translated Paper holds Set A, says so, and shows the faculty's set cards, locked.
+        $this->actingAs($this->faculty)->get(route('admin.coe.faculty-question-paper.translation.edit', $this->paperId))
+            ->assertOk()
+            ->assertSee('Translate Set A, the master paper: Sets B–C are made from it')
+            ->assertSee('data-mode="shuffled"', false)
+            ->assertSee('var SETS_LOCKED = true', false)
+            ->assertSee('Set by the faculty: the sets cannot be changed here.');
+    }
+
+    public function test_a_translation_of_different_question_sets_is_saved_set_by_set(): void
+    {
+        $sets = PaperSets::class;
+        $this->upload(['paper_html' => '<p>Set A questions</p>', 'sets' => json_encode(['mode' => 'independent', 'count' => 3]),
+            'set_html' => ['<p>Set B questions</p>', '<p>Set C questions</p>']])->assertOk();
+        $path = $this->sentBackTranslated();
+        Storage::disk(QuestionPaper::DISK)->put($path, app(PaperHtmlSanitizer::class)->toDocument('Hindi',
+            app($sets)->combine(['<p>सेट क</p>', '<p>सेट ख</p>', '<p>सेट ग</p>'])));
+
+        // Rajbhasha's page and the faculty's both open on Set A with every set handed to the page, locked.
+        $raj = $this->nonFaculty();
+        $raj->givePermissionTo(RajbhashaPaperService::PERMISSION);
+        $this->paper()->update(['status' => QuestionPaper::STATUS_PENDING_RAJBHASHA]);
+        $this->actingAs($raj)->get(route('admin.coe.my-question-paper.translate', $this->paper()->id))
+            ->assertOk()
+            ->assertSee('data-mode="independent"', false)
+            ->assertSee('var SETS_LOCKED = true', false)
+            ->assertSee('Click each set to translate it.')
+            ->assertSee(trim(json_encode('सेट ग'), '"'), false);   // Set C, handed to the page's script
+        $this->paper()->update(['status' => QuestionPaper::STATUS_SENT_FOR_APPROVAL]);
+
+        // Saved set by set: a set left blank is refused; the sets are stored together again.
+        $save = route('admin.coe.faculty-question-paper.translation.store', $this->paperId);
+        $this->actingAs($this->faculty)->postJson($save, ['paper_html' => '<p>सेट क नया</p>', 'set_html' => ['<p>सेट ख</p>', '<p> </p>']])
+            ->assertStatus(422)->assertJsonPath('errors.set_html.0', 'Translate Set C before uploading the paper.');
+        $this->actingAs($this->faculty)->postJson($save, ['paper_html' => '<p>सेट क नया</p>', 'set_html' => ['<p>सेट ख</p>', '<p>सेट ग नया</p>']])
+            ->assertOk();
+        $translated = $this->actingAs($this->faculty)
+            ->getJson(route('admin.coe.faculty-question-paper.translated', $this->paperId))
+            ->assertOk()->json('content');
+        $bands = $this->setsIn($translated, true);
+        $this->assertSame(['A', 'B', 'C'], array_keys($bands));
+        $this->assertStringContainsString('सेट क नया', $bands['A']);
+        $this->assertStringContainsString('सेट ग नया', $bands['C']);
+    }
+
+    public function test_an_order_that_does_not_fit_the_master_is_refused(): void
+    {
+        $html = $this->questions(['Alpha', 'Beta', 'Gamma']);
+        foreach ([
+            ['mode' => 'shuffled', 'count' => 2, 'orders' => ['B' => [[0, 0, 1]]]],      // not a permutation
+            ['mode' => 'shuffled', 'count' => 3, 'orders' => ['B' => [[1, 0, 2]]]],      // no order for Set C
+            ['mode' => 'shuffled', 'count' => 9, 'orders' => []],                         // more than 8 sets
+            ['mode' => 'other', 'count' => 2],
+        ] as $sets) {
+            $this->upload(['paper_html' => $html, 'sets' => json_encode($sets)])
+                ->assertStatus(422)->assertJsonValidationErrors('sets');
+        }
+        $this->assertNull($this->paper());
+        $this->assertSame([], Storage::disk(QuestionPaper::DISK)->allFiles());
+
+        // Shuffle off: every set keeps the master order, no orders needed.
+        $this->upload(['paper_html' => $html, 'sets' => json_encode(['mode' => 'shuffled', 'count' => 2, 'shuffle' => false])])
+            ->assertOk();
+        $this->assertSame([], $this->paper()->sets()['orders']);
+    }
+
+    public function test_different_question_sets_are_stored_together_and_open_set_by_set(): void
+    {
+        $sets = json_encode(['mode' => 'independent', 'count' => 3]);
+
+        // Every set must be written.
+        $this->upload(['paper_html' => '<p>Set A questions</p>', 'sets' => $sets, 'set_html' => ['<p>Set B questions</p>', '<p> </p>']])
+            ->assertStatus(422)->assertJsonValidationErrors('set_html');
+        $this->assertNull($this->paper());
+
+        $this->upload(['paper_html' => '<p>Set A questions</p>', 'sets' => $sets,
+            'set_html' => ['<p>Set B questions</p>', '<p>Set C questions<script>x</script></p>']])->assertOk();
+        $paper = $this->paper();
+        $this->assertSame('independent', $paper->sets()['mode']);
+
+        // One paper holding the three sets, each under its band: Rajbhasha translates it as it is.
+        $content = $this->actingAs($this->faculty)
+            ->getJson(route('admin.coe.faculty-question-paper.original', $this->paperId))
+            ->assertOk()->json('content');
+        $this->assertStringContainsString('Set C / सेट C', $content);
+        $this->assertStringNotContainsString('<script', $content);
+        $bands = $this->setsIn($content, true);
+        $this->assertSame(['A', 'B', 'C'], array_keys($bands));
+        $this->assertStringContainsString('Set B questions', $bands['B']);
+
+        // Edit Original Paper opens on Set A, with every set handed to the page.
+        $this->actingAs($this->faculty)->get(route('admin.coe.faculty-question-paper.create', $this->paperId))
+            ->assertOk()
+            ->assertSee('data-mode="independent"', false)
+            ->assertSee('Set C questions');
+
+        // Back to a single paper: the sets are gone.
+        $this->upload(['paper_html' => '<p>One paper</p>'])->assertOk();
+        $this->assertNull($this->paper()->sets());
+        $this->assertSame(2, (int) $this->paper()->version);
+    }
+
+    public function test_an_objective_paper_is_uploaded_with_its_answer_key_and_every_view_but_rajbhashas_shows_it(): void
+    {
+        $this->component->update(['exam_type' => 'Offline Objective']);
+        $create = route('admin.coe.faculty-question-paper.create', $this->paperId);
+
+        // The list names it, and Add Question Paper has the Answer Key tab.
+        $this->actingAs($this->faculty)->get(route('admin.coe.faculty-question-paper.index'))
+            ->assertOk()->assertSee('data-coe-objective="1"', false);
+        $this->actingAs($this->faculty)->get($create)->assertOk()->assertSee('data-qp-tab="key"', false);
+
+        $html = $this->questions(['Alpha', 'Beta', 'Gamma']);
+        $sets = json_encode(['mode' => 'shuffled', 'count' => 3, 'shuffle' => true, 'keep_linked' => true,
+            'orders' => ['B' => [[2, 0, 1]], 'C' => [[1, 2, 0]]]]);
+
+        // No key, or a question left without its answer: refused, nothing stored.
+        $this->upload(['paper_html' => $html, 'sets' => $sets])
+            ->assertStatus(422)->assertJsonValidationErrors('answer_key');
+        $this->upload(['paper_html' => $html, 'sets' => $sets, 'answer_key' => json_encode(['A' => ['B', 'C']])])
+            ->assertStatus(422)
+            ->assertJsonPath('errors.answer_key.0', 'Mark the answer of Question 3 in Set A in the answer key.');
+        $this->upload(['paper_html' => $html, 'sets' => $sets, 'answer_key' => json_encode(['A' => ['B', 'C', 'E']])])
+            ->assertStatus(422)->assertJsonValidationErrors('answer_key');
+        $this->assertNull($this->paper());
+
+        // Same questions: Set A's answers are stored; every set follows them in its own order.
+        $this->upload(['paper_html' => $html, 'sets' => $sets, 'answer_key' => json_encode(['A' => ['b', 'C', 'D']])])->assertOk();
+        $paper = $this->paper();
+        $this->assertSame(['A' => ['B', 'C', 'D']], $paper->answerKey());
+        $this->assertTrue(QuestionPaperLog::where('question_paper_id', $paper->id)
+            ->where('detail', 'V1 · 3 sets, same questions · with answer key')->exists());
+
+        $content = $this->actingAs($this->faculty)
+            ->getJson(route('admin.coe.faculty-question-paper.original', $this->paperId))
+            ->assertOk()->json('content');
+        $this->assertSame([
+            'A' => ['Alpha' => 'B', 'Beta' => 'C', 'Gamma' => 'D'],
+            'B' => ['Gamma' => 'D', 'Alpha' => 'B', 'Beta' => 'C'],
+            'C' => ['Beta' => 'C', 'Gamma' => 'D', 'Alpha' => 'B'],
+        ], $this->keyIn($content));
+        // The paper's own sets are unchanged by the key after them.
+        $this->assertSame(['Gamma', 'Alpha', 'Beta'], $this->setsIn(explode('coe-paper-key', $content)[0])['B']);
+
+        // The editor reopens with the saved key.
+        $this->actingAs($this->faculty)->get($create)->assertOk()->assertSee('var SAVED_KEY = {"A":["B","C","D"]}', false);
+
+        // The translation must keep every numbered question; the key shows with it.
+        $this->sentBackTranslated();
+        $saveTranslation = route('admin.coe.faculty-question-paper.translation.store', $this->paperId);
+        $this->actingAs($this->faculty)->get(route('admin.coe.faculty-question-paper.translation.edit', $this->paperId))
+            ->assertOk()->assertSee('data-qp-tab="key"', false);
+        $this->actingAs($this->faculty)->postJson($saveTranslation, ['paper_html' => $this->questions(['अल्फा', 'बीटा'])])
+            ->assertStatus(422)->assertJsonValidationErrors('paper_html');
+        $this->actingAs($this->faculty)->postJson($saveTranslation, ['paper_html' => $this->questions(['अल्फा', 'बीटा', 'गामा'])])
+            ->assertOk();
+        $translated = $this->actingAs($this->faculty)
+            ->getJson(route('admin.coe.faculty-question-paper.translated', $this->paperId))
+            ->assertOk()->json('content');
+        $this->assertSame(['गामा' => 'D', 'अल्फा' => 'B', 'बीटा' => 'C'], $this->keyIn($translated)['B']);
+
+        // Rajbhasha never sees the key (2026-12-17): not on Translate, not after the translated paper,
+        // and the check on the questions does not name it.
+        $raj = $this->nonFaculty();
+        $raj->givePermissionTo(RajbhashaPaperService::PERMISSION);
+        $this->paper()->update(['status' => QuestionPaper::STATUS_PENDING_RAJBHASHA]);
+        $this->actingAs($raj)->get(route('admin.coe.my-question-paper.translate', $this->paper()->id))
+            ->assertOk()->assertDontSee('data-qp-tab="key"', false)->assertDontSee('var SAVED_KEY = {', false);
+        $this->actingAs($raj)->postJson(route('admin.coe.my-question-paper.translation.store', $this->paper()->id),
+            ['paper_html' => $this->questions(['अल्फा', 'बीटा'])])
+            ->assertStatus(422)
+            ->assertJsonPath('errors.paper_html.0', 'The translation must keep every numbered question of the paper (Set A has 3, the translation 2).');
+        $this->assertStringNotContainsString('coe-paper-key', $this->actingAs($raj)
+            ->getJson(route('admin.coe.my-question-paper.translated', $this->paper()->id))->assertOk()->json('content'));
+        $this->paper()->update(['status' => QuestionPaper::STATUS_SENT_FOR_APPROVAL]);
+
+        // A translation that no longer fits the key (e.g. after Edit & Self-Translate) cannot be frozen.
+        Storage::disk(QuestionPaper::DISK)->put($this->paper()->translated_file_path,
+            app(PaperHtmlSanitizer::class)->toDocument('Hindi', $this->questions(['अल्फा'])));
+        $this->action('freeze-otp')->assertStatus(422)->assertJsonValidationErrors('paper');
+    }
+
+    public function test_different_question_sets_each_have_their_own_answer_key(): void
+    {
+        $this->component->update(['exam_type' => 'Online Objective']);
+        $data = ['paper_html' => $this->questions(['Alpha', 'Beta']), 'sets' => json_encode(['mode' => 'independent', 'count' => 2]),
+            'set_html' => [$this->questions(['One', 'Two', 'Three'])]];
+
+        $this->upload($data + ['answer_key' => json_encode(['A' => ['A', 'B'], 'B' => ['C', 'D']])])
+            ->assertStatus(422)
+            ->assertJsonPath('errors.answer_key.0', 'Mark the answer of Question 3 in Set B in the answer key.');
+        $this->upload(['set_html' => ['<p>No question table</p>']] + $data + ['answer_key' => json_encode(['A' => ['A', 'B'], 'B' => []])])
+            ->assertStatus(422)->assertJsonValidationErrors('answer_key');
+
+        $this->upload($data + ['answer_key' => json_encode(['A' => ['A', 'B'], 'B' => ['C', 'D', 'A']])])->assertOk();
+        $this->assertSame(['A' => ['A', 'B'], 'B' => ['C', 'D', 'A']], $this->paper()->answerKey());
+        $content = $this->actingAs($this->faculty)
+            ->getJson(route('admin.coe.faculty-question-paper.original', $this->paperId))
+            ->assertOk()->json('content');
+        $this->assertSame(['A' => ['Alpha' => 'A', 'Beta' => 'B'], 'B' => ['One' => 'C', 'Two' => 'D', 'Three' => 'A']], $this->keyIn($content));
+    }
+
+    public function test_a_descriptive_paper_takes_no_answer_key(): void
+    {
+        $this->component->update(['exam_type' => 'Online Descriptive']);
+        $this->actingAs($this->faculty)->get(route('admin.coe.faculty-question-paper.create', $this->paperId))
+            ->assertOk()->assertDontSee('data-qp-tab="key"', false);
+
+        $this->upload(['paper_html' => $this->questions(['Alpha']), 'answer_key' => json_encode(['A' => ['B']])])->assertOk();
+        $this->assertNull($this->paper()->answerKey());
+        $content = $this->actingAs($this->faculty)
+            ->getJson(route('admin.coe.faculty-question-paper.original', $this->paperId))
+            ->assertOk()->json('content');
+        $this->assertStringNotContainsString('coe-paper-key', $content);
+    }
+
+    /** The answer key after a paper as the viewer gets it: set letter => [question text => filled option]. */
+    private function keyIn(string $content): array
+    {
+        $this->assertStringContainsString('Answer Key / उत्तर कुंजी', $content);
+        $out = [];
+        $key = substr($content, strpos($content, '<div class="coe-paper-key">'));
+        foreach (preg_split('#<div class="coe-paper-key__set">#', $key, -1, PREG_SPLIT_NO_EMPTY) as $part) {
+            $letter = preg_match('#Set ([A-H]) / #u', $part, $m) ? $m[1] : 'A';
+            if (! str_contains($part, 'coe-paper-key__q')) {
+                continue;
+            }
+            preg_match_all('#<td class="coe-paper-key__q">([^<]*)</td><td class="coe-paper-key__opts">(.*?)</td>#u', $part, $rows, PREG_SET_ORDER);
+            foreach ($rows as $row) {
+                $out[$letter][$row[1]] = preg_match('#is-on">([A-D])#', $row[2], $o) ? $o[1] : null;
+            }
+        }
+
+        return $out;
+    }
+
+    /** A template section (table.coe-paper-questions): one numbered question per text. */
+    private function questions(array $texts): string
+    {
+        $rows = '';
+        foreach ($texts as $i => $text) {
+            $rows .= '<tr><td class="coe-paper-questions__no"><strong>'.($i + 1).'.</strong></td><td>'.$text.'</td><td class="coe-paper-marks">(2)</td></tr>';
+        }
+
+        return '<h2>Mid Term Examination</h2><table class="coe-paper-questions"><tbody>'.$rows.'</tbody></table>';
+    }
+
+    /**
+     * The sets in a paper as the viewer gets it: letter => the question texts in order
+     * (or, with $html, letter => the set's HTML).
+     */
+    private function setsIn(string $content, bool $html = false): array
+    {
+        $out = [];
+        foreach (preg_split('#<div class="coe-paper-set">#', $content, -1, PREG_SPLIT_NO_EMPTY) as $part) {
+            if (! preg_match('#Set ([A-H]) / #u', $part, $m)) {
+                continue;
+            }
+            preg_match_all('#</strong></td><td>([^<]+)</td>#u', $part, $q);
+            $out[$m[1]] = $html ? $part : $q[1];
+        }
+
+        return $out;
     }
 
     public function test_editor_page_is_guarded_and_stamped_with_the_writer(): void

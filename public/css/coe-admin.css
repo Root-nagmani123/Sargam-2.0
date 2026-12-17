@@ -2792,8 +2792,8 @@
 }
 
 /* ============================================================================
-   Create multiple paper sets (faculty) — admin/coe/faculty-question-paper/{id}/sets
-   One page, two modes: shuffled (one master paper, order varies per set) and
+   Question paper sets on Add Question Paper (faculty; question_paper_editor.blade.php
+   with $setsEditor). Two modes: shuffled (one master paper, order varies per set) and
    independent (different questions per set). [data-only] blocks show for the
    mode on the root's data-mode only. Summary card: .coe-qp-summary above.
    ========================================================================= */
@@ -2805,12 +2805,6 @@
 .coe-sets[data-mode="shuffled"] [data-only="independent"],
 .coe-sets[data-mode="independent"] [data-only="shuffled"] {
     display: none !important;
-}
-
-.coe-sets .coe-sets__lede {
-    margin: -0.75rem 0 1rem;
-    font-size: 0.875rem;
-    color: #475467;
 }
 
 .coe-sets .coe-sets__title {
@@ -2834,26 +2828,6 @@
     margin: 0.5rem 0 0;
     font-size: 0.75rem;
     color: #475467;
-}
-
-.coe-sets .coe-sets__head {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: 1rem;
-    margin-bottom: 1.25rem;
-}
-
-.coe-sets .coe-sets__actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.75rem;
-}
-.coe-sets .coe-sets__actions .btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
 }
 
 /* ── Set creation mode: the whole card is the radio's label ── */
@@ -2957,24 +2931,6 @@
     font-weight: 600;
 }
 
-/* ── Notices: info (blue) by default, .is-warn (amber) when sets need work ── */
-.coe-sets .coe-sets-notice {
-    margin: 1.25rem 0 0;
-    padding: 0.8125rem 1.125rem;
-    border-radius: 8px;
-    background: var(--coe-brand-soft);
-    color: var(--coe-sets-ink);
-    font-size: 0.8125rem;
-}
-
-.coe-sets .coe-sets-notice.is-warn {
-    background: var(--coe-warn-soft);
-    color: #344054;
-}
-.coe-sets #setsNotice {
-    margin: 1rem 0;
-}
-
 /* ── Set cards (buttons: click to preview / edit that set) ── */
 .coe-sets .coe-sets-card {
     display: flex;
@@ -3052,136 +3008,11 @@
     background: #fff;
 }
 
-.coe-sets .coe-sets-eyebrow {
-    margin: 0 0 0.375rem;
-    color: var(--coe-brand);
-    font-size: 0.75rem;
-    font-weight: 700;
-    letter-spacing: 0.02em;
-    text-transform: uppercase;
-}
-
-.coe-sets .coe-sets-panel__title {
-    margin: 0;
-    font-size: 1.25rem;
-    font-weight: 600;
-    color: #101828;
-}
 .coe-sets .coe-sets-panel__subtitle {
     margin: 0;
     font-size: 1rem;
     font-weight: 600;
     color: #101828;
-}
-.coe-sets .coe-sets-panel__marks {
-    margin: 0.25rem 0 0;
-    font-size: 0.9375rem;
-    font-weight: 600;
-    color: #101828;
-    white-space: nowrap;
-}
-
-.coe-sets .coe-sets-instructions {
-    margin: 1.25rem 0 0;
-    padding: 0.875rem;
-    border-radius: 8px;
-    background: var(--coe-brand-soft);
-    color: var(--coe-sets-ink);
-    font-size: 0.8125rem;
-}
-
-.coe-sets .coe-sets-section {
-    display: flex;
-    justify-content: space-between;
-    gap: 1rem;
-    margin-top: 1.25rem;
-    padding: 0.5rem 0.75rem;
-    border-radius: 4px;
-    background: #eaecf0;
-    color: #101828;
-    font-size: 0.875rem;
-    font-weight: 600;
-}
-
-.coe-sets .coe-sets-section--edit {
-    background: var(--coe-brand-soft);
-}
-.coe-sets .coe-sets-section__marks {
-    font-size: 0.8125rem;
-    font-weight: 500;
-    color: #344054;
-    white-space: nowrap;
-}
-
-.coe-sets .coe-sets-qs {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-}
-
-.coe-sets .coe-sets-qs li {
-    display: flex;
-    align-items: baseline;
-    gap: 0.75rem;
-    padding: 0.5625rem 0.75rem;
-    border-bottom: 1px solid #eaecf0;
-    color: #344054;
-    font-size: 0.8125rem;
-}
-
-.coe-sets .coe-sets-qs__num {
-    flex: 0 0 2rem;
-    color: var(--coe-brand);
-    font-size: 0.75rem;
-    font-weight: 500;
-}
-.coe-sets .coe-sets-qs__text {
-    flex: 1 1 auto;
-    min-width: 0;
-    overflow-wrap: anywhere;
-}
-.coe-sets .coe-sets-qs__marks {
-    flex-shrink: 0;
-    font-weight: 500;
-    white-space: nowrap;
-}
-
-.coe-sets .coe-sets-qs__edit,
-.coe-sets .coe-sets-link {
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--coe-brand);
-    font-weight: 500;
-}
-
-.coe-sets .coe-sets-qs__edit {
-    flex-shrink: 0;
-    font-size: 0.75rem;
-}
-.coe-sets .coe-sets-link {
-    margin-top: 1rem;
-    font-size: 0.875rem;
-}
-.coe-sets :is(.coe-sets-qs__edit, .coe-sets-link):hover {
-    text-decoration: underline;
-}
-
-.coe-sets .coe-sets-remaining {
-    margin-top: 1rem;
-    padding: 0.5625rem 1rem;
-    border-radius: 6px;
-    background: var(--coe-warn-soft);
-}
-.coe-sets .coe-sets-remaining strong {
-    display: block;
-    color: #344054;
-    font-size: 0.875rem;
-    font-weight: 500;
-}
-.coe-sets .coe-sets-remaining span {
-    color: #475467;
-    font-size: 0.75rem;
 }
 
 .coe-sets .coe-sets-foot {
@@ -3243,78 +3074,105 @@
     list-style: disc;
 }
 
-/* Independent: Set X checklist */
-.coe-sets .coe-sets-progress {
-    height: 8px;
-    margin-top: 1.25rem;
-    border-radius: 4px;
-    background: #eaecf0;
-}
-.coe-sets .coe-sets-progress .progress-bar {
-    background: var(--coe-brand);
-}
-.coe-sets .coe-sets-big {
-    margin: 0.75rem 0 0;
-    color: #101828;
-    font-size: 1.125rem;
-    font-weight: 600;
-}
-.coe-sets .coe-sets-check {
-    margin: 1.25rem 0 0;
-    padding: 0;
-    list-style: none;
-}
-.coe-sets .coe-sets-check li {
-    padding: 0.75rem 0;
-    border-bottom: 1px solid #eaecf0;
-}
-.coe-sets .coe-sets-check strong {
-    display: block;
-    color: #344054;
-    font-size: 0.8125rem;
-    font-weight: 500;
-}
-.coe-sets .coe-sets-check span {
-    color: #475467;
-    font-size: 0.75rem;
-}
-.coe-sets .coe-sets-check span.is-done {
-    color: var(--coe-brand);
-}
-
-/* ── Footer: N of N sets ready · Back / Save draft · Review all ── */
-.coe-sets .coe-sets-footer {
+/* ── Sets on Add Question Paper (2026-12-16, Figma "Add Question Paper"): the page root is
+   .coe-qp-add.coe-sets.coe-qp-add--sets, data-mode as above (sets are always on). ── */
+.coe-sets .coe-sets-options {
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
-    align-items: center;
-    gap: 1rem;
+    gap: 0.75rem 2rem;
+    margin-top: 1.25rem;
 }
-.coe-sets .coe-sets-footer__count {
+.coe-sets .coe-sets-options .form-check {
     margin: 0;
-    color: var(--coe-sets-ink);
     font-size: 0.875rem;
-    font-weight: 600;
-}
-.coe-sets .coe-sets-footer__note {
-    margin: 0;
-    color: #475467;
-    font-size: 0.75rem;
+    color: #344054;
 }
 
-@media (max-width: 575.98px) {
-    .coe-sets .coe-sets-panel {
-        padding: 1rem;
+/* Template beside the sets: small cards in one row, as designed (Figma draws three; OMR is the fourth). */
+@media (min-width: 1200px) {
+    .coe-qp-add--sets .coe-tpl-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 0.5rem;
     }
-    .coe-sets .coe-sets-qs li {
-        flex-wrap: wrap;
+    .coe-qp-add--sets .coe-tpl-card {
+        gap: 0.5rem;
+        padding: 0.5rem;
+        border-radius: 8px;
     }
-    .coe-sets .coe-sets-qs__text {
-        flex-basis: calc(100% - 2.75rem);
+    .coe-qp-add--sets .coe-tpl-card__title {
+        font-size: 0.6875rem;
     }
-    .coe-sets .coe-sets-qs__marks {
-        margin-left: 2.75rem;
+    .coe-qp-add--sets .coe-tpl-card__desc,
+    .coe-qp-add--sets .coe-tpl-card__meta {
+        font-size: 0.625rem;
+        line-height: 1.35;
     }
+    .coe-qp-add--sets .coe-tpl-card__check {
+        width: 0.875rem;
+        height: 0.875rem;
+    }
+    .coe-qp-add--sets .coe-tpl-card__preview {
+        height: 64px;
+    }
+    .coe-qp-add--sets .coe-tpl-sheet {
+        transform: translateX(-50%) scale(0.1);
+    }
+}
+
+/* Same questions: Set B … shown read-only, as a paper. */
+.coe-qp-add .coe-qp-preview__frame {
+    position: relative;
+    overflow: hidden;
+    border: 1px solid var(--coe-control-line, #d0d5dd);
+    border-radius: 8px;
+    background: #fff;
+}
+.coe-qp-add .coe-qp-preview__sheet {
+    min-height: 520px;
+    padding: 2.5rem 3rem;
+    user-select: none;
+}
+
+/* A translation editor holding a paper with sets. */
+.coe-qp-add .coe-qp-sets-note {
+    display: flex;
+    gap: 0.5rem;
+    margin: 0 0 1rem;
+    padding: 0.75rem 1rem;
+    border-radius: 8px;
+    background: var(--coe-brand-soft, #e4ebff);
+    color: var(--coe-sets-ink, #002e64);
+    font-size: 0.875rem;
+}
+
+/* A paper's sets, one after another (stored for different questions; built for the viewer). */
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-paper-view
+    )
+    .coe-paper-set__label {
+    margin: 0 0 1rem;
+    padding: 0.375rem 0.75rem;
+    border-radius: 4px;
+    background: #1d3461;
+    color: #fff;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 0.875rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-align: center;
+}
+:is(
+        .coe-page.coe-qp-add .coe-qp-editor .note-editable,
+        .coe-paper-view
+    )
+    .coe-paper-set
+    + .coe-paper-set {
+    margin-top: 2.5rem;
+    padding-top: 2rem;
+    border-top: 2px dashed #98a2b3;
+    break-before: page;
 }
 
 /* "(Re-exam)" under the participant on Marksheet Generation / Verified Marksheet (Figma) */
@@ -3333,4 +3191,147 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+}
+
+/* Answer key of an objective paper (Figma "Add Question Paper" → Answer Key): a bubble sheet
+   per set, the right option filled. Built by App\Support\COE\AnswerKey for the viewer / print,
+   and by the editor's Answer Key tab (clickable there). */
+.coe-paper-view .coe-paper-key {
+    margin-top: 2.5rem;
+    padding-top: 2rem;
+    border-top: 2px dashed #98a2b3;
+    break-before: page;
+    font-family: Arial, Helvetica, sans-serif;
+}
+.coe-paper-view .coe-paper-key__title {
+    margin: 0 0 1rem;
+    color: #1d3461;
+    font-size: 1.25rem;
+    font-weight: 700;
+    text-align: center;
+}
+.coe-paper-view .coe-paper-key__set + .coe-paper-key__set {
+    margin-top: 2rem;
+}
+.coe-paper-view .coe-paper-key__sections {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 1rem;
+    align-items: start;
+}
+.coe-paper-view table.coe-paper-key__section {
+    width: 100%;
+    margin: 0;
+    border: 2px solid #1d3461;
+    border-collapse: separate;
+    border-spacing: 0;
+    border-radius: 6px;
+    overflow: hidden;
+}
+/* !important only because the admin theme (styles.css) forces every th / td to black,
+   500, 0.75rem with it (as the paper's own tables above). */
+.coe-paper-view .coe-paper-key__section th {
+    padding: 0.5rem 0.75rem;
+    background: #1d3461;
+    color: #fff !important;
+    font-size: 1rem !important;
+    font-weight: 700 !important;
+    text-align: center;
+}
+.coe-paper-view .coe-paper-key__section td {
+    padding: 0.5rem 0.5rem;
+    border: 0;
+    vertical-align: top;
+    font-size: 0.875rem !important;
+    color: #1d3461 !important;
+}
+.coe-paper-view .coe-paper-key__section td.coe-paper-key__no {
+    width: 2.25rem;
+    font-weight: 700 !important;
+    white-space: nowrap;
+}
+.coe-paper-view .coe-paper-key__opts {
+    width: 1%;
+    white-space: nowrap;
+}
+.coe-paper-view .coe-key-opt {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    margin-left: 0.25rem;
+    border: 1.5px solid #1d3461;
+    border-radius: 50%;
+    background: #fff;
+    color: #1d3461;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    line-height: 1;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+}
+.coe-paper-view .coe-key-opt.is-on {
+    background: #1d3461;
+    color: #1d3461;            /* a filled bubble, as on the sheet */
+}
+.coe-paper-view button.coe-key-opt {
+    padding: 0;
+    cursor: pointer;
+}
+.coe-paper-view button.coe-key-opt:hover:not(.is-on) {
+    background: #e4ebff;
+}
+.coe-paper-view button.coe-key-opt:focus-visible {
+    outline: 2px solid var(--coe-brand);
+    outline-offset: 2px;
+}
+.coe-paper-view .coe-paper-key__row.is-missing td {
+    background: #fef3f2;
+}
+/* The editor's Answer Key tab: the sheet of the selected set only, no page break above it. */
+.coe-page.coe-qp-add .coe-qp-keysheet .coe-paper-key {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
+}
+.coe-page.coe-qp-add .coe-qp-keysheet {
+    padding: 1.5rem;
+    border: 1px solid var(--coe-control-line);
+    border-radius: 8px;
+    background: #fff;
+}
+.coe-page.coe-qp-add .coe-qp-keysheet__note {
+    margin: 0 0 1rem;
+    color: #475467;
+    font-size: 0.875rem;
+    text-align: center;
+}
+
+/* Question Paper | Answer Key (Figma: a two-button bar under the set cards). */
+.coe-page.coe-qp-add .coe-qp-tabs {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 1rem;
+    padding: 6px;
+    border-radius: 8px;
+    background: #eaecf0;
+}
+.coe-page.coe-qp-add .coe-qp-tabs button {
+    flex: 1 1 0;
+    min-height: 40px;
+    border: 0;
+    border-radius: 6px;
+    background: #fff;
+    color: #101828;
+    font-size: 0.875rem;
+    font-weight: 500;
+}
+.coe-page.coe-qp-add .coe-qp-tabs button.is-active {
+    background: var(--coe-brand);
+    color: #fff;
+}
+.coe-page.coe-qp-add .coe-qp-tabs button:focus-visible {
+    outline: 2px solid var(--coe-brand);
+    outline-offset: 2px;
 }

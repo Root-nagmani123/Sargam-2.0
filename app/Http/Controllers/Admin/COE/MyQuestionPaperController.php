@@ -86,7 +86,7 @@ class MyQuestionPaperController extends Controller
         $qp = $this->papers->find($paper);
         abort_unless($request->expectsJson(), 404);
         abort_unless($this->papers->takeViewPass($qp->id), 403, 'Verify the OTP to view the original paper.');
-        $response = $this->paperViewer($request, $qp->original_file_path, $qp->original_file_name);
+        $response = $this->paperViewer($request, $qp->original_file_path, $qp->original_file_name, $qp->sets(), null);
         $this->log->record(QuestionPaperLogger::ROLE_RAJBHASHA, QuestionPaperLogger::MODULE_PAPER, QuestionPaperLogger::VIEWED, $qp, 'V'.$qp->version);
 
         return $response;
@@ -97,7 +97,7 @@ class MyQuestionPaperController extends Controller
     {
         $qp = $this->papers->find($paper);
         abort_unless($qp->translated_file_path, 404);
-        $response = $this->paperViewer($request, $qp->translated_file_path, $qp->translated_file_name);
+        $response = $this->paperViewer($request, $qp->translated_file_path, $qp->translated_file_name, $qp->sets(), null);
         $this->log->record(QuestionPaperLogger::ROLE_RAJBHASHA, QuestionPaperLogger::MODULE_TRANSLATION, QuestionPaperLogger::VIEWED, $qp);
 
         return $response;
@@ -122,7 +122,7 @@ class MyQuestionPaperController extends Controller
         return view('admin.coe.question_paper_editor', [
             'pageTitle' => 'Translate Question Paper',
             'paper' => $this->papers->editorRow($qp),
-            'editorHtml' => $this->papers->editorHtmlFor($qp),
+            'editorHtml' => $editorHtml = $this->papers->editorHtmlFor($qp),
             // A first translation starts from the faculty's own paper: it must be changed before upload.
             'startsFromCopy' => $qp->translated_file_path === null,
             'templates' => FacultyQuestionPaperController::TEMPLATES,
@@ -130,6 +130,11 @@ class MyQuestionPaperController extends Controller
             'saveUrl' => route('admin.coe.my-question-paper.translation.store', $paper),
             'hiddenUrl' => route('admin.coe.my-question-paper.hidden', $paper),
             'watermark' => $this->paperStamp($request),
+            'setsNote' => \App\Support\COE\PaperSets::translationNote($qp->sets()),
+            // The set cards as the faculty sees them, locked (2026-12-17): Set A to translate,
+            // Sets B … previews (same questions), or each set in turn (different questions).
+            'translationSets' => app(\App\Services\COE\QuestionPaperService::class)->editorSetsFor($qp, $editorHtml),
+            // No answer key: Rajbhasha never sees it (2026-12-17), it is not translated.
         ]);
     }
 
@@ -148,7 +153,7 @@ class MyQuestionPaperController extends Controller
     public function storeTranslation(UploadTranslationRequest $request, int $paper): JsonResponse
     {
         $wasTranslated = $this->papers->find($paper)->translated_file_path !== null;
-        $qp = $this->papers->saveTranslation($paper, $request->input('paper_html'));
+        $qp = $this->papers->saveTranslation($paper, $request->input('paper_html'), $request->setHtml());
         $this->log->record(QuestionPaperLogger::ROLE_RAJBHASHA, QuestionPaperLogger::MODULE_TRANSLATION,
             $wasTranslated ? QuestionPaperLogger::UPDATED : QuestionPaperLogger::CREATED, $qp, 'of V'.$qp->version);
 

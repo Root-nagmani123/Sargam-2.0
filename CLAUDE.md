@@ -8,6 +8,90 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-17: Rajbhasha translates in the set cards; the answer key is never shown to Rajbhasha.**
+  Tester: Rajbhasha's Translate page showed one paper, not the sets the faculty sees. (1) Rajbhasha's
+  **Translate** and the faculty's **Edit Translated Paper** show the faculty's set cards, **locked**
+  (count, mode and the two options disabled; hint "Set by the faculty: the sets cannot be changed
+  here."; view data `translationSets` = `QuestionPaperService::editorSetsFor()`, blade `$setsLocked`,
+  JS `SETS_LOCKED`). Same questions: Set A (master) is translated, Sets B … are read-only previews in
+  their order with the Question order panel (decided: "Cards, translate A only"); only `paper_html`
+  is sent. Different questions: each set card opens that set to translate; Upload sends `paper_html`
+  (Set A) + `set_html[]` (Sets B …), a blank set is refused ("Translate Set C before uploading the
+  paper."), the sets are stored together again (`RajbhashaPaperService::replaceTranslation(..., $setHtml)`,
+  `UploadTranslationRequest::setHtml()`). The note reads "Set B is made from it" for 2 sets (was
+  "Sets B–B"). (2) **Rajbhasha never sees the answer key** (decided): no Answer Key button on
+  Translate, none after the paper in View Original / View Translated / See Attachment
+  (`MyQuestionPaperController` passes no key); faculty and COE unchanged. The check that a
+  translation keeps every numbered question stays, and its message no longer names the answer key
+  ("The translation must keep every numbered question of the paper (Set A has 3, the translation
+  2)."). Not changed (decided): on the same-questions mode, writing in Set A changes Sets B … and
+  their key (they are Set A reordered). Tests:
+  `FacultyQuestionPaperUploadTest::test_a_translation_of_different_question_sets_is_saved_set_by_set`,
+  `test_an_objective_paper_is_uploaded_with_its_answer_key_and_every_view_but_rajbhashas_shows_it`.
+
+- **2026-12-16: Objective papers are uploaded with their answer key.** Figma "Add Question Paper" →
+  Answer Key. A component whose Exam Type is **Online Objective or Offline Objective**
+  (`AnswerKey::isObjective()`, row `objective`) lists "Create Original Paper & Answer Key", and Add
+  Question Paper / Edit & Self-Translate get **Question Paper | Answer Key** buttons under the set
+  cards: a bubble sheet (A–D) per set, one row per numbered question of the template's question
+  tables, click the right option. **Required** for an objective paper (decided): upload refuses a
+  question without its answer ("Mark the answer of Question 3 in Set A in the answer key.") and a
+  paper with no question table; a set card reads Pending until its key is done. Descriptive papers:
+  no key (one posted is dropped). Stored in `question_papers.answer_key` (**migration
+  `2026_12_16_000002_add_answer_key_to_question_papers_table`**, run on dev by `--path`, JSON:
+  set letter => options in question order). Same questions: Set A's answers only; Sets B … follow
+  their own order (`PaperSets::setPapers()` master indexes; JS `build().map[].index`). Different
+  questions: one list per set. An answer is kept by table + number in the editor, so it stays while
+  the text changes. **Same flow as the paper** (decided): every viewer (faculty, COE; original and
+  translation; print; **not Rajbhasha** since 2026-12-17) shows the key after the paper as "Answer Key / उत्तर
+  कुंजी" (`QuestionPaperStorage::forViewer(…, $answerKey)` → `AnswerKey::render()`, texts escaped);
+  the translation shows the translated questions with the faculty's answers. The faculty's Edit
+  Translated Paper shows the key read-only (Answer Key button; Rajbhasha's Translate not since
+  2026-12-17) and **a
+  translation that drops or adds a numbered question is refused** (`checkTranslation()` in
+  `replaceTranslation()`); Freeze is refused too while the translation no longer fits (e.g. after
+  Edit & Self-Translate changed the questions). Logs add " · with answer key". OMR module untouched
+  (decided: separate). Code: `App\Support\COE\AnswerKey`, `PaperSets::setPapers()` /
+  `questions()` = `coe-paper-sets.js` `questions()` / `keySheet()` / `split()` (keep in step),
+  `UploadQuestionPaperRequest::answerKeyInput()`. Tests:
+  `FacultyQuestionPaperUploadTest::test_an_objective_paper_is_uploaded_with_its_answer_key_and_every_view_but_rajbhashas_shows_it`,
+  `test_different_question_sets_each_have_their_own_answer_key`, `test_a_descriptive_paper_takes_no_answer_key`.
+
+- **2026-12-16: Question paper sets (A, B, C …) on Add Question Paper, saved.** Figma "Add Question
+  Paper": Template beside **1. Configure your sets**, set cards (Ready / Pending) above the editor,
+  Cancel / Upload Paper. **Every paper has sets** (2–8, 4 to start, same questions): only what Figma
+  draws (decided; a "Multiple sets" on / off switch, a Regenerate order button, a preview note and a
+  warning line were built and removed the same day). A paper saved before keeps `paper_sets` NULL (a
+  single paper) until it is uploaded again, then it gets sets. Two modes. **Same questions, different order**: only Set A (the
+  master) is stored; `question_papers.paper_sets` (**migration
+  `2026_12_16_000001_add_paper_sets_to_question_papers_table`**, run on dev by `--path`, JSON) keeps
+  mode, count, shuffle, keep_linked and each set's order; Sets B … are previews (read-only) with a
+  **Question order** panel (Set X question ↔ master; orders are drawn when the page opens, kept on
+  reopen; Figma's foot line "Regenerating changes the order …" is kept, with no button). A paper with
+  no question table uploads with every set in the master order. Questions move only inside their question table (`table.coe-paper-questions` = a
+  template section), renumbered; a row without a number (subpart) stays with its question when "Keep
+  linked" is ticked. **Different questions in each set**: each set is written on its own in the editor
+  (Pending until written; upload needs all), stored together in one paper, one `div.coe-paper-set` with
+  a "Set A / सेट A" band per set. Every viewer (faculty, Rajbhasha, COE; original and translation)
+  shows all sets (`QuestionPaperStorage::forViewer($path, $name, $sets)` → `PaperSets::expand()`), so
+  **Rajbhasha translates Set A only** in the same-questions mode and the translation goes into every
+  set; in the other mode they translate the whole paper. Rajbhasha's Translate and the faculty's Edit
+  Translated Paper edit the stored paper as it is, with a note (`PaperSets::translationNote()`) and,
+  since 2026-12-17, the locked set cards. One
+  OTP freeze publishes all sets; versions, bells unchanged; logs add "· 4 sets, same questions".
+  Edit Original Paper / Edit & Self-Translate reopen with the saved sets. The separate design-only
+  Create multiple sets page (`sets.blade.php`, `sampleSets()`) is gone; its route redirects to Add
+  Question Paper. OMR template and watermark unchanged (the reverted 2026-11-12 attempt, `45bda61ee`,
+  also changed those). Not done: Figma's **Assign Paper** and **Browse Templates** buttons (no action
+  designed). The two option checkboxes stay clickable in the different-questions mode but shape the
+  same-questions sets only; chip A always reads "A (Master Paper)". Which OT gets which set is not
+  decided.
+  Code: `App\Support\COE\PaperSets` (server) = `public/js/coe-paper-sets.js` (browser), keep in step;
+  `QuestionPaperService::paperWithSets()` / `editorSetsFor()`, `UploadQuestionPaperRequest` (`sets`
+  JSON, `set_html[]` = Sets B …). Tests: `FacultyQuestionPaperUploadTest::test_sets_are_made_on_add_question_paper_*`,
+  `test_same_question_sets_store_the_master_*`, `test_an_order_that_does_not_fit_the_master_is_refused`,
+  `test_different_question_sets_are_stored_together_and_open_set_by_set`.
+
 - **2026-12-16: OMR: series read on more sheets, exam list search.** Ported from Prerna's standalone
   OMR app (her 10 files, 16 Dec), additive only: nothing existing removed or hidden. (1) **Series
   bubbles printed in another count** (2–6) are still found: `Exam::omrTemplates()` adds
@@ -1143,8 +1227,19 @@ system row excluded); the subject's faculty writes them all.
   `multi_section`, `case_study`, `omr`, shared `_head`, `_section`), registered in
   `FacultyQuestionPaperController::TEMPLATES`. COE sends templates as .docx; convert them
   by hand into Blade. The chosen template isn't stored, only the HTML.
-- Paper sets page (`sets.blade.php`) is design-only with sample data; nothing is saved
-  (an attempt to move sets into Add Question Paper was reverted in `ccf9a75a9`).
+- **Sets** (2026-12-16): made on Add Question Paper, always (2–8, no off switch); `paper_sets` NULL = a paper saved before, a single paper.
+  Same questions: the stored file is Set A only and every view builds the other sets from it
+  (`PaperSets::expand()`), so never read a paper with sets without passing `$qp->sets()` to the
+  viewer. Different questions: all sets in the one stored file (`PaperSets::combine()` / `split()`).
+  The old design-only `sets.blade.php` is gone (an earlier move into Add Question Paper was
+  reverted in `ccf9a75a9`). The translation editors (Rajbhasha's Translate, the faculty's Edit
+  Translated Paper) show the same cards locked (2026-12-17): Set A translated, B … previews; or,
+  different questions, set by set (`set_html[]`).
+- **Answer key** (2026-12-16): Online / Offline Objective components only, required on upload,
+  `question_papers.answer_key` (set letter => A–D per numbered question; Set A only for same
+  questions). Pass `$qp->answerKey()` to every faculty / COE viewer with the sets, **never to
+  Rajbhasha's** (2026-12-17: pass null); a translation must keep every numbered question
+  (`AnswerKey::checkTranslation()`, message without the key, also checked at freeze).
 - Storage: `local` disk `coe/question-papers/{drive}/…html`, not encrypted. HTML is
   cleaned by `PaperHtmlSanitizer` on write **and** on every read. Legacy `.docx` papers
   are view-only.

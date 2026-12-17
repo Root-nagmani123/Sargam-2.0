@@ -48,7 +48,23 @@ class QuestionPaper extends Model
         'unfrozen_at' => 'datetime',
         'translated_at' => 'datetime',
         'sent_for_approval_at' => 'datetime',
+        // Sets A, B, C … (App\Support\COE\PaperSets); null = a single paper.
+        'paper_sets' => 'array',
+        // An objective paper's answer key (App\Support\COE\AnswerKey); null = none.
+        'answer_key' => 'array',
     ];
+
+    /** The paper's sets, or null for a single paper (see App\Support\COE\PaperSets). */
+    public function sets(): ?array
+    {
+        return is_array($this->paper_sets) && ! empty($this->paper_sets['mode']) ? $this->paper_sets : null;
+    }
+
+    /** The answer key (set letter => options A–D, question by question), or null (App\Support\COE\AnswerKey). */
+    public function answerKey(): ?array
+    {
+        return is_array($this->answer_key) && $this->answer_key !== [] ? $this->answer_key : null;
+    }
 
     public function drive(): BelongsTo
     {

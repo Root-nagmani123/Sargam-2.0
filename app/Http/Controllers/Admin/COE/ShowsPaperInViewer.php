@@ -19,11 +19,13 @@ trait ShowsPaperInViewer
      * Only the viewer's script may ask (a browser opening the address gets a
      * 404), and it is kept out of every cache: the paper is confidential.
      */
-    protected function paperViewer(Request $request, ?string $path, string $name): JsonResponse
+    protected function paperViewer(Request $request, ?string $path, string $name, ?array $sets = null, ?array $answerKey = null): JsonResponse
     {
         abort_unless($request->expectsJson(), 404);
 
-        return response()->json(app(QuestionPaperStorage::class)->forViewer($path, $name) + [
+        // $sets: the paper's sets (QuestionPaper::sets()), shown one after another; $answerKey: an
+        // objective paper's key (QuestionPaper::answerKey()), shown after them as a bubble sheet.
+        return response()->json(app(QuestionPaperStorage::class)->forViewer($path, $name, $sets, $answerKey) + [
             'watermark' => $this->paperStamp($request),
         ])->withHeaders([
             'Cache-Control' => 'no-store, private, max-age=0',

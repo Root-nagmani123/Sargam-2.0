@@ -6,8 +6,16 @@
      $saveUrl, $hiddenUrl (where each cover of the paper is reported, for the
      logs), $watermark (who is writing: stamped over the sheet), $startsFromCopy
      (optional: $editorHtml is someone else's paper, to be changed before upload —
-     Rajbhasha's first translation), $setsUrl (optional: the faculty's Create
-     multiple sets page). Guarded like the viewer: CoePaperGuard. --}}
+     Rajbhasha's first translation), $setsEditor (optional: the faculty's Add Question
+     Paper / Edit & Self-Translate, where sets A, B, C … are made - Figma "Add Question
+     Paper"), $paperSets (optional: the paper's saved sets, QuestionPaperService::
+     editorSetsFor()), $setsNote (optional: a translation editor's word on the paper's
+     sets), $keyEditor (optional, with $setsEditor: an objective paper, written with its
+     answer key), $answerKey (optional: the saved key, QuestionPaper::answerKey(); on a
+     translation editor it is shown read-only), $keySets (optional: the paper's sets, for a
+     translation editor's key), $translationSets (optional, translation editors: the paper's
+     sets as editorSetsFor() gives them for the translation; shown as the faculty's set cards,
+     locked). Guarded like the viewer: CoePaperGuard. --}}
 @extends('admin.layouts.master')
 
 @section('title', $pageTitle)
@@ -25,18 +33,34 @@
     // the saved paper, with no template ticked.
     $startTemplate = empty($editorHtml) ? array_key_first($templates) : null;
     $startsFromCopy = ($startsFromCopy ?? false) && ! empty($editorHtml);
+    $setsEditor = $setsEditor ?? false;
+    // A translation editor shows the paper's sets as the faculty made them, locked (2026-12-17):
+    // the same cards, previews and order panel; only the translation is written here.
+    $setsLocked = ! $setsEditor && ! empty($translationSets);
+    $setsUi = $setsEditor || $setsLocked;
+    $paperSets = $setsEditor ? ($paperSets ?? null) : ($translationSets ?? null);
+    // Different questions in each set: the editor opens on Set A.
+    $editorStart = $paperSets['html'][0] ?? $editorHtml;
+    $setsMode = $paperSets['sets']['mode'] ?? \App\Support\COE\PaperSets::SHUFFLED;
+    // Answer key (Online / Offline Objective): given here with the paper, or shown read-only
+    // beside a translation.
+    $keyEditor = $setsEditor && ($keyEditor ?? false);
+    $answerKey = $answerKey ?? null;
+    $keyView = ! $setsEditor && ! empty($answerKey);
+    $keySets = $keySets ?? null;
 @endphp
 
 @section('setup_content')
-<div class="container-fluid coe-page coe-qp-add">
+<div class="container-fluid coe-page coe-qp-add {{ $setsUi ? 'coe-sets coe-qp-add--sets' : '' }}"
+     @if ($setsUi) data-mode="{{ $setsMode }}" @endif>
     <x-breadcrum :title="$pageTitle" :showBack="true"
-                 :items="['Setup', 'COE', 'Question Paper Management', $pageTitle]">
-        @if (! empty($setsUrl))
-            <a href="{{ $setsUrl }}" class="btn coe-btn coe-btn-cancel coe-btn-cancel--brand d-inline-flex align-items-center">Create multiple sets</a>
-        @endif
-    </x-breadcrum>
+                 :items="['Setup', 'COE', 'Question Paper Management', $pageTitle]" />
 
     <x-session_message />
+
+    @if (! empty($setsNote))
+        <p class="coe-qp-sets-note" role="note"><i class="bi bi-files" aria-hidden="true"></i> {{ $setsNote }}</p>
+    @endif
 
     {{-- The paper being added --}}
     <div class="card rounded-3 mb-3">
@@ -61,8 +85,10 @@
         </dl>
     </div>
 
+    {{-- Template (left) and, where sets are made, 1. Configure your sets (right). --}}
+    @if ($setsUi)<div class="row g-3 mb-3"><div class="col-xl-4">@endif
     {{-- Template: tick one to start from it; untick to write from scratch. --}}
-    <section class="card rounded-3 mb-3" aria-labelledby="qpaperTplTitle">
+    <section class="card rounded-3 {{ $setsUi ? 'h-100' : 'mb-3' }}" aria-labelledby="qpaperTplTitle">
         <div class="card-body p-3 p-md-4">
             <h2 class="coe-qp-block-title" id="qpaperTplTitle">Template</h2>
             <p class="coe-qp-block-text">Choose a pre-defined template to speed up your question paper creation.</p>
@@ -97,6 +123,72 @@
             @endforeach
         </div>
     </section>
+    @if ($setsUi)
+        </div>
+        <div class="col-xl-8">
+            {{-- 1. Configure your sets: every paper has 2–8 sets, as designed. --}}
+            <section class="card rounded-3 h-100" aria-labelledby="setsConfigTitle">
+                <div class="card-body p-3 p-md-4">
+                    <h2 class="coe-sets__title mb-3" id="setsConfigTitle">1. Configure your sets</h2>
+                    @if ($setsLocked)
+                        <p class="coe-sets__hint mt-0 mb-3">Set by the faculty: the sets cannot be changed here.</p>
+                    @endif
+
+                    <div>
+                        <div class="row g-3 mb-4" role="radiogroup" aria-label="How the sets vary">
+                            <div class="col-md-6">
+                                <label class="coe-sets-mode" for="setsModeShuffled">
+                                    <input type="radio" class="form-check-input" name="setsMode" id="setsModeShuffled" value="shuffled" @disabled($setsLocked)
+                                           @checked($setsMode === 'shuffled')>
+                                    <span>
+                                        <span class="coe-sets-mode__title">Same questions, different order</span>
+                                        <span class="coe-sets-mode__text">Use one master paper and shuffle questions for each set.</span>
+                                    </span>
+                                </label>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="coe-sets-mode" for="setsModeIndependent">
+                                    <input type="radio" class="form-check-input" name="setsMode" id="setsModeIndependent" value="independent" @disabled($setsLocked)
+                                           @checked($setsMode === 'independent')>
+                                    <span>
+                                        <span class="coe-sets-mode__title">Different questions in each set</span>
+                                        <span class="coe-sets-mode__text">Build and edit <span data-sets-letters>A, B, C and D</span> independently.</span>
+                                    </span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div class="coe-sets-count">
+                            <div class="coe-sets-count__group">
+                                <span class="coe-sets__label mb-0" id="setsCountLabel">Number of sets</span>
+                                <div class="coe-sets-stepper" role="group" aria-labelledby="setsCountLabel">
+                                    <button type="button" data-sets-step="-1" aria-label="Remove a set">&minus;</button>
+                                    <output id="setsCount" aria-live="polite">4</output>
+                                    <button type="button" data-sets-step="1" aria-label="Add a set">+</button>
+                                </div>
+                            </div>
+                            <div class="coe-sets-count__group">
+                                <span class="coe-sets__label mb-0">Set labels</span>
+                                <div class="coe-sets-chips" id="setsChips"></div>
+                            </div>
+                        </div>
+                        <p class="coe-sets__hint">{{ \App\Support\COE\PaperSets::MIN }}–{{ \App\Support\COE\PaperSets::MAX }} sets per paper</p>
+
+                        <div class="coe-sets-options">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="setsShuffle" @disabled($setsLocked) @checked($paperSets['sets']['shuffle'] ?? true)>
+                                <label class="form-check-label" for="setsShuffle">Shuffle questions within each section</label>
+                            </div>
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="setsKeepLinked" @disabled($setsLocked) @checked($paperSets['sets']['keep_linked'] ?? true)>
+                                <label class="form-check-label" for="setsKeepLinked">Keep linked questions and subparts together</label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div></div>
+    @endif
 
     <form id="qpaperForm" class="card rounded-3 coe-qp-form" novalidate>
         {{-- Covers the paper while the window is not in use (screen capture tools, Alt+Tab). --}}
@@ -105,11 +197,45 @@
             <p>The paper is hidden while this window is not in use.<br>Click here to continue.</p>
         </div>
         <div class="card-body p-3 p-md-4">
-            <div class="coe-qp-editor">
-                {{-- Summernote's starting document: the paper being edited (already
-                     cleaned by PaperHtmlSanitizer); a new paper gets its template from the script. --}}
-                <div id="qpaperEditor">{!! $editorHtml ?? '' !!}</div>
-                <p class="coe-dropzone__error d-none" id="qpaperEditorError" role="alert"></p>
+            @if ($setsUi)
+                {{-- One card per set: click to edit it, or (same questions) to preview it. --}}
+                <div class="row g-3 mb-3" id="setsCards"></div>
+            @endif
+            @if ($keyEditor || $keyView)
+                {{-- Question Paper | Answer Key (Figma: under the set cards). --}}
+                <div class="coe-qp-tabs" role="group" aria-label="Question paper or answer key">
+                    <button type="button" class="is-active" data-qp-tab="paper" aria-pressed="true">Question Paper</button>
+                    <button type="button" data-qp-tab="key" aria-pressed="false">Answer Key</button>
+                </div>
+            @endif
+            <div class="row g-3">
+                <div class="col">
+                    <div class="coe-qp-editor" id="qpaperEditorWrap">
+                        {{-- Summernote's starting document: the paper being edited (already
+                             cleaned by PaperHtmlSanitizer); a new paper gets its template from the script. --}}
+                        <div id="qpaperEditor">{!! $editorStart ?? '' !!}</div>
+                    </div>
+                    @if ($setsUi)
+                        {{-- Same questions: Sets B, C … are made from Set A, read-only here. --}}
+                        <div class="coe-qp-preview d-none" id="qpaperPreview">
+                            <div class="coe-qp-preview__frame">
+                                <div class="coe-paper-view coe-qp-preview__sheet" id="qpaperPreviewSheet"></div>
+                                <div class="coe-qp-mark" aria-hidden="true"></div>
+                            </div>
+                        </div>
+                    @endif
+                    @if ($keyEditor || $keyView)
+                        {{-- The answer key as a bubble sheet: the selected set's, clickable (or the
+                             faculty's, read-only, on a translation). --}}
+                        <div class="coe-paper-view coe-qp-keysheet d-none" id="qpaperKey" aria-live="polite"></div>
+                    @endif
+                    <p class="coe-dropzone__error d-none" id="qpaperEditorError" role="alert"></p>
+                </div>
+                @if ($setsUi)
+                    <div class="col-xl-4" data-only="shuffled">
+                        <aside class="coe-sets-panel" id="setsSide" aria-label="Question order"></aside>
+                    </div>
+                @endif
             </div>
 
             <div class="coe-qp-actions">
@@ -125,6 +251,9 @@
 @push('scripts')
 <script src="https://cdnjs.cloudflare.com/ajax/libs/summernote/0.8.18/summernote-lite.min.js"></script>
 <script src="{{ asset('js/coe-paper-viewer.js') }}?v={{ @filemtime(public_path('js/coe-paper-viewer.js')) ?: time() }}"></script>
+@if ($setsUi || $keyView)
+<script src="{{ asset('js/coe-paper-sets.js') }}?v={{ @filemtime(public_path('js/coe-paper-sets.js')) ?: time() }}"></script>
+@endif
 <script>
 $(function () {
     'use strict';
@@ -135,6 +264,9 @@ $(function () {
     var STARTS_FROM_COPY = @json($startsFromCopy);
     var WATERMARK = @json($watermark);
     var BLANK = '<p><br></p>';
+    var SETS_EDITOR = @json($setsUi);     // the set cards are shown (Add Question Paper, or a translation editor)
+    var SETS_LOCKED = @json($setsLocked); // a translation editor: the sets are the faculty's, not changed here
+    var SAVED_SETS = @json($paperSets);
 
     // Upload Paper with the starting document untouched: why that is refused.
     var UNTOUCHED = {
@@ -248,7 +380,7 @@ $(function () {
             ['toggle', ['qpMore']]
         ],
         callbacks: {
-            onChange: function () { $('#qpaperEditorError').addClass('d-none'); refresh(); },
+            onChange: function () { $('#qpaperEditorError').addClass('d-none'); refresh(); renderSoon(); },
             onKeyup: syncStyleLabel,
             onMouseup: syncStyleLabel
         }
@@ -260,6 +392,7 @@ $(function () {
     $('<div class="coe-qp-mark" aria-hidden="true"></div>')
         .css('background-image', CoePaperGuard.watermark(WATERMARK))
         .appendTo($editing);
+    $('#qpaperPreview .coe-qp-mark').css('background-image', CoePaperGuard.watermark(WATERMARK));
     document.body.classList.add(CoePaperGuard.NO_PRINT);
 
     // Each cover is reported once (blur and visibilitychange both fire on Alt+Tab).
@@ -318,6 +451,8 @@ $(function () {
     }
 
     function pick(key, title) {
+        // A template goes into the set being edited; a preview (Sets B … of the same questions) is Set A's.
+        if (SETS_EDITOR && isPreview()) { openSet(0); }
         var apply = function () {
             current = key;
             syncCards();
@@ -344,13 +479,418 @@ $(function () {
     // (or, for a first translation, the faculty's paper to translate).
     if (current) { load(templateHtml(current), 'template'); } else { load(code(), STARTS_FROM_COPY ? 'copy' : 'saved'); }
 
+    /* ── Sets A, B, C … (Add Question Paper / Edit & Self-Translate; Figma "Add Question Paper") ──
+       Always 2–8 sets (Figma has no single-paper switch). Same questions: the editor holds Set A, the master;
+       Sets B … are previews of it in their own order (S.orders, CoePaperSets). Different
+       questions: each set is its own paper, edited in turn (S.html / S.base / S.kind keep
+       the sets not in the editor). */
+    var CPS = window.CoePaperSets;
+    var MIN_SETS = {{ \App\Support\COE\PaperSets::MIN }}, MAX_SETS = {{ \App\Support\COE\PaperSets::MAX }};
+    var $page = $editor.closest('.coe-qp-add');
+    var S = {
+        mode: SAVED_SETS ? SAVED_SETS.sets.mode : 'shuffled',
+        count: SAVED_SETS ? SAVED_SETS.sets.count : 4,
+        shuffle: SAVED_SETS ? !!SAVED_SETS.sets.shuffle : true,
+        keepLinked: SAVED_SETS ? !!SAVED_SETS.sets.keep_linked : true,
+        orders: (SAVED_SETS && SAVED_SETS.sets.orders) || {},
+        seed: Math.floor(Math.random() * 1000000000),
+        selected: 0,
+        html: [code()], base: [baseline], kind: [loaded],
+        inEditor: 0,            // the set the editor holds (a preview leaves Set A there); -1 = none yet
+        changed: false          // the sets' settings changed since the page opened
+    };
+    if (SAVED_SETS && SAVED_SETS.html) {
+        // Rajbhasha's first translation starts from the faculty's sets: each must be changed (as Set A).
+        for (var k = 1; k < SAVED_SETS.html.length; k++) { S.html[k] = SAVED_SETS.html[k]; S.base[k] = null; S.kind[k] = STARTS_FROM_COPY ? 'copy' : 'saved'; }
+    }
+    // Orders saved for more sets than the paper has are not kept.
+    if (Array.isArray(S.orders)) { S.orders = {}; }
+
+    /* ── Answer key (objective papers: Online / Offline Objective; Figma "Answer Key") ──
+       KEY_EDITOR: the faculty marks the right option (A–D) of each numbered question, per set
+       (same questions: Set A's answers, which every set follows in its own order). KEY_VIEW: a
+       translation editor shows the faculty's key with the translated questions, read-only.
+       App\Support\COE\AnswerKey checks, stores and shows it: keep the two in step. An answer
+       is kept by its question's table and number ("0-3"), so it stays put while the text changes. */
+    var KEY_EDITOR = @json($keyEditor);
+    var KEY_VIEW = @json($keyView);
+    var SAVED_KEY = @json($answerKey);
+    var KEY_SETS = @json($keySets);
+    var KEY_TITLE = @json(\App\Support\COE\AnswerKey::TITLE);
+    var K = { tab: 'paper', ans: [], changed: false };
+
+    function qKey(q) { return q.table + '-' + q.no; }
+
+    if (KEY_EDITOR && SAVED_KEY) {
+        for (var ks = 0; ks < (S.mode === 'shuffled' ? 1 : S.count); ks++) {
+            var savedSet = SAVED_KEY[letterOf(ks)] || [];
+            K.ans[ks] = {};
+            CPS.questions(S.html[ks] || '').forEach(function (q, i) {
+                if (savedSet[i]) { K.ans[ks][qKey(q)] = savedSet[i]; }
+            });
+        }
+    }
+
+    function letterOf(k) { return CPS ? CPS.letter(k) : 'ABCDEFGH'.charAt(k); }
+    function andList(items) {
+        return items.length < 2 ? items.join('') : items.slice(0, -1).join(', ') + ' and ' + items[items.length - 1];
+    }
+    function esc(v) {
+        return String(v).replace(/[&<>"']/g, function (c) {
+            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+        });
+    }
+    function textOf(html) { return $('<div>').html(html || '').text().replace(/\s+/g, ' ').trim(); }
+
+    // Same questions, a set other than A picked: the editor is hidden and the set is shown read-only.
+    function isPreview() { return !!S && SETS_EDITOR && S.mode === 'shuffled' && S.selected > 0; }
+
+    // The editor's set back into S (its content, as loaded, and from what).
+    function stash() {
+        var k = S.inEditor;
+        if (k < 0) { return; }
+        S.html[k] = code(); S.base[k] = baseline; S.kind[k] = loaded;
+    }
+    function htmlOf(k) { return k === S.inEditor ? code() : S.html[k]; }
+    function baseOf(k) { return k === S.inEditor ? baseline : S.base[k]; }
+    function kindOf(k) { return k === S.inEditor ? loaded : S.kind[k]; }
+    function edited(k) { var b = baseOf(k); return b !== null && b !== undefined && htmlOf(k) !== b; }
+
+    // Written and not a template left as it was (the OMR sheet is complete as loaded).
+    function written(k) {
+        var html = htmlOf(k);
+        if (textOf(html) === '') { return false; }
+        var kind = kindOf(k), b = baseOf(k);
+        var untouched = UNTOUCHED[kind] && (b === null || b === undefined || html === b);
+        var readyTpl = kind === 'template' && current && $checks.filter('[value="' + current + '"]').data('ready') === 1;
+        return !untouched || readyTpl;
+    }
+    function isReady(k) { return written(S.mode === 'shuffled' ? 0 : k); }
+
+    /* Set k's numbered questions and their answers; keys[i] = where answers[i] is kept ([set, qKey]). */
+    function keyOf(k) {
+        var qs, keys;
+        if (S.mode === 'shuffled') {
+            var master = CPS.questions(htmlOf(0));
+            var built = CPS.build(htmlOf(0), k ? S.orders[letterOf(k)] : null, S.keepLinked);
+            qs = CPS.questions(built.html);
+            keys = built.map.map(function (m) { return [0, master[m.index] ? qKey(master[m.index]) : null]; });
+        } else {
+            qs = CPS.questions(htmlOf(k));
+            keys = qs.map(function (q) { return [k, qKey(q)]; });
+        }
+        var answers = keys.map(function (kk) { return (kk[1] && K.ans[kk[0]] && K.ans[kk[0]][kk[1]]) || null; });
+        return { qs: qs, answers: answers, keys: keys };
+    }
+    // Every numbered question of set k has its answer (always, on a paper that takes no key).
+    function keyComplete(k) {
+        if (!KEY_EDITOR) { return true; }
+        var ko = keyOf(S.mode === 'shuffled' ? 0 : k);
+        return ko.qs.length > 0 && ko.answers.every(Boolean);
+    }
+
+    // A new set (different questions) starts from the ticked template, or a blank page.
+    function newSet(k) {
+        S.html[k] = current ? templateHtml(current) : BLANK;
+        S.base[k] = null;               // set to the editor's version of it when first opened
+        S.kind[k] = 'template';
+    }
+    function ensureSets() {
+        if (S.mode !== 'independent') { return; }
+        for (var k = 1; k < S.count; k++) { if (S.html[k] === undefined) { newSet(k); } }
+    }
+    // Removes Sets `from` … (call stash() first: the editor is then nobody's until openSet()).
+    function dropSets(from) {
+        S.html.length = S.base.length = S.kind.length = Math.max(from, 1);
+        S.inEditor = -1;
+    }
+    // Sets from `from` on that hold work of their own.
+    function workIn(from) {
+        var out = [];
+        for (var k = Math.max(from, 1); k < S.html.length; k++) {
+            if (S.html[k] !== undefined && (edited(k) || S.kind[k] === 'saved')) { out.push(letterOf(k)); }
+        }
+        return out;
+    }
+
+    // Shows set k: into the editor, or (same questions, B …) as a preview with Set A in the editor.
+    function openSet(k) {
+        stash();
+        S.selected = k;
+        var target = isPreview() ? 0 : k;
+        if (target !== S.inEditor) {
+            $editor.summernote('code', S.html[target]);
+            if (S.base[target] === null || S.base[target] === undefined) { S.html[target] = code(); S.base[target] = S.html[target]; }
+            baseline = S.base[target];
+            loaded = S.kind[target];
+            S.inEditor = target;
+            refresh();
+        }
+        render();
+    }
+
+    // Same questions: each set's order, kept while it fits Set A, drawn again when it no longer does.
+    function counts() { return CPS.groupCounts(htmlOf(0), S.keepLinked); }
+    function ensureOrders() {
+        if (S.mode !== 'shuffled') { return; }
+        S.orders = S.shuffle ? CPS.orders(counts(), S.count, S.orders, S.seed) : {};
+    }
+
+    function card(k) {
+        var sel = k === S.selected, ready = isReady(k) && keyComplete(k);
+        var st = CPS.stats(htmlOf(S.mode === 'shuffled' ? 0 : k));
+        var line = st.questions ? st.questions + ' questions  •  ' + st.marks + ' marks' : 'No numbered questions yet';
+        var note = '';
+        if (S.mode === 'shuffled') {
+            note = k === 0 ? 'Master Paper' : (sel ? 'Selected preview' : (S.shuffle ? 'Unique question order' : 'Master order'));
+        } else if (sel) {
+            note = 'Selected preview';
+        }
+        return '<div class="col-sm-6 col-xl-3">' +
+            '<button type="button" class="coe-sets-card' + (sel ? ' is-selected' : '') + '" data-set="' + k + '" aria-pressed="' + sel + '">' +
+            '<span class="coe-sets-card__head"><span class="coe-sets-card__name">Set ' + letterOf(k) + '</span>' +
+            '<span class="coe-sets-badge ' + (ready ? 'is-ready">Ready' : 'is-draft">Pending') + '</span></span>' +
+            '<span class="coe-sets-card__line">' + line + '</span>' +
+            (note ? '<span class="coe-sets-card__note">' + note + '</span>' : '') + '</button></div>';
+    }
+
+    function renderSide() {
+        var L = letterOf(S.selected), master = htmlOf(0);
+        var built = CPS.build(master, S.selected ? S.orders[L] : null, S.keepLinked);
+        var tables = counts().length, others = [];
+        for (var o = 1; o < S.count; o++) { others.push(letterOf(o)); }
+        var sections = [];
+        for (var t = 0; t < tables; t++) { sections.push('Section ' + letterOf(t)); }
+        var st = CPS.stats(master);
+        $('#setsSide').html(
+            '<h3 class="coe-sets-panel__subtitle">Question order</h3>' +
+            '<p class="coe-sets__text mt-1">Track each question back to the master.</p>' +
+            (built.map.length
+                ? '<table class="coe-sets-map"><thead><tr><th scope="col">Set ' + L + '</th><th scope="col">Master paper</th></tr></thead><tbody>' +
+                    built.map.map(function (m) { return '<tr><td>Question ' + m.set + '</td><td>Question ' + m.master + '</td></tr>'; }).join('') +
+                    '</tbody></table>'
+                : '<p class="coe-sets__text mt-3">No numbered questions yet. Questions are shuffled inside the template\'s question tables.</p>') +
+            '<div class="coe-sets-guide"><strong>What stays the same</strong><ul>' +
+                '<li>All ' + (st.questions || '') + ' questions and their marks</li>' +
+                (sections.length ? '<li>' + esc(andList(sections)) + ' boundaries</li>' : '') +
+                (S.keepLinked ? '<li>Linked questions and subparts</li>' : '') +
+                '<li>Paper header and instructions</li>' +
+            '</ul></div>' +
+            '<p class="coe-sets-foot">Regenerating changes the order in ' + andList(others) + '. Set A keeps the master order.</p>'
+        );
+        return built;
+    }
+
+    function render() {
+        if (!SETS_EDITOR) { return; }
+        $page.attr('data-mode', S.mode);
+        var letters = [];
+        for (var i = 0; i < S.count; i++) { letters.push(letterOf(i)); }
+        $('#setsCount').text(S.count);
+        $('[data-sets-step="-1"]').prop('disabled', SETS_LOCKED || S.count <= MIN_SETS);
+        $('[data-sets-step="1"]').prop('disabled', SETS_LOCKED || S.count >= MAX_SETS);
+        $('#setsChips').html(letters.map(function (l, n) {
+            return '<span class="coe-sets-chip">' + l + (n === 0 ? ' (Master Paper)' : '') + '</span>';
+        }).join(''));
+        $('[data-sets-letters]').text(andList(letters));
+        $('.coe-sets-mode').each(function () { $(this).toggleClass('is-selected', $(this).find('input').prop('checked')); });
+
+        var preview = isPreview(), keyTab = K.tab === 'key';
+        $('#qpaperEditorWrap').toggleClass('d-none', preview || keyTab);
+        $('#qpaperPreview').toggleClass('d-none', !preview || keyTab);
+        $('#qpaperKey').toggleClass('d-none', !keyTab);
+        ensureOrders();
+        var html = '';
+        for (var k = 0; k < S.count; k++) { html += card(k); }
+        $('#setsCards').html(html);
+
+        if (S.mode === 'shuffled') {
+            var built = renderSide();
+            if (preview) {
+                $('#qpaperPreviewSheet').html(built.html);
+            }
+        }
+        renderKey();
+    }
+
+    /* The Answer Key tab: the selected set's sheet to mark (KEY_EDITOR), or every set's, read-only (KEY_VIEW). */
+    function renderKey() {
+        if (!(KEY_EDITOR || KEY_VIEW) || K.tab !== 'key') { return; }
+        var html = '';
+        if (KEY_EDITOR) {
+            var k = S.selected, ko = keyOf(k), L = letterOf(k);
+            var done = ko.answers.filter(Boolean).length;
+            html = '<p class="coe-qp-keysheet__note">' + (ko.qs.length
+                ? 'Set ' + L + ': click the right option of each question (' + done + ' of ' + ko.qs.length + ' marked).' +
+                    (S.mode === 'shuffled' && k > 0 ? ' These are Set A\'s answers in this set\'s order: a change here changes every set.' : '')
+                : 'Set ' + L + ' has no numbered questions yet. Write the questions in the template\'s question tables to give the answer key.') + '</p>';
+            if (ko.qs.length) { html += CPS.keySheet(ko.qs, ko.answers, true); }
+        } else {
+            html = '<p class="coe-qp-keysheet__note">The faculty\'s answer key, shown with the questions as translated here. It cannot be changed here: keep every numbered question so it still fits.</p>';
+            keyViewParts().forEach(function (p) {
+                if (KEY_SETS && KEY_SETS.count > 1 && !SETS_EDITOR) { html += '<p class="coe-paper-set__label">Set ' + p.L + ' / सेट ' + p.L + '</p>'; }
+                if (p.qs.length !== p.want) {
+                    html += '<p class="coe-dropzone__error">' + (KEY_SETS && KEY_SETS.count > 1 ? 'Set ' + p.L + ': the' : 'The') +
+                        ' translation has ' + p.qs.length + ' numbered questions and the answer key ' + p.want + '. Keep every question, or the translation cannot be saved.</p>';
+                }
+                html += CPS.keySheet(p.qs, p.answers, false);
+            });
+        }
+        $('#qpaperKey').html('<div class="coe-paper-key"><h2 class="coe-paper-key__title">' + esc(KEY_TITLE) + '</h2>' + html + '</div>');
+    }
+
+    /* A translation editor's key: each set of the paper in the editor, with the faculty's answers. */
+    function keyViewParts() {
+        var doc = code(), parts = [], mode = KEY_SETS ? KEY_SETS.mode : null, A = SAVED_KEY.A || [];
+        // With the set cards: the selected set only, from the sets in the page.
+        if (SETS_EDITOR) {
+            var k = S.selected, L = letterOf(k);
+            if (S.mode === 'shuffled') {
+                var bs = CPS.build(htmlOf(0), k ? S.orders[L] : null, S.keepLinked);
+                return [{ L: L, qs: CPS.questions(bs.html), want: A.length, answers: bs.map.map(function (m) { return A[m.index] || null; }) }];
+            }
+            var own = SAVED_KEY[L] || [];
+            return [{ L: L, qs: CPS.questions(htmlOf(k)), answers: own, want: own.length }];
+        }
+        if (mode === 'shuffled') {
+            for (var s = 0; s < KEY_SETS.count; s++) {
+                var b = CPS.build(doc, s ? (KEY_SETS.orders || {})[letterOf(s)] : null, KEY_SETS.keep_linked !== false);
+                parts.push({ L: letterOf(s), qs: CPS.questions(b.html), want: A.length,
+                    answers: b.map.map(function (m) { return A[m.index] || null; }) });
+            }
+        } else if (mode === 'independent') {
+            CPS.split(doc).forEach(function (h, s) {
+                var mine = SAVED_KEY[letterOf(s)] || [];
+                parts.push({ L: letterOf(s), qs: CPS.questions(h), answers: mine, want: mine.length });
+            });
+        } else {
+            parts.push({ L: 'A', qs: CPS.questions(doc), answers: A, want: A.length });
+        }
+        return parts;
+    }
+
+    function showTab(tab) {
+        K.tab = tab;
+        $('[data-qp-tab]').each(function () {
+            var on = $(this).data('qp-tab') === tab;
+            $(this).toggleClass('is-active', on).attr('aria-pressed', on ? 'true' : 'false');
+        });
+        if (SETS_EDITOR) { render(); return; }
+        $('#qpaperEditorWrap').toggleClass('d-none', tab === 'key');
+        $('#qpaperKey').toggleClass('d-none', tab !== 'key');
+        renderKey();
+    }
+
+    $('[data-qp-tab]').on('click', function () { showTab($(this).data('qp-tab')); });
+
+    // A bubble: that question's answer (for every set, on the same questions).
+    $('#qpaperKey').on('click', 'button.coe-key-opt', function () {
+        if (!KEY_EDITOR) { return; }
+        var i = Number($(this).data('q')), opt = String($(this).data('opt'));
+        var kk = keyOf(S.selected).keys[i];
+        if (!kk || !kk[1]) { return; }
+        K.ans[kk[0]] = K.ans[kk[0]] || {};
+        K.ans[kk[0]][kk[1]] = opt;
+        K.changed = true;
+        render();
+        $('#qpaperKey [data-q="' + i + '"][data-opt="' + opt + '"]').trigger('focus');
+    });
+
+    /* The key to upload: { key } (JSON, set letter => options) or { error, set }. */
+    function keyPayload() {
+        var out = {}, n = S.mode === 'shuffled' ? 1 : S.count;
+        for (var k = 0; k < n; k++) {
+            var ko = keyOf(k), L = letterOf(k);
+            if (!ko.qs.length) {
+                return { error: 'Write the questions in the template\'s question tables to give the answer key (Set ' + L + ' has none).', set: k };
+            }
+            for (var i = 0; i < ko.qs.length; i++) {
+                if (!ko.answers[i]) { return { error: 'Mark the answer of Question ' + ko.qs[i].no + ' in Set ' + L + ' in the answer key.', set: k }; }
+            }
+            out[L] = ko.answers;
+        }
+        return { key: JSON.stringify(out) };
+    }
+
+    var renderTimer = null;
+    function renderSoon() {
+        if (!SETS_EDITOR || !S) { return; }
+        clearTimeout(renderTimer);
+        renderTimer = setTimeout(render, 300);
+    }
+
+    function confirmDrop(letters, title) {
+        if (!letters.length) { return Promise.resolve(true); }
+        return Swal.fire({
+            icon: 'warning',
+            title: title,
+            text: 'The questions written in ' + (letters.length === 1 ? 'Set ' : 'Sets ') + andList(letters) + ' will be removed.',
+            showCancelButton: true,
+            confirmButtonText: 'Remove',
+            cancelButtonText: 'Keep them'
+        }).then(function (r) { return r.isConfirmed; });
+    }
+
+    if (SETS_EDITOR) {
+        $('input[name="setsMode"]').on('change', function () {
+            var mode = this.value;
+            var apply = function () {
+                stash();
+                if (mode === 'shuffled') { dropSets(1); }
+                S.mode = mode; S.changed = true;
+                ensureSets();
+                openSet(Math.min(S.selected, S.count - 1));
+            };
+            if (mode === 'shuffled') {
+                confirmDrop(workIn(1), 'Use the same questions in every set?').then(function (ok) {
+                    if (ok) { apply(); } else { $('#setsModeIndependent').prop('checked', true); render(); }
+                });
+                return;
+            }
+            apply();
+        });
+
+        $page.on('click', '[data-sets-step]', function () {
+            var n = S.count + Number($(this).data('sets-step'));
+            if (n < MIN_SETS || n > MAX_SETS) { return; }
+            var apply = function () {
+                stash();
+                S.count = n; S.changed = true;
+                if (S.mode === 'independent' && n < S.html.length) { dropSets(n); }
+                ensureSets();
+                openSet(Math.min(S.selected, n - 1));
+            };
+            if (n < S.count && S.mode === 'independent') {
+                confirmDrop(workIn(n), 'Remove Set ' + letterOf(n) + '?').then(function (ok) { if (ok) { apply(); } });
+                return;
+            }
+            apply();
+        });
+
+        $('#setsShuffle').on('change', function () { S.shuffle = this.checked; S.changed = true; render(); });
+        $('#setsKeepLinked').on('change', function () { S.keepLinked = this.checked; S.orders = {}; S.changed = true; render(); });
+        $page.on('click', '[data-set]', function () { openSet(Number($(this).data('set'))); });
+
+        ensureSets();
+        render();
+    }
+
+    // Anything not uploaded: the editor's set, another set, or the sets' settings.
+    function anyEdited() {
+        if (isEdited()) { return true; }
+        if (!SETS_EDITOR) { return false; }
+        if (S.changed || K.changed) { return true; }
+        for (var k = 0; k < S.html.length; k++) { if (S.html[k] !== undefined && edited(k)) { return true; } }
+        return false;
+    }
+
     /* ── Leaving with unsaved work ── */
     window.addEventListener('beforeunload', function (e) {
-        if (!submitting && isEdited()) { e.preventDefault(); e.returnValue = ''; }
+        if (!submitting && anyEdited()) { e.preventDefault(); e.returnValue = ''; }
     });
 
     $('#qpaperCancel').on('click', function (e) {
-        if (!isEdited()) { return; }
+        if (!anyEdited()) { return; }
         e.preventDefault();
         Swal.fire({
             icon: 'warning',
@@ -371,12 +911,58 @@ $(function () {
         $('#qpaperEditorError').text(text).removeClass('d-none');
     }
 
+    /* The sets to upload, or why not: { data } or { error, set } (the set to show). */
+    function setsPayload() {
+        stash();
+        if (S.mode === 'shuffled') {
+            ensureOrders();
+            var orders = {};
+            for (var k = 1; k < S.count; k++) { if (S.orders[letterOf(k)]) { orders[letterOf(k)] = S.orders[letterOf(k)]; } }
+            // A translation is Set A's only: Sets B … are built from it.
+            if (SETS_LOCKED) { return { data: { paper_html: S.html[0] } }; }
+            return { data: { paper_html: S.html[0], sets: JSON.stringify({ mode: 'shuffled', count: S.count, shuffle: S.shuffle, keep_linked: S.keepLinked, orders: orders }) } };
+        }
+        for (var i = 0; i < S.count; i++) {
+            if (!isReady(i)) {
+                return { error: (SETS_LOCKED ? 'Translate Set ' : 'Write Set ') + letterOf(i) + ' before uploading the paper: each set has its own questions.', set: i };
+            }
+        }
+        // A translation: every set, stored together again by the server.
+        if (SETS_LOCKED) { return { data: { paper_html: S.html[0], set_html: S.html.slice(1, S.count) } }; }
+        return { data: {
+            paper_html: S.html[0],
+            sets: JSON.stringify({ mode: 'independent', count: S.count }),
+            set_html: S.html.slice(1, S.count)
+        } };
+    }
+
     $form.on('submit', function (e) {
         e.preventDefault();
         if (submitting) { return; }
 
+        var payload = { data: { paper_html: code() } };
+        if (SETS_EDITOR) {
+            if (isPreview()) { openSet(0); }
+            payload = setsPayload();
+            if (payload.error) {
+                if (payload.set !== S.selected) { openSet(payload.set); }
+                showError(payload.error);
+                return;
+            }
+            if (KEY_EDITOR) {
+                var kp = keyPayload();
+                if (kp.error) {
+                    if (kp.set !== S.selected) { openSet(kp.set); }
+                    showTab('key');
+                    showError(kp.error);
+                    return;
+                }
+                payload.data.answer_key = kp.key;
+            }
+        }
+
         if (editorText() === '') {
-            showError('Write the question paper before uploading it.');
+            showError(SETS_EDITOR ? (SETS_LOCKED ? 'Translate Set ' : 'Write Set ') + letterOf(S.selected) + ' before uploading the paper.' : 'Write the question paper before uploading it.');
             return;
         }
         // A ready template (the OMR sheet) is complete as loaded.
@@ -392,7 +978,7 @@ $(function () {
         $.ajax({
             url: UPLOAD_URL,
             method: 'POST',
-            data: { paper_html: code() },
+            data: payload.data,
             headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}', 'Accept': 'application/json' }
         }).done(function (res) {
             // A save may name the next page (Edit & Self-Translate goes on to Edit Translated Paper).

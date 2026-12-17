@@ -130,6 +130,7 @@
                                     data-coe-translate-url="{{ $paper['translation_editable'] ? route('admin.coe.faculty-question-paper.translation.edit', $paper['id']) : '' }}"
                                     data-coe-self-url="{{ $paper['translation_editable'] ? route('admin.coe.faculty-question-paper.self.edit', $paper['id']) : '' }}"
                                     data-coe-resendable="{{ $paper['resendable'] ? '1' : '0' }}"
+                                    data-coe-objective="{{ ! empty($paper['objective']) ? '1' : '0' }}"
                                     data-coe-drive-approved="{{ $paper['drive_approved'] ? '1' : '0' }}">
                                     <td class="coe-col-check">
                                         <input type="checkbox" class="form-check-input m-0 qpf-row-check"
@@ -290,6 +291,8 @@ $(function () {
         $row.find('.coe-cell-actions').html(
             '<div class="coe-act-group" role="group" aria-label="Row actions">' +
             list.map(function (a) {
+                // An objective paper (Online / Offline Objective) is written with its answer key (Figma).
+                if (a[2] === 'Create Original Paper' && $row.attr('data-coe-objective') === '1') { a = a.slice(); a[2] = 'Create Original Paper & Answer Key'; }
                 if (a[3] === 'create' && waitsForCc) { return waitingAct(a[1], a[2]); }
                 var href = a[3] === 'create' ? $row.attr('data-coe-create-url')
                     : a[3] === 'translate' ? $row.attr('data-coe-translate-url')
