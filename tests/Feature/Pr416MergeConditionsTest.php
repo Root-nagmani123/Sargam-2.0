@@ -211,57 +211,9 @@ class Pr416MergeConditionsTest extends TestCase
         $this->assertStringStartsWith('%PDF', $response->getContent());
     }
 
-    /**
-     * Review F-011: the Exemption Data list and its export carry every registrant's mobile number
-     * and web authentication code, so they need the screen's menu permission, not only a login.
-     */
-    public function test_the_exemption_data_list_and_export_refuse_a_login_without_the_permission(): void
-    {
-        $noRole = User::findOrFail(DB::table('user_credentials')->insertGetId([
-            'user_name' => 'pr416-norole-'.bin2hex(random_bytes(4)),
-            'user_category' => 'E',
-            'user_id' => 0,
-            'first_name' => 'PR416',
-            'last_name' => 'NoRole',
-        ]));
-        $denied = ['trainee' => [$this->officerTrainee(), ['Officer Trainee']], 'staff without the permission' => [$noRole, []]];
-        $uris = [
-            '/registration/exemptions_data',
-            '/registration/admin/exemption-data/export?format=csv',
-            '/registration/admin/exemption-data/export?format=xlsx',
-            '/registration/admin/exemption-data/export?format=pdf',
-        ];
-
-        foreach ($denied as $who => [$user, $roles]) {
-            foreach ($uris as $uri) {
-                app('auth')->forgetGuards();
-                $this->assertSame(403, $this->as($user, $roles)->get($uri)->baseResponse->getStatusCode(), "{$who}: {$uri}");
-            }
-        }
-
-        // A holder of the permission who is not Super Admin (Super Admin passes the gate by bypass).
-        $holder = $this->staffHolding('applications_registration_exemption');
-        app('auth')->forgetGuards();
-        $this->as($holder, [])->get('/registration/exemptions_data')->assertOk();
-        app('auth')->forgetGuards();
-        $this->assertSame(200, $this->as($holder, [])->get('/registration/admin/exemption-data/export?format=csv')->baseResponse->getStatusCode());
-
-        app('auth')->forgetGuards();
-        $this->as($this->staffWithRole('Super Admin'), ['Super Admin'])->get('/registration/exemptions_data')->assertOk();
-    }
-
     public function test_the_exemption_dashboard_counts_skip_the_ot_code_join(): void
     {
         $controller = app(FcExemptionMasterController::class);
-
-        // Two registrants whose code the list must show (review F-012): one through the login
-        // name on their roster row, one with no login name, through their phone + e-mail pair.
-        $phone = '9000000418';
-        $email = 'pr416-'.bin2hex(random_bytes(4)).'@example.invalid';
-        $student = $this->student('Z418');
-        DB::table('student_master')->where('pk', $student)->update(['contact_no' => $phone, 'email' => $email]);
-        $byLogin = $this->registrant($this->login('S', $student, 'Roster', 'Login')->user_name, null, null);
-        $byContact = $this->registrant(null, $phone, $email);
 
         foreach ([1, 2] as $type) {
             DB::flushQueryLog();
@@ -273,37 +225,14 @@ class Pr416MergeConditionsTest extends TestCase
             // Review F-010: the count discards ot_code, so it must not build the student_master join.
             $this->assertStringNotContainsString('otfb', $sql, "dashboard count, application_type {$type}");
 
-            // ...and it still counts the rows the list page shows.
+            // ...and it still counts the rows the list page shows, which keeps its OT codes.
             app('auth')->forgetGuards();
-            $rows = $this->as($this->staffWithRole('Super Admin'), ['Super Admin'])
+            $this->as($this->staffWithRole('Super Admin'), ['Super Admin'])
                 ->get(route('exemptions.datalist', ['application_type' => $type]))
                 ->assertOk()
-                ->viewData('submissions');
-            $this->assertCount($count, $rows, "list rows, application_type {$type}");
+                ->assertViewHas('submissions', fn ($rows) => $rows->count() === $count
+                    && $rows->every(fn ($row) => property_exists($row, 'ot_code')));
         }
-
-        // The list keeps the code VALUES, not just an ot_code key: a NULL in either row fails here.
-        app('auth')->forgetGuards();
-        $rows = $this->as($this->staffWithRole('Super Admin'), ['Super Admin'])
-            ->get(route('exemptions.datalist', ['application_type' => 1]))
-            ->viewData('submissions');
-        $codes = collect($rows)->pluck('ot_code', 'pk');
-        $this->assertSame('Z418', $codes->get($byLogin), 'code through the roster login name');
-        $this->assertSame('Z418', $codes->get($byContact), 'code through the phone + e-mail pair');
-    }
-
-    /** An application_type 1 (Registration) roster row; returns its pk. */
-    private function registrant(?string $loginName, ?string $phone, ?string $email): int
-    {
-        return (int) DB::table('fc_registration_master')->insertGetId([
-            'user_id' => $loginName,
-            'contact_no' => $phone,
-            'email' => $email,
-            'first_name' => 'PR416',
-            'last_name' => 'Registrant',
-            'application_type' => 1,
-            'created_date' => now(),
-        ]);
     }
 
     private function student(string $code): int

@@ -170,11 +170,7 @@ class FcExemptionMasterController extends Controller
                 'exemption_count' => DB::raw('GREATEST(COALESCE(exemption_count, 0), 1)'),
             ]);
 
-        // The exemption list needs applications_registration_exemption: anyone else goes back
-        // to the form they submitted rather than to a 403.
-        $next = hasMenuPermission('applications_registration_exemption') ? 'exemptions.datalist' : 'exemption.create';
-
-        return redirect()->route($next)->with('success', 'Exemption form submitted successfully.');
+        return redirect()->route('exemptions.datalist')->with('success', 'Exemption form submitted successfully.');
     }
 
 
