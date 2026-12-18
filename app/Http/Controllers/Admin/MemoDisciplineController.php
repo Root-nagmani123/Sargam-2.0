@@ -35,6 +35,12 @@ class MemoDisciplineController extends Controller
         }
     }
 
+    /** An OT login while the Training Section keeps submitted marks off the OT side. */
+    private function hidesSubmittedMarks(): bool
+    {
+        return isOfficerTraineeUser() && ! MemoDiscipline::otCanSeeSubmittedMarks();
+    }
+
     /**
      * "Open Discipline Memos" dashboard card: what index() lists for a staff login on
      * ?status=open&from_date=&to_date= (all dates, no other filter).
@@ -201,7 +207,7 @@ class MemoDisciplineController extends Controller
         'toDateFilter',
         'sessions',
         'venues'
-    ));
+    ) + ['otShowsSubmittedMarks' => MemoDiscipline::otCanSeeSubmittedMarks()]);
 }
 
 /**
@@ -271,6 +277,8 @@ public function otIndex(Request $request)
         $perPage = 10;
     }
 
+    $showSubmittedMarks = MemoDiscipline::otCanSeeSubmittedMarks();
+
     $memos = MemoDiscipline::with([
             'course:pk,course_name',
             'discipline:pk,discipline_name,active_inactive',
@@ -288,8 +296,8 @@ public function otIndex(Request $request)
         ->when($categoryFilter !== null && $categoryFilter !== '', function ($q) use ($categoryFilter) {
             $q->where('minor_major', $categoryFilter);
         })
-        ->when($searchFilter, function ($q) use ($searchFilter) {
-            $q->where(function ($sub) use ($searchFilter) {
+        ->when($searchFilter, function ($q) use ($searchFilter, $showSubmittedMarks) {
+            $q->where(function ($sub) use ($searchFilter, $showSubmittedMarks) {
                 $sub->whereHas('course', function ($c) use ($searchFilter) {
                         $c->where('course_name', 'like', "%{$searchFilter}%");
                     })
@@ -297,7 +305,8 @@ public function otIndex(Request $request)
                         $d->where('discipline_name', 'like', "%{$searchFilter}%");
                     })
                     ->orWhere('remarks', 'like', "%{$searchFilter}%")
-                    ->orWhere('mark_deduction_submit', 'like', "%{$searchFilter}%")
+                    // A hidden mark must not be guessable by searching for it.
+                    ->when($showSubmittedMarks, fn ($s) => $s->orWhere('mark_deduction_submit', 'like', "%{$searchFilter}%"))
                     ->orWhere('final_mark_deduction', 'like', "%{$searchFilter}%")
                     ->orWhere('date', 'like', "%{$searchFilter}%");
             });
@@ -334,8 +343,24 @@ public function otIndex(Request $request)
         'disciplineFilter',
         'searchFilter',
         'fromDateFilter',
-        'toDateFilter'
+        'toDateFilter',
+        'showSubmittedMarks'
     ));
+}
+
+/**
+ * Training Section switch: show or hide "Marks Submitted" on the OT's own page.
+ */
+public function setOtMarksVisibility(Request $request)
+{
+    abort_unless(isTrainingSectionUser(), 403);
+
+    $request->validate(['show' => 'required|boolean']);
+    MemoDiscipline::setOtCanSeeSubmittedMarks($request->boolean('show'), Auth::id());
+
+    return back()->with('success', $request->boolean('show')
+        ? 'Submitted marks are now visible to Officer Trainees.'
+        : 'Submitted marks are now hidden from Officer Trainees.');
 }
 
 /**
@@ -424,6 +449,9 @@ public function destroy($id)
 private function resolveDisciplineExportCols(Request $request): array
 {
     $known = array_keys(DisciplineMemoExport::columnDefs());
+    if ($this->hidesSubmittedMarks()) {
+        $known = array_values(array_diff($known, ['submitted']));
+    }
     $raw = trim((string) $request->get('cols', ''));
 
     if ($raw === '') {
@@ -676,6 +704,8 @@ private function buildDisciplineExportData(Request $request): array
         $toDateFilter   = $request->get('to_date') ?: null;
     }
 
+    $hideSubmitted = $this->hidesSubmittedMarks();
+
     $studentCourses = null;
     if (hasRole('Student-OT')) {
         $studentCourses = DB::table('student_master_course__map')
@@ -740,8 +770,8 @@ private function buildDisciplineExportData(Request $request): array
         ->when($categoryFilter !== null && $categoryFilter !== '', function ($q) use ($categoryFilter) {
             $q->where('minor_major', $categoryFilter);
         })
-        ->when($searchFilter, function ($q) use ($searchFilter) {
-            $q->where(function ($sub) use ($searchFilter) {
+        ->when($searchFilter, function ($q) use ($searchFilter, $hideSubmitted) {
+            $q->where(function ($sub) use ($searchFilter, $hideSubmitted) {
                 $sub->whereHas('student', function ($s) use ($searchFilter) {
                         $s->where('display_name', 'like', "%{$searchFilter}%")
                           ->orWhere('generated_OT_code', 'like', "%{$searchFilter}%")
@@ -758,7 +788,7 @@ private function buildDisciplineExportData(Request $request): array
                         $d->where('discipline_name', 'like', "%{$searchFilter}%");
                     })
                     ->orWhere('remarks', 'like', "%{$searchFilter}%")
-                    ->orWhere('mark_deduction_submit', 'like', "%{$searchFilter}%")
+                    ->when(! $hideSubmitted, fn ($s) => $s->orWhere('mark_deduction_submit', 'like', "%{$searchFilter}%"))
                     ->orWhere('final_mark_deduction', 'like', "%{$searchFilter}%")
                     ->orWhere('date', 'like', "%{$searchFilter}%");
             });
