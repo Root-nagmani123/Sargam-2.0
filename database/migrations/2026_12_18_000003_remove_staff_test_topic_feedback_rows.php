@@ -13,8 +13,8 @@ use Illuminate\Support\Facades\Schema;
  * real sessions of real faculty, so they show in those faculty's feedback reports.
  *
  * Staff and trainee ids overlap, so a row only counts as a staff row when its student is missing,
- * a non-trainee login has that user_id, no trainee login does, and the id has no course enrolment
- * and no attendance: the trainees whose student rows were deleted all have both.
+ * a staff (category E) login has that user_id, no trainee login does, and the id has no course
+ * enrolment and no attendance. Uncategorised logins are not treated as staff.
  *
  * They are copied to a backup table and deleted; down() puts them back and drops the backup.
  */
@@ -25,7 +25,7 @@ return new class extends Migration
     private const STAFF_ROWS = "
         tf.created_date < '2026-10-12'
         AND NOT EXISTS (SELECT 1 FROM student_master s WHERE s.pk = tf.student_master_pk)
-        AND EXISTS (SELECT 1 FROM user_credentials u WHERE u.user_id = tf.student_master_pk AND IFNULL(u.user_category, '') <> 'S')
+        AND EXISTS (SELECT 1 FROM user_credentials u WHERE u.user_id = tf.student_master_pk AND u.user_category = 'E')
         AND NOT EXISTS (SELECT 1 FROM user_credentials u WHERE u.user_id = tf.student_master_pk AND u.user_category = 'S')
         AND NOT EXISTS (SELECT 1 FROM student_master_course__map m WHERE m.student_master_pk = tf.student_master_pk)
         AND NOT EXISTS (SELECT 1 FROM course_student_attendance a WHERE a.Student_master_pk = tf.student_master_pk)";
