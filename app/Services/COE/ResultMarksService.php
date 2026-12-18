@@ -432,7 +432,7 @@ class ResultMarksService
         uasort($rows, fn ($a, $b) => self::compareOtCodes($a['code'], $b['code']));
 
         $marks = $this->marks(array_values(array_unique(array_column($columns, 'drive_id'))));
-        $entries = $this->entries($columns, $subjects, $rows, $marks, (new OmrMarks)->scores($columns, $rows));
+        $entries = $this->entries($columns, $subjects, $rows, $marks, (new OmrMarks)->scores($columns, $rows), (new ExamAttendance)->forColumns($columns));
         $displayColumns = $this->withFacultyDisplay($entries);
 
         return [
@@ -461,10 +461,15 @@ class ResultMarksService
      * no saved mark yet and only when it fits the max marks; the sheet shows it pre-filled and
      * it is stored once the faculty saves or approves.
      *
+     * `attendance` is the OT's attendance at the exam from the attendance module (ExamAttendance):
+     * present | absent | null (not marked); `att_session` says whether the timetable has a session
+     * for it at all, `exam_day` the day looked at.
+     *
      * @param  array<string, array<int, float>>  $omr  OmrMarks::scores()
-     * @return list<array{key:string, student:int, code:string, course:string, subject:string, component:string, max:float, mark:?EvaluationMark, omr:?float}>
+     * @param  array{status?:array, sessions?:array, day?:array}  $attendance  ExamAttendance::forColumns()
+     * @return list<array{key:string, student:int, code:string, course:string, subject:string, component:string, max:float, mark:?EvaluationMark, omr:?float, attendance:?string, att_session:bool, exam_day:?string}>
      */
-    private function entries(array $columns, array $subjects, array $rows, array $marks, array $omr = []): array
+    private function entries(array $columns, array $subjects, array $rows, array $marks, array $omr = [], array $attendance = []): array
     {
         $assigned = array_map(fn ($col) => array_flip($col['students']), $columns);
         $entries = [];
@@ -487,6 +492,9 @@ class ResultMarksService
                     'omr' => $mark === null && isset($omr[$col['key']][$pk]) && $omr[$col['key']][$pk] <= $col['max']
                         ? $omr[$col['key']][$pk]
                         : null,
+                    'attendance' => $attendance['status'][$col['key']][$pk] ?? null,
+                    'att_session' => (bool) ($attendance['sessions'][$col['key']] ?? false),
+                    'exam_day' => $attendance['day'][$col['key']] ?? null,
                 ];
             }
         }
@@ -694,15 +702,23 @@ class ResultMarksService
     }
 
     /**
-     * Save marks typed on the faculty sheet; with $approve, then approve every
-     * cell of $columns (all must be filled). All or nothing: any error writes nothing.
+     * Save marks typed on the faculty sheet; with $approve, then approve every cell of $columns
+     * whose OT's attendance is marked (all of those must be filled). All or nothing: any error
+     * writes nothing.
+     *
+     * Attendance comes from the attendance module (ExamAttendance, 2026-12-17), never from the
+     * sheet: an OT marked Absent there is saved as AB (typed marks ignored), and every not locked
+     * cell of such an OT becomes AB on any save; 'AB' for an OT not marked Absent is refused, and
+     * a draft AB left on one (saved before) is cleared. An OT whose attendance is not marked (or
+     * whose exam has no timetable session) keeps a draft: Approve leaves it, counted in `held`,
+     * and the faculty approves it once the attendance is marked.
      *
      * $input is column key => student pk => '' (clear) | number | 'AB' (absent).
      * $remarks is the same shape with the cell's remarks; a cell left out of it keeps
      * the remarks it has. Approved cells are locked and their input is ignored.
      *
      * @param  list<array<string, mixed>>  $columns  entryColumns() the page showed
-     * @return array{saved:int, approved:int, errors:array<string, string>} errors keyed "key|student", or "_"
+     * @return array{saved:int, approved:int, held:int, errors:array<string, string>} errors keyed "key|student", or "_"
      */
     public function save(User $user, array $columns, array $input, bool $approve, array $remarks = []): array
     {
@@ -711,19 +727,32 @@ class ResultMarksService
         $errors = [];
         $changes = [];
         $notes = [];
+        // column key => student pk => present | absent; missing = not marked.
+        $attendance = (new ExamAttendance)->forColumns($columns)['status'];
 
         foreach ($input as $key => $cells) {
             if (! isset($byKey[$key]) || ! is_array($cells)) {
-                return ['saved' => 0, 'approved' => 0, 'errors' => ['_' => 'You are not assigned to some of these components. Reload the page.']];
+                return ['saved' => 0, 'approved' => 0, 'held' => 0, 'errors' => ['_' => 'You are not assigned to some of these components. Reload the page.']];
             }
             $col = $byKey[$key];
             foreach ($cells as $student => $raw) {
                 if (! in_array((int) $student, $col['students'], true)) {
-                    return ['saved' => 0, 'approved' => 0, 'errors' => ['_' => 'You are not assigned to some of these participants. Reload the page.']];
+                    return ['saved' => 0, 'approved' => 0, 'held' => 0, 'errors' => ['_' => 'You are not assigned to some of these participants. Reload the page.']];
                 }
                 $value = $this->parseMark($raw, $col['max']);
                 if (is_string($value)) {
                     $errors[$key.'|'.$student] = $value;
+
+                    continue;
+                }
+                $att = $attendance[$key][(int) $student] ?? null;
+                if ($att === ExamAttendance::ABSENT) {
+                    // Absent in the attendance module: AB, whatever was typed.
+                    $value = [null, true];
+                } elseif ($value !== null && $value[1]) {
+                    $errors[$key.'|'.$student] = $att === ExamAttendance::PRESENT
+                        ? 'This OT is marked Present in the attendance module. Enter the marks.'
+                        : 'This OT\'s attendance is not marked in the attendance module yet, so they cannot be marked absent here.';
 
                     continue;
                 }
@@ -741,7 +770,7 @@ class ResultMarksService
             }
         }
         if ($errors) {
-            return ['saved' => 0, 'approved' => 0, 'errors' => $errors];
+            return ['saved' => 0, 'approved' => 0, 'held' => 0, 'errors' => $errors];
         }
 
         $facultyPk = array_key_first($this->facultyOf($user));
@@ -751,10 +780,11 @@ class ResultMarksService
             $newlyApproved = [];
             $approvedNow = [];
             $lockedNow = [];
-            $result = DB::transaction(function () use ($columns, $changes, $notes, $withRemarks, $approve, $facultyPk, $userId, &$newlyApproved, &$approvedNow, &$lockedNow) {
+            $result = DB::transaction(function () use ($columns, $changes, $notes, $withRemarks, $approve, $facultyPk, $userId, $attendance, &$newlyApproved, &$approvedNow, &$lockedNow) {
                 $saved = 0;
                 $approved = 0;
                 $empty = 0;
+                $held = 0;
                 $now = now();
 
                 foreach ($columns as $col) {
@@ -802,8 +832,51 @@ class ResultMarksService
                         $saved++;
                     }
 
+                    // The attendance module decides AB on every open cell of the column, sent or not.
+                    foreach ($col['students'] as $student) {
+                        $student = (int) $student;
+                        $mark = $existing[$student] ?? null;
+                        if ($mark?->isLocked()) {
+                            continue;
+                        }
+                        $absent = ($attendance[$col['key']][$student] ?? null) === ExamAttendance::ABSENT;
+                        if ($absent && ! ($mark?->is_absent && $mark->marks === null)) {
+                            $mark ??= new EvaluationMark([
+                                'examination_drive_id' => $col['drive_id'],
+                                'subject_master_pk' => $col['subject_pk'],
+                                'component_master_pk' => $col['component_pk'],
+                                'student_master_pk' => $student,
+                                'created_by' => $userId,
+                                'created_date' => $now,
+                            ]);
+                        } elseif (! $absent && $mark?->is_absent) {
+                            // A draft AB saved before the attendance module decided: cleared.
+                            if (! $withRemarks || $mark->remarks === null) {
+                                $mark->delete();
+                                $existing->forget($student);
+                                $saved++;
+
+                                continue;
+                            }
+                        } else {
+                            continue;
+                        }
+                        $mark->fill([
+                            'marks' => null,
+                            'is_absent' => $absent,
+                            'evaluated_by_faculty_pk' => $facultyPk,
+                            'modified_by' => $userId,
+                            'modified_date' => $now,
+                        ])->save();
+                        $existing[$student] = $mark;
+                        $saved++;
+                    }
+
                     if ($approve) {
-                        $empty += count(array_filter($col['students'], fn ($s) => ! ($existing[$s] ?? null)?->isFilled()));
+                        // Only OTs whose attendance is marked are approved; the rest stay drafts.
+                        $known = array_values(array_filter($col['students'], fn ($s) => isset($attendance[$col['key']][(int) $s])));
+                        $held += count($col['students']) - count($known);
+                        $empty += count(array_filter($known, fn ($s) => ! ($existing[(int) $s] ?? null)?->isFilled()));
                     }
                 }
 
@@ -811,24 +884,25 @@ class ResultMarksService
                     if ($empty > 0) {
                         // Throwing rolls the saves back too: approval is all or nothing.
                         throw new ResultMarksException($empty === 1
-                            ? '1 mark is still empty. Enter it (or AB for absent) before approving.'
-                            : "{$empty} marks are still empty. Enter them (or AB for absent) before approving.");
+                            ? '1 mark of an OT marked present is still empty. Enter it before approving.'
+                            : "{$empty} marks of OTs marked present are still empty. Enter them before approving.");
                     }
                     foreach ($columns as $col) {
+                        $known = array_values(array_filter($col['students'], fn ($s) => isset($attendance[$col['key']][(int) $s])));
                         // Every OT whose mark this approval locks (absent too): a Director drive's
                         // Training Section is told once an OT's faculty marks are all in.
                         $lockedNow[$col['key']] = $this->columnQuery($col)
-                            ->whereIn('student_master_pk', $col['students'])
+                            ->whereIn('student_master_pk', $known)
                             ->where('status', EvaluationMark::STATUS_DRAFT)
                             ->pluck('student_master_pk')->map(fn ($pk) => (int) $pk)->all();
                         // The OTs (present, not absent) whose marks this approval locks: told after commit.
                         $newlyApproved[$col['key']] = $this->columnQuery($col)
-                            ->whereIn('student_master_pk', $col['students'])
+                            ->whereIn('student_master_pk', $known)
                             ->where('status', EvaluationMark::STATUS_DRAFT)
                             ->where('is_absent', false)
                             ->pluck('student_master_pk')->map(fn ($pk) => (int) $pk)->all();
                         $approvedNow[$col['key']] = $this->columnQuery($col)
-                            ->whereIn('student_master_pk', $col['students'])
+                            ->whereIn('student_master_pk', $known)
                             ->where('status', EvaluationMark::STATUS_DRAFT)
                             ->update([
                                 'status' => ! empty($col['reviewed']) ? EvaluationMark::STATUS_FACULTY_APPROVED : EvaluationMark::STATUS_APPROVED,
@@ -841,7 +915,7 @@ class ResultMarksService
                     }
                 }
 
-                return ['saved' => $saved, 'approved' => $approved, 'errors' => []];
+                return ['saved' => $saved, 'approved' => $approved, 'held' => $held, 'errors' => []];
             });
             // A reviewed Director paper is not final yet: the OTs and COE are told when the
             // Training Section sends it (DirectorAssessmentService::notifySent()).
@@ -852,11 +926,11 @@ class ResultMarksService
 
             return $result;
         } catch (ResultMarksException $e) {
-            return ['saved' => 0, 'approved' => 0, 'errors' => ['_' => $e->getMessage()]];
+            return ['saved' => 0, 'approved' => 0, 'held' => 0, 'errors' => ['_' => $e->getMessage()]];
         } catch (QueryException $e) {
             // Two people saving the same new cell at once: the unique key turns one away.
             if (($e->errorInfo[1] ?? null) === 1062) {
-                return ['saved' => 0, 'approved' => 0, 'errors' => ['_' => 'Someone else saved these marks just now. Reload the page and try again.']];
+                return ['saved' => 0, 'approved' => 0, 'held' => 0, 'errors' => ['_' => 'Someone else saved these marks just now. Reload the page and try again.']];
             }
             throw $e;
         }

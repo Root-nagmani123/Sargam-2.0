@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin\COE;
 
+use App\Http\Controllers\Admin\COE\Concerns\CachesIndexPage;
 use App\Http\Controllers\Concerns\ExportsMasterGrid;
 use App\Http\Controllers\Controller;
 use App\Models\COE\SeatAllocation;
@@ -45,6 +46,7 @@ use Illuminate\Validation\ValidationException;
  */
 class VenueAllocationController extends Controller
 {
+    use CachesIndexPage;
     use ExportsMasterGrid;
 
     public const SCOPES = ['active', 'archived'];
@@ -74,31 +76,88 @@ class VenueAllocationController extends Controller
 
     private const MTS_DESIGNATION = 'MULTI TASKING STAFF';
 
+    /**
+     * The list (index) is cached in Redis (CachesIndexPage, page `venue_allocation`). Every
+     * write here bumps it, and so do the screens that feed it (Examination Drive, Re-exam,
+     * Roll Numbers, Laptop & Scriber Seats, COE Building / Floor / Room); other changes show
+     * through the source fingerprint, or within the TTL for a table without a modified date
+     * (e.g. Room Master edited from the hostel screens).
+     */
+    public function __construct()
+    {
+        $this->bumpIndexCacheOnWrite(['venue_allocation']);
+    }
+
+    /** Tables the cached list reads: table => modified column, or [key column, modified column]. */
+    private const INDEX_SOURCES = [
+        'coe_seat_plans' => 'modified_date',
+        'coe_seat_plan_venues' => null,
+        'coe_seat_allocations' => 'modified_date',
+        'coe_seat_plan_venue_invigilators' => 'modified_date',
+        'coe_venue_seat_layouts' => 'modified_date',
+        'course_master' => 'modified_date',
+        'venue_master' => ['venue_id', 'modified_date'],
+        'building_floor_room_mapping' => null,
+        'building_master' => null,
+        'floor_master' => 'modified_date',
+        'exam_building_master' => 'modified_date',
+        'exam_floor_master' => 'modified_date',
+        'examination_drives' => ['id', 'modified_date'],
+        'examination_drive_component_maps' => ['id', 'modified_date'],
+        'coe_roll_number_allocations' => 'modified_date',
+    ];
+
     public function index(Request $request)
     {
         $scope = in_array($request->query('scope'), self::SCOPES, true)
             ? $request->query('scope') : 'active';
 
-        $rows = $this->allocationRows($scope);
-        $rooms = $this->examRooms();
+        $sources = self::INDEX_SOURCES;
+        if (ReexamService::enabled()) {
+            $sources['coe_reexams'] = ['id', null];
+        }
+
+        // Active / Archived turns on today's date, so the date is part of the key.
+        $data = $this->cachedIndexData('venue_allocation', ['scope' => $scope, 'today' => now()->toDateString()],
+            $sources, fn () => $this->indexData($scope));
 
         return view('admin.coe.venue_allocation.index', [
             'scope' => $scope,
-            'rows' => $rows,
-            'filterOptions' => [
-                'drive' => $rows->pluck('drive')->unique()->sort()->values(),
-                'course' => $rows->pluck('course')->unique()->sort()->values(),
-                'batch' => $rows->pluck('batch')->unique()->sortDesc()->values(),
-                'category' => $rows->pluck('category')->unique()->sort()->values(),
-                'subject' => $rows->pluck('subject')->unique()->sort()->values(),
-                'component' => $rows->pluck('component')->unique()->sort()->values(),
-            ],
-            'drives' => $this->mappableDrives()->map(fn ($d) => ['id' => $d['id'], 'label' => $d['label']])->values(),
-            'buildings' => $rooms->unique('building_pk')->sortBy('building')
-                ->map(fn ($r) => ['id' => $r->building_pk, 'name' => $r->building])->values(),
-            'roomsByBuildingFloor' => $this->roomTree($rooms),
+            'rows' => collect($data['rows']),
+            'filterOptions' => array_map(fn ($o) => collect($o), $data['filterOptions']),
+            'drives' => collect($data['drives']),
+            'buildings' => collect($data['buildings']),
+            'roomsByBuildingFloor' => $data['roomsByBuildingFloor'],
+            // Per user: never cached.
             'canUnfreeze' => self::canUnfreeze(),
         ]);
+    }
+
+    /**
+     * What index() renders, as plain arrays so it can sit in the cache.
+     *
+     * @return array<string, mixed>
+     */
+    private function indexData(string $scope): array
+    {
+        $rows = $this->allocationRows($scope);
+        $rooms = $this->examRooms();
+
+        return [
+            'rows' => $rows->values()->all(),
+            'filterOptions' => [
+                'drive' => $rows->pluck('drive')->unique()->sort()->values()->all(),
+                'course' => $rows->pluck('course')->unique()->sort()->values()->all(),
+                'batch' => $rows->pluck('batch')->unique()->sortDesc()->values()->all(),
+                'category' => $rows->pluck('category')->unique()->sort()->values()->all(),
+                'subject' => $rows->pluck('subject')->unique()->sort()->values()->all(),
+                'component' => $rows->pluck('component')->unique()->sort()->values()->all(),
+            ],
+            'drives' => $this->mappableDrives()->map(fn ($d) => ['id' => $d['id'], 'label' => $d['label']])->values()->all(),
+            'buildings' => $rooms->unique('building_pk')->sortBy('building')
+                ->map(fn ($r) => ['id' => $r->building_pk, 'name' => $r->building])->values()->all(),
+            'roomsByBuildingFloor' => $this->roomTree($rooms),
+        ];
     }
 
     /**

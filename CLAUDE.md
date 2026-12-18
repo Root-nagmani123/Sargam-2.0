@@ -37,6 +37,23 @@ Each COE change gets a line here; the details live in its section below.
   Dev DB note: `model_has_permissions` has its primary key on `permission_id` only, so one permission
   can be held directly by one user only; tests give permissions through a role.
 
+- **2026-12-17: Result Entry: attendance comes from the attendance module.** Faculty Result Entry
+  no longer takes Present / Absent from the faculty. `ExamAttendance::forColumns()` reads the OT's
+  attendance on a **timetable session of the drive's course + the component's subject on the exam
+  day** (CC slot, else Tentative Exam Range, else `exam_date`..`exam_end_date`; a session overlapping
+  the exam time first, then the newest) from `course_student_attendance`: `'3'` = Absent, `'1','2','4'
+  ..'7'` = Present, `'0'` / no row = **Not marked** (decided). The Attendance column is read-only
+  (Present / Absent / Not marked; tooltip says whether the timetable has no session at all). Absent
+  there → the mark is AB (input disabled; typed marks ignored; any save gives AB to every open cell of
+  an absent OT); 'AB' for anyone else → 422; a draft AB saved before is cleared. **Approve locks only
+  OTs whose attendance is marked**; a Not marked OT keeps its marks as a **draft** (`save()['held']`,
+  told in the reply and the confirm) until the attendance staff mark it in the attendance module
+  (COE does not; decided), then the faculty approves it. Import ignores the file's Attendance column
+  (template shows it, grey). No exam has a timetable session on dev yet, so every row reads Not marked
+  there. Tests: `CoeResultManagementFlowTest::test_attendance_comes_from_the_attendance_module_and_unmarked_ots_stay_drafts`;
+  tests that enter marks mark attendance first (`tests/Feature/Concerns/MarksExamAttendance`,
+  `attendFor()` / `postMarks()`).
+
 - **2026-12-17: Faculty saves the question paper as a draft before uploading.** Tester: writing every
   set and its answer key in one go is too much. Add Question Paper / Edit Original Paper / Edit &
   Self-Translate (`$setsEditor` pages only) have **Save as Draft** beside Upload Paper, and Cancel's
@@ -375,6 +392,53 @@ Each COE change gets a line here; the details live in its section below.
   start; end still the course end), and checks the same before posting. Edit Re-exam gets the
   server's message only. Test fixtures open their course dates wide (rolled back). Tests:
   `CoeReexamFlowTest::test_reexam_dates_sit_inside_the_course_after_the_main_drive`.
+
+- **2026-12-11: Evaluation & Marks (Director Assessment) sheet is cached in Redis** (page
+  `evaluation_marks`, `Concerns\CachesIndexPage`). `DirectorAssessmentController::index()` caches
+  `DirectorAssessmentService::sheet()` per course + drive + subject filter (both tabs share it; key
+  also has today's date and `url('/')`, since rows carry photo URLs). A column opens when its exam
+  slot ends, to the minute: `columns()` now records the next such minute in `$nextOpening`, the
+  cached sheet keeps it (`_opens_at`) and is rebuilt once that minute has passed. Epoch bumped by
+  every write here and of Faculty Result Entry, Examination Drive, Re-exam, Roll Numbers and Unique
+  Participant Code; fingerprint `INDEX_SOURCES` (marks, drives, component / faculty maps, masters,
+  students, roll numbers, UPC, notices / memos, `coe_reexams`, `coe_reexam_candidates`). Not cached:
+  review (OT profile), save. Note: a cache hit skips `entryDrives()` → `ensureRows()`, which only
+  adds Director rows after CC approval, and CC approval bumps the cache. Tests:
+  `CoeDirectorAssessmentFlowTest::test_the_cached_sheet_follows_every_change`.
+
+- **2026-12-11: Venue Allocation list is cached in Redis** (page `venue_allocation`, same
+  `Concerns\CachesIndexPage`; `indexData()`: rows, filter options, Map Seating Plan drives, buildings,
+  room tree; key has scope + today's date). `canUnfreeze` is per user and never cached. Its epoch is
+  bumped by every write of Venue Allocation (incl. Cancel Duty) **and** of Examination Drive, Re-exam,
+  Roll Numbers, Laptop & Scriber Seats, COE Building / Floor / Room (each now has a constructor
+  calling `bumpIndexCacheOnWrite(['venue_allocation'])`). Fingerprint: the seat-plan tables, layouts,
+  course, venue (`venue_id`), Room Master / building / floor, exam building / floor, drives and
+  component maps (`id`), roll allocations, `coe_reexams`. Trait tables may now give
+  `[key column, modified column]`. A raw DB edit (no screen, no modified date) shows within the TTL
+  (`CoeReexamSeatingFlowTest` bumps by hand after one). Not cached: components, drive, invigilators,
+  edit / view / print / export, My Invigilation Duty, My Exam Seat. Tests:
+  `CoeVenueAllocationFlowTest::test_the_cached_list_follows_every_change` (skips while the fixture's
+  first component map has no unnumbered batch, as every test of that class does on today's dev DB).
+
+- **2026-12-11: OT Laptop Status list is cached in Redis too; both pages share
+  `Concerns\CachesIndexPage`.** `cachedIndexData($page, $keyParts, $tables, $build)` caches what
+  index() renders (key `coe:<page>:index:v1:*`, TTL `COE_<PAGE>_CACHE_SECONDS` default 300, off with
+  `COE_<PAGE>_CACHE_ENABLED=false`; store from `RedisBackedCache`, Redis down = database). The key
+  holds the page's epoch (`coe:<page>:list_epoch`, bumped after every non-GET request by
+  `bumpIndexCacheOnWrite()` in the constructor) and a source fingerprint (COUNT / MAX(pk) /
+  MAX(modified_date) per table), so changes from other screens show on the next load; an edit that
+  moves none of those shows within the TTL. OT Laptop Status (`indexData()`: rows, filters, Add Single
+  Record courses; key also has scope + today's date; the scriber list is not cached) is bumped by its
+  own writes and by Roll Numbers'; the OT's Laptop Declaration and Scriber's Master show through the
+  fingerprint. Not cached: participants, scribers, templates, every write. Tests:
+  `CoeLaptopDeclarationFlowTest::test_the_cached_list_follows_every_change`.
+
+- **2026-12-10: Roll Numbers list is cached in Redis.** `RollNumberController::index()` caches
+  `indexData()` (rows, filter options, Generate pickers) per scope (page `roll_number`, see
+  2026-12-11 for the mechanism; fingerprint: student_master, student_master_course__map,
+  course_master, service_master, cadre_master, coe_roll_numbers, allocations). Generate, Import and
+  every other write read and write the database directly. Tests:
+  `CoeRollNumberFlowTest::test_the_cached_list_follows_every_change`.
 
 - **2026-12-07: Invigilators can cancel their duty; COE fills the empty role on a frozen plan.**
   My Invigilation Duty has **Cancel Duty** (faculty in any of the three roles, MTS; the Assistant
@@ -1424,8 +1488,9 @@ All rules in `ResultMarksService` (RMS) and `MarksModeration`.
 - **Result Entry (Faculty)** (`FacultyResultEntryController`, `coe_evaluation_marks`):
   open for drives that are Active **and** CC-approved, components whose exam date has
   passed. One column per drive:subject:component. Values: number ≤ component
-  `max_marks` (2 decimals), `AB` = absent, blank clears. Status 1 Draft / 2 Approved;
-  Approve needs every cell on the filtered sheet filled and **locks permanently**.
+  `max_marks` (2 decimals), blank clears; `AB` = absent **only from the attendance module**
+  (`ExamAttendance`, 2026-12-17). Status 1 Draft / 2 Approved; Approve needs every cell of the
+  OTs whose attendance is marked filled, **locks them permanently**, and leaves Not marked OTs as drafts.
   Faculty see OTs per their assigned codes; COE staff (no faculty row) see everything.
   Excel import saves as draft only. `EvaluationMarksController` is an old mock (sample
   data, no table).

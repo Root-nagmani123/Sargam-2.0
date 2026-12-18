@@ -29,6 +29,7 @@ use Tests\TestCase;
 class CoeReexamResultFlowTest extends TestCase
 {
     use DatabaseTransactions;
+    use Concerns\MarksExamAttendance;
     use SignsCoeMarksheets;
 
     private ExaminationDrive $drive;
@@ -168,7 +169,7 @@ class CoeReexamResultFlowTest extends TestCase
     public function test_reexam_marks_are_saved_and_approved_only_for_its_ots(): void
     {
         $key = $this->key($this->reexam->id, $this->subjectA, $this->compX);
-        $save = fn (array $marks) => $this->actingAs($this->admin)->postJson(route('admin.coe.faculty-result-entry.save'), [
+        $save = fn (array $marks) => $this->postMarks($this->admin, [
             'course' => (int) $this->drive->course_master_pk, 'subject' => $this->subjectA, 'component' => $key,
             'marks' => [$key => $marks], 'approve' => true,
         ]);

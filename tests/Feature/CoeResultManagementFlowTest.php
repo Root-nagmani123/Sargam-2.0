@@ -27,6 +27,7 @@ use Tests\TestCase;
 class CoeResultManagementFlowTest extends TestCase
 {
     use DatabaseTransactions;
+    use Concerns\MarksExamAttendance;
 
     private ExaminationDrive $drive;
 
@@ -134,6 +135,8 @@ class CoeResultManagementFlowTest extends TestCase
 
     private function save(int $who, array $marks, bool $approve = false, ?int $subject = null)
     {
+        $this->attendFor($marks);
+
         return $this->actingAs($this->faculty[$who])->postJson(route('admin.coe.faculty-result-entry.save'), [
             'course' => $this->drive->course_master_pk,
             'subject' => $subject,
@@ -273,7 +276,9 @@ class CoeResultManagementFlowTest extends TestCase
         $this->save(1, [$x => [$first => '']])->assertOk();
         $this->assertFalse(EvaluationMark::where('examination_drive_id', $this->drive->id)->where('student_master_pk', $first)->exists());
 
-        // Approval needs every cell of the sheet filled, and writes nothing otherwise.
+        // Approval needs every cell of an OT whose attendance is marked filled (Y's OTs are marked
+        // present in the attendance module, their marks empty), and writes nothing otherwise.
+        $this->attendFor($this->fill($y, ''));
         $this->save(1, $this->fill($x, '30'), true)->assertStatus(422);
         $this->assertSame(0, EvaluationMark::where('examination_drive_id', $this->drive->id)->where('status', EvaluationMark::STATUS_APPROVED)->count());
         $this->assertSame(1, EvaluationMark::where('examination_drive_id', $this->drive->id)->count());
@@ -286,6 +291,53 @@ class CoeResultManagementFlowTest extends TestCase
         $this->save(1, [$x => [$first => '1']])->assertOk();
         $this->assertSame(30.0, EvaluationMark::where('examination_drive_id', $this->drive->id)
             ->where('component_master_pk', $this->components['X'])->where('student_master_pk', $first)->value('marks') + 0.0);
+    }
+
+    public function test_attendance_comes_from_the_attendance_module_and_unmarked_ots_stay_drafts(): void
+    {
+        $x = $this->key($this->subjectA, 'X');
+        [$present, $absent, $unmarked] = [$this->ots[0]['pk'], $this->ots[1]['pk'], $this->ots[2]['pk']];
+        $post = fn (array $marks, bool $approve = false) => $this->actingAs($this->faculty[1])
+            ->postJson(route('admin.coe.faculty-result-entry.save'), [
+                'course' => $this->drive->course_master_pk, 'component' => $x, 'marks' => $marks, 'approve' => $approve,
+            ]);
+        $mark = fn (int $ot) => EvaluationMark::where('examination_drive_id', $this->drive->id)
+            ->where('component_master_pk', $this->components['X'])->where('student_master_pk', $ot)->first();
+
+        // Marked by the attendance staff on the exam's session: 1 Present, 3 Absent; the third not at all.
+        $this->attendOne($x, $present, '1');
+        $this->attendOne($x, $absent, '3');
+        $this->attendOne($x, $unmarked, '0');
+
+        $entries = collect($this->actingAs($this->faculty[1])
+            ->get(route('admin.coe.faculty-result-entry.index', ['course' => $this->drive->course_master_pk, 'component' => $x]))
+            ->assertOk()->assertSee('Not marked')->viewData('entries'))->keyBy('student');
+        $this->assertSame(['present', 'absent', null], [
+            $entries[$present]['attendance'], $entries[$absent]['attendance'], $entries[$unmarked]['attendance'],
+        ]);
+        $this->assertTrue($entries[$unmarked]['att_session']);
+
+        // AB only from the attendance module: refused for a present or not-marked OT.
+        $post([$x => [$present => 'AB']])->assertStatus(422)->assertJsonStructure(['errors' => ["{$x}|{$present}"]]);
+        $post([$x => [$unmarked => 'AB']])->assertStatus(422)->assertJsonStructure(['errors' => ["{$x}|{$unmarked}"]]);
+
+        // Marks typed for an absent OT are saved as AB; any save also gives AB to absent OTs not sent.
+        $post([$x => [$absent => '25', $unmarked => '12']])->assertOk();
+        $this->assertTrue($mark($absent)->is_absent);
+        $this->assertNull($mark($absent)->marks);
+
+        // Approve: the present and absent OTs are locked; the not-marked one stays a draft.
+        $res = $post([$x => [$present => '40']], true)->assertOk()->json();
+        $this->assertGreaterThanOrEqual(1, $res['held']);
+        $this->assertSame(EvaluationMark::STATUS_APPROVED, $mark($present)->status);
+        $this->assertSame(EvaluationMark::STATUS_APPROVED, $mark($absent)->status);
+        $this->assertSame(EvaluationMark::STATUS_DRAFT, $mark($unmarked)->status);
+        $this->assertSame(12.0, $mark($unmarked)->marks);
+
+        // Once the attendance is marked there, the faculty approves it.
+        $this->attendOne($x, $unmarked, '1');
+        $post([], true)->assertOk();
+        $this->assertSame(EvaluationMark::STATUS_APPROVED, $mark($unmarked)->status);
     }
 
     public function test_approving_marks_notifies_each_ot_with_a_login(): void
@@ -602,9 +654,13 @@ class CoeResultManagementFlowTest extends TestCase
             ->assertJsonFragment(['failures' => ['Row 2: Enter marks from 0 to 30 (up to 2 decimals), or AB for absent.']]);
         $this->assertSame(0, EvaluationMark::where('examination_drive_id', $this->drive->id)->count());
 
-        $import([[...$a, 'Present', 20], [...$b, 'Absent', ''], [...$c, 'Present', '']])->assertOk();
-        $marks = EvaluationMark::where('examination_drive_id', $this->drive->id)->get()->keyBy('student_master_pk');
+        // Attendance comes from the attendance module, not the file: the second OT is absent there,
+        // so it gets AB though the file says Present.
         [$pa, $pb, $pc] = array_column($entries, 'student');
+        $this->attendOne($entries[0]['key'], $pa, '1');
+        $this->attendOne($entries[1]['key'], $pb, '3');
+        $import([[...$a, 'Present', 20], [...$b, 'Present', ''], [...$c, 'Absent', '']])->assertOk();
+        $marks = EvaluationMark::where('examination_drive_id', $this->drive->id)->get()->keyBy('student_master_pk');
         $this->assertSame([20.0, true, false], [$marks[$pa]->marks, $marks[$pb]->is_absent, isset($marks[$pc])]);
         $this->assertSame(EvaluationMark::STATUS_DRAFT, $marks[$pa]->status);
     }

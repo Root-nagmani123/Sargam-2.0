@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin\COE;
 
 use App\DataTables\CoeFloorMasterDataTable;
 use App\Http\Controllers\Admin\COE\Concerns\ExportsCoeMaster;
+use App\Http\Controllers\Admin\COE\Concerns\CachesIndexPage;
 use App\Http\Controllers\Controller;
 use App\Models\BuildingFloorRoomMapping;
 use App\Models\FloorMaster;
@@ -21,7 +22,14 @@ use Illuminate\Validation\Rule;
  */
 class FloorController extends Controller
 {
+    use CachesIndexPage;
     use ExportsCoeMaster;
+
+    /** Its writes change what Venue Allocation lists: mark that cached list stale. */
+    public function __construct()
+    {
+        $this->bumpIndexCacheOnWrite(['venue_allocation']);
+    }
 
     public function index(CoeFloorMasterDataTable $dataTable)
     {

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin\COE;
 
+use App\Http\Controllers\Admin\COE\Concerns\CachesIndexPage;
 use App\Http\Controllers\Controller;
 use App\Models\ExaminationDrive;
 use App\Services\COE\ReexamService;
@@ -16,8 +17,12 @@ use Illuminate\Http\Request;
  */
 class ReexamController extends Controller
 {
+    use CachesIndexPage;
+
     public function __construct(private ReexamService $reexams)
     {
+        // Its writes change what Venue Allocation and Evaluation & Marks list: mark those caches stale.
+        $this->bumpIndexCacheOnWrite(['venue_allocation', 'evaluation_marks']);
     }
 
     /**

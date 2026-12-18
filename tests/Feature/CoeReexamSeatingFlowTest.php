@@ -198,6 +198,8 @@ class CoeReexamSeatingFlowTest extends TestCase
 
         // The same plan, as if it had been made on the re-exam's paper before 2026-12-07.
         DB::table('coe_seat_plans')->where('pk', $plan->pk)->update(['examination_drive_component_map_id' => $this->reexamMapId]);
+        // A raw edit (no modified_date, no screen) bypasses the list cache's invalidation: bump it as a save would.
+        \App\Http\Controllers\Admin\COE\VenueAllocationController::bumpIndexCache('venue_allocation');
         $this->assertNotContains('ZZ Seating Main', $listed());
         $this->assertNotContains('ZZ Seating Main — Re-exam 1', $listed());
     }

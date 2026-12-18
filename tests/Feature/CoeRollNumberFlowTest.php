@@ -223,6 +223,26 @@ class CoeRollNumberFlowTest extends TestCase
             ->assertOk();
     }
 
+    public function test_the_cached_list_follows_every_change(): void
+    {
+        $this->generate()->assertOk();
+        $picked = $this->rows()->first();
+        $state = fn () => collect($this->actingAs($this->admin)->get(route('admin.coe.roll-number.index'))
+            ->assertOk()->viewData('rows'))->firstWhere('roll_pk', $picked->pk)['state'] ?? null;
+
+        // First load fills the cache, the second is served from it: the same list.
+        $this->assertSame('generated', $state());
+        $this->assertSame('generated', $state());
+
+        // A write on this screen bumps the epoch: the next load shows it.
+        $this->actingAs($this->admin)->postJson(route('admin.coe.roll-number.freeze'), ['ids' => [$picked->pk]])->assertOk();
+        $this->assertSame('frozen', $state());
+
+        // A change made elsewhere moves the source fingerprint: also shown at once.
+        RollNumber::where('pk', $picked->pk)->delete();
+        $this->assertNull($state());
+    }
+
     public function test_generate_shows_how_many_ots_it_will_number(): void
     {
         $response = $this->actingAs($this->admin)->get(route('admin.coe.roll-number.index'))->assertOk();
