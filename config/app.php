@@ -187,6 +187,7 @@ return [
         Yajra\DataTables\DataTablesServiceProvider::class,
         Modules\Protocol\Providers\ProtocolServiceProvider::class,
         Modules\ECM\Providers\ECMServiceProvider::class,
+        Modules\GuestTaClaim\Providers\GuestTaClaimServiceProvider::class,
     ],
 
     /*
