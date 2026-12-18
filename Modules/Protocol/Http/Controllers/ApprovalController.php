@@ -24,6 +24,7 @@ use Illuminate\Validation\ValidationException;
 use Modules\Protocol\Entities\GuestHouseRequest;
 use Modules\Protocol\Entities\ProtocolCaretakerMaster;
 use Modules\Protocol\Services\{ApprovalService,ProtocolBillCalculator,ProtocolDirectory};
+use Modules\Protocol\Services\ProtocolSmsNotificationService;
 
 class ApprovalController extends Controller
 {
@@ -148,6 +149,10 @@ class ApprovalController extends Controller
 
             $this->saveResourceAssignment($lockedRequest, $data, $staffEmployeeId);
         });
+
+        if ($protocolRequest->request_type === 'vehicle') {
+            app(ProtocolSmsNotificationService::class)->vehicleAssigned($protocolRequest);
+        }
 
         return redirect()
             ->route('protocol.approval.review', $protocolRequest)
@@ -474,6 +479,12 @@ class ApprovalController extends Controller
             return "Request {$protocolRequest->request_number} recommended for further approval.";
         });
 
+        if ($data['decision'] === 'reject') {
+            app(ProtocolSmsNotificationService::class)->requestRejected($protocolRequest);
+        } elseif ($requiresResourceAssignment && $protocolRequest->request_type === 'vehicle') {
+            app(ProtocolSmsNotificationService::class)->vehicleAssigned($protocolRequest);
+        }
+
         if ($requiresResourceAssignment) {
             return redirect()
                 ->route('protocol.approval.review', $protocolRequest)
@@ -612,6 +623,8 @@ class ApprovalController extends Controller
 
             throw $exception;
         }
+
+        app(ProtocolSmsNotificationService::class)->ticketsUploaded($protocolRequest, count($storedFiles));
 
         return redirect()
             ->route('protocol.requests.all')
