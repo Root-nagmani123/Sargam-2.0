@@ -7,7 +7,8 @@
  * (its tabindex=1 buttons were invisible tab stops) and inert is the one open/closed state, so
  * the two Ctrl+F2 handlers no longer undo each other (one removed); the trigger moves focus into
  * the panel; the second skip-link Tab lands on the trigger; Text-to-Speech also reads keyboard
- * focus and keyboard selections, and prefers installed (local) voices. CSS: trigger label on focus. */
+ * focus and keyboard selections, and prefers installed (local) voices. CSS: trigger label on focus.
+ * resetSettings() no longer re-parses page text (innerHTML) on load, which stripped page handlers. */
 // Runs `fn` on DOM ready, or immediately if the DOM already parsed (needed for async/defer scripts).
 const ux4gScriptElement = document.currentScript;
 function ux4gOnReady(fn) {
@@ -4048,13 +4049,8 @@ ux4gOnReady(function () {
     }
 
     speechSynthesisInstance.cancel();
-    const allTextNodes = document.body.querySelectorAll("p:not(.ux4g-accessibility-uwaw *), h1:not(.ux4g-accessibility-uwaw *), h2:not(.ux4g-accessibility-uwaw *), h3:not(.ux4g-accessibility-uwaw *), h4:not(.ux4g-accessibility-uwaw *), h5:not(.ux4g-accessibility-uwaw *), h6:not(.ux4g-accessibility-uwaw *), span:not(.ux4g-accessibility-uwaw *), li:not(.ux4g-accessibility-uwaw *), a:not(.ux4g-accessibility-uwaw *)");
-    allTextNodes.forEach((node) => {
-      node.innerHTML = node.innerHTML.replace(
-        /<span style="font-weight: bold !important;?[^"']*["']>(.*?)<\/span>/g,
-        "$1",
-      );
-    });
+    // Sargam: upstream re-assigned innerHTML on every p/h1-h6/span/li/a here to unwrap bold spans
+    // that nothing in this version creates; the re-parse dropped the page's own event handlers.
 
     const featureResets = [
       { "toggleId": "toggle-text-magnify", "wrapperClass": "ux4g-accessibility-magnify-active", "bodyClass": "ux4g-text-magnify", "tickId": "tickIcon-magnify", "featureItemId": "featureItem-magnify" },
