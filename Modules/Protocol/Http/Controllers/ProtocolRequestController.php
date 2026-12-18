@@ -236,7 +236,7 @@ class ProtocolRequestController extends Controller
         } catch (\Throwable $e) {
             report($e);
 
-            $message = 'Something went wrong while submitting your request. Please try again, or contact IT support if the problem continues.' . $e->getMessage();
+            $message = 'Something went wrong while submitting your request. Please try again, or contact IT support if the problem continues.';
 
             if ($request->expectsJson() || $request->ajax()) {
                 return response()->json([
@@ -247,7 +247,7 @@ class ProtocolRequestController extends Controller
             return redirect()
                 ->back()
                 ->withInput()
-                ->with('error', $message.' '.$e->getMessage());
+                ->with('error', $message);
         }
 
         $labels = collect($created)->map(fn(ProtocolRequest $r) => $r->request_number)->implode(', ');

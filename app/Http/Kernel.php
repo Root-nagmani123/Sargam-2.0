@@ -41,6 +41,7 @@ use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Routing\Middleware\ValidateSignature;
 use Illuminate\Session\Middleware\StartSession;
 use Illuminate\View\Middleware\ShareErrorsFromSession;
+use Spatie\Permission\Middleware\PermissionMiddleware;
 
 class Kernel extends HttpKernel
 {
@@ -128,5 +129,6 @@ class Kernel extends HttpKernel
         // Convenience alias only. routes/web.php references EnsureMenuPermission by
         // class, so losing this line in a conflict cannot ungate a route.
         'menu.permission' => EnsureMenuPermission::class,
+        'permission' => PermissionMiddleware::class,
     ];
 }
