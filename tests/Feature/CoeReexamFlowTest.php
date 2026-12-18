@@ -650,6 +650,67 @@ class CoeReexamFlowTest extends TestCase
         $this->assertSame(ExaminationDrive::CC_APPROVED, $reexam->fresh()->cc_status);
     }
 
+    public function test_the_cc_saves_a_draft_and_approves_component_by_component(): void
+    {
+        if (! Schema::hasColumn('examination_drive_component_maps', 'cc_approved_at')) {
+            $this->markTestSkipped('Run migration 2026_12_18_000002 (cc_approved_at) first.');
+        }
+        $this->drive->update(['cc_status' => ExaminationDrive::CC_PENDING]);
+        DB::table('examination_drive_component_maps')->where('examination_drive_id', $this->drive->id)
+            ->update(['cc_approved_at' => null, 'cc_approved_by' => null, 'proposed_start_at' => null, 'proposed_end_at' => null]);
+        [$x, $y] = DB::table('examination_drive_component_maps')->where('examination_drive_id', $this->drive->id)->orderBy('id')->pluck('id')->all();
+        $day = now()->addDays(20)->toDateString();
+        $put = fn (string $what, array $body) => $this->actingAs($this->admin)
+            ->putJson(route('admin.coe.cc-examination-drive.'.$what, $this->drive->id), $body);
+        $map = fn (int $id) => DB::table('examination_drive_component_maps')->where('id', $id)->first();
+
+        // Save Draft: the slots entered are kept, nothing is approved, a half-filled slot is refused.
+        $put('draft', ['slots' => [$x => ['start' => $day.'T10:00', 'end' => '']]])->assertStatus(422)
+            ->assertJsonFragment(['message' => 'Enter the date, start time and end time of '.DB::table('subject_master')->where('pk', $this->subjectA)->value('subject_name')
+                .' – '.DB::table('component_master')->where('pk', $this->compX)->value('component_name').'.']);
+        $put('draft', ['slots' => [$x => ['start' => $day.'T10:00', 'end' => $day.'T12:00']]])->assertOk()
+            ->assertJsonFragment(['message' => 'Draft saved: 1 of 2 exam slot(s) saved. Nothing is approved yet.']);
+        $this->assertSame($day.' 10:00:00', $map($x)->proposed_start_at);
+        $this->assertNull($map($x)->cc_approved_at);
+        $this->assertSame(ExaminationDrive::CC_PENDING, $this->drive->fresh()->cc_status);
+
+        // Approve selected: nothing ticked is refused; X (its draft slot) is approved; the drive waits for Y.
+        $put('approve', ['approve' => []])->assertStatus(422)->assertJsonFragment(['message' => 'Tick the components to approve.']);
+        $this->assertStringStartsWith('1 component(s) approved (1 of 2). The drive is approved once every component is approved.',
+            $put('approve', ['approve' => [$x]])->assertOk()->json('message'));
+        $this->assertNotNull($map($x)->cc_approved_at);
+        $this->assertSame(ExaminationDrive::CC_PENDING, $this->drive->fresh()->cc_status);
+        // X's subject faculty is told its paper can be written now, and its paper opens (Y's does not yet).
+        $bell = DB::table('notifications')->where('type', 'exam_drive')->where('reference_pk', $this->drive->id)
+            ->where('title', 'Examination Drive Component Approved')->orderByDesc('pk');
+        if ($this->facultyUser && DB::table('examination_drive_faculty_maps')->where('examination_drive_id', $this->drive->id)
+            ->where('subject_master_pk', $this->subjectA)->where('faculty_master_pk', $this->facultyPk)->exists()) {
+            $this->assertSame(1, (clone $bell)->where('receiver_user_id', $this->facultyUser->user_id)->count());
+            $this->assertStringContainsString('You can now create the question paper for this component.', (clone $bell)->value('message'));
+            $rows = collect(app(\App\Services\COE\QuestionPaperService::class)->papersForFaculty($this->facultyPk));
+            $this->assertTrue($rows->firstWhere('id', $x)['editable']);
+            if ($rowY = $rows->firstWhere('id', $y)) {
+                $this->assertFalse($rowY['editable']);
+            }
+        }
+        $details = $this->actingAs($this->admin)->getJson(route('admin.coe.cc-examination-drive.details', $this->drive->id))->assertOk();
+        $this->assertSame([true, false], collect($details->json('components'))->sortBy('id')->pluck('approved')->all());
+        $this->assertStringContainsString('(1 of 2 components approved)', $details->json('status'));
+
+        // An approved slot is locked; Y needs its own slot, which may not overlap X's.
+        $put('approve', ['approve' => [$y], 'slots' => [$x => ['start' => $day.'T15:00', 'end' => $day.'T16:00']]])->assertStatus(422);
+        $this->assertSame($day.' 10:00:00', $map($x)->proposed_start_at);
+        $put('approve', ['approve' => [$y], 'slots' => [$y => ['start' => $day.'T11:00', 'end' => $day.'T13:00']]])->assertStatus(422);
+        $this->assertSame(ExaminationDrive::CC_PENDING, $this->drive->fresh()->cc_status);
+
+        // Y approved: every component is, so the drive is approved over their slots.
+        $this->assertStringStartsWith('Every component approved: examination drive approved.',
+            $put('approve', ['approve' => [$y], 'slots' => [$y => ['start' => $day.'T14:00', 'end' => $day.'T16:00']]])->assertOk()->json('message'));
+        $drive = $this->drive->fresh();
+        $this->assertSame(ExaminationDrive::CC_APPROVED, $drive->cc_status);
+        $this->assertSame([$day, $day], [$drive->start_date->toDateString(), $drive->end_date->toDateString()]);
+    }
+
     public function test_the_cc_can_view_an_approved_drive(): void
     {
         $reexam = $this->reexamDrive();

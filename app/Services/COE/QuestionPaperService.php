@@ -760,7 +760,9 @@ class QuestionPaperService
     {
         $drive = $map->drive;
         $showsTranslation = $this->showsTranslation($paper);
-        $driveApproved = $drive?->cc_status === ExaminationDrive::CC_APPROVED;
+        // The CC approves component by component (2026-12-18): a component's paper opens once that
+        // component is approved, before the rest of the drive is.
+        $driveApproved = $drive?->cc_status === ExaminationDrive::CC_APPROVED || $component?->cc_approved_at !== null;
 
         return [
             'id' => $component ? (int) $component->id : 's'.$map->id,
@@ -798,7 +800,7 @@ class QuestionPaperService
                 $driveApproved => QuestionPaper::STATUS_PENDING_FACULTY,
                 default => self::STATUS_PENDING_CC,
             },
-            // Nothing is uploaded on a drive the Course Coordinator has not approved.
+            // Nothing is uploaded until the Course Coordinator approved the drive, or this component of it.
             'drive_approved' => $driveApproved,
             // Add; Edit while it waits on Rajbhasha or on the faculty's verification. Never without a component.
             'editable' => $driveApproved && $component !== null && ($paper === null || in_array($paper->status, self::EDITABLE, true)),

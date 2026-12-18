@@ -8,6 +8,33 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-18: CC approves component by component; Exam Drive Date Confirmation redesigned.** Figma
+  "Exam Drive Date Confirmation" (Examination Drive (CC) → Approve). Header: Drive Name, Course, Service,
+  Examination Type, Term, Academic Session, Drive Dates, Status (the Passing Marks rule card is gone; each
+  component's Passing Marks with Bhutan's stays in the table). Components: a tick per row + Select all,
+  **Proposed Exam Date & Time** = Date + Start time + End time (one day; a slot saved over several days
+  opens on its start day), buttons **Cancel / Save Draft / Save Draft and Approve selected**. Decided:
+  **per component**: `PUT cc-examination-drive/{id}/draft` (`ccDraft`) saves the slots entered
+  (`proposed_start_at` / `_end_at`; a half-filled one refused), approves nothing; `…/approve`
+  (`ccApprove`, `approve[]` = component row ids; without it every component, as before) saves the slots
+  and approves the ticked ones (each needs a slot, entered or saved as draft), which are then **locked**
+  (slot shown as text, ✓ badge, ignored if sent again). The drive becomes Approved (dates from all slots,
+  faculty bells, entry-ready bells) **only once every component is**; until then it stays Pending at CC
+  ("(2 of 3 components approved)" in the details' Status). Same checks on every slot (course / re-exam
+  dates, clashes with the course's other drives and among the drive's own slots, approved ones included).
+  Reject clears every component's approval. New columns `examination_drive_component_maps.cc_approved_at` /
+  `cc_approved_by` (**migration `2026_12_18_000002_add_cc_approved_at_to_examination_drive_component_maps_table`**,
+  run on dev by `--path`; components of drives already approved are marked approved). A draft slot is
+  stored where the approved one is, so screens that read the CC slot (re-exam day check, clashes) see it.
+  Not changed: a faculty re-save while pending keeps the approvals. **A component's question paper opens
+  once that component is approved** (`QuestionPaperService::toRow()`: drive approved **or** the component's
+  `cc_approved_at`), and its subject faculty get **"Examination Drive Component Approved"** ("Re-Examination
+  Component Approved"; module `ExaminationDriveApproved`, opens My Question Paper; "The Course Coordinator has
+  approved Law — Oral Presentation (exam …) of <drive>. You can now create the question paper for this
+  component.", `notifyComponentsApproved()`; not on a Director drive). The last approval still sends the
+  drive's "Examination Drive Approved" bell. Tests:
+  `CoeReexamFlowTest::test_the_cc_saves_a_draft_and_approves_component_by_component`.
+
 - **2026-12-18: OMR Edit exam: "Mark key on OMR sheet" (header) only with Answer key type = System.**
   Tester: it showed with Manual upload picked. The header button (`#markKeyBtn`) is hidden unless the
   **System** radio is picked (server: `old('key_source')`, then the radios' `show()`), so after a failed

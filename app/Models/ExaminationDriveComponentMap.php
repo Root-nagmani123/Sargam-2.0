@@ -54,6 +54,8 @@ class ExaminationDriveComponentMap extends Model
         // The Course Coordinator's confirmed slot, set on approval.
         'proposed_start_at' => 'datetime',
         'proposed_end_at' => 'datetime',
+        // the CC approved this component's slot (approved component by component; the drive once all are)
+        'cc_approved_at' => 'datetime',
     ];
 
     /** The slot that counts: the CC's confirmed one once set, else the tentative one (may be null). */

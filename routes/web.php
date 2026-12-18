@@ -2362,6 +2362,8 @@ Route::middleware(['auth'])->prefix('admin/coe')->name('admin.coe.')->group(func
         ->whereNumber('id')->name('cc-examination-drive.details');
     Route::put('cc-examination-drive/{id}/approve', [\App\Http\Controllers\Admin\COE\ExaminationDriveController::class, 'ccApprove'])
         ->whereNumber('id')->name('cc-examination-drive.approve');
+    Route::put('cc-examination-drive/{id}/draft', [\App\Http\Controllers\Admin\COE\ExaminationDriveController::class, 'ccDraft'])
+        ->whereNumber('id')->name('cc-examination-drive.draft');
     Route::put('cc-examination-drive/{id}/reject', [\App\Http\Controllers\Admin\COE\ExaminationDriveController::class, 'ccReject'])
         ->whereNumber('id')->name('cc-examination-drive.reject');
     Route::get('faculty-examination-drive/{id}/setup/export/{format}', [\App\Http\Controllers\Admin\COE\ExaminationDriveController::class, 'facultySetupExport'])

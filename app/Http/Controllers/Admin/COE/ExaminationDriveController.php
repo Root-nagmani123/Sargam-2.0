@@ -1326,8 +1326,24 @@ class ExaminationDriveController extends Controller
         ]);
     }
 
-    /** CC approves a pending drive with the exam dates they confirm, which replace the drive's dates. */
+    /**
+     * CC: "Save Draft and Approve selected". Saves every slot entered and approves the ticked
+     * components (`approve[]` = component row ids; without it, every component, as before). Approved
+     * components are locked; the drive is approved once every component is (drive dates from the
+     * slots, faculty told). Until then it stays pending at the CC.
+     */
     public function ccApprove(Request $request, int $id): JsonResponse
+    {
+        return $this->ccSaveSlots($request, $id, true);
+    }
+
+    /** CC: "Save Draft": saves the slots entered so far; nothing is approved. */
+    public function ccDraft(Request $request, int $id): JsonResponse
+    {
+        return $this->ccSaveSlots($request, $id, false);
+    }
+
+    private function ccSaveSlots(Request $request, int $id, bool $approve): JsonResponse
     {
         $drive = $this->pendingDriveForCoordinator($id);
         $maps = $drive->componentMaps()->with(['component', 'subject'])->orderBy('id')->get();
@@ -1337,62 +1353,103 @@ class ExaminationDriveController extends Controller
 
         // One proposed slot per component, keyed by its row id: slots[<id>][start|end] = "Y-m-d\TH:i".
         $data = $request->validate([
-            'slots'         => ['required', 'array'],
-            'slots.*.start' => ['required', 'date_format:Y-m-d\TH:i'],
-            'slots.*.end'   => ['required', 'date_format:Y-m-d\TH:i'],
+            'slots'         => ['nullable', 'array'],
+            'slots.*.start' => ['nullable', 'date_format:Y-m-d\TH:i'],
+            'slots.*.end'   => ['nullable', 'date_format:Y-m-d\TH:i'],
+            'approve'       => ['nullable', 'array'],
+            'approve.*'     => ['integer'],
         ], [
-            'slots.required' => 'Enter the proposed exam date and time for every component.',
-            'slots.*.start.required' => 'Enter the proposed start exam date and time for every component.',
-            'slots.*.end.required' => 'Enter the proposed end exam date and time for every component.',
-            'slots.*.start.date_format' => 'Enter the proposed start exam date and time for every component.',
-            'slots.*.end.date_format' => 'Enter the proposed end exam date and time for every component.',
+            'slots.*.start.date_format' => 'Enter the proposed exam date and start time as a date and a time.',
+            'slots.*.end.date_format' => 'Enter the proposed exam date and end time as a date and a time.',
         ]);
 
         $label = fn ($map) => trim(implode(' – ', array_filter([
             trim((string) ($map->subject->subject_name ?? '')), trim((string) ($map->component->component_name ?? '')),
         ]))) ?: 'Component #' . $map->id;
-        $slots = collect();
+        $locked = $maps->filter(fn ($m) => $m->cc_approved_at !== null)->keyBy('id');
+
+        // The slots entered now (an approved component keeps its own; one half-filled is refused).
+        $entered = collect();
         foreach ($maps as $map) {
             $slot = $data['slots'][$map->id] ?? null;
-            if (! $slot) {
-                return response()->json(['message' => "Enter the proposed exam date and time for {$label($map)}."], 422);
+            if ($locked->has($map->id) || ! $slot || (blank($slot['start'] ?? null) && blank($slot['end'] ?? null))) {
+                continue;
+            }
+            if (blank($slot['start'] ?? null) || blank($slot['end'] ?? null)) {
+                return response()->json(['message' => "Enter the date, start time and end time of {$label($map)}."], 422);
             }
             $start = Carbon::createFromFormat('Y-m-d\TH:i', $slot['start']);
             $end = Carbon::createFromFormat('Y-m-d\TH:i', $slot['end']);
             if ($end->lte($start)) {
                 return response()->json(['message' => "The proposed exam of {$label($map)} must end after it starts."], 422);
             }
-            $slots->push(['map' => $map, 'component' => $label($map), 'start' => $start, 'end' => $end]);
+            $entered->put($map->id, ['map' => $map, 'component' => $label($map), 'start' => $start, 'end' => $end]);
         }
 
-        // Within the course dates (the drive's dates are set from these slots below). A
-        // re-exam may run after the course ends: its slots sit inside the re-exam dates COE set.
-        if (ReexamService::isReexamDrive((int) $drive->id)) {
-            $from = optional($drive->start_date)->toDateString();
-            $to = optional($drive->end_date)->toDateString();
-            if (($from && $slots->min('start')->toDateString() < $from) || ($to && $slots->max('end')->toDateString() > $to)) {
-                return response()->json(['message' => 'The proposed exam dates must be within the re-exam dates ('
-                    . $drive->start_date->format('d-m-Y') . ' to ' . $drive->end_date->format('d-m-Y') . ').'], 422);
+        // Which components this approves: the ticked ones not yet approved (no list = all, as before).
+        $toApprove = collect();
+        if ($approve) {
+            $ids = array_key_exists('approve', $data) && $data['approve'] !== null
+                ? collect($data['approve'])->map(fn ($v) => (int) $v)->unique()
+                : $maps->pluck('id');
+            foreach ($maps->whereIn('id', $ids->all()) as $map) {
+                if ($locked->has($map->id)) {
+                    continue;
+                }
+                if (! $entered->has($map->id) && ! ($map->proposed_start_at && $map->proposed_end_at)) {
+                    return response()->json(['message' => "Enter the proposed exam date and time for {$label($map)}."], 422);
+                }
+                $toApprove->push($map);
             }
-        } else {
-            $this->assertWithinCourse((int) $drive->course_master_pk, $slots->min('start')->toDateString(),
-                $slots->max('end')->toDateString(), 'slots', 'The proposed exam dates');
+            if ($toApprove->isEmpty()) {
+                return response()->json(['message' => 'Tick the components to approve.'], 422);
+            }
+        }
+
+        // Checks on every slot the drive will have: entered now, else saved before (draft or approved).
+        $all = $maps->map(fn ($map) => $entered->get($map->id) ?? ($map->proposed_start_at && $map->proposed_end_at && ! $entered->has($map->id)
+            ? ['map' => $map, 'component' => $label($map), 'start' => $map->proposed_start_at, 'end' => $map->proposed_end_at] : null))
+            ->filter()->values();
+        if ($entered->isNotEmpty()) {
+            // Within the course dates (the drive's dates are set from these slots). A re-exam may run
+            // after the course ends: its slots sit inside the re-exam dates COE set.
+            if (ReexamService::isReexamDrive((int) $drive->id)) {
+                $from = optional($drive->start_date)->toDateString();
+                $to = optional($drive->end_date)->toDateString();
+                if (($from && $entered->min('start')->toDateString() < $from) || ($to && $entered->max('end')->toDateString() > $to)) {
+                    return response()->json(['message' => 'The proposed exam dates must be within the re-exam dates ('
+                        . $drive->start_date->format('d-m-Y') . ' to ' . $drive->end_date->format('d-m-Y') . ').'], 422);
+                }
+            } else {
+                $this->assertWithinCourse((int) $drive->course_master_pk, $entered->min('start')->toDateString(),
+                    $entered->max('end')->toDateString(), 'slots', 'The proposed exam dates');
+            }
         }
         // Same clash rule as the faculty setup; this drive's own rows are replaced, so left out.
-        if ($error = $this->courseSlotClash((int) $drive->course_master_pk, $slots, 'proposed exam slot',
+        if ($error = $this->courseSlotClash((int) $drive->course_master_pk, $all, 'proposed exam slot',
             fn ($q) => $q->where('examination_drive_component_maps.examination_drive_id', '!=', $drive->id))) {
             return response()->json(['message' => $error], 422);
         }
 
-        DB::transaction(function () use ($drive, $slots) {
-            foreach ($slots as $slot) {
+        $complete = DB::transaction(function () use ($drive, $maps, $entered, $toApprove, $all) {
+            foreach ($entered as $slot) {
                 $slot['map']->update(['proposed_start_at' => $slot['start'], 'proposed_end_at' => $slot['end']]);
             }
+            if ($toApprove->isNotEmpty()) {
+                ExaminationDriveComponentMap::whereIn('id', $toApprove->pluck('id'))
+                    ->update(['cc_approved_at' => now(), 'cc_approved_by' => auth()->user()->user_id]);
+            }
+            $approvedNow = ExaminationDriveComponentMap::where('examination_drive_id', $drive->id)->whereNotNull('cc_approved_at')->count();
+            if ($toApprove->isEmpty() || $approvedNow < $maps->count()) {
+                $drive->update(['modified_date' => now()]);
 
-            // The drive spans its components' confirmed slots; its dates take the date part
+                return false;
+            }
+
+            // Every component approved: the drive spans their slots; its dates take the date part
             // (read everywhere in COE) and proposed_* keep the times.
-            $first = $slots->min('start');
-            $last = $slots->max('end');
+            $first = $all->min('start');
+            $last = $all->max('end');
             $drive->update([
                 'cc_status'           => ExaminationDrive::CC_APPROVED,
                 'start_date'          => $first->toDateString(),
@@ -1404,7 +1461,21 @@ class ExaminationDriveController extends Controller
                 'cc_action_at'        => now(),
                 'modified_date'       => now(),
             ]);
+
+            return true;
         });
+
+        if (! $approve) {
+            return response()->json(['message' => 'Draft saved: ' . $entered->count() . ' of ' . $maps->count()
+                . ' exam slot(s) saved. Nothing is approved yet.']);
+        }
+        if (! $complete) {
+            $done = ExaminationDriveComponentMap::where('examination_drive_id', $drive->id)->whereNotNull('cc_approved_at')->count();
+            $notice = $this->notifyComponentsApproved($drive, $toApprove->map(fn ($m) => $m->fresh(['subject', 'component'])));
+
+            return response()->json(['message' => trim($toApprove->count() . ' component(s) approved (' . $done . ' of ' . $maps->count()
+                . '). The drive is approved once every component is approved. ' . $notice)]);
+        }
 
         $notice = $this->notifyFacultyApproved($drive->fresh());
         // Components whose exam is already over open for marks entry right away. After the
@@ -1417,7 +1488,61 @@ class ExaminationDriveController extends Controller
             Log::error('Marks entry ready notification failed', ['drive_id' => $drive->id, 'error' => $e->getMessage()]);
         }
 
-        return response()->json(['message' => trim('Examination drive approved. ' . $notice)]);
+        return response()->json(['message' => trim('Every component approved: examination drive approved. ' . $notice)]);
+    }
+
+    /**
+     * Some components approved, the drive not yet: each approved component's subject faculty (who
+     * write its question paper) is told it can be written now ("Examination Drive Component Approved",
+     * opens My Question Paper). The drive's own "Examination Drive Approved" bell still goes once every
+     * component is. A Director Assessment drive tells nobody here (its bell is the drive's).
+     */
+    private function notifyComponentsApproved(ExaminationDrive $drive, Collection $maps): string
+    {
+        if ($maps->isEmpty() || self::isDirectorDrive($drive)) {
+            return '';
+        }
+        $faculty = DB::table('examination_drive_faculty_maps as fm')
+            ->join('faculty_master as f', 'f.pk', '=', 'fm.faculty_master_pk')
+            ->where('fm.examination_drive_id', $drive->id)
+            ->whereIn('fm.subject_master_pk', $maps->pluck('subject_master_pk')->unique()->all())
+            ->get(['fm.subject_master_pk', 'f.pk', 'f.employee_master_pk']);
+        $logins = DB::table('user_credentials')->whereIn('user_id', $faculty->pluck('employee_master_pk')->filter()->all())
+            ->pluck('user_id')->map(fn ($v) => (int) $v)->all();
+
+        $name = filled($drive->drive_name) ? $drive->drive_name : 'Examination Drive #' . $drive->id;
+        $reexam = ReexamService::isReexamDrive((int) $drive->id);
+        $title = $reexam ? 'Re-Examination Component Approved' : 'Examination Drive Component Approved';
+        // faculty user id => the papers they can now write
+        $papers = [];
+        $missing = [];
+        foreach ($maps as $map) {
+            $label = trim((string) ($map->subject->subject_name ?? '')) . ' — ' . trim((string) ($map->component->component_name ?? ''));
+            $slot = $map->proposed_start_at
+                ? ' (exam ' . $map->proposed_start_at->format('d-m-Y H:i') . ' to ' . optional($map->proposed_end_at)->format('H:i') . ')' : '';
+            foreach ($faculty->where('subject_master_pk', $map->subject_master_pk) as $f) {
+                if ($f->employee_master_pk && in_array((int) $f->employee_master_pk, $logins, true)) {
+                    $papers[(int) $f->employee_master_pk][] = $label . $slot;
+                } else {
+                    $missing[$f->pk] = true;
+                }
+            }
+        }
+        $sent = 0;
+        try {
+            $service = app(NotificationService::class);
+            foreach ($papers as $userId => $list) {
+                $service->create($userId, 'exam_drive', 'ExaminationDriveApproved', $drive->id, $title,
+                    'The Course Coordinator has approved ' . implode('; ', $list) . ' of ' . $name
+                        . '. You can now create the question paper for ' . (count($list) > 1 ? 'these components.' : 'this component.'));
+                $sent++;
+            }
+        } catch (\Throwable $e) {
+            Log::error('Examination drive component approval notification failed', ['drive_id' => $drive->id, 'error' => $e->getMessage()]);
+        }
+
+        return trim(($sent ? "{$sent} faculty notified." : '')
+            . ($missing ? ' ' . count($missing) . ' faculty could not be notified (no login linked).' : ''));
     }
 
     /**
@@ -1480,6 +1605,9 @@ class ExaminationDriveController extends Controller
             'remarks.required' => 'Enter the reason for rejecting.',
         ]);
 
+        // Rejected: the faculty change the setup, so every component is approved again from scratch.
+        ExaminationDriveComponentMap::where('examination_drive_id', $drive->id)
+            ->update(['cc_approved_at' => null, 'cc_approved_by' => null]);
         $drive->update([
             'cc_status'     => ExaminationDrive::CC_REJECTED,
             'cc_remarks'    => $data['remarks'],
@@ -1522,7 +1650,8 @@ class ExaminationDriveController extends Controller
             'session'    => $view['session'],
             'start_date' => $view['start_date'],
             'end_date'   => $view['end_date'],
-            'status'     => $view['status'],
+            'status'     => $view['status'] . ($drive->cc_status === ExaminationDrive::CC_PENDING && ($done = collect($view['component_rows'])->where('cc_approved', true)->count())
+                ? " ({$done} of " . count($view['component_rows']) . ' components approved)' : ''),
             // A Director Assessment drive has no mapping: its subjects, set up by the Training Section.
             'mapping'    => $drive->facultyMaps->isEmpty() && self::isDirectorDrive($drive)
                 ? collect($view['component_rows'])->pluck('subject')->unique()->map(fn ($s) => ['subject' => $s, 'faculty' => 'Training Section (set up)'])->values()
@@ -1534,6 +1663,8 @@ class ExaminationDriveController extends Controller
                 'id'            => $row['id'],
                 'cc_start'      => $row['cc_start'],
                 'cc_end'        => $row['cc_end'],
+                // approved by the CC (locked); on a drive approved as a whole every component is
+                'approved'      => $row['cc_approved'] || $drive->cc_status === ExaminationDrive::CC_APPROVED,
                 'subject'       => $row['subject'],
                 'component'     => $row['component'],
                 'max_marks'     => $row['max_marks'],
@@ -2227,6 +2358,7 @@ class ExaminationDriveController extends Controller
                     ?? (optional($map->exam_date ?? $drive->start_date)->format('Y-m-d') ? ($map->exam_date ?? $drive->start_date)->format('Y-m-d') . 'T00:00' : ''),
                 'cc_end'         => optional($map->proposed_end_at ?? $map->exam_end_at)->format('Y-m-d\TH:i')
                     ?? (optional($map->exam_end_date ?? $drive->end_date)->format('Y-m-d') ? ($map->exam_end_date ?? $drive->end_date)->format('Y-m-d') . 'T23:59' : ''),
+                'cc_approved'    => $map->cc_approved_at !== null,
                 'subject'        => trim((string) ($map->subject->subject_name ?? '')) ?: '-',
                 'max_marks'      => $map->max_marks,
                 'passing_marks'  => ResultMarksService::passingMarksLabel($map->max_marks === null ? null : (float) $map->max_marks),
