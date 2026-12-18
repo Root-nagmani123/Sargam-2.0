@@ -14,6 +14,10 @@
             </div>
             <div class="modal-body coe-viewer__body">
                 <p class="coe-viewer__state" id="coePaperViewerState" role="status"></p>
+                {{-- View Question Paper (Figma, 2026-12-18): Course / Examination / Term / Total Marks,
+                     a card per set (click to see it), then Question Paper | Answer Key when the viewer
+                     may see the key. Filled by the script from the server's `summary` and `sets`. --}}
+                <div class="coe-viewer__nav coe-sets" id="coePaperViewerNav" hidden></div>
                 <div class="coe-viewer__stage" id="coePaperViewerStage" hidden>
                     <div class="coe-viewer__sheet" id="coePaperViewerSheet"></div>
                     <div class="coe-viewer__mark" id="coePaperViewerMark" aria-hidden="true"></div>

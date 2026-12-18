@@ -465,7 +465,7 @@ class FacultyQuestionPaperController extends Controller
     public function original(Request $request, int $paper): JsonResponse
     {
         $qp = $this->papers->originalPaperFor($this->facultyPk(), $paper);
-        $response = $this->paperViewer($request, $qp->original_file_path, $qp->original_file_name, $qp->sets(), $qp->answerKey());
+        $response = $this->paperViewer($request, $qp->original_file_path, $qp->original_file_name, $qp->sets(), $qp->answerKey(), $qp);
         $this->log->record(QuestionPaperLogger::ROLE_FACULTY, QuestionPaperLogger::MODULE_PAPER, QuestionPaperLogger::VIEWED, $qp, 'V'.$qp->version);
 
         return $response;
@@ -475,7 +475,7 @@ class FacultyQuestionPaperController extends Controller
     public function translated(Request $request, int $paper): JsonResponse
     {
         $qp = $this->papers->translatedPaperFor($this->facultyPk(), $paper);
-        $response = $this->paperViewer($request, $qp->translated_file_path, $qp->translated_file_name, $qp->sets(), $qp->answerKey());
+        $response = $this->paperViewer($request, $qp->translated_file_path, $qp->translated_file_name, $qp->sets(), $qp->answerKey(), $qp);
         $this->log->record(QuestionPaperLogger::ROLE_FACULTY, QuestionPaperLogger::MODULE_TRANSLATION, QuestionPaperLogger::VIEWED, $qp);
 
         return $response;

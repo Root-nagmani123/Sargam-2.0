@@ -92,7 +92,7 @@ class MyQuestionPaperController extends Controller
         $qp = $this->papers->find($paper);
         abort_unless($request->expectsJson(), 404);
         abort_unless($this->papers->takeViewPass($qp->id), 403, 'Verify the OTP to view the original paper.');
-        $response = $this->paperViewer($request, $qp->original_file_path, $qp->original_file_name, $qp->sets(), AnswerKeyAccess::forRajbhasha($qp) ? $qp->answerKey() : null);
+        $response = $this->paperViewer($request, $qp->original_file_path, $qp->original_file_name, $qp->sets(), AnswerKeyAccess::forRajbhasha($qp) ? $qp->answerKey() : null, $qp);
         $this->log->record(QuestionPaperLogger::ROLE_RAJBHASHA, QuestionPaperLogger::MODULE_PAPER, QuestionPaperLogger::VIEWED, $qp, 'V'.$qp->version);
 
         return $response;
@@ -103,7 +103,7 @@ class MyQuestionPaperController extends Controller
     {
         $qp = $this->papers->find($paper);
         abort_unless($qp->translated_file_path, 404);
-        $response = $this->paperViewer($request, $qp->translated_file_path, $qp->translated_file_name, $qp->sets(), AnswerKeyAccess::forRajbhasha($qp) ? $qp->answerKey() : null);
+        $response = $this->paperViewer($request, $qp->translated_file_path, $qp->translated_file_name, $qp->sets(), AnswerKeyAccess::forRajbhasha($qp) ? $qp->answerKey() : null, $qp);
         $this->log->record(QuestionPaperLogger::ROLE_RAJBHASHA, QuestionPaperLogger::MODULE_TRANSLATION, QuestionPaperLogger::VIEWED, $qp);
 
         return $response;

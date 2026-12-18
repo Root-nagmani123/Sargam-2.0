@@ -44,6 +44,8 @@
     var modal = null;
     var request = null;
     var isOpen = false;
+    // View Question Paper's state while a paper with sets is open: {summary, sets, mode, hasKey, selected, tab}.
+    var view = null;
 
     function loadScript(src) {
         if (!scripts[src]) {
@@ -99,6 +101,9 @@
 
     function clear() {
         if (request) { request.abort(); request = null; }
+        view = null;
+        el.nav.innerHTML = '';
+        el.nav.hidden = true;
         el.sheet.innerHTML = '';
         el.sheet.className = 'coe-viewer__sheet';
         el.mark.style.backgroundImage = '';
@@ -109,9 +114,77 @@
         el.content.classList.toggle('is-shielded', on);
     }
 
+    function esc(text) {
+        return String(text == null ? '' : text).replace(/[<>&"']/g, function (c) {
+            return { '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&#39;' }[c];
+        });
+    }
+
+    /*
+     * View Question Paper (Figma, 2026-12-18): the header facts, one card per set and, when the
+     * server sent a key (only to whom the faculty ticked, AnswerKeyAccess), Question Paper |
+     * Answer Key. The sheet shows the selected set's paper or its key; Set A first.
+     */
+    function navHtml() {
+        var s = view.summary, sets = view.sets, out = '';
+        if (s) {
+            out += '<dl class="coe-qp-summary">' +
+                '<div><dt>Course Name</dt><dd>' + esc(s.course) + '</dd></div>' +
+                '<div><dt>Examination Name</dt><dd>' + esc(s.examination) + '</dd></div>' +
+                '<div><dt>Term Name</dt><dd>' + esc(s.term) + '</dd></div>' +
+                '<div><dt>Total Marks</dt><dd>' + esc(s.max_marks) + '</dd></div></dl>';
+        }
+        if (sets.length > 1) {
+            out += '<div class="row g-3 coe-viewer__cards">';
+            sets.forEach(function (set, k) {
+                var sel = k === view.selected;
+                var marks = s && s.max_marks !== '-' ? s.max_marks + ' marks' : '';
+                var line = set.questions ? set.questions + ' questions' + (marks ? '  •  ' + marks : '') : marks;
+                var note = view.mode === 'shuffled'
+                    ? (k === 0 ? 'Master Paper' : (sel ? 'Selected preview' : 'Unique question order'))
+                    : (sel ? 'Selected preview' : '');
+                out += '<div class="col-sm-6 col-xl-3">' +
+                    '<button type="button" class="coe-sets-card' + (sel ? ' is-selected' : '') + '" data-viewer-set="' + k + '" aria-pressed="' + sel + '">' +
+                    '<span class="coe-sets-card__head"><span class="coe-sets-card__name">Set ' + esc(set.letter) + '</span>' +
+                    '<span class="coe-sets-badge is-ready">Ready</span></span>' +
+                    (line ? '<span class="coe-sets-card__line">' + esc(line) + '</span>' : '') +
+                    (note ? '<span class="coe-sets-card__note">' + note + '</span>' : '') + '</button></div>';
+            });
+            out += '</div>';
+        }
+        if (view.hasKey) {
+            out += '<div class="coe-qp-tabs" role="group" aria-label="Question paper or answer key">' +
+                '<button type="button" data-viewer-tab="paper" class="' + (view.tab === 'paper' ? 'is-active' : '') + '" aria-pressed="' + (view.tab === 'paper') + '">Question Paper</button>' +
+                '<button type="button" data-viewer-tab="key" class="' + (view.tab === 'key' ? 'is-active' : '') + '" aria-pressed="' + (view.tab === 'key') + '">Answer Key</button></div>';
+        }
+        return out;
+    }
+
+    function showView() {
+        var set = view.sets[view.selected];
+        var key = view.tab === 'key';
+        el.nav.innerHTML = navHtml();
+        el.nav.hidden = el.nav.innerHTML === '';
+        el.sheet.classList.toggle('is-key', key);
+        // Both cleaned / built on the server (PaperHtmlSanitizer, AnswerKey: every text escaped).
+        el.sheet.innerHTML = key ? (set.key || '<p class="coe-viewer__state">No answer key for this set.</p>') : set.html;
+    }
+
     function render(res) {
         if (res.format === 'html') {
             el.sheet.classList.add('coe-paper-view');
+            if (res.sets && res.sets.length) {
+                view = {
+                    summary: res.summary || null,
+                    sets: res.sets,
+                    mode: res.mode || null,
+                    hasKey: res.sets.some(function (s) { return !!s.key; }),
+                    selected: 0,
+                    tab: 'paper'
+                };
+                showView();
+                return $.when();
+            }
             el.sheet.innerHTML = res.content;          // cleaned on the server (PaperHtmlSanitizer)
             return $.when();
         }
@@ -335,9 +408,21 @@
             state: document.getElementById('coePaperViewerState'),
             stage: document.getElementById('coePaperViewerStage'),
             sheet: document.getElementById('coePaperViewerSheet'),
-            mark: document.getElementById('coePaperViewerMark')
+            mark: document.getElementById('coePaperViewerMark'),
+            nav: document.getElementById('coePaperViewerNav')
         };
         modal = bootstrap.Modal.getOrCreateInstance(root);
+
+        // A set card or Question Paper | Answer Key: show that set / tab.
+        el.nav.addEventListener('click', function (e) {
+            if (!view) { return; }
+            var card = e.target.closest('[data-viewer-set]');
+            var tab = e.target.closest('[data-viewer-tab]');
+            if (card) { view.selected = Number(card.getAttribute('data-viewer-set')); }
+            else if (tab) { view.tab = tab.getAttribute('data-viewer-tab'); }
+            else { return; }
+            showView();
+        });
 
         root.addEventListener('show.bs.modal', function () {
             isOpen = true;

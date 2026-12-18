@@ -554,6 +554,14 @@ class FacultyQuestionPaperUploadTest extends TestCase
         $this->assertStringContainsString('coe-paper-key', $this->actingAs($udc->fresh())->getJson($coeView)->assertOk()->json('content'));
         $this->assertStringNotContainsString('coe-paper-key', $this->actingAs($aao->fresh())->getJson($coeView)->assertOk()->json('content'));
 
+        // View Question Paper (2026-12-18): the paper set by set under its header; a set's key only for the ticked role.
+        $udcView = $this->actingAs($udc->fresh())->getJson($coeView)->assertOk();
+        $udcView->assertJsonPath('summary.max_marks', '50')->assertJsonPath('summary.examination', $paper->displayName());
+        $this->assertSame([2], array_column($udcView->json('sets'), 'questions'));
+        $this->assertStringContainsString('coe-paper-key', (string) $udcView->json('sets.0.key'));
+        $this->assertStringContainsString('Beta', $udcView->json('sets.0.html'));
+        $this->assertNull($this->actingAs($aao->fresh())->getJson($coeView)->assertOk()->json('sets.0.key'));
+
         // Rajbhasha ticked: the key shows, read-only, on Translate.
         $lister->givePermissionTo(RajbhashaPaperService::PERMISSION);
         $this->actingAs($aao->fresh())->get(route('admin.coe.my-question-paper.translate', $paper->id))

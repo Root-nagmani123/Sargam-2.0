@@ -120,6 +120,29 @@ class AnswerKey
         return $out.'</div>';
     }
 
+    /**
+     * The key one set at a time, for the viewer's Answer Key tab (View Question Paper, 2026-12-18):
+     * set letter => that set's sheet under the title, as render() draws it. Empty without a key.
+     *
+     * @return array<string, string>
+     */
+    public function setSheets(string $html, ?array $sets, ?array $key): array
+    {
+        if (! $key) {
+            return [];
+        }
+        $out = [];
+        foreach ($this->sets->setPapers($html, $sets) as $set) {
+            $out[$set['letter']] = '<div class="coe-paper-key"><h2 class="coe-paper-key__title">'.self::TITLE.'</h2>'
+                .'<div class="coe-paper-key__set">'
+                .($this->hasSets($sets) ? '<p class="coe-paper-set__label">Set '.$set['letter'].' / सेट '.$set['letter'].'</p>' : '')
+                .$this->sheet($this->sets->questions($set['html']), $this->answersOf($set, $key))
+                .'</div></div>';
+        }
+
+        return $out;
+    }
+
     /** One set's correct options, question by question. @return list<string|null> */
     private function answersOf(array $set, array $key): array
     {

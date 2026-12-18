@@ -8,6 +8,19 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-18: View Question Paper: set cards and Question Paper | Answer Key in every viewer.** Figma
+  "View Question Paper". The read-only viewer (faculty View Original / Translated, COE's list, Rajbhasha's
+  views; `CoePaperViewer.open`) now shows, above the paper, Course / Examination / Term / Total Marks
+  (`ShowsPaperInViewer::paperSummary()`, `paperViewer(..., $qp)`), one card per set ("N questions •
+  M marks", Ready; Master Paper / Unique question order / Selected preview; click = that set only) and
+  **Question Paper | Answer Key** only when the server sent a key, i.e. to whom `AnswerKeyAccess` allows
+  (the ticked roles; the paper's faculty; Super Admin). JSON adds `summary`, `mode`, `sets` (per set:
+  `letter`, `html`, `questions`, `key` = `AnswerKey::setSheets()` or null) from
+  `QuestionPaperStorage::forViewer()`; `content` (every set, then the key) is kept and still used by
+  Print (prints all sets, decided default). A single paper: header only, plus the tabs when it has a
+  key. Word papers unchanged. Evaluator's Answer Key modal on Result Entry unchanged. Test:
+  `FacultyQuestionPaperUploadTest::test_the_answer_key_is_seen_only_by_whom_the_faculty_ticks`.
+
 - **2026-12-18: Rajbhasha's Translate Question Paper offers no OMR Answer Sheet template.** Tester.
   Standard / Multi-Section / Case Study only (`MyQuestionPaperController::templates()` =
   `FacultyQuestionPaperController::TEMPLATES` without `omr`; a draft saved with `omr` reopens with no

@@ -63,18 +63,37 @@ class QuestionPaperStorage
      * for the browser to lay out. A paper with sets ($sets, QuestionPaper::sets()) shows every
      * set one after another: a shuffled paper's Sets B, C … are built from the stored master.
      *
-     * @return array{format:string, content:string}
+     * `content` is the whole paper (every set, then the key: print). `sets` is the same paper
+     * one set at a time for View Question Paper (Figma, 2026-12-18: set cards, then Question
+     * Paper | Answer Key): each set's letter, paper, numbered question count and, only when
+     * $answerKey is given (the viewer may see it), its key sheet.
+     *
+     * @return array{format:string, content:string, mode?:string|null, sets?:list<array{letter:string, html:string, questions:int, key:string|null}>}
      */
     public function forViewer(?string $path, string $name, ?array $sets = null, ?array $answerKey = null): array
     {
         $contents = $this->contents($path);
         abort_if($contents === null, 404);
 
-        return str_ends_with(strtolower($name), '.html')
-            ? ['format' => 'html', 'content' => $this->sets->expand($html = $this->sanitizer->fromDocument($contents), $sets)
-                // An objective paper's answer key after it (built here, every text escaped).
-                .$this->keys->render($html, $sets, $answerKey)]
-            : ['format' => 'docx', 'content' => base64_encode($contents)];
+        if (! str_ends_with(strtolower($name), '.html')) {
+            return ['format' => 'docx', 'content' => base64_encode($contents)];
+        }
+
+        $html = $this->sanitizer->fromDocument($contents);
+        $keys = $this->keys->setSheets($html, $sets, $answerKey);
+
+        return [
+            'format' => 'html',
+            // An objective paper's answer key after it (built here, every text escaped).
+            'content' => $this->sets->expand($html, $sets).$this->keys->render($html, $sets, $answerKey),
+            'mode' => $sets['mode'] ?? null,
+            'sets' => array_map(fn (array $set) => [
+                'letter' => $set['letter'],
+                'html' => $set['html'],
+                'questions' => count($this->sets->questions($set['html'])),
+                'key' => $keys[$set['letter']] ?? null,
+            ], $this->sets->setPapers($html, $sets)),
+        ];
     }
 
     /**

@@ -2462,6 +2462,85 @@
     display: flex;
 }
 
+/* View Question Paper (Figma, 2026-12-18): above the sheet, the header facts, the set cards
+   (.coe-sets-card, as on Add Question Paper) and Question Paper | Answer Key. */
+.coe-viewer__nav {
+    max-width: 1100px;
+    margin: 0 auto 1rem;
+}
+.coe-viewer.is-shielded .coe-viewer__nav {
+    visibility: hidden;
+}
+.coe-viewer__nav .coe-qp-summary {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1rem 1.5rem;
+    margin: 0 0 1rem;
+    padding: 1rem 1.5rem;
+    border-radius: 8px;
+    background: #fff;
+}
+.coe-viewer__nav .coe-qp-summary dt {
+    margin-bottom: 0.25rem;
+    font-size: 0.75rem;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    color: #475467;
+}
+.coe-viewer__nav .coe-qp-summary dd {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 700;
+    color: #101828;
+    overflow-wrap: anywhere;
+}
+.coe-viewer__nav .coe-qp-summary > div:last-child {
+    justify-self: end;
+}
+.coe-viewer__nav .coe-viewer__cards {
+    margin-bottom: 1rem;
+}
+.coe-viewer__nav .coe-qp-tabs {
+    display: flex;
+    gap: 6px;
+    padding: 6px;
+    border-radius: 8px;
+    background: #eaecf0;
+}
+.coe-viewer__nav .coe-qp-tabs button {
+    flex: 1 1 0;
+    min-height: 40px;
+    border: 0;
+    border-radius: 6px;
+    background: #fff;
+    color: #101828;
+    font-size: 0.875rem;
+    font-weight: 500;
+}
+.coe-viewer__nav .coe-qp-tabs button.is-active {
+    background: var(--coe-brand);
+    color: #fff;
+}
+.coe-viewer__nav .coe-qp-tabs button:focus-visible {
+    outline: 2px solid var(--coe-brand);
+    outline-offset: 2px;
+}
+/* The Answer Key tab: the selected set's sheet alone, no page break above it. */
+.coe-viewer__sheet.is-key .coe-paper-key {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
+}
+@media (max-width: 767.98px) {
+    .coe-viewer__nav .coe-qp-summary {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .coe-viewer__nav .coe-qp-summary > div:last-child {
+        justify-self: start;
+    }
+}
+
 /* ── Question Paper Management Logs: Role and Action badges ── */
 .coe-page .coe-log-badge {
     display: inline-block;
