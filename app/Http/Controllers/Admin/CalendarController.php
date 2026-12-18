@@ -6062,9 +6062,12 @@ class CalendarController extends Controller
                 continue;
             }
 
-            // On bulk submit skip rows the faculty left untouched
-            $isBulk = !$request->has('submit_index');
-            if ($isBulk && !$content && !$presentation && empty(trim((string) $remarks))) {
+            // A row with no rating and no remark is never stored: skipped on a bulk
+            // submit, an error on an individual one (stored, it would close the row empty).
+            if (!$content && !$presentation && empty(trim((string) $remarks))) {
+                if ($request->has('submit_index')) {
+                    $errors[] = 'Please give a rating or a remark before submitting';
+                }
                 continue;
             }
 
