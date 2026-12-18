@@ -254,19 +254,8 @@
     <!-- JavaScript for Tab Functionality -->
     <script>
         $(document).ready(function() {
-            // Initialize Bootstrap tabs
-            const feedbackTabs = document.getElementById('feedbackTabs');
-            const pendingTabBtn = feedbackTabs ? feedbackTabs.querySelector('button[data-bs-target="#pending-tab-pane"]') : null;
-            if (pendingTabBtn) {
-                new bootstrap.Tab(pendingTabBtn);
-            }
-
-            // Handle tab click events
-            $('#submitted-tab').on('click', function() {
-                // Tab switching handled by Bootstrap
-            });
-
             // On feedback success, switch to the Submitted tab and refresh.
+            // (Tab init and URL-hash handling live in each feedback view.)
             @if (session('success'))
                 setTimeout(function() {
                     const submittedTabEl = document.getElementById('submitted-tab');
@@ -280,22 +269,6 @@
                     }
                 }, 1500);
             @endif
-
-            // Auto-load submitted tab if URL has hash
-            if (window.location.hash === '#submitted') {
-                const submittedTab = new bootstrap.Tab(document.getElementById('submitted-tab'));
-                submittedTab.show();
-            }
-
-            // Update URL hash when tabs change
-            $('button[data-bs-toggle="tab"]').on('click', function() {
-                const tabId = $(this).attr('id');
-                if (tabId === 'submitted-tab') {
-                    window.location.hash = 'submitted';
-                } else if (tabId === 'pending-tab') {
-                    window.location.hash = 'pending';
-                }
-            });
         });
     </script>
 
