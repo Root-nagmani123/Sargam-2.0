@@ -12,6 +12,7 @@
     .omr-app .key-source__opt small { color: var(--muted, #667085); }
     .omr-app .key-section { border: 0; padding: 0; margin: 0; min-width: 0; }
     .omr-app .key-section[hidden] { display: none; }
+    .omr-app #markKeyBtn[hidden] { display: none; }
 </style>
 @endpush
 @section('omr_content')
@@ -20,11 +21,33 @@
         <p class="muted">Changing the key or marks rescores every sheet of this exam.</p></div>
     @if ($exam->exists)
         <div class="actions">
-            <a class="btn ghost" href="{{ route('admin.coe.omr.exams.designer', $exam) }}">Mark key on OMR sheet</a>
+            {{-- only with Answer key type = System (clicked on the OMR sheet); shown / hidden by the radios below --}}
+            <a class="btn ghost" id="markKeyBtn" href="{{ route('admin.coe.omr.exams.designer', $exam) }}" @if (old('key_source', 'scan') !== 'system') hidden @endif>Mark key on OMR sheet</a>
             <a class="btn ghost" href="{{ route('admin.coe.omr.exams.show', $exam) }}">Back to results</a>
         </div>
     @endif
 </div>
+
+{{-- The key sheet just uploaded was printed from another sheet design: offer to switch this exam to it. --}}
+@if ($exam->exists && ($other = session('key_other_layout')))
+    @php
+        $otherExam = $other['from'] === 'standard' ? null : \Omr\Models\Exam::find($other['from']);
+        $fromLabel = $other['from'] === 'standard' ? 'the standard LBSNAA sheet' : 'the sheet design of “'.($other['name'] ?? '').'”';
+    @endphp
+    @if ($other['from'] === 'standard' || $otherExam)
+        <form method="post" action="{{ route('admin.coe.omr.exams.adopt-design', $exam) }}" class="flash err" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"
+              onsubmit="return confirm(@js('Use '.$fromLabel.' for this exam? The question count becomes that sheet\'s. Then upload the answer key sheet again.'))">
+            @csrf
+            <input type="hidden" name="from" value="{{ $other['from'] }}">
+            <input type="hidden" name="back" value="edit">
+            <span>The key sheet was printed from {{ $fromLabel }}.</span>
+            <button class="btn" type="submit">Use {{ $fromLabel }} for this exam</button>
+            @if ($otherExam)
+                <a class="btn ghost" href="{{ route('admin.coe.omr.exams.show', $otherExam) }}">Open “{{ $otherExam->name }}”</a>
+            @endif
+        </form>
+    @endif
+@endif
 
 <form method="post" enctype="multipart/form-data" action="{{ $exam->exists ? route('admin.coe.omr.exams.update', $exam) : route('admin.coe.omr.exams.store') }}">
     @csrf
@@ -243,6 +266,8 @@
             sec.hidden = !on;
             sec.disabled = !on;
         });
+        var mark = document.getElementById('markKeyBtn');
+        if (mark) mark.hidden = picked !== 'system';
     }
     radios.forEach(function (r) { r.addEventListener('change', show); });
     show();

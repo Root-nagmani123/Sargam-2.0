@@ -247,7 +247,8 @@
                         <div class="col-sm-6">
                             <label class="coe-form-label" for="edcSession">Academic Session<span class="coe-req">*</span></label>
                             <input type="text" id="edcSession" name="academic_session" class="form-control coe-control"
-                                   placeholder="eg. 2026" maxlength="10" autocomplete="off">
+                                   placeholder="eg. 2026" maxlength="4" inputmode="numeric" pattern="[0-9]{4}" autocomplete="off"
+                                   oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 4)">
                         </div>
                         <div class="col-sm-6">
                             <label class="coe-form-label" for="edcStatus">Status<span class="coe-req">*</span></label>
@@ -551,7 +552,7 @@ $(function () {
                 dt.ajax.reload(null, false);
                 Swal.fire({ icon: 'success', title: 'Deleted', text: 'Drive deleted.' });
             }).fail(function (xhr) {
-                var msg = (xhr.responseJSON && xhr.responseJSON.message) || 'Could not delete the drive.';
+                var msg = edcError(xhr, 'Could not delete the drive.');
                 Swal.fire({ icon: 'error', title: 'Error', text: msg });
             });
         }
@@ -812,7 +813,7 @@ $(function () {
             // The message says how many faculty were notified.
             Swal.fire({ icon: 'success', title: isEdit ? 'Updated' : 'Created', text: (res && res.message) || (isEdit ? 'Drive updated.' : 'Examination drive created.') });
         }).fail(function (xhr) {
-            var msg = (xhr.responseJSON && xhr.responseJSON.message) || ('Could not ' + (isEdit ? 'update' : 'create') + ' the examination drive.');
+            var msg = edcError(xhr, 'Could not ' + (isEdit ? 'update' : 'create') + ' the examination drive. Please check the details and try again.');
             Swal.fire({ icon: 'error', title: 'Error', text: msg });
         }).always(function () {
             $submitBtn.prop('disabled', false);
@@ -823,6 +824,15 @@ $(function () {
        The grid renders the Re-exam button hidden on main drives whose exams are over;
        after each draw one request asks which of them have final results with an OT
        failed or absent, and only those show it. So the list itself reads no marks. */
+    /* An error message for the user: the server's own text for a refusal (4xx), never a server
+       error's text (5xx: it can carry SQL), which gets the general message instead. */
+    function edcError(xhr, fallback) {
+        if (xhr && xhr.status && xhr.status < 500 && xhr.responseJSON && xhr.responseJSON.message) {
+            return xhr.responseJSON.message;
+        }
+        return fallback;
+    }
+
     var RX_READY_URL = @json(route('admin.coe.examination-drive.reexam.ready'));
     var RX_BASE_URL  = @json(url('admin/coe/examination-drive'));
     var $rx = $('#edcReexamModal'), $rxBody = $('#edcReexamBody');
@@ -914,7 +924,7 @@ $(function () {
             rxRender();
             bootstrap.Modal.getOrCreateInstance($rx[0]).show();
         }).fail(function (xhr) {
-            Swal.fire({ icon: 'error', title: 'Error', text: (xhr.responseJSON && xhr.responseJSON.message) || 'Could not load the re-exam list.' });
+            Swal.fire({ icon: 'error', title: 'Error', text: edcError(xhr, 'Could not load the re-exam list.') });
         }).always(function () { $btn.removeClass('is-busy'); });
     });
 
@@ -963,7 +973,7 @@ $(function () {
             dt.ajax.reload(null, false);
             Swal.fire({ icon: 'success', title: 'Re-exam created', text: (res && res.message) || 'Re-exam created.' });
         }).fail(function (xhr) {
-            Swal.fire({ icon: 'error', title: 'Error', text: (xhr.responseJSON && xhr.responseJSON.message) || 'Could not create the re-exam.' });
+            Swal.fire({ icon: 'error', title: 'Error', text: edcError(xhr, 'Could not create the re-exam.') });
         }).always(function () { $submit.prop('disabled', false); });
     });
 
@@ -1010,7 +1020,7 @@ $(function () {
             rxrRender();
             bootstrap.Modal.getOrCreateInstance($rxr[0]).show();
         }).fail(function (xhr) {
-            Swal.fire({ icon: 'error', title: 'Error', text: (xhr.responseJSON && xhr.responseJSON.message) || 'Could not load the re-exam result.' });
+            Swal.fire({ icon: 'error', title: 'Error', text: edcError(xhr, 'Could not load the re-exam result.') });
         }).always(function () { $btn.removeClass('is-busy'); });
     });
 
@@ -1056,7 +1066,7 @@ $(function () {
             dt.ajax.reload(null, false);
             Swal.fire({ icon: 'success', title: 'Updated', text: (res && res.message) || 'Re-exam updated.' });
         }).fail(function (xhr) {
-            Swal.fire({ icon: 'error', title: 'Error', text: (xhr.responseJSON && xhr.responseJSON.message) || 'Could not update the re-exam.' });
+            Swal.fire({ icon: 'error', title: 'Error', text: edcError(xhr, 'Could not update the re-exam.') });
         }).always(function () { $submit.prop('disabled', false); });
     });
 });

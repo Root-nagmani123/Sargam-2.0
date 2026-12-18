@@ -8,6 +8,61 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-18: OMR Edit exam: "Mark key on OMR sheet" (header) only with Answer key type = System.**
+  Tester: it showed with Manual upload picked. The header button (`#markKeyBtn`) is hidden unless the
+  **System** radio is picked (server: `old('key_source')`, then the radios' `show()`), so after a failed
+  key sheet upload the user picks System to click the key on the sheet. The exam page's **OMR sheet**
+  button (design / print) is unchanged. View only. Test: `CoeOmrEvaluationFlowTest::test_the_omr_pages_render_inside_sargam`.
+
+- **2026-12-18: Examination Drive: Academic Session must be a 4-digit year; no SQL in the error popup.**
+  Tester (staging): "ewdsad" gave a raw SQLSTATE 1366 popup (the column is MySQL YEAR, the rule was
+  `string|max:10`). Create / Edit now validate `bail|required|digits:4|integer|between:1901,2155`
+  ("Academic Session must be a year of 4 digits, e.g. 2026."; `SESSION_MESSAGES`); the field takes
+  digits only (max 4). The drive page's error popups (create / update, delete, re-exam) show the
+  server's message only for a 4xx answer, else a general "Could not … Please check the details and try
+  again." (`edcError()`), so a server error's text (SQL) never shows there. Note: the staging server shows
+  SQL in errors because it runs with `APP_DEBUG=true`. Tests:
+  `CoeDirectorDriveSetupFlowTest::test_academic_session_must_be_a_year_and_never_reaches_the_database_as_text`.
+
+- **2026-12-18: OMR New / Edit exam offers only CC-approved examination drives.** Tester: the
+  Examination drive list showed pending and not-sent drives too. `DriveCourseLink::all()` now gives
+  `approved` (`cc_status` = approved) per drive; `ExamController::masterData()` keeps only the component
+  rows of approved drives (the edited exam keeps its own link, `$keepMap`), so Drive / Subject / Component
+  list only those. Saving a component of a drive not approved is refused ("This examination drive is not
+  approved by the Course Coordinator yet. Only approved drives can be linked.", `approvedDrive()`); an
+  exam linked before keeps its link. Closed drives that are approved still show. Tests:
+  `CoeOmrEvaluationFlowTest::test_new_exam_offers_only_cc_approved_drives_and_refuses_another`.
+
+- **2026-12-18: OMR: a scan must be the current print of the exam's own sheet design (version mark).**
+  Tester: after the design (logo, heading, text …) is changed and saved, scans of sheets printed
+  before must be refused at upload. Layout fit cannot see a text / logo change, so every print of a
+  custom design (`SheetDesignController::printCustom`) now carries a **sheet version mark**: 16 small
+  squares on the top marker line between the corner marks (start + 14 bits + stop, `SheetDesign::VERSION_*`,
+  `<g data-omr-version>`), version = `SheetDesign::version($design, $logo)` (crc32 of the design merged
+  with defaults, keys sorted at every level since the JSON column reorders nested keys, + the logo's md5
+  when the logo box is on; **the exam date is not in it**, so a design adopted from another exam keeps
+  its version). `OmrEngine::process()` returns `version` (`readVersion()`: present / value / fills;
+  null for the legacy geometry). `Exam::sheetVersionProblem()`: no mark → "Not the current print of this
+  exam’s OMR sheet: it has no sheet version mark …", other version → "… printed from an older version of
+  the design (…; sheet version X, current Y) …". Refused at upload (`UploadController::chunk`, sync image
+  scans: deleted, 422, logged "not the current print of the sheet"), else `ProcessOmrSheet` fails the
+  sheet with the same text. **Sheets printed before this change have no mark and are refused: print
+  them again** (switch off with env `OMR_SHEET_VERSION_CHECK=false`, `omr.sheet_version_check`). The
+  standard LBSNAA sheet (no custom design) is not checked; a key sheet upload (`saveKey`) is not checked;
+  a new logo changes every custom exam's version. Test fixtures `tests/fixtures/omr/custom_sheet_{marked,unmarked}.jpg`
+  (new-sheet defaults, no logo, 150 dpi). Tests:
+  `CoeOmrEvaluationFlowTest::test_a_scan_of_an_older_print_of_the_custom_design_is_refused_at_upload`.
+
+- **2026-12-18: OMR key sheet printed from another sheet design is named, and the exam can take it.**
+  Tester (exam 234, standard sheet): a key sheet printed from exam 21's 10-question design read
+  "no answer was found" (fit 0.016). `ExamController::saveKey` now checks a key scan whose fit is below
+  `Exam::MIN_FIT` with `Exam::otherExamLayout()` (as answer sheets, 2026-12-17) and says "it was printed
+  from the sheet design of the exam “X” (exam #N)" / "it is the standard LBSNAA sheet …"
+  (`keyLayoutProblem()`); the key is not changed. The edit page then shows **Use the sheet design of “X”
+  for this exam** / **Use the standard LBSNAA sheet** (flash `key_other_layout`), which posts
+  `adopt-design` with `back=edit` and returns to the edit page to upload the key again. Tests:
+  `CoeOmrEvaluationFlowTest::test_a_key_sheet_printed_from_another_design_names_it_and_the_exam_can_take_that_design`.
+
 - **2026-12-18: Rajbhasha's Translate Question Paper offers no OMR Answer Sheet template.** Tester.
   Standard / Multi-Section / Case Study only (`MyQuestionPaperController::templates()` =
   `FacultyQuestionPaperController::TEMPLATES` without `omr`; a draft saved with `omr` reopens with no

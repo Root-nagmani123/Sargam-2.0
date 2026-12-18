@@ -184,6 +184,40 @@ class Exam extends Model
         return ! empty($this->sheet_design);
     }
 
+    /** Start of the error a scan gets when it is not the current print of this exam's custom sheet. */
+    public const OLD_PRINT = 'Not the current print of this exam’s OMR sheet';
+
+    /** Version mark printed on this exam's custom sheets now (SheetDesign::version()); null = standard sheet. */
+    public function sheetVersion(): ?int
+    {
+        return $this->hasCustomSheet() ? \Omr\Services\SheetDesign::version($this->sheet_design, \Omr\Services\SheetDesign::logoData()) : null;
+    }
+
+    /**
+     * Why a scan read by readScan() is not the current print of this exam's custom sheet: no version
+     * mark (printed before marks were added, or from an earlier design) or another version (the
+     * design or logo changed after it was printed). Null when it is, for the standard sheet, or with
+     * config omr.sheet_version_check off.
+     */
+    public function sheetVersionProblem(array $result): ?string
+    {
+        if (! config('omr.sheet_version_check', true) || ! $this->hasCustomSheet()) {
+            return null;
+        }
+        $mark = $result['version'] ?? null;
+        if (! is_array($mark) || ! $mark['present']) {
+            return self::OLD_PRINT.': it has no sheet version mark, so it was printed before the current design '
+                .'(or before version marks were printed). Print this exam’s sheets again from “Print blank sheets” and use those.';
+        }
+        if ($mark['value'] !== $this->sheetVersion()) {
+            return self::OLD_PRINT.': it was printed from an older version of the design (the header, logo, text or layout '
+                .'was changed and saved after it was printed; sheet version '.$mark['value'].', current '.$this->sheetVersion().'). '
+                .'Print this exam’s sheets again from “Print blank sheets” and use those.';
+        }
+
+        return null;
+    }
+
     /** Marks on the LBSNAA scale (component max marks), from the sheet's percentage. */
     public function scaledMarks(Sheet $sheet): ?float
     {

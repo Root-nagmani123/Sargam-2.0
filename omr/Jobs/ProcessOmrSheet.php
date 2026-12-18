@@ -90,6 +90,18 @@ class ProcessOmrSheet implements ShouldQueue
                 return;
             }
 
+            // a custom sheet must be the current print of the exam's design (its version mark)
+            if ($problem = $sheet->exam->sheetVersionProblem($result)) {
+                $sheet->forceFill([
+                    'status' => 'failed',
+                    'name_image' => null,
+                    'error' => $problem,
+                    'correct' => 0, 'wrong' => 0, 'multiple' => 0, 'blank' => 0, 'score' => 0, 'percentage' => 0,
+                ])->save();
+
+                return;
+            }
+
             $answers = [];
             for ($q = 1; $q <= $sheet->exam->total_questions; $q++) {
                 $answers[$q] = $result['answers'][$q] ?? '';

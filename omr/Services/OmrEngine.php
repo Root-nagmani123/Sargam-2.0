@@ -154,7 +154,38 @@ class OmrEngine
             'corners'   => $corners,
             'threshold' => $this->threshold,
             'fit'       => $this->fit($corners),
+            'version'   => $this->readVersion($corners),
         ];
+    }
+
+    /**
+     * The sheet version mark printed between the top corner markers (SheetDesign): null when the
+     * template has none; present = its dark start and stop cells are there (sheets printed before
+     * the mark have a blank strip); value = the bits between them.
+     *
+     * @return array{present: bool, value: ?int, fills: array<int, float>}|null
+     */
+    private function readVersion(array $corners): ?array
+    {
+        $mark = $this->template['version_mark'] ?? null;
+        if (! is_array($mark) || empty($mark['cells'])) {
+            return null;
+        }
+        $fills = [];
+        foreach ($mark['cells'] as [$u, $v]) {
+            $fills[] = round($this->fillAt($corners, $u, $v, $mark['diameter']), 3);
+        }
+        $last = count($fills) - 1;
+        $present = $fills[0] >= 0.5 && $fills[$last] >= 0.5;
+        $value = null;
+        if ($present) {
+            $value = 0;
+            for ($i = 1; $i < $last; $i++) {
+                $value = ($value << 1) | ($fills[$i] >= 0.5 ? 1 : 0);
+            }
+        }
+
+        return ['present' => $present, 'value' => $value, 'fills' => $fills];
     }
 
     /**

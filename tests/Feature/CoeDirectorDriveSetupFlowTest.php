@@ -132,6 +132,17 @@ class CoeDirectorDriveSetupFlowTest extends TestCase
         ]);
     }
 
+    public function test_academic_session_must_be_a_year_and_never_reaches_the_database_as_text(): void
+    {
+        foreach (['ewdsad', '20a6', '202', '99999'] as $bad) {
+            $response = $this->create(['academic_session' => $bad])->assertStatus(422)->assertJsonValidationErrors('academic_session');
+            $this->assertStringNotContainsString('SQLSTATE', $response->getContent());
+        }
+        $this->create(['academic_session' => 'ewdsad'])
+            ->assertJsonFragment(['academic_session' => ['Academic Session must be a year of 4 digits, e.g. 2026.']]);
+        $this->assertFalse(DB::table('examination_drives')->where('drive_name', 'ZZ Director Drive')->exists());
+    }
+
     public function test_a_director_drive_needs_no_mapping_and_tells_the_training_section(): void
     {
         $id = $this->create()->assertOk()->assertJsonPath('message', fn ($m) => str_contains($m, 'Training Section'))->json('id');

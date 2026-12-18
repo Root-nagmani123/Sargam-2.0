@@ -117,6 +117,16 @@ class UploadController extends Controller
 
                 return response()->json(['message' => $message], 422);
             }
+            if ($sheet->status === 'failed' && str_starts_with((string) $sheet->error, Exam::OLD_PRINT)) {
+                $message = (string) $sheet->error;
+                \Illuminate\Support\Facades\Log::info('OMR upload refused: not the current print of the sheet', [
+                    'exam_id' => $exam->id, 'file' => $sheet->upload_name, 'user_id' => $request->user()?->getKey(),
+                ]);
+                $disk->delete($sheet->path);
+                $sheet->delete();
+
+                return response()->json(['message' => $message], 422);
+            }
         }
 
         return response()->json(['done' => true, 'sheet_id' => $sheet->id]);

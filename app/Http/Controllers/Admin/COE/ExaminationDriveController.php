@@ -56,6 +56,14 @@ class ExaminationDriveController extends Controller
     }
 
     public const SCOPES       = ['active', 'archived'];
+
+    /** Academic Session is stored in a MySQL YEAR column: a 4-digit year. */
+    private const SESSION_MESSAGES = [
+        'academic_session.required' => 'Enter the Academic Session (a year, e.g. 2026).',
+        'academic_session.digits'   => 'Academic Session must be a year of 4 digits, e.g. 2026.',
+        'academic_session.integer'  => 'Academic Session must be a year of 4 digits, e.g. 2026.',
+        'academic_session.between'  => 'Academic Session must be a year between 1901 and 2155.',
+    ];
     // OMR: marks come from the OMR app's scanned sheets (sheets + exams), see OmrMarks.
     public const SOURCES      = ['Faculty', 'Sargam', 'Sargam 2.0', OmrMarks::SOURCE];
     public const EXAM_MODES   = ['Online', 'Offline', 'Offline & Online'];
@@ -120,7 +128,7 @@ class ExaminationDriveController extends Controller
             // Only active types / terms can be picked for a new drive.
             'exam_type'        => ['nullable', 'string', Rule::exists('examination_type_master', 'exam_type_name')->where('active_inactive', 1)],
             'term'             => ['required', 'string', Rule::exists('term_master', 'term_name')->where('active_inactive', 1)],
-            'academic_session' => ['required', 'string', 'max:10'],
+            'academic_session' => ['bail', 'required', 'digits:4', 'integer', 'between:1901,2155'], // MySQL YEAR column
             'status'           => ['required', Rule::in(ExaminationDrive::STATUSES)],
             'start_date'       => ['required', 'date'],
             'end_date'         => ['required', 'date', 'after_or_equal:start_date'],
@@ -131,7 +139,7 @@ class ExaminationDriveController extends Controller
             'mappings.*.faculty'    => ['required_with:mappings.*.subject', 'nullable', 'string', 'max:150', $this->internalFaculty()],
         ], [
             'mappings.required' => 'Add at least one Subject and Faculty in Subject and Faculty Mapping.',
-        ]);
+        ] + self::SESSION_MESSAGES);
 
         $examTypePk = filled($data['exam_type'] ?? null)
             ? ExaminationTypeMaster::where('exam_type_name', $data['exam_type'])->value('pk')
@@ -222,7 +230,7 @@ class ExaminationDriveController extends Controller
             // No Service (see store()); Examination Type is optional.
             'exam_type'        => ['nullable', 'string', $activeOrCurrent('examination_type_master', 'exam_type_name', $keepType)],
             'term'             => ['required', 'string', $activeOrCurrent('term_master', 'term_name', $keepTerm)],
-            'academic_session' => ['required', 'string', 'max:10'],
+            'academic_session' => ['bail', 'required', 'digits:4', 'integer', 'between:1901,2155'], // MySQL YEAR column
             'status'           => ['required', Rule::in(ExaminationDrive::STATUSES)],
             'start_date'       => ['required', 'date'],
             'end_date'         => ['required', 'date', 'after_or_equal:start_date'],
@@ -232,7 +240,7 @@ class ExaminationDriveController extends Controller
             'mappings.*.faculty'    => ['required_with:mappings.*.subject', 'nullable', 'string', 'max:150', $this->internalFaculty($drive)],
         ], [
             'mappings.required' => 'Add at least one Subject and Faculty in Subject and Faculty Mapping.',
-        ]);
+        ] + self::SESSION_MESSAGES);
 
         $examTypePk = filled($data['exam_type'] ?? null)
             ? ExaminationTypeMaster::where('exam_type_name', $data['exam_type'])->value('pk')

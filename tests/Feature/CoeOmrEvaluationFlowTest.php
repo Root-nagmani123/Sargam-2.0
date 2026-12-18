@@ -51,14 +51,15 @@ class CoeOmrEvaluationFlowTest extends TestCase
     }
 
     /** Uploads the blank LBSNAA sheet in 1 MB chunks, as the page's uploader does. */
-    private function uploadBlankSheet(): \Illuminate\Testing\TestResponse
+    private function uploadBlankSheet(string $path = 'omr/resources/omr/LBSNAA_OMR_Sheet_blank.jpg'): \Illuminate\Testing\TestResponse
     {
-        $bytes = file_get_contents(base_path('omr/resources/omr/LBSNAA_OMR_Sheet_blank.jpg'));
+        $bytes = file_get_contents(base_path($path));
+        $uploadId = 'zztest-upload-'.substr(md5($path.microtime()), 0, 8);
         $parts = str_split($bytes, (int) config('omr.chunk_size'));
         $response = null;
         foreach ($parts as $i => $part) {
             $response = $this->actingAs($this->admin)->post(route('admin.coe.omr.exams.upload.chunk', $this->exam), [
-                'upload_id' => 'zztest-upload-01',
+                'upload_id' => $uploadId,
                 'index' => $i,
                 'total' => count($parts),
                 'filename' => 'zz_blank_sheet.jpg',
@@ -97,6 +98,12 @@ class CoeOmrEvaluationFlowTest extends TestCase
         ] as $url) {
             $this->get($url)->assertOk();
         }
+
+        // the header's Mark key on OMR sheet shows only with Answer key type = System
+        $button = fn ($response) => preg_match('#<a [^>]*id="markKeyBtn"[^>]*>#', $response->getContent(), $m) ? $m[0] : '';
+        $this->assertMatchesRegularExpression('#\shidden\s*>$#', $button($this->get(route('admin.coe.omr.exams.edit', $this->exam))));
+        $this->assertDoesNotMatchRegularExpression('#\shidden\s*>$#', $button($this->withSession(['_old_input' => ['key_source' => 'system']])
+            ->get(route('admin.coe.omr.exams.edit', $this->exam))));
 
         $this->get(route('admin.coe.omr.asset', 'js/uploader.js'))->assertOk();
         $this->get(route('admin.coe.omr.asset', 'css/omr-scoped.css'))->assertOk();
@@ -184,6 +191,37 @@ class CoeOmrEvaluationFlowTest extends TestCase
         $this->assertNull($exam->key_scan_path);
     }
 
+    public function test_a_key_sheet_printed_from_another_design_names_it_and_the_exam_can_take_that_design(): void
+    {
+        if (! function_exists('imagecreatefromstring')) {
+            $this->markTestSkipped('Reading a scan needs the GD extension.');
+        }
+        // This exam has its own sheet design; the key sheet scanned is the standard LBSNAA sheet.
+        $design = \Omr\Services\SheetDesign::newDefaults();
+        $built = (new \Omr\Services\SheetDesign())->build($design);
+        $this->exam->forceFill(['sheet_design' => $design, 'sheet_template' => $built['template'], 'total_questions' => $built['questions'],
+            'answer_key' => ['default' => array_fill(0, $built['questions'], 'B')]])->save();
+
+        $this->actingAs($this->admin)->put(route('admin.coe.omr.exams.update', $this->exam), [
+            'name' => 'ZZ OMR Evaluation Test', 'total_questions' => $built['questions'], 'marks_correct' => 1, 'marks_wrong' => 0,
+            'key_source' => 'scan', 'key_scan_series' => 'default',
+            'key_scan' => UploadedFile::fake()->createWithContent('key.jpg', file_get_contents(base_path('omr/resources/omr/LBSNAA_OMR_Sheet_blank.jpg'))),
+        ])->assertRedirect(route('admin.coe.omr.exams.edit', $this->exam))
+            ->assertSessionHas('err', fn ($m) => str_contains($m, 'it is the standard LBSNAA sheet, but this exam uses its own sheet design')
+                && str_contains($m, 'The key was not changed.'))
+            ->assertSessionHas('key_other_layout', ['from' => 'standard', 'name' => null]);
+        $this->assertSame(array_fill(0, $built['questions'], 'B'), $this->exam->fresh()->answer_key['default']);
+
+        // The edit page offers the switch; taking it comes back to the edit page to upload the key again.
+        $this->actingAs($this->admin)->withSession(['key_other_layout' => ['from' => 'standard', 'name' => null]])
+            ->get(route('admin.coe.omr.exams.edit', $this->exam))->assertOk()
+            ->assertSee('Use the standard LBSNAA sheet for this exam');
+        $this->actingAs($this->admin)->post(route('admin.coe.omr.exams.adopt-design', $this->exam), ['from' => 'standard', 'back' => 'edit'])
+            ->assertRedirect(route('admin.coe.omr.exams.edit', $this->exam))
+            ->assertSessionHas('ok', fn ($m) => str_contains($m, 'Upload the answer key sheet again'));
+        $this->assertFalse($this->exam->fresh()->hasCustomSheet());
+    }
+
     public function test_a_scan_of_another_layout_is_refused_at_upload_and_a_failed_sheet_can_take_its_design(): void
     {
         if (! function_exists('imagecreatefromstring')) {
@@ -220,6 +258,76 @@ class CoeOmrEvaluationFlowTest extends TestCase
             ->assertSessionHas('ok', fn ($m) => str_contains($m, '1 failed sheets read again'));
         $this->assertFalse($this->exam->fresh()->hasCustomSheet());
         $this->assertSame('review', $sheet->fresh()->status);
+    }
+
+    public function test_a_scan_of_an_older_print_of_the_custom_design_is_refused_at_upload(): void
+    {
+        if (! function_exists('imagecreatefromstring')) {
+            $this->markTestSkipped('Reading a scan needs the GD extension.');
+        }
+        // The fixtures are the new-sheet defaults rendered at 150 dpi, one with the version mark of
+        // that design (no logo uploaded), one printed without any mark.
+        $design = \Omr\Services\SheetDesign::newDefaults();
+        $built = (new \Omr\Services\SheetDesign())->build($design);
+        $this->exam->forceFill(['sheet_design' => $design, 'sheet_template' => $built['template'], 'total_questions' => $built['questions']])->save();
+
+        // The print carries the mark of the current design.
+        $version = $this->exam->sheetVersion();
+        $this->assertNotNull($version);
+        $this->assertStringContainsString('data-omr-version="'.$version.'"',
+            $this->actingAs($this->admin)->get(route('admin.coe.omr.exams.designer.print', $this->exam))->assertOk()->getContent());
+
+        // A sheet printed before version marks existed is refused, nothing kept.
+        $this->uploadBlankSheet('tests/fixtures/omr/custom_sheet_unmarked.jpg')->assertStatus(422)
+            ->assertJson(['message' => Exam::OLD_PRINT.': it has no sheet version mark, so it was printed before the current design (or before version marks were printed). Print this exam’s sheets again from “Print blank sheets” and use those.']);
+        $this->assertSame(0, $this->exam->sheets()->count());
+
+        // The heading is changed and saved: a sheet printed before that is refused.
+        $this->exam->forceFill(['sheet_design' => array_merge($design, ['header_line1' => 'NEW HEADING TEXT'])])->save();
+        $this->uploadBlankSheet('tests/fixtures/omr/custom_sheet_marked.jpg')->assertStatus(422)
+            ->assertJson(['message' => Exam::OLD_PRINT.': it was printed from an older version of the design (the header, logo, text or layout was changed and saved after it was printed; sheet version '.$version.', current '.$this->exam->fresh()->sheetVersion().'). Print this exam’s sheets again from “Print blank sheets” and use those.']);
+        $this->assertSame(0, $this->exam->sheets()->count());
+
+        // The design it was printed from is current again: the same sheet is taken.
+        $this->exam->forceFill(['sheet_design' => $design])->save();
+        $this->uploadBlankSheet('tests/fixtures/omr/custom_sheet_marked.jpg')->assertOk();
+        $this->assertSame(1, $this->exam->sheets()->count());
+
+        // Switched off, a sheet without the mark is taken too.
+        config(['omr.sheet_version_check' => false]);
+        $this->uploadBlankSheet('tests/fixtures/omr/custom_sheet_unmarked.jpg')->assertOk();
+        $this->assertSame(2, $this->exam->sheets()->count());
+    }
+
+    public function test_new_exam_offers_only_cc_approved_drives_and_refuses_another(): void
+    {
+        $approved = \DB::table('examination_drives')->where('cc_status', 'approved')->pluck('id')->map(fn ($v) => (int) $v)->all();
+        $withComponents = \DB::table('examination_drive_component_maps')->distinct()->pluck('examination_drive_id')->map(fn ($v) => (int) $v)->all();
+        $pendingMap = \DB::table('examination_drive_component_maps as m')->join('examination_drives as d', 'd.id', '=', 'm.examination_drive_id')
+            ->where(fn ($q) => $q->whereNull('d.cc_status')->orWhere('d.cc_status', '!=', 'approved'))->value('m.id');
+        if (! $approved || ! $pendingMap) {
+            $this->markTestSkipped('Needs an approved drive and a component of a drive not approved.');
+        }
+
+        $html = $this->actingAs($this->admin)->get(route('admin.coe.omr.exams.create'))->assertOk()->getContent();
+        preg_match('#id="master_json">(.*?)</script>#s', $html, $m);
+        $shown = array_map('intval', array_keys(json_decode($m[1], true)['drives']));
+        $this->assertSame([], array_values(array_diff($shown, $approved)), 'a drive not approved is offered');
+        $this->assertSame([], array_values(array_diff(array_intersect($approved, $withComponents), $shown)), 'an approved drive is missing');
+
+        $this->actingAs($this->admin)->post(route('admin.coe.omr.exams.store'), [
+            'name' => 'ZZ OMR not approved', 'drive_component_map_id' => $pendingMap,
+            'total_questions' => 10, 'marks_correct' => 1, 'marks_wrong' => 0,
+        ])->assertSessionHasErrors(['drive_component_map_id' => 'This examination drive is not approved by the Course Coordinator yet. Only approved drives can be linked.']);
+        $this->assertFalse(Exam::where('name', 'ZZ OMR not approved')->exists());
+
+        // an exam linked before keeps its link and can still be saved
+        $this->exam->forceFill(['drive_component_map_id' => $pendingMap])->save();
+        $this->actingAs($this->admin)->get(route('admin.coe.omr.exams.edit', $this->exam))->assertOk();
+        $this->actingAs($this->admin)->put(route('admin.coe.omr.exams.update', $this->exam), [
+            'name' => 'ZZ OMR Evaluation Test', 'drive_component_map_id' => $pendingMap,
+            'total_questions' => 150, 'marks_correct' => 1, 'marks_wrong' => 0,
+        ])->assertSessionHasNoErrors();
     }
 
     public function test_the_results_page_and_export_leave_out_marks_and_result_unless_switched_on(): void

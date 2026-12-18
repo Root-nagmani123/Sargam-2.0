@@ -37,6 +37,10 @@ return [
     // Ranking. Result Entry still gets the marks either way (App\Services\COE\OmrMarks).
     'show_marks_and_result' => (bool) env('OMR_SHOW_MARKS_RESULT', false),
 
+    // Custom sheets carry a version mark of their design (text, logo, layout). On: a scan that is not
+    // the current print of the exam's design is refused at upload / not read. Off: any print is read.
+    'sheet_version_check' => (bool) env('OMR_SHEET_VERSION_CHECK', true),
+
     // Should a double-marked answer attract negative marks?
     'multiple_counts_as_wrong' => true,
 ];
