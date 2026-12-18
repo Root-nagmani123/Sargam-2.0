@@ -5698,10 +5698,13 @@ class CalendarController extends Controller
             $ratingCheckbox = $request->Ratting_checkbox[$i] ?? 0;
             $remarkCheckbox = $request->Remark_checkbox[$i] ?? 0;
 
-            // On a bulk submit, rows the student left untouched are silently
-            // skipped — they are not errors, just sessions with no feedback yet.
-            $isBulk = !$request->has('submit_index');
-            if ($isBulk && !$content && !$presentation && empty(trim((string) $remarks))) {
+            // A row with no rating and no remark is never stored: on a bulk submit it is
+            // a session the student has not done yet; on an individual submit it is an
+            // error (stored, it would close the session with empty feedback for good).
+            if (!$content && !$presentation && empty(trim((string) $remarks))) {
+                if ($request->has('submit_index')) {
+                    $errors[] = 'Please give a rating or a remark before submitting';
+                }
                 continue;
             }
 
@@ -6059,9 +6062,12 @@ class CalendarController extends Controller
                 continue;
             }
 
-            // On bulk submit skip rows the faculty left untouched
-            $isBulk = !$request->has('submit_index');
-            if ($isBulk && !$content && !$presentation && empty(trim((string) $remarks))) {
+            // A row with no rating and no remark is never stored: skipped on a bulk
+            // submit, an error on an individual one (stored, it would close the row empty).
+            if (!$content && !$presentation && empty(trim((string) $remarks))) {
+                if ($request->has('submit_index')) {
+                    $errors[] = 'Please give a rating or a remark before submitting';
+                }
                 continue;
             }
 
