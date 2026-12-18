@@ -303,7 +303,8 @@
                     $('#table-loader').show();
 
                     // Disable all buttons while submitting
-                    $(form).find('button[type="submit"], .btn-individual').prop('disabled', true);
+                    // The bulk button sits outside the form (form="vertical-wizard"), so select by class
+                    $('.bulk-feedback-submit-btn, .individual-feedback-submit-btn').prop('disabled', true);
 
                     form.submit();
                 }
@@ -311,7 +312,7 @@
 
             // Prevent double form submission
             $('#vertical-wizard').on('submit', function(e) {
-                const submitBtn = $(this).find('button[type="submit"]');
+                const submitBtn = $('.bulk-feedback-submit-btn');
                 if (submitBtn.prop('disabled')) {
                     e.preventDefault();
                     return false;
