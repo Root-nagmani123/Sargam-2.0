@@ -18,6 +18,12 @@ use Illuminate\Support\Facades\Storage;
 
 class ExamController extends Controller
 {
+    /** Answer key types on the exam form: scanned key sheet, typed, CSV, clicked on the OMR sheet. */
+    private const KEY_SOURCES = ['scan', 'input', 'csv', 'system'];
+
+    /** Set by saveKey() when the uploaded key sheet could not be read (its note is then an error). */
+    private bool $keyFailed = false;
+
     public const SERIES = ['default', 'A', 'B', 'C', 'D'];
 
     /** Exam list with search, course filter and key filter (all optional: no filter = every exam, as before). */
@@ -71,12 +77,16 @@ class ExamController extends Controller
 
     public function store(Request $request)
     {
-        $exam = Exam::create($this->applyMaster(\Illuminate\Support\Arr::except($this->validated($request), ['key_file', 'key_scan'])));
+        $exam = Exam::create($this->applyMaster(\Illuminate\Support\Arr::except($this->validated($request), ['key_file', 'key_scan', 'key_source'])));
         $note = $this->saveKey($request, $exam);
 
         if ($request->boolean('open_designer') && ! $note) {
             return redirect()->route('admin.coe.omr.exams.designer', $exam)
                 ->with('ok', 'Exam created. Click the correct bubble for each question, then save the key.');
+        }
+
+        if ($this->keyFailed) {
+            return redirect()->route('admin.coe.omr.exams.edit', $exam)->with('ok', 'Exam created.')->with('err', $note);
         }
 
         return redirect()->route($note ? 'admin.coe.omr.exams.edit' : 'admin.coe.omr.exams.show', $exam)
@@ -153,7 +163,7 @@ class ExamController extends Controller
 
     public function update(Request $request, Exam $exam, Scorer $scorer)
     {
-        $data = $this->applyMaster(\Illuminate\Support\Arr::except($this->validated($request), ['key_file', 'key_scan']));
+        $data = $this->applyMaster(\Illuminate\Support\Arr::except($this->validated($request), ['key_file', 'key_scan', 'key_source']));
         if ($exam->hasCustomSheet() && (int) ($exam->sheet_design['questions'] ?? 0) !== (int) $data['total_questions']) {
             $design = array_merge($exam->sheet_design, ['questions' => (int) $data['total_questions']]);
             $built = (new SheetDesign())->build($design);
@@ -166,6 +176,10 @@ class ExamController extends Controller
         $exam->update($data);
         $note = $this->saveKey($request, $exam);
         $n = $scorer->rescoreExam($exam->fresh());
+
+        if ($this->keyFailed) {
+            return redirect()->route('admin.coe.omr.exams.edit', $exam)->with('ok', "Exam saved. {$n} sheets rescored.")->with('err', $note);
+        }
 
         return redirect()->route($note ? 'admin.coe.omr.exams.edit' : 'admin.coe.omr.exams.show', $exam)
             ->with('ok', "Exam saved. {$n} sheets rescored. ".($note ?? ''));
@@ -248,6 +262,51 @@ class ExamController extends Controller
         return back()->with('ok', $removed ? "{$removed} repeated uploads removed." : 'No repeated uploads found.');
     }
 
+    /**
+     * Use another exam's OMR sheet design (or the standard sheet) for this exam, then read its failed
+     * sheets again: for scans printed from that exam's sheet (named on the failed sheet's page).
+     * The design replaced is kept as an earlier layout, so sheets printed from it still read
+     * (not when switching to the standard sheet, which reads only the standard layout).
+     */
+    public function adoptDesign(Request $request, Exam $exam)
+    {
+        $data = $request->validate(['from' => ['required', 'string', 'max:20']]);
+        $fit = fn (int $n) => fn ($list) => array_pad(array_slice(array_values((array) $list), 0, $n), $n, '');
+
+        if ($data['from'] === 'standard') {
+            $n = min(150, (int) $exam->total_questions);
+            if ($exam->hasCustomSheet()) {
+                $exam->sheet_design_history = array_slice(array_merge((array) $exam->sheet_design_history, [$exam->sheet_design]), -10);
+            }
+            $exam->forceFill(['sheet_design' => null, 'sheet_template' => null, 'total_questions' => $n,
+                'answer_key' => $exam->answer_key ? array_map($fit($n), $exam->answer_key) : null])->save();
+            $label = 'the standard LBSNAA sheet';
+        } else {
+            $source = Exam::find((int) $data['from']);
+            if (! $source || $source->is($exam) || ! $source->hasCustomSheet()) {
+                return back()->with('err', 'That exam has no sheet design of its own to use.');
+            }
+            $built = (new SheetDesign())->build($source->sheet_design);
+            $n = (int) $built['questions'];
+            $exam->rememberLayout($source->sheet_design);
+            $exam->forceFill(['sheet_design' => $source->sheet_design, 'sheet_template' => $built['template'], 'total_questions' => $n,
+                'answer_key' => $exam->answer_key ? array_map($fit($n), $exam->answer_key) : null])->save();
+            $label = 'the sheet design of “'.$source->name.'”';
+        }
+
+        $ids = $exam->sheets()->where('status', 'failed')->pluck('id');
+        foreach ($ids as $id) {
+            \Omr\Models\Sheet::whereKey($id)->update(['status' => 'pending', 'error' => null]);
+            \Omr\Jobs\ProcessOmrSheet::dispatch($id);
+        }
+        \Illuminate\Support\Facades\Log::info('OMR exam took another sheet design', [
+            'exam_id' => $exam->getKey(), 'from' => $data['from'], 'failed_sheets_read_again' => count($ids), 'user_id' => $request->user()?->getKey(),
+        ]);
+
+        return redirect()->route('admin.coe.omr.exams.show', $exam)
+            ->with('ok', "This exam now uses {$label} ({$n} questions). ".count($ids).' failed sheets read again. Check the answer key matches the printed questions.');
+    }
+
     public function rescore(Exam $exam, Scorer $scorer)
     {
         $n = $scorer->rescoreExam($exam);
@@ -287,6 +346,7 @@ class ExamController extends Controller
             'notes' => ['nullable', 'string', 'max:2000'],
             'key_file' => ['nullable', 'file', 'mimes:csv,txt', 'max:512'],
             'key_scan' => ['nullable', 'file', 'mimes:jpg,jpeg,png', 'max:30720'],
+            'key_source' => ['nullable', 'in:'.implode(',', self::KEY_SOURCES)],
         ]);
     }
 
@@ -303,35 +363,55 @@ class ExamController extends Controller
 
     private function saveKey(Request $request, Exam $exam): ?string
     {
+        // Answer key type picked on the form (scan / input / csv / system): only that one changes
+        // the key. Without it (an older form) every way is read, as before.
+        $source = in_array($request->input('key_source'), self::KEY_SOURCES, true) ? $request->input('key_source') : null;
+        $fit = fn ($list) => array_pad(array_slice(array_values((array) $list), 0, $exam->total_questions), $exam->total_questions, '');
+
         $keys = [];
-        foreach (array_merge(['default'], $exam->seriesList()) as $s) {
-            $text = (string) $request->input("key.{$s}", '');
-            if (trim($text) !== '') {
-                $keys[$s] = KeyParser::parse($text, $exam->total_questions);
+        if ($source === null || $source === 'input') {
+            foreach (array_merge(['default'], $exam->seriesList()) as $s) {
+                $text = (string) $request->input("key.{$s}", '');
+                if (trim($text) !== '') {
+                    $keys[$s] = KeyParser::parse($text, $exam->total_questions);
+                }
+            }
+            // An older form without the main key box keeps the main key.
+            if ($source === null && ! $request->exists('key.default') && ! empty($exam->answer_key['default'])) {
+                $keys = ['default' => $fit($exam->answer_key['default'])] + $keys;
+            }
+        } else {
+            // Scan, CSV or System: the key stays as it is, apart from what this save reads in.
+            foreach ((array) ($exam->answer_key ?? []) as $s => $list) {
+                $keys[$s] = $fit($list);
             }
         }
-        if ($request->hasFile('key_file')) {
+        if (($source === null || $source === 'csv') && $request->hasFile('key_file')) {
             $target = $this->series($request->input('key_file_series'), $exam);
             $keys[$target] = KeyParser::parse((string) file_get_contents($request->file('key_file')->getRealPath()), $exam->total_questions);
         }
 
         $note = null;
-        if ($request->hasFile('key_scan')) {
+        $this->keyFailed = false;
+        if (($source === null || $source === 'scan') && $request->hasFile('key_scan')) {
             $target = $this->series($request->input('key_scan_series'), $exam);
             $disk = Storage::disk(config('omr.disk'));
-            if ($exam->key_scan_path) {
-                $disk->delete($exam->key_scan_path);
-            }
             $ext = strtolower($request->file('key_scan')->getClientOriginalExtension()) === 'png' ? 'png' : 'jpg';
-            $path = $request->file('key_scan')->storeAs('omr-keys', 'exam-'.$exam->id.'-'.$target.'.'.$ext, config('omr.disk'));
+            $path = $request->file('key_scan')->storeAs('omr-keys', 'exam-'.$exam->id.'-'.$target.'-'.time().'.'.$ext, config('omr.disk'));
+            $label = $target === 'default' ? 'main key' : 'series '.$target.' key';
+            // A sheet that could not be read leaves the key (and the key sheet kept before) as they were.
+            $fail = function (string $why) use ($disk, $path, $exam, $keys) {
+                $disk->delete($path);
+                $this->keyFailed = true;
+                $exam->forceFill(['answer_key' => ($keys ?: $exam->answer_key)])->save();
+
+                return 'The answer key sheet could not be read: '.$why.' The key was not changed.';
+            };
 
             try {
                 $read = $exam->readScan($disk->path($path));
             } catch (\Throwable $e) {
-                $disk->delete($path);
-                $exam->forceFill(['answer_key' => ($keys ?: $exam->answer_key)])->save();
-
-                return 'The key sheet could not be read: '.$e->getMessage();
+                return $fail(rtrim($e->getMessage(), '.').'.');
             }
 
             $list = [];
@@ -340,20 +420,30 @@ class ExamController extends Controller
                 $a = $read['answers'][$q] ?? '';
                 $list[] = strlen($a) === 1 ? $a : '';
                 if (strlen($a) !== 1) {
-                    $missing[] = $q.(strlen($a) > 1 ? ' (marked '.$a.')' : ' (blank)');
+                    $missing[] = 'Q'.$q.(strlen($a) > 1 ? ' (marked '.$a.')' : ' (blank)');
                 }
             }
-            $flagged = array_keys(array_filter($read['review'], fn ($v) => $v !== 'multiple'));
+            $got = $exam->total_questions - count($missing);
+            if ($got === 0) {
+                return $fail("no answer was found on it. Check that it is this exam's OMR sheet (the same sheet design, {$exam->total_questions} questions), with the answers filled in dark and scanned straight, then upload it again.");
+            }
+
+            $flagged = array_map(fn ($q) => 'Q'.$q, array_keys(array_filter($read['review'], fn ($v) => $v !== 'multiple')));
             $keys[$target] = $list;
+            if ($exam->key_scan_path && $exam->key_scan_path !== $path) {
+                $disk->delete($exam->key_scan_path);
+            }
             $exam->forceFill(['key_scan_path' => $path]);
 
-            $label = $target === 'default' ? 'main key' : 'series '.$target.' key';
-            $note = 'Key sheet read into the '.$label.': '.($exam->total_questions - count($missing)).' answers.';
+            // At most 10 questions named; the rest counted.
+            $some = fn (array $qs) => implode(', ', array_slice($qs, 0, 10)).(count($qs) > 10 ? ' and '.(count($qs) - 10).' more' : '');
+            $note = "Answer key uploaded: {$got} of {$exam->total_questions} answers read into the {$label}.";
             if ($missing) {
-                $note .= ' No single answer for Q'.implode(', Q', $missing).' — type these in below (or leave “-” to drop them).';
+                $note .= ' '.count($missing).' '.(count($missing) === 1 ? 'question has' : 'questions have').' no single answer: '.$some($missing)
+                    .'. Set them with Input or Mark key on OMR sheet, or leave them empty to drop them.';
             }
             if ($flagged) {
-                $note .= ' Please also check Q'.implode(', Q', $flagged).' against the key sheet.';
+                $note .= ' Please also check '.$some($flagged).' against the key sheet.';
             }
         }
 

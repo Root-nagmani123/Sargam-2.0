@@ -24,7 +24,22 @@
     <div class="flash err">{{ $sheet->error }}</div>
 @endif
 @if ($sheet->status === 'failed')
-    <div class="flash err"><strong>Could not read this sheet:</strong> {{ $sheet->error }}</div>
+    <div class="flash err"><strong>Could not read this sheet:</strong> {{ $sheet->error }}
+        @if ($printed = $sheet->printedForOtherLayout())
+            @php
+                $fromLabel = isset($printed['exam']) ? 'the sheet design of “'.$printed['exam']->name.'”' : 'the standard LBSNAA sheet';
+            @endphp
+            <form method="post" action="{{ route('admin.coe.omr.exams.adopt-design', $sheet->exam) }}" style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"
+                  onsubmit="return confirm(@js('Use '.$fromLabel.' for this exam and read its failed sheets again?'.(isset($printed['exam']) ? ' The question count becomes that design\'s; sheets printed from this exam\'s current design still read.' : ' Sheets printed from this exam\'s own design will no longer read.')))">
+                @csrf
+                <input type="hidden" name="from" value="{{ isset($printed['exam']) ? $printed['exam']->getKey() : 'standard' }}">
+                <button class="btn" type="submit">Use {{ $fromLabel }} for this exam</button>
+                @if (isset($printed['exam']))
+                    <a class="btn ghost" href="{{ route('admin.coe.omr.exams.show', $printed['exam']) }}">Open “{{ $printed['exam']->name }}”</a>
+                @endif
+            </form>
+        @endif
+    </div>
 @elseif (in_array($sheet->status, ['pending', 'processing']))
     <div class="flash err">This sheet is still waiting to be read. Keep <code>php artisan queue:work</code> running and refresh.</div>
 @endif

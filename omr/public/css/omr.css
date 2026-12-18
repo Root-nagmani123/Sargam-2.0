@@ -130,6 +130,7 @@ summary{cursor:pointer;font-weight:600;color:var(--ink)}
 .file.err .bar i{background:var(--bad)}
 .file .st{text-align:right;font-weight:600;color:var(--muted)}
 .file.done .st{color:var(--ok)} .file.err .st{color:var(--bad)}
+.file.err .st{grid-column:1/-1;text-align:left;font-weight:500;line-height:1.45}
 
 /* answer grid (all data) */
 .grid-table td,.grid-table th{padding:6px 7px;font-size:12px;text-align:center}

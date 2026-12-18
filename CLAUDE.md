@@ -102,6 +102,58 @@ Each COE change gets a line here; the details live in its section below.
   `addQuestion()` / `removeQuestion()` (`numberOf` exported), `question_paper_editor.blade.php`
   `editQuestion()` / `followUndo()`, CSS `.coe-qp-qbtn`.
 
+- **2026-12-17: OMR marks reach Result Entry: roll numbers without separators, marks as the OMR exam shows.**
+  Testing drive 533: (1) Sargam roll numbers carry "-" ("MC--001") but a sheet bubbles only letters
+  and digits (roll prefixes are A–Z / 0–9, `SheetDesign`), so it reads "MC001" and **no sheet ever
+  matched** an OT. `OmrMarks` now matches on `OmrMarks::rollKey()` (letters and digits, upper case)
+  on both sides; two OTs equal after that get no OMR mark. (2) Result Entry took the raw `score`
+  (questions right × marks), while the OMR exam shows and passes on **Marks /max** (`Exam::scaledMarks()`,
+  percentage × the exam's max marks): 4 of 10 right on a 90-mark paper pre-filled 4, the OMR page said
+  36. Now the same as the OMR page (raw score only when the exam has no max marks). Tests:
+  `CoeOmrMarksFlowTest::test_a_sheet_matches_the_roll_number_without_its_separators`,
+  `test_the_mark_is_the_omr_exams_marks_out_of_its_max`. (3) New / Edit Exam: **Answer key type** (`key_source`):
+  **Manual upload** (scanned key sheet), **Input** (typed main / series keys), **CSV** or **System**
+  (click the answers on the OMR sheet; on create the designer opens after Create); list `$keySources`
+  in `exams/form.blade.php` (comment a line out to hide a type). Only the
+  picked section is shown and sent (disabled fieldsets), and only it changes the key
+  (`ExamController::saveKey`): the rest of the key is kept, fitted to the question count (it used to be
+  rebuilt from the typed boxes, so a save without them would wipe it). A request without `key_source`
+  reads every way, as before. Test:
+  `CoeOmrEvaluationFlowTest::test_only_the_picked_answer_key_type_changes_the_key`. (4) Key sheet
+  upload messages (tester: 0 answers read showed as a green "Key sheet read" listing all 150 questions,
+  and the empty key replaced the old one): **nothing read = an error** (red `err`, "The answer key sheet
+  could not be read: no answer was found … The key was not changed."), the key and the earlier key
+  sheet kept; success reads "Answer key uploaded: N of M answers read into the main key." and names at
+  most 10 questions ("… and N more"). The key sheet is stored under a new name, so the old one is
+  deleted only after the new one reads. Test:
+  `CoeOmrEvaluationFlowTest::test_an_unreadable_key_sheet_is_an_error_and_keeps_the_key`. (5) **A scan
+  printed from another exam's sheet** (tester: "does not match the layout … score 0.016"; the sheet's
+  header named another exam): when no layout of the exam fits (`Exam::MIN_FIT` 0.22), `ProcessOmrSheet`
+  tries the other exams' current designs and the standard sheet (`Exam::otherExamLayout()`: the exam it
+  matched last first (cache `omr:other-layout:<exam>`, a day), then the same course, then the newest; at
+  most 15 layouts within 20 s, ~1.5 s each; stops at fit ≥ 0.5) and names it in the error ("… lines up
+  with the OMR sheet of the exam “X” (exam #N) …"; `Sheet::printedForOtherLayout()` reads it back). The
+  failed sheet's page then offers **Use the sheet design of “X” for this exam** / **Use the standard LBSNAA
+  sheet** and **Open “X”**: `POST omr/exams/{exam}/adopt-design` (`ExamController::adoptDesign`, `from` =
+  exam id or `standard`): copies that design (the replaced one kept as an earlier layout; not when
+  switching to standard), sets the question count to it, fits the key, reads the failed sheets again,
+  logged. Test:
+  `CoeOmrEvaluationFlowTest::test_a_scan_of_another_layout_is_refused_at_upload_and_a_failed_sheet_can_take_its_design`.
+  (6) **Checked at upload** (tester: the error came only after processing; decided: refuse the file):
+  `UploadController::chunk`, an image scan read during the upload (`omr.queue_connection` sync, the
+  default) that fails the layout check is **deleted, not kept**, and answers 422 with the reason, shown in
+  red on that file's row ("Not this exam’s OMR sheet: it was printed from the exam “X”. Upload it to that
+  exam, or change this exam’s OMR sheet design …"; standard sheet / no match variants); logged. PDFs (split
+  into pages) and a non-sync queue are not checked at upload (they fail as before). A refused row's
+  message spans the row (`omr.css` → `omr-scoped.css`, regenerated with `omr/tools/scope-css.php`). The
+  sheet-page button of (5) still serves sheets that fail later (Retry failed after a design change).
+  (7) **No Marks /max or Pass / Fail on the OMR exam results page for now** (client: the marks go to
+  the faculty's Result Entry, Pass / Fail comes later from Merit & Ranking): the page's Marks /max and
+  Result columns, the header's "pass …" and the CSV export's Marks (component scale) / Max marks
+  (component) / Passing marks / Result columns are hidden behind `omr.show_marks_and_result`
+  (env `OMR_SHOW_MARKS_RESULT`, default off; code kept). Result Entry still gets the marks. Test:
+  `CoeOmrEvaluationFlowTest::test_the_results_page_and_export_leave_out_marks_and_result_unless_switched_on`.
+
 - **2026-12-17: Rajbhasha translates in the set cards; the answer key is never shown to Rajbhasha.**
   Tester: Rajbhasha's Translate page showed one paper, not the sets the faculty sees. (1) Rajbhasha's
   **Translate** and the faculty's **Edit Translated Paper** show the faculty's set cards, **locked**
@@ -1512,7 +1564,7 @@ All rules in `ResultMarksService` (RMS) and `MarksModeration`.
   processed / review / failed → verified (only `verified` has been checked by a person).
   `OmrMarks::scores()` (read-only; off while either table is missing) feeds Result Entry
   for components whose Evaluation Through is `OMR`: sheet
-  `roll_number = coe_roll_numbers.roll_number` (`ot_code` alone is not unique across
+  `roll_number = coe_roll_numbers.roll_number` compared on letters and digits only (`rollKey()`, 2026-12-17) (`ot_code` alone is not unique across
   courses; roll numbers need not be frozen), `verified` only, latest sheet (highest `id`)
   wins, negative score → 0. The OMR sheet must carry the Sargam roll number, else the OT
   gets no score (no error). `ResultMarksService::entries()` gives it as `omr` only to a cell with **no

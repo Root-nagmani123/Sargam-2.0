@@ -78,6 +78,84 @@ class Exam extends Model
         $this->sheet_design_history = array_slice($history, -10);
     }
 
+    /** Below this a scan's bubbles do not line up with a layout: it is not read (ProcessOmrSheet). */
+    public const MIN_FIT = 0.22;
+
+    /** Same bubbles, same layout: the signature two templates are compared on. */
+    private static function layoutSignature(array $tpl): string
+    {
+        return md5(json_encode([$tpl['questions'] ?? null, $tpl['codes'] ?? null, $tpl['roll'] ?? null, $tpl['series'] ?? null]));
+    }
+
+    /**
+     * For a scan none of this exam's layouts reads: the sheet design of another exam (its current
+     * design), or the standard LBSNAA sheet, that it lines up with best, if any reaches MIN_FIT.
+     * The sheet was then most likely printed from that exam.
+     *
+     * @return array{exam_id: ?int, name: string, fit: float}|null  exam_id null = the standard sheet
+     */
+    public function otherExamLayout(string $path, int $maxLayouts = 15, float $budgetSeconds = 20.0): ?array
+    {
+        // Each try reads the whole scan (~1.5 s), so: the exam it matched last time first (a batch of
+        // wrongly printed sheets then costs one try each), then the same course, then the newest; at most
+        // $maxLayouts different layouts, within $budgetSeconds, stopping early on a clear match.
+        $hintKey = 'omr:other-layout:'.$this->getKey();
+        $hint = \Illuminate\Support\Facades\Cache::get($hintKey);
+        $seen = array_map(fn ($t) => self::layoutSignature($t), $this->omrTemplates());
+        $candidates = [];
+        $standard = $this->hasCustomSheet()
+            ? [null, 'the standard LBSNAA sheet', json_decode((string) file_get_contents(config('omr.template')), true)]
+            : null;
+        if ($standard && $hint === 'standard') {
+            $candidates[] = $standard;
+        }
+        $others = static::whereKeyNot($this->getKey())->whereNotNull('sheet_design')
+            ->orderByRaw('id = ? desc', [is_int($hint) ? $hint : 0])
+            ->when($this->course_master_pk, fn ($q) => $q->orderByRaw('course_master_pk <=> ? desc', [$this->course_master_pk]))
+            ->orderByDesc('id')->limit(60)->get();
+        foreach ($others as $other) {
+            foreach ($other->omrTemplates() as $tpl) {
+                if (str_starts_with((string) ($tpl['layout_label'] ?? ''), 'current layout')) {
+                    $candidates[] = [(int) $other->getKey(), (string) $other->name, $tpl];
+                }
+            }
+        }
+        if ($standard && $hint !== 'standard') {
+            array_splice($candidates, is_int($hint) ? 2 : 0, 0, [$standard]);
+        }
+
+        $best = null;
+        $tried = 0;
+        $start = microtime(true);
+        foreach ($candidates as [$id, $name, $tpl]) {
+            $sig = self::layoutSignature($tpl);
+            if (in_array($sig, $seen, true)) {
+                continue;
+            }
+            if ($tried >= $maxLayouts || microtime(true) - $start > $budgetSeconds) {
+                break;
+            }
+            $seen[] = $sig;
+            $tried++;
+            try {
+                $fit = (new \Omr\Services\OmrEngine($tpl, config('omr.engine')))->process($path)['fit'];
+            } catch (\Throwable) {
+                continue;
+            }
+            if ($fit >= self::MIN_FIT && ($best === null || $fit > $best['fit'])) {
+                $best = ['exam_id' => $id, 'name' => $name, 'fit' => $fit];
+                if ($fit >= 0.5) {
+                    break; // clearly this one
+                }
+            }
+        }
+        if ($best) {
+            \Illuminate\Support\Facades\Cache::put($hintKey, $best['exam_id'] ?? 'standard', now()->addDay());
+        }
+
+        return $best;
+    }
+
     /** Reads a scan with every possible layout and keeps the one whose bubbles line up best. */
     public function readScan(string $path): array
     {

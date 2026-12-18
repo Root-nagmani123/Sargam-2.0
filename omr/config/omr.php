@@ -32,6 +32,11 @@ return [
     // so no `jobs` table or worker is needed.
     'queue_connection' => env('OMR_QUEUE_CONNECTION', 'sync'),
 
+    // Marks (component scale) and Pass / Fail on the exam results page and its CSV export. Off for now
+    // (client): the marks go to the faculty's Result Entry and Pass / Fail comes later from Merit &
+    // Ranking. Result Entry still gets the marks either way (App\Services\COE\OmrMarks).
+    'show_marks_and_result' => (bool) env('OMR_SHOW_MARKS_RESULT', false),
+
     // Should a double-marked answer attract negative marks?
     'multiple_counts_as_wrong' => true,
 ];

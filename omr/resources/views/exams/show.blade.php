@@ -6,7 +6,7 @@
         <h1>{{ $exam->name }}</h1>
         @if ($exam->subject_name || $exam->component_name || $exam->examination_drive_id)
             <p class="muted" style="margin:2px 0 0">@if ($exam->examination_drive_id)Drive {{ $exam->examination_drive_id }} · @endif{{ collect([$exam->subject_name, $exam->component_name, $exam->exam_type])->filter()->implode(' · ') }}
-                @if ($exam->max_marks) · max {{ $exam->max_marks + 0 }} @endif @if ($exam->passingLabel()) · pass {{ $exam->passingLabel() }} @endif</p>
+                @if ($exam->max_marks) · max {{ $exam->max_marks + 0 }} @endif @if (config('omr.show_marks_and_result') && $exam->passingLabel()) · pass {{ $exam->passingLabel() }} @endif</p>
         @endif
         <p class="muted">@if ($exam->course){{ $exam->course }} · @endif{{ $exam->exam_date?->format('d M Y') ?? 'No date' }} · {{ $exam->total_questions }} questions · +{{ $exam->marks_correct + 0 }} / −{{ $exam->marks_wrong + 0 }}
             · @php $keyInfo = collect($exam->answer_key ?? [])->map(fn ($k, $s) => ($s === 'default' ? 'main key' : 'series '.$s).' ('.count(array_filter($k, fn ($a) => $a !== '')).')'); @endphp
@@ -76,10 +76,12 @@
 
 <div class="table-wrap">
     <table>
+        {{-- Marks /max and Pass / Fail: hidden for now (config omr.show_marks_and_result). --}}
+        @php $showResult = (bool) config('omr.show_marks_and_result'); @endphp
         <thead><tr>
             <th>Rank</th><th>Candidate</th><th>Roll number</th>@if ($hasOt)<th>OT code</th>@endif<th>Series</th><th>Status</th>
             <th class="num">Correct</th><th class="num">Wrong</th><th class="num">Multiple</th><th class="num">Blank</th>
-            <th class="num">Score</th><th class="num">%</th>@if ($exam->max_marks)<th class="num">Marks /{{ $exam->max_marks + 0 }}</th>@endif @if ($exam->passing_marks !== null)<th>Result</th>@endif<th></th>
+            <th class="num">Score</th><th class="num">%</th>@if ($showResult) @if ($exam->max_marks)<th class="num">Marks /{{ $exam->max_marks + 0 }}</th>@endif @if ($exam->passing_marks !== null)<th>Result</th>@endif @endif<th></th>
         </tr></thead>
         <tbody>
         @forelse ($sheets as $s)
@@ -105,8 +107,10 @@
                 <td class="num">{{ $s->blank }}</td>
                 <td class="num"><strong>{{ number_format($s->score, 2) }}</strong></td>
                 <td class="num">{{ number_format($s->percentage, 2) }}</td>
+                @if ($showResult)
                 @if ($exam->max_marks)<td class="num"><strong>{{ number_format($exam->scaledMarks($s), 2) }}</strong></td>@endif
                 @if ($exam->passing_marks !== null)<td>@if ($r = $exam->resultFor($s))<span class="badge {{ $r === 'Pass' ? 'b-verified' : 'b-failed' }}">{{ $r }}</span>@else — @endif</td>@endif
+                @endif
                 <td style="text-align:right"><a class="btn ghost sm" href="{{ route('admin.coe.omr.sheets.show', $s) }}">{{ $s->status === 'review' ? 'Review' : 'Open' }}</a></td>
             </tr>
         @empty
