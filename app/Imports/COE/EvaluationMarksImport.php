@@ -15,18 +15,16 @@ use Maatwebsite\Excel\Concerns\WithHeadingRow;
  *
  * A row is found on the sheet by OT Unique Code + Course + Subject / Component.
  *
- *   Absent                                   saved as AB, marks ignored
- *   Present (or blank) with Marks            saved as the marks
+ * The Attendance column is information only: attendance comes from the attendance module
+ * (ExamAttendance, 2026-12-17), and save() makes an OT marked Absent there AB.
+ *
+ *   Marks (and / or Remarks)                 saved as the marks
  *   no Marks and no Remarks                  skipped
  *   an approved row                          skipped — it is locked
  *   a row not on the sheet                   rejected
  */
 class EvaluationMarksImport implements ToCollection, WithHeadingRow
 {
-    private const ABSENT = ['absent', 'ab', 'a'];
-
-    private const PRESENT = ['present', 'p', ''];
-
     /** @var array<string, array<int, string>> column key => student pk => number | 'AB' */
     public array $marks = [];
 
@@ -76,7 +74,6 @@ class EvaluationMarksImport implements ToCollection, WithHeadingRow
             // "Marks / 50" arrives as marks_50; take whichever marks column the file has.
             $marksField = $row->keys()->first(fn ($k) => str_starts_with((string) $k, 'marks'));
             $code = trim((string) ($row['ot_unique_code'] ?? ''));
-            $attendance = mb_strtolower(trim((string) ($row['attendance'] ?? '')));
             $marks = trim((string) ($marksField === null ? '' : ($row[$marksField] ?? '')));
             $note = trim((string) ($row['remarks'] ?? ''));
 
@@ -99,19 +96,12 @@ class EvaluationMarksImport implements ToCollection, WithHeadingRow
                 continue;
             }
 
-            if (in_array($attendance, self::ABSENT, true)) {
-                $value = 'AB';
-            } elseif (! in_array($attendance, self::PRESENT, true)) {
-                $this->failures[] = "Row {$line}: Attendance must be Present or Absent.";
-
-                continue;
-            } elseif ($marks === '' && $note === '') {
+            if ($marks === '' && $note === '') {
                 $this->skipped++;
 
                 continue;
-            } else {
-                $value = $marks;
             }
+            $value = $marks;
 
             $cell = $entry['key'].'|'.$entry['student'];
             if (isset($this->rowOf[$cell])) {

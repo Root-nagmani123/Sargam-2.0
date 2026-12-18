@@ -141,18 +141,32 @@ class DirectorAssessmentService
     private function columns(): array
     {
         $out = [];
+        $this->nextOpening = null;
         // Re-exam drives too (2026-12-01): only their candidates are listed (mapped()).
         foreach ($this->results->entryDrives(null, true) as $drive) {
             foreach ($drive->componentMaps->sortBy('id') as $map) {
-                if (ResultMarksService::isDirectorComponent($drive, $map) && $this->results->examOver($drive, $map)) {
+                if (! ResultMarksService::isDirectorComponent($drive, $map)) {
+                    continue;
+                }
+                if ($this->results->examOver($drive, $map)) {
                     $col = $this->results->column($drive, $map);
                     $out[$col['key']] = ['col' => $col, 'drive' => $drive, 'map' => $map];
+                } elseif (($end = $map->slotEnd()) !== null && ($this->nextOpening === null || $end->lt($this->nextOpening))) {
+                    // Opens at a minute of the day: a cached sheet must not outlive it.
+                    $this->nextOpening = $end->copy();
                 }
             }
         }
 
         return $out;
     }
+
+    /**
+     * When the next Director column opens by its exam slot (to the minute), as found by the
+     * last sheet() / review(); null = none today. An exam that ends by date opens at
+     * midnight. Lets a cached sheet (DirectorAssessmentController) expire at that minute.
+     */
+    public ?\Carbon\Carbon $nextOpening = null;
 
     /**
      * The review table: courses, examinations (drives) and subjects to filter on, and one

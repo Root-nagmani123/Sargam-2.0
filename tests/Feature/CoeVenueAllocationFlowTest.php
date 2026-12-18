@@ -929,6 +929,33 @@ class CoeVenueAllocationFlowTest extends TestCase
         $this->assertNull(DB::table('coe_seat_plan_venue_invigilators')->where('seat_plan_venue_pk', $room)->value('assistant_faculty_pk'));
     }
 
+    public function test_the_cached_list_follows_every_change(): void
+    {
+        $this->map()->assertOk();
+        $id = (int) $this->planVenue()->pk;
+        // The room's row on either tab (the fixture course may be running or finished).
+        $row = function () use ($id) {
+            foreach (['active', 'archived'] as $scope) {
+                $found = collect($this->actingAs($this->admin)
+                    ->get(route('admin.coe.venue-allocation.index', ['scope' => $scope]))
+                    ->assertOk()->viewData('rows'))->firstWhere('id', $id);
+                if ($found !== null) {
+                    return $found;
+                }
+            }
+
+            return null;
+        };
+
+        // First load fills the cache, the second is served from it.
+        $this->assertSame('Pending', $row()['status'] ?? null);
+        $this->assertSame('Pending', $row()['status'] ?? null);
+
+        // A write on this screen bumps the epoch: the deleted room is gone on the next load.
+        $this->actingAs($this->admin)->deleteJson(route('admin.coe.venue-allocation.destroy', $id))->assertOk();
+        $this->assertNull($row());
+    }
+
     public function test_index_show_and_edit_render(): void
     {
         $this->map()->assertOk();

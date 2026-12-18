@@ -367,6 +367,39 @@ class CoeLaptopDeclarationFlowTest extends TestCase
         $this->actingAs($this->admin)->get(route('admin.coe.ot-laptop-status.index'))->assertSee('(roll numbers not generated)');
     }
 
+    public function test_the_cached_list_follows_every_change(): void
+    {
+        // The OT's row on either tab (their course may be running or finished).
+        $row = function () {
+            foreach (['active', 'archived'] as $scope) {
+                $found = collect($this->actingAs($this->admin)
+                    ->get(route('admin.coe.ot-laptop-status.index', ['scope' => $scope]))
+                    ->assertOk()->viewData('rows'))->firstWhere('id', $this->answer()?->pk);
+                if ($found !== null) {
+                    return $found;
+                }
+            }
+
+            return null;
+        };
+
+        // Loads before any answer fill the cache.
+        $this->assertNull($row());
+
+        // The OT's own form is another screen: the source fingerprint shows it at once.
+        $this->declare(['laptop_required' => '1', 'reason' => 'Cache check', 'has_disability' => '0'])->assertSessionHas('success');
+        $this->assertSame('Cache check', $row()['reason'] ?? null);
+        $this->assertSame('Cache check', $row()['reason'] ?? null);
+
+        // A write on this screen bumps the epoch: the deleted row is gone on the next load.
+        $id = $this->answer()->pk;
+        $this->actingAs($this->admin)->deleteJson(route('admin.coe.ot-laptop-status.destroy', $id))->assertOk();
+        foreach (['active', 'archived'] as $scope) {
+            $this->assertNull(collect($this->actingAs($this->admin)
+                ->get(route('admin.coe.ot-laptop-status.index', ['scope' => $scope]))->viewData('rows'))->firstWhere('id', $id));
+        }
+    }
+
     public function test_admin_screens_render(): void
     {
         $this->actingAs($this->admin)->get(route('admin.coe.ot-laptop-status.index'))->assertOk();

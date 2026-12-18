@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin\COE;
 
 use App\Exports\COE\LaptopStatusTemplateExport;
+use App\Http\Controllers\Admin\COE\Concerns\CachesIndexPage;
 use App\Http\Controllers\Controller;
 use App\Imports\COE\LaptopStatusImport;
 use App\Models\COE\LaptopResponse;
@@ -50,10 +51,55 @@ class OtLaptopStatusController extends Controller
 
     public const IMPORT_MAX_MB = 5;
 
+    use CachesIndexPage;
+
+    /**
+     * index() is cached in Redis (CachesIndexPage, page `ot_laptop_status`): every write
+     * here bumps its epoch; the OT's own Laptop Declaration, Scriber's Master and Roll
+     * Numbers changes show through the source fingerprint (Roll Numbers also bumps it).
+     * The scriber list is not cached (the dialog re-reads it anyway).
+     */
+    public function __construct()
+    {
+        $this->bumpIndexCacheOnWrite(['ot_laptop_status']);
+    }
+
     public function index(Request $request)
     {
         $scope = $this->resolveScope($request);
 
+        // Active / Archived turns on today's date, so the date is part of the key.
+        $data = $this->cachedIndexData('ot_laptop_status', ['scope' => $scope, 'today' => now()->toDateString()], [
+            'coe_laptop_responses' => 'modified_date',
+            'coe_scriber_master' => 'modified_date',
+            'student_master' => null,
+            'course_master' => 'modified_date',
+            'service_master' => 'modified_date',
+            'coe_roll_numbers' => 'modified_date',
+            'coe_roll_number_allocations' => 'modified_date',
+        ], fn () => $this->indexData($scope));
+
+        return view('admin.coe.ot_laptop_status.index', [
+            'scope' => $scope,
+            'rows' => collect($data['rows']),
+            'courses' => collect($data['courses']),
+            'services' => collect($data['services']),
+            'batches' => collect($data['batches']),
+            'singleCourses' => collect($data['singleCourses']),
+            'disabilityTypes' => LaptopResponse::disabilityTypes(),
+            'scribers' => $this->scriberOptions(),
+            'importExtensions' => self::IMPORT_EXTENSIONS,
+            'importMaxMb' => self::IMPORT_MAX_MB,
+        ]);
+    }
+
+    /**
+     * The rows and options index() renders, as plain arrays so they can sit in the cache.
+     *
+     * @return array<string, mixed>
+     */
+    private function indexData(string $scope): array
+    {
         $rows = $this->listQuery($scope)->get()->map(function (LaptopResponse $row) {
             return [
                 'id' => (int) $row->pk,
@@ -79,18 +125,13 @@ class OtLaptopStatusController extends Controller
 
         // The toolbar filters match the text the grid shows, so their options are taken
         // from the rows themselves — an option that can never match a row is not offered.
-        return view('admin.coe.ot_laptop_status.index', [
-            'scope' => $scope,
-            'rows' => $rows,
-            'courses' => $rows->pluck('course')->unique()->sort()->values(),
-            'services' => $rows->pluck('service')->filter()->unique()->sort()->values(),
-            'batches' => $rows->pluck('batch')->unique()->sortDesc()->values(),
-            'singleCourses' => $this->singleCourseOptions($scope),
-            'disabilityTypes' => LaptopResponse::disabilityTypes(),
-            'scribers' => $this->scriberOptions(),
-            'importExtensions' => self::IMPORT_EXTENSIONS,
-            'importMaxMb' => self::IMPORT_MAX_MB,
-        ]);
+        return [
+            'rows' => $rows->values()->all(),
+            'courses' => $rows->pluck('course')->unique()->sort()->values()->all(),
+            'services' => $rows->pluck('service')->filter()->unique()->sort()->values()->all(),
+            'batches' => $rows->pluck('batch')->unique()->sortDesc()->values()->all(),
+            'singleCourses' => $this->singleCourseOptions($scope)->all(),
+        ];
     }
 
     /**

@@ -29,6 +29,7 @@ use Tests\TestCase;
 class CoeDirectorAssessmentFlowTest extends TestCase
 {
     use DatabaseTransactions;
+    use Concerns\MarksExamAttendance;
 
     private ExaminationDrive $drive;
 
@@ -147,7 +148,7 @@ class CoeDirectorAssessmentFlowTest extends TestCase
     /** The faculty enter and approve Discipline for every OT. */
     private function facultyApproves(string $value = '40'): void
     {
-        $this->actingAs($this->faculty)->postJson(route('admin.coe.faculty-result-entry.save'), [
+        $this->postMarks($this->faculty, [
             'course' => $this->drive->course_master_pk,
             'marks' => [$this->key('D') => collect($this->ots)->mapWithKeys(fn ($o) => [$o['pk'] => $value])->all()],
             'approve' => true,
@@ -190,7 +191,7 @@ class CoeDirectorAssessmentFlowTest extends TestCase
         // the Director input is never pre-filled with "AB", and the header carries the max.
         $discipline = collect($this->ots)->mapWithKeys(fn ($o) => [$o['pk'] => '40'])->all();
         $discipline[$this->ots[0]['pk']] = 'AB';
-        $this->actingAs($this->faculty)->postJson(route('admin.coe.faculty-result-entry.save'), [
+        $this->postMarks($this->faculty, [
             'course' => $this->drive->course_master_pk, 'marks' => [$this->key('D') => $discipline], 'approve' => true,
         ])->assertOk();
         $page = $this->sheet()->assertSee('da-fac is-absent', false)->assertDontSee('placeholder="AB"', false)
@@ -236,7 +237,7 @@ class CoeDirectorAssessmentFlowTest extends TestCase
         $this->assertEqualsCanonicalizing([$this->key('D'), $this->key('A'), $this->key('B')], array_values(array_filter($keys, fn ($k) => str_starts_with($k, $this->drive->id.':'))));
 
         // The faculty approve them: final at once (no reviewer step any more).
-        $this->actingAs($this->faculty)->postJson(route('admin.coe.faculty-result-entry.save'), [
+        $this->postMarks($this->faculty, [
             'course' => $this->drive->course_master_pk,
             'marks' => [
                 $this->key('D') => collect($this->ots)->mapWithKeys(fn ($o) => [$o['pk'] => '40'])->all(),
@@ -306,7 +307,7 @@ class CoeDirectorAssessmentFlowTest extends TestCase
         // Faculty: Discipline for every participant (OT 0 absent); the TI sends every mapped OT's Director marks.
         $discipline = collect(array_keys($this->participants))->mapWithKeys(fn ($pk) => [$pk => '40'])->all();
         $discipline[$absentOt] = 'AB';
-        $this->actingAs($this->faculty)->postJson(route('admin.coe.faculty-result-entry.save'), [
+        $this->postMarks($this->faculty, [
             'course' => $this->drive->course_master_pk, 'marks' => [$this->key('D') => $discipline], 'approve' => true,
         ])->assertOk();
         foreach (array_keys($this->ots) as $i) {
@@ -379,6 +380,33 @@ class CoeDirectorAssessmentFlowTest extends TestCase
         $page = $this->sheet(['tab' => 'completed']);
         $this->assertSame(1, $page->viewData('completedCount'));
         $page->assertSee('Sent to COE');
+    }
+
+    public function test_the_cached_sheet_follows_every_change(): void
+    {
+        $row = fn (int $ot) => collect($this->sheet()->viewData('rows'))
+            ->first(fn ($r) => $r['key'] === $this->key('O') && $r['student'] === $this->ots[$ot]['pk']);
+
+        // First load fills the cache, the second is served from it.
+        $this->assertFalse($row(0)['faculty_ready']);
+        $this->assertNull($row(0)['marks']);
+
+        // A save here bumps the epoch: the draft shows on the next load.
+        $this->saveAs($this->ti, ['marks' => $this->cell(0, '42.5')])->assertOk();
+        $this->assertSame(42.5, (float) $row(0)['marks']);
+
+        // Faculty Result Entry (another screen) bumps it too: the faculty marks are in.
+        $this->facultyApproves();
+        $this->assertTrue($row(0)['faculty_ready']);
+
+        // A column whose exam ends later today opens at that minute, with no write in between.
+        DB::table('examination_drive_component_maps')->where('id', $this->mapId('O'))
+            ->update(['proposed_end_at' => now()->addMinutes(2), 'modified_date' => now()]);
+        // The slot is set by CC approval (Examination Drive), which bumps this cache; a raw edit does not.
+        \App\Http\Controllers\Admin\COE\DirectorAssessmentController::bumpIndexCache('evaluation_marks');
+        $this->assertNull($row(0), 'not open before its exam ends');
+        $this->travel(3)->minutes();
+        $this->assertNotNull($row(0), 'open once its exam is over');
     }
 
     public function test_approve_sends_only_complete_rows_all_or_nothing(): void
@@ -609,7 +637,7 @@ class CoeDirectorAssessmentFlowTest extends TestCase
         $this->assertSame(0, $bells()->count());
 
         // A draft is not enough either: the faculty's Approve is what tells the TI.
-        $this->actingAs($this->faculty)->postJson(route('admin.coe.faculty-result-entry.save'), [
+        $this->postMarks($this->faculty, [
             'course' => $this->drive->course_master_pk,
             'marks' => [$this->key('D') => collect($this->ots)->mapWithKeys(fn ($o) => [$o['pk'] => '40'])->all()],
         ])->assertOk();
@@ -644,7 +672,7 @@ class CoeDirectorAssessmentFlowTest extends TestCase
         ]);
         $all = fn () => collect($this->ots)->mapWithKeys(fn ($o) => [$o['pk'] => '10'])->all();
 
-        $approve = fn (string $c) => $this->actingAs($this->faculty)->postJson(route('admin.coe.faculty-result-entry.save'), [
+        $approve = fn (string $c) => $this->postMarks($this->faculty, [
             'course' => $this->drive->course_master_pk, 'subject' => $this->subject, 'component' => $this->key($c),
             'marks' => [$this->key($c) => $all()], 'approve' => true,
         ])->assertOk();
@@ -682,7 +710,7 @@ class CoeDirectorAssessmentFlowTest extends TestCase
         DB::table('coe_participant_codes')->where('course_master_pk', $this->drive->course_master_pk)
             ->where('subject_master_pk', $this->subject)->where('student_master_pk', $this->ots[0]['pk'])->delete();
         $mapped = array_slice($this->ots, 1);
-        $this->actingAs($this->faculty)->postJson(route('admin.coe.faculty-result-entry.save'), [
+        $this->postMarks($this->faculty, [
             'course' => $this->drive->course_master_pk,
             'marks' => [$this->key('D') => collect($mapped)->mapWithKeys(fn ($o) => [$o['pk'] => '40'])->all()],
             'approve' => true,

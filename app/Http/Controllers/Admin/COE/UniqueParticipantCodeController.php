@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin\COE;
 
+use App\Http\Controllers\Admin\COE\Concerns\CachesIndexPage;
 use App\Http\Controllers\Controller;
 use App\Models\CourseMaster;
 use App\Models\COE\ParticipantCode;
@@ -39,6 +40,14 @@ use Illuminate\Support\Facades\Validator;
  */
 class UniqueParticipantCodeController extends Controller
 {
+    use CachesIndexPage;
+
+    /** Its codes show on Evaluation & Marks (Director Assessment): mark that cached sheet stale. */
+    public function __construct()
+    {
+        $this->bumpIndexCacheOnWrite(['evaluation_marks']);
+    }
+
     public const SCOPES = ['active', 'archived'];
 
     /** Prefix characters accepted everywhere a prefix is typed — same as Roll Numbers. */

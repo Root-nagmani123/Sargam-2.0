@@ -8,6 +8,7 @@ use App\DataTables\ExaminationDriveCoeDataTable;
 use App\DataTables\ExaminationDriveDataTable;
 use App\DataTables\ExaminationDriveFacultyDataTable;
 use App\Http\Controllers\Concerns\ExportsMasterGrid;
+use App\Http\Controllers\Admin\COE\Concerns\CachesIndexPage;
 use App\Http\Controllers\Controller;
 use App\Models\COE\ParticipantCode;
 use App\Models\COE\RollNumberAllocation;
@@ -45,7 +46,14 @@ use Illuminate\Validation\Rule;
  */
 class ExaminationDriveController extends Controller
 {
+    use CachesIndexPage;
     use ExportsMasterGrid;
+
+    /** Its writes change what Venue Allocation and Evaluation & Marks list: mark those caches stale. */
+    public function __construct()
+    {
+        $this->bumpIndexCacheOnWrite(['venue_allocation', 'evaluation_marks']);
+    }
 
     public const SCOPES       = ['active', 'archived'];
     // OMR: marks come from the OMR app's scanned sheets (sheets + exams), see OmrMarks.

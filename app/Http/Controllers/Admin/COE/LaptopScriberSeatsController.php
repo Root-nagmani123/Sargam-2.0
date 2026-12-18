@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin\COE;
 
+use App\Http\Controllers\Admin\COE\Concerns\CachesIndexPage;
 use App\Http\Controllers\Controller;
 use App\Models\COE\VenueSeatLayout;
 use App\Models\VenueMaster;
@@ -25,6 +26,14 @@ use Illuminate\Validation\ValidationException;
  */
 class LaptopScriberSeatsController extends Controller
 {
+    use CachesIndexPage;
+
+    /** Its writes change what Venue Allocation lists: mark that cached list stale. */
+    public function __construct()
+    {
+        $this->bumpIndexCacheOnWrite(['venue_allocation']);
+    }
+
     public function index()
     {
         $layouts = VenueSeatLayout::with(['venue.building', 'venue.floor'])->get()
