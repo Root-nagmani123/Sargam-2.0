@@ -75,7 +75,7 @@ class LeaveOnBehalfDateLimitTest extends TestCase
         foreach ([$courseEnd->copy()->addDay()->toDateString(), '2036-'.$courseEnd->format('m-d')] as $to) {
             $this->submit(['to_date' => $to] + $payload)
                 ->assertStatus(302)
-                ->assertSessionHasErrors(['to_date' => 'End date cannot be after the course end date ('.$courseEnd->format('d-m-Y').').']);
+                ->assertSessionHasErrors(['to_date' => 'End date cannot be after the course end date ('.$courseEnd->format('d/m/Y').').']);
             $this->assertSame(0, $this->stored($payload), "nothing stored for {$to}");
         }
 

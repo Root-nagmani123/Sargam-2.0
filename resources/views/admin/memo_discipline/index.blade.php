@@ -62,11 +62,11 @@
                                 <input type="number" step="0.01" min="0" class="form-control" name="discipline_marks" id="gmMarks" placeholder="eg. 24.50" required>
                             </div>
                             <div class="col-md-6">
-                                <label class="form-label">Template</label>
+                                <label class="form-label">Template <span class="text-muted small">(Optional)</span></label>
                                 <select class="form-select" name="memo_notice_template_pk" id="gmTemplate">
                                     <option value="">Select Discipline first</option>
                                 </select>
-                                <small class="text-muted">Notice template to use. Options depend on the selected discipline.</small>
+                                <small class="text-muted">Optional. Options depend on the selected discipline.</small>
                             </div>
                             <div class="col-12">
                                 <label class="form-label">Select Students <span class="text-danger">*</span></label>
@@ -1601,7 +1601,7 @@ $(function () {
         if (tpl && tpl.content) {
             $content.removeClass('text-muted fst-italic').html(tpl.content);
         } else {
-            $content.addClass('text-muted fst-italic').text(pk ? 'No content in this template.' : 'Select a discipline and template to preview content.');
+            $content.addClass('text-muted fst-italic').text(pk ? 'No content in this template.' : 'No template selected.');
         }
 
         if (tpl && (tpl.director_name || tpl.director_designation)) {
@@ -1662,13 +1662,13 @@ $(function () {
             $t.empty();
             gmTemplateMap = {};
             if (Array.isArray(res) && res.length) {
+                // Template is optional: a blank choice is always available and is the default.
+                $t.append('<option value="">Select Template (Optional)</option>');
                 res.forEach(function (t) {
                     var label = t.title + (t.discipline_master_pk ? '' : ' (course default)');
                     $t.append($('<option>').val(t.pk).text(label));
                     gmTemplateMap[String(t.pk)] = t;
                 });
-                // Discipline-specific template is ordered first — preselect it.
-                $t.val(String(res[0].pk));
             } else {
                 $t.append('<option value="">No template configured</option>');
             }

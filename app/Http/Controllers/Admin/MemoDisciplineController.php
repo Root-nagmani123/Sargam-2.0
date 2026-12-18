@@ -956,10 +956,8 @@ private function buildDisciplineExportData(Request $request): array
          ]);
 
          if($validated){
-            // Fall back to the course/discipline's active template when none was picked,
-            // so this send still gets a pinned + frozen template.
-            $templatePk = $request->memo_notice_template_pk
-                ?: resolve_default_discipline_memo_template_pk($request->course_master_pk, $request->discipline_master_pk);
+            // Template is optional: pin and freeze only what the user picked.
+            $templatePk = $request->memo_notice_template_pk ?: null;
             $templateSnapshot = build_memo_notice_template_snapshot($templatePk);
 
             $courseName = optional(CourseMaster::find($request->course_master_pk))->course_name ?? 'your course';
