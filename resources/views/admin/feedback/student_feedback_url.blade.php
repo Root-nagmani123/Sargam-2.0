@@ -89,7 +89,7 @@
             <div class="tab-content" id="feedbackTabsContent">
                 <!-- Pending Feedback Tab -->
                 <div class="tab-pane fade show active" id="pending-tab-pane" role="tabpanel"
-                    aria-labelledby="pending-tab" tabindex="0">
+                    aria-labelledby="pending-tab">
                     @if ($pendingData->count() > 0)
                         <form id="vertical-wizard" method="POST" action="{{ route('feedback.submit.feedback') }}">
                             @csrf
@@ -133,7 +133,7 @@
                                                                             name="content[{{ $loop->index }}]"
                                                                             value="{{ $i }}"
                                                                             {{ old('content.' . $loop->index) == $i ? 'checked' : '' }}>
-                                                                        <label for="content-{{ $i }}-{{ $loop->index }}">&#9733;</label>
+                                                                        <label for="content-{{ $i }}-{{ $loop->index }}"><span aria-hidden="true">&#9733;</span></label>
                                                                     @endfor
                                                                 </div>
                                                             @else
@@ -151,7 +151,7 @@
                                                                             name="presentation[{{ $loop->index }}]"
                                                                             value="{{ $i }}"
                                                                             {{ old('presentation.' . $loop->index) == $i ? 'checked' : '' }}>
-                                                                        <label for="presentation-{{ $i }}-{{ $loop->index }}">&#9733;</label>
+                                                                        <label for="presentation-{{ $i }}-{{ $loop->index }}"><span aria-hidden="true">&#9733;</span></label>
                                                                     @endfor
                                                                 </div>
                                                             @else
@@ -241,8 +241,7 @@
                 </div>
 
                 <!-- Submitted Feedback Tab -->
-                <div class="tab-pane fade" id="submitted-tab-pane" role="tabpanel" aria-labelledby="submitted-tab"
-                    tabindex="0">
+                <div class="tab-pane fade" id="submitted-tab-pane" role="tabpanel" aria-labelledby="submitted-tab">
                     <div class="programme-dt-panel">
                         <div class="table-responsive">
                             <table class="table table-hover align-middle mb-0 w-100 programme-dt-table text-wrap">

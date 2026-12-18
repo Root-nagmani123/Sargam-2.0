@@ -87,7 +87,7 @@
 
             <!-- Pending Feedback Tab -->
             <div class="tab-pane fade show active" id="pending-tab-pane" role="tabpanel"
-                aria-labelledby="pending-tab" tabindex="0">
+                aria-labelledby="pending-tab">
                 @if ($pendingData->count() > 0)
                     <form id="vertical-wizard" method="POST"
                         action="{{ route('feedback.submit.facultyInternalFeedback') }}">
@@ -139,7 +139,7 @@
                                                                     id="content-{{ $i }}-{{ $loop->index }}" aria-label="Content rating {{ $i }} of 5"
                                                                     name="content[{{ $loop->index }}]"
                                                                     value="{{ $i }}">
-                                                                <label for="content-{{ $i }}-{{ $loop->index }}">&#9733;</label>
+                                                                <label for="content-{{ $i }}-{{ $loop->index }}"><span aria-hidden="true">&#9733;</span></label>
                                                             @endfor
                                                         </div>
                                                     @elseif($isAdmin)
@@ -158,7 +158,7 @@
                                                                     id="presentation-{{ $i }}-{{ $loop->index }}" aria-label="Presentation rating {{ $i }} of 5"
                                                                     name="presentation[{{ $loop->index }}]"
                                                                     value="{{ $i }}">
-                                                                <label for="presentation-{{ $i }}-{{ $loop->index }}">&#9733;</label>
+                                                                <label for="presentation-{{ $i }}-{{ $loop->index }}"><span aria-hidden="true">&#9733;</span></label>
                                                             @endfor
                                                         </div>
                                                     @elseif($isAdmin)
@@ -244,7 +244,7 @@
 
             <!-- Submitted Feedback Tab -->
             <div class="tab-pane fade" id="submitted-tab-pane" role="tabpanel"
-                aria-labelledby="submitted-tab" tabindex="0">
+                aria-labelledby="submitted-tab">
                 <div class="programme-dt-panel">
                     <div class="table-responsive">
                         <table class="table table-hover align-middle mb-0 w-100 programme-dt-table text-wrap">
