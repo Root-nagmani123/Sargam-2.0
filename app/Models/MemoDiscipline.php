@@ -84,27 +84,16 @@ class MemoDiscipline extends Model
     )->orderBy('created_date', 'asc');
 }
 
-public function template()
-{
-    return $this->hasOne(MemoNoticeTemplate::class, 'course_master_pk', 'course_master_pk')
-        ->where('memo_notice_type', 'Discipline Memo');
-}
-
 /**
- * The exact template chosen at send time (pinned). Falls back to the course-level
- * template() when a memo predates this feature.
+ * The template chosen for this memo (pinned). Null means the memo was generated
+ * without a template and shows no template body — there is deliberately no
+ * course-level fallback (the old template() hasOne matched any Discipline Memo
+ * template of the course, whatever its discipline). Memos from before pinning were
+ * given an explicit pin by the 2026_12_18_000000 backfill migration.
  */
 public function chosenTemplate()
 {
     return $this->belongsTo(MemoNoticeTemplate::class, 'memo_notice_template_pk', 'pk');
-}
-
-/**
- * Effective template for display: the pinned one if set, else the course-level default.
- */
-public function getResolvedTemplateAttribute()
-{
-    return $this->chosenTemplate ?: $this->template;
 }
 
 }

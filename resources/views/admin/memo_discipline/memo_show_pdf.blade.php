@@ -121,7 +121,7 @@
         </div>
     </div>
     @else
-    <p>No active Discipline Memo template found for this course.</p>
+    <p>No template was selected for this memo.</p>
     @endif
 
     <div class="section-heading">Conversation</div>

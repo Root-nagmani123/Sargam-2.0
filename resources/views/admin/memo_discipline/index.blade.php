@@ -1833,9 +1833,12 @@ $(function () {
     var editMemoCourseId = null;
 
     // Reload the Template list AND the preview for the current course + given discipline.
-    // Mirrors the Generate modal's loadTemplates(): discipline-specific templates
-    // first, course-wide fallback last (see getTemplatesByDiscipline()).
-    function loadEditTemplates(disciplineId, selectedPk) {
+    // Mirrors the Generate modal's loadTemplates(): the template is optional, so a
+    // blank choice comes first and is the default; then discipline-specific
+    // templates, course-wide last (see getTemplatesByDiscipline()). currentTpl is the
+    // memo's pinned template (edit()'s current_template): kept as a choice even when
+    // it is not in that list, so opening and saving the modal never drops it silently.
+    function loadEditTemplates(disciplineId, selectedPk, currentTpl) {
         var $t = $('#editMemoTemplate');
         emTemplateMap = {};
         emSelectedTplPk = null;
@@ -1848,14 +1851,21 @@ $(function () {
         $('#emPvTemplateContent').addClass('text-muted fst-italic').text('Loading preview…');
         $.get(routeTemplates, { course_id: editMemoCourseId, discipline_master_pk: disciplineId }).done(function (res) {
             $t.empty();
-            if (Array.isArray(res) && res.length) {
-                res.forEach(function (t) {
-                    var label = t.title + (t.discipline_master_pk ? '' : ' (course default)');
+            var list = Array.isArray(res) ? res.slice() : [];
+            if (currentTpl && currentTpl.pk && String(currentTpl.pk) === String(selectedPk)
+                && !list.some(function (t) { return String(t.pk) === String(currentTpl.pk); })) {
+                list.unshift($.extend({}, currentTpl, { _current: true }));
+            }
+            if (list.length) {
+                $t.append('<option value="">Select Template (Optional)</option>');
+                list.forEach(function (t) {
+                    var label = t.title + (t._current ? ' (current)' : (t.discipline_master_pk ? '' : ' (course default)'));
                     $t.append($('<option>').val(t.pk).text(label));
                     emTemplateMap[String(t.pk)] = t;
                 });
-                $t.val(selectedPk && $t.find('option[value="' + selectedPk + '"]').length ? String(selectedPk) : String(res[0].pk));
-                emSelectedTplPk = $t.val();
+                // Keep the memo's own template; otherwise blank — never res[0].
+                $t.val(selectedPk && $t.find('option[value="' + selectedPk + '"]').length ? String(selectedPk) : '');
+                emSelectedTplPk = $t.val() || null;
             } else {
                 $t.append('<option value="">No template configured</option>');
             }
@@ -1891,7 +1901,7 @@ $(function () {
         if (tpl && tpl.content) {
             $content.removeClass('text-muted fst-italic').html(tpl.content);
         } else {
-            $content.addClass('text-muted fst-italic').text('No template configured for this discipline.');
+            $content.addClass('text-muted fst-italic').text('No template selected — the memo will have no template body.');
         }
         if (tpl && (tpl.director_name || tpl.director_designation)) {
             $('#emPvSignature').html(tpl.signature_image
@@ -1951,7 +1961,7 @@ $(function () {
             editCoursePk = data.course_master_pk || null;
             updateEditPreview();
             // Populates the template dropdown AND the template-content preview.
-            loadEditTemplates(data.discipline_master_pk, data.memo_notice_template_pk);
+            loadEditTemplates(data.discipline_master_pk, data.memo_notice_template_pk, data.current_template);
             $('#editMemoSaveBtn').prop('disabled', false);
         }).fail(function () {
             alert('Failed to load memo data.');

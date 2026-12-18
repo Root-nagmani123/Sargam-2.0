@@ -2931,39 +2931,6 @@ if (! function_exists('resolve_default_memo_notice_template_pk')) {
     }
 }
 
-if (! function_exists('resolve_default_discipline_memo_template_pk')) {
-    /**
-     * Discipline Memo template fallback: discipline-specific template for this
-     * course first, else the course-wide one (discipline_master_pk null). Same
-     * precedence as MemoDisciplineController's getTemplatesByDiscipline()/update().
-     *
-     * @param int|string $coursePk
-     * @param int|string|null $disciplinePk
-     * @return int|null
-     */
-    function resolve_default_discipline_memo_template_pk($coursePk, $disciplinePk = null)
-    {
-        if (empty($coursePk)) {
-            return null;
-        }
-
-        return DB::table('memo_notice_templates')
-            ->where('course_master_pk', $coursePk)
-            ->where('memo_notice_type', 'Discipline Memo')
-            ->where('active_inactive', 1)
-            ->whereNull('deleted_at')
-            ->where(function ($q) use ($disciplinePk) {
-                $q->whereNull('discipline_master_pk');
-                if ($disciplinePk) {
-                    $q->orWhere('discipline_master_pk', $disciplinePk);
-                }
-            })
-            ->orderByRaw('discipline_master_pk IS NULL')
-            ->orderBy('title')
-            ->value('pk');
-    }
-}
-
 if (! function_exists('fc_document_date')) {
     /**
      * Batch-frozen ceremony date for FC joining documents (single source:

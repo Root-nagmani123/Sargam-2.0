@@ -554,7 +554,6 @@ public function exportPdfZip(Request $request)
         'discipline:pk,discipline_name',
         'student:pk,display_name,generated_OT_code',
         'messages',
-        'template',
         'chosenTemplate',
     ])->whereIn('pk', $ids)->get();
 
@@ -579,8 +578,10 @@ public function exportPdfZip(Request $request)
                 $template = (object) $snapshot;
             }
         }
+        // No course-level fallback: a memo generated without a template has no
+        // template body (same rule as memo_show()).
         if (!$template) {
-            $template = $memo->chosenTemplate ?: $memo->template;
+            $template = $memo->chosenTemplate;
         }
 
         $conclusionTypeName = null;
@@ -1350,6 +1351,26 @@ private function buildDisciplineExportData(Request $request): array
             ->where('pk', '!=', $memo->pk)
             ->where('minor_major', 1)->count();
 
+        // The memo's pinned template, so the Edit modal can keep offering it even when
+        // it is no longer in the discipline's active list (inactive, deleted, another
+        // discipline's, or a course-level pin from the legacy backfill). Without it the
+        // dropdown would fall to the blank choice and Save would silently clear it.
+        $currentTemplate = null;
+        if ($memo->memo_notice_template_pk) {
+            $row = DB::table('memo_notice_templates')->where('pk', $memo->memo_notice_template_pk)
+                ->first(['pk', 'title', 'content', 'director_name', 'director_designation', 'signature_image', 'discipline_master_pk']);
+            if ($row) {
+                $currentTemplate = (array) $row;
+                // Show what the memo actually carries: the frozen copy if it has one.
+                $snapshot = $memo->template_snapshot ? json_decode($memo->template_snapshot, true) : null;
+                if (is_array($snapshot)) {
+                    $currentTemplate = array_merge($currentTemplate, array_intersect_key($snapshot, array_flip(
+                        ['title', 'content', 'director_name', 'director_designation', 'signature_image']
+                    )));
+                }
+            }
+        }
+
         return response()->json([
             'pk'                      => $memo->pk,
             'course_master_pk'        => $memo->course_master_pk,
@@ -1361,6 +1382,7 @@ private function buildDisciplineExportData(Request $request): array
             'minor_major'             => $memo->minor_major,
             'remarks'                 => $memo->remarks ?? '',
             'memo_notice_template_pk' => $memo->memo_notice_template_pk,
+            'current_template'        => $currentTemplate,
             'disciplines'             => $disciplines,
             'major_count'             => $majorCount,
             'minor_count'             => $minorCount,
@@ -1384,29 +1406,9 @@ private function buildDisciplineExportData(Request $request): array
             'memo_notice_template_pk' => 'nullable|exists:memo_notice_templates,pk',
         ]);
 
-        // The Edit modal's Template field is populated (and re-populated on discipline
-        // change) from the same discipline-scoped list as Generate, so normally the
-        // user's pick arrives here directly. Only auto-resolve as a fallback — same
-        // precedence as getTemplatesByDiscipline(): discipline-specific first,
-        // course-wide (discipline_master_pk null) second — when nothing was submitted
-        // (e.g. a stale pin from before this field existed, or no template configured
-        // for this discipline yet).
+        // Template is optional, as in Generate: save exactly what was picked. A blank
+        // choice means no template — no default is substituted.
         $templatePk = $validated['memo_notice_template_pk'] ?? null;
-        if (!$templatePk) {
-            $bestTemplate = MemoNoticeTemplate::query()
-                ->where('memo_notice_type', 'Discipline Memo')
-                ->where('active_inactive', 1)
-                ->whereNull('deleted_at')
-                ->where('course_master_pk', $memo->course_master_pk)
-                ->where(function ($q) use ($validated) {
-                    $q->whereNull('discipline_master_pk')
-                      ->orWhere('discipline_master_pk', $validated['discipline_master_pk']);
-                })
-                ->orderByRaw('discipline_master_pk IS NULL')
-                ->orderBy('title')
-                ->first();
-            $templatePk = $bestTemplate->pk ?? null;
-        }
 
         $memo->update([
             'date'                    => $validated['date'],
@@ -1456,13 +1458,14 @@ private function buildDisciplineExportData(Request $request): array
         'discipline:pk,discipline_name',
         'student:pk,display_name',
         'messages',
-        'template',        // course-level fallback
         'chosenTemplate',  // template pinned at send time
     ])->find($decryptedId);
 
     // Prefer the content frozen at send time, so a later template edit doesn't change
-    // what's shown here. Memos sent before this feature existed have no snapshot yet,
-    // so they fall back to the template pinned/resolved live, as before.
+    // what's shown here; else the pinned template, live. A memo with neither was
+    // generated without a template and shows no template body. There is deliberately
+    // no course-level fallback: memos created before the template became optional
+    // were given an explicit pin by the 2026_12_18_000000 backfill migration instead.
     $template = null;
     if ($memo && $memo->template_snapshot) {
         $snapshot = json_decode($memo->template_snapshot, true);
@@ -1471,7 +1474,7 @@ private function buildDisciplineExportData(Request $request): array
         }
     }
     if (!$template && $memo) {
-        $template = $memo->chosenTemplate ?: $memo->template;
+        $template = $memo->chosenTemplate;
     }
     $memo_conclusion_master = DB::table('memo_conclusion_master')->where('active_inactive', 1)->get();
     $conclusion_type_name = null;
