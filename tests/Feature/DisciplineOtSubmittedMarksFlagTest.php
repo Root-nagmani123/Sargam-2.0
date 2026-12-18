@@ -124,6 +124,24 @@ class DisciplineOtSubmittedMarksFlagTest extends TestCase
         $this->assertSame([$low, $high], $this->exportedOrder($ot, $query, [$low, $high]));
     }
 
+    public function test_every_flip_of_the_switch_is_kept_with_who_and_what(): void
+    {
+        MemoDiscipline::setOtCanSeeSubmittedMarks(false, null);
+        $before = DB::table('app_setting_changes')->max('id') ?? 0;
+        $admin = $this->staffWithRole('Super Admin');
+
+        $this->as($admin, ['Super Admin'])->post(self::SWITCH, ['show' => 1])->assertRedirect();
+        $this->as($admin, ['Super Admin'])->post(self::SWITCH, ['show' => 0])->assertRedirect();
+
+        $rows = DB::table('app_setting_changes')->where('id', '>', $before)->orderBy('id')->get();
+        $this->assertSame(
+            [['0', '1', $admin->pk], ['1', '0', $admin->pk]],
+            $rows->map(fn ($r) => [$r->old_value, $r->new_value, (int) $r->changed_by])->all()
+        );
+        $this->assertSame([MemoDiscipline::OT_SHOW_SUBMITTED_MARKS], $rows->pluck('key')->unique()->values()->all());
+        $this->assertNotNull($rows->first()->changed_at);
+    }
+
     /** A Memo Sent discipline memo for $ot in one of their courses, or the test is skipped. */
     private function memoFor($ot, string $mark): int
     {

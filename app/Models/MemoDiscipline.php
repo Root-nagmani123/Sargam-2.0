@@ -31,10 +31,24 @@ class MemoDiscipline extends Model
 
     public static function setOtCanSeeSubmittedMarks(bool $show, ?int $by): void
     {
-        \Illuminate\Support\Facades\DB::table('app_settings')->updateOrInsert(
-            ['key' => self::OT_SHOW_SUBMITTED_MARKS],
-            ['value' => $show ? '1' : '0', 'updated_by' => $by, 'updated_at' => now()]
-        );
+        $db = \Illuminate\Support\Facades\DB::connection();
+        $db->transaction(function () use ($db, $show, $by) {
+            $old = $db->table('app_settings')->where('key', self::OT_SHOW_SUBMITTED_MARKS)->lockForUpdate()->value('value');
+            $new = $show ? '1' : '0';
+
+            $db->table('app_settings')->updateOrInsert(
+                ['key' => self::OT_SHOW_SUBMITTED_MARKS],
+                ['value' => $new, 'updated_by' => $by, 'updated_at' => now()]
+            );
+            // app_settings keeps only the last writer; this keeps every change.
+            $db->table('app_setting_changes')->insert([
+                'key' => self::OT_SHOW_SUBMITTED_MARKS,
+                'old_value' => $old,
+                'new_value' => $new,
+                'changed_by' => $by,
+                'changed_at' => now(),
+            ]);
+        });
     }
 
     /**
