@@ -366,8 +366,8 @@
         }
     </script>
 
-    {{-- UX4G accessibility widget v3.0 (latest, as loaded by ux4g.gov.in itself); host allowed in SecurityHeaders CSP --}}
-    <script src="https://cdn.ux4g.gov.in/accessibility-v3.0/accessibility-widget.js" defer></script>
+    {{-- UX4G accessibility widget v3.0, self-hosted with its analytics off (see the file header); loads its CSS from the same folder --}}
+    <script src="{{ asset('vendor/ux4g/accessibility-v3.0/accessibility-widget.js') }}?v={{ @filemtime(public_path('vendor/ux4g/accessibility-v3.0/accessibility-widget.js')) ?: time() }}" defer></script>
     @stack('scripts')
     @yield('scripts')
 
