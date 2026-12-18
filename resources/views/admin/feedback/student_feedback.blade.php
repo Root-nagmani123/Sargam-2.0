@@ -35,7 +35,7 @@
                     </button>
                 </li>
             </ul>
-            <button type="submit" form="vertical-wizard" class="btn btn-primary rounded-1 px-4 sf-bulk-btn">
+            <button type="submit" form="vertical-wizard" class="btn btn-primary rounded-1 px-4 sf-bulk-btn bulk-feedback-submit-btn">
                 Bulk Feedback Submit
             </button>
         </div>
@@ -416,7 +416,7 @@
                 $('#table-loader').show();
 
                 // Disable all buttons while submitting
-                $(form).find('button[type="submit"], .individual-feedback-submit-btn').prop('disabled', true);
+                $('.bulk-feedback-submit-btn, .individual-feedback-submit-btn').prop('disabled', true);
 
                 // Filter out rows that don't have any feedback
                 let hasFeedback = false;
@@ -432,7 +432,7 @@
 
                 if (!hasFeedback) {
                     $('#table-loader').hide();
-                    $(form).find('button[type="submit"], .individual-feedback-submit-btn').prop('disabled', false);
+                    $('.bulk-feedback-submit-btn, .individual-feedback-submit-btn').prop('disabled', false);
                     alert('Please provide feedback for at least one session.');
                     return false;
                 }
@@ -450,7 +450,7 @@
 
         // Prevent double form submission
         $('#vertical-wizard').on('submit', function(e) {
-            const submitBtn = $(this).find('button[type="submit"]');
+            const submitBtn = $('.bulk-feedback-submit-btn');
             if (submitBtn.prop('disabled')) {
                 e.preventDefault();
                 return false;
