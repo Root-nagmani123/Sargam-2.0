@@ -11,7 +11,9 @@
  * resetSettings() no longer re-parses page text (innerHTML) on load, which stripped page handlers.
  * Panel Tab order: the template's tabindex 1-16 are set to 0 (screen order), Tab/Shift+Tab wrap
  * inside the open panel (aria-modal), and the skip-link Tab handler leaves an open panel alone.
- * The two decorative <img alt="icon"> are alt="" (the skip link was named "icon Open the ..."). */
+ * The two decorative <img alt="icon"> are alt="" (the skip link was named "icon Open the ...").
+ * The skip-link prompt only takes the first Tab while nothing is focused and nothing has been
+ * clicked; it used to take the first Tab of every page load, wherever focus was. */
 // Runs `fn` on DOM ready, or immediately if the DOM already parsed (needed for async/defer scripts).
 const ux4gScriptElement = document.currentScript;
 function ux4gOnReady(fn) {
@@ -1345,10 +1347,21 @@ ux4gOnReady(function () {
     let tabPressCount = 0;
     let menuClosedByEscape = false;
 
+    // Sargam: the prompt is a skip link, so it only takes the first Tab of a visit that has not
+    // started yet. Once the user has clicked or focused something, Tab moves on from there.
+    let pageTouched = false;
+    document.addEventListener("pointerdown", () => { pageTouched = true; }, true);
+
     document.addEventListener("keydown", function (e) {
       if (e.key !== "Tab" || isPanelOpen()) return; // Sargam: menuOpened missed panels opened by click
 
       if (menuClosedByEscape) return;
+
+      const focused = document.activeElement;
+      if (tabPressCount === 0 && (pageTouched || (focused && focused !== document.body))) {
+        tabPressCount = 2; // the prompt is not offered later in the visit either
+        return;
+      }
 
       tabPressCount++;
 
