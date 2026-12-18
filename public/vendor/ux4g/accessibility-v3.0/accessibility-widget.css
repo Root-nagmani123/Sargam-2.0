@@ -281,6 +281,15 @@
   }
 }
 
+/* Sargam: keyboard focus shows the full label too (hover alone left it clipped to the 70px circle) */
+.ux4g-accessibility-uw-widget-custom-trigger:focus-visible {
+  max-width: 300px;
+}
+
+.ux4g-accessibility-uw-widget-custom-trigger:focus-visible span {
+  opacity: 1;
+}
+
 .ux4g-accessibility-uw-widget-custom-trigger span {
   white-space: nowrap;
   padding-left: 5px;

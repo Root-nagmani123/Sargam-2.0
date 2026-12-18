@@ -47,7 +47,8 @@ class SecurityHeaders
         }
 
         if (! $headers->has('Permissions-Policy')) {
-            $headers->set('Permissions-Policy', 'geolocation=(), microphone=(), camera=()');
+            // microphone=(self): the UX4G widget's Voice Navigation listens on our own origin (still asks the user)
+            $headers->set('Permissions-Policy', 'geolocation=(), microphone=(self), camera=()');
         }
 
         // Content Security Policy. script-src is an explicit allowlist (no bare

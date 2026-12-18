@@ -129,7 +129,7 @@
                                                                 <div class="star-rating">
                                                                     @for ($i = 5; $i >= 1; $i--)
                                                                         <input type="radio"
-                                                                            id="content-{{ $i }}-{{ $loop->index }}"
+                                                                            id="content-{{ $i }}-{{ $loop->index }}" aria-label="Content rating {{ $i }} of 5"
                                                                             name="content[{{ $loop->index }}]"
                                                                             value="{{ $i }}"
                                                                             {{ old('content.' . $loop->index) == $i ? 'checked' : '' }}>
@@ -147,7 +147,7 @@
                                                                 <div class="star-rating">
                                                                     @for ($i = 5; $i >= 1; $i--)
                                                                         <input type="radio"
-                                                                            id="presentation-{{ $i }}-{{ $loop->index }}"
+                                                                            id="presentation-{{ $i }}-{{ $loop->index }}" aria-label="Presentation rating {{ $i }} of 5"
                                                                             name="presentation[{{ $loop->index }}]"
                                                                             value="{{ $i }}"
                                                                             {{ old('presentation.' . $loop->index) == $i ? 'checked' : '' }}>

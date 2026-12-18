@@ -2,7 +2,12 @@
  * (Last-Modified: Wed, 09 Dec 2026 10:53:58 GMT; original sha384-96J3ySLqOOcWTaDhE9356cHl/7p+AnPOEpirlTv+xP/nwaEubwg4pRj7L9zk1kbS).
  * Local changes (re-apply when updating this file): ANALYTICS_CONFIG.enabled = false, and
  * the script element is captured at load (currentScript is null inside the ready callback),
- * so the CSS loads from this folder instead of the CDN. */
+ * so the CSS loads from this folder instead of the CDN.
+ * Keyboard/speech fixes (also re-apply), each marked "Sargam:": the closed panel is inert
+ * (its tabindex=1 buttons were invisible tab stops) and inert is the one open/closed state, so
+ * the two Ctrl+F2 handlers no longer undo each other (one removed); the trigger moves focus into
+ * the panel; the second skip-link Tab lands on the trigger; Text-to-Speech also reads keyboard
+ * focus and keyboard selections, and prefers installed (local) voices. CSS: trigger label on focus. */
 // Runs `fn` on DOM ready, or immediately if the DOM already parsed (needed for async/defer scripts).
 const ux4gScriptElement = document.currentScript;
 function ux4gOnReady(fn) {
@@ -902,6 +907,7 @@ ux4gOnReady(function () {
 </body>
 </html>`;
   document.body.insertAdjacentHTML("beforeend", widgetHTML);
+  document.getElementById("uw-main").inert = true; // Sargam: starts closed, see closePanel()
   ux4gOnReady(loadSettings);
   document.addEventListener("scroll", function () {
     detectRouteChange();
@@ -911,7 +917,7 @@ ux4gOnReady(function () {
   document.addEventListener("click", function (event) {
     const trigger = event.target.closest('#uw-widget-custom-trigger, [data-uw-trigger="true"]');
     if (trigger && !trigger._wasDragged) {
-      openPanel();
+      openAccessibilityWidget(); // Sargam: also moves focus into the panel
     }
   });
 
@@ -1046,9 +1052,17 @@ ux4gOnReady(function () {
     return "right"; // default
   }
 
+  // Sargam: inert is the panel's only open/closed state; position is a style, not a state.
+  function isPanelOpen() {
+    const panel = document.getElementById("uw-main");
+    return !!panel && !panel.inert;
+  }
+
   function openPanel() {
     const panel = document.getElementById("uw-main");
     if (!panel) return;
+    panel.inert = false;
+    document.getElementById("uw-widget-custom-trigger")?.setAttribute("aria-expanded", "true");
 
     // Always open at default position based on trigger button side
     const side = getTriggerSide();
@@ -1068,6 +1082,12 @@ ux4gOnReady(function () {
   function closePanel() {
     const panel = document.getElementById("uw-main");
     if (!panel) return;
+    // Sargam: hand focus back before the panel goes inert, or it drops to <body>
+    if (panel.contains(document.activeElement)) {
+      document.getElementById("uw-widget-custom-trigger")?.focus();
+    }
+    panel.inert = true;
+    document.getElementById("uw-widget-custom-trigger")?.setAttribute("aria-expanded", "false");
     const side = getTriggerSide();
     if (side === "left") {
       panel.style.right = "auto";
@@ -1206,7 +1226,11 @@ ux4gOnReady(function () {
   let selectedSpeechVoice = null;
   function loadSpeechVoices() {
     if (!speechSynthesisInstance) return;
-    const voices = speechSynthesisInstance.getVoices() || [];
+    const allVoices = speechSynthesisInstance.getVoices() || [];
+    // Sargam: Edge lists its "Online (Natural)" voices (names contain "India") ahead of the
+    // installed ones; they need a cloud service and go silent when it is unreachable.
+    const localVoices = allVoices.filter(voice => voice.localService);
+    const voices = localVoices.length ? localVoices : allVoices;
     if (!voices.length) return;
     const preferredIndianVoices = [
       "Veena",      // Apple Female
@@ -1323,6 +1347,9 @@ ux4gOnReady(function () {
         e.preventDefault();
         overlay.style.display = "none";
         accessibilityBtn.style.display = "none";
+        // Sargam: land on the floating button; focus used to die on the hidden skip link,
+        // so the next Tab skipped past the tabindex=1 trigger and it was never reachable
+        document.getElementById("uw-widget-custom-trigger")?.focus();
       }
     });
 
@@ -1389,7 +1416,8 @@ ux4gOnReady(function () {
     document.addEventListener("keydown", (e) => {
       if (e.ctrlKey && e.key === "F2") {
         e.preventDefault();
-        if (menuOpened) {
+        // Sargam: menuOpened misses closes by outside click / X / trigger, so ask the panel
+        if (isPanelOpen()) {
           closeMenu();
         } else {
           openMenu();
@@ -1433,6 +1461,28 @@ ux4gOnReady(function () {
       speechSynthesisInstance.cancel();
       speakText(textToSpeak);
     }
+  });
+
+  // Sargam: keyboard users get what mouse users get from hover (focus) and mouseup (selection).
+  function spokenName(el) {
+    const labelledBy = (el.getAttribute("aria-labelledby") || "").split(/\s+/)
+      .map(id => (id && document.getElementById(id)?.innerText) || "").join(" ");
+    return [el.getAttribute("aria-label"), labelledBy, el.labels?.[0]?.innerText, el.innerText,
+      el.getAttribute("alt"), el.getAttribute("title"), el.getAttribute("placeholder"), el.value]
+      .map(text => (text || "").trim()).find(Boolean) || "";
+  }
+
+  document.addEventListener("focusin", (event) => {
+    if (!screenReader || event.target === document.body) return;
+    const text = spokenName(event.target);
+    if (text) speakText(text);
+  });
+
+  document.addEventListener("keyup", (event) => {
+    if (!screenReader || ["Tab", "Shift", "Control", "Alt", "Meta"].includes(event.key)) return;
+    if (!event.shiftKey && !(event.ctrlKey && event.key.toLowerCase() === "a")) return;
+    const selectedText = window.getSelection().toString();
+    if (selectedText.trim()) speakText(selectedText);
   });
 
   ux4gOnReady(() => {
@@ -4572,24 +4622,8 @@ ux4gOnReady(function () {
     }
   });
 
-  const modal = document.getElementById("uw-main");
-
-  // Ctrl+F2 toggles the panel
-  document.addEventListener("keydown", function (e) {
-    if (e.ctrlKey && e.key === "F2") {
-      e.preventDefault();
-      const side = getTriggerSide();
-      const computedStyle = window.getComputedStyle(modal);
-      const isOpen = (side === "left")
-        ? computedStyle.left === "0px"
-        : computedStyle.right === "0px";
-      if (isOpen) {
-        closePanel();
-      } else {
-        openPanel();
-      }
-    }
-  });
+  // Sargam: the second Ctrl+F2 handler that was here is removed; with its own idea of "open"
+  // it undid the first one's toggle (press after an outside-click close did nothing).
 
   function detectRouteChange() {
     setInterval(() => {
