@@ -12,8 +12,8 @@
  * Panel Tab order: the template's tabindex 1-16 are set to 0 (screen order), Tab/Shift+Tab wrap
  * inside the open panel (aria-modal), and the skip-link Tab handler leaves an open panel alone.
  * The two decorative <img alt="icon"> are alt="" (the skip link was named "icon Open the ...").
- * The skip-link prompt only takes the first Tab before anything has been clicked; it used to take
- * the first Tab of every page load, even right after a click into a field. */
+ * The skip-link prompt only takes the first Tab before anything has been clicked or typed; it used
+ * to take the first Tab of every page load, even right after a click into a field. */
 // Runs `fn` on DOM ready, or immediately if the DOM already parsed (needed for async/defer scripts).
 const ux4gScriptElement = document.currentScript;
 function ux4gOnReady(fn) {
@@ -1348,10 +1348,11 @@ ux4gOnReady(function () {
     let menuClosedByEscape = false;
 
     // Sargam: the prompt is for keyboard and screen-reader users, so it only takes the first Tab
-    // before the user has clicked anything; after a click, Tab moves on from there. Focus alone does
-    // not count: NVDA moves focus to the first link as soon as the window is active.
+    // before the user has clicked or typed anything; after that, Tab moves on from there. Focus alone
+    // does not count: NVDA moves focus to the first link as soon as the window is active.
     let pageTouched = false;
     document.addEventListener("pointerdown", () => { pageTouched = true; }, true);
+    document.addEventListener("input", () => { pageTouched = true; }, true);
 
     document.addEventListener("keydown", function (e) {
       if (e.key !== "Tab" || isPanelOpen()) return; // Sargam: menuOpened missed panels opened by click
