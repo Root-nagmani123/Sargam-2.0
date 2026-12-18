@@ -347,7 +347,7 @@ class ClaimController extends Controller
 
     public function show(Claim $claim)
     {
-        // $this->authorizeView($claim);
+        $this->authorizeView($claim);
         $claim->load('sessions', 'histories', 'attachments', 'travellingAllowances');
 
         return view('guesttaclaim::claims.show', [
@@ -359,23 +359,7 @@ class ClaimController extends Controller
 
     protected function bankDetailsFor(Claim $claim): array
     {
-        $details = $claim->only(['bank_name', 'account_no', 'ifsc_code', 'pan_no']);
-        if (str_starts_with($claim->faculty_id, 'manual-')) {
-            return $details;
-        }
-
-        $faculty = FacultyMaster::query()->where('pk', $claim->faculty_id)
-            ->first(['bank_name', 'Account_No', 'IFSC_Code', 'PAN_No']);
-        if (! $faculty) {
-            return $details;
-        }
-
-        return [
-            'bank_name' => $faculty->bank_name,
-            'account_no' => $faculty->Account_No,
-            'ifsc_code' => $faculty->IFSC_Code,
-            'pan_no' => $faculty->PAN_No,
-        ];
+        return $claim->only(['bank_name', 'account_no', 'ifsc_code', 'pan_no']);
     }
 
     public function bill(Claim $claim)
@@ -383,7 +367,10 @@ class ClaimController extends Controller
         $this->authorizeView($claim);
         $claim->load('travellingAllowances');
 
-        return view('guesttaclaim::claims.bill', compact('claim'));
+        return view('guesttaclaim::claims.bill', [
+            'claim' => $claim,
+            'bankDetails' => $this->bankDetailsFor($claim),
+        ]);
     }
 
     public function submitBill(SubmitClaimBillRequest $request, Claim $claim)
