@@ -281,15 +281,6 @@
                 }, 1500);
             @endif
 
-            // Prevent double form submission
-            $('#vertical-wizard').on('submit', function(e) {
-                const submitBtn = $('.bulk-feedback-submit-btn');
-                if (submitBtn.prop('disabled')) {
-                    e.preventDefault();
-                    return false;
-                }
-            });
-
             // Auto-load submitted tab if URL has hash
             if (window.location.hash === '#submitted') {
                 const submittedTab = new bootstrap.Tab(document.getElementById('submitted-tab'));
