@@ -188,9 +188,23 @@ refused (422 when raising a request, 403 when deciding).
 
 `php artisan route:list --path=protocol` is the source of truth.
 
-## 10. Not built yet
+## 10. Protocol SMS notifications
 
-- **Notifications** — no email/SMS is sent. The hook point is each `logs()->create(...)`
-  in `ProtocolRequest.php` (approveDirectly / recommendTo / approveByManager / rejectByManager).
+Vehicle assignments, request rejections, and ticket-file uploads send SMS through
+the application's configured Gupshup service. Set the DLT template IDs for the
+three protocol messages in the environment:
+
+```dotenv
+GUPSHUP_DLT_PROTOCOL_VEHICLE_ASSIGNED=
+GUPSHUP_DLT_PROTOCOL_REQUEST_REJECTED=
+GUPSHUP_DLT_PROTOCOL_TICKETS_UPLOADED=
+```
+
+Each notification is sent to the main guest and the requester when their stored
+mobile number contains exactly 10 digits. Invalid numbers are skipped, and if
+both recipients share a mobile number, only one SMS is sent to that number.
+
+## 11. Not built yet
+
 - **Vehicle categories and types** — their routes are commented out in `routes/web.php`,
   and the DBA schema has no tables for them.

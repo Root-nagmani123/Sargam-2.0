@@ -144,6 +144,34 @@ return [
         //     'body' => 'Dear {Participant_Name}, please submit your feedback for {Programme_Name} by {Last_Date}. Your feedback is important. Submit here: {Feedback_Link} - {Institute_Name}',
         // ],
 
+        'protocol_vehicle_assigned' => [
+            'dlt_name' => 'protocol_vehicle_assigned',
+            'dlt_template_id' => env('GUPSHUP_DLT_PROTOCOL_VEHICLE_ASSIGNED'),
+            'body' => 'Dear {Recipient_Name}, vehicle for protocol request {Request_Number} assigned. Vehicle: {Vehicle}, Driver: {Driver}, Mobile: {Driver_Mobile}. - LBSNAA',
+            'max_lengths' => [
+                'Recipient_Name' => 40, 'Request_Number' => 40, 'Vehicle' => 40,
+                'Driver' => 40, 'Driver_Mobile' => 14,
+            ],
+        ],
+
+        'protocol_request_rejected' => [
+            'dlt_name' => 'protocol_request_rejected',
+            'dlt_template_id' => env('GUPSHUP_DLT_PROTOCOL_REQUEST_REJECTED'),
+            'body' => 'Dear {Recipient_Name}, protocol request {Request_Number} ({Purpose}) has been rejected. Please contact Protocol Office for details. - LBSNAA',
+            'max_lengths' => [
+                'Recipient_Name' => 40, 'Request_Number' => 40, 'Purpose' => 40,
+            ],
+        ],
+
+        'protocol_tickets_uploaded' => [
+            'dlt_name' => 'protocol_tickets_uploaded',
+            'dlt_template_id' => env('GUPSHUP_DLT_PROTOCOL_TICKETS_UPLOADED'),
+            'body' => 'Dear {Recipient_Name}, {File_Count} ticket file(s) for protocol request {Request_Number} have been uploaded. Please log in to Sargam to view them. - LBSNAA',
+            'max_lengths' => [
+                'Recipient_Name' => 40, 'File_Count' => 40, 'Request_Number' => 40,
+            ],
+        ],
+
     ],
 
 ];
