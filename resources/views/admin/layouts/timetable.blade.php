@@ -281,35 +281,6 @@
                 }, 1500);
             @endif
 
-            // Add form validation
-            $('#vertical-wizard').validate({
-                rules: {
-                    'timetable_pk[]': {
-                        required: false
-                    }
-                },
-                errorPlacement: function(error, element) {
-                    if (element.attr("name").includes("presentation") || element.attr("name").includes(
-                            "content")) {
-                        error.insertAfter(element.closest('td'));
-                    } else if (element.attr("name").includes("remarks")) {
-                        error.insertAfter(element);
-                    } else {
-                        error.insertAfter(element);
-                    }
-                },
-                submitHandler: function(form) {
-                    // Show loader centered inside table
-                    $('#table-loader').show();
-
-                    // Disable all buttons while submitting
-                    // The bulk button sits outside the form (form="vertical-wizard"), so select by class
-                    $('.bulk-feedback-submit-btn, .individual-feedback-submit-btn').prop('disabled', true);
-
-                    form.submit();
-                }
-            });
-
             // Prevent double form submission
             $('#vertical-wizard').on('submit', function(e) {
                 const submitBtn = $('.bulk-feedback-submit-btn');
