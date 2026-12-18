@@ -423,7 +423,7 @@
                 $('tr[data-feedback-date]').each(function() {
                     const contentChecked = $(this).find('input[name^="content"]:checked').length;
                     const presentationChecked = $(this).find('input[name^="presentation"]:checked').length;
-                    const remarks = $(this).find('textarea[name^="remarks"]').val().trim();
+                    const remarks = ($(this).find('textarea[name^="remarks"]').val() || '').trim();
 
                     if (contentChecked > 0 || presentationChecked > 0 || remarks !== '') {
                         hasFeedback = true;

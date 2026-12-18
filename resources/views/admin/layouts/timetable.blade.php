@@ -334,36 +334,6 @@
                 }
             });
         });
-
-        // Individual row submission
-        function submitIndividual(index) {
-            // Show loader inside table
-            $('#table-loader').show();
-
-            // Disable all buttons
-            $('.btn-individual, .btn-bulk').prop('disabled', true);
-
-            // Create a temporary form for single row submission
-            const form = $('<form>', {
-                method: 'POST',
-                action: '{{ route('feedback.submit.feedback') }}'
-            }).append('@csrf');
-
-            // Append only the row inputs
-            $(`input[name^="timetable_pk"][name$="[${index}]"]`).clone().appendTo(form);
-            $(`input[name^="topic_name"][name$="[${index}]"]`).clone().appendTo(form);
-            $(`input[name^="faculty_pk"][name$="[${index}]"]`).clone().appendTo(form);
-            $(`input[name^="Ratting_checkbox"][name$="[${index}]"]`).clone().appendTo(form);
-            $(`input[name^="Remark_checkbox"][name$="[${index}]"]`).clone().appendTo(form);
-            $(`input[name^="content"][name$="[${index}]"]:checked`).clone().appendTo(form);
-            $(`input[name^="presentation"][name$="[${index}]"]:checked`).clone().appendTo(form);
-            $(`textarea[name^="remarks"][name$="[${index}]"]`).clone().appendTo(form);
-
-            $('body').append(form);
-            setTimeout(function() {
-                form.submit();
-            }, 700); // 700ms delay
-        }
     </script>
 
     {{-- UX4G accessibility widget v3.0, self-hosted with its analytics off (see the file header); loads its CSS from the same folder --}}
