@@ -564,6 +564,9 @@ public function exportPdf(Request $request)
  */
 public function exportPdfZip(Request $request)
 {
+    // Takes any memo pks; the staff list is its only caller.
+    abort_if(isOfficerTraineeUser(), 403);
+
     $ids = array_values(array_filter((array) $request->input('ids', []), fn ($id) => is_numeric($id)));
     if (empty($ids)) {
         return back()->with('error', 'No records selected.');
@@ -1189,6 +1192,10 @@ private function buildDisciplineExportData(Request $request): array
     }
     public function memoDisciplineConversationStore(Request $request)
 {
+    // An OT may reply but not close (status 2 sets the final mark). Outside the try:
+    // its catch (\Exception) would turn the 403 into an error flash.
+    abort_if(isOfficerTraineeUser() && $request->status == 2, 403);
+
     try{
 
     
@@ -1364,6 +1371,9 @@ private function buildDisciplineExportData(Request $request): array
     
     public function edit($id)
     {
+        // These routes admit any login; the Edit modal is a staff screen.
+        abort_if(isOfficerTraineeUser(), 403);
+
         $memo = MemoDiscipline::with([
             'course:pk,course_name',
             'student:pk,display_name,generated_OT_code',
@@ -1386,7 +1396,7 @@ private function buildDisciplineExportData(Request $request): array
             ->where('pk', '!=', $memo->pk)
             ->where('minor_major', 1)->count();
 
-        $payload = [
+        return response()->json([
             'pk'                      => $memo->pk,
             'course_master_pk'        => $memo->course_master_pk,
             'course_name'             => $memo->course->course_name ?? 'N/A',
@@ -1400,18 +1410,13 @@ private function buildDisciplineExportData(Request $request): array
             'disciplines'             => $disciplines,
             'major_count'             => $majorCount,
             'minor_count'             => $minorCount,
-        ];
-
-        // The route admits any login, so an OT could read the mark here while it is hidden.
-        if ($this->hidesSubmittedMarks()) {
-            unset($payload['mark_deduction_submit']);
-        }
-
-        return response()->json($payload);
+        ]);
     }
 
     public function update(Request $request, $id)
     {
+        abort_if(isOfficerTraineeUser(), 403);
+
         $memo = MemoDiscipline::findOrFail($id);
 
         if ($memo->status == 3) {

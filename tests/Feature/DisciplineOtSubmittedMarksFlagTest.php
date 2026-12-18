@@ -59,19 +59,54 @@ class DisciplineOtSubmittedMarksFlagTest extends TestCase
         $this->assertTrue(MemoDiscipline::otCanSeeSubmittedMarks());
     }
 
-    public function test_the_edit_payload_omits_the_hidden_mark_for_an_officer_trainee(): void
+    public function test_an_officer_trainee_cannot_read_the_staff_edit_payload(): void
     {
         $ot = $this->officerTrainee();
         $pk = $this->memoFor($ot, '13.37');
         $url = "/memo/discipline/edit/{$pk}";
 
-        MemoDiscipline::setOtCanSeeSubmittedMarks(false, null);
-        $this->as($ot, ['Student-OT'])->getJson($url)->assertOk()->assertJsonMissingPath('mark_deduction_submit');
+        foreach ([false, true] as $shown) {
+            MemoDiscipline::setOtCanSeeSubmittedMarks($shown, null);
+            $this->as($ot, ['Student-OT'])->getJson($url)->assertForbidden();
+        }
+
         $this->as($this->staffWithRole('Super Admin'), ['Super Admin'])->getJson($url)
             ->assertOk()->assertJsonPath('mark_deduction_submit', '13.37');
+    }
 
-        MemoDiscipline::setOtCanSeeSubmittedMarks(true, null);
-        $this->as($ot, ['Student-OT'])->getJson($url)->assertJsonPath('mark_deduction_submit', '13.37');
+    public function test_an_officer_trainee_cannot_change_close_or_bulk_export_memos(): void
+    {
+        $ot = $this->officerTrainee();
+        $pk = $this->memoFor($ot, '13.37');
+        $memo = fn () => DB::table('discipline_memo_status')->where('pk', $pk)->first();
+
+        $this->as($ot, ['Student-OT'])->postJson("/memo/discipline/update/{$pk}", [
+            'date' => now()->toDateString(),
+            'discipline_master_pk' => $memo()->discipline_master_pk,
+            'mark_deduction_submit' => '0',
+            'minor_major' => 1,
+        ])->assertForbidden();
+        $this->assertSame('13.37', $memo()->mark_deduction_submit);
+
+        $this->as($ot, ['Student-OT'])->post('/memo/discipline/export-pdf-zip', ['ids' => [$pk]])->assertForbidden();
+
+        $reply = [
+            'memo_discipline_id' => $pk,
+            'student_decip_incharge_msg' => 'test reply',
+            'role_type' => 'OT',
+        ];
+        $closing = $reply + [
+            'status' => 2,
+            'conclusion_type' => DB::table('memo_conclusion_master')->value('pk'),
+            'mark_of_deduction' => 0,
+        ];
+        $this->as($ot, ['Student-OT'])->post('/memo/discipline/memo-discipline-conversation-store', $closing)->assertForbidden();
+        $this->assertSame(2, (int) $memo()->status);
+
+        // Replying is still the OT's to do.
+        $messages = fn () => DB::table('discipline_message_student_decip_incharge')->where('discipline_memo_status_pk', $pk)->count();
+        $this->as($ot, ['Student-OT'])->post('/memo/discipline/memo-discipline-conversation-store', $reply)->assertRedirect();
+        $this->assertSame(1, $messages());
     }
 
     public function test_an_officer_trainee_export_cannot_be_ordered_by_the_hidden_mark(): void
