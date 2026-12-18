@@ -66,13 +66,20 @@ class VenueAllocationController extends Controller
         'Online Objective' => ['assistant'],
     ];
 
-    /** Add Invigilators: request field => coe_seat_plan_venue_invigilators column, and whether it holds a faculty. */
+    /**
+     * Add Invigilators: request field (= coe_seat_plan_venue_invigilator_members.role), whether
+     * it holds a faculty (faculty_pk) or an employee (employee_pk), and how many a room takes:
+     * several Chief / Invigilator / Assistant, one MTS (decided 2026-12-18).
+     */
     private const INVIGILATOR_ROLES = [
-        'chief' => ['column' => 'chief_faculty_pk', 'faculty' => true, 'label' => 'Chief Invigilator'],
-        'invigilator' => ['column' => 'invigilator_faculty_pk', 'faculty' => true, 'label' => 'Invigilator'],
-        'assistant' => ['column' => 'assistant_faculty_pk', 'faculty' => true, 'label' => 'Assistant Invigilator'],
-        'mts' => ['column' => 'mts_employee_pk', 'faculty' => false, 'label' => 'MTS'],
+        'chief' => ['faculty' => true, 'label' => 'Chief Invigilator', 'max' => null],
+        'invigilator' => ['faculty' => true, 'label' => 'Invigilator', 'max' => null],
+        'assistant' => ['faculty' => true, 'label' => 'Assistant Invigilator', 'max' => null],
+        'mts' => ['faculty' => false, 'label' => 'MTS', 'max' => 1],
     ];
+
+    /** Who invigilates a room: one row per person (room, role, faculty_pk | employee_pk). */
+    private const INVIGILATORS = 'coe_seat_plan_venue_invigilator_members';
 
     private const MTS_DESIGNATION = 'MULTI TASKING STAFF';
 
@@ -93,7 +100,7 @@ class VenueAllocationController extends Controller
         'coe_seat_plans' => 'modified_date',
         'coe_seat_plan_venues' => null,
         'coe_seat_allocations' => 'modified_date',
-        'coe_seat_plan_venue_invigilators' => 'modified_date',
+        'coe_seat_plan_venue_invigilator_members' => null,
         'coe_venue_seat_layouts' => 'modified_date',
         'course_master' => 'modified_date',
         'venue_master' => ['venue_id', 'modified_date'],
@@ -979,11 +986,9 @@ class VenueAllocationController extends Controller
             ->join('coe_seat_plans as sp', 'sp.pk', '=', 'spv.seat_plan_pk')
             ->join('venue_master as vm', 'vm.venue_id', '=', 'spv.venue_id')
             ->leftJoin('examination_drive_component_maps as dcm', 'dcm.id', '=', 'sp.examination_drive_component_map_id')
-            ->leftJoin('coe_seat_plan_venue_invigilators as inv', 'inv.seat_plan_venue_pk', '=', 'spv.pk')
             ->whereIn('spv.seat_plan_pk', $planPks ?: [0])
             ->where(fn ($w) => $w->whereNull('dcm.exam_type')->orWhere('dcm.exam_type', '!=', self::OFFLINE_OBJECTIVE))
-            ->whereNull('inv.chief_faculty_pk')->whereNull('inv.invigilator_faculty_pk')
-            ->whereNull('inv.assistant_faculty_pk')->whereNull('inv.mts_employee_pk')
+            ->whereNotExists(fn ($q) => $q->from(self::INVIGILATORS . ' as inv')->whereColumn('inv.seat_plan_venue_pk', 'spv.pk'))
             ->orderBy('spv.display_order')
             ->get(['spv.seat_plan_pk', 'vm.venue_name'])
             ->groupBy(fn ($r) => (int) $r->seat_plan_pk)
@@ -1059,12 +1064,14 @@ class VenueAllocationController extends Controller
                 DB::raw('COALESCE(dcm.proposed_start_at, dcm.exam_start_at) as starts_at'),
                 DB::raw('COALESCE(dcm.proposed_end_at, dcm.exam_end_at) as ends_at'),
                 DB::raw('COALESCE(rp.building_name, eb.building_name) as building_name'),
-                DB::raw('COALESCE(rp.floor_name, ef.floor_name) as floor_name'),
-                'inv.chief_faculty_pk', 'inv.invigilator_faculty_pk', 'inv.assistant_faculty_pk', 'inv.mts_employee_pk']);
-        // A role the paper does not take shows empty, whatever was saved before its exam type changed.
+                DB::raw('COALESCE(rp.floor_name, ef.floor_name) as floor_name')]);
+        // Who holds each role. A role the paper does not take shows empty, whatever was saved
+        // before its exam type changed.
+        $held = $this->invigilatorsOf($rooms->pluck('pk')->all());
         foreach ($rooms as $r) {
+            $r->people = $held[(int) $r->pk] ?? [];
             foreach (self::ROLES_NOT_TAKEN[$r->exam_type] ?? [] as $role) {
-                $r->{self::INVIGILATOR_ROLES[$role]['column']} = null;
+                $r->people[$role] = [];
             }
         }
 
@@ -1087,13 +1094,14 @@ class VenueAllocationController extends Controller
             'floor' => $r->floor_name ?: '—',
             'room' => $r->venue_name,
             'ot' => $this->serialRuns(($serials[$r->seat_plan_pk . ':' . $r->venue_id] ?? collect())->pluck('serial_number')->all()),
-            'chief' => $r->chief_faculty_pk ? (int) $r->chief_faculty_pk : null,
-            'invigilator' => $r->invigilator_faculty_pk ? (int) $r->invigilator_faculty_pk : null,
-            'assistant' => $r->assistant_faculty_pk ? (int) $r->assistant_faculty_pk : null,
-            'mts' => $r->mts_employee_pk ? (int) $r->mts_employee_pk : null,
+            // Who holds each role: a list of person pks (MTS: at most one).
+            'chief' => $r->people['chief'] ?? [],
+            'invigilator' => $r->people['invigilator'] ?? [],
+            'assistant' => $r->people['assistant'] ?? [],
+            'mts' => $r->people['mts'] ?? [],
             // Roles this paper's exam type does not take: shown disabled.
             'locked' => self::ROLES_NOT_TAKEN[$r->exam_type] ?? [],
-            // A frozen plan's room keeps who it has; only its empty roles can be filled.
+            // A frozen plan's room keeps who it has; people can only be added (MTS: when empty).
             'frozen' => (int) $r->plan_status === SeatPlan::STATUS_PUBLISHED,
         ])
             ->groupBy('subject')
@@ -1101,21 +1109,19 @@ class VenueAllocationController extends Controller
             ->values();
 
         // Someone already assigned stays in the list even after leaving the master's active set.
-        $assignedFaculty = $rooms->flatMap(fn ($r) => [$r->chief_faculty_pk, $r->invigilator_faculty_pk, $r->assistant_faculty_pk])->filter()->unique()->values()->all();
-        $assignedMts = $rooms->pluck('mts_employee_pk')->filter()->unique()->values()->all();
+        $assignedFaculty = $rooms->flatMap(fn ($r) => $this->facultyIn($r->people))->unique()->values()->all();
+        $assignedMts = $rooms->flatMap(fn ($r) => $r->people['mts'] ?? [])->unique()->values()->all();
 
         // Who is already invigilating, on these days, in rooms this dialog does not show
         // (another drive's or course's exam): day key -> { f: [faculty pks], m: [MTS pks] }.
         $busy = [];
         foreach ($this->dayRoomsOutside($rooms->map(fn ($r) => $r->exam_date ?? $r->plan_date)->filter()->all(), $rooms->pluck('pk')->all()) as $o) {
             $day = $this->invigilationDay($o->day, 0);
-            foreach ([$o->chief_faculty_pk, $o->invigilator_faculty_pk, $o->assistant_faculty_pk] as $pk) {
-                if ($pk) {
-                    $busy[$day]['f'][] = (int) $pk;
-                }
+            foreach ($this->facultyIn($o->people) as $pk) {
+                $busy[$day]['f'][] = $pk;
             }
-            if ($o->mts_employee_pk) {
-                $busy[$day]['m'][] = (int) $o->mts_employee_pk;
+            foreach ($o->people['mts'] ?? [] as $pk) {
+                $busy[$day]['m'][] = $pk;
             }
         }
 
@@ -1129,33 +1135,52 @@ class VenueAllocationController extends Controller
     }
 
     /**
-     * Map Invigilator: save who invigilates each room shown. A role left empty is cleared.
-     * One person cannot hold two roles in one room, nor invigilate two rooms on the same exam
-     * date — any paper, any drive (a room with no date: its own plan only).
+     * Map Invigilator: save who invigilates each room shown. Chief / Invigilator / Assistant
+     * take several faculty members each, MTS one employee (2026-12-18); a role sent empty is
+     * cleared. One person cannot hold two roles in one room, nor invigilate two rooms on the
+     * same exam date — any paper, any drive (a room with no date: its own plan only). On a frozen
+     * plan nobody assigned can be taken off; people can only be added (MTS: when it has none).
+     * A role may be sent as one pk or a list of pks.
      */
     public function storeInvigilators(Request $request): JsonResponse
     {
         $rules = ['rows' => ['required', 'array', 'min:1'], 'rows.*.id' => ['required', 'integer', 'distinct']];
-        foreach (array_keys(self::INVIGILATOR_ROLES) as $role) {
-            $rules["rows.*.{$role}"] = ['nullable', 'integer'];
-        }
         $validated = $request->validate($rules, ['rows.required' => 'There is no room to map.']);
         $rows = $validated['rows'];
+
+        // Each role as a list of pks; anything but whole numbers is refused.
+        $errors = [];
+        foreach ($rows as $i => $row) {
+            foreach (self::INVIGILATOR_ROLES as $role => $def) {
+                $raw = $request->input("rows.{$i}.{$role}");
+                $list = array_values(array_filter(is_array($raw) ? $raw : [$raw], fn ($v) => $v !== null && $v !== ''));
+                if (array_filter($list, fn ($v) => ! is_scalar($v) || ! ctype_digit((string) $v)) !== []) {
+                    $errors["rows.{$i}.{$role}"] = 'Select people from the list.';
+                    $list = [];
+                }
+                $list = array_values(array_unique(array_map('intval', $list)));
+                if ($def['max'] !== null && count($list) > $def['max']) {
+                    $errors["rows.{$i}.{$role}"] = "A room takes one {$def['label']}.";
+                }
+                $rows[$i][$role] = $list;
+            }
+        }
 
         $rooms = $this->invigilatorRooms()
             ->whereIn('spv.pk', array_map(fn ($r) => (int) $r['id'], $rows))
             ->get(['spv.pk', 'sp.pk as plan_pk', 'sp.status as plan_status', 'sp.examination_drive_component_map_id as map_id', 'dcm.exam_type', 'vm.venue_name',
-                DB::raw('DATE(COALESCE(dcm.exam_date, sp.exam_date)) as day'),
-                'inv.chief_faculty_pk', 'inv.invigilator_faculty_pk', 'inv.assistant_faculty_pk', 'inv.mts_employee_pk'])
+                DB::raw('DATE(COALESCE(dcm.exam_date, sp.exam_date)) as day')])
             ->keyBy(fn ($r) => (int) $r->pk);
+        $held = $this->invigilatorsOf($rooms->keys()->all());
 
         // Who may be picked: the active masters, plus whoever a submitted room already holds.
-        $currentFaculty = $rooms->flatMap(fn ($r) => [$r->chief_faculty_pk, $r->invigilator_faculty_pk, $r->assistant_faculty_pk])->filter()->all();
-        $faculty = collect($this->facultyOptions($currentFaculty))->keyBy('id');
-        $mts = collect($this->mtsOptions($rooms->pluck('mts_employee_pk')->filter()->all()))->keyBy('id');
+        $faculty = collect($this->facultyOptions(collect($held)->flatMap(fn ($p) => $this->facultyIn($p))->all()))->keyBy('id');
+        $mts = collect($this->mtsOptions(collect($held)->flatMap(fn ($p) => $p['mts'] ?? [])->all()))->keyBy('id');
+        $fail = function (string $key, string $message) use (&$errors) {
+            $errors[$key] = isset($errors[$key]) ? $errors[$key] . ' ' . $message : $message;
+        };
 
-        $errors = [];
-        $paper = [];   // "<component>|f|<person>" or "<component>|m|<person>" => [row index, field]
+        $paper = [];   // "<day>|f|<person>" or "<day>|m|<person>" => room name
         foreach ($rows as $i => $row) {
             $room = $rooms[(int) $row['id']] ?? null;
             if ($room === null) {
@@ -1166,45 +1191,45 @@ class VenueAllocationController extends Controller
                 $errors["rows.{$i}.id"] = 'An Offline Objective paper takes no invigilators.';
                 continue;
             }
-            // Frozen plan: whoever is assigned stays; an empty role (e.g. a cancelled duty) may be filled.
+            // Frozen plan: whoever is assigned stays; people may be added (a cancelled duty replaced).
             if ((int) $room->plan_status === SeatPlan::STATUS_PUBLISHED) {
                 foreach (self::INVIGILATOR_ROLES as $role => $def) {
-                    $held = $room->{$def['column']} ? (int) $room->{$def['column']} : null;
-                    $want = isset($row[$role]) ? (int) $row[$role] : null;
-                    if ($held !== null && $want !== $held) {
-                        $errors["rows.{$i}.{$role}"] = "The seating plan of {$room->venue_name} is frozen: only an empty role can be filled.";
+                    if (array_diff($held[(int) $room->pk][$role] ?? [], $row[$role]) !== []) {
+                        $fail("rows.{$i}.{$role}", "The seating plan of {$room->venue_name} is frozen: nobody assigned can be taken off.");
                     }
                 }
             }
             $inRoom = [];
             foreach (self::INVIGILATOR_ROLES as $role => $def) {
-                $pk = $row[$role] ?? null;
-                if ($pk === null) {
+                if ($row[$role] === []) {
                     continue;
                 }
                 if (in_array($role, self::ROLES_NOT_TAKEN[$room->exam_type] ?? [], true)) {
-                    $errors["rows.{$i}.{$role}"] = "An {$room->exam_type} paper takes no {$def['label']}.";
+                    $fail("rows.{$i}.{$role}", "An {$room->exam_type} paper takes no {$def['label']}.");
                     continue;
                 }
-                $pk = (int) $pk;
                 $people = $def['faculty'] ? $faculty : $mts;
-                if (! $people->has($pk)) {
-                    $errors["rows.{$i}.{$role}"] = $def['faculty'] ? 'Select an active faculty member.' : 'Select an active Multi Tasking Staff member.';
-                    continue;
+                foreach ($row[$role] as $pk) {
+                    if (! $people->has($pk)) {
+                        $fail("rows.{$i}.{$role}", $def['faculty'] ? 'Select active faculty members.' : 'Select an active Multi Tasking Staff member.');
+                        continue;
+                    }
+                    if ($def['faculty'] && isset($inRoom[$pk])) {
+                        $fail("rows.{$i}.{$role}", $people[$pk]['text'] . ' is already ' . self::INVIGILATOR_ROLES[$inRoom[$pk]]['label'] . ' in this room.');
+                        continue;
+                    }
+                    if ($def['faculty']) {
+                        $inRoom[$pk] = $role;
+                    }
+                    // One person, one room a day.
+                    $key = $this->invigilationDay($room->day, (int) $room->plan_pk) . '|' . ($def['faculty'] ? 'f' : 'm') . '|' . $pk;
+                    if (isset($paper[$key])) {
+                        $fail("rows.{$i}.{$role}", $people[$pk]['text'] . ' already invigilates ' . $paper[$key]
+                            . ($room->day ? ' on ' . date('d/m/Y', strtotime($room->day)) : '') . '.');
+                        continue;
+                    }
+                    $paper[$key] = $room->venue_name;
                 }
-                if ($def['faculty'] && isset($inRoom[$pk])) {
-                    $errors["rows.{$i}.{$role}"] = $people[$pk]['text'] . ' is already ' . self::INVIGILATOR_ROLES[$inRoom[$pk]]['label'] . ' in this room.';
-                    continue;
-                }
-                $inRoom[$pk] = $role;
-                // One person, one room a day.
-                $key = $this->invigilationDay($room->day, (int) $room->plan_pk) . '|' . ($def['faculty'] ? 'f' : 'm') . '|' . $pk;
-                if (isset($paper[$key])) {
-                    $errors["rows.{$i}.{$role}"] = $people[$pk]['text'] . ' already invigilates ' . $paper[$key]
-                        . ($room->day ? ' on ' . date('d/m/Y', strtotime($room->day)) : '') . '.';
-                    continue;
-                }
-                $paper[$key] = $room->venue_name;
             }
         }
 
@@ -1218,14 +1243,14 @@ class VenueAllocationController extends Controller
                     continue;
                 }
                 foreach (self::INVIGILATOR_ROLES as $role => $def) {
-                    $pk = isset($row[$role]) ? (int) $row[$role] : null;
-                    $clash = $pk === null ? null : $others->first(fn ($o) => $o->day === $room->day && ($def['faculty']
-                        ? in_array($pk, [(int) $o->chief_faculty_pk, (int) $o->invigilator_faculty_pk, (int) $o->assistant_faculty_pk], true)
-                        : (int) $o->mts_employee_pk === $pk));
-                    if ($clash) {
-                        $name = ($def['faculty'] ? $faculty : $mts)[$pk]['text'];
-                        $errors["rows.{$i}.{$role}"] = "{$name} already invigilates {$clash->venue_name}"
-                            . ($clash->exam_name ? " ({$clash->exam_name})" : '') . ' on ' . date('d/m/Y', strtotime($room->day)) . '.';
+                    foreach ($row[$role] as $pk) {
+                        $clash = $others->first(fn ($o) => $o->day === $room->day
+                            && in_array($pk, $def['faculty'] ? $this->facultyIn($o->people) : ($o->people['mts'] ?? []), true));
+                        if ($clash) {
+                            $name = ($def['faculty'] ? $faculty : $mts)[$pk]['text'];
+                            $fail("rows.{$i}.{$role}", "{$name} already invigilates {$clash->venue_name}"
+                                . ($clash->exam_name ? " ({$clash->exam_name})" : '') . ' on ' . date('d/m/Y', strtotime($room->day)) . '.');
+                        }
                     }
                 }
             }
@@ -1236,7 +1261,7 @@ class VenueAllocationController extends Controller
         }
 
         $now = now();
-        // Roles filled on a frozen plan: those people are told at once (the freeze bell went out already).
+        // People added on a frozen plan: they are told at once (the freeze bell went out already).
         $filled = [];
         foreach ($rows as $row) {
             $room = $rooms[(int) $row['id']];
@@ -1244,26 +1269,31 @@ class VenueAllocationController extends Controller
                 continue;
             }
             foreach (self::INVIGILATOR_ROLES as $role => $def) {
-                if (! $room->{$def['column']} && ! empty($row[$role])) {
-                    $filled[(int) $row['id']][$role] = (int) $row[$role];
+                $added = array_values(array_diff($row[$role], $held[(int) $row['id']][$role] ?? []));
+                if ($added !== []) {
+                    $filled[(int) $row['id']][$role] = $added;
                 }
             }
         }
         DB::transaction(function () use ($rows, $now) {
             foreach ($rows as $row) {
-                $values = [];
+                $roomPk = (int) $row['id'];
+                $current = $this->invigilatorsOf([$roomPk], true)[$roomPk] ?? [];
                 foreach (self::INVIGILATOR_ROLES as $role => $def) {
-                    $values[$def['column']] = isset($row[$role]) ? (int) $row[$role] : null;
-                }
-                $where = ['seat_plan_venue_pk' => (int) $row['id']];
-                $table = DB::table('coe_seat_plan_venue_invigilators');
-
-                if (array_filter($values) === []) {
-                    $table->where($where)->delete();
-                } elseif ((clone $table)->where($where)->exists()) {
-                    $table->where($where)->update($values + ['modified_by' => Auth::id(), 'modified_date' => $now]);
-                } else {
-                    $table->insert($where + $values + ['created_by' => Auth::id(), 'created_date' => $now]);
+                    $column = $def['faculty'] ? 'faculty_pk' : 'employee_pk';
+                    $was = $current[$role] ?? [];
+                    $gone = array_diff($was, $row[$role]);
+                    if ($gone !== []) {
+                        DB::table(self::INVIGILATORS)->where('seat_plan_venue_pk', $roomPk)->where('role', $role)
+                            ->whereIn($column, $gone)->delete();
+                    }
+                    // A faculty member moved to another role of this room: the old row went above.
+                    foreach (array_diff($row[$role], $was) as $pk) {
+                        DB::table(self::INVIGILATORS)->where('seat_plan_venue_pk', $roomPk)->where($column, $pk)->delete();
+                        DB::table(self::INVIGILATORS)->insert(['seat_plan_venue_pk' => $roomPk, 'role' => $role,
+                            'faculty_pk' => $def['faculty'] ? $pk : null, 'employee_pk' => $def['faculty'] ? null : $pk,
+                            'created_by' => Auth::id(), 'created_date' => $now]);
+                    }
                 }
             }
         });
@@ -1276,6 +1306,40 @@ class VenueAllocationController extends Controller
         }
 
         return response()->json(['status' => 'success', 'message' => $message]);
+    }
+
+    /**
+     * Who invigilates these rooms: room pk => role => [person pks] (faculty pk for chief /
+     * invigilator / assistant, employee pk for mts), in the order they were added.
+     *
+     * @param  array<int, int|string>  $roomPks  coe_seat_plan_venues.pk
+     * @return array<int, array<string, array<int, int>>>
+     */
+    private function invigilatorsOf(array $roomPks, bool $lock = false): array
+    {
+        if ($roomPks === []) {
+            return [];
+        }
+        $out = [];
+        DB::table(self::INVIGILATORS)->whereIn('seat_plan_venue_pk', array_map('intval', $roomPks))
+            ->when($lock, fn ($q) => $q->lockForUpdate())
+            ->orderBy('pk')
+            ->get(['seat_plan_venue_pk', 'role', 'faculty_pk', 'employee_pk'])
+            ->each(function ($m) use (&$out) {
+                $def = self::INVIGILATOR_ROLES[$m->role] ?? null;
+                $pk = $def === null ? null : ($def['faculty'] ? $m->faculty_pk : $m->employee_pk);
+                if ($pk) {
+                    $out[(int) $m->seat_plan_venue_pk][$m->role][] = (int) $pk;
+                }
+            });
+
+        return $out;
+    }
+
+    /** Faculty pks holding any of the three faculty roles in one room's role => [pks]. */
+    private function facultyIn(array $people): array
+    {
+        return array_values(array_unique(array_merge($people['chief'] ?? [], $people['invigilator'] ?? [], $people['assistant'] ?? [])));
     }
 
     /**
@@ -1305,12 +1369,11 @@ class VenueAllocationController extends Controller
             ->first(['spv.pk', 'sp.pk as plan_pk', 'sp.status as plan_status', 'sp.subject_name', 'sp.exam_name', 'vm.venue_name',
                 DB::raw('DATE(COALESCE(dcm.exam_date, sp.exam_date)) as day'),
                 DB::raw('COALESCE(rp.building_name, eb.building_name) as building_name'),
-                DB::raw('COALESCE(rp.floor_name, ef.floor_name) as floor_name'),
-                'inv.chief_faculty_pk', 'inv.invigilator_faculty_pk', 'inv.assistant_faculty_pk', 'inv.mts_employee_pk']);
+                DB::raw('COALESCE(rp.floor_name, ef.floor_name) as floor_name')]);
     }
 
     /**
-     * Roles filled on a frozen plan (room pk => [role => person pk]): each person gets the
+     * People added on a frozen plan (room pk => [role => [person pks]]): each person gets the
      * "Invigilation duty assigned" bell the freeze would have sent.
      *
      * @return array{0: int, 1: int} [notified, without a login]
@@ -1324,19 +1387,21 @@ class VenueAllocationController extends Controller
                 continue;
             }
             [$what, $where] = $this->dutyWhat($room);
-            foreach ($roles as $role => $pk) {
+            foreach ($roles as $role => $pks) {
                 $def = self::INVIGILATOR_ROLES[$role];
-                $userId = $this->invigilatorLogin($def['faculty'], (int) $pk);
-                if ($userId === null) {
-                    $missing++;
-                    continue;
-                }
-                try {
-                    $notifications->create($userId, 'coe_invigilation', 'Invigilation', (int) $roomPk,
-                        'Invigilation duty assigned', "You are {$def['label']} for {$what}: {$where}.");
-                    $sent++;
-                } catch (\Throwable $e) {
-                    Log::warning('COE invigilator notification failed', ['room' => $roomPk, 'role' => $role, 'exception' => $e->getMessage()]);
+                foreach ($pks as $pk) {
+                    $userId = $this->invigilatorLogin($def['faculty'], (int) $pk);
+                    if ($userId === null) {
+                        $missing++;
+                        continue;
+                    }
+                    try {
+                        $notifications->create($userId, 'coe_invigilation', 'Invigilation', (int) $roomPk,
+                            'Invigilation duty assigned', "You are {$def['label']} for {$what}: {$where}.");
+                        $sent++;
+                    } catch (\Throwable $e) {
+                        Log::warning('COE invigilator notification failed', ['room' => $roomPk, 'role' => $role, 'exception' => $e->getMessage()]);
+                    }
                 }
             }
         }
@@ -1368,14 +1433,12 @@ class VenueAllocationController extends Controller
         $facultyPks = DB::table('faculty_master')->where('employee_master_pk', $userId)->pluck('pk')->map(fn ($pk) => (int) $pk)->all();
 
         $result = DB::transaction(function () use ($id, $userId, $facultyPks) {
-            if (! DB::table('coe_seat_plan_venue_invigilators')->where('seat_plan_venue_pk', $id)->lockForUpdate()->exists()) {
-                return ['error' => 'You have no invigilation duty in this room.', 'code' => 404];
-            }
-            $room = $this->dutyRoom($id);
+            $people = $this->invigilatorsOf([$id], true)[$id] ?? [];
+            $room = $people === [] ? null : $this->dutyRoom($id);
             $mine = [];
             foreach (self::INVIGILATOR_ROLES as $role => $def) {
-                $pk = (int) ($room->{$def['column']} ?? 0);
-                if ($pk && ($def['faculty'] ? in_array($pk, $facultyPks, true) : $pk === $userId)) {
+                $pks = $people[$role] ?? [];
+                if ($def['faculty'] ? array_intersect($pks, $facultyPks) !== [] : in_array($userId, $pks, true)) {
                     $mine[$role] = $def;
                 }
             }
@@ -1386,13 +1449,11 @@ class VenueAllocationController extends Controller
                 return ['error' => 'A duty can be cancelled only before the exam date.', 'code' => 422];
             }
 
-            $table = DB::table('coe_seat_plan_venue_invigilators')->where('seat_plan_venue_pk', $id);
-            (clone $table)->update(array_fill_keys(array_column($mine, 'column'), null)
-                + ['modified_by' => Auth::id(), 'modified_date' => now()]);
-            $left = (clone $table)->first(array_column(self::INVIGILATOR_ROLES, 'column'));
-            if ($left && array_filter((array) $left) === []) {
-                $table->delete();
-            }
+            // Only this person leaves the role; others in the same role stay.
+            DB::table(self::INVIGILATORS)->where('seat_plan_venue_pk', $id)
+                ->where(fn ($w) => $w->where(fn ($m) => $m->where('role', 'mts')->where('employee_pk', $userId))
+                    ->when($facultyPks !== [], fn ($f) => $f->orWhere(fn ($m) => $m->where('role', '!=', 'mts')->whereIn('faculty_pk', $facultyPks))))
+                ->delete();
 
             return ['room' => $room, 'roles' => array_column($mine, 'label')];
         });
@@ -1436,15 +1497,20 @@ class VenueAllocationController extends Controller
             return collect();
         }
 
-        return $this->invigilatorRooms()
-            ->whereNotNull('inv.seat_plan_venue_pk')
+        $rooms = $this->invigilatorRooms()
+            ->whereIn('spv.pk', DB::table(self::INVIGILATORS)->select('seat_plan_venue_pk'))
             ->whereIn(DB::raw('DATE(COALESCE(dcm.exam_date, sp.exam_date))'), $dates)
             ->when($exceptRooms !== [], fn ($q) => $q->whereNotIn('spv.pk', $exceptRooms))
-            ->get(['spv.pk', 'vm.venue_name', 'sp.exam_name', DB::raw('DATE(COALESCE(dcm.exam_date, sp.exam_date)) as day'),
-                'inv.chief_faculty_pk', 'inv.invigilator_faculty_pk', 'inv.assistant_faculty_pk', 'inv.mts_employee_pk']);
+            ->get(['spv.pk', 'vm.venue_name', 'sp.exam_name', DB::raw('DATE(COALESCE(dcm.exam_date, sp.exam_date)) as day')]);
+        $held = $this->invigilatorsOf($rooms->pluck('pk')->all());
+
+        // Each room with its people: role => [pks].
+        return $rooms->each(function ($r) use ($held) {
+            $r->people = $held[(int) $r->pk] ?? [];
+        });
     }
 
-    /** Rooms of seating plans with their building, floor and invigilators — for Add Invigilators. */
+    /** Rooms of seating plans with their building and floor; who invigilates: invigilatorsOf(). */
     private function invigilatorRooms()
     {
         return DB::table('coe_seat_plan_venues as spv')
@@ -1453,8 +1519,7 @@ class VenueAllocationController extends Controller
             ->leftJoin('examination_drive_component_maps as dcm', 'dcm.id', '=', 'sp.examination_drive_component_map_id')
             ->leftJoinSub(ExamRooms::placements(), 'rp', 'rp.venue_id', '=', 'vm.venue_id')
             ->leftJoin('exam_building_master as eb', 'eb.pk', '=', 'vm.building_master_pk')
-            ->leftJoin('exam_floor_master as ef', 'ef.pk', '=', 'vm.floor_master_pk')
-            ->leftJoin('coe_seat_plan_venue_invigilators as inv', 'inv.seat_plan_venue_pk', '=', 'spv.pk');
+            ->leftJoin('exam_floor_master as ef', 'ef.pk', '=', 'vm.floor_master_pk');
     }
 
     /**
@@ -1654,31 +1719,36 @@ class VenueAllocationController extends Controller
     }
 
     /**
-     * Who invigilates one room of a plan, in role order; an unfilled role has a null name.
+     * Who invigilates one room of a plan, in role order: one entry per person (several Chief /
+     * Invigilator / Assistant may share a role), one entry with a null name for a role nobody holds.
      *
      * @return array<int, array{role: string, name: ?string}>
      */
     private function roomInvigilators(int $seatPlanVenuePk): array
     {
-        $inv = DB::table('coe_seat_plan_venue_invigilators as inv')
-            ->leftJoin('faculty_master as f1', 'f1.pk', '=', 'inv.chief_faculty_pk')
-            ->leftJoin('faculty_master as f2', 'f2.pk', '=', 'inv.invigilator_faculty_pk')
-            ->leftJoin('faculty_master as f3', 'f3.pk', '=', 'inv.assistant_faculty_pk')
-            ->leftJoin('employee_master as em', 'em.pk', '=', 'inv.mts_employee_pk')
-            ->where('inv.seat_plan_venue_pk', $seatPlanVenuePk)
-            // Faculty: full_name, else first/middle/last — as facultyOptions() names them.
-            ->first([
-                DB::raw("COALESCE(NULLIF(TRIM(f1.full_name), ''), TRIM(CONCAT_WS(' ', f1.first_name, f1.middle_name, f1.last_name))) as chief_name"), 'f1.faculty_code as chief_code',
-                DB::raw("COALESCE(NULLIF(TRIM(f2.full_name), ''), TRIM(CONCAT_WS(' ', f2.first_name, f2.middle_name, f2.last_name))) as invigilator_name"), 'f2.faculty_code as invigilator_code',
-                DB::raw("COALESCE(NULLIF(TRIM(f3.full_name), ''), TRIM(CONCAT_WS(' ', f3.first_name, f3.middle_name, f3.last_name))) as assistant_name"), 'f3.faculty_code as assistant_code',
-                DB::raw("TRIM(CONCAT_WS(' ', em.first_name, em.middle_name, em.last_name)) as mts_name"), 'em.emp_id as mts_code',
-            ]);
+        $people = $this->invigilatorsOf([$seatPlanVenuePk])[$seatPlanVenuePk] ?? [];
+        // Faculty: full_name, else first/middle/last — as facultyOptions() names them.
+        $faculty = DB::table('faculty_master')->whereIn('pk', $this->facultyIn($people) ?: [0])
+            ->get(['pk', 'faculty_code', DB::raw("COALESCE(NULLIF(TRIM(full_name), ''), TRIM(CONCAT_WS(' ', first_name, middle_name, last_name))) as name")])
+            ->keyBy('pk');
+        $mts = DB::table('employee_master')->whereIn('pk', ($people['mts'] ?? []) ?: [0])
+            ->get(['pk', 'emp_id as code', DB::raw("TRIM(CONCAT_WS(' ', first_name, middle_name, last_name)) as name")])
+            ->keyBy('pk');
 
         $out = [];
         foreach (self::INVIGILATOR_ROLES as $role => $def) {
-            $name = trim((string) ($inv->{$role . '_name'} ?? ''));
-            $code = trim((string) ($inv->{$role . '_code'} ?? ''));
-            $out[] = ['role' => $def['label'], 'name' => $name === '' ? null : $name . ($code !== '' ? " ({$code})" : '')];
+            $names = [];
+            foreach ($people[$role] ?? [] as $pk) {
+                $p = $def['faculty'] ? ($faculty[$pk] ?? null) : ($mts[$pk] ?? null);
+                $name = trim((string) ($p->name ?? ''));
+                $code = trim((string) ($def['faculty'] ? ($p->faculty_code ?? '') : ($p->code ?? '')));
+                if ($name !== '') {
+                    $names[] = $name . ($code !== '' ? " ({$code})" : '');
+                }
+            }
+            foreach ($names ?: [null] as $name) {
+                $out[] = ['role' => $def['label'], 'name' => $name];
+            }
         }
 
         return $out;
@@ -2188,19 +2258,18 @@ class VenueAllocationController extends Controller
     {
         $rooms = $this->invigilatorRooms()
             ->where('sp.pk', $plan->pk)
-            ->whereNotNull('inv.seat_plan_venue_pk')
             ->get(['spv.pk', 'vm.venue_name', DB::raw('COALESCE(rp.building_name, eb.building_name) as building_name'),
-                DB::raw('COALESCE(rp.floor_name, ef.floor_name) as floor_name'),
-                'inv.chief_faculty_pk', 'inv.invigilator_faculty_pk', 'inv.assistant_faculty_pk', 'inv.mts_employee_pk']);
-        if ($rooms->isEmpty()) {
+                DB::raw('COALESCE(rp.floor_name, ef.floor_name) as floor_name')]);
+        $held = $this->invigilatorsOf($rooms->pluck('pk')->all());
+        if ($held === []) {
             return [0, 0];
         }
 
-        $facultyPks = $rooms->flatMap(fn ($r) => [$r->chief_faculty_pk, $r->invigilator_faculty_pk, $r->assistant_faculty_pk])->filter()->unique()->all();
+        $facultyPks = collect($held)->flatMap(fn ($p) => $this->facultyIn($p))->unique()->all();
         $logins = DB::table('user_credentials')->select('user_id');
-        $facultyUser = DB::table('faculty_master')->whereIn('pk', $facultyPks)
+        $facultyUser = DB::table('faculty_master')->whereIn('pk', $facultyPks ?: [0])
             ->whereIn('employee_master_pk', $logins)->pluck('employee_master_pk', 'pk');
-        $mtsUser = DB::table('user_credentials')->whereIn('user_id', $rooms->pluck('mts_employee_pk')->filter()->all())
+        $mtsUser = DB::table('user_credentials')->whereIn('user_id', collect($held)->flatMap(fn ($p) => $p['mts'] ?? [])->all() ?: [0])
             ->distinct()->pluck('user_id')->flip();
 
         $paper = trim(($plan->subject_name ? $plan->subject_name . ' – ' : '') . $plan->exam_name);
@@ -2210,24 +2279,22 @@ class VenueAllocationController extends Controller
         foreach ($rooms as $room) {
             $where = implode(', ', array_filter([$room->building_name, $room->floor_name, $room->venue_name]));
             foreach (self::INVIGILATOR_ROLES as $role => $def) {
-                $pk = $room->{$def['column']};
-                if (! $pk) {
-                    continue;
-                }
-                $userId = $def['faculty'] ? ($facultyUser[$pk] ?? null) : (isset($mtsUser[$pk]) ? (int) $pk : null);
-                if ($userId === null) {
-                    $missing++;
-                    continue;
-                }
-                try {
-                    $notifications->create((int) $userId, 'coe_invigilation', 'Invigilation', (int) $room->pk,
-                        $reopened ? 'Seating plan reopened' : 'Invigilation duty assigned',
-                        $reopened
-                            ? "The seating plan for {$paper}{$date} ({$where}, {$def['label']}) has been reopened by COE and may change. You will be told again once it is frozen."
-                            : "You are {$def['label']} for {$paper}{$date}: {$where}.");
-                    $sent++;
-                } catch (\Throwable $e) {
-                    Log::warning('COE invigilator notification failed', ['plan' => $plan->pk, 'room' => $room->pk, 'role' => $role, 'exception' => $e->getMessage()]);
+                foreach ($held[(int) $room->pk][$role] ?? [] as $pk) {
+                    $userId = $def['faculty'] ? ($facultyUser[$pk] ?? null) : (isset($mtsUser[$pk]) ? (int) $pk : null);
+                    if ($userId === null) {
+                        $missing++;
+                        continue;
+                    }
+                    try {
+                        $notifications->create((int) $userId, 'coe_invigilation', 'Invigilation', (int) $room->pk,
+                            $reopened ? 'Seating plan reopened' : 'Invigilation duty assigned',
+                            $reopened
+                                ? "The seating plan for {$paper}{$date} ({$where}, {$def['label']}) has been reopened by COE and may change. You will be told again once it is frozen."
+                                : "You are {$def['label']} for {$paper}{$date}: {$where}.");
+                        $sent++;
+                    } catch (\Throwable $e) {
+                        Log::warning('COE invigilator notification failed', ['plan' => $plan->pk, 'room' => $room->pk, 'role' => $role, 'exception' => $e->getMessage()]);
+                    }
                 }
             }
         }
@@ -2248,21 +2315,16 @@ class VenueAllocationController extends Controller
             ->join('course_master as cm', 'cm.pk', '=', 'sp.course_master_pk')
             ->leftJoin('examination_drives as ed', 'ed.id', '=', 'dcm.examination_drive_id')
             ->where('sp.status', SeatPlan::STATUS_PUBLISHED)
-            ->where(function ($w) use ($facultyPks, $userId) {
-                $w->where('inv.mts_employee_pk', $userId);
-                if ($facultyPks !== []) {
-                    $w->orWhereIn('inv.chief_faculty_pk', $facultyPks)
-                        ->orWhereIn('inv.invigilator_faculty_pk', $facultyPks)
-                        ->orWhereIn('inv.assistant_faculty_pk', $facultyPks);
-                }
-            })
+            ->whereIn('spv.pk', DB::table(self::INVIGILATORS)->select('seat_plan_venue_pk')
+                ->where(fn ($w) => $w->where(fn ($m) => $m->where('role', 'mts')->where('employee_pk', $userId))
+                    ->when($facultyPks !== [], fn ($f) => $f->orWhere(fn ($m) => $m->where('role', '!=', 'mts')->whereIn('faculty_pk', $facultyPks)))))
             ->orderByRaw('COALESCE(dcm.exam_date, sp.exam_date) IS NULL, COALESCE(dcm.exam_date, sp.exam_date)')
             ->orderBy('vm.venue_name')
             ->get(['spv.pk', 'spv.seat_plan_pk', 'spv.venue_id', 'sp.subject_name', 'sp.exam_name', 'sp.batch', 'cm.course_name',
                 'ed.drive_name', 'dcm.exam_mode', DB::raw('DATE(COALESCE(dcm.exam_date, sp.exam_date)) as day'), 'vm.venue_name',
                 DB::raw('COALESCE(rp.building_name, eb.building_name) as building_name'),
-                DB::raw('COALESCE(rp.floor_name, ef.floor_name) as floor_name'),
-                'inv.chief_faculty_pk', 'inv.invigilator_faculty_pk', 'inv.assistant_faculty_pk', 'inv.mts_employee_pk']);
+                DB::raw('COALESCE(rp.floor_name, ef.floor_name) as floor_name')]);
+        $held = $this->invigilatorsOf($rows->pluck('pk')->all());
 
         $seated = DB::table('coe_seat_allocations')
             ->whereIn('seat_plan_pk', $rows->pluck('seat_plan_pk')->unique()->all())
@@ -2272,11 +2334,11 @@ class VenueAllocationController extends Controller
         $today = now()->toDateString();
         $text = fn ($v) => CourseParticipants::plainName($v);
 
-        $duties = $rows->map(function ($r) use ($facultyPks, $userId, $seated, $today, $text) {
+        $duties = $rows->map(function ($r) use ($facultyPks, $userId, $seated, $today, $text, $held) {
             $roles = [];
-            foreach (self::INVIGILATOR_ROLES as $def) {
-                $pk = (int) $r->{$def['column']};
-                if ($pk && ($def['faculty'] ? in_array($pk, $facultyPks, true) : $pk === $userId)) {
+            foreach (self::INVIGILATOR_ROLES as $role => $def) {
+                $pks = $held[(int) $r->pk][$role] ?? [];
+                if ($def['faculty'] ? array_intersect($pks, $facultyPks) !== [] : in_array($userId, $pks, true)) {
                     $roles[] = $def['label'];
                 }
             }
@@ -2451,7 +2513,6 @@ class VenueAllocationController extends Controller
             ->leftJoin('coe_venue_seat_layouts as vsl', 'vsl.venue_id', '=', 'spv.venue_id')
             ->leftJoin('examination_drive_component_maps as dcm', 'dcm.id', '=', 'sp.examination_drive_component_map_id')
             ->leftJoin('examination_drives as ed', 'ed.id', '=', 'dcm.examination_drive_id')
-            ->leftJoin('coe_seat_plan_venue_invigilators as inv', 'inv.seat_plan_venue_pk', '=', 'spv.pk')
             // A re-exam is not seated (the course keeps its venue): a plan made for one earlier is not listed.
             ->when(ReexamService::enabled(), fn ($q) => $q->where(fn ($w) => $w->whereNull('dcm.examination_drive_id')
                 ->orWhereNotIn('dcm.examination_drive_id', DB::table('coe_reexams')->select('reexam_drive_id'))))
@@ -2469,8 +2530,7 @@ class VenueAllocationController extends Controller
                 DB::raw('COALESCE(rp.building_name, eb.building_name) as building_name'),
                 DB::raw('COALESCE(rp.floor_name, ef.floor_name) as floor_name'),
                 'vsl.laptop_seats', 'vsl.scriber_seats', 'dcm.exam_type', 'ed.drive_name', 'dcm.examination_drive_id',
-                DB::raw('(inv.chief_faculty_pk IS NOT NULL OR inv.invigilator_faculty_pk IS NOT NULL OR inv.assistant_faculty_pk IS NOT NULL OR inv.mts_employee_pk IS NOT NULL) as has_invigilators'),
-                'inv.chief_faculty_pk', 'inv.invigilator_faculty_pk', 'inv.assistant_faculty_pk', 'inv.mts_employee_pk']);
+                DB::raw('EXISTS (SELECT 1 FROM ' . self::INVIGILATORS . ' inv WHERE inv.seat_plan_venue_pk = spv.pk) as has_invigilators')]);
 
         $counts = DB::table('coe_seat_allocations')
             ->whereIn('seat_plan_pk', $rows->pluck('seat_plan_pk')->unique()->all())
@@ -2515,29 +2575,15 @@ class VenueAllocationController extends Controller
                 'empty_laptop' => max(0, $availLaptop - $laptopReq),
                 'status' => (int) $r->status === SeatPlan::STATUS_PUBLISHED ? 'Frozen' : 'Pending',
                 'unallocated' => (int) $r->unallocated_count,
-                // An Offline Objective paper takes no invigilators.
-                // Not for an Offline Objective paper. A frozen plan keeps who it has: only a room
-                // with an empty role (e.g. a cancelled duty) opens it, to fill that role.
-                'invigilators' => $r->exam_type !== self::OFFLINE_OBJECTIVE && ((int) $r->status !== SeatPlan::STATUS_PUBLISHED
-                    || $this->hasEmptyRole($r)),
+                // Not for an Offline Objective paper. A frozen plan opens too: who it has stays,
+                // people can be added (a cancelled duty replaced; several per role since 2026-12-18).
+                'invigilators' => $r->exam_type !== self::OFFLINE_OBJECTIVE,
                 // Add Invigilators becomes Edit Invigilators once someone is assigned.
                 'has_invigilators' => (bool) $r->has_invigilators,
                 // Rooms of this plan still without an invigilator: Freeze stays disabled until none.
                 'freeze_blocked' => implode(', ', $noInvigilator[(int) $r->seat_plan_pk] ?? []),
             ];
         });
-    }
-
-    /** A room with a role its exam type takes and nobody holds. */
-    private function hasEmptyRole(object $r): bool
-    {
-        foreach (self::INVIGILATOR_ROLES as $role => $def) {
-            if (! $r->{$def['column']} && ! in_array($role, self::ROLES_NOT_TAKEN[$r->exam_type] ?? [], true)) {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     /** Course + batch pairs that have roll numbers — the only ones a plan can seat. */

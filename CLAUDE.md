@@ -37,6 +37,24 @@ Each COE change gets a line here; the details live in its section below.
   Dev DB note: `model_has_permissions` has its primary key on `permission_id` only, so one permission
   can be held directly by one user only; tests give permissions through a role.
 
+- **2026-12-18: Venue Allocation: several Chief / Invigilator / Assistant per room.** Add / Edit
+  Invigilators' Chief Invigilator, Invigilator and Assistant Invigilator cells are dropdowns with a
+  checkbox per name (Select2 multiple, list stays open, names as chips); no limit (decided). MTS stays
+  one per room (`INVIGILATOR_ROLES` `max`). Stored one row per person in the new
+  `coe_seat_plan_venue_invigilator_members` (room, `role`, `faculty_pk` | `employee_pk`; **migration
+  `2026_12_18_000001_create_coe_seat_plan_venue_invigilator_members_table`**, which copies the old
+  rows); `coe_seat_plan_venue_invigilators` is left in place, no longer read or written. Read through
+  `VenueAllocationController::invigilatorsOf()` (room => role => [pks]). Request: a role as a pk or a
+  list of pks. Rules unchanged otherwise: one role per person in a room, one room a day, Offline
+  Objective none, Online Objective no Assistant. The header picker ticks a person into every room of
+  the subject where free (unticking takes them off again). **Frozen plan:** nobody assigned can be
+  taken off (no × on their chip), people can be added to any role (MTS only when empty), so Edit
+  Invigilators is offered on every frozen row (was: only with an empty role, which no longer means
+  "someone cancelled"); each added person gets "Invigilation duty assigned". Cancel Duty removes only
+  that person. View / Print list one line per person (Print: a signature row each). Tests:
+  `CoeVenueAllocationFlowTest::test_a_room_takes_several_chief_invigilators_and_assistants_but_one_mts`,
+  `test_a_frozen_plan_keeps_its_invigilators_and_takes_more`.
+
 - **2026-12-17: Result Entry: attendance comes from the attendance module.** Faculty Result Entry
   no longer takes Present / Absent from the faculty. `ExamAttendance::forColumns()` reads the OT's
   attendance on a **timetable session of the drive's course + the component's subject on the exam
@@ -1529,6 +1547,9 @@ system row excluded); the subject's faculty writes them all.
   desk: laptop desk if needed (else Room Master laptop count caps it), scriber desk for
   scriber OTs, seat gap first. The seat becomes `is_manual`; the OT's
   `coe_seat_plan_venue_ots` listing follows them. Other OTs are not re-seated.
+- **Invigilators** (`coe_seat_plan_venue_invigilator_members`, one row per person, since 2026-12-18):
+  several Chief / Invigilator / Assistant (faculty) per room, one MTS (employee); read with
+  `invigilatorsOf()`, never the old `coe_seat_plan_venue_invigilators` columns.
 - Saving is **blocked if any OT is left without a seat**; freeze (publish) also needs
   zero unseated. Manual rows hide OTs/rooms already picked in other rows (client-side,
   re-checked on the server). **Unfreeze** (COE / Super Admin, 2026-12-07) reopens a frozen plan.
