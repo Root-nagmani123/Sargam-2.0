@@ -744,6 +744,10 @@ private function buildDisciplineExportData(Request $request): array
         'created_date'      => 'created_date',
         'status'            => 'status',
     ];
+    // Sorting by a hidden column would still reveal which memo carries the larger mark.
+    if ($hideSubmitted) {
+        unset($sortableColumns['submitted']);
+    }
 
     $memos = MemoDiscipline::with([
             'course:pk,course_name',
@@ -1382,7 +1386,7 @@ private function buildDisciplineExportData(Request $request): array
             ->where('pk', '!=', $memo->pk)
             ->where('minor_major', 1)->count();
 
-        return response()->json([
+        $payload = [
             'pk'                      => $memo->pk,
             'course_master_pk'        => $memo->course_master_pk,
             'course_name'             => $memo->course->course_name ?? 'N/A',
@@ -1396,7 +1400,14 @@ private function buildDisciplineExportData(Request $request): array
             'disciplines'             => $disciplines,
             'major_count'             => $majorCount,
             'minor_count'             => $minorCount,
-        ]);
+        ];
+
+        // The route admits any login, so an OT could read the mark here while it is hidden.
+        if ($this->hidesSubmittedMarks()) {
+            unset($payload['mark_deduction_submit']);
+        }
+
+        return response()->json($payload);
     }
 
     public function update(Request $request, $id)

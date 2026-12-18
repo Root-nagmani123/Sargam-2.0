@@ -2,7 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Exports\DisciplineMemoExport;
 use App\Models\MemoDiscipline;
+use Illuminate\Support\Facades\DB;
+use Maatwebsite\Excel\Facades\Excel;
 use Tests\Feature\Concerns\RollsBackAgainstAppDatabase;
 use Tests\TestCase;
 
@@ -15,6 +18,7 @@ class DisciplineOtSubmittedMarksFlagTest extends TestCase
     use RollsBackAgainstAppDatabase;
 
     private const OT_PAGE = '/memo/discipline/my-memos';
+
     private const SWITCH = '/memo/discipline/ot-marks-visibility';
 
     public function test_ot_page_hides_submitted_marks_until_the_flag_is_on(): void
@@ -53,5 +57,73 @@ class DisciplineOtSubmittedMarksFlagTest extends TestCase
             ->assertRedirect();
 
         $this->assertTrue(MemoDiscipline::otCanSeeSubmittedMarks());
+    }
+
+    public function test_the_edit_payload_omits_the_hidden_mark_for_an_officer_trainee(): void
+    {
+        $ot = $this->officerTrainee();
+        $pk = $this->memoFor($ot, '13.37');
+        $url = "/memo/discipline/edit/{$pk}";
+
+        MemoDiscipline::setOtCanSeeSubmittedMarks(false, null);
+        $this->as($ot, ['Student-OT'])->getJson($url)->assertOk()->assertJsonMissingPath('mark_deduction_submit');
+        $this->as($this->staffWithRole('Super Admin'), ['Super Admin'])->getJson($url)
+            ->assertOk()->assertJsonPath('mark_deduction_submit', '13.37');
+
+        MemoDiscipline::setOtCanSeeSubmittedMarks(true, null);
+        $this->as($ot, ['Student-OT'])->getJson($url)->assertJsonPath('mark_deduction_submit', '13.37');
+    }
+
+    public function test_an_officer_trainee_export_cannot_be_ordered_by_the_hidden_mark(): void
+    {
+        $ot = $this->officerTrainee();
+        // Inserted low mark first, so the default order (pk desc) and "submitted asc" disagree.
+        $low = $this->memoFor($ot, '1');
+        $high = $this->memoFor($ot, '9');
+        $query = ['from_date' => '', 'to_date' => '', 'sort_col' => 'submitted', 'sort_dir' => 'asc'];
+
+        MemoDiscipline::setOtCanSeeSubmittedMarks(false, null);
+        $this->assertSame([$high, $low], $this->exportedOrder($ot, $query, [$low, $high]));
+
+        MemoDiscipline::setOtCanSeeSubmittedMarks(true, null);
+        $this->assertSame([$low, $high], $this->exportedOrder($ot, $query, [$low, $high]));
+    }
+
+    /** A Memo Sent discipline memo for $ot in one of their courses, or the test is skipped. */
+    private function memoFor($ot, string $mark): int
+    {
+        $course = DB::table('student_master_course__map')->where('student_master_pk', $ot->user_id)->value('course_master_pk');
+        $discipline = DB::table('discipline_master')->where('active_inactive', 1)->value('pk');
+        if (! $course || ! $discipline) {
+            $this->markTestSkipped('needs an officer trainee with a course and an active discipline');
+        }
+
+        return (int) DB::table('discipline_memo_status')->insertGetId([
+            'course_master_pk' => $course,
+            'date' => now()->toDateString(),
+            'discipline_master_pk' => $discipline,
+            'mark_deduction_submit' => $mark,
+            'student_master_pk' => $ot->user_id,
+            'minor_major' => 1,
+            'status' => 2,
+        ]);
+    }
+
+    /** The order the OT's Excel export lists $pks in. */
+    private function exportedOrder($ot, array $query, array $pks): array
+    {
+        Excel::fake();
+        Excel::matchByRegex();
+        $this->as($ot, ['Student-OT'])->get('/memo/discipline/export-csv?'.http_build_query($query))->assertOk();
+
+        $order = null;
+        Excel::assertDownloaded('/^send-discipline-memo-.*\.xlsx$/', function (DisciplineMemoExport $export) use (&$order, $pks) {
+            $memos = (new \ReflectionProperty(DisciplineMemoExport::class, 'memos'))->getValue($export);
+            $order = $memos->pluck('pk')->map(fn ($pk) => (int) $pk)->intersect($pks)->values()->all();
+
+            return true;
+        });
+
+        return $order;
     }
 }
