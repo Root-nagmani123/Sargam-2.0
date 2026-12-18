@@ -42,6 +42,16 @@ class EstateSharedBillSplitTest extends TestCase
         }
     }
 
+    public function test_licence_fee_is_whole_for_one_occupant_and_half_each_for_two_or_more(): void
+    {
+        $this->assertSame([10000.0], EstateSharedBillSplit::licenceShares(10000, 1));
+        $this->assertSame([5000.0, 5000.0], EstateSharedBillSplit::licenceShares(10000, 2));
+        $this->assertSame([5000.0, 5000.0, 5000.0], EstateSharedBillSplit::licenceShares(10000, 3));
+        $this->assertSame([5000.0, 5000.0, 5000.0, 5000.0], EstateSharedBillSplit::licenceShares(10000, 4));
+        $this->assertSame([5880.13, 5880.13], EstateSharedBillSplit::licenceShares(11760.25, 2), 'half of odd paise rounds up');
+        $this->assertSame([], EstateSharedBillSplit::licenceShares(10000, 0));
+    }
+
     public function test_room_units_are_the_longest_window_among_occupant_rows(): void
     {
         // A was there all month (300 units); B moved in mid-month (120 units on the same meter).

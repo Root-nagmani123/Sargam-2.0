@@ -6,8 +6,9 @@ namespace App\Support;
  * Money rules for a shared room's bill (Others chain — Himachal Avas, Cozy Cot, ...).
  *
  * Agreed with the Estate section on 2026-11-28:
- *  - Each component (licence fee, water, electricity) is divided EQUALLY among the occupants
- *    active in the room when the bill is generated.
+ *  - Electricity is divided EQUALLY among the occupants active in the room when the bill is
+ *    generated. Water is not divided (2026-12-15). Licence fee: see licenceShares() (2026-12-17:
+ *    one occupant pays it all, two or more pay half each).
  *  - Electricity is priced on the ROOM's units (the meter belongs to the room), and only the
  *    resulting amount is divided. Slabs are progressive, so pricing each occupant's 1/n of the
  *    units would put everyone in a lower slab and under-recover the room's bill.
@@ -41,6 +42,27 @@ class EstateSharedBillSplit
         }
 
         return $shares;
+    }
+
+    /**
+     * Licence fee each occupant of a shared room pays (decided with the Estate section, 2026-12-17).
+     * The fee is not divided among the occupants: one occupant pays the whole fee, and when there are
+     * two or more, EACH pays half of it, however many there are. Licence 10000: 1 → [10000],
+     * 2 → [5000, 5000], 3 → [5000, 5000, 5000], 4 → four × 5000.
+     * Half of an odd paise amount rounds up (5880.125 → 5880.13).
+     *
+     * @return array<int, float> one amount per occupant, index 0..$occupants-1
+     */
+    public static function licenceShares(float $licenceFee, int $occupants): array
+    {
+        if ($occupants < 1) {
+            return [];
+        }
+        if ($occupants === 1) {
+            return [round($licenceFee, 2)];
+        }
+
+        return array_fill(0, $occupants, round($licenceFee / 2, 2));
     }
 
     /**

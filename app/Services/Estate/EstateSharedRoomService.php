@@ -221,7 +221,8 @@ class EstateSharedRoomService
      * Re-price every occupant's bill row of a shared room for one bill month.
      *
      * Electricity: room units (largest per-row units, per meter) priced with $slabCharge, then split.
-     * Licence fee / water: today's Define House amounts split — but an issued (verified) row keeps
+     * Licence fee: today's Define House amount split. Water: today's Define House amount, NOT split — it is
+     * the per-occupant amount for a shared room. An issued (verified) row keeps
      * its amounts, the same rule {@see EstateBillCharges} applies to single-occupant bills.
      * Rows are recomputed from their readings every time, so calling this twice gives the same result.
      *
@@ -279,8 +280,11 @@ class EstateSharedRoomService
         $shares2 = EstateSharedBillSplit::splitEqually($elec2, $n);
 
         $master = $house ? EstateBillCharges::fromHouseMaster($house->water_charge ?? null, $house->licence_fee ?? null) : [];
-        $waterShares = isset($master['water_charges']) ? EstateSharedBillSplit::splitEqually($master['water_charges'], $n) : null;
-        $licenceShares = isset($master['licence_fees']) ? EstateSharedBillSplit::splitEqually($master['licence_fees'], $n) : null;
+        // Water is NOT split: in a shared room Define House water_charge is the per-occupant amount, and
+        // the Estate admin sets it from Generate Estate Bill for Other (updateSharedRoomWaterChargeForOther).
+        $waterEach = $master['water_charges'] ?? null;
+        // Licence fee is not divided: one occupant pays it all, two or more pay half each (2026-12-17).
+        $licenceShares = isset($master['licence_fees']) ? EstateSharedBillSplit::licenceShares((float) $master['licence_fees'], $n) : null;
 
         $updated = 0;
         foreach ($occupants as $i => $possPk) {
@@ -295,8 +299,8 @@ class EstateSharedRoomService
                 'electricty_charges' => round($shares1[$i] + $shares2[$i], 2),
             ];
             if (! EstateBillCharges::isIssuedBill($row->notify_employee_status ?? 0)) {
-                if ($waterShares !== null) {
-                    $update['water_charges'] = $waterShares[$i];
+                if ($waterEach !== null) {
+                    $update['water_charges'] = $waterEach;
                 }
                 if ($licenceShares !== null) {
                     $update['licence_fees'] = $licenceShares[$i];

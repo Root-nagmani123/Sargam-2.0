@@ -140,7 +140,7 @@
                         <div class="col-md-6">
                             <label for="max_occupants" class="form-label">Max Occupants (shared room)</label>
                             <input type="number" class="form-control" id="max_occupants" name="max_occupants" value="1" step="1" min="1" max="10">
-                            <small class="text-muted">1 = not shared. For Others accommodation shared by 2&ndash;3 employees (Himachal Avas, Cozy Cot, ...); each occupant gets an equal share of the bill.</small>
+                            <small class="text-muted">1 = not shared. For Others accommodation shared by 2&ndash;3 employees (Himachal Avas, Cozy Cot, ...); electricity is split equally; licence fee: one occupant pays it all, two or more pay half each; Water Charges is per occupant (not split) and can also be set from Generate Estate Bill for Other.</small>
                         </div>
                         @endif
                     </div>

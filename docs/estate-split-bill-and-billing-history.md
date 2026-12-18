@@ -4,7 +4,7 @@ Date: 2026-11-28 · Module: Estate (Admin role) · Chains: **Others** (split bil
 
 Requirement:
 - **A.** Rooms shared by 2–3 "Others" employees (Himachal Avas, Cozy Cot, …) get a separate monthly bill
-  per occupant, with the room's Licence Fee, Water and Electricity divided among them.
+  per occupant, with the room's Electricity divided among them; Licence Fee is whole for one occupant and half each for two or more, Water is per occupant.
 - **B.** An employee's previous bills must survive a room change, a return or a reassignment, and keep
   their original room number.
 
@@ -14,7 +14,7 @@ Requirement:
 
 | Question | Decision |
 | --- | --- |
-| How is a room's bill divided? | **Equally** among the occupants in the room at the end of the bill month. |
+| How is a room's bill divided? | Electricity: **equally** among the occupants in the room at the end of the bill month. **Licence fee is not divided** (decided 2026-12-17): one occupant pays the whole fee; with 2 or more, **each pays half** (10000 → 5000 each, whether 2, 3 or 4 live there). **Water is not divided** (decided 2026-12-15, see §4.1). |
 | Electricity slab | Slab is applied to the **room's total units**, then the amount is divided. (Pricing each person's share of units would put everyone in a lower slab and under-recover.) |
 | Which rooms can be shared, and by how many? | A per-room capacity on **Define House**: `estate_house_master.max_occupants`. Column is DBA-owned (see §2). |
 | Part B scope | Both chains: Others and LBSNAA. |
@@ -81,12 +81,13 @@ Possession for Others → Add          ← one possession row PER occupant, same
 Update Meter Reading of Other        ← the room shows as ONE row: "A, B (shared room)"
   • enter the reading once
   • server copies it to every room-mate's bill row (expandSharedRoomReadingsOther)
-  • after saving: resplitMonth() prices the room and divides it
+  • after saving: resplitMonth() prices the room and divides it (water is not divided)
       │
       ▼
 Generate Estate Bill for Other / My Estate Bill / Print
   • one bill per occupant, house shows "HA-01 (shared room, 1/3 share)"
   • Verify / Draft / Print work per occupant exactly as before
+  • Water Charge is an input on shared-room rows (§4.1)
 ```
 
 ### How a month is priced — `EstateSharedRoomService::resplitMonth()`
@@ -96,7 +97,7 @@ For room *R* and bill month *M*:
 1. **Occupants** are the possessions on *R* with possession date ≤ last day of *M*, and either still active or returned **after** *M*. Call the count *n*.
 2. **Room units** for each meter = the largest units on any occupant's row for *M*. Someone who moved in mid-month starts from their possession reading, so the longest window is the room's.
 3. **Electricity** = slab(room units) for each meter, divided into *n* equal shares.
-4. **Licence fee and water** = the current Define House amounts, divided into *n* shares. A row that is already **verified** (`notify_employee_status = 1`) keeps its licence and water amounts. This is the same rule `EstateBillCharges` applies to single bills.
+4. **Licence fee** = the current Define House amount *L*: *L* when *n* = 1, else *L* ÷ 2 for **each** occupant, however many (`EstateSharedBillSplit::licenceShares()`, decided 2026-12-17; half of odd paise rounds up). **Water** = the current Define House amount, **not divided**: for a shared room, Define House `water_charge` is the per-occupant amount. A row that is already **verified** (`notify_employee_status = 1`) keeps its licence and water amounts. This is the same rule `EstateBillCharges` applies to single bills.
 5. `sharing_count = n` on each row, once that column exists.
 
 The function always recomputes from readings, so running it twice gives the same result. It runs after:
@@ -104,7 +105,50 @@ an allotment into the room, a room change, a return (Return House or Mark Return
 meter-reading save that touches the room.
 
 Example: HA-01 has licence 11760, water 20 and 300 units in November, and A and B live there all month.
-Each pays 5880 + 10 + slab(300)/2.
+Each pays 5880 + 20 + slab(300)/2. If C also lives there, each of the three pays 5880 + 20 + slab(300)/3.
+
+
+### 4.1 Water charge in a shared room — set by the Estate admin (2026-12-15)
+
+Decided with the Estate section: water in a shared room is **per occupant, not split**, and the admin sets it by hand.
+
+- **Where:** Generate Estate Bill for Other → Show. On a shared-room bill that is not yet verified, the
+  Water Charge cell is an input with a **Save** button. Non-shared rooms and verified bills stay read-only.
+- **What Save does** (`EstateController::updateSharedRoomWaterChargeForOther`, route
+  `admin.estate.generate-estate-bill-for-other.water-charge`). Example: 3 people share a room and the
+  admin enters 10 on one bill.
+  - Every room-mate's bill for the **same bill month** gets 10, as long as it is not yet verified. Other months are not touched.
+  - A room-mate's bill that is already **verified** keeps its amount, and the message names it.
+  - **Define House** `water_charge` for the room becomes 10. Later bills and re-splits use it, so a
+    meter-reading save after this does not undo the admin's amount.
+  - The bill on which Save was pressed must itself be unverified. If it is verified, the request is refused (422).
+- **Audit:** each changed bill row and the Define House change are written to the application log.
+  This is the same channel as `logEstateBillChargeChange`.
+- **Side effect to know:** Define House is shared by all months. If a later bill month has unverified
+  bills, they pick up the new amount the next time that month is re-split or its meter reading is saved.
+
+
+### 4.2 Allot several occupants to a shared room in one save (2026-12-15)
+
+Possession for Others → Add. Pick the room first (Campus → … → House No.).
+
+- **Shared room with free places:** Requester Name becomes a multi-select. It is capped at the free places
+  (capacity − active occupants), so with 3 places and 1 taken, up to 2 can be picked. Allotment date,
+  possession date and meter reading are entered once and used for everyone, because the room has one meter.
+- **Non-shared room, or Edit:** the single-requester form, unchanged.
+- **One-by-one still works:** someone who moves in later is added the usual way into a remaining free place.
+- **Each person still gets their own possession row and initial bill row.** Bills, Return House, room change
+  and history stay per person. That month's bills are re-split once, after everyone is added.
+- **All-or-nothing:** nobody is allotted if any of these is true, and the message says why:
+  - a selected requester already has an active possession;
+  - more people were picked than places are free;
+  - several people were picked for a room that is not shared.
+
+  The dropdown already hides requesters with an active possession, so the first case only arises from a
+  stale page. The room row is locked while saving, so two admins filling the last places at the same time
+  cannot overfill the room.
+- Code: `EstateController::storeSharedRoomPossessions()`, reached from `storePossession()` when the form sends
+  `estate_other_req_pks[]`. The form JS is `setRequesterMode()` in `estate_possession_view.blade.php`.
 
 ---
 

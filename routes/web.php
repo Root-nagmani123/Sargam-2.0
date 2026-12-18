@@ -1956,6 +1956,7 @@ Route::middleware(['auth'])->prefix('admin/estate')->name('admin.estate.')->grou
     Route::get('generate-estate-bill-for-other/data', [EstateController::class, 'getGenerateEstateBillForOtherData'])->name('generate-estate-bill-for-other.data');
     Route::post('generate-estate-bill-for-other/verify-selected', [EstateController::class, 'verifySelectedBillsForOther'])->name('generate-estate-bill-for-other.verify-selected');
     Route::post('generate-estate-bill-for-other/save-as-draft', [EstateController::class, 'saveAsDraftBillsForOther'])->name('generate-estate-bill-for-other.save-as-draft');
+    Route::post('generate-estate-bill-for-other/water-charge', [EstateController::class, 'updateSharedRoomWaterChargeForOther'])->name('generate-estate-bill-for-other.water-charge');
 
     Route::get('return-house', [EstateController::class, 'returnHouse'])->name('return-house');
     Route::get('return-house/employees', [EstateController::class, 'getReturnHouseEmployees'])->name('return-house.employees');
@@ -1969,6 +1970,7 @@ Route::middleware(['auth'])->prefix('admin/estate')->name('admin.estate.')->grou
     Route::get('generate-estate-bill-for-other/data', [EstateController::class, 'getGenerateEstateBillForOtherData'])->name('generate-estate-bill-for-other.data');
     Route::post('generate-estate-bill-for-other/verify-selected', [EstateController::class, 'verifySelectedBillsForOther'])->name('generate-estate-bill-for-other.verify-selected');
     Route::post('generate-estate-bill-for-other/save-as-draft', [EstateController::class, 'saveAsDraftBillsForOther'])->name('generate-estate-bill-for-other.save-as-draft');
+    Route::post('generate-estate-bill-for-other/water-charge', [EstateController::class, 'updateSharedRoomWaterChargeForOther'])->name('generate-estate-bill-for-other.water-charge');
 
     Route::get('return-house', [EstateController::class, 'returnHouse'])->name('return-house');
     Route::get('return-house/employees', [EstateController::class, 'getReturnHouseEmployees'])->name('return-house.employees');

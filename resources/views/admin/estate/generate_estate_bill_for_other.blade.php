@@ -168,6 +168,67 @@ $(document).ready(function() {
         return div.innerHTML;
     }
 
+    // Shared room: Water Charge is per occupant and the Estate admin sets it here. Saving one bill sets
+    // the same amount on every room-mate's unverified bill of this month and in Define House.
+    function waterCell(row) {
+        var amount = (row.water_charges != null && row.water_charges !== '') ? parseFloat(row.water_charges) : 0;
+        if (!row.water_editable) {
+            return '<td data-order="' + amount + '">' + formatMoney(row.water_charges) + '</td>';
+        }
+        return '<td data-order="' + amount + '">' +
+            '<span class="d-none">' + formatMoney(amount) + '</span>' +
+            '<div class="input-group input-group-sm flex-nowrap" style="min-width: 150px;">' +
+                '<span class="input-group-text">₹</span>' +
+                '<input type="number" class="form-control water-charge-input" min="0" max="99999.99" step="0.01"' +
+                    ' value="' + escapeHtml(amount.toFixed(2)) + '" data-pk="' + escapeHtml(row.pk) + '"' +
+                    ' aria-label="Water charge per occupant" title="Shared room: water charge per occupant">' +
+                '<button type="button" class="btn btn-outline-primary btn-save-water" data-pk="' + escapeHtml(row.pk) + '" title="Save for all occupants of this room">Save</button>' +
+            '</div>' +
+            '</td>';
+    }
+
+    $(document).on('click', '#billForOtherTable .btn-save-water', function() {
+        var btn = $(this);
+        var input = btn.closest('td').find('.water-charge-input');
+        var value = (input.val() || '').toString().trim();
+        if (value === '' || isNaN(value) || parseFloat(value) < 0) {
+            showStatusMessage('Please enter a valid water charge (0 or more).', 'warning');
+            input.trigger('focus');
+            return;
+        }
+        if (!confirm('Set water charge ₹ ' + parseFloat(value).toFixed(2) + ' for every occupant of this room for this month (unverified bills) and in Define House?')) {
+            return;
+        }
+        btn.prop('disabled', true);
+        $.ajax({
+            url: "{{ route('admin.estate.generate-estate-bill-for-other.water-charge') }}",
+            type: 'POST',
+            data: { pk: btn.data('pk'), water_charges: value, _token: '{{ csrf_token() }}' },
+            dataType: 'json',
+            success: function(res) {
+                btn.prop('disabled', false);
+                showStatusMessage(res.message || 'Water charge saved.', (res.locked && res.locked.length) ? 'warning' : 'success');
+                loadBillForOther();
+            },
+            error: function(xhr) {
+                btn.prop('disabled', false);
+                var j = xhr.responseJSON || {};
+                var msg = j.message || 'Failed to save water charge.';
+                if (j.errors) {
+                    msg = Object.keys(j.errors).map(function(k) { return j.errors[k][0]; }).join(' ');
+                }
+                showStatusMessage(msg, 'error');
+            }
+        });
+    });
+
+    $(document).on('keydown', '#billForOtherTable .water-charge-input', function(e) {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            $(this).closest('td').find('.btn-save-water').trigger('click');
+        }
+    });
+
     function buildColumnToggle() {
         if (!dataTableInstance) return;
         var table = dataTableInstance;
@@ -234,7 +295,7 @@ $(document).ready(function() {
                             '<td>' + escapeHtml(row.unit_consumed ?? '—') + '</td>' +
                             '<td>' + formatMoney(row.total_charge) + '</td>' +
                             '<td>' + formatMoney(row.licence_fee) + '</td>' +
-                            '<td>' + formatMoney(row.water_charges) + '</td>' +
+                            waterCell(row) +
                             '<td class="fw-semibold">' + formatMoney(row.grand_total) + '</td>' +
                             '</tr>'
                         );
@@ -298,6 +359,7 @@ $(document).ready(function() {
                 var cellHtml = '';
                 if (cellNode) {
                     var $cell = $(cellNode).clone();
+                    $cell.find('.input-group').remove(); // editable water charge: print keeps the plain amount
                     $cell.find('input, button, select, textarea').remove();
                     $cell.find('a.btn, .btn, .form-check-input').remove();
                     cellHtml = ($cell.html() || '').trim();
