@@ -8,7 +8,10 @@
  * the two Ctrl+F2 handlers no longer undo each other (one removed); the trigger moves focus into
  * the panel; the second skip-link Tab lands on the trigger; Text-to-Speech also reads keyboard
  * focus and keyboard selections, and prefers installed (local) voices. CSS: trigger label on focus.
- * resetSettings() no longer re-parses page text (innerHTML) on load, which stripped page handlers. */
+ * resetSettings() no longer re-parses page text (innerHTML) on load, which stripped page handlers.
+ * Panel Tab order: the template's tabindex 1-16 are set to 0 (screen order), Tab/Shift+Tab wrap
+ * inside the open panel (aria-modal), and the skip-link Tab handler leaves an open panel alone.
+ * The two decorative <img alt="icon"> are alt="" (the skip link was named "icon Open the ..."). */
 // Runs `fn` on DOM ready, or immediately if the DOM already parsed (needed for async/defer scripts).
 const ux4gScriptElement = document.currentScript;
 function ux4gOnReady(fn) {
@@ -890,7 +893,7 @@ ux4gOnReady(function () {
     <button tabindex="1" aria-label="Accessibility Options" data-uw-trigger="true" aria-haspopup="dialog"
         aria-controls="uw-main" aria-expanded="false" id="uw-widget-custom-trigger" class="ux4g-accessibility-uw-widget-custom-trigger">
         <label class="ux4g-accessibility-short-key">Ctrl+F2</label>
-        <img alt="icon" loading="lazy"
+        <img alt="" loading="lazy"
             src="data:image/svg+xml,%0A%3Csvg width='32' height='32' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cg clip-path='url(%23clip0_1_1506)' fill='%23fff'%3E%3Cpath d='M16 7a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z'/%3E%3Cpath d='M27 7.05l-.028.008-.026.008a7.112 7.112 0 0 0-.188.055c-1.163.341-6.808 1.933-10.785 1.933-3.696 0-8.83-1.375-10.472-1.842A4.61 4.61 0 0 0 5 7.05c-1.188-.313-2 .893-2 1.996 0 1.092.98 1.612 1.972 1.985v.017l5.95 1.86c.609.232.771.47.85.677.259.662.053 1.972-.02 2.43l-.363 2.812L9.378 29.84l-.017.092-.014.08c-.145 1.009.596 1.988 2 1.988 1.225 0 1.766-.846 2-1.996.234-1.15 1.75-9.848 2.625-9.848s2.677 9.848 2.677 9.848c.235 1.15.775 1.996 2 1.996 1.408 0 2.15-.984 2-1.996a3.591 3.591 0 0 0-.047-.254l-2.04-10.92-.361-2.813c-.262-1.638-.052-2.18.02-2.306a.07.07 0 0 0 .005-.01c.067-.125.375-.405 1.092-.674l5.58-1.95c.034-.01.068-.02.101-.033 1-.375 2-.894 2-1.996 0-1.102-.811-2.31-1.999-1.998z'/%3E%3C/g%3E%3Cdefs%3E%3CclipPath id='clip0_1_1506'%3E%3Cpath fill='%23fff' d='M0 0h32v32H0z'/%3E%3C/clipPath%3E%3C/defs%3E%3C/svg%3E" />
         <span>Accessibility Options</span>
     </button>
@@ -898,7 +901,7 @@ ux4gOnReady(function () {
     <div id="accessibility-overlay">
         <button id="open-the-accessibility-menu" class="ux4g-accessibility-skip-link">
             <span class="ux4g-accessibility-icon-open-accessibile">
-                <img alt="icon" loading="lazy"
+                <img alt="" loading="lazy"
                     src="data:image/svg+xml,%0A%3Csvg width='32' height='32' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cg clip-path='url(%23clip0_1_1506)' fill='%23fff'%3E%3Cpath d='M16 7a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z'/%3E%3Cpath d='M27 7.05l-.028.008-.026.008a7.112 7.112 0 0 0-.188.055c-1.163.341-6.808 1.933-10.785 1.933-3.696 0-8.83-1.375-10.472-1.842A4.61 4.61 0 0 0 5 7.05c-1.188-.313-2 .893-2 1.996 0 1.092.98 1.612 1.972 1.985v.017l5.95 1.86c.609.232.771.47.85.677.259.662.053 1.972-.02 2.43l-.363 2.812L9.378 29.84l-.017.092-.014.08c-.145 1.009.596 1.988 2 1.988 1.225 0 1.766-.846 2-1.996.234-1.15 1.75-9.848 2.625-9.848s2.677 9.848 2.677 9.848c.235 1.15.775 1.996 2 1.996 1.408 0 2.15-.984 2-1.996a3.591 3.591 0 0 0-.047-.254l-2.04-10.92-.361-2.813c-.262-1.638-.052-2.18.02-2.306a.07.07 0 0 0 .005-.01c.067-.125.375-.405 1.092-.674l5.58-1.95c.034-.01.068-.02.101-.033 1-.375 2-.894 2-1.996 0-1.102-.811-2.31-1.999-1.998z'/%3E%3C/g%3E%3Cdefs%3E%3CclipPath id='clip0_1_1506'%3E%3Cpath fill='%23fff' d='M0 0h32v32H0z'/%3E%3C/clipPath%3E%3C/defs%3E%3C/svg%3E" />
             </span>
             <strong>Open the accessibility option</strong>
@@ -909,6 +912,8 @@ ux4gOnReady(function () {
 </html>`;
   document.body.insertAdjacentHTML("beforeend", widgetHTML);
   document.getElementById("uw-main").inert = true; // Sargam: starts closed, see closePanel()
+  // Sargam: the template's tabindex 1-16 made Tab visit the panel in number order, not screen order
+  document.querySelectorAll("#uw-main [tabindex]").forEach(el => { if (el.tabIndex > 0) el.setAttribute("tabindex", "0"); });
   ux4gOnReady(loadSettings);
   document.addEventListener("scroll", function () {
     detectRouteChange();
@@ -1058,6 +1063,21 @@ ux4gOnReady(function () {
     const panel = document.getElementById("uw-main");
     return !!panel && !panel.inert;
   }
+
+  // Sargam: the panel is an aria-modal dialog, so Tab and Shift+Tab wrap inside it while it is open.
+  // Registered before the skip-link Tab handler, which must not see a Tab taken here.
+  document.addEventListener("keydown", function (e) {
+    const panel = document.getElementById("uw-main");
+    if (e.key !== "Tab" || !isPanelOpen() || !panel.contains(document.activeElement)) return;
+    const items = [...panel.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')]
+      .filter(el => !el.disabled && (el.checkVisibility ? el.checkVisibility({ visibilityProperty: true }) : el.getClientRects().length > 0));
+    if (!items.length) return;
+    const edge = e.shiftKey ? items[0] : items[items.length - 1];
+    if (document.activeElement !== edge) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    (e.shiftKey ? items[items.length - 1] : items[0]).focus();
+  });
 
   function openPanel() {
     const panel = document.getElementById("uw-main");
@@ -1326,7 +1346,7 @@ ux4gOnReady(function () {
     let menuClosedByEscape = false;
 
     document.addEventListener("keydown", function (e) {
-      if (e.key !== "Tab" || menuOpened) return;
+      if (e.key !== "Tab" || isPanelOpen()) return; // Sargam: menuOpened missed panels opened by click
 
       if (menuClosedByEscape) return;
 
