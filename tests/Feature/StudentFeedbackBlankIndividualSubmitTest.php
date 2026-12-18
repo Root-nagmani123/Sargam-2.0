@@ -34,7 +34,7 @@ class StudentFeedbackBlankIndividualSubmitTest extends TestCase
 
         $response = $this->actingAs($trainee)->post(route('feedback.submit.feedback'), [
             'submit_index' => '0',
-            'timetable_pk' => [$timetablePk . '_' . $facultyPk],
+            'timetable_pk' => [$timetablePk.'_'.$facultyPk],
             'faculty_pk' => [$facultyPk],
             'original_timetable_pk' => [$timetablePk],
             'topic_name' => ['Remark-only session'],

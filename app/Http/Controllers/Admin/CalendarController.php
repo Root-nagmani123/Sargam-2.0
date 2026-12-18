@@ -6062,13 +6062,21 @@ class CalendarController extends Controller
                 continue;
             }
 
-            // A row with no rating and no remark is never stored: skipped on a bulk
-            // submit, an error on an individual one (stored, it would close the row empty).
+            // A row with no rating and no remark: skipped on a bulk submit, an error on an
+            // individual one (stored, it would close the row empty) - except when the teaching
+            // faculty takes no feedback ("none"): that row shows no field, so empty is its only submit.
             if (!$content && !$presentation && empty(trim((string) $remarks))) {
-                if ($request->has('submit_index')) {
-                    $errors[] = 'Please give a rating or a remark before submitting';
+                if (!$request->has('submit_index')) {
+                    continue;
                 }
-                continue;
+                $session = DB::table('supporting_faculty_feedback as sff')
+                    ->join('timetable as t', 't.pk', '=', 'sff.timetable_pk')
+                    ->where('sff.pk', $feedbackPk)
+                    ->first(['t.faculty_details', 'sff.main_faculty_master_pk']);
+                if (!$session || $this->resolveFacultyFeedbackType($session->faculty_details, (int) $session->main_faculty_master_pk) !== 'none') {
+                    $errors[] = 'Please give a rating or a remark before submitting';
+                    continue;
+                }
             }
 
             if ($ratingCb == 1 && !$content && !$presentation) {
