@@ -24,21 +24,40 @@ final class ProtocolRequestAccess
      */
     public static function canView(User $user, ProtocolRequest $protocolRequest): bool
     {
-        if (self::owns($user, $protocolRequest)) {
+       if (self::owns($user, $protocolRequest)
+           || self::isAssignedEmployee($user, $protocolRequest)
+           || self::canManageDailyBooking($user, $protocolRequest)) {
             return true;
         }
 
-        if ($protocolRequest->recommended_to_id && (int) $protocolRequest->recommended_to_id === (int) $user->getKey()) {
+        if ($protocolRequest->recommended_to_id !== null
+            && (int) $protocolRequest->recommended_to_id === (int) $user->getKey()) {
             return true;
         }
 
         return $user->can('protocol.protocol_requests')
-            && app(ApprovalService::class)->scopedQuery()->whereKey($protocolRequest->getKey())->exists();
+            && in_array($protocolRequest->request_type, app(ApprovalService::class)->allowedRequestTypes(), true);
     }
 
-    /** Edit / update: only the employee who raised it */
+    /** Edit / update: the submitting login or the employee named on the request */
     public static function canEdit(User $user, ProtocolRequest $protocolRequest): bool
     {
-        return self::owns($user, $protocolRequest);
+        return self::owns($user, $protocolRequest)
+            || self::isAssignedEmployee($user, $protocolRequest)
+            || self::canManageDailyBooking($user, $protocolRequest);
+    }
+
+    private static function isAssignedEmployee(User $user, ProtocolRequest $protocolRequest): bool
+    {
+        $employeeId = User::resolveEmployeePk($user->user_id);
+
+        return $employeeId !== null && (int) $protocolRequest->employee_id === (int) $employeeId;
+    }
+
+    private static function canManageDailyBooking(User $user, ProtocolRequest $protocolRequest): bool
+    {
+        return $protocolRequest->request_type === 'vehicle'
+            && (bool) $protocolRequest->requestable?->is_daily_booking
+            && $user->can('protocol.daily_vehicle_booking');
     }
 }

@@ -23,6 +23,8 @@ class ProtocolPermissionsSeeder extends Seeder
         'protocol.recommended_booking',
         'protocol.driver_master',
         'protocol.caretaker_master',
+        'protocol.academy_fare_master',
+        'protocol.daily_vehicle_booking',
         'protocol.vehicle_master',
         'protocol.permissions',
         'protocol.employee_bill_report',

@@ -16,11 +16,13 @@ class VehiclePassRequest extends Model
         'vehicle_type',
         'vehicle_type_id',
         'one_way_booking',
+        'is_daily_booking',
         'payment_will_be_done_by',
     ];
 
     protected $casts = [
         'one_way_booking' => 'boolean',
+        'is_daily_booking' => 'boolean',
     ];
 
     public function protocolRequest(): MorphOne

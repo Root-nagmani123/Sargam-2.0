@@ -41,8 +41,8 @@
                 @error('vehicle_no')<div class="invalid-feedback">{{ $message }}</div>@enderror
               </div>
               <div class="col-md-6">
-                <label class="form-label" for="assignmentVehicleName">Vehicle Name <span class="required-star">*</span></label>
-                <input type="text" name="vehicle_name" id="assignmentVehicleName" maxlength="150" required
+                <label class="form-label" for="assignmentVehicleName">Vehicle Name</label>
+                <input type="text" name="vehicle_name" id="assignmentVehicleName" maxlength="150"
                   value="{{ old('vehicle_name', $driver?->vehicle_name) }}" class="form-control @error('vehicle_name') is-invalid @enderror">
                 @error('vehicle_name')<div class="invalid-feedback">{{ $message }}</div>@enderror
               </div>
@@ -53,8 +53,8 @@
                 @error('driver_name')<div class="invalid-feedback">{{ $message }}</div>@enderror
               </div>
               <div class="col-md-6">
-                <label class="form-label" for="assignmentDriverNumber">Driver Number <span class="required-star">*</span></label>
-                <input type="tel" name="driver_number" id="assignmentDriverNumber" maxlength="30" required
+                <label class="form-label" for="assignmentDriverNumber">Driver Number</label>
+                <input type="tel" name="driver_number" id="assignmentDriverNumber" maxlength="30"
                   value="{{ old('driver_number', $driver?->driver_number) }}" class="form-control @error('driver_number') is-invalid @enderror">
                 @error('driver_number')<div class="invalid-feedback">{{ $message }}</div>@enderror
               </div>

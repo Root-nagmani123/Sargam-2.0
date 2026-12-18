@@ -18,6 +18,48 @@ use Modules\Protocol\Entities\VehicleLeg;
  */
 class StoreCombinedRequest extends FormRequest
 {
+    protected function prepareForValidation(): void
+    {
+        if (! $this->isDailyBookingRequest()) {
+            return;
+        }
+
+        $vehicle = (array) $this->input('vehicle', []);
+        foreach ((array) ($vehicle['legs'] ?? []) as $index => $leg) {
+            if (! is_array($leg)) {
+                continue;
+            }
+            $place = $leg['academy_place'] ?? null;
+            $vehicle['legs'][$index] = array_merge($leg, [
+                'pickup_type' => 'Other',
+                'pickup_value' => $place,
+                'drop_type' => 'Other',
+                'drop_value' => $place,
+            ]);
+        }
+
+        $this->merge(['types' => ['vehicle'], 'vehicle' => $vehicle]);
+    }
+
+    protected function isDailyBookingRequest(): bool
+    {
+        if ($this->routeIs('protocol.daily-vehicle-booking.store')) {
+            return true;
+        }
+
+        $protocolRequest = $this->route('protocolRequest');
+
+        return $protocolRequest instanceof ProtocolRequest
+            && $protocolRequest->request_type === 'vehicle'
+            && (bool) $protocolRequest->requestable?->is_daily_booking;
+    }
+
+    protected function canReassignDailyBookingEmployee(): bool
+    {
+        return $this->isDailyBookingRequest()
+            && $this->user()?->can('protocol.daily_vehicle_booking') === true;
+    }
+
     public function authorize(): bool
     {
         return true;
@@ -46,6 +88,12 @@ class StoreCombinedRequest extends FormRequest
 
             // The select posts course_master.pk; the batch's course() relation joins on it (PR #355 F-004)
             'course_team_to_notify' => ['nullable', 'integer', 'exists:course_master,pk'],
+            'selected_employee_id' => [
+                Rule::requiredIf($this->routeIs('protocol.daily-vehicle-booking.store') || $this->canReassignDailyBookingEmployee()),
+                'nullable',
+                'integer',
+                Rule::exists('employee_master', 'pk')->where('status', 1),
+            ],
             'purpose' => ['required', 'string', 'max:150'],
             'other_purpose' => ['nullable','required_if:purpose,Other', 'string', 'max:150'],
             'escort_required' => ['required', 'in:yes,no'],
@@ -89,6 +137,11 @@ class StoreCombinedRequest extends FormRequest
             'vehicle.legs.*.drop_time' => ['nullable', 'date_format:H:i'],
             'vehicle.legs.*.no_of_persons' => ['nullable', 'integer', 'min:1', 'max:60'],
             'vehicle.legs.*.remarks' => ['nullable', 'string', 'max:1000'],
+            'vehicle.legs.*.academy_place' => [
+                Rule::requiredIf($this->isDailyBookingRequest()),
+                'nullable',
+                Rule::exists('protocol_academy_fare_masters', 'place'),
+            ],
 
             // ---------------- Ticket section ----------------
             'ticket.journeys' => [Rule::requiredIf($hasTicket), 'nullable', 'array', 'min:1'],

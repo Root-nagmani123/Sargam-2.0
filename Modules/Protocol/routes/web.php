@@ -4,7 +4,7 @@ use Illuminate\Support\Facades\Route;
 use Modules\Protocol\Http\Controllers\ApprovalController;
 use Modules\Protocol\Http\Controllers\ManagerApprovalController;
 use Modules\Protocol\Http\Controllers\ProtocolRequestController;
-use Modules\Protocol\Http\Controllers\Admin\{CaretakerMasterController,EmployeeBillReportController,PermissionController,VehicleMasterController,DriverMasterController,VehicleTypesController};
+use Modules\Protocol\Http\Controllers\Admin\{AcademyFareMasterController,CaretakerMasterController,DailyVehicleBookingController,EmployeeBillReportController,PermissionController,VehicleMasterController,DriverMasterController,VehicleTypesController};
 use Modules\Protocol\Http\Controllers\CommonController;
 
 
@@ -18,11 +18,20 @@ Route::group(['middleware' => ['web', 'auth'], 'prefix' => 'protocol', 'as' => '
     Route::middleware('can:protocol.my_requests')->group(function () {
         Route::get('/', [ProtocolRequestController::class, 'dashboard'])->name('dashboard');
         Route::get('/new', [ProtocolRequestController::class, 'create'])->name('requests.create');
+        Route::post('/requests', [ProtocolRequestController::class, 'storeCombined'])->name('requests.store');
+    });
+
+    Route::middleware('permission:protocol.my_requests|protocol.daily_vehicle_booking')->group(function () {
         Route::get('/my-requests', [ProtocolRequestController::class, 'myRequests'])->name('requests.my');
         Route::get('/requests/{protocolRequest}', [ProtocolRequestController::class, 'show'])->name('requests.show');
         Route::get('/requests/{protocolRequest}/edit', [ProtocolRequestController::class, 'edit'])->name('requests.edit');
-        Route::post('/requests', [ProtocolRequestController::class, 'storeCombined'])->name('requests.store');
         Route::put('/requests/{protocolRequest}', [ProtocolRequestController::class, 'update'])->name('requests.update');
+    });
+
+    Route::middleware('can:protocol.daily_vehicle_booking')->group(function () {
+        Route::get('/daily-vehicle-booking', [ProtocolRequestController::class, 'createDailyVehicleBooking'])->name('daily-vehicle-booking');
+        Route::post('/daily-vehicle-booking', [ProtocolRequestController::class, 'storeCombined'])->name('daily-vehicle-booking.store');
+        Route::get('/daily-vehicle-bookings', [DailyVehicleBookingController::class, 'index'])->name('daily-vehicle-bookings.index');
     });
 
     /*
@@ -32,7 +41,7 @@ Route::group(['middleware' => ['web', 'auth'], 'prefix' => 'protocol', 'as' => '
     */
 
     // Requests routes
-    Route::middleware('can:protocol.protocol_requests')->group(function () {
+    // Route::middleware('can:protocol.protocol_requests')->group(function () {
         Route::get('/all-requests', [ApprovalController::class, 'allRequests'])->name('requests.all');
         Route::post('/all-requests/{protocolRequest}/ticket-files', [ApprovalController::class, 'storeTicketFiles'])->name('requests.ticket-files.store');
         Route::post('/requests/{protocolRequest}/bill', [ApprovalController::class, 'saveBill'])->name('requests.bill.save');
@@ -42,17 +51,39 @@ Route::group(['middleware' => ['web', 'auth'], 'prefix' => 'protocol', 'as' => '
             Route::post('/queue/{protocolRequest}/decide', [ApprovalController::class, 'decide'])->name('decide');
             Route::put('/queue/{protocolRequest}/ticket-details', [ApprovalController::class, 'updateTicketDetails'])->name('ticket-details.update');
         });
+    // });
+
+    Route::middleware(['permission:protocol.protocol_requests|protocol.my_requests|protocol.employee_bill_report'])->group(function () {
+        Route::get('/requests/{protocolRequest}/bill', [ApprovalController::class, 'bill'])->name('requests.bill.show');
+        Route::get('/requests/{protocolRequest}/bill/pdf', [ApprovalController::class, 'billPdf'])->name('requests.bill.pdf');
+        Route::get('/guest-houses/{guestHouse}/rooms', [ApprovalController::class, 'guestHouseRooms'])->name('requests.guest-house-rooms');
+            Route::get('/requests/{protocolRequest}/ticket-files', [ApprovalController::class, 'ticketFiles'])->name('requests.ticket-files.index');
+        Route::get('/requests/{protocolRequest}/ticket-files/{ticketFile}', [ApprovalController::class, 'downloadTicketFile'])->name('requests.ticket-files.download');
+
+        Route::group(['prefix' => 'approval','as' => 'approval.',], function () {
+            Route::post('/queue/{protocolRequest}/assign', [ApprovalController::class, 'assign'])->name('assign');
+        });
+
+        // Manager routes
+        Route::group(['prefix' => 'manager', 'as' => 'manager.'], function () {
+            Route::get('/queue', [ManagerApprovalController::class, 'queue'])->name('queue');
+            Route::get('/queue/{protocolRequest}', [ManagerApprovalController::class, 'review'])->name('review');
+            Route::post('/queue/{protocolRequest}/decide', [ManagerApprovalController::class, 'decide'])->name('decide');
+        });
+
+         /*
+        |--------------------------------------------------------------------------
+        | Country,State And City list routes
+        |--------------------------------------------------------------------------
+        */
+        Route::group(['prefix' => 'protocol'],function(){
+            Route::get('/countries',[CommonController::class, 'getCountries'])->name('countries');
+            Route::get('/states/{country_id}',[CommonController::class, 'getStates'])->name('states');
+            Route::get('/cities/{state_id}',[CommonController::class, 'getCities'])->name('cities');
+        });
     });
 
-    Route::group(['prefix' => 'approval','as' => 'approval.',], function () {
-        Route::post('/queue/{protocolRequest}/assign', [ApprovalController::class, 'assign'])->name('assign');
-    });
-
-    Route::get('/requests/{protocolRequest}/bill', [ApprovalController::class, 'bill'])->name('requests.bill.show');
-    Route::get('/requests/{protocolRequest}/bill/pdf', [ApprovalController::class, 'billPdf'])->name('requests.bill.pdf');
-    Route::get('/guest-houses/{guestHouse}/rooms', [ApprovalController::class, 'guestHouseRooms'])->name('requests.guest-house-rooms');
-        Route::get('/requests/{protocolRequest}/ticket-files', [ApprovalController::class, 'ticketFiles'])->name('requests.ticket-files.index');
-    Route::get('/requests/{protocolRequest}/ticket-files/{ticketFile}', [ApprovalController::class, 'downloadTicketFile'])->name('requests.ticket-files.download');
+    
 
     Route::middleware('can:protocol.employee_bill_report')->group(function () {
         Route::get('/employee-bill-report', [EmployeeBillReportController::class, 'index'])->name('employee-bill-report.index');
@@ -68,6 +99,10 @@ Route::group(['middleware' => ['web', 'auth'], 'prefix' => 'protocol', 'as' => '
     Route::middleware('can:protocol.caretaker_master')->group(function () {
         Route::resource('/caretaker-master', CaretakerMasterController::class)->except('show')->names('caretaker-master');
     });
+
+    // Route::middleware('can:protocol.academy_fare_master')->group(function () {
+        Route::resource('/academy-fare-master', AcademyFareMasterController::class)->only(['index', 'store', 'update', 'destroy'])->names('academy-fare-master');
+    // });
 
     Route::middleware('can:protocol.recommended_booking')->group(function () {
         Route::get('/recommended_booking', [ApprovalController::class, 'recommendedRequests'])->name('recommended-booking');
@@ -92,24 +127,6 @@ Route::group(['middleware' => ['web', 'auth'], 'prefix' => 'protocol', 'as' => '
         Route::get('/permissions', [PermissionController::class, 'permissions'])->name('permissions');
         Route::get('/permissions/employee/{employee}', [PermissionController::class, 'show']);
         Route::post('/permissions/employee/{employee}', [PermissionController::class, 'update']);
-    });
-
-    // Manager routes
-    Route::group(['prefix' => 'manager', 'as' => 'manager.'], function () {
-        Route::get('/queue', [ManagerApprovalController::class, 'queue'])->name('queue');
-        Route::get('/queue/{protocolRequest}', [ManagerApprovalController::class, 'review'])->name('review');
-        Route::post('/queue/{protocolRequest}/decide', [ManagerApprovalController::class, 'decide'])->name('decide');
-    });
-
-    /*
-    |--------------------------------------------------------------------------
-    | Country,State And City list routes
-    |--------------------------------------------------------------------------
-    */
-    Route::group(['prefix' => 'protocol'],function(){
-        Route::get('/countries',[CommonController::class, 'getCountries'])->name('countries');
-        Route::get('/states/{country_id}',[CommonController::class, 'getStates'])->name('states');
-        Route::get('/cities/{state_id}',[CommonController::class, 'getCities'])->name('cities');
     });
 
 });

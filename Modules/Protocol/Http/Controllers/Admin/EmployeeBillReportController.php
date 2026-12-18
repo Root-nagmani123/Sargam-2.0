@@ -12,10 +12,14 @@ use Illuminate\View\View;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Modules\Protocol\Entities\ProtocolRequest;
 use RuntimeException;
+use Modules\Protocol\Services\ApprovalService;
 use Throwable;
+use Illuminate\Validation\ValidationException;
 
 class EmployeeBillReportController extends Controller
 {
+    private const MAX_RANGE_DAYS = 92;
+
     public function index(): View
     {
         $employees = $this->activeEmployees();
@@ -110,9 +114,16 @@ class EmployeeBillReportController extends Controller
         $startDate = Carbon::parse($data['start_date'])->startOfDay();
         $endDate = Carbon::parse($data['end_date'])->endOfDay();
 
+        if ($startDate->copy()->addDays(self::MAX_RANGE_DAYS)->lt($endDate->copy()->startOfDay())) {
+            throw ValidationException::withMessages([
+                'end_date' => 'Choose a date range of ' . self::MAX_RANGE_DAYS . ' days or fewer.',
+            ]);
+        }
+
         $requests = ProtocolRequest::withFullRequestable()
             ->with(['employee', 'employeeDepartment', 'batch.guests', 'bill', 'vehicleDriver'])
             ->where('status', ProtocolRequest::STATUS_APPROVED)
+            ->whereIn('request_type', app(ApprovalService::class)->allowedRequestTypes())
             ->whereHas('bill', fn ($query) => $query->whereBetween('created_at', [$startDate, $endDate]))
             ->when(
                 ! empty($data['employee_id']),

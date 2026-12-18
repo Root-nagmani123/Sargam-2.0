@@ -1,33 +1,53 @@
 @extends('admin.layouts.master')
 
-@section('title', 'New Request')
-@section('page_title', 'New Request')
-@section('page_subtitle', 'Select one or more request types, fill in the relevant sections, and submit')
+@section('title', $dailyBooking ? 'Daily Vehicle Booking' : 'New Request')
+@section('page_title', $dailyBooking ? 'Daily Vehicle Booking' : 'New Request')
+@section('page_subtitle', $dailyBooking ? 'Submit a daily vehicle booking request' : 'Select one or more request types, fill in the relevant sections, and submit')
 
 @section('content')
 @include('protocol::partials.style')
 <div class="container-fluid protocol-page">
   <x-breadcrum
-      title="New Request"
+      title="{{ $dailyBooking ? 'Daily Vehicle Booking' : 'New Request' }}"
       :items="[
           'Home',
           ['label' => 'Protocol', 'url' => route('protocol.dashboard')],
-          'New Request',
+          $dailyBooking ? 'Daily Vehicle Booking' : 'New Request',
       ]"
-  />
+  >
+    @if($dailyBooking)
+      <a href="{{ route('protocol.daily-vehicle-bookings.index') }}" class="btn btn-outline-secondary">Daily Bookings List</a>
+    @endif
+  </x-breadcrum>
   <div class="card-clean p-4">
-    <div class="mb-3 pb-3 border-bottom">
-      <span class="text-muted small">Requester's Name</span>
-      <div class="fw-bold text-danger">{{ auth()->user()?->first_name . ' ' . auth()->user()?->last_name ?? '' }}</div>
-    </div>
+    <form method="POST" action="{{ $dailyBooking ? route('protocol.daily-vehicle-booking.store') : route('protocol.requests.store') }}" id="combinedForm" novalidate>
+      @csrf
+      @if($dailyBooking)
+      <div class="row g-3 mb-3">
+          <div class="col-md-4">
+            <div class="mb-3">
+              <label class="form-label fw-semibold" for="selected_employee_id">Employee <span class="required-star">*</span></label>
+              <select name="selected_employee_id" id="selected_employee_id" class="form-select" required>
+                <option value="">Select employee</option>
+                @foreach($employees as $employeeOption)
+                  <option value="{{ $employeeOption->pk }}" @selected(old('selected_employee_id') == $employeeOption->pk)>
+              {{ trim(implode(' ', array_filter([$employeeOption->first_name, $employeeOption->middle_name, $employeeOption->last_name]))) }} ({{ $employeeOption->department?->department_name ?? 'Unassigned' }})
+                  </option>
+                @endforeach
+              </select>
+              <div class="invalid-feedback" id="err_selected_employee_id"></div>
+            </div>
+          </div>
+      </div>
+      @endif
 
     <!-- ================= TOP-OF-FORM ALERT (server / unexpected errors only) ================= -->
     <div id="formTopAlert" class="alert alert-danger d-none" role="alert"></div>
 
-    <form method="POST" action="{{ route('protocol.requests.store') }}" id="combinedForm" novalidate>
-      @csrf
-
       <!-- ================= TYPE CHECKBOXES ================= -->
+      @if($dailyBooking)
+      <input type="checkbox" name="types[]" value="vehicle" id="type_vehicle" class="d-none" checked>
+      @else
      <div class="row g-3 mb-2">
         <div class="col-md-4">
           <label class="type-check-card" for="type_guesthouse">
@@ -54,9 +74,10 @@
           </label>
         </div>
       </div>
+      @endif
 
       <div class="invalid-feedback d-block mb-2" id="err_types" style="display:none !important;"></div>
-      <div class="alert-hint mb-4" id="noTypeHint"><i class="bi bi-info-circle me-1"></i> Check one or more types above to open the relevant form section.</div>
+      @unless($dailyBooking)<div class="alert-hint mb-4" id="noTypeHint"><i class="bi bi-info-circle me-1"></i> Check one or more types above to open the relevant form section.</div>@endunless
 
       <!-- ================= SHARED TOP FIELDS ================= -->
       <div class="row g-3 mb-4">
@@ -183,8 +204,8 @@
       </div>
 
       <!-- ================= VEHICLE SECTION ================= -->
-      <div class="form-section" id="section_vehicle" style="display:none;">
-        <div class="form-section-header"><i class="bi bi-truck-front"></i> For Vehicle</div>
+      <div class="form-section" id="section_vehicle" style="{{ $dailyBooking ? '' : 'display:none;' }}">
+        <div class="form-section-header"><i class="bi bi-truck-front"></i> {{ $dailyBooking ? 'Daily Vehicle Booking' : 'For Vehicle' }}</div>
 
         <div class="row g-3 mb-3">
           <div class="col-md-4">
@@ -197,12 +218,14 @@
             </select>
             <div class="invalid-feedback" id="err_vehicle-vehicle_type"></div>
           </div>
+          @unless($dailyBooking)
           <div class="col-md-8 d-flex align-items-end">
             <div class="form-check">
               <input class="form-check-input" type="checkbox" name="vehicle[one_way_booking]" value="1" id="one_way">
               <label class="form-check-label fw-semibold text-success" for="one_way">One Way Booking</label>
             </div>
           </div>
+          @endunless
         </div>
 
         <div class="invalid-feedback d-block mb-2" id="err_vehicle-legs" style="display:none !important;"></div>
@@ -213,9 +236,9 @@
               <tr>
                 <th>Date/Time From <span class="required-star">*</span></th>
                 <th>Date/Time To</th>
-                <th>Pickup Point <span class="required-star">*</span></th>
+                @if($dailyBooking)<th>Pickup / Drop Point <span class="required-star">*</span></th>@else<th>Pickup Point <span class="required-star">*</span></th>@endif
                 <th>Departure Time</th>
-                <th>Drop Point <span class="required-star">*</span></th>
+                @unless($dailyBooking)<th>Drop Point <span class="required-star">*</span></th>@endunless
                 <th>Arrival Time</th>
                 <th style="width:90px;">No. of Persons</th>
                 <th>Remarks</th>
@@ -349,9 +372,10 @@ function toggleSection(type) {
 }
 
 function updateSubmitState() {
-  const anyChecked = document.querySelectorAll('input[name="types[]"]:checked').length > 0;
+  const anyChecked = @json($dailyBooking) || document.querySelectorAll('input[name="types[]"]:checked').length > 0;
   document.getElementById('submitBtn').disabled = !anyChecked;
-  document.getElementById('noTypeHint').style.display = anyChecked ? 'none' : 'block';
+  const noTypeHint = document.getElementById('noTypeHint');
+  if (noTypeHint) noTypeHint.style.display = anyChecked ? 'none' : 'block';
 }
 
 /* ---------- Guest Details rows ---------- */
@@ -437,6 +461,17 @@ function addVehicleLeg() {
       <input type="datetime-local" name="vehicle[legs][${i}][date_time_to]" class="form-control section-field" data-section="vehicle">
       <div class="invalid-feedback" data-err="vehicle.legs.${i}.date_time_to"></div>
     </td>
+    @if($dailyBooking)
+    <td>
+      <select name="vehicle[legs][${i}][academy_place]" class="form-select section-field" data-section="vehicle" required>
+        <option value="">Select destination</option>
+        @foreach($academyPlaces as $academyPlace)
+        <option value="{{ $academyPlace }}">{{ $academyPlace }}</option>
+        @endforeach
+      </select>
+      <div class="invalid-feedback" data-err="vehicle.legs.${i}.academy_place"></div>
+    </td>
+    @else
     <td>
       <select name="vehicle[legs][${i}][pickup_type]" class="form-select mb-1 section-field" data-section="vehicle" data-point-select>
         <option value="">Select pickup point</option>
@@ -452,7 +487,9 @@ function addVehicleLeg() {
       </div>
       <div class="invalid-feedback" data-err="vehicle.legs.${i}.pickup_value"></div>
     </td>
+    @endif
     <td><input type="time" name="vehicle[legs][${i}][pickup_time]" class="form-control"></td>
+    @unless($dailyBooking)
     <td>
       <select name="vehicle[legs][${i}][drop_type]" class="form-select mb-1 section-field" data-section="vehicle" data-point-select>
         <option value="">Select drop point</option>
@@ -468,6 +505,7 @@ function addVehicleLeg() {
       </div>
       <div class="invalid-feedback" data-err="vehicle.legs.${i}.drop_value"></div>
     </td>
+    @endunless
     <td><input type="time" name="vehicle[legs][${i}][drop_time]" class="form-control"></td>
     <td><input type="number" name="vehicle[legs][${i}][no_of_persons]" class="form-control" value="1" min="1">
       <div class="invalid-feedback" data-err="vehicle.legs.${i}.no_of_persons"></div>
@@ -587,6 +625,9 @@ function addTicketJourney() {
 
 // Seed one guest row by default so the table isn't empty on load
 addGuestRow();
+@if($dailyBooking)
+toggleSection('vehicle');
+@endif
 
 /* =========================================================
    VALIDATION ERROR HANDLING
@@ -707,7 +748,7 @@ document.getElementById('combinedForm').addEventListener('submit', function (e) 
   clearAllErrors();
 
   // Client-side pre-checks first, rendered the same way as server errors
-  const anyChecked = document.querySelectorAll('input[name="types[]"]:checked').length > 0;
+  const anyChecked = @json($dailyBooking) || document.querySelectorAll('input[name="types[]"]:checked').length > 0;
   if (!anyChecked) {
     showGroupError('err_types', 'Please select at least one request type.');
     return;

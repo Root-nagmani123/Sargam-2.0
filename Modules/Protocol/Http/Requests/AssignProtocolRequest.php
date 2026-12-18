@@ -26,9 +26,9 @@ class AssignProtocolRequest extends FormRequest
         if ($protocolRequest->request_type === 'vehicle') {
             return [
                 'vehicle_no' => ['required', 'string', 'max:100'],
-                'vehicle_name' => ['required', 'string', 'max:150'],
+                'vehicle_name' => ['nullable', 'string', 'max:150'],
                 'driver_name' => ['required', 'string', 'max:150'],
-                'driver_number' => ['required', 'string', 'max:30'],
+                'driver_number' => ['nullable', 'string', 'max:30'],
             ];
         }
 

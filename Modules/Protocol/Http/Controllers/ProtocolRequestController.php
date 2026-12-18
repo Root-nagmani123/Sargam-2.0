@@ -17,7 +17,7 @@ use Modules\Protocol\Entities\VehicleType;
 use Modules\Protocol\Entities\VehiclePassRequest;
 use Modules\Protocol\Http\Requests\{StoreCombinedRequest,UpdateCombinedRequest};
 use Modules\Protocol\Authorization\ProtocolRequestAccess;
-use App\Models\CourseMaster;
+use App\Models\{CourseMaster,EmployeeMaster,User};
 use Modules\Protocol\Entities\ProtocolRequestGuest;
 use Modules\Protocol\Services\{RequestService,ApprovalService,ProtocolDirectory};
 
@@ -36,9 +36,15 @@ class ProtocolRequestController extends Controller
         // Protocol Staff see the All Requests scope; employees see only their own requests
         $isStaff = Auth::user()->can('protocol.protocol_requests');
 
+        $employeeId = User::resolveEmployeePk(Auth::user()?->user_id);
         $scoped = fn () => $isStaff
             ? $approvalService->scopedQuery()
-            : ProtocolRequest::forUser(Auth::id());
+            : ProtocolRequest::where(function ($query) use ($employeeId) {
+                $query->where('user_id', Auth::id());
+                if ($employeeId !== null) {
+                    $query->orWhere('employee_id', $employeeId);
+                }
+            });
 
         $types = $isStaff
             ? $approvalService->allowedRequestTypes()
@@ -82,7 +88,25 @@ class ProtocolRequestController extends Controller
         $mealTypes = TicketRequest::mealTypes();
         $salutationTypes = ProtocolRequestGuest::salutationTypes();
         $purposes = ProtocolRequest::getPurposes();
-        return view('protocol::requests.create', compact('courses', 'vehicleTypes', 'mealTypes', 'salutationTypes', 'purposes'));
+        $dailyBooking = false;
+        $academyPlaces = collect();
+        $employees = collect();
+        return view('protocol::requests.create', compact('courses', 'vehicleTypes', 'mealTypes', 'salutationTypes', 'purposes', 'dailyBooking', 'academyPlaces', 'employees'));
+    }
+
+    public function createDailyVehicleBooking()
+    {
+        $courses = CourseMaster::activeRunning()->orderBy('course_name', 'asc')->pluck('course_name', 'pk');
+        $vehicleTypes = $this->vehicleTypeOptions();
+        $mealTypes = TicketRequest::mealTypes();
+        $salutationTypes = ProtocolRequestGuest::salutationTypes();
+        $purposes = ProtocolRequest::getPurposes();
+        $academyPlaces = DB::table('protocol_academy_fare_masters')->orderBy('place')->pluck('place');
+        $employees = EmployeeMaster::query()->active()->with('department:pk,department_name')
+            ->orderBy('first_name')->orderBy('last_name')->get(['pk', 'first_name', 'middle_name', 'last_name', 'department_master_pk']);
+        $dailyBooking = true;
+
+        return view('protocol::requests.create', compact('courses', 'vehicleTypes', 'mealTypes', 'salutationTypes', 'purposes', 'dailyBooking', 'academyPlaces', 'employees'));
     }
 
     /**
@@ -129,7 +153,9 @@ class ProtocolRequestController extends Controller
         abort_unless(ProtocolRequestAccess::canEdit(Auth::user(), $protocolRequest), 403);
 
         $protocolRequest->loadFullRequestable();
-        $protocolRequest->load('batch.guests', 'logs.actionBy');
+        $protocolRequest->load('batch.guests', 'logs.actionBy', 'employee.department');
+        $dailyBooking = $protocolRequest->request_type === 'vehicle'
+            && (bool) $protocolRequest->requestable?->is_daily_booking;
         // Running courses only, but keep the one already saved even if it has since ended
         $courses = CourseMaster::where(function ($q) use ($protocolRequest) {
                 $q->activeRunning()->orWhere('pk', $protocolRequest->course_team_to_notify);
@@ -141,7 +167,17 @@ class ProtocolRequestController extends Controller
         $mealTypes = TicketRequest::mealTypes();
         $salutationTypes = ProtocolRequestGuest::salutationTypes();
         $purposes = ProtocolRequest::getPurposes();
-        return view('protocol::requests.edit', compact('protocolRequest', 'courses', 'vehicleTypes', 'mealTypes', 'salutationTypes', 'purposes'));
+        $academyPlaces = $dailyBooking
+            ? DB::table('protocol_academy_fare_masters')->orderBy('place')->pluck('place')
+                ->merge($protocolRequest->requestable?->legs->pluck('pickup_value') ?? collect())
+                ->unique()->sort()->values()
+            : collect();
+        $canManageDailyBooking = $dailyBooking && Auth::user()->can('protocol.daily_vehicle_booking');
+        $employees = $canManageDailyBooking
+            ? EmployeeMaster::query()->active()->with('department:pk,department_name')
+                ->orderBy('first_name')->orderBy('last_name')->get(['pk', 'first_name', 'middle_name', 'last_name', 'department_master_pk'])
+            : collect();
+        return view('protocol::requests.edit', compact('protocolRequest', 'courses', 'vehicleTypes', 'mealTypes', 'salutationTypes', 'purposes', 'dailyBooking', 'academyPlaces', 'canManageDailyBooking', 'employees'));
     }
 
     /**
@@ -173,9 +209,14 @@ class ProtocolRequestController extends Controller
         $data = $request->validated();
         $types = $data['types'] ?? [];
         // user_id may be the employee's pk or pk_old; resolved by the codebase's rule
-        $employee = $directory->employeeFor(Auth::user());
+        $dailyBooking = $request->routeIs('protocol.daily-vehicle-booking.store');
+        $employee = $dailyBooking
+            ? EmployeeMaster::query()->active()->find($data['selected_employee_id'] ?? null)
+            : $directory->employeeFor(Auth::user());
         if (! $employee) {
-            $message = 'Your login is not linked to a single employee record, so the request cannot be raised. Please contact IT support.';
+            $message = $dailyBooking
+                ? 'Please select an active employee before submitting this booking.'
+                : 'Your login is not linked to a single employee record, so the request cannot be raised. Please contact IT support.';
 
             if ($request->expectsJson() || $request->ajax()) {
                 return response()->json(['message' => $message], 422);
@@ -187,7 +228,7 @@ class ProtocolRequestController extends Controller
         $employeeDept = $employee->department_master_pk;
 
         try {
-            $created = DB::transaction(function () use ($data, $types, $employeeID, $employeeDept) {
+            $created = DB::transaction(function () use ($data, $types, $employeeID, $employeeDept, $dailyBooking) {
                 // 1. Create the shared batch
                 $batch = ProtocolRequestBatch::create([
                     'user_id' => Auth::id(),
@@ -224,7 +265,7 @@ class ProtocolRequestController extends Controller
                 }
 
                 if (in_array('vehicle', $types, true)) {
-                    $results[] = $this->createVehicleRequest($batch, $data['vehicle'] ?? []);
+                    $results[] = $this->createVehicleRequest($batch, $data['vehicle'] ?? [], $dailyBooking);
                 }
 
                 if (in_array('ticket', $types, true)) {
@@ -236,7 +277,7 @@ class ProtocolRequestController extends Controller
         } catch (\Throwable $e) {
             report($e);
 
-            $message = 'Something went wrong while submitting your request. Please try again, or contact IT support if the problem continues.' . $e->getMessage();
+            $message = 'Something went wrong while submitting your request. Please try again, or contact IT support if the problem continues.';
 
             if ($request->expectsJson() || $request->ajax()) {
                 return response()->json([
@@ -247,7 +288,7 @@ class ProtocolRequestController extends Controller
             return redirect()
                 ->back()
                 ->withInput()
-                ->with('error', $message.' '.$e->getMessage());
+                ->with('error', $message);
         }
 
         $labels = collect($created)->map(fn(ProtocolRequest $r) => $r->request_number)->implode(', ');
@@ -282,11 +323,12 @@ class ProtocolRequestController extends Controller
         return $this->linkProtocolRequest($batch, 'guesthouse', $requestable, GuestHouseRequest::class);
     }
 
-    protected function createVehicleRequest(ProtocolRequestBatch $batch, array $data): ProtocolRequest
+    protected function createVehicleRequest(ProtocolRequestBatch $batch, array $data, bool $dailyBooking = false): ProtocolRequest
     {
         $requestable = VehiclePassRequest::create([
             'vehicle_type_id' => $data['vehicle_type'] ?? null,
             'one_way_booking' => (bool) ($data['one_way_booking'] ?? false),
+            'is_daily_booking' => $dailyBooking,
             'payment_will_be_done_by' => $this->paymentValue($data, 'payment_will_be_done_by'),
         ]);
 
@@ -432,9 +474,22 @@ class ProtocolRequestController extends Controller
                     $batch = $this->moveToOwnBatch($protocolRequest, $batch);
                 }
 
+                $dailyEmployee = null;
+                if ($protocolRequest->request_type === 'vehicle'
+                    && (bool) $protocolRequest->requestable?->is_daily_booking
+                    && Auth::user()->can('protocol.daily_vehicle_booking')
+                    && isset($data['selected_employee_id'])) {
+                    $dailyEmployee = EmployeeMaster::query()->active()
+                        ->whereKey($data['selected_employee_id'])->lockForUpdate()->firstOrFail();
+                }
+
                 // 1. Shared batch fields
                 $batch->update([
-                    'course_team_to_notify' => $data['course_team_to_notify'] ?? null,
+                    'employee_id' => $dailyEmployee?->pk ?? $batch->employee_id,
+                    'employee_department' => $dailyEmployee
+                        ? $dailyEmployee->department_master_pk
+                        : $batch->employee_department,
+                    'course_team_to_notify' => $data['course_team_to_notify'] ?? $batch->course_team_to_notify,
                     'purpose' => $data['purpose'] ?? null,
                     'other_purpose' => $data['other_purpose'] ?? null,
                     'escort_required' => ($data['escort_required'] ?? 'no') === 'yes',
@@ -471,6 +526,12 @@ class ProtocolRequestController extends Controller
                 }
 
                 // 4. Touch the master row and log the edit
+                if ($dailyEmployee) {
+                    $protocolRequest->update([
+                        'employee_id' => $dailyEmployee->pk,
+                        'employee_department' => $dailyEmployee->department_master_pk,
+                    ]);
+                }
                 $protocolRequest->touch();
                 $protocolRequest->logUpdated($decidedSiblings->isNotEmpty()
                     ? 'Guest and purpose details separated from ' . $decidedSiblings->implode(', ') . ', already processed.'
@@ -495,15 +556,20 @@ class ProtocolRequestController extends Controller
         }
 
         $successMessage = "Request {$protocolRequest->request_number} updated successfully.";
+        $redirectRoute = $protocolRequest->request_type === 'vehicle'
+            && (bool) $protocolRequest->requestable?->is_daily_booking
+            && Auth::user()->can('protocol.daily_vehicle_booking')
+                ? 'protocol.daily-vehicle-bookings.index'
+                : 'protocol.requests.my';
 
         if ($request->expectsJson() || $request->ajax()) {
             return response()->json([
                 'message' => $successMessage,
-                'redirect' => route('protocol.requests.my'),
+                'redirect' => route($redirectRoute),
             ]);
         }
 
-        return redirect()->route('protocol.requests.my')->with('success', $successMessage);
+        return redirect()->route($redirectRoute)->with('success', $successMessage);
     }
 
     /**

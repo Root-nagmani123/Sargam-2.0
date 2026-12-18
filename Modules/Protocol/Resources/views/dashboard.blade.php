@@ -25,6 +25,25 @@
     </div>
   @endcan
 
+  @can('protocol.academy_fare_master')
+    <div class="d-flex justify-content-end mb-3">
+      <a href="{{ route('protocol.academy-fare-master.index') }}" class="btn btn-outline-primary">
+        <i class="bi bi-signpost-2 me-1" aria-hidden="true"></i> Academy Fare Master
+      </a>
+    </div>
+  @endcan
+
+  @can('protocol.daily_vehicle_booking')
+    <div class="d-flex justify-content-end mb-3">
+      <a href="{{ route('protocol.daily-vehicle-booking') }}" class="btn btn-outline-primary">
+        <i class="bi bi-calendar2-check me-1" aria-hidden="true"></i> Daily Vehicle Booking
+      </a>
+      <a href="{{ route('protocol.daily-vehicle-bookings.index') }}" class="btn btn-outline-secondary ms-2">
+        <i class="bi bi-list-ul me-1" aria-hidden="true"></i> Daily Bookings List
+      </a>
+    </div>
+  @endcan
+
   @php
     $cardIcons = [
       'guesthouse' => 'bi-building',

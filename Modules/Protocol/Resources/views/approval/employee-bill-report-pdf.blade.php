@@ -157,8 +157,12 @@
                   <tr>
                     <td>{{ $leg->date_time_from?->format('d M Y, h:i A') ?? '—' }}</td>
                     <td>{{ $leg->date_time_to?->format('d M Y, h:i A') ?? '—' }}</td>
-                    <td>{{ $leg->pickupLabel() }}</td>
-                    <td>{{ $leg->dropLabel() }}</td>
+                    @if($leg->pickupLabel() === $leg->dropLabel())
+                      <td colspan="2"><strong>Pickup / Drop:</strong> {{ $leg->pickupLabel() }}</td>
+                    @else
+                      <td>{{ $leg->pickupLabel() }}</td>
+                      <td>{{ $leg->dropLabel() }}</td>
+                    @endif
                     <td>{{ $leg->no_of_persons }}</td>
                     <td>{{ $leg->remarks ?? '—' }}</td>
                   </tr>
