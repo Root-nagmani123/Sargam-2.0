@@ -13,7 +13,9 @@
  * inside the open panel (aria-modal), and the skip-link Tab handler leaves an open panel alone.
  * The two decorative <img alt="icon"> are alt="" (the skip link was named "icon Open the ...").
  * The skip-link prompt only takes the first Tab before anything has been clicked or typed; it used
- * to take the first Tab of every page load, even right after a click into a field. */
+ * to take the first Tab of every page load, even right after a click into a field.
+ * The route-change check starts once, on the first scroll; upstream started another never-cleared
+ * 1 s interval on every scroll event. */
 // Runs `fn` on DOM ready, or immediately if the DOM already parsed (needed for async/defer scripts).
 const ux4gScriptElement = document.currentScript;
 function ux4gOnReady(fn) {
@@ -917,9 +919,8 @@ ux4gOnReady(function () {
   // Sargam: the template's tabindex 1-16 made Tab visit the panel in number order, not screen order
   document.querySelectorAll("#uw-main [tabindex]").forEach(el => { if (el.tabIndex > 0) el.setAttribute("tabindex", "0"); });
   ux4gOnReady(loadSettings);
-  document.addEventListener("scroll", function () {
-    detectRouteChange();
-  });
+  // Sargam: once - detectRouteChange() starts a 1 s interval, and upstream started a new one on every scroll event
+  document.addEventListener("scroll", detectRouteChange, { once: true });
 
   // Event delegation avoids issues with React's synthetic event system.
   document.addEventListener("click", function (event) {
