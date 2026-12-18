@@ -31,10 +31,10 @@ return new class extends Migration
             return;
         }
 
-        DB::statement('CREATE TABLE ' . self::BACKUP . ' LIKE topic_feedback');
+        DB::statement('CREATE TABLE '.self::BACKUP.' LIKE topic_feedback');
         DB::transaction(function () {
-            DB::statement('INSERT INTO ' . self::BACKUP . ' SELECT * FROM topic_feedback WHERE ' . self::TEST_ROWS);
-            DB::statement('DELETE FROM topic_feedback WHERE ' . self::TEST_ROWS);
+            DB::statement('INSERT INTO '.self::BACKUP.' SELECT * FROM topic_feedback WHERE '.self::TEST_ROWS);
+            DB::statement('DELETE FROM topic_feedback WHERE '.self::TEST_ROWS);
         });
 
         // Report lookups are cached; retire them so the deleted rows stop showing at once.
@@ -47,7 +47,7 @@ return new class extends Migration
             return;
         }
 
-        DB::statement('INSERT INTO topic_feedback SELECT * FROM ' . self::BACKUP);
+        DB::statement('INSERT INTO topic_feedback SELECT * FROM '.self::BACKUP);
         Schema::drop(self::BACKUP);
         FeedbackReportCache::bust();
     }

@@ -42,9 +42,9 @@ return new class extends Migration
         }
 
         $in = implode(',', array_map('intval', $pks));
-        DB::statement('CREATE TABLE ' . self::BACKUP . ' LIKE topic_feedback');
+        DB::statement('CREATE TABLE '.self::BACKUP.' LIKE topic_feedback');
         DB::transaction(function () use ($in) {
-            DB::statement('INSERT INTO ' . self::BACKUP . " SELECT * FROM topic_feedback WHERE pk IN ({$in})");
+            DB::statement('INSERT INTO '.self::BACKUP." SELECT * FROM topic_feedback WHERE pk IN ({$in})");
             DB::statement("DELETE FROM topic_feedback WHERE pk IN ({$in})");
         });
 
@@ -58,7 +58,7 @@ return new class extends Migration
             return;
         }
 
-        DB::statement('INSERT INTO topic_feedback SELECT * FROM ' . self::BACKUP);
+        DB::statement('INSERT INTO topic_feedback SELECT * FROM '.self::BACKUP);
         Schema::drop(self::BACKUP);
         FeedbackReportCache::bust();
     }
