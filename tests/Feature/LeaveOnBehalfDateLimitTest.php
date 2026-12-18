@@ -84,6 +84,31 @@ class LeaveOnBehalfDateLimitTest extends TestCase
         $this->assertSame(1, $this->stored($payload));
     }
 
+    /**
+     * PR #420 F-002: the form shows DD/MM/YYYY but must post YYYY-MM-DD. With only
+     * `date`, a typed 05/12/2026 (5 December) passed and Carbon stored 12 May.
+     */
+    public function test_a_date_not_in_y_m_d_form_is_refused_and_nothing_is_stored(): void
+    {
+        $payload = $this->payload(null);
+        $rows = fn () => DB::table('leave_application')->where('student_master_pk', $payload['student_master_pk'])->count();
+        $before = $rows();
+
+        $this->submit(['from_date' => '05/12/2026', 'to_date' => '05/12/2026'] + $payload)
+            ->assertStatus(302)
+            ->assertSessionHasErrors(['from_date' => 'Please pick a valid start date from the calendar.']);
+        $this->assertSame($before, $rows(), 'nothing stored for from_date=05/12/2026');
+
+        $this->submit(['to_date' => '05/12/2026'] + $payload)
+            ->assertStatus(302)
+            ->assertSessionHasErrors(['to_date' => 'Please pick a valid end date from the calendar.']);
+        $this->assertSame($before, $rows(), 'nothing stored for to_date=05/12/2026');
+
+        // Control: the same payload in Y-m-d is accepted.
+        $this->submit($payload)->assertSessionHasNoErrors()->assertRedirect();
+        $this->assertSame($before + 1, $rows());
+    }
+
     public function test_a_leave_longer_than_the_maximum_is_refused_on_a_course_with_no_end_date(): void
     {
         $payload = $this->payload(null);

@@ -365,10 +365,13 @@ class LeaveOnBehalfController extends Controller
             'course_master_pk' => 'required|integer|exists:course_master,pk',
             'student_master_pk' => 'required|integer|exists:student_master,pk',
             'leave_nature_master_pk' => 'required|integer|exists:leave_nature_master,pk',
-            'from_date' => 'required|date',
+            // The form shows DD/MM/YYYY but submits YYYY-MM-DD (flatpickr altInput).
+            // Accept only the latter: `date` alone lets Carbon read a typed
+            // 05/12/2026 as 12 May (US order) instead of 5 December.
+            'from_date' => 'required|date_format:Y-m-d',
             'to_date' => is_scalar($request->input('from_date'))
-                ? 'required|date|after_or_equal:from_date'
-                : 'required|date',
+                ? 'required|date_format:Y-m-d|after_or_equal:from_date'
+                : 'required|date_format:Y-m-d',
             // When the trainee leaves the station and when they report back. Optional:
             // left blank, the leave covers the whole day (OtExemptionResolver).
             'time_from' => ['nullable', 'regex:/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/'],
@@ -381,6 +384,8 @@ class LeaveOnBehalfController extends Controller
         ], [
             'course_master_pk.required' => 'Please select a course.',
             'student_master_pk.required' => 'Please select an officer trainee.',
+            'from_date.date_format' => 'Please pick a valid start date from the calendar.',
+            'to_date.date_format' => 'Please pick a valid end date from the calendar.',
             'to_date.after_or_equal' => 'End date cannot be before the start date. Please update the end date.',
             'time_from.regex' => 'Enter a valid time from.',
             'time_to.regex' => 'Enter a valid time to.',
