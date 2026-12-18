@@ -104,6 +104,12 @@
 .sf-page .star-rating { display: inline-flex; flex-direction: row-reverse; }
 .sf-page .star-rating input { position: absolute; opacity: 0; width: 0; height: 0; }
 .sf-page .star-rating label {
+    /* WCAG 2.5.8: at least a 24x24px tap target, whatever the glyph size */
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 24px;
+    min-height: 24px;
     font-size: 1.4rem;
     line-height: 1;
     cursor: pointer;
