@@ -386,6 +386,42 @@ class ResultMarksService
     }
 
     /**
+     * The papers COE marks attendance for on Attendance Records (2026-12-18): every component of
+     * the drives open for marks (Active, CC-approved; re-exams with their re-exam OTs only) whose
+     * exam day has come, except the Training Section's Director row. Each with every OT who sits
+     * it (as Result Entry: a Director paper's mapped OTs only).
+     *
+     * @return list<array<string, mixed>>  column() + students
+     */
+    public function attendanceColumns(?int $coursePk = null): array
+    {
+        $columns = [];
+        foreach ($this->entryDrives($coursePk, true) as $drive) {
+            foreach ($drive->componentMaps->sortBy('id') as $map) {
+                if (! $this->examStarted($drive, $map) || self::isDirectorComponent($drive, $map)) {
+                    continue;
+                }
+                $students = array_keys($this->entryParticipants($drive, (int) $map->subject_master_pk, $map));
+                $columns[] = $this->column($drive, $map) + ['students' => $students];
+            }
+        }
+
+        return $columns;
+    }
+
+    /**
+     * Attendance can be marked from the exam's day on: the slot's start day (the CC's, else the
+     * Tentative Exam Range's), else the exam date, else the drive's start date. No date at all:
+     * open, as examOver() is.
+     */
+    public function examStarted(ExaminationDrive $drive, ExaminationDriveComponentMap $map): bool
+    {
+        $start = $map->slotStart() ?? $map->exam_date ?? $drive->start_date;
+
+        return $start === null || \Carbon\Carbon::parse($start)->startOfDay()->lte(today());
+    }
+
+    /**
      * The faculty Result Entry sheet: the user's courses, and on the chosen one (none = every
      * course; optionally one subject, and one component of it) their columns, participants
      * and saved marks. $componentKey is a column key; one not on the sheet is ignored.
@@ -432,7 +468,7 @@ class ResultMarksService
         uasort($rows, fn ($a, $b) => self::compareOtCodes($a['code'], $b['code']));
 
         $marks = $this->marks(array_values(array_unique(array_column($columns, 'drive_id'))));
-        $entries = $this->entries($columns, $subjects, $rows, $marks, (new OmrMarks)->scores($columns, $rows), (new ExamAttendance)->forColumns($columns));
+        $entries = $this->entries($columns, $subjects, $rows, $marks, (new OmrMarks)->scores($columns, $rows), (new ExamAttendance($this))->forColumns($columns));
         $displayColumns = $this->withFacultyDisplay($entries);
 
         return [
@@ -461,13 +497,12 @@ class ResultMarksService
      * no saved mark yet and only when it fits the max marks; the sheet shows it pre-filled and
      * it is stored once the faculty saves or approves.
      *
-     * `attendance` is the OT's attendance at the exam from the attendance module (ExamAttendance):
-     * present | absent | null (not marked); `att_session` says whether the timetable has a session
-     * for it at all, `exam_day` the day looked at.
+     * `attendance` is the OT's attendance at the exam, marked by COE on Attendance Records
+     * (ExamAttendance): present | absent | null (not marked); `exam_day` the exam's day.
      *
      * @param  array<string, array<int, float>>  $omr  OmrMarks::scores()
-     * @param  array{status?:array, sessions?:array, day?:array}  $attendance  ExamAttendance::forColumns()
-     * @return list<array{key:string, student:int, code:string, course:string, subject:string, component:string, max:float, mark:?EvaluationMark, omr:?float, attendance:?string, att_session:bool, exam_day:?string}>
+     * @param  array{status?:array, remarks?:array, day?:array}  $attendance  ExamAttendance::forColumns()
+     * @return list<array{key:string, student:int, code:string, course:string, subject:string, component:string, max:float, mark:?EvaluationMark, omr:?float, attendance:?string, exam_day:?string}>
      */
     private function entries(array $columns, array $subjects, array $rows, array $marks, array $omr = [], array $attendance = []): array
     {
@@ -493,7 +528,6 @@ class ResultMarksService
                         ? $omr[$col['key']][$pk]
                         : null,
                     'attendance' => $attendance['status'][$col['key']][$pk] ?? null,
-                    'att_session' => (bool) ($attendance['sessions'][$col['key']] ?? false),
                     'exam_day' => $attendance['day'][$col['key']] ?? null,
                 ];
             }
@@ -706,12 +740,12 @@ class ResultMarksService
      * whose OT's attendance is marked (all of those must be filled). All or nothing: any error
      * writes nothing.
      *
-     * Attendance comes from the attendance module (ExamAttendance, 2026-12-17), never from the
-     * sheet: an OT marked Absent there is saved as AB (typed marks ignored), and every not locked
-     * cell of such an OT becomes AB on any save; 'AB' for an OT not marked Absent is refused, and
-     * a draft AB left on one (saved before) is cleared. An OT whose attendance is not marked (or
-     * whose exam has no timetable session) keeps a draft: Approve leaves it, counted in `held`,
-     * and the faculty approves it once the attendance is marked.
+     * Attendance comes from Attendance Records, marked by COE (ExamAttendance, 2026-12-18),
+     * never from the sheet: an OT marked Absent there is saved as AB (typed marks ignored), and
+     * every not locked cell of such an OT becomes AB on any save; 'AB' for an OT not marked
+     * Absent is refused, and a draft AB left on one (saved before) is cleared. An OT whose
+     * attendance is not marked keeps a draft: Approve leaves it, counted in `held`, and the
+     * faculty approves it once COE marks the attendance.
      *
      * $input is column key => student pk => '' (clear) | number | 'AB' (absent).
      * $remarks is the same shape with the cell's remarks; a cell left out of it keeps
@@ -728,7 +762,7 @@ class ResultMarksService
         $changes = [];
         $notes = [];
         // column key => student pk => present | absent; missing = not marked.
-        $attendance = (new ExamAttendance)->forColumns($columns)['status'];
+        $attendance = (new ExamAttendance($this))->forColumns($columns)['status'];
 
         foreach ($input as $key => $cells) {
             if (! isset($byKey[$key]) || ! is_array($cells)) {
@@ -747,12 +781,12 @@ class ResultMarksService
                 }
                 $att = $attendance[$key][(int) $student] ?? null;
                 if ($att === ExamAttendance::ABSENT) {
-                    // Absent in the attendance module: AB, whatever was typed.
+                    // Absent on Attendance Records: AB, whatever was typed.
                     $value = [null, true];
                 } elseif ($value !== null && $value[1]) {
                     $errors[$key.'|'.$student] = $att === ExamAttendance::PRESENT
-                        ? 'This OT is marked Present in the attendance module. Enter the marks.'
-                        : 'This OT\'s attendance is not marked in the attendance module yet, so they cannot be marked absent here.';
+                        ? 'This OT is marked Present on Attendance Records. Enter the marks.'
+                        : 'This OT\'s attendance is not marked on Attendance Records yet, so they cannot be marked absent here.';
 
                     continue;
                 }
@@ -832,7 +866,7 @@ class ResultMarksService
                         $saved++;
                     }
 
-                    // The attendance module decides AB on every open cell of the column, sent or not.
+                    // Attendance Records decides AB on every open cell of the column, sent or not.
                     foreach ($col['students'] as $student) {
                         $student = (int) $student;
                         $mark = $existing[$student] ?? null;
@@ -850,7 +884,7 @@ class ResultMarksService
                                 'created_date' => $now,
                             ]);
                         } elseif (! $absent && $mark?->is_absent) {
-                            // A draft AB saved before the attendance module decided: cleared.
+                            // A draft AB saved before Attendance Records decided: cleared.
                             if (! $withRemarks || $mark->remarks === null) {
                                 $mark->delete();
                                 $existing->forget($student);

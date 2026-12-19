@@ -138,9 +138,12 @@
                 : null,
             modifier: { search: 'applied', order: 'applied' },
             format: { body: function (data, row, column, node) {
-                // An editable cell exports what is typed in it.
+                // An editable cell exports what is typed in it; radios only the one picked (its data-label).
                 var $field = $(node).find('input, select, textarea');
-                var text = $field.length ? $field.map(function () { return $(this).val(); }).get().join(' ') : plainText(node);
+                var text = $field.length ? $field.map(function () {
+                    if (this.type === 'radio') { return this.checked ? ($(this).data('label') || $(this).val()) : null; }
+                    return $(this).val();
+                }).get().join(' ') : plainText(node);
                 return String(text).replace(/\s+/g, ' ').trim();
             } }
         };

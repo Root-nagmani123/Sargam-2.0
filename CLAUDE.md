@@ -8,6 +8,28 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-18: Attendance Records: COE marks exam attendance; Result Entry reads it from there.**
+  Replaces the 2026-12-17 link to the timetable attendance module (decided: that module no longer
+  feeds Result Entry). New screen **COE → Examination Management → Attendance Records**
+  (`GET/POST admin/coe/attendance-records`, `AttendanceRecordController`, `menu.permission:coe_attendance_records`;
+  menu row and the role grant are made in the UI). One row per OT × paper (Roll Number, OT Name - OT
+  Code, Course, Subject / Component + drive, Exam Date, Present / Absent radios, Remarks), Active /
+  Archived tabs by course (`CourseMaster::activeRunning`), filters Course / Subject / Component
+  (reload) and Attendance (on screen), Download CSV / Excel / PDF, Print, Reset the data, "Mark the
+  rest Present" (ticks unmarked rows shown, not saved), **Save Attendance Details** (JSON, only
+  changed rows, all or nothing). Papers: every component of an Active + CC-approved drive (re-exams:
+  their OTs) **from the exam's day** (slot start, else `exam_date`, else drive start;
+  `ResultMarksService::attendanceColumns()` / `examStarted()`), not the Director row. An OT whose
+  marks the faculty approved is **locked** (decided; re-checked under lock on save). Stored in the new
+  `coe_exam_attendance` (drive + subject + component + OT, `status` 1 Present / 2 Absent, `remarks`;
+  no row = not marked; **migration `2026_12_19_000001_create_coe_exam_attendance_table`**), model
+  `COE\AttendanceRecord`, rules in `ExamAttendance` (`forColumns`, `sheet`, `save`). Result Entry
+  is unchanged otherwise (Absent = AB / "Not applicable", Not marked = draft on Approve) and gained an
+  **Attendance** filter (on screen). `coe-grid.js` exports a radio cell as the picked one's
+  `data-label`. Tests: `CoeResultManagementFlowTest::test_coe_marks_attendance_on_attendance_records`,
+  `test_attendance_comes_from_attendance_records_and_unmarked_ots_stay_drafts`
+  (`tests/Feature/Concerns/MarksExamAttendance` now writes `coe_exam_attendance`).
+
 - **2026-12-18: Venue Allocation: several Chief / Invigilator / Assistant per room.** Add / Edit
   Invigilators' Chief Invigilator, Invigilator and Assistant Invigilator cells are dropdowns with a
   checkbox per name (Select2 multiple, list stays open, names as chips); no limit (decided). MTS stays
@@ -26,7 +48,7 @@ Each COE change gets a line here; the details live in its section below.
   `CoeVenueAllocationFlowTest::test_a_room_takes_several_chief_invigilators_and_assistants_but_one_mts`,
   `test_a_frozen_plan_keeps_its_invigilators_and_takes_more`.
 
-- **2026-12-17: Result Entry: attendance comes from the attendance module.** Faculty Result Entry
+- **2026-12-17: Result Entry: attendance comes from the attendance module.** *(Replaced 2026-12-18: COE marks it on Attendance Records; the timetable is no longer read.)* Faculty Result Entry
   no longer takes Present / Absent from the faculty. `ExamAttendance::forColumns()` reads the OT's
   attendance on a **timetable session of the drive's course + the component's subject on the exam
   day** (CC slot, else Tentative Exam Range, else `exam_date`..`exam_end_date`; a session overlapping
@@ -1029,7 +1051,7 @@ Masters (type, term, component, building/floor/room, subject max marks,
   `coe_faculty_result_entry`, `coe_merit_ranking`, `coe_marks_moderation`,
   `coe_evaluation_marks` (Evaluation & Marks / Director Assessment),
   `coe_signature_master`, `coe_marksheet_generation`, `coe_verified_marksheet`,
-  `coe_omr_evaluation` (OMR Evaluation, every `omr/` route).
+  `coe_omr_evaluation` (OMR Evaluation, every `omr/` route), `coe_attendance_records`.
 - **Not enforced (`auth` only):** all Master Data routes, Examination Drive (admin,
   faculty, CC, COE), Roll Numbers, UPC, Laptop & Scriber Seats, OT Laptop Status,
   Venue Allocation, My Invigilation Duty / My Exam Seat / My Marksheet (each shows only the user's own data), Scriber Master,
@@ -1287,8 +1309,8 @@ All rules in `ResultMarksService` (RMS) and `MarksModeration`.
 - **Result Entry (Faculty)** (`FacultyResultEntryController`, `coe_evaluation_marks`):
   open for drives that are Active **and** CC-approved, components whose exam date has
   passed. One column per drive:subject:component. Values: number ≤ component
-  `max_marks` (2 decimals), blank clears; `AB` = absent **only from the attendance module**
-  (`ExamAttendance`, 2026-12-17). Status 1 Draft / 2 Approved; Approve needs every cell of the
+  `max_marks` (2 decimals), blank clears; `AB` = absent **only from Attendance Records**, which
+  COE marks (`ExamAttendance`, `coe_exam_attendance`, 2026-12-18). Status 1 Draft / 2 Approved; Approve needs every cell of the
   OTs whose attendance is marked filled, **locks them permanently**, and leaves Not marked OTs as drafts.
   Faculty see OTs per their assigned codes; COE staff (no faculty row) see everything.
   Excel import saves as draft only. `EvaluationMarksController` is an old mock (sample

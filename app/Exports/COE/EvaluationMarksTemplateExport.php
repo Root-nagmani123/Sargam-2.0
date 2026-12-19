@@ -52,7 +52,7 @@ class EvaluationMarksTemplateExport implements FromArray, WithHeadings, ShouldAu
         }, $this->entries);
     }
 
-    /** The OT's attendance at the exam from the attendance module, as the sheet shows it. */
+    /** The OT's attendance at the exam from Attendance Records (COE), as the sheet shows it. */
     public static function attendanceLabel(array $entry): string
     {
         return match ($entry['attendance'] ?? null) {
@@ -102,7 +102,7 @@ class EvaluationMarksTemplateExport implements FromArray, WithHeadings, ShouldAu
 
                 if ($lastRow > $head) {
                     $first = $head + 1;
-                    // Grey: do not touch (Attendance comes from the attendance module). Yellow: fill in.
+                    // Grey: do not touch (Attendance comes from Attendance Records). Yellow: fill in.
                     $sheet->getStyle("A{$first}:D{$lastRow}")
                         ->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('F9FAFB');
                     $sheet->getStyle("E{$first}:{$last}{$lastRow}")
@@ -116,7 +116,7 @@ class EvaluationMarksTemplateExport implements FromArray, WithHeadings, ShouldAu
                 $sheet->getComment("A{$head}")
                     ->getText()->createTextRun('Do not edit OT Unique Code, Course or Subject / Component — the import finds each row by them.');
                 $sheet->getComment("D{$head}")
-                    ->getText()->createTextRun('From the attendance module; not read on import. An Absent OT is saved as AB, and a Not marked OT stays a draft until the attendance is marked.');
+                    ->getText()->createTextRun('From Attendance Records (COE); not read on import. An Absent OT is saved as AB, and a Not marked OT stays a draft until COE marks the attendance.');
                 $sheet->getComment("E{$head}")
                     ->getText()->createTextRun('Up to the maximum marks, 2 decimals at most. Leave blank to skip the row.');
             },

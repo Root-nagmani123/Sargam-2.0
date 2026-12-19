@@ -2400,6 +2400,13 @@ Route::middleware(['auth'])->prefix('admin/coe')->name('admin.coe.')->group(func
         Route::post('faculty-result-entry/import', [\App\Http\Controllers\Admin\COE\FacultyResultEntryController::class, 'import'])
             ->middleware('throttle:10,1')->name('faculty-result-entry.import');
     });
+    // COE marks each OT Present / Absent per exam paper; Result Entry reads it (ExamAttendance).
+    Route::middleware('menu.permission:coe_attendance_records')->group(function () {
+        Route::get('attendance-records', [\App\Http\Controllers\Admin\COE\AttendanceRecordController::class, 'index'])
+            ->name('attendance-records.index');
+        Route::post('attendance-records', [\App\Http\Controllers\Admin\COE\AttendanceRecordController::class, 'save'])
+            ->middleware('throttle:30,1')->name('attendance-records.save');
+    });
     Route::get('merit-ranking', [\App\Http\Controllers\Admin\COE\MeritRankingController::class, 'index'])
         ->middleware('menu.permission:coe_merit_ranking')->name('merit-ranking.index');
     // Training section's screen; Super Admin always passes menu.permission. '@menu': also the

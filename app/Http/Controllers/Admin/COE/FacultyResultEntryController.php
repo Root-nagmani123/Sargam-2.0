@@ -88,7 +88,7 @@ class FacultyResultEntryController extends Controller
         }
 
         $held = (int) ($result['held'] ?? 0);
-        // Attendance not marked in the attendance module: those OTs stay drafts (2026-12-17).
+        // Attendance not marked on Attendance Records yet: those OTs stay drafts.
         $heldNote = $held === 0 ? '' : ($held === 1
             ? ' 1 OT whose attendance is not marked yet stays as a draft; approve it once the attendance is marked.'
             : " {$held} OTs whose attendance is not marked yet stay as drafts; approve them once the attendance is marked.");

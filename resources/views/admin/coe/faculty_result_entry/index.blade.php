@@ -7,7 +7,7 @@
     $shown = array_values(array_filter($entries, fn ($e) => (bool) $e['mark']?->isLocked() === $isCompleted));
     $filters = array_filter(['course' => $coursePk, 'subject' => $subjectPk, 'component' => $componentKey]);
     $editable = ! $isCompleted && $shown !== [];
-    // Attendance comes from the attendance module (2026-12-17): an OT not marked there stays a draft on Approve.
+    // Attendance comes from Attendance Records, marked by COE (2026-12-18): an OT not marked there stays a draft on Approve.
     $notMarked = $isCompleted ? 0 : count(array_filter($shown, fn ($e) => ($e['attendance'] ?? null) === null));
     $approveText = 'Every mark on this sheet ('.$pendingCount.' pending) whose OT\'s attendance is marked will be saved and locked, and sent to Result Compilation. Approved marks cannot be changed.'
         .($notMarked ? ' '.$notMarked.' '.($notMarked === 1 ? 'row' : 'rows').' with no attendance marked yet will be kept as a draft.' : '');
@@ -112,6 +112,17 @@
                             @endforeach
                         </select>
                     </div>
+                    {{-- Attendance narrows the rows on screen only (no reload). --}}
+                    <div class="programme-dt-filter-select">
+                        <select id="rreFilterAttendance" class="form-select" aria-label="Attendance">
+                            <option value="">All Attendance</option>
+                            <option value="present">Present</option>
+                            <option value="absent">Absent</option>
+                            @unless ($isCompleted)
+                                <option value="none">Not marked</option>
+                            @endunless
+                        </select>
+                    </div>
                     {{-- Back to every course, subject and component (the tab is kept). --}}
                     <a href="{{ route('admin.coe.faculty-result-entry.index', $isCompleted ? ['tab' => 'completed'] : []) }}"
                        class="btn programme-dt-btn-reset d-inline-flex align-items-center">Remove Filter</a>
@@ -132,8 +143,8 @@
             @if ($notMarked > 0)
                 <div class="alert alert-warning d-flex align-items-start gap-2 py-2 mb-3" role="status">
                     <i class="bi bi-info-circle mt-1" aria-hidden="true"></i>
-                    <div>Attendance comes from the attendance module. {{ $notMarked }} {{ $notMarked === 1 ? 'row has' : 'rows have' }} no attendance marked for the exam yet:
-                        you can enter marks, but Approve keeps {{ $notMarked === 1 ? 'it' : 'them' }} as a draft until the attendance is marked there.</div>
+                    <div>Attendance is marked by COE on Attendance Records. {{ $notMarked }} {{ $notMarked === 1 ? 'row has' : 'rows have' }} no attendance marked for the exam yet:
+                        you can enter marks, but Approve keeps {{ $notMarked === 1 ? 'it' : 'them' }} as a draft until COE marks the attendance.</div>
                 </div>
             @endif
 
@@ -161,19 +172,19 @@
                                     $mark = $e['mark'];
                                     $absent = (bool) $mark?->is_absent;
                                     $marks = $absent ? '' : $two($mark?->marks);
-                                    // Pending: absent only when the attendance module says so (a draft AB saved before is cleared on save).
+                                    // Pending: absent only when Attendance Records says so (a draft AB saved before is cleared on save).
                                     $att = $e['attendance'] ?? null;
                                     $attAbsent = $att === \App\Services\COE\ExamAttendance::ABSENT;
-                                    $attTitle = $att !== null ? 'From the attendance module'
-                                        : (($e['att_session'] ?? false)
-                                            ? 'Attendance not marked in the attendance module'.(($e['exam_day'] ?? null) ? ' for '.\Carbon\Carbon::parse($e['exam_day'])->format('d/m/Y') : '').'. The marks stay a draft until it is.'
-                                            : 'No session of this subject in the timetable'.(($e['exam_day'] ?? null) ? ' on '.\Carbon\Carbon::parse($e['exam_day'])->format('d/m/Y') : '').', so no attendance to read. The marks stay a draft until it is marked.');
+                                    $attTitle = $att !== null ? 'Marked by COE on Attendance Records'
+                                        : 'COE has not marked the attendance'.(($e['exam_day'] ?? null) ? ' for the exam on '.\Carbon\Carbon::parse($e['exam_day'])->format('d/m/Y') : '').' yet. The marks stay a draft until it is marked.';
+                                    // The Attendance filter: the sheet's value on Pending, the saved mark on Completed.
+                                    $attFilter = $isCompleted ? ($absent ? 'absent' : 'present') : ($att ?? 'none');
                                     $remark = (string) ($mark?->remarks ?? '');
                                     $label = $e['subject'].' — '.$e['component'];
                                     // OMR component, no mark saved yet: pre-filled from the OMR sheet, saved on Save / Approve.
                                     $omr = $two($e['omr'] ?? null);
                                 @endphp
-                                <tr>
+                                <tr data-attendance="{{ $attFilter }}">
                                     <td>{{ $e['code'] }}</td>
                                     @foreach (array_keys($displayColumns) as $field)
                                         <td>{{ ($e['display'][$field] ?? '') !== '' ? $e['display'][$field] : '—' }}</td>
@@ -253,7 +264,7 @@
                 <div class="coe-instructions">
                     <h6 class="coe-instructions__title">Instructions &amp; Excel Template</h6>
                     <ul class="coe-instructions__list">
-                        <li><a href="{{ route('admin.coe.faculty-result-entry.template', $filters) }}">Download the template file</a> to ensure your Excel file has the correct format for importing marks. It lists every pending row of this table ({{ $pendingCount }}); fill in Marks{{ $withRemarks ? ', and Remarks if any' : '' }}. Attendance is shown from the attendance module and is not read back.</li>
+                        <li><a href="{{ route('admin.coe.faculty-result-entry.template', $filters) }}">Download the template file</a> to ensure your Excel file has the correct format for importing marks. It lists every pending row of this table ({{ $pendingCount }}); fill in Marks{{ $withRemarks ? ', and Remarks if any' : '' }}. Attendance is shown from Attendance Records (COE) and is not read back.</li>
                         <li><span class="coe-tip">Tip:</span> Make sure your Excel file matches the template format exactly to avoid import errors. Imported marks are saved as a draft — press Approve once you have checked them.</li>
                     </ul>
                 </div>
@@ -290,6 +301,7 @@ $(function () {
         pdf: '#rreDownloadPdf',
         print: '#rrePrintBtn',
         colvisGrid: '#rreColumnToggleGrid',
+        rowFilters: { '#rreFilterAttendance': 'attendance' },
         // The column set depends on the display options, so each set keeps its own choice.
         colvisKey: @json('coeFacultyResultEntry:hiddenColumns:v3:' . implode('+', array_keys($displayColumns))),
         empty: @json($emptyState)
@@ -327,7 +339,7 @@ $(function () {
     function parts($tr) {
         return { mark: $tr.find('.rre-mark'), remark: $tr.find('.rre-remark') };
     }
-    // Attendance is read from the attendance module; Absent there = AB (the server makes it so).
+    // Attendance is read from Attendance Records (COE); Absent there = AB (the server makes it so).
     function isAbsent(p) { return p.mark.attr('data-absent') === '1'; }
 
     $(document).on('input', '.rre-mark', function () {
