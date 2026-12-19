@@ -15,8 +15,8 @@ use Maatwebsite\Excel\Concerns\WithHeadingRow;
  *
  * A row is found on the sheet by OT Unique Code + Course + Subject / Component.
  *
- * The Attendance column is information only: attendance comes from the attendance module
- * (ExamAttendance, 2026-12-17), and save() makes an OT marked Absent there AB.
+ * The Attendance column is information only: attendance comes from Attendance Records, marked
+ * by COE (ExamAttendance, 2026-12-18), and save() makes an OT marked Absent there AB.
  *
  *   Marks (and / or Remarks)                 saved as the marks
  *   no Marks and no Remarks                  skipped
