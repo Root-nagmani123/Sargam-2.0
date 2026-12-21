@@ -2530,4 +2530,13 @@ Route::middleware(['auth'])->prefix('admin/coe')->name('admin.coe.')->group(func
     Route::post('verified-marksheet/reexam/export/{format}', [\App\Http\Controllers\Admin\COE\ReexamMarksheetController::class, 'exportVerified'])
         ->whereIn('format', ['csv', 'excel', 'pdf'])
         ->middleware('menu.permission:coe_verified_marksheet')->name('reexam-marksheet.verified-export');
+
+    // COE -> Reports (design pages, Figma "COE Reports"; one permission for the group)
+    Route::middleware('menu.permission:coe_reports')->group(function () {
+        Route::get('reports', [\App\Http\Controllers\Admin\COE\CoeReportController::class, 'index'])
+            ->name('reports.index');
+        Route::get('reports/{report}', [\App\Http\Controllers\Admin\COE\CoeReportController::class, 'show'])
+            ->whereIn('report', array_keys(\App\Http\Controllers\Admin\COE\CoeReportController::REPORTS))
+            ->name('reports.show');
+    });
 });

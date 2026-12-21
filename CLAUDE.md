@@ -8,6 +8,18 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-21: COE Reports (design only).** Figma "COE Reports": new sidebar group Setup › COE › **Reports**
+  (Reports Home + Subject-wise Breakup of Marks, Final Marks Tabulation, Final Marksheet, Director's Assessment
+  Marks, Re-examination Tabulation, Awards & Medals, Honorarium (Invigilation), Invigilation Duty Report, Inter se
+  Seniority, Duty Pay Settings), all on one permission `coe_reports` (route-enforced; no role granted, Super Admin
+  passes; **migration `2026_12_21_000003_add_coe_reports_menus`**, run on dev by `--path`). `GET admin/coe/reports`
+  and `reports/{report}` (`CoeReportController::REPORTS` = slugs, titles, card texts). **Pages show the Figma sample
+  data written in each view** (`admin/coe/reports/*`, shell `layout` + `partials/`, CSS `public/css/coe-reports.css`);
+  nothing is read from the database. Print prints the sheet (`.rep-print`); PDF / Excel / Generate all (ZIP) / Add /
+  Edit / switches only say "coming soon". Totals, averages, pay and ranks are worked out in the views (Inter se
+  Seniority: the Figma Grand Totals did not add up, so rows are summed and ranked on that). `x-breadcrum` gained an
+  optional `subtitle`. Tests: `CoeReportsPagesTest`.
+
 - **2026-12-21: Enter adds the next question on the faculty's question paper editor.** Tester: adding a
   question was not smooth (removing was). In a question's text cell (Add Question Paper / Edit Original
   Paper / Edit & Self-Translate, `$setsEditor` = `ADD_QUESTIONS`), Enter still gives a new line; **Enter
@@ -1475,7 +1487,7 @@ Masters (type, term, component, building/floor/room, subject max marks,
   `coe_faculty_result_entry`, `coe_merit_ranking`, `coe_marks_moderation`,
   `coe_evaluation_marks` (Evaluation & Marks / Director Assessment),
   `coe_signature_master`, `coe_marksheet_generation`, `coe_verified_marksheet`,
-  `coe_omr_evaluation` (OMR Evaluation, every `omr/` route), `coe_attendance_records`.
+  `coe_omr_evaluation` (OMR Evaluation, every `omr/` route), `coe_attendance_records`, `coe_reports`.
 - **Not enforced (`auth` only):** all Master Data routes, Examination Drive (admin,
   faculty, CC, COE), Roll Numbers, UPC, Laptop & Scriber Seats, OT Laptop Status,
   Venue Allocation, My Invigilation Duty / My Exam Seat / My Marksheet (each shows only the user's own data), Scriber Master,

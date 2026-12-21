@@ -1,0 +1,331 @@
+/* COE › Reports (Figma "COE Reports"). Loaded after coe-admin.css; scoped to .coe-rep. */
+
+.coe-rep {
+    --rep-ink: #1b1f29;
+    --rep-muted: #6b7280;
+    --rep-line: #d9dbe0;
+    --rep-head: #eaecef;
+    --rep-blue-soft: #e4ebff;
+    --rep-green: #128842;
+    --rep-green-soft: #e7f7ec;
+    --rep-amber: #b25e00;
+    --rep-amber-soft: #fff4dc;
+    --rep-note: #fff8e0;
+    --rep-red: #d92d20;
+    --rep-red-soft: #fee4e2;
+    color: var(--rep-ink);
+}
+
+/* ── Cards on the page ── */
+.coe-rep .rep-card {
+    background: #fff;
+    border-radius: 12px;
+    padding: 16px;
+    margin-bottom: 16px;
+}
+
+.coe-rep .rep-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+}
+
+.coe-rep .rep-toolbar-label { font-size: 13px; color: var(--rep-muted); }
+
+/* Figma's filter box: small label above the value, chevron at the right. */
+.coe-rep .rep-filter {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    width: 220px;
+    margin: 0;
+    padding: 6px 10px 6px 12px;
+    border: 1px solid var(--rep-line);
+    border-radius: 8px;
+    background: #fff;
+}
+
+.coe-rep .rep-filter > span { font-size: 10px; color: var(--rep-muted); line-height: 1.2; }
+
+.coe-rep .rep-filter select {
+    border: 0;
+    padding: 0 22px 0 0;
+    min-height: 0;
+    height: auto;
+    font-size: 13px;
+    color: var(--rep-ink);
+    background-position: right 0 center;
+    box-shadow: none;
+}
+
+.coe-rep .rep-filter:focus-within { border-color: var(--coe-brand); }
+
+.coe-rep .rep-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-left: auto; }
+
+.coe-rep .rep-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 16px;
+    border: 1px solid var(--rep-line);
+    border-radius: 8px;
+    background: #fff;
+    color: var(--coe-brand);
+    font-size: 14px;
+    font-weight: 500;
+    text-decoration: none;
+}
+
+.coe-rep .rep-btn:hover { background: #f5f8fd; color: var(--coe-brand); }
+
+.coe-rep .rep-btn--primary { background: var(--coe-brand); border-color: var(--coe-brand); color: #fff; }
+
+.coe-rep .rep-btn--primary:hover { background: var(--coe-brand-hover); color: #fff; }
+
+.coe-rep .rep-btn .bi { font-size: 16px; }
+
+/* ── KPI tiles ── */
+.coe-rep .rep-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; }
+
+.coe-rep .rep-kpi { background: #fff; border-radius: 12px; padding: 16px; }
+
+.coe-rep .rep-kpi-label { font-size: 12px; color: var(--rep-muted); }
+
+.coe-rep .rep-kpi-value { font-size: 24px; font-weight: 700; line-height: 1.2; margin: 4px 0; }
+
+.coe-rep .rep-kpi-sub { font-size: 11px; color: var(--coe-brand); }
+
+/* ── Report cards (Reports Home) ── */
+.coe-rep .rep-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; align-items: start; }
+
+.coe-rep .rep-tile {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 20px;
+    border: 1px solid var(--rep-line);
+    border-radius: 12px;
+    background: #fff;
+    color: var(--rep-ink);
+    text-decoration: none;
+    transition: border-color .15s, box-shadow .15s;
+}
+
+.coe-rep .rep-tile:hover,
+.coe-rep .rep-tile:focus-visible { border-color: var(--coe-brand); box-shadow: 0 4px 16px rgba(15, 23, 42, .06); }
+
+.coe-rep .rep-tile-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+
+.coe-rep .rep-tile-no {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 29px;
+    height: 28px;
+    border-radius: 16px;
+    background: var(--rep-blue-soft);
+    color: var(--coe-brand);
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.coe-rep .rep-tile h3 { font-size: 16px; font-weight: 600; margin: 0; }
+
+.coe-rep .rep-tile p { margin: 0; font-size: 12px; color: var(--rep-muted); }
+
+.coe-rep .rep-tile .rep-tile-source { font-size: 11px; color: var(--rep-ink); }
+
+.coe-rep .rep-tile-open { font-size: 13px; font-weight: 500; color: var(--coe-brand); }
+
+/* ── Chips ── */
+.coe-rep .rep-chip {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 12px;
+    background: var(--rep-blue-soft);
+    color: var(--coe-brand);
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+
+.coe-rep .rep-chip--green { background: var(--rep-green-soft); color: var(--rep-green); }
+
+.coe-rep .rep-chip--amber { background: var(--rep-amber-soft); color: var(--rep-amber); }
+
+.coe-rep .rep-chip--grey { background: #f2f4f7; color: var(--rep-muted); }
+
+.coe-rep .rep-chip--red { background: var(--rep-red-soft); color: var(--rep-red); }
+
+/* ── Report preview card ── */
+.coe-rep .rep-preview-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 4px 4px 12px; }
+
+.coe-rep .rep-preview-head h2 { font-size: 15px; font-weight: 600; margin: 0 auto 0 0; }
+
+.coe-rep .rep-stage { background: #f2f4f7; border-radius: 10px; padding: 12px; overflow-x: auto; }
+
+/* The A4 sheet: what Print prints. */
+.coe-rep .rep-sheet {
+    min-width: 900px;
+    background: #fff;
+    border: 1px solid var(--rep-line);
+    padding: 29px 33px 24px;
+    font-size: 11px;
+}
+
+.coe-rep .rep-letterhead { display: flex; align-items: center; gap: 14px; }
+
+.coe-rep .rep-letterhead img { width: 24px; height: 40px; object-fit: cover; } /* square source, cropped as in Figma */
+
+.coe-rep .rep-letterhead b { display: block; font-size: 14px; }
+
+.coe-rep .rep-letterhead small { display: block; font-size: 10px; color: var(--rep-muted); }
+
+.coe-rep .rep-letterhead em { display: block; font-style: normal; font-size: 11px; font-weight: 500; color: var(--coe-brand); }
+
+.coe-rep .rep-letterhead-ref { margin-left: auto; text-align: right; font-size: 10px; color: var(--rep-muted); }
+
+.coe-rep .rep-rule { height: 2px; background: var(--rep-ink); margin: 12px 0; }
+
+.coe-rep .rep-sheet h3 { text-align: center; font-size: 15px; font-weight: 700; margin: 0 0 12px; }
+
+.coe-rep .rep-sheet-sub { text-align: center; color: var(--rep-muted); margin-bottom: 12px; }
+
+.coe-rep .rep-section { font-size: 12px; font-weight: 600; color: var(--coe-brand); margin: 16px 0 2px; }
+
+.coe-rep .rep-section-sub { color: var(--rep-muted); margin-bottom: 8px; }
+
+/* Sheet tables */
+.coe-rep .rep-table { width: 100%; border: 1px solid var(--rep-ink); border-collapse: collapse; margin-bottom: 12px; }
+
+.coe-rep .rep-table th,
+.coe-rep .rep-table td {
+    border: 1px solid var(--rep-line);
+    padding: 6px;
+    font-size: 11px !important; /* the theme forces td/th to 12px / 500 !important */
+    font-weight: 400 !important;
+    color: var(--rep-ink);
+    vertical-align: middle;
+}
+
+.coe-rep .rep-table thead th { background: var(--rep-head); font-size: 10px !important; font-weight: 600 !important; }
+
+.coe-rep .rep-table .num { text-align: right; }
+
+.coe-rep .rep-table td.num { white-space: nowrap; }
+
+.coe-rep .rep-table .ctr { text-align: center; }
+
+.coe-rep .rep-table .strong,
+.coe-rep .rep-table tr.rep-total td,
+.coe-rep .rep-table td.rep-hl-amber { font-weight: 600 !important; }
+
+.coe-rep .rep-table tr.rep-total td { background: #f6f7f9; }
+
+.coe-rep .rep-table tr.rep-winner td { background: var(--rep-note); }
+
+.coe-rep .rep-table td.rep-hl { background: #eef3ff; }
+
+.coe-rep .rep-table td.rep-hl-amber { background: var(--rep-note); }
+
+.coe-rep .rep-table .sub { display: block; font-size: 9px; font-weight: 400; color: var(--rep-muted); }
+
+.coe-rep .rep-role { font-weight: 500; }
+
+.coe-rep .rep-role--chief { color: #6b2fbf; }
+
+.coe-rep .rep-role--inv { color: var(--coe-brand); }
+
+.coe-rep .rep-role--asst { color: var(--rep-green); }
+
+.coe-rep .rep-role--mts { color: var(--rep-amber); }
+
+.coe-rep .rep-note { background: var(--rep-blue-soft); border-radius: 6px; padding: 8px 12px; margin-bottom: 12px; }
+
+.coe-rep .rep-note--amber { background: var(--rep-note); }
+
+.coe-rep .rep-words { font-size: 12px; font-weight: 600; margin-bottom: 12px; }
+
+.coe-rep .rep-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+
+/* Signatures */
+.coe-rep .rep-signs { display: flex; justify-content: space-between; gap: 24px; padding-top: 20px; }
+
+.coe-rep .rep-signs--end { justify-content: flex-end; }
+
+.coe-rep .rep-sign { display: flex; flex-direction: column; align-items: center; gap: 3px; width: 180px; text-align: center; }
+
+.coe-rep .rep-sign img { width: 130px; height: 34px; }
+
+.coe-rep .rep-sign hr { width: 180px; margin: 0; border: 0; border-top: 1px solid var(--rep-ink); opacity: 1; }
+
+.coe-rep .rep-sign b { font-size: 11px; font-weight: 600; }
+
+.coe-rep .rep-sign span { font-size: 10px; color: var(--rep-muted); white-space: nowrap; }
+
+.coe-rep .rep-sign .rep-sign-ok { font-size: 9px; color: var(--rep-green); }
+
+.coe-rep .rep-foot { margin-top: 12px; text-align: center; font-size: 9px; color: var(--rep-muted); }
+
+/* ── Screen tables (Final Marks Tabulation, Duty Pay Settings) ── */
+.coe-rep .rep-grid-table { width: 100%; font-size: 13px; border-collapse: collapse; }
+
+.coe-rep .rep-grid-table th { background: var(--rep-head); font-size: 11px !important; font-weight: 500 !important; color: var(--rep-ink); padding: 10px 6px; vertical-align: bottom; }
+
+.coe-rep .rep-grid-table td { padding: 14px 6px; border-bottom: 1px solid #eaecf0; font-size: 13px !important; font-weight: 400 !important; }
+
+.coe-rep .rep-grid-table .num { text-align: right; }
+
+/* ── Final Marksheet: OT list + sheet ── */
+.coe-rep .rep-split { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 16px; align-items: start; }
+
+.coe-rep .rep-ot-list { list-style: none; margin: 8px 0 0; padding: 0; }
+
+.coe-rep .rep-ot-list .rep-ot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 6px 10px;
+    border-radius: 6px;
+    color: var(--rep-ink);
+    font-size: 12px;
+    text-decoration: none;
+}
+
+.coe-rep .rep-ot-list .rep-ot small { display: block; font-size: 10px; color: var(--rep-muted); }
+
+.coe-rep .rep-ot-list .rep-ot.is-active { background: var(--rep-blue-soft); color: var(--coe-brand); }
+
+.coe-rep .rep-marksheet { font-family: Georgia, 'Times New Roman', serif; font-size: 12px; text-align: center; }
+
+.coe-rep .rep-marksheet .rep-table { border-color: #555; }
+
+.coe-rep .rep-marksheet .rep-table th { background: #d8d0b8; }
+
+.coe-rep .rep-marksheet .rep-table tr.rep-total td { background: #d8d0b8; }
+
+/* ── Duty Pay Settings: switches ── */
+.coe-rep .rep-rule-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; }
+
+.coe-rep .rep-rule-row b { display: block; font-size: 13px; font-weight: 500; }
+
+.coe-rep .rep-rule-row small { font-size: 11px; color: var(--rep-muted); }
+
+@media (max-width: 991.98px) {
+    .coe-rep .rep-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .coe-rep .rep-split { grid-template-columns: 1fr; }
+    .coe-rep .rep-actions { margin-left: 0; }
+}
+
+/* Print: only the report itself (.rep-print), as on paper. */
+@media print {
+    body * { visibility: hidden; }
+    .coe-rep .rep-print,
+    .coe-rep .rep-print * { visibility: visible; }
+    .coe-rep .rep-print { position: absolute; inset: 0 auto auto 0; width: 100%; min-width: 0; border: 0; }
+    @page { size: A4 landscape; margin: 10mm; }
+}
