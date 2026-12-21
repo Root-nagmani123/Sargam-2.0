@@ -384,7 +384,7 @@ class ResultMarksService
      *
      * @return list<array<string, mixed>>  column() + students
      */
-    public function attendanceColumns(?int $coursePk = null): array
+    public function attendanceColumns(?int $coursePk = null, bool $withStudents = true): array
     {
         $columns = [];
         foreach ($this->entryDrives($coursePk, true) as $drive) {
@@ -392,12 +392,46 @@ class ResultMarksService
                 if (! $this->examStarted($drive, $map) || self::isDirectorComponent($drive, $map)) {
                     continue;
                 }
-                $students = array_keys($this->entryParticipants($drive, (int) $map->subject_master_pk, $map));
-                $columns[] = $this->column($drive, $map) + ['students' => $students];
+                $col = $this->column($drive, $map);
+                $this->attendancePapers[$col['key']] = [$drive, $map];
+                $columns[] = $col + ['students' => $withStudents ? $this->attendanceStudents($drive, $map) : null];
             }
         }
 
         return $columns;
+    }
+
+    /** @var array<string, array{0:ExaminationDrive, 1:ExaminationDriveComponentMap}> column key => its drive and component (attendanceColumns) */
+    private array $attendancePapers = [];
+
+    /**
+     * Fills 'students' of columns read with attendanceColumns(..., false): Attendance Records
+     * narrows by course / drive / subject / component first and loads OTs only for what is left
+     * (tester 2026-12-21: the page built every drive's OTs on every load and Save).
+     */
+    public function withAttendanceStudents(array $columns): array
+    {
+        foreach ($columns as $i => $col) {
+            if ($col['students'] === null && isset($this->attendancePapers[$col['key']])) {
+                $columns[$i]['students'] = $this->attendanceStudents(...$this->attendancePapers[$col['key']]);
+            }
+        }
+
+        return $columns;
+    }
+
+    /** @return list<int> the OTs who sit $map: those given to its Faculty / Sub-coordinators at drive setup */
+    private function attendanceStudents(ExaminationDrive $drive, ExaminationDriveComponentMap $map): array
+    {
+        // Only the OTs given to the component's Faculty / Sub-coordinators at drive setup
+        // (tester 2026-12-21: the whole course was listed). As on Result Entry, an evaluator
+        // with no codes takes every OT, and so does a component with no evaluator.
+        $participants = $this->entryParticipants($drive, (int) $map->subject_master_pk, $map);
+        if ($map->subCoordinatorNames() !== []) {
+            $participants = array_filter($participants, fn ($p) => $this->evaluatorNames($map, $p) !== []);
+        }
+
+        return array_keys($participants);
     }
 
     /**

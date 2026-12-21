@@ -92,7 +92,7 @@ class ExamAttendance
     {
         $active = CourseMaster::activeRunning()->pluck('pk')->map(fn ($pk) => (int) $pk)->flip();
         $all = array_values(array_filter(
-            $this->results->attendanceColumns(),
+            $this->results->attendanceColumns(null, false),
             fn ($c) => isset($active[$c['course_pk']]) === ($scope !== 'archived')
         ));
 
@@ -125,6 +125,8 @@ class ExamAttendance
         if ($componentKey !== null) {
             $columns = array_values(array_filter($columns, fn ($c) => $c['key'] === $componentKey));
         }
+        // OTs only for the papers left (every drive's OTs were built on each load and Save).
+        $columns = $this->results->withAttendanceStudents($columns);
 
         return [
             'courses' => $courses,

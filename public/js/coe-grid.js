@@ -29,6 +29,9 @@
 (function (window, $) {
     'use strict';
 
+    /* table id => its rowFilters, read by that table's one ext.search function (see init). */
+    var ROW_FILTERS = {};
+
     function emptyState(icon, title, text) {
         return '<div class="coe-empty"><i class="bi ' + icon + ' d-block mb-2" aria-hidden="true"></i>' +
             '<h6 class="fw-semibold mb-1">' + title + '</h6>' +
@@ -173,13 +176,16 @@
             return $('<div>').text(cellText(data, row, column, node)).html();
         } } });
         var filename = String(o.title || 'export').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+        // Read when exporting: a page that reloads its rows in place may change o.title.
+        // No title: left undefined as before (Buttons then takes the page's).
+        var titleNow = o.title ? function () { return o.title; } : o.title;
         var $brand = $('#coePrintBrand');
 
         new $.fn.dataTable.Buttons(dt, {
             buttons: [
-                { extend: 'excelHtml5', title: o.title, filename: filename, exportOptions: exportOptions },
+                { extend: 'excelHtml5', title: titleNow, filename: filename, exportOptions: exportOptions },
                 {
-                    extend: 'print', title: o.title, exportOptions: printOptions,
+                    extend: 'print', title: titleNow, exportOptions: printOptions,
                     autoPrint: !$brand.length,   // branded print prints itself once the logos load
                     // Fit every column on the page: landscape, wrapping cells, and
                     // smaller type as columns grow (wide grids were cut off at the edge).
@@ -198,7 +204,7 @@
                     }
                 },
                 {
-                    extend: 'pdfHtml5', title: o.title, filename: filename, exportOptions: exportOptions,
+                    extend: 'pdfHtml5', title: titleNow, filename: filename, exportOptions: exportOptions,
                     orientation: 'landscape', pageSize: 'A4',
                     // Wide marks sheets: smaller type and a bigger page as columns grow.
                     customize: function (doc) {
@@ -211,7 +217,7 @@
                         if (table) { table.table.widths = Array(cols).fill('*'); }
                     }
                 },
-                { extend: 'csvHtml5', title: o.title, filename: filename, exportOptions: csvOptions }
+                { extend: 'csvHtml5', title: titleNow, filename: filename, exportOptions: csvOptions }
             ]
         });
 
@@ -347,14 +353,23 @@
             $sel.on('change', function () { dt.draw(); });
         });
         if (Object.keys(rowFilters).length) {
-            $.fn.dataTable.ext.search.push(function (settings, data, index) {
-                if (settings.nTable.id !== tableId) { return true; }
-                var node = dt.row(index).node();
-                return Object.keys(rowFilters).every(function (sel) {
-                    var want = $(sel).val();
-                    return !want || (node && node.getAttribute('data-' + rowFilters[sel]) === want);
+            // One search function per table id, reading the row from the table being drawn: a page
+            // that rebuilds its grid in place (same id, new table) re-inits without stacking
+            // functions that point at the old table.
+            var fresh = !ROW_FILTERS[tableId];
+            ROW_FILTERS[tableId] = rowFilters;
+            if (fresh) {
+                $.fn.dataTable.ext.search.push(function (settings, data, index) {
+                    if (settings.nTable.id !== tableId) { return true; }
+                    var current = ROW_FILTERS[tableId] || {};
+                    var row = settings.aoData[index];
+                    var node = row && row.nTr;
+                    return Object.keys(current).every(function (sel) {
+                        var want = $(sel).val();
+                        return !want || (node && node.getAttribute('data-' + current[sel]) === want);
+                    });
                 });
-            });
+            }
         }
 
         /* Server filters: a change asks the server for the first page again. */

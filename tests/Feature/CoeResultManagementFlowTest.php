@@ -371,6 +371,56 @@ class CoeResultManagementFlowTest extends TestCase
         $this->assertSame(EvaluationMark::STATUS_APPROVED, $mark($unmarked)->status);
     }
 
+    public function test_attendance_records_lists_only_the_ots_given_to_the_components_faculty(): void
+    {
+        $y = $this->key($this->subjectA, 'Y');
+        $x = $this->key($this->subjectA, 'X');
+        $this->coeRole();
+        $rows = fn () => collect($this->actingAs($this->admin)->get(route('admin.coe.attendance-records.index', [
+            'tab' => $this->tab(), 'course' => $this->drive->course_master_pk,
+        ]))->assertOk()->viewData('rows'));
+        $withRoll = $rows()->where('key', $x)->filter(fn ($r) => trim((string) ($r['roll'] ?? '')) !== '')->take(3)->values();
+        if ($withRoll->count() < 3) {
+            $this->markTestSkipped('Fewer than three OTs of the fixture course hold a roll number.');
+        }
+
+        // Y given to faculty 2 alone, on three roll numbers (no sub-coordinator taking every OT).
+        DB::table('examination_drive_component_maps')->where('examination_drive_id', $this->drive->id)
+            ->where('component_master_pk', $this->components['Y'])->update([
+                'sub_faculty_names' => null, 'faculty_unique_codes' => null,
+                'faculty_codes' => json_encode([$this->names[2] => $withRoll->pluck('roll')->all()]),
+            ]);
+        $sheet = $rows();
+
+        $this->assertEqualsCanonicalizing($withRoll->pluck('student')->map(fn ($s) => (int) $s)->all(),
+            $sheet->where('key', $y)->pluck('student')->map(fn ($s) => (int) $s)->all());
+        // X's faculty was given no codes: every OT.
+        $this->assertCount(count(array_unique(array_column($this->ots, 'pk'))), $sheet->where('key', $x));
+        // An OT not given to Y's faculty cannot be marked on Y.
+        $other = $sheet->where('key', $x)->pluck('student')->map(fn ($s) => (int) $s)
+            ->diff($withRoll->pluck('student')->map(fn ($s) => (int) $s))->first();
+        $this->coeAttendance([$y => [$other => 'present']])->assertStatus(422);
+        $this->coeAttendance([$y => [(int) $withRoll[0]['student'] => 'present']])->assertOk()->assertJson(['saved' => 1]);
+    }
+
+    public function test_attendance_records_filters_answer_as_json_without_a_page_reload(): void
+    {
+        $x = $this->key($this->subjectA, 'X');
+        $this->coeRole();
+        $json = $this->actingAs($this->admin)->getJson(route('admin.coe.attendance-records.index', [
+            'tab' => $this->tab(), 'course' => $this->drive->course_master_pk, 'drive' => $this->drive->id, 'component' => $x,
+        ]))->assertOk()->assertJsonStructure(['html', 'options' => ['course', 'drive', 'subject', 'component'], 'selected', 'editable', 'notMarked', 'title']);
+
+        $this->assertSame([(string) $this->drive->course_master_pk, (string) $this->drive->id, $x],
+            [$json->json('selected.course'), $json->json('selected.drive'), $json->json('selected.component')]);
+        // Options are [value, label] pairs, the course's drives among them.
+        $this->assertContains((string) $this->drive->id, array_column($json->json('options.drive'), 0));
+        // One <tr> per OT of the paper, each with its paper + OT radio name.
+        $this->assertSame(count(array_unique(array_column($this->ots, 'pk'))), substr_count($json->json('html'), '<tr '));
+        $this->assertStringContainsString('name="a'.$x.'-'.$this->ots[0]['pk'].'"', $json->json('html'));
+        $this->assertSame(substr_count($json->json('html'), '<tr '), $json->json('notMarked'));
+    }
+
     public function test_coe_marks_attendance_on_attendance_records(): void
     {
         $x = $this->key($this->subjectA, 'X');
@@ -673,6 +723,13 @@ class CoeResultManagementFlowTest extends TestCase
         if ($day) {
             $view->assertSee('data-exam-date="'.$day.'"', false)->assertSee(\Carbon\Carbon::parse($day)->format('d/m/Y'));
         }
+        // Filters swap #rrePage in place (no page reload, tester 2026-12-21): the sheet and its
+        // config (the filters the script saves with) are in it.
+        $view->assertSee('<div id="rrePage">', false)->assertSee('id="rreConfig"', false);
+        preg_match('#<script type="application/json" id="rreConfig">(.*?)</script>#s', $view->getContent(), $m);
+        $config = json_decode($m[1] ?? 'null', true);
+        $this->assertSame(['course' => (int) $this->drive->course_master_pk, 'drive' => $id], $config['filters'] ?? null);
+        $this->assertSame('pending', $config['tab'] ?? null);
 
         // A drive not on the faculty's sheet: listed as All, and Save refuses it.
         $this->assertNull($this->actingAs($this->faculty[1])->get(route('admin.coe.faculty-result-entry.index', [

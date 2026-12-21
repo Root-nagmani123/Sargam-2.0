@@ -2,10 +2,8 @@
 
 @php
     $isArchived = $tab === 'archived';
-    $filters = array_filter(['course' => $coursePk, 'drive' => $driveId, 'subject' => $subjectPk, 'component' => $componentKey]);
     $tabFilters = $isArchived ? ['tab' => 'archived'] : [];
-    $editable = $rows !== [] && collect($rows)->contains('locked', false);
-    $notMarked = count(array_filter($rows, fn ($r) => $r['status'] === null && ! $r['locked']));
+    $filterState = ['course' => (string) ($coursePk ?? ''), 'drive' => (string) ($driveId ?? ''), 'subject' => (string) ($subjectPk ?? ''), 'component' => (string) ($componentKey ?? '')];
     $emptyState = [
         'title' => 'No Exams to Mark',
         'zeroTitle' => 'No Records Found',
@@ -24,10 +22,11 @@
 .coe-page .arc-table th:last-child,
 .coe-page .arc-table td:last-child { text-align: left; }
 .arc-att { display: flex; align-items: center; gap: 20px; white-space: nowrap; }
-.arc-att .form-check { margin: 0; display: flex; align-items: center; gap: 8px; padding-left: 0; }
+.arc-att label { margin: 0; display: flex; align-items: center; gap: 8px; cursor: pointer; }
 .arc-att .form-check-input { margin: 0; float: none; width: 18px; height: 18px; cursor: pointer; }
 .arc-att .form-check-input:disabled { cursor: not-allowed; }
-.arc-att .form-check-label { cursor: pointer; }
+/* Locked rows: the reason shows on hover of the whole cell (one title for the table, not per row). */
+.arc-locked .arc-att { cursor: not-allowed; }
 tr.is-invalid .arc-att { outline: 2px solid #d92d20; outline-offset: 4px; border-radius: 4px; }
 .arc-remark { min-width: 220px; }
 .arc-sub { font-size: 12px; color: #667085; }
@@ -60,7 +59,8 @@ tr.is-invalid .arc-att { outline: 2px solid #d92d20; outline-offset: 4px; border
     <div class="card overflow-hidden rounded-3">
         <div class="card-body p-3 p-md-4">
             <div class="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3 mb-4 programme-dt-toolbar coe-toolbar">
-                {{-- Course / Examination Drive / Subject / Component change which papers are on the sheet, so they reload the page. --}}
+                {{-- Course / Examination Drive / Subject / Component change which papers are on the sheet: the rows and
+                     the other lists come back as JSON, no page reload (tester 2026-12-21). --}}
                 <form method="GET" action="{{ route('admin.coe.attendance-records.index') }}" id="arcFilterForm"
                       class="d-flex flex-wrap align-items-center gap-3">
                     @if ($isArchived)
@@ -108,7 +108,7 @@ tr.is-invalid .arc-att { outline: 2px solid #d92d20; outline-offset: 4px; border
                             <option value="none">Not marked</option>
                         </select>
                     </div>
-                    <a href="{{ route('admin.coe.attendance-records.index', $tabFilters) }}"
+                    <a href="{{ route('admin.coe.attendance-records.index', $tabFilters) }}" id="arcRemoveFilter"
                        class="btn programme-dt-btn-reset d-inline-flex align-items-center">Remove Filter</a>
                 </form>
                 <div class="d-flex flex-wrap align-items-center gap-2 ms-lg-auto">
@@ -124,13 +124,11 @@ tr.is-invalid .arc-att { outline: 2px solid #d92d20; outline-offset: 4px; border
                 </div>
             </div>
 
-            @if ($notMarked > 0)
-                <div class="alert alert-info d-flex align-items-start gap-2 py-2 mb-3" role="status">
-                    <i class="bi bi-info-circle mt-1" aria-hidden="true"></i>
-                    <div>{{ $notMarked }} {{ $notMarked === 1 ? 'row is' : 'rows are' }} not marked yet. The faculty cannot enter their marks
-                        on Evaluation &amp; Marks Entry until the attendance is marked here.</div>
-                </div>
-            @endif
+            <div class="alert alert-info d-flex align-items-start gap-2 py-2 mb-3 {{ $notMarked > 0 ? '' : 'd-none' }}" role="status" id="arcNotMarked">
+                <i class="bi bi-info-circle mt-1" aria-hidden="true"></i>
+                <div><span id="arcNotMarkedText">{{ $notMarked }} {{ $notMarked === 1 ? 'row is' : 'rows are' }}</span> not marked yet. The faculty cannot enter their marks
+                    on Evaluation &amp; Marks Entry until the attendance is marked here.</div>
+            </div>
 
             <div class="programme-dt-panel">
                 <div class="table-responsive">
@@ -147,42 +145,7 @@ tr.is-invalid .arc-att { outline: 2px solid #d92d20; outline-offset: 4px; border
                             </tr>
                         </thead>
                         <tbody>
-                            @foreach ($rows as $i => $r)
-                                @php
-                                    $who = trim($r['name'].($r['ot_code'] !== '' ? ' - '.$r['ot_code'] : ''));
-                                    $label = $r['subject'].' — '.$r['component'];
-                                    $name = 'arc_att_'.$i;
-                                    $lockTitle = 'The faculty has approved this OT\'s marks, so the attendance cannot change.';
-                                @endphp
-                                <tr data-attendance="{{ $r['status'] ?? 'none' }}" data-key="{{ $r['key'] }}" data-student="{{ $r['student'] }}"
-                                    data-initial="{{ $r['status'] ?? '' }}" @if ($r['locked']) data-locked="1" @endif>
-                                    <td>{{ $r['roll'] !== '' ? $r['roll'] : '—' }}</td>
-                                    <td>{{ $who !== '' ? $who : '—' }}</td>
-                                    <td>{{ $r['course'] }}</td>
-                                    <td>{{ $label }}<div class="arc-sub">{{ $r['drive'] }}</div></td>
-                                    <td data-order="{{ $r['day'] ?? '' }}">{{ $r['day'] ? \Carbon\Carbon::parse($r['day'])->format('d/m/Y') : '—' }}</td>
-                                    <td data-export-empty="Not marked" @if ($r['locked']) class="arc-locked" title="{{ $lockTitle }}" @endif>
-                                        <div class="arc-att" role="radiogroup" aria-label="Attendance of {{ $who }}, {{ $label }}">
-                                            @foreach (['present' => 'Present', 'absent' => 'Absent'] as $value => $text)
-                                                <div class="form-check">
-                                                    <input type="radio" class="form-check-input arc-radio" name="{{ $name }}" id="{{ $name }}_{{ $value }}"
-                                                           value="{{ $value }}" data-label="{{ $text }}" @checked($r['status'] === $value) @disabled($r['locked'])>
-                                                    <label class="form-check-label" for="{{ $name }}_{{ $value }}">{{ $text }}</label>
-                                                </div>
-                                            @endforeach
-                                            @if ($r['locked'])
-                                                <i class="bi bi-lock-fill coe-no-export" aria-hidden="true"></i>
-                                            @endif
-                                        </div>
-                                    </td>
-                                    <td>
-                                        <input type="text" class="form-control arc-remark" value="{{ $r['remarks'] }}"
-                                               maxlength="{{ $remarksMax }}" data-initial="{{ $r['remarks'] }}"
-                                               placeholder="Optional Notes" autocomplete="off" @disabled($r['locked'])
-                                               aria-label="Remarks for {{ $who }}, {{ $label }}">
-                                    </td>
-                                </tr>
-                            @endforeach
+                            @include('admin.coe.attendance_records._rows')
                         </tbody>
                     </table>
                 </div>
@@ -190,8 +153,7 @@ tr.is-invalid .arc-att { outline: 2px solid #d92d20; outline-offset: 4px; border
                      data-dt-footer-for="arcTable"></div>
             </div>
 
-            @if ($editable)
-                <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mt-4">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mt-4 {{ $editable ? '' : 'd-none' }}" id="arcActions">
                     <div class="d-flex flex-wrap align-items-center gap-4">
                         <button type="button" class="btn btn-link p-0 arc-reset" id="arcResetBtn">Reset the data</button>
                         <button type="button" class="btn btn-link p-0 arc-reset" id="arcRestPresentBtn"
@@ -199,7 +161,6 @@ tr.is-invalid .arc-att { outline: 2px solid #d92d20; outline-offset: 4px; border
                     </div>
                     <button type="button" class="btn coe-btn coe-btn-primary" id="arcSaveBtn">Save Attendance Details</button>
                 </div>
-            @endif
         </div>
     </div>
 </div>
@@ -216,9 +177,10 @@ $(function () {
 
     var CSRF = { 'X-CSRF-TOKEN': '{{ csrf_token() }}', 'Accept': 'application/json' };
 
-    var dt = CoeGrid.init({
+    // The grid's options stay referenced: a filter reload changes the export / print title.
+    var gridOpts = {
         table: '#arcTable',
-        title: @json('Attendance Records' . ($coursePk ? ' - ' . $courses[$coursePk] : '') . ($driveId ? ' - ' . $drives[$driveId] : '')),
+        title: @json($printTitle),
         snoCol: false,
         // Rows arrive in roll-number order (FC-101-2 before FC-101-10), which a text sort would break.
         order: [],
@@ -233,17 +195,8 @@ $(function () {
         colvisKey: 'coeAttendanceRecords:hiddenColumns:v1',
         rowFilters: { '#arcFilterAttendance': 'attendance' },
         empty: @json($emptyState)
-    });
-
-    // A component belongs to one course / drive / subject: changing any of them starts from All
-    // Components; a new course also starts from All Examination Drives and All Subjects.
-    $('.arc-filter').on('change', function () {
-        if (this.name !== 'component') { $('#arcFilterForm select[name="component"]').val(''); }
-        if (this.name === 'course') { $('#arcFilterForm select[name="drive"], #arcFilterForm select[name="subject"]').val(''); }
-        $('#arcFilterForm').submit();
-    });
-
-    if (!$('#arcSaveBtn').length) { return; }
+    };
+    var dt = CoeGrid.init(gridOpts);
 
     // Every page of the grid, not only the one on screen.
     function rows() { return dt.rows().nodes().to$(); }
@@ -253,14 +206,94 @@ $(function () {
         var $note = $tr.find('.arc-remark');
         return picked($tr) !== $tr.attr('data-initial') || $.trim($note.val()) !== $note.attr('data-initial');
     }
+    function dirty() {
+        var any = false;
+        rows().each(function () { if (changed($(this))) { any = true; return false; } });
+        return any;
+    }
+
+    /* Course / Examination Drive / Subject / Component: the server sends the rows and the lists for
+       the new choice as JSON and the grid is refilled in place, no page reload (tester 2026-12-21).
+       The address keeps the filters, so a reload or a shared link opens the same sheet. */
+    var TAB = @json($tab);
+    var ALL = { course: 'All Courses', drive: 'All Examination Drives', subject: 'All Subjects', component: 'All Components' };
+    var state = @json($filterState);
+    var $form = $('#arcFilterForm');
+    function $filter(name) { return $form.find('select[name="' + name + '"]'); }
+    function showState() {
+        $.each(state, function (name, value) { $filter(name).val(value).trigger('change.select2'); });
+    }
+    function query(params) {
+        var q = $.extend({}, TAB === 'archived' ? { tab: 'archived' } : {}, params);
+        $.each(q, function (k, v) { if (v === '' || v === null) { delete q[k]; } });
+        return q;
+    }
+
+    function load(params) {
+        var go = dirty() ? Swal.fire({
+            icon: 'warning', title: 'Discard unsaved attendance?',
+            text: 'Attendance you have marked on this sheet is not saved yet. Changing the filter discards it.',
+            showCancelButton: true, confirmButtonText: 'Discard and continue', cancelButtonText: 'Stay'
+        }).then(function (r) { return r.isConfirmed; }) : $.Deferred().resolve(true).promise();
+
+        $.when(go).then(function (ok) {
+            if (!ok) { showState(); return; }
+            var $busy = $form.find('select, a').addClass('disabled').prop('disabled', true);
+            $('#arcTable').closest('.programme-dt-panel').css('opacity', .5);
+            $.ajax({
+                url: @json(route('admin.coe.attendance-records.index')),
+                data: query(params),
+                headers: { 'Accept': 'application/json' }
+            }).done(function (res) {
+                dt.clear().rows.add($($.parseHTML($.trim(res.html))).filter('tr')).draw();
+                $.each(res.options, function (name, pairs) {
+                    var $sel = $filter(name).empty().append(new Option(ALL[name], ''));
+                    $.each(pairs, function (_, p) { $sel.append(new Option(p[1], p[0])); });
+                });
+                state = res.selected;
+                showState();
+                $('#arcNotMarked').toggleClass('d-none', res.notMarked < 1);
+                $('#arcNotMarkedText').text(res.notMarked + (res.notMarked === 1 ? ' row is' : ' rows are'));
+                $('#arcActions').toggleClass('d-none', !res.editable);
+                gridOpts.title = res.title;
+                var qs = $.param(query(state));
+                history.replaceState(null, '', location.pathname + (qs ? '?' + qs : ''));
+            }).fail(function (xhr) {
+                showState();
+                Swal.fire({ icon: 'error', title: 'Could not load', text: (xhr.responseJSON || {}).message || 'Reload the page and try again.' });
+            }).always(function () {
+                $busy.removeClass('disabled').prop('disabled', false);
+                $('#arcTable').closest('.programme-dt-panel').css('opacity', '');
+            });
+        });
+    }
+
+    // A component belongs to one course / drive / subject: changing any of them starts from All
+    // Components; a new course also starts from All Examination Drives and All Subjects.
+    $('.arc-filter').on('change', function () {
+        var next = $.extend({}, state);
+        next[this.name] = this.value;
+        if (this.name !== 'component') { next.component = ''; }
+        if (this.name === 'course') { next.drive = ''; next.subject = ''; }
+        load(next);
+    });
+    $('#arcRemoveFilter').on('click', function (e) {
+        e.preventDefault();
+        $('#arcFilterAttendance').val('').trigger('change.select2');
+        dt.search('');
+        load({});
+    });
 
     $(document).on('change', '.arc-radio', function () { $(this).closest('tr').removeClass('is-invalid').attr('title', null); });
 
+    // A locked row says why on hover (set here, not printed on every row).
+    $('#arcTable').on('mouseenter', 'td.arc-locked', function () {
+        if (!this.title) { this.title = 'The faculty has approved this OT\'s marks, so the attendance cannot change.'; }
+    });
+
     // Leaving with unsaved marks asks first (reload / close / link).
     window.addEventListener('beforeunload', function (e) {
-        var dirty = false;
-        rows().each(function () { if (changed($(this))) { dirty = true; return false; } });
-        if (dirty) { e.preventDefault(); e.returnValue = ''; }
+        if (dirty()) { e.preventDefault(); e.returnValue = ''; }
     });
 
     $('#arcSaveBtn').on('click', function () {
@@ -290,7 +323,7 @@ $(function () {
             method: 'POST',
             contentType: 'application/json',
             // JSON, not form fields: a full course can pass PHP's max_input_vars.
-            data: JSON.stringify($.extend({ tab: @json($tab), status: status, remarks: remarks }, @json((object) $filters))),
+            data: JSON.stringify($.extend({ tab: TAB, status: status, remarks: remarks }, query(state))),
             headers: CSRF
         }).done(function (res) {
             // What was sent is now the saved state (no reload: filters, search and page stay).

@@ -8,6 +8,38 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-21: Evaluation & Marks Entry (Faculty): filters no longer reload the page; lighter rows.**
+  Tester (slow page; every filter reloaded the page). Course / Examination Drive / Subject / Component,
+  Pending / Completed, Remove Filter, and the reload after Approve / Import fetch the page and swap
+  `#rrePage` in place (DOMParser, no sidebar / script reload), then `initPage()` builds the grid again
+  (columns can change with the display options, so the whole sheet is swapped, not only rows). The
+  sheet's values for the script are in `<script type="application/json" id="rreConfig">` (filters,
+  tab, title, noSort, colvisKey, approveText, …); unsaved marks ask "Discard unsaved marks?" first
+  (an untouched OMR pre-fill does not count); the address follows (`history.replaceState`). Marks /
+  Remarks inputs lost their per-row aria-labels (~3 KB a row). `coe-grid.js`: a table's rowFilters
+  search is one function per table id reading the drawn table's row (`ROW_FILTERS`), so a grid
+  rebuilt with the same id does not stack stale functions. Tests:
+  `CoeResultManagementFlowTest::test_result_entry_has_an_examination_drive_filter`.
+
+- **2026-12-21: Attendance Records lists only the OTs given to the component's faculty.** Tester: drive
+  setup gave Agriculture — Written's faculty 5 OTs, Attendance Records listed the whole course. A paper's
+  rows (and what Save accepts) are now the OTs its Faculty / Sub-coordinators were given at drive setup
+  (roll numbers or the subject's UPC, `evaluatorNames()`); as on Result Entry an evaluator with no codes,
+  or a component with no evaluator, takes every OT. `ResultMarksService::attendanceColumns()`. Tests:
+  `CoeResultManagementFlowTest::test_attendance_records_lists_only_the_ots_given_to_the_components_faculty`.
+  Also (tester: slow page): the OTs are built only for the papers the filters leave
+  (`attendanceColumns($course, false)` + `withAttendanceStudents()`; was every drive's OTs on every
+  load and Save), and a row's HTML is ~1 KB (was ~2.8: label wraps the radio, no ids / per-row
+  aria-labels; the locked tooltip is set on hover). Opens on All Courses as before.
+  Also (tester): **filters no longer reload the page.** Course / Examination Drive / Subject / Component
+  ask `GET attendance-records` as JSON (`index()` with `wantsJson()`: `html` = the rows from the new
+  partial `_rows`, `options` as [value, label] pairs, `selected`, `editable`, `notMarked`, `title`)
+  and the DataTable is refilled in place; the address keeps the filters (`history.replaceState`),
+  unsaved marks ask "Discard unsaved attendance?" first, Remove Filter works the same way, Save sends
+  the current filters. `coe-grid.js` export buttons read `o.title` when exporting (a function), so
+  the reloaded title is used. Tests:
+  `CoeResultManagementFlowTest::test_attendance_records_filters_answer_as_json_without_a_page_reload`.
+
 - **2026-12-21: Invigilators are told as soon as a duty is assigned.** Tester: an assigned faculty got
   no bell (it went only at Freeze, or when added to a frozen plan). Now every save of Add / Edit
   Invigilators sends "Invigilation duty assigned" (`coe_invigilation`) to each person newly given a
