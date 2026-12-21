@@ -5,6 +5,7 @@ namespace App\DataTables;
 use App\Models\IssueReport;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder as QueryBuilder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Yajra\DataTables\EloquentDataTable;
@@ -27,7 +28,8 @@ class IssueReportDataTable extends DataTable
                 : '<span class="text-body-secondary">—</span>')
             ->addColumn('reporter', function ($row) {
                 $name = trim(($row->reporter_first ?? '') . ' ' . ($row->reporter_last ?? ''));
-                return e($name !== '' ? $name : ($row->reporter_username ?? ('User #' . $row->reported_by)));
+                $name = $name !== '' ? $name : ($row->reporter_username ?? ('User #' . $row->reported_by));
+                return e($row->reporter_ot_code ? $name . ' (' . $row->reporter_ot_code . ')' : $name);
             })
             ->addColumn('description', function ($row) {
                 $full = (string) $row->description;
@@ -102,6 +104,7 @@ class IssueReportDataTable extends DataTable
                 'uc.first_name as reporter_first',
                 'uc.last_name  as reporter_last',
                 'uc.user_name  as reporter_username',
+                DB::raw(IssueReport::reporterOtLabelSql().' as reporter_ot_code'),
             ]);
 
         $statusFilter = request('status_filter');

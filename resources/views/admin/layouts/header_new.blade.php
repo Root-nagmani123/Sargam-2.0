@@ -272,7 +272,7 @@
             </span>
             <span class="lh-sm text-start d-none d-xl-block">
                 <span class="d-block fw-semibold text-dark text-truncate" style="font-size: 1.05rem; max-width:220px;">{{ trim((Auth::user()->first_name ?? '') . ' ' . (Auth::user()->last_name ?? '')) ?: (Auth::user()->name ?? 'User') }}</span>
-                <span class="d-block header-profile-role text-truncate" style="font-size:0.8125rem; max-width:220px;">{{ Auth::user()->getRoleNames()->implode(', ') ?: 'Employee' }}</span>
+                <span class="d-block header-profile-role text-truncate" style="font-size:0.8125rem; max-width:220px;">{{ auth_ot_code() ? 'OT Code: ' . auth_ot_code() : (Auth::user()->getRoleNames()->implode(', ') ?: 'Employee') }}</span>
             </span>
             <i class="bi bi-chevron-down header-profile-caret text-body-secondary ms-1" style="font-size:11px;"></i>
         </button>

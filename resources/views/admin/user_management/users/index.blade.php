@@ -274,7 +274,8 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     /* ---------------- Column hide / show ---------------- */
-    var columnStorageKey = 'usersGrid:hiddenColumns:v1';
+    // v2: OT Code was inserted at index 2, so indexes saved under v1 would hide the wrong column.
+    var columnStorageKey = 'usersGrid:hiddenColumns:v2';
     var hiddenCols = [];
     try {
         var raw = localStorage.getItem(columnStorageKey);
@@ -357,7 +358,7 @@ document.addEventListener('DOMContentLoaded', function () {
        column that is not in the export list at all — S. No., which the export
        generates itself, and Action.
        ⚠️ Adding a column to _table.blade.php means adding an entry here too. */
-    var USERS_EXPORT_COLUMN_KEYS = [null, 'username', 'name', 'email', 'mobile', 'usertype', 'roles', null];
+    var USERS_EXPORT_COLUMN_KEYS = [null, 'username', 'ot_code', 'name', 'email', 'mobile', 'usertype', 'roles', null];
     var USERS_EXPORT_KEY_COUNT = USERS_EXPORT_COLUMN_KEYS.filter(Boolean).length;
 
     function usersUpdateExportLinks() {

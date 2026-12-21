@@ -110,6 +110,11 @@
                                 target="_blank">Contact Us</a>
                         </li>
                         @auth
+                        @if (auth_ot_code())
+                        <li class="nav-item">
+                            <span class="nav-link fw-semibold text-dark px-lg-3">OT Code: {{ auth_ot_code() }}</span>
+                        </li>
+                        @endif
                         <li class="nav-item">
                             <div class="position-relative d-none" id="facultyFeedbackBellWrap">
                                 <button class="btn btn-link p-1 position-relative" id="facultyFeedbackBell"

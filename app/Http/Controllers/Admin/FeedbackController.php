@@ -5248,6 +5248,7 @@ class FeedbackController extends Controller
                 COALESCE(sm.last_name, '')
             ) as user_name"),
 
+                'sm.generated_OT_code as ot_code',
                 'sm.email',
                 'sm.contact_no',
                 'c.course_name',
@@ -5346,6 +5347,7 @@ class FeedbackController extends Controller
                 COALESCE(sm.last_name, '')
             ) as user_name"),
 
+                'sm.generated_OT_code as ot_code',
                 'sm.email',
                 'sm.contact_no',
                 'c.course_name',
@@ -5469,6 +5471,7 @@ class FeedbackController extends Controller
                 ' ',
                 COALESCE(sm.last_name, '')
             )"), 'LIKE', '%' . $searchTerm . '%')
+                    ->orWhere('sm.generated_OT_code', 'LIKE', '%' . $searchTerm . '%')
                     ->orWhere('sm.email', 'LIKE', '%' . $searchTerm . '%')
                     ->orWhere('c.course_name', 'LIKE', '%' . $searchTerm . '%')
                     ->orWhere('sm.first_name', 'LIKE', '%' . $searchTerm . '%')

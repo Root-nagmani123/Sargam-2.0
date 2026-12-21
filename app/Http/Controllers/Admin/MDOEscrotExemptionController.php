@@ -144,6 +144,7 @@ class MDOEscrotExemptionController extends Controller
                     ? array_values(array_filter(explode(',', $mdoDutyType->faculty_master_pks)))
                     : array_values(array_filter([$mdoDutyType->faculty_master_pk])),
                 'student_name' => optional($mdoDutyType->studentMaster)->display_name ?? '—',
+                'ot_code' => optional($mdoDutyType->studentMaster)->generated_OT_code,
                 'course_name' => optional($mdoDutyType->courseMaster)->course_name ?? '—',
             ],
         ]);
