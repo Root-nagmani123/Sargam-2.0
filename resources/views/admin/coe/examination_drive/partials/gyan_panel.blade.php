@@ -15,6 +15,12 @@
 .gyan-table th     { background:var(--ds-surface-2);font-weight:600;color:var(--ds-ink-muted);padding:9px 12px;border-bottom:1px solid var(--ds-line);white-space:nowrap; }
 .gyan-table td     { padding:10px 12px;border-bottom:1px solid var(--ds-line);vertical-align:middle; }
 .gyan-muted        { color:var(--ds-ink-muted); }
+/* "Marks can be fetched once …": must not be missed, so a strong amber banner, not a pale alert. */
+.gyan-blocked      { display:flex; align-items:center; gap:.6rem; margin:.5rem 0 1rem; padding:.85rem 1rem;
+                     background:#fff3cd; border:1px solid #f0ad4e; border-left:6px solid #d97706; border-radius:8px;
+                     color:#7a4100; font-size:.95rem; font-weight:600; }
+.gyan-blocked.d-none { display:none !important; }
+.gyan-blocked i    { font-size:1.35rem; color:#d97706; flex:none; }
 .gyan-acts         { display:flex;gap:8px;flex-wrap:wrap; }
 .gyan-tabs         { display:flex;gap:8px;margin:14px 0 10px; }
 .gyan-tabs .btn.is-active { background:var(--ds-primary);color:#fff;border-color:var(--ds-primary); }
@@ -126,7 +132,7 @@
             <div class="modal-body coe-modal-body">
                 <div class="small mb-1"><strong>Gyan course:</strong> <span id="gyanMarksCourse">—</span></div>
                 <div class="gyan-status" id="gyanMarksStatus"></div>
-                <div class="alert alert-warning small d-none" id="gyanMarksBlocked"></div>
+                <div class="gyan-blocked d-none" id="gyanMarksBlocked" role="alert"><i class="bi bi-exclamation-triangle-fill"></i><span id="gyanMarksBlockedText"></span></div>
                 <div class="table-responsive" id="gyanMarksTableWrap"></div>
             </div>
             <div class="modal-footer coe-modal-footer">
@@ -339,14 +345,15 @@ $(function () {
         }
         s.push('<span class="ok">Ready to use: ' + d.ready + '</span>');
         $('#gyanMarksStatus').html(s.join(''));
-        $('#gyanMarksBlocked').toggleClass('d-none', !d.fetchBlocked).text(d.fetchBlocked || '');
+        $('#gyanMarksBlocked').toggleClass('d-none', !d.fetchBlocked);
+        $('#gyanMarksBlockedText').text(d.fetchBlocked || '');
         $('#gyanFetchBtn, #gyanApplyBtn').prop('disabled', !!d.fetchBlocked);
         $('#gyanApplyBtn').prop('disabled', !!d.fetchBlocked || !d.ready);
 
         var head = '<tr><th>OT Code</th>' + d.activities.map(function (a) {
             return '<th>' + esc(a.name) + '<br><span class="gyan-muted">' + esc(a.type) + ' · /' + esc(a.max) + '</span>' +
                 (a.missing ? '<br><span class="gyan-cell-miss">Not found in Gyan</span>' : '') + '</th>';
-        }).join('') + '<th>Component Mark<br><span class="gyan-muted">/' + esc(d.componentMax) + '</span></th><th>In Sargam</th></tr>';
+        }).join('') + '<th>Average Mark<br><span class="gyan-muted">/' + esc(d.componentMax) + '</span></th><th>In Sargam</th></tr>';
 
         var body = d.rows.map(function (row) {
             var cells = d.activities.map(function (a) {
