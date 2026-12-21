@@ -589,11 +589,15 @@
 }
 
 /* Free-text cells (Remarks, Conclusion Remark) wrap inside the 220px cap. Left
-   nowrap, long text spilled out of the cell over Conclusion / Created Date. */
-.disc-page table#discTable tbody td.disc-wrap {
+   nowrap, long text spilled out of the cell over Conclusion / Created Date.
+   The second selector is the OT "My Memos" table: it has no #discTable, so it
+   gets no cap from the rules above and needs max-width here. */
+.disc-page table#discTable tbody td.disc-wrap,
+.disc-page td.disc-wrap {
     white-space: normal;
     overflow-wrap: anywhere;
     min-width: 160px;
+    max-width: 220px;
 }
 
 /* ── Action cell (Send Discipline Memo) ──
