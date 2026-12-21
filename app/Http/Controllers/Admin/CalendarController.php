@@ -5698,14 +5698,19 @@ class CalendarController extends Controller
             $ratingCheckbox = $request->Ratting_checkbox[$i] ?? 0;
             $remarkCheckbox = $request->Remark_checkbox[$i] ?? 0;
 
-            // A row with no rating and no remark is never stored: on a bulk submit it is
-            // a session the student has not done yet; on an individual submit it is an
-            // error (stored, it would close the session with empty feedback for good).
+            // A row with no rating and no remark: on a bulk submit it is a session the student
+            // has not done yet (skipped); on an individual submit it is an error (stored, it
+            // would close the session with empty feedback for good) - except when the faculty
+            // takes no feedback ("none"): that row shows no field, so empty is its only submit.
             if (!$content && !$presentation && empty(trim((string) $remarks))) {
-                if ($request->has('submit_index')) {
-                    $errors[] = 'Please give a rating or a remark before submitting';
+                if (!$request->has('submit_index')) {
+                    continue;
                 }
-                continue;
+                $facultyDetails = DB::table('timetable')->where('pk', $timetablePk)->value('faculty_details');
+                if ($this->resolveFacultyFeedbackType($facultyDetails, (int) $facultyPk) !== 'none') {
+                    $errors[] = 'Please give a rating or a remark before submitting';
+                    continue;
+                }
             }
 
             // Validate that ratings are provided if rating checkbox is enabled
