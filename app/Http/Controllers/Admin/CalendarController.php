@@ -5698,11 +5698,19 @@ class CalendarController extends Controller
             $ratingCheckbox = $request->Ratting_checkbox[$i] ?? 0;
             $remarkCheckbox = $request->Remark_checkbox[$i] ?? 0;
 
-            // On a bulk submit, rows the student left untouched are silently
-            // skipped — they are not errors, just sessions with no feedback yet.
-            $isBulk = !$request->has('submit_index');
-            if ($isBulk && !$content && !$presentation && empty(trim((string) $remarks))) {
-                continue;
+            // A row with no rating and no remark: on a bulk submit it is a session the student
+            // has not done yet (skipped); on an individual submit it is an error (stored, it
+            // would close the session with empty feedback for good) - except when the faculty
+            // takes no feedback ("none"): that row shows no field, so empty is its only submit.
+            if (!$content && !$presentation && empty(trim((string) $remarks))) {
+                if (!$request->has('submit_index')) {
+                    continue;
+                }
+                $facultyDetails = DB::table('timetable')->where('pk', $timetablePk)->value('faculty_details');
+                if ($this->resolveFacultyFeedbackType($facultyDetails, (int) $facultyPk) !== 'none') {
+                    $errors[] = 'Please give a rating or a remark before submitting';
+                    continue;
+                }
             }
 
             // Validate that ratings are provided if rating checkbox is enabled
@@ -6059,10 +6067,21 @@ class CalendarController extends Controller
                 continue;
             }
 
-            // On bulk submit skip rows the faculty left untouched
-            $isBulk = !$request->has('submit_index');
-            if ($isBulk && !$content && !$presentation && empty(trim((string) $remarks))) {
-                continue;
+            // A row with no rating and no remark: skipped on a bulk submit, an error on an
+            // individual one (stored, it would close the row empty) - except when the teaching
+            // faculty takes no feedback ("none"): that row shows no field, so empty is its only submit.
+            if (!$content && !$presentation && empty(trim((string) $remarks))) {
+                if (!$request->has('submit_index')) {
+                    continue;
+                }
+                $session = DB::table('supporting_faculty_feedback as sff')
+                    ->join('timetable as t', 't.pk', '=', 'sff.timetable_pk')
+                    ->where('sff.pk', $feedbackPk)
+                    ->first(['t.faculty_details', 'sff.main_faculty_master_pk']);
+                if (!$session || $this->resolveFacultyFeedbackType($session->faculty_details, (int) $session->main_faculty_master_pk) !== 'none') {
+                    $errors[] = 'Please give a rating or a remark before submitting';
+                    continue;
+                }
             }
 
             if ($ratingCb == 1 && !$content && !$presentation) {

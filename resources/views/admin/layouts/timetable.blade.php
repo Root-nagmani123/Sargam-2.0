@@ -51,35 +51,6 @@
                 <!-- Accessibility toolbar -->
                 <div class="d-flex align-items-center flex-wrap govt-acc-toolbar small">
                     <a href="#main-content" class="govt-acc-item text-white text-decoration-none">Skip to Main Content</a>
-                    <span class="govt-divider"></span>
-                    <button type="button" class="govt-acc-item btn btn-link text-white text-decoration-none d-inline-flex align-items-center gap-1" aria-label="Screen Reader Access">
-                        <i class="bi bi-volume-up-fill"></i><span>Screen Reader</span>
-                    </button>
-                    <span class="govt-divider"></span>
-                    <div class="govt-acc-item d-inline-flex align-items-center gap-1" role="group" aria-label="Adjust font size">
-                        <button type="button" class="btn btn-link text-white text-decoration-none p-0 fw-semibold lh-1" aria-label="Decrease font size">A&#8722;</button>
-                        <button type="button" class="btn btn-link text-white text-decoration-none fw-bold lh-1 govt-font-active" aria-label="Normal font size">A</button>
-                        <button type="button" class="btn btn-link text-white text-decoration-none p-0 fw-semibold lh-1" aria-label="Increase font size">A+</button>
-                    </div>
-                    <span class="govt-divider"></span>
-                    <button type="button" class="govt-acc-item btn btn-link text-white p-0 d-inline-flex align-items-center" aria-label="Toggle high contrast">
-                        <i class="bi bi-circle-half"></i>
-                    </button>
-                    <span class="govt-divider"></span>
-                    <div class="dropdown govt-acc-item">
-                        <button class="btn btn-link text-white text-decoration-none p-0 dropdown-toggle d-inline-flex align-items-center gap-1"
-                                type="button" id="languageDropdown" data-bs-toggle="dropdown" aria-expanded="false">
-                            <i class="bi bi-globe2"></i><span>English</span>
-                        </button>
-                        <ul class="dropdown-menu dropdown-menu-end shadow rounded-3" aria-labelledby="languageDropdown">
-                            <li><a class="dropdown-item" href="#">English</a></li>
-                            <li><a class="dropdown-item" href="#">हिंदी</a></li>
-                        </ul>
-                    </div>
-                    <span class="govt-divider"></span>
-                    <button type="button" class="govt-acc-item btn btn-link text-white text-decoration-none d-inline-flex align-items-center gap-1" aria-label="More options">
-                        <i class="bi bi-universal-access"></i><span>More</span>
-                    </button>
                 </div>
             </div>
         </div>
@@ -200,18 +171,6 @@
             white-space: nowrap;
         }
 
-        .govt-acc-toolbar .btn-link {
-            font-size: inherit;
-            opacity: .92;
-            transition: opacity .15s ease, transform .15s ease;
-        }
-
-        .govt-acc-toolbar .btn-link:hover,
-        .govt-acc-toolbar .btn-link:focus-visible {
-            opacity: 1;
-            transform: translateY(-1px);
-        }
-
         .govt-acc-toolbar a.govt-acc-item {
             opacity: .92;
             transition: opacity .15s ease;
@@ -220,19 +179,6 @@
         .govt-acc-toolbar a.govt-acc-item:hover {
             opacity: 1;
             text-decoration: underline !important;
-        }
-
-        .govt-divider {
-            width: 1px;
-            height: 18px;
-            background-color: rgba(255, 255, 255, .45);
-            display: inline-block;
-        }
-
-        .govt-font-active {
-            border: 1px solid rgba(255, 255, 255, .6);
-            border-radius: .25rem;
-            padding: 0 .4rem !important;
         }
 
         /* Brand bar */
@@ -313,19 +259,8 @@
     <!-- JavaScript for Tab Functionality -->
     <script>
         $(document).ready(function() {
-            // Initialize Bootstrap tabs
-            const feedbackTabs = document.getElementById('feedbackTabs');
-            const pendingTabBtn = feedbackTabs ? feedbackTabs.querySelector('button[data-bs-target="#pending-tab-pane"]') : null;
-            if (pendingTabBtn) {
-                new bootstrap.Tab(pendingTabBtn);
-            }
-
-            // Handle tab click events
-            $('#submitted-tab').on('click', function() {
-                // Tab switching handled by Bootstrap
-            });
-
             // On feedback success, switch to the Submitted tab and refresh.
+            // (Tab init and URL-hash handling live in each feedback view.)
             @if (session('success'))
                 setTimeout(function() {
                     const submittedTabEl = document.getElementById('submitted-tab');
@@ -339,92 +274,11 @@
                     }
                 }, 1500);
             @endif
-
-            // Add form validation
-            $('#vertical-wizard').validate({
-                rules: {
-                    'timetable_pk[]': {
-                        required: false
-                    }
-                },
-                errorPlacement: function(error, element) {
-                    if (element.attr("name").includes("presentation") || element.attr("name").includes(
-                            "content")) {
-                        error.insertAfter(element.closest('td'));
-                    } else if (element.attr("name").includes("remarks")) {
-                        error.insertAfter(element);
-                    } else {
-                        error.insertAfter(element);
-                    }
-                },
-                submitHandler: function(form) {
-                    // Show loader centered inside table
-                    $('#table-loader').show();
-
-                    // Disable all buttons while submitting
-                    $(form).find('button[type="submit"], .btn-individual').prop('disabled', true);
-
-                    form.submit();
-                }
-            });
-
-            // Prevent double form submission
-            $('#vertical-wizard').on('submit', function(e) {
-                const submitBtn = $(this).find('button[type="submit"]');
-                if (submitBtn.prop('disabled')) {
-                    e.preventDefault();
-                    return false;
-                }
-            });
-
-            // Auto-load submitted tab if URL has hash
-            if (window.location.hash === '#submitted') {
-                const submittedTab = new bootstrap.Tab(document.getElementById('submitted-tab'));
-                submittedTab.show();
-            }
-
-            // Update URL hash when tabs change
-            $('button[data-bs-toggle="tab"]').on('click', function() {
-                const tabId = $(this).attr('id');
-                if (tabId === 'submitted-tab') {
-                    window.location.hash = 'submitted';
-                } else if (tabId === 'pending-tab') {
-                    window.location.hash = 'pending';
-                }
-            });
         });
-
-        // Individual row submission
-        function submitIndividual(index) {
-            // Show loader inside table
-            $('#table-loader').show();
-
-            // Disable all buttons
-            $('.btn-individual, .btn-bulk').prop('disabled', true);
-
-            // Create a temporary form for single row submission
-            const form = $('<form>', {
-                method: 'POST',
-                action: '{{ route('feedback.submit.feedback') }}'
-            }).append('@csrf');
-
-            // Append only the row inputs
-            $(`input[name^="timetable_pk"][name$="[${index}]"]`).clone().appendTo(form);
-            $(`input[name^="topic_name"][name$="[${index}]"]`).clone().appendTo(form);
-            $(`input[name^="faculty_pk"][name$="[${index}]"]`).clone().appendTo(form);
-            $(`input[name^="Ratting_checkbox"][name$="[${index}]"]`).clone().appendTo(form);
-            $(`input[name^="Remark_checkbox"][name$="[${index}]"]`).clone().appendTo(form);
-            $(`input[name^="content"][name$="[${index}]"]:checked`).clone().appendTo(form);
-            $(`input[name^="presentation"][name$="[${index}]"]:checked`).clone().appendTo(form);
-            $(`textarea[name^="remarks"][name$="[${index}]"]`).clone().appendTo(form);
-
-            $('body').append(form);
-            setTimeout(function() {
-                form.submit();
-            }, 700); // 700ms delay
-        }
     </script>
 
+    {{-- UX4G accessibility widget v3.0, self-hosted with its analytics off (see the file header); loads its CSS from the same folder --}}
+    <script src="{{ asset('vendor/ux4g/accessibility-v3.0/accessibility-widget.js') }}?v={{ @filemtime(public_path('vendor/ux4g/accessibility-v3.0/accessibility-widget.js')) ?: time() }}" defer></script>
     @stack('scripts')
     @yield('scripts')
 
@@ -460,11 +314,22 @@
                     (data.items || []).slice(0, 5).forEach(function (item) {
                         var li = document.createElement('li');
                         li.className = 'border-bottom';
-                        li.innerHTML = '<a href="' + feedbackUrl + '" class="d-block px-3 py-2 text-decoration-none text-dark">' +
-                            '<div class="fw-semibold text-truncate" style="font-size:13px;max-width:260px">' + (item.main_faculty_name || '') + '</div>' +
-                            '<div class="text-muted text-truncate" style="font-size:12px;max-width:260px">' + (item.subject_topic || item.course_name || '') + '</div>' +
-                            '<div class="text-muted" style="font-size:11px">' + (item.from_date || '') + ' &bull; ' + (item.class_session || '') + '</div>' +
-                            '</a>';
+                        // Topic and faculty name are free text saved by staff: set them as text, never as markup.
+                        var a = document.createElement('a');
+                        a.href = feedbackUrl;
+                        a.className = 'd-block px-3 py-2 text-decoration-none text-dark';
+                        [
+                            ['fw-semibold text-truncate', 'font-size:13px;max-width:260px', item.main_faculty_name || ''],
+                            ['text-muted text-truncate', 'font-size:12px;max-width:260px', item.subject_topic || item.course_name || ''],
+                            ['text-muted', 'font-size:11px', (item.from_date || '') + ' • ' + (item.class_session || '')]
+                        ].forEach(function (cell) {
+                            var div = document.createElement('div');
+                            div.className = cell[0];
+                            div.style.cssText = cell[1];
+                            div.textContent = cell[2];
+                            a.appendChild(div);
+                        });
+                        li.appendChild(a);
                         list.appendChild(li);
                     });
                     if (!sessionStorage.getItem(POPUP_KEY) && typeof Swal !== 'undefined') {
