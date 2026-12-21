@@ -354,7 +354,11 @@ class ResultMarksService
                 // their OT codes) enter its marks (tester 2026-12-21): the subject's owner faculty
                 // gets nothing for being the owner, and a component with no evaluator is left to
                 // COE staff / Super Admin ($all). Was: the owner saw every OT of every component.
-                $isOwner = $all;
+                // A Gyan component has no evaluating faculty (the picker is off for it): its marks come
+                // from Gyan and the subject's mapped faculty enter / apply them for every OT.
+                $isOwner = $all || ($map->source === 'Gyan'
+                    && $drive->facultyMaps->where('subject_master_pk', $map->subject_master_pk)
+                        ->contains(fn ($f) => isset($mine[(int) $f->faculty_master_pk])));
 
                 $students = [];
                 $tutors = [];
