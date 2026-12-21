@@ -496,6 +496,17 @@
                     <i class="material-icons material-symbols-rounded align-middle" style="font-size:16px;">send</i> Send Selected Memos<span id="discBulkSendCount"></span>
                 </button>
                 @endif
+                @if(isTrainingSectionUser())
+                <form method="POST" action="{{ route('memo.discipline.ot_marks_visibility') }}" class="ms-auto">
+                    @csrf
+                    <input type="hidden" name="show" value="{{ $otShowsSubmittedMarks ? 0 : 1 }}">
+                    <div class="form-check form-switch mb-0">
+                        <input class="form-check-input" type="checkbox" role="switch" id="otMarksSwitch"
+                            {{ $otShowsSubmittedMarks ? 'checked' : '' }} onchange="this.form.submit()">
+                        <label class="form-check-label small" for="otMarksSwitch">Show submitted marks on OT page</label>
+                    </div>
+                </form>
+                @endif
             </div>
             <div id="memoDisciplineListContainer">
                 <div class="table-responsive">
@@ -571,8 +582,8 @@
                                 </td>
                                 <td class="fw-semibold text-warning">{{ $memo->mark_deduction_submit }}</td>
                                 <td class="fw-semibold text-danger">{{ $memo->final_mark_deduction }}</td>
-                                <td class="text-muted">{{ $memo->remarks ?? '—' }}</td>
-                                <td class="text-muted">{{ $memo->conclusion_remark ?? '—' }}</td>
+                                <td class="text-muted disc-wrap">{{ $memo->remarks ?? '—' }}</td>
+                                <td class="text-muted disc-wrap">{{ $memo->conclusion_remark ?? '—' }}</td>
                                 <td class="text-muted">{{ !empty($memo->created_date) ? \Carbon\Carbon::parse($memo->created_date)->format('d M Y') : 'N/A' }}</td>
 
                                 <!-- Status -->

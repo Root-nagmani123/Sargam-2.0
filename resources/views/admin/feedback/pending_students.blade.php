@@ -642,6 +642,7 @@
                 html += '<thead class="table-light"><tr>';
                 html += '<th class="text-center" style="width:50px">#</th>';
                 html += buildSortHeader('Student Name', 'student_name');
+                html += '<th class="text-center">OT Code</th>';
                 html += buildSortHeader('Course', 'course_summary');
                 html += buildSortHeader('Feedback Given', 'feedback_given', true);
                 html += buildSortHeader('Feedback Not Given', 'feedback_not_given', true);
@@ -662,6 +663,7 @@
                         html += '<br><small class="text-body-secondary">' + escapeHtml(student.email) + '</small>';
                     }
                     html += '</td>';
+                    html += '<td class="text-center">' + escapeHtml(student.ot_code || '—') + '</td>';
                     html += '<td><small class="text-body">' + escapeHtml(student.course_summary || '—') + '</small></td>';
                     html += '<td class="text-center"><span class="badge rounded-1 bg-success-subtle text-success badge-count">' + student.feedback_given + '</span></td>';
                     html += '<td class="text-center"><span class="badge rounded-1 bg-danger-subtle text-danger badge-count">' + student.feedback_not_given + '</span></td>';
@@ -669,7 +671,7 @@
                     html += '</tr>';
 
                     // Collapsible session details row
-                    html += '<tr><td colspan="6" class="collapse-cell"><div class="collapse" id="' + collapseId + '">';
+                    html += '<tr><td colspan="7" class="collapse-cell"><div class="collapse" id="' + collapseId + '">';
                     html += '<div class="collapse-inner">';
                     html += '<table class="table table-sm table-bordered table-striped session-detail-table mb-0">';
                     html += '<thead><tr>';

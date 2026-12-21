@@ -405,11 +405,11 @@ class NominationDriveController extends Controller
                 fn ($q) => $q->where('n.nominee_student_pk', $validated['nominee']),
                 fn ($q) => $q->whereNull('n.nominee_student_pk')
             )
-            ->select('n.nominated_by_student_pk', 'st.display_name')
+            ->select('n.nominated_by_student_pk', 'st.display_name', 'st.generated_OT_code')
             ->distinct()
             ->orderBy('st.display_name')
             ->get()
-            ->map(fn ($row) => $row->display_name ?: '-')
+            ->map(fn ($row) => ($row->display_name ?: '-') . ($row->generated_OT_code ? ' (' . $row->generated_OT_code . ')' : ''))
             ->values();
 
         return response()->json(['status' => 'success', 'data' => $names]);

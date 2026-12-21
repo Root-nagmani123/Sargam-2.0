@@ -19,13 +19,14 @@ class OTHostelRoomDetailsExport implements FromCollection, WithHeadings, ShouldA
     */
     public function collection()
     {
-        return OTHostelRoomDetails::all();
+        return OTHostelRoomDetails::withOtCode()->get();
     }
 
     public function headings(): array
     {
         return [
             'Course Name',
+            'OT Code',
             'User Name',
             'Room Name',
             
@@ -66,6 +67,7 @@ class OTHostelRoomDetailsExport implements FromCollection, WithHeadings, ShouldA
     {
         return [
             $mapping->course_master_pk,
+            $mapping->ot_code,
             $mapping->user_name,
             $mapping->hostel_room_name,
         ];

@@ -33,6 +33,9 @@
                         <div class="mst-readonly d-flex align-items-center gap-2" aria-labelledby="meeStudentLabel">
                             <i class="bi bi-person-circle text-primary" aria-hidden="true"></i>
                             <span class="fw-semibold">{{ $mdoDutyType->studentMaster->display_name ?? '—' }}</span>
+                            @if(!empty($mdoDutyType->studentMaster?->generated_OT_code))
+                                <span class="text-muted">({{ $mdoDutyType->studentMaster->generated_OT_code }})</span>
+                            @endif
                         </div>
                     </div>
                     <div class="col-md-6 d-none d-md-block"></div>

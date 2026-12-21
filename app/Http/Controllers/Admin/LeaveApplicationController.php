@@ -585,6 +585,10 @@ class LeaveApplicationController extends Controller
 
             $studentName = app(FacultyLeaveApprovalService::class)
                 ->studentDisplayName($context['student'] ?? null);
+            $otCode = trim((string) ($context['student']->generated_OT_code ?? ''));
+            if ($otCode !== '') {
+                $studentName .= " ({$otCode})";
+            }
             $courseName = $context['course']->course_name ?? 'their course';
             $fromDate = optional($application->from_date)->format('d-m-Y') ?? $application->from_date;
             $toDate = optional($application->to_date)->format('d-m-Y') ?? $application->to_date;

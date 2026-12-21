@@ -96,7 +96,9 @@
                             <th>Date of Infraction</th>
                             <th>Infraction</th>
                             <th>Category</th>
+                            @if($showSubmittedMarks)
                             <th class="text-center">Marks Submitted</th>
+                            @endif
                             <th class="text-center">Final Marks</th>
                             <th>Remarks</th>
                             <th>Conclusion Remark</th>
@@ -120,7 +122,9 @@
                                 <span class="text-muted">—</span>
                                 @endif
                             </td>
+                            @if($showSubmittedMarks)
                             <td class="text-center fw-semibold text-warning">{{ $memo->mark_deduction_submit }}</td>
+                            @endif
                             <td class="text-center fw-semibold text-danger">{{ $memo->final_mark_deduction }}</td>
                             <td class="text-muted">{{ $memo->remarks ?? '—' }}</td>
                             <td class="text-muted">{{ $memo->conclusion_remark ?? '—' }}</td>
@@ -165,7 +169,7 @@
                         </tr>
                         @empty
                         <tr>
-                            <td colspan="11" class="text-center py-5 text-muted">
+                            <td colspan="{{ $showSubmittedMarks ? 11 : 10 }}" class="text-center py-5 text-muted">
                                 <i class="bi bi-inbox fs-1 d-block mb-2"></i>
                                 <span class="fw-medium">No discipline memos available</span>
                             </td>
