@@ -386,6 +386,19 @@
     <!-- JavaScript for Tab Functionality -->
     <script>
     $(document).ready(function() {
+        // Keys 1-5 pick that many stars; arrows step one star (inputs run 5..1 in the DOM, so native arrows go backwards)
+        $(document).on('keydown', '.star-rating input[type="radio"]', function(e) {
+            if (e.altKey || e.ctrlKey || e.metaKey) return;
+            const $group = $(this).closest('.star-rating');
+            const step = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
+            const cur = parseInt($group.find('input:checked').val(), 10) || 0;
+            const n = step ? Math.min(5, Math.max(1, cur + step)) : parseInt(e.key, 10);
+            if (n >= 1 && n <= 5) {
+                e.preventDefault();
+                $group.find('input[value="' + n + '"]').prop('checked', true).trigger('focus').trigger('change');
+            }
+        });
+
         // Initialize Bootstrap tabs
         const feedbackTabs = document.getElementById('feedbackTabs');
         const pendingTabBtn = feedbackTabs ? feedbackTabs.querySelector('button[data-bs-target="#pending-tab-pane"]') : null;
