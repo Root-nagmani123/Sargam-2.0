@@ -855,6 +855,10 @@ private function buildDisciplineExportData(Request $request): array
         return view('admin.memo_discipline.create', compact('activeCourses', 'disciplines'));
     }
     function getStudentByCourse(Request $request){
+        // Staff memo-entry lookup: classmates' tallies and the default marks (which are
+        // the marks an OT may not see). Outside the try: its catch would swallow the 403.
+        abort_if(isOfficerTraineeUser(), 403);
+
         try {
         $courseId = $request->course_id;
 
@@ -930,6 +934,9 @@ private function buildDisciplineExportData(Request $request): array
         
     }
     function getMarkDeduction(Request $request){
+        // The default is nearly always the memo's submitted mark, which an OT may not see.
+        abort_if(isOfficerTraineeUser(), 403);
+
         $discipline_master_pk = $request->discipline_master_pk;
         $course_id = $request->course_id;
 
