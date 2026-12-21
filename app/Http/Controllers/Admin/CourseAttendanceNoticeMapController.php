@@ -73,6 +73,7 @@ class CourseAttendanceNoticeMapController extends Controller
             'sns.mark_of_deduction',
             'ncm.discussion_name',
             'sm.display_name as student_name',
+            'sm.generated_OT_code',
             'sm.pk as student_id',
             't.subject_topic as topic_name',
             DB::raw('COALESCE(t.START_DATE, sns.date_) as session_date'),
@@ -166,6 +167,7 @@ class CourseAttendanceNoticeMapController extends Controller
                 DB::raw('2 as notice_memo'),
                 'student_memo_status.status',
                 'sm.display_name as student_name',
+                'sm.generated_OT_code',
                 'sm.pk as student_id',
                 't.subject_topic as topic_name',
                 't.START_DATE as session_date',
@@ -232,6 +234,7 @@ class CourseAttendanceNoticeMapController extends Controller
                     DB::raw('2 as notice_memo'),
                     'student_memo_status.status',
                     'sm.display_name as student_name',
+                    'sm.generated_OT_code',
                     'sm.pk as student_id',
                     't.subject_topic as topic_name',
                     't.START_DATE as session_date',
@@ -283,6 +286,7 @@ class CourseAttendanceNoticeMapController extends Controller
         if ($searchFilter !== null && $searchFilter !== '') {
             $memos = $memos->filter(function($item) use ($searchFilter) {
                 return (isset($item->student_name) && stripos($item->student_name, $searchFilter) !== false)
+                    || (isset($item->generated_OT_code) && stripos($item->generated_OT_code, $searchFilter) !== false)
                     || (isset($item->course_name) && stripos($item->course_name, $searchFilter) !== false)
                     || (isset($item->topic_name) && stripos($item->topic_name, $searchFilter) !== false)
                     || (isset($item->type_notice_memo) && stripos($item->type_notice_memo, $searchFilter) !== false)
@@ -1365,6 +1369,25 @@ public function getStudentAttendanceBytopic(Request $request)
             OtExemptionResolver::sessionKey((int) $s->pk, (int) $s->course_master_pk, (int) $topicId)
         ]))->values();
 
+        // An OT on approved PT Exemption / General Leave for this session is saved
+        // Absent, but no notice is sent for it (client's rule). Same leave rule as
+        // the mark sheet and save(); one query per course on the session.
+        $onLeave = [];
+        foreach ($attendance->groupBy(fn ($s) => (int) $s->course_master_pk) as $coursePk => $rows) {
+            $leaves = new OtExemptionResolver((int) $coursePk, $topicId);
+            $studentPks = $rows->pluck('pk')->map(fn ($pk) => (int) $pk)->all();
+            $leaves->preloadLeaves($studentPks);
+            foreach ($studentPks as $studentPk) {
+                if ($leaves->leaveFor($studentPk) !== null) {
+                    $onLeave[OtExemptionResolver::sessionKey($studentPk, (int) $coursePk, $topicId)] = true;
+                }
+            }
+        }
+
+        $attendance = $attendance->reject(fn ($s) => isset($onLeave[
+            OtExemptionResolver::sessionKey((int) $s->pk, (int) $s->course_master_pk, $topicId)
+        ]))->values();
+
 
         // If no students found, return empty array instead of error
         // This allows the UI to handle empty state gracefully
@@ -2114,6 +2137,7 @@ public function noticedeleteMessage($id,$type)
         'student_notice_status.mark_of_deduction',
         'ncm.discussion_name',
         'sm.display_name as student_name',
+        'sm.generated_OT_code',
         'sm.pk as student_id',
         't.subject_topic as topic_name'
     );
@@ -2153,6 +2177,7 @@ public function noticedeleteMessage($id,$type)
                 'student_memo_status.mark_of_deduction',
                 'mcm.discussion_name',
                 'sm.display_name as student_name',
+                'sm.generated_OT_code',
                 'sm.pk as student_id',
                 't.subject_topic as topic_name',
                 DB::raw('"Memo" as type_notice_memo')

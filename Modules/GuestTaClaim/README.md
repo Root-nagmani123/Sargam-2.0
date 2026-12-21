@@ -2,7 +2,7 @@
 
 A Laravel module (nwidart/laravel-modules layout) with Bootstrap 5 views, matching the clickable prototype.
 
-TA & Training can also create a manual session record for a speaker who is not in Faculty Master; this does not create a faculty. Manual claims use the active-course list, require the speaker's email and a valid 10-digit phone number, and offer to reuse saved speaker details when the phone number already appears on a manual claim. Existing faculty bank details are copied from Faculty Master, while manual speakers' bank details are stored with the claim. Claim detail pages show bank details to all viewers; users with the **Forward to course coordinator** permission can edit bank details in the claim form.
+TA & Training can also create a manual session record for a speaker who is not in Faculty Master; this does not create a faculty. Manual claims use the active-course list, require the speaker's email and a valid 10-digit phone number, and offer to reuse saved speaker details when the phone number already appears on a manual claim. Existing faculty bank details are copied from Faculty Master, while manual speakers' bank details are stored with the claim. Claim detail and bill views use the bank-details snapshot saved on the claim, so later Faculty Master edits do not change an existing bill. Bank details are shown only to users authorized to view the claim; users with the **Forward to course coordinator** permission can edit bank details in the claim form.
 
 Users with the forward permission can also revert claims that are still pending with the course coordinator or Accounts back to draft for editing. Paid claims cannot be reverted.
 

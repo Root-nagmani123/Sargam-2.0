@@ -50,7 +50,11 @@
             <a class="{{ $status === 'archive' ? 'active' : '' }}" @if ($status === 'archive') aria-current="page" @endif href="{{ route('master.election.draw.index', ['status' => 'archive']) }}">Archived</a>
         </div>
         <div class="d-flex gap-2">
-            <button type="button" class="btn btn-light nd-tool" id="ndDownload"><i class="bi bi-download" aria-hidden="true"></i> Download</button>
+            @include('admin.master.partials.download_menu', [
+                'excelHref' => route('master.election.draw.drives.export', ['format' => 'excel', 'status' => $status]), 'excelId' => 'ndXlsx',
+                'pdfHref' => route('master.election.draw.drives.export', ['format' => 'pdf', 'status' => $status]), 'pdfId' => 'ndPdf',
+                'buttonClass' => 'btn btn-light nd-tool',
+            ])
             <button type="button" class="btn btn-light nd-tool" onclick="window.print()"><i class="bi bi-printer" aria-hidden="true"></i> Print</button>
         </div>
     </div>
@@ -156,28 +160,24 @@
             });
         });
 
-        // Download: the rows on screen as CSV (the list has no server export of its own).
-        document.getElementById('ndDownload').addEventListener('click', function () {
-            var lines = [];
-            table.querySelectorAll('tr').forEach(function (tr) {
-                if (tr.style.display === 'none' || tr.querySelector('td[colspan]')) { return; }
-                var cells = Array.prototype.slice.call(tr.children, 0, -1)
-                    .filter(function (cell) { return !cell.classList.contains('nd-hide'); })
-                    .map(function (cell) {
-                        var t = cell.textContent.replace(/\s+/g, ' ').trim();
-                        if (/^[=+\-@]/.test(t)) { t = "'" + t; }
-                        return '"' + t.replace(/"/g, '""') + '"';
-                    });
-                lines.push(cells.join(','));
+        // Download: the server export, narrowed to the course filter and the visible columns.
+        function syncDownloads() {
+            var cols = ['sno', 'drive', 'course', 'schedule', 'bodies', 'nominations', 'state'].filter(function (key) {
+                var box = document.getElementById('ndCol' + key);
+                return !box || box.checked;
             });
-            var blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
-            var a = document.createElement('a');
-            a.href = URL.createObjectURL(blob);
-            a.download = 'nomination-randomisation-drives.csv';
-            document.body.appendChild(a);
-            a.click();
-            setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 0);
-        });
+            ['ndXlsx', 'ndPdf'].forEach(function (id) {
+                var link = document.getElementById(id);
+                var url = new URL(link.href);
+                url.searchParams.set('cols', cols.join(','));
+                if (course.value) { url.searchParams.set('course', course.value); } else { url.searchParams.delete('course'); }
+                link.href = url.toString();
+            });
+        }
+        course.addEventListener('change', syncDownloads);
+        document.getElementById('ndRemoveFilter').addEventListener('click', syncDownloads);
+        document.querySelectorAll('.nd-col-toggle').forEach(function (box) { box.addEventListener('change', syncDownloads); });
+        syncDownloads();
     })();
 </script>
 @endpush

@@ -976,6 +976,25 @@ function auth_student_master_pk(): ?string
 }
 
 /**
+ * The signed-in trainee's own OT code (student_master.generated_OT_code), or null for
+ * any other login. Shown in the page header on every screen; memoised per login since
+ * the header asks more than once per page.
+ */
+function auth_ot_code(): ?string
+{
+    static $codes = [];
+    $key = (string) Auth::id();
+    if (! array_key_exists($key, $codes)) {
+        $pk = auth_student_master_pk();
+        $code = $pk === null ? null
+            : trim((string) DB::table('student_master')->where('pk', $pk)->value('generated_OT_code'));
+        $codes[$key] = $code !== '' ? $code : null;
+    }
+
+    return $codes[$key];
+}
+
+/**
  * A staff screen gated on the sidebar's own rule (hasMenuPermission(): Super Admin,
  * or holding one of the menu permissions that link to it), with trainee logins
  * refused first, whatever they hold. The route then agrees with the menu by
@@ -1501,8 +1520,11 @@ if (!function_exists('resolve_chat_sender_identity')) {
     function resolve_chat_sender_identity($createdBy, ?string $roleType, string $fallback = 'Unknown'): array
     {
         if ($roleType === 's') {
-            $name = \Illuminate\Support\Facades\DB::table('student_master')->where('pk', $createdBy)->value('display_name');
-            return ['display_name' => $name ?: 'Student', 'role_name' => 'Officer Trainee'];
+            $student = \Illuminate\Support\Facades\DB::table('student_master')->where('pk', $createdBy)->first(['display_name', 'generated_OT_code']);
+            $name = trim((string) ($student->display_name ?? '')) ?: 'Student';
+            $code = trim((string) ($student->generated_OT_code ?? ''));
+            // "Name · A11", the same shape as the "Name · Role" label staff messages get.
+            return ['display_name' => $code !== '' ? $name . ' · ' . $code : $name, 'role_name' => 'Officer Trainee'];
         }
 
         $uc = \Illuminate\Support\Facades\DB::table('user_credentials')
@@ -2145,15 +2167,20 @@ if (!function_exists('notice_feed_query_by_role')) {
                     ->orWhere(function ($o) use ($employeeIds, $departmentIds) {
                         $o->where('notices_notification.target_audience', 'like', '%Staff/Faculty%');
 
-                        // An individual notice reaches its named employees wherever they
-                        // now work (PR #334 F-044); any other notice by department.
+                        // A notice for named staff reaches them wherever they now work
+                        // (PR #334 F-044); any other notice by department. "Named staff"
+                        // is read from the E rows, not audience_mode: on a notice for
+                        // both audiences that column holds the Officer Trainee scope.
                         $o->where(function ($m) use ($employeeIds, $departmentIds) {
                             $m->where(function ($i) use ($employeeIds) {
-                                $i->where('notices_notification.audience_mode', 'individual');
                                 notice_audience_has_any($i, 'E', $employeeIds);
                             })->orWhere(function ($d) use ($departmentIds) {
-                                $d->where(fn ($mode) => $mode->where('notices_notification.audience_mode', '!=', 'individual')
-                                    ->orWhereNull('notices_notification.audience_mode'));
+                                $d->whereNotExists(function ($sub) {
+                                    $sub->select(DB::raw(1))
+                                        ->from('notice_audience_map')
+                                        ->whereColumn('notice_audience_map.notices_notification_pk', 'notices_notification.pk')
+                                        ->where('notice_audience_map.audience_type', 'E');
+                                });
                                 notice_audience_unpinned_or_any($d, 'D', $departmentIds);
                             });
                         });

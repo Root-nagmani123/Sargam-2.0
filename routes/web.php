@@ -38,6 +38,7 @@ use App\Http\Controllers\Admin\IssueReportController;
 use App\Http\Controllers\Admin\LeaveApplicationController;
 use App\Http\Controllers\Admin\LeaveApplicationAttachmentController;
 use App\Http\Controllers\Admin\LeaveOnBehalfController;
+use App\Http\Controllers\Admin\PtExemptionListController;
 use App\Http\Controllers\Admin\Master\AppellationMasterController;
 use App\Http\Controllers\Admin\Master\DisciplineMasterController;
 use App\Http\Controllers\Admin\Master\LeaveNatureMasterController;
@@ -1119,6 +1120,12 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/context', 'context')->name('context');
     });
 
+    // Leave Managment — PT Exemption List: every OT's PT exemption, read-only (menu route: admin/pt-exemption-list)
+    Route::prefix('admin/pt-exemption-list')->name('admin.pt-exemption-list.')->controller(PtExemptionListController::class)->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/export', 'export')->name('export');
+    });
+
     // Faculty — Leave Approval (menu route: faculty-leave-approval)
     Route::controller(FacultyLeaveApprovalController::class)->group(function () {
         Route::get('/faculty-leave-approval', 'index')->name('faculty.leave-approval.index');
@@ -1280,6 +1287,7 @@ Route::middleware(['auth'])->group(function () {
         // Officer Trainee: every mark deducted from them, discipline memos and
         // memo/notices together — what the dashboard card opens.
         Route::get('/my-marks', [MemoDisciplineController::class, 'otMarksDeducted'])->name('ot_marks');
+        Route::post('/ot-marks-visibility', [MemoDisciplineController::class, 'setOtMarksVisibility'])->name('ot_marks_visibility');
         Route::delete('/delete/{id}', [MemoDisciplineController::class, 'destroy'])->name('destroy');
         Route::get('/export-csv', [MemoDisciplineController::class, 'exportCsv'])->name('export_csv');
         Route::get('/export-pdf', [MemoDisciplineController::class, 'exportPdf'])->name('export_pdf');

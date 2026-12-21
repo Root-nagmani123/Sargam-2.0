@@ -296,17 +296,19 @@ class StudentMedicalExemptionController extends Controller
                     $editUrl = route('student.medical.exemption.edit', encrypt($row->pk));
                     $deleteUrl = route('student.medical.exemption.delete', encrypt($row->pk));
 
+                    // New-design row actions: icon over caption, equal widths (docs/new-design-index-page.md §3b).
+                    // sme-edit-btn / delete-btn + data-url are the page JS hooks.
                     return '
-                        <div class="sme-row-actions">
-                            <a href="' . $editUrl . '" class="sme-act sme-act-edit sme-edit-btn" title="Edit" aria-label="Edit">
-                                <i class="material-icons material-symbols-rounded">edit</i>
+                        <div class="sme-act-group" role="group" aria-label="Row actions">
+                            <a href="' . $editUrl . '" class="sme-act sme-act--edit sme-edit-btn" title="Edit">
+                                <span class="sme-act__icon"><i class="bi bi-pencil" aria-hidden="true"></i></span>
+                                <span class="sme-act__label">Edit</span>
                             </a>
-
-                            <a href="javascript:void(0)"
-                               class="delete-btn sme-act sme-act-delete"
-                               data-url="' . $deleteUrl . '" title="Delete" aria-label="Delete">
-                                <i class="material-icons material-symbols-rounded">delete</i>
-                            </a>
+                            <button type="button" class="sme-act sme-act--del delete-btn"
+                                    data-url="' . $deleteUrl . '" title="Delete">
+                                <span class="sme-act__icon"><i class="bi bi-trash" aria-hidden="true"></i></span>
+                                <span class="sme-act__label">Delete</span>
+                            </button>
                         </div>';
                 })
 
@@ -466,47 +468,6 @@ class StudentMedicalExemptionController extends Controller
 }
 
     /**
-     * Check if a date-time range overlaps with an existing exemption of the SAME
-     * exemption type (opd_category) for the same student. Different exemption types
-     * (e.g. PT Exemption vs OPD vs Referral) are allowed to overlap - a student can be
-     * referred to a hospital and separately marked PT Exempt for the same dates.
-     * Two ranges overlap if: new_start < existing_end AND new_end > existing_start
-     */
-    private function checkOverlap($studentId, $fromDate, $toDate, $exemptionType, $excludeId = null)
-    {
-        $query = StudentMedicalExemption::where('student_master_pk', $studentId)
-            ->where('opd_category', $exemptionType);
-
-        // Exclude current record when updating
-        if ($excludeId !== null) {
-            $query->where('pk', '!=', $excludeId);
-        }
-
-        $existingExemptions = $query->get();
-
-        $newFrom = \Carbon\Carbon::parse($fromDate);
-        // Use a far future date if to_date is null (ongoing exemption)
-        $newTo = $toDate ? \Carbon\Carbon::parse($toDate) : \Carbon\Carbon::create(2099, 12, 31, 23, 59, 59);
-
-        foreach ($existingExemptions as $exemption) {
-            $existingFrom = \Carbon\Carbon::parse($exemption->from_date);
-            // Use a far future date if to_date is null (ongoing exemption)
-            $existingTo = $exemption->to_date ? \Carbon\Carbon::parse($exemption->to_date) : \Carbon\Carbon::create(2099, 12, 31, 23, 59, 59);
-
-            // Check for overlap: new_start < existing_end AND new_end > existing_start
-            $overlaps = $newFrom < $existingTo && $newTo > $existingFrom;
-
-            if ($overlaps) {
-                $existingFromFormatted = $existingFrom->format('d M Y H:i');
-                $existingToFormatted = $exemption->to_date ? \Carbon\Carbon::parse($exemption->to_date)->format('d M Y H:i') : 'Ongoing';
-                return "This time range overlaps with an existing '{$exemptionType}' exemption for this student (from {$existingFromFormatted} to {$existingToFormatted}).";
-            }
-        }
-
-        return null;
-    }
-
-    /**
      * Invalidate every cached DataTable ID list by bumping the version prefix.
      * Called after any create / update / delete so new rows appear immediately.
      */
@@ -573,27 +534,7 @@ class StudentMedicalExemptionController extends Controller
         // Strip the split-input helpers (not table columns).
         unset($validated['arrival_date'], $validated['arrival_time'], $validated['departure_date'], $validated['departure_time']);
 
-        // Check for overlapping time ranges for the same student and same exemption type
-        $overlapError = $this->checkOverlap(
-            $validated['student_master_pk'],
-            $validated['from_date'],
-            $validated['to_date'],
-            $validated['opd_category']
-        );
-
-        if ($overlapError) {
-            // Modal (AJAX) submits expect 422 JSON so the error surfaces inline.
-            if ($request->ajax() || $request->wantsJson()) {
-                return response()->json([
-                    'message' => $overlapError,
-                    'errors'  => ['from_date' => [$overlapError]],
-                ], 422);
-            }
-            return redirect()
-                ->back()
-                ->withInput()
-                ->withErrors(['from_date' => $overlapError]);
-        }
+        // No overlap check: any type of exemption may share the same time frame (client requirement).
 
         // Set default status to Active (1) if not provided
         if (!isset($validated['active_inactive'])) {
@@ -625,6 +566,9 @@ class StudentMedicalExemptionController extends Controller
             $course = CourseMaster::find($validated['course_master_pk']);
 
             $studentName = $student ? $student->display_name : 'Student';
+            if ($student && trim((string) $student->generated_OT_code) !== '') {
+                $studentName .= ' (' . trim((string) $student->generated_OT_code) . ')';
+            }
             $courseName = $course ? $course->course_name : 'Course';
             $fromDate = date('d M Y', strtotime($validated['from_date']));
             $toDate = $validated['to_date'] ? date('d M Y', strtotime($validated['to_date'])) : 'Ongoing';
@@ -797,28 +741,7 @@ class StudentMedicalExemptionController extends Controller
 
         $record = StudentMedicalExemption::findOrFail(decrypt($id));
 
-        // Check for overlapping time ranges for the same student and same exemption type (excluding current record)
-        $overlapError = $this->checkOverlap(
-            $validated['student_master_pk'],
-            $validated['from_date'],
-            $validated['to_date'],
-            $validated['opd_category'],
-            $record->pk
-        );
-
-        if ($overlapError) {
-            // Modal (AJAX) submits expect 422 JSON so the error surfaces inline.
-            if ($request->ajax() || $request->wantsJson()) {
-                return response()->json([
-                    'message' => $overlapError,
-                    'errors'  => ['from_date' => [$overlapError]],
-                ], 422);
-            }
-            return redirect()
-                ->back()
-                ->withInput()
-                ->withErrors(['from_date' => $overlapError]);
-        }
+        // No overlap check: any type of exemption may share the same time frame (client requirement).
 
         if ($request->hasFile('Doc_upload')) {
             $file = $request->file('Doc_upload');
@@ -841,6 +764,9 @@ class StudentMedicalExemptionController extends Controller
             $course = CourseMaster::find($validated['course_master_pk']);
 
             $studentName = $student ? $student->display_name : 'Student';
+            if ($student && trim((string) $student->generated_OT_code) !== '') {
+                $studentName .= ' (' . trim((string) $student->generated_OT_code) . ')';
+            }
             $courseName = $course ? $course->course_name : 'Course';
             $fromDate = date('d M Y', strtotime($validated['from_date']));
             $toDate = $validated['to_date'] ? date('d M Y', strtotime($validated['to_date'])) : 'Ongoing';
@@ -962,7 +888,7 @@ class StudentMedicalExemptionController extends Controller
     /**
      * Turn the `columns=0,1,2,…` request param (built from the live DataTable's
      * visible columns) into a clean list of exportable data-column indexes.
-     * Only 0..11 are valid — Document (12) and Action (13) are never exported.
+     * Only 0..13 are valid — Document (14) and Action (15) are never exported.
      * Returns null when nothing usable is supplied, so the export shows every column.
      *
      * @return array<int,int>|null
@@ -975,7 +901,7 @@ class StudentMedicalExemptionController extends Controller
 
         $cols = array_values(array_unique(array_filter(
             array_map('intval', explode(',', $raw)),
-            static fn ($v) => $v >= 0 && $v <= 11
+            static fn ($v) => $v >= 0 && $v <= 13
         )));
 
         return $cols !== [] ? $cols : null;

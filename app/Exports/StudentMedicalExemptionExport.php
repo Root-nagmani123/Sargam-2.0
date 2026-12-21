@@ -29,10 +29,10 @@ class StudentMedicalExemptionExport implements FromCollection, WithColumnWidths,
     protected $exemptionCategoryFilter;
 
     /**
-     * Indexes (0-based, matching the listing table's data columns 0..11) the user
+     * Indexes (0-based, matching the listing table's data columns 0..13) the user
      * left visible via the Column Visibility modal, or null when every column shows.
-     * Columns 12 (Document) and 13 (Action) are never exported, so callers pass at
-     * most 0..11 here.
+     * Columns 14 (Document) and 15 (Action) are never exported, so callers pass at
+     * most 0..13 here.
      *
      * @var array<int,int>|null
      */
@@ -54,7 +54,7 @@ class StudentMedicalExemptionExport implements FromCollection, WithColumnWidths,
     }
 
     /**
-     * All exportable data columns, keyed by their on-screen table index (0..11,
+     * All exportable data columns, keyed by their on-screen table index (0..13,
      * matching {@see StudentMedicalExemptionController::parseVisibleColumns()}).
      * S.No is always index 0 and is never hidden.
      *

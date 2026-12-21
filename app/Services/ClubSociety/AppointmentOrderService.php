@@ -6,6 +6,7 @@ use App\Models\NoticeNotification;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Mpdf\Mpdf;
@@ -157,14 +158,44 @@ class AppointmentOrderService
         $from = ! empty($c->start_year) ? Carbon::parse($c->start_year)->format('d/m/Y') : null;
         $to   = ! empty($c->end_date) ? Carbon::parse($c->end_date)->format('d/m/Y') : null;
 
+        $fromHi = ! empty($c->start_year) ? self::hindiDate($c->start_year) : null;
+        $toHi   = ! empty($c->end_date) ? self::hindiDate($c->end_date) : null;
+
         return (object) [
-            'name'  => $name,
-            'short' => (string) ($c->couse_short_name ?? '') ?: $name,
-            'dates' => $from && $to ? "{$from} to {$to}" : ($from ? "from {$from}" : ''),
-            'intro' => "On the basis of self-nomination and the randomised draws held at the house meetings, the following Officer Trainees "
-                . "and staff are appointed as office bearers of the Houses, the Officers' Mess and the Societies of the {$name}, "
-                . 'with immediate effect and until further orders.',
+            'name'    => $name,
+            'short'   => (string) ($c->couse_short_name ?? '') ?: $name,
+            'dates'   => $from && $to ? "{$from} to {$to}" : ($from ? "from {$from}" : ''),
+            'nameHi'  => self::hindiCourseName($name),
+            'datesHi' => $fromHi && $toHi ? "{$fromHi} से {$toHi}" : ($fromHi ? "{$fromHi} से" : ''),
+            'intro'   => 'The following Officer Trainees are appointed to various positions across different Houses, Clubs, and Societies '
+                . "for the duration of the {$name}. The appointments aim to promote leadership, teamwork, and active engagement in "
+                . 'co-curricular activities. All selected Officer Trainees are expected to fulfil their responsibilities with sincerity '
+                . 'and commitment:-',
         ];
+    }
+
+    /** A date as the order's letterhead writes it: "02 सितंबर, 2025". */
+    public static function hindiDate($date): string
+    {
+        $months = ['जनवरी', 'फ़रवरी', 'मार्च', 'अप्रैल', 'मई', 'जून', 'जुलाई', 'अगस्त', 'सितंबर', 'अक्टूबर', 'नवंबर', 'दिसंबर'];
+        $d = Carbon::parse($date);
+
+        return $d->format('d') . ' ' . $months[$d->month - 1] . ', ' . $d->format('Y');
+    }
+
+    /**
+     * "100th Foundation Course" as "100वां आधारिक पाठ्यक्रम". A name that is not an
+     * ordinal Foundation Course is returned unchanged.
+     */
+    public static function hindiCourseName(string $name): string
+    {
+        if (! preg_match('/^\s*(\d+)\s*(?:st|nd|rd|th)?\s+Foundation\s+Course\b(.*)$/iu', $name, $m)) {
+            return $name;
+        }
+        $n = (int) $m[1];
+        $ordinal = [1 => 'पहला', 2 => 'दूसरा', 3 => 'तीसरा', 4 => 'चौथा', 6 => 'छठा'][$n] ?? "{$n}वां";
+
+        return trim("{$ordinal} आधारिक पाठ्यक्रम" . $m[2]);
     }
 
     // ------------------------------------------------------------------ writes
@@ -306,11 +337,13 @@ class AppointmentOrderService
             'pdf'    => true,
         ])->render();
 
-        return self::renderPdf($html, "Appointment order {$order->order_no}", $order->status !== 'PUBLISHED');
+        // The order's footer is the bare page number, as on the printed order.
+        return self::renderPdf($html, "Appointment order {$order->order_no}", $order->status !== 'PUBLISHED', 'P',
+            '<div style="text-align:center; font-family:freeserif; font-size:11pt;">{PAGENO}</div>');
     }
 
     /** The order's mPDF settings, shared with the corrigendum and the Change History export. */
-    public static function renderPdf(string $html, string $title, bool $draft = false, string $orientation = 'P'): string
+    public static function renderPdf(string $html, string $title, bool $draft = false, string $orientation = 'P', ?string $footer = null): string
     {
         $tempDir = storage_path('app/mpdf-temp');
         if (! is_dir($tempDir)) {
@@ -337,7 +370,7 @@ class AppointmentOrderService
             'margin_footer' => 8,
         ]);
         $mpdf->SetTitle($title);
-        $mpdf->SetHTMLFooter('<div style="text-align:center; font-size:8pt; color:#555;">Page {PAGENO} of {nbpg}</div>');
+        $mpdf->SetHTMLFooter($footer ?? '<div style="text-align:center; font-size:8pt; color:#555;">Page {PAGENO} of {nbpg}</div>');
         if ($draft) {
             $mpdf->SetWatermarkText('DRAFT');
             $mpdf->showWatermarkText = true;
@@ -366,6 +399,7 @@ class AppointmentOrderService
             'respPk'         => $respPk,
             'type'           => $type,
             'name'           => $person->name ?? null,
+            'formal'         => $person->formal ?? null,
             'code'           => $person->code ?? null,
             'email'          => $person->email ?? null,
             'mobile'         => $person->mobile ?? null,
@@ -408,16 +442,38 @@ class AppointmentOrderService
             return [];
         }
 
-        return DB::table('employee_master')->whereIn('pk', $pks)
-            ->get(['pk', 'first_name', 'middle_name', 'last_name', 'email', 'officalemail', 'mobile', 'profile_picture'])
+        $query = DB::table('employee_master as e')->whereIn('e.pk', $pks);
+        $cols  = ['e.pk', 'e.first_name', 'e.middle_name', 'e.last_name', 'e.email', 'e.officalemail', 'e.mobile', 'e.profile_picture'];
+        if (Schema::hasColumn('employee_master', 'appellation') && Schema::hasTable('appellation_master')) {
+            $query->leftJoin('appellation_master as ap', 'ap.pk', '=', 'e.appellation');
+            $cols[] = 'ap.appettation_name as appellation_name';
+        }
+        if (Schema::hasColumn('employee_master', 'designation_master_pk') && Schema::hasTable('designation_master')) {
+            $query->leftJoin('designation_master as dm', 'dm.pk', '=', 'e.designation_master_pk');
+            $cols[] = 'dm.designation_name';
+        }
+
+        return $query->get($cols)
             ->mapWithKeys(fn ($e) => [(int) $e->pk => (object) [
                 'name'      => NominationService::fullName($e),
+                // As the order writes staff: "Shri Shelesh Nawal, Deputy Director".
+                'formal'    => self::formalName(NominationService::fullName($e), $e->appellation_name ?? null, $e->designation_name ?? null),
                 'code'      => null,
                 'email'     => $e->officalemail ?: $e->email,
                 'mobile'    => $e->mobile,
                 'photoUrl'  => OfficeBearerService::photoUrl($e->profile_picture),
                 'photoFile' => self::photoFile($e->profile_picture),
             ]])->all();
+    }
+
+    private static function formalName(string $name, ?string $appellation, ?string $designation): string
+    {
+        $appellation = trim((string) $appellation);
+        $designation = trim((string) $designation);
+        $prefixed = $appellation !== '' && ! str_starts_with(mb_strtolower($name), mb_strtolower($appellation))
+            ? "{$appellation} {$name}" : $name;
+
+        return $designation !== '' ? "{$prefixed}, {$designation}" : $prefixed;
     }
 
     /** Local file of a public-disk photo for mPDF, or null when it is missing. */

@@ -12,135 +12,27 @@
    Only what Bootstrap utilities can't express lives here.
    ===================================================================== */
 
-/* --- Segmented Active / Archived control ------------------------- */
-.sme-segment {
-    display: inline-flex;
-    gap: var(--ds-space-1);
-    padding: var(--ds-space-1);
-    background: #fff;
-    border-radius: var(--ds-radius-2);
-}
-
-.sme-segment .sme-segment-btn {
-    border: 0;
-    border-radius: var(--ds-radius-1);
-    padding: 0.45rem 1.5rem;
-    font-weight: 600;
-    font-size: 0.9rem;
-    color: var(--ds-ink-muted);
-    background: transparent;
-    display: inline-flex;
-    align-items: center;
-    gap: var(--ds-space-1);
-    transition: background-color .15s ease, color .15s ease, box-shadow .15s ease;
-}
-
-.sme-segment .sme-segment-btn:hover {
-    color: var(--ds-ink);
-    background: rgba(var(--bs-primary-rgb, 0 67 132), 0.06);
-}
-
-.sme-segment .sme-segment-btn.active {
-    background: var(--bs-primary);
-    color: #fff;
-    box-shadow: var(--ds-shadow-sm);
-}
-
-.sme-segment .sme-segment-btn:focus-visible {
-    outline: none;
-    box-shadow: var(--ds-focus-ring);
-}
-
-/* --- Top utility buttons (Print / Download) ---------------------- */
-.sme-util-btn {
-    height: 42px;
+/* --- Toolbar ------------------------------------------------------
+   Pills, Print/Download, Filters, Reset, Columns all come from the shared
+   programme-dt-* chrome (public/css/custom.css). Only the Time Period
+   trigger and the server-side search box are page-specific. */
+.sme-page .sme-period-btn {
+    height: 40px;
     display: inline-flex;
     align-items: center;
     gap: var(--ds-space-2);
-    padding: 0 1rem;
-    font-weight: 600;
-    font-size: 0.9rem;
-    color: #004384;
+    padding: 0 0.875rem;
+    font-size: 0.9375rem;
+    color: #344054;
     background: #fff;
-    border: 0;
-    border-radius: var(--ds-radius-1);
-    transition: border-color .15s ease, box-shadow .15s ease, color .15s ease;
+    border: 1px solid #d0d5dd;
+    border-radius: 8px;
+    white-space: nowrap;
 }
-.sme-util-btn:hover {
-    color: var(--bs-primary);
-    border-color: var(--bs-primary);
-    box-shadow: var(--ds-shadow-sm);
-}
-.sme-util-btn.dropdown-toggle::after {
-    margin-left: 0.35rem;
-}
-.sme-download-menu {
-    min-width: 11rem;
-    border-radius: var(--ds-radius-1);
-}
-
-/* --- Inline filter toolbar (matches reference) ------------------- */
-.sme-filterbar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--ds-space-2);
-}
-.sme-filters-label {
-    font-weight: 600;
-    font-size: 0.9rem;
-    color: var(--ds-ink);
-    margin-right: var(--ds-space-1);
-}
-
-/* Shared control footprint so every filter chip lines up exactly */
-.sme-filter-control {
-    height: 42px;
-    display: inline-flex;
-    align-items: center;
-    gap: var(--ds-space-1);
-    padding: 0 0.85rem;
-    font-size: 0.875rem;
-    font-weight: 500;
-    color: var(--ds-ink);
-    background: #fff;
-    border: 1px solid var(--ds-line);
-    border-radius: var(--ds-radius-1);
-    line-height: 1;
-}
-select.sme-filter-control {
-    display: inline-block;       /* native select renders best as block */
-    min-width: 180px;
-    max-width: 240px;
-    min-height: 42px;            /* keep level with sibling buttons */
-    padding-right: 2.25rem;      /* room for the native chevron */
-    text-overflow: ellipsis;
-}
-
-/* Searchable course filter (Select2) is themed in css/select2-theme.css. */
-.sme-filter-control:hover {
-    border-color: #c4ccd6;
-}
-.sme-filter-control.dropdown-toggle::after {
-    margin-left: auto;
-}
-.sme-icon-btn {
-    width: 42px;
-    padding: 0;
-    justify-content: center;
-}
-.sme-icon-btn.dropdown-toggle::after { display: none; }
-
-/* Reset = quiet danger, matching the other chips' height */
-#resetFilters.sme-filter-control {
-    color: var(--bs-danger);
-    border-color: var(--bs-danger);
-    font-weight: 600;
-}
-#resetFilters.sme-filter-control:hover {
-    background: var(--bs-danger);
-    color: #fff;
-}
+.sme-page .sme-period-btn i { color: #667085; font-size: 1rem; }
+.sme-page .sme-period-btn:hover,
+.sme-page .sme-period-btn.show { border-color: var(--ds-primary); }
+.sme-page .sme-period-btn.dropdown-toggle::after { margin-left: auto; }
 
 /* Time-period popover holding the dual-month range calendar */
 .sme-period-menu { min-width: auto; }
@@ -230,11 +122,6 @@ select.sme-filter-control {
 #smeFormBody .is-invalid { border-color: var(--bs-danger); }
 #smeFormBody .form-control,
 #smeFormBody .form-select { min-height: 44px; border-radius: var(--ds-radius-2); }
-/* Medical Case frozen when Exemption Category = Cat-A (From PT). */
-#smeFormBody .select2-container--default.sme-frozen-select2 .select2-selection--single {
-    background: var(--bs-secondary-bg, #eef1f4);
-    cursor: not-allowed;
-}
 /* Let Select2 panels escape the modal body instead of being clipped or offset. */
 #smeFormModal .modal-content,
 #smeFormModal .modal-body { overflow: visible; }
@@ -307,125 +194,81 @@ select.sme-filter-control {
 .sme-view-status.is-active { color: #0f7b3e; background: #e3f5ea; }
 .sme-view-status.is-inactive { color: #c0392b; background: #fde6e4; }
 
-/* Column Visibility modal — grid of bordered checkbox chips */
-.sme-col-grid {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: var(--ds-space-3);
-}
-.sme-col-chip {
-    display: flex;
-    align-items: center;
-    gap: var(--ds-space-2);
-    margin: 0;
-    padding: 0.65rem 0.85rem;
-    border: 1px solid var(--ds-line);
-    border-radius: var(--ds-radius-1);
-    background: #fff;
-    cursor: pointer;
-    font-size: 0.9rem;
-    font-weight: 500;
-    color: var(--ds-ink);
-    user-select: none;
-    transition: border-color .15s ease, background-color .15s ease, box-shadow .15s ease;
-}
-.sme-col-chip:hover {
-    border-color: #c4ccd6;
-    background: var(--ds-surface-2);
-}
-.sme-col-chip.is-checked {
-    border-color: var(--bs-primary);
-    box-shadow: inset 0 0 0 1px var(--bs-primary);
-}
-.sme-col-chip .form-check-input {
-    margin: 0;
-    flex-shrink: 0;
-    cursor: pointer;
-}
-.sme-col-chip span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-@media (max-width: 767.98px) {
-    .sme-col-grid { grid-template-columns: repeat(2, 1fr); }
-}
-@media (max-width: 479.98px) {
-    .sme-col-grid { grid-template-columns: 1fr; }
-}
+/* Search: our own server-side box (custom_search), dressed in the shared
+   .programme-dt-search .dataTables_filter markup so it gets the same look. */
+.sme-page .programme-dt-search .dataTables_filter input { background: #fff; }
 
-/* Always-visible search box with a leading icon */
-.sme-search-box {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-}
-.sme-search-ico {
-    position: absolute;
-    left: 12px;
-    font-size: 18px;
-    color: var(--ds-ink-muted);
-    pointer-events: none;
-}
-.sme-search-field {
-    height: 42px;
-    width: 240px;
-    padding-left: 38px;
-    border: 1px solid var(--ds-line);
-    border-radius: var(--ds-radius-1);
-    font-size: 0.875rem;
-}
-.sme-search-field:focus {
-    border-color: #86b7fe;
-    box-shadow: var(--ds-focus-ring);
-}
-@media (max-width: 575.98px) {
-    .sme-search-field { width: 160px; }
-}
-
-/* --- Scrollable table with sticky header ------------------------- */
-/* DataTables wraps the table in .sme-scroll (see `dom`), so the scroll
-   area holds ONLY the table — pagination/count stay outside it. */
-.datatables .sme-scroll {
+/* --- Table panel: scrolls both ways, header sticks -------------- */
+.sme-page .programme-dt-panel .table-responsive {
     max-height: 70vh;
     overflow: auto;
     -webkit-overflow-scrolling: touch;
 }
-.datatables .table-responsive {
-    overflow: visible;          /* outer wrapper no longer scrolls */
-}
 
-.datatables #medicalExemptionTable {
+.sme-page #medicalExemptionTable {
     min-width: 100%;
     width: max-content;
-    margin-bottom: 0;
+    overflow: visible;   /* theme's .table{overflow:hidden} makes the table the sticky scroller — nothing pins */
 }
 
-.datatables #medicalExemptionTable thead th {
+.sme-page #medicalExemptionTable thead th {
     position: sticky;
     top: 0;
     z-index: 10;
-    background: var(--ds-surface-2);
-    border-bottom: 1px solid var(--ds-line);
-    font-size: 0.8125rem;
-    text-transform: uppercase;
-    letter-spacing: 0.02em;
-    white-space: nowrap;
-    padding: 12px 14px;
-    vertical-align: middle;
+    padding: 0.75rem !important;
+}
+/* Sort arrows sit at right:10px — keep room for them */
+.sme-page #medicalExemptionTable thead th:is(.sorting, .sorting_asc, .sorting_desc) {
+    padding-right: 1.875rem !important;
 }
 
-.datatables #medicalExemptionTable td {
+/* Tighter than the shared 16px so 16 columns stay scannable */
+.sme-page #medicalExemptionTable tbody td {
     white-space: nowrap;
-    padding: 12px 14px;
-    vertical-align: middle;
-    font-size: 0.9rem;
-    color: var(--ds-ink);
+    padding: 0.625rem 0.75rem !important;
+}
+
+/* --- First 3 columns pinned on horizontal scroll ------------------ */
+/* Hidden columns leave the DOM, so nth-child always hits the first 3
+   visible ones; their `left` offsets are set by pinLeadColumns(). */
+.sme-page #medicalExemptionTable tr > :nth-child(-n+3) {
+    position: sticky;            /* `left` comes from #smePinStyle */
+    z-index: 2;
+    background-color: #fff;
+}
+/* Shared hover tint is translucent; pinned cells need it opaque or the
+   columns scrolling underneath show through. #f7f9fb = 3% navy on white. */
+.sme-page #medicalExemptionTable tbody tr:hover > td:nth-child(-n+3) {
+    background-color: #f7f9fb;
+}
+.sme-page #medicalExemptionTable thead tr > :nth-child(-n+3) {
+    z-index: 11;                     /* corner cells above header + body */
+}
+.sme-page #medicalExemptionTable tbody td:nth-child(3)::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: -6px;
+    bottom: 0;
+    width: 6px;
+    pointer-events: none;
+    background: linear-gradient(to right, rgba(0, 0, 0, .08), transparent);
+}
+
+/* --- Column widths: long text wraps instead of stretching the row --- */
+.sme-page #medicalExemptionTable .sme-col-name   { min-width: 170px; max-width: 220px; }
+.sme-page #medicalExemptionTable .sme-col-course { min-width: 160px; max-width: 240px; }
+.sme-page #medicalExemptionTable .sme-col-duration { min-width: 140px; max-width: 150px; }
+.sme-page #medicalExemptionTable .sme-col-name,
+.sme-page #medicalExemptionTable .sme-col-course,
+.sme-page #medicalExemptionTable .sme-col-duration {
+    white-space: normal;
+    word-break: break-word;
 }
 
 /* Row action buttons rendered server-side keep their classes; this
    just gives them a consistent, touch-friendly footprint. */
-.datatables #medicalExemptionTable td .btn {
+.sme-page #medicalExemptionTable td .btn {
     border-radius: var(--ds-radius-1);
 }
 
@@ -448,135 +291,55 @@ select.sme-filter-control {
     background: #fde6e4;
 }
 
-/* --- Row actions: edit (indigo) · toggle (amber) · delete (red) -- */
-.sme-row-actions {
+/* --- Row actions: icon over caption, equal widths (new design §3b) --- */
+.sme-page #medicalExemptionTable .sme-act-group {
     display: inline-flex;
-    align-items: center;
-    gap: var(--ds-space-2);
+    align-items: stretch;
+    gap: 0.25rem;
 }
-.sme-act {
+.sme-page #medicalExemptionTable .sme-act {
     display: inline-flex;
+    flex-direction: column;
     align-items: center;
-    justify-content: center;
-    width: 32px;
-    height: 32px;
-    border-radius: var(--ds-radius-1);
-    text-decoration: none;
-    transition: background-color .15s ease;
-}
-.sme-act i { font-size: 20px; line-height: 1; }
-.sme-act-edit { color: #004384; }
-.sme-act-edit:hover { background: rgba(0, 67, 132, 0.12); }
-.sme-act-delete {
-    color: #af2910;
-}
-.sme-act-delete:hover { background: rgba(175, 41, 16, 0.12); }
-.sme-act-delete.disabled { opacity: 0.4; pointer-events: none; }
-
-/* Amber switch, vertically centred with the icons */
-.sme-act-switch {
-    padding-left: 0;
-    min-height: auto;
-    margin: 0;
-    display: inline-flex;
-    align-items: center;
-}
-.sme-act-switch .form-check-input {
-    float: none;
-    margin: 0;
-    width: 2.1rem;
-    height: 1.15rem;
-    cursor: pointer;
-}
-.sme-act-switch .form-check-input:checked {
-    background-color: #f0a500;
-    border-color: #f0a500;
-}
-.sme-act-switch .form-check-input:focus {
-    border-color: #f0a500;
-    box-shadow: 0 0 0 0.2rem rgba(240, 165, 0, 0.25);
-}
-
-/* ---------------------------------------------------------------------
-   Bottom bar — pagination (left) + "Showing [n] of N items" (right)
-   --------------------------------------------------------------------- */
-.datatables .sme-table-footer { margin-top: var(--ds-space-3); }
-
-/* Count cluster: length <select> + total, read as one phrase */
-.datatables .sme-count {
-    gap: var(--ds-space-2);
-    color: var(--ds-ink-muted);
-    font-size: 0.875rem;
-}
-.datatables .dataTables_length,
-.datatables .dataTables_info {
-    margin: 0;
+    justify-content: flex-start;
+    gap: 4px;
+    min-width: 48px;                  /* ≈ widest caption ("Delete") */
+    font-size: 0.72rem;
+    font-weight: 500;
+    line-height: 1;
+    background: transparent;
+    border: 0;
     padding: 0;
-    color: var(--ds-ink-muted);
-    font-size: 0.875rem;
-    white-space: nowrap;
-}
-.datatables .dataTables_length label {
     margin: 0;
-    display: inline-flex;
-    align-items: center;
-    gap: var(--ds-space-2);
+    cursor: pointer;
+    text-decoration: none;
 }
-.datatables .dataTables_length select.form-select {
-    width: auto;
-    min-width: 76px;
-    display: inline-block;
-    border-radius: var(--ds-radius-1);
-}
-
-/* Pagination: separated, rounded buttons; current = brand blue */
-.datatables .dataTables_paginate { margin: 0; }
-.datatables .pagination {
-    margin: 0;
-    gap: var(--ds-space-1);
-    flex-wrap: wrap;
-}
-.datatables .pagination .page-item .page-link {
-    margin-left: 0;                      /* drop Bootstrap's border-collapse */
-    min-width: 36px;
-    height: 36px;
-    display: inline-flex;
+.sme-page #medicalExemptionTable .sme-act__icon {
+    display: flex;
     align-items: center;
     justify-content: center;
-    padding: 0 0.5rem;
-    border: 1px solid var(--ds-line);
-    border-radius: var(--ds-radius-1);
-    color: var(--ds-ink);
-    font-size: 0.875rem;
-    background: #fff;
+    height: 22px;
 }
-.datatables .pagination .page-item .page-link:hover {
-    background: var(--ds-surface-2);
-    border-color: #c4ccd6;
-}
-.datatables .pagination .page-item.active .page-link {
-    background: var(--bs-primary);
-    border-color: var(--bs-primary);
-    color: #fff;
-}
-.datatables .pagination .page-item.disabled .page-link {
-    color: var(--ds-ink-muted);
-    background: var(--ds-surface-2);
-    opacity: 0.6;
-}
-.datatables .pagination .page-link:focus {
+.sme-page #medicalExemptionTable .sme-act__icon > i { font-size: 1.1rem; line-height: 1; }
+.sme-page #medicalExemptionTable .sme-act__label { white-space: nowrap; }
+.sme-page #medicalExemptionTable .sme-act--edit { color: #2563eb; }
+.sme-page #medicalExemptionTable .sme-act--del  { color: var(--bs-danger); }
+.sme-page #medicalExemptionTable .sme-act:hover .sme-act__label { text-decoration: underline; }
+.sme-page #medicalExemptionTable .sme-act:focus-visible {
+    outline: none;
     box-shadow: var(--ds-focus-ring);
-    z-index: 2;
+    border-radius: var(--ds-radius-1);
 }
 
-.datatables #medicalExemptionTable .sme-col-text {
+
+.sme-page #medicalExemptionTable .sme-col-text {
     white-space: normal;
     min-width: 140px;
     max-width: 220px;
     word-break: break-word;
 }
 
-.datatables #medicalExemptionTable .sme-doc-view {
+.sme-page #medicalExemptionTable .sme-doc-view {
     color: #0d6efd;
     font-weight: 600;
     text-decoration: underline;
@@ -611,7 +374,9 @@ select.sme-filter-control {
     .table td {
         border: 1px solid #000 !important;
         padding: 8px !important;
+        position: static !important;   /* drop screen-only sticky pins */
     }
+    #medicalExemptionTable tbody td:nth-child(3)::after { display: none; }
 
     .table {
         border-collapse: collapse !important;
@@ -644,21 +409,9 @@ select.sme-filter-control {
     }
 }
 
-/* --- sme-act-hardening: guarantee the row-action icons are visible ---
-   Bumps specificity past any theme rule on table links and stops the
-   Bootstrap switch from pulling left over the edit icon. */
-.datatables #medicalExemptionTable .sme-row-actions { display: inline-flex !important; flex-wrap: nowrap; }
-.datatables #medicalExemptionTable .sme-act { width: 34px; height: 34px; flex: 0 0 auto; }
-.datatables #medicalExemptionTable .sme-act-edit,
-.datatables #medicalExemptionTable .sme-act-edit i { color: #004384 !important; }
-.datatables #medicalExemptionTable .sme-act-delete,
-.datatables #medicalExemptionTable .sme-act-delete i { color: #af2910 !important; }
-.datatables #medicalExemptionTable .sme-act i { font-size: 20px !important; line-height: 1; }
-.datatables #medicalExemptionTable .sme-act-switch { padding-left: 0 !important; margin: 0 !important; min-height: 0 !important; }
-.datatables #medicalExemptionTable .sme-act-switch .form-check-input { margin: 0 !important; float: none !important; }
 </style>
 
-<div class="container-fluid">
+<div class="container-fluid sme-page">
 
     {{-- Page header + primary action (matches reference) --}}
     <x-breadcrum title="Student Medical Exemption">
@@ -668,40 +421,42 @@ select.sme-filter-control {
             <span>Add Student Medical Exemption</span>
         </a>
     </x-breadcrum>
-    {{-- Toolbar: status segment (left) + utility actions (right) --}}
+    {{-- Active / Archived (left) + Print / Download (right) — above the card --}}
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
-
-        <div class="sme-segment" role="group" aria-label="Course Status Filter">
-            <button type="button" class="sme-segment-btn active" id="filterActive" aria-pressed="true">
-                Active
-            </button>
-            <button type="button" class="sme-segment-btn" id="filterArchive" aria-pressed="false">
-                Archived
-            </button>
-        </div>
+        <ul class="nav nav-pills gap-2 p-1 rounded-1 programme-status-tabs bg-white mb-0"
+            role="group" aria-label="Filter by course status">
+            <li class="nav-item" role="presentation">
+                <button type="button" class="nav-link rounded-1 px-4 py-2 fw-semibold programme-status-pill active"
+                        id="filterActive" aria-pressed="true">Active</button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button type="button" class="nav-link rounded-1 px-4 py-2 fw-semibold programme-status-pill"
+                        id="filterArchive" aria-pressed="false">Archived</button>
+            </li>
+        </ul>
 
         <div class="d-flex flex-wrap align-items-center gap-2">
-            <button type="button" class="sme-util-btn" onclick="printTable()">
-                <i class="material-icons material-symbols-rounded" style="font-size:20px;" aria-hidden="true">print</i>
-                <span class="d-none d-sm-inline">Print</span>
+            <button type="button" class="btn programme-dt-btn-columns" onclick="printTable()" title="Print">
+                <i class="bi bi-printer" aria-hidden="true"></i>
+                <span>Print</span>
             </button>
 
             <div class="dropdown">
-                <button type="button" class="sme-util-btn dropdown-toggle" id="smeDownloadBtn"
+                <button type="button" class="btn programme-dt-btn-columns dropdown-toggle" id="smeDownloadBtn"
                         data-bs-toggle="dropdown" aria-expanded="false">
-                    <i class="material-icons material-symbols-rounded" style="font-size:20px;" aria-hidden="true">download</i>
-                    <span class="d-none d-sm-inline">Download</span>
+                    <i class="bi bi-download" aria-hidden="true"></i>
+                    <span>Download</span>
                 </button>
-                <ul class="dropdown-menu dropdown-menu-end shadow-sm sme-download-menu py-2" aria-labelledby="smeDownloadBtn">
+                <ul class="dropdown-menu dropdown-menu-end shadow-sm programme-dt-download-menu" aria-labelledby="smeDownloadBtn">
                     <li>
-                        <button type="button" class="dropdown-item d-flex align-items-center gap-2 py-2" id="smeExportPdf">
-                            <i class="material-icons material-symbols-rounded text-danger" style="font-size:18px;" aria-hidden="true">picture_as_pdf</i>
+                        <button type="button" class="dropdown-item" id="smeExportPdf">
+                            <i class="bi bi-file-earmark-pdf text-danger" aria-hidden="true"></i>
                             <span>Download PDF</span>
                         </button>
                     </li>
                     <li>
-                        <button type="button" class="dropdown-item d-flex align-items-center gap-2 py-2" id="smeExportCsv">
-                            <i class="material-icons material-symbols-rounded text-success" style="font-size:18px;" aria-hidden="true">table_chart</i>
+                        <button type="button" class="dropdown-item" id="smeExportCsv">
+                            <i class="bi bi-file-earmark-excel text-success" aria-hidden="true"></i>
                             <span>Download Excel</span>
                         </button>
                     </li>
@@ -709,48 +464,51 @@ select.sme-filter-control {
             </div>
         </div>
     </div>
-    <div class="datatables">
-        <div class="ds-card">
-            <div class="ds-card-body">
 
-                {{-- Filters: single inline toolbar (matches reference) --}}
-                <div class="sme-filterbar mb-3">
+    <div class="ds-card">
+        <div class="ds-card-body">
 
-                    <span class="sme-filters-label">Filters</span>
+            {{-- One wrapping row: filters flow left, Columns + Search stay together on the right --}}
+            <div class="d-flex flex-wrap align-items-center gap-3 mb-4 programme-dt-toolbar">
+                    <span class="programme-dt-filters-label">Filters</span>
 
-                    {{-- Course --}}
-                    <select name="course_filter" id="course_filter" class="form-select sme-filter-control"
-                            aria-label="Course Name">
-                        <option value="">Course Name</option>
-                        @foreach($courses as $course)
-                        <option value="{{ $course->pk }}">{{ $course->course_name }}</option>
-                        @endforeach
-                    </select>
+                    {{-- Course (Select2, initialised below) --}}
+                    <div class="programme-dt-filter-select">
+                        <select name="course_filter" id="course_filter" class="form-select" aria-label="Course Name">
+                            <option value="">Course Name</option>
+                            @foreach($courses as $course)
+                            <option value="{{ $course->pk }}">{{ $course->course_name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
 
                     {{-- Medical Case --}}
-                    <select name="opd_category_filter" id="opd_category_filter" class="form-select sme-filter-control"
-                            aria-label="Medical Case">
-                        <option value="">Medical Case</option>
-                        @foreach($opdOptions as $opt)
-                        <option value="{{ $opt }}">{{ $opt }}</option>
-                        @endforeach
-                    </select>
+                    <div class="programme-dt-filter-select">
+                        <select name="opd_category_filter" id="opd_category_filter" class="form-select"
+                                data-searchable="true" data-placeholder="Medical Case" aria-label="Medical Case">
+                            <option value="">Medical Case</option>
+                            @foreach($opdOptions as $opt)
+                            <option value="{{ $opt }}">{{ $opt }}</option>
+                            @endforeach
+                        </select>
+                    </div>
 
                     {{-- Exemption Category --}}
-                    <select name="exemption_category_filter" id="exemption_category_filter" class="form-select sme-filter-control"
-                            aria-label="Exemption Category">
-                        <option value="">Exemption Category</option>
-                        @foreach($categories as $cat)
-                        <option value="{{ $cat->pk }}">{{ $cat->exemp_category_name }}</option>
-                        @endforeach
-                    </select>
+                    <div class="programme-dt-filter-select">
+                        <select name="exemption_category_filter" id="exemption_category_filter" class="form-select"
+                                data-searchable="true" data-placeholder="Exemption Category" aria-label="Exemption Category">
+                            <option value="">Exemption Category</option>
+                            @foreach($categories as $cat)
+                            <option value="{{ $cat->pk }}">{{ $cat->exemp_category_name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
 
                     {{-- Time Period: dual-month range calendar (writes to the hidden filters) --}}
                     <div class="dropdown">
-                        <button type="button" class="sme-filter-control dropdown-toggle" id="timePeriodToggle"
+                        <button type="button" class="sme-period-btn dropdown-toggle" id="timePeriodToggle"
                                 data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
-                            <i class="material-icons material-symbols-rounded"
-                               style="font-size:18px;" aria-hidden="true">calendar_month</i>
+                            <i class="bi bi-calendar3" aria-hidden="true"></i>
                             <span id="timePeriodLabel">Time Period</span>
                         </button>
                         <div class="dropdown-menu p-0 sme-period-menu">
@@ -773,61 +531,60 @@ select.sme-filter-control {
                         </div>
                     </div>
 
-                    {{-- Reset --}}
-                    <a href="javascript:void(0)" id="resetFilters" class="sme-filter-control">
-                        <i class="material-icons material-symbols-rounded"
-                           style="font-size:18px;" aria-hidden="true">restart_alt</i>
-                        Reset Filters
-                    </a>
+                    <button type="button" class="btn programme-dt-btn-reset" id="resetFilters">Reset Filters</button>
 
-                    {{-- Right cluster: Columns + Search --}}
-                    <div class="ms-auto d-flex align-items-center gap-2">
+                <div class="d-flex flex-wrap align-items-center gap-2 ms-auto">
+                    <button type="button" class="btn programme-dt-btn-columns" id="columnsToggle"
+                            data-bs-toggle="modal" data-bs-target="#columnsModal" title="Show / hide columns">
+                        <span>Columns</span>
+                        <i class="bi bi-layout-three-columns" aria-hidden="true"></i>
+                    </button>
 
-                        {{-- Columns visibility (opens modal) --}}
-                        <button type="button" class="sme-filter-control" id="columnsToggle"
-                                data-bs-toggle="modal" data-bs-target="#columnsModal">
-                            <i class="material-icons material-symbols-rounded"
-                               style="font-size:18px;" aria-hidden="true">view_column</i>
-                            <span class="d-none d-md-inline">Columns</span>
-                        </button>
-
-                        {{-- Search (always visible) --}}
-                        <div class="sme-search-box">
-                            <i class="material-icons material-symbols-rounded sme-search-ico"
-                               aria-hidden="true">search</i>
-                            <input type="text" name="search" id="search" class="form-control sme-search-field"
-                                   placeholder="Search student, OT code, course..." value=""
-                                   aria-label="Search">
+                    {{-- Server-side search (custom_search). Wears the shared slot's
+                         .dataTables_filter markup for the look; the DataTable's own
+                         search is off (searching:false), so nothing else lands here. --}}
+                    <div class="programme-dt-search" data-dt-search-for="medicalExemptionTable">
+                        <div class="dataTables_filter">
+                            <label class="mb-0">
+                                <input type="text" name="search" id="search" class="form-control shadow-none"
+                                       placeholder="Search student, OT code, course..." value=""
+                                       aria-label="Search" autocomplete="off">
+                            </label>
                         </div>
                     </div>
                 </div>
+            </div>
 
-                {{-- Table --}}
+            <div class="programme-dt-panel">
                 <div class="table-responsive">
-                    <table class="table align-middle" id="medicalExemptionTable">
-                        <thead style="position:relative; z-index: 0;">
+                    <table class="table table-hover align-middle mb-0 programme-dt-table" id="medicalExemptionTable">
+                        <thead>
                             <tr>
-                                <th class="col">S. No.</th>
-                                <th class="col">Date</th>
-                                <th class="col">Officer Trainee</th>
-                                <th class="col" style="white-space: normal;width: 12%;">Course</th>
-                                <th class="col">Doctor Name</th>
-                                <th class="col">Created By</th>
-                                <th class="col">Created On</th>
-                                <th class="col">Medical Speciality</th>
-                                <th class="col">Duration</th>
-                                <th class="col">Days</th>
-                                <th class="col">Category</th>
-                                <th class="col">Medical Case</th>
-                                <th class="col">PT/ Outdoor Advise</th>
-                                <th class="col">Diagnosis / Remarks</th>
-                                <th class="col sme-col-no-print">Document</th>
-                                <th class="col sme-col-no-print">Action</th>
+                                <th>S. No.</th>
+                                <th>Date</th>
+                                <th>Officer Trainee</th>
+                                <th>Course</th>
+                                <th>Doctor Name</th>
+                                <th>Created By</th>
+                                <th>Created On</th>
+                                <th>Medical Speciality</th>
+                                <th>Duration</th>
+                                <th>Days</th>
+                                <th>Category</th>
+                                <th>Medical Case</th>
+                                <th>PT/ Outdoor Advise</th>
+                                <th>Diagnosis / Remarks</th>
+                                <th class="sme-col-no-print">Document</th>
+                                <th class="sme-col-no-print">Action</th>
                             </tr>
                         </thead>
                     </table>
                 </div>
             </div>
+
+            {{-- Pagination (left) + "Showing [n] of N items" (right): filled by datatable-global-ui.js --}}
+            <div class="programme-dt-footer d-flex flex-wrap align-items-center justify-content-between gap-3"
+                 data-dt-footer-for="medicalExemptionTable"></div>
         </div>
     </div>
 
@@ -852,17 +609,19 @@ select.sme-filter-control {
 
     {{-- Column Visibility modal --}}
     <div class="modal fade" id="columnsModal" tabindex="-1" aria-labelledby="columnsModalLabel" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered modal-lg">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title fw-semibold" id="columnsModalLabel">Column Visibility</h5>
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+            <div class="modal-content rounded-3 border-0 shadow">
+                <div class="modal-header border-0 pb-2">
+                    <h5 class="modal-title fw-bold" id="columnsModalLabel">Column Visibility</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
-                <div class="modal-body">
-                    <div class="sme-col-grid" id="columnsGrid"></div>
+                <div class="modal-body pt-0">
+                    <hr class="mt-0">
+                    {{-- .colvis-item cards are styled by grid ID in public/css/custom.css --}}
+                    <div class="row g-3" id="smeColumnToggleGrid"></div>
                 </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-outline-primary px-4" data-bs-dismiss="modal">Close</button>
+                <div class="modal-footer border-0">
+                    <button type="button" class="btn btn-outline-primary rounded-3 px-4" data-bs-dismiss="modal">Close</button>
                 </div>
             </div>
         </div>
@@ -908,9 +667,10 @@ $(document).ready(function() {
     let courseFilterSelect2 = false;
     if ($.fn.select2 && $('#course_filter').length) {
         $('#course_filter').select2({
-            width: '210px',
+            width: '100%',
             placeholder: 'Course Name',
             allowClear: false,
+            dropdownCssClass: 'programme-dt-filter-dropdown',
         });
         courseFilterSelect2 = true;
     }
@@ -935,6 +695,28 @@ $(document).ready(function() {
         });
     })();
 
+    // Remembered column visibility (docs/column-visibility.md §3). Stores header
+    // LABELS, not indices, so adding a column never hides the wrong one; keyed by
+    // user so a shared browser doesn't hand one person's choice to another.
+    var SME_COLVIS_KEY = 'sargam.studentMedicalExemption.hiddenCols.{{ auth()->id() ?? 'guest' }}';
+    function smeColLabel(th) { return $(th).text().replace(/\s+/g, ' ').trim(); }
+    function smeReadHiddenCols() {
+        try {
+            var arr = JSON.parse(window.localStorage.getItem(SME_COLVIS_KEY) || '[]');
+            return Array.isArray(arr) ? arr : [];
+        } catch (e) { return []; }            // private mode / corrupt value
+    }
+    function smeSaveHiddenCols() {
+        var hidden = [];
+        table.columns().every(function () { if (!this.visible()) hidden.push(smeColLabel(this.header())); });
+        try { window.localStorage.setItem(SME_COLVIS_KEY, JSON.stringify(hidden)); } catch (e) { /* won't persist */ }
+    }
+    // Hidden at init (not after), so saved columns never flash on first paint.
+    var smeSavedHidden = smeReadHiddenCols();
+    var smeHiddenIdx = $('#medicalExemptionTable thead th').map(function (i) {
+        return smeSavedHidden.indexOf(smeColLabel(this)) !== -1 ? i : null;
+    }).get();
+
     let table = $('#medicalExemptionTable').DataTable({
         processing: true,
         serverSide: true,
@@ -944,15 +726,10 @@ $(document).ready(function() {
         scrollCollapse: false,
         autoWidth: false,
 
-        // We provide our own search/filter toolbar, so DataTables only
-        // renders the table (in a scroll wrapper) + a bottom bar holding
-        // pagination (left) and "Showing [n] of N items" count (right).
-        dom: "<'sme-scroll't>" +
-             "<'sme-table-footer row align-items-center g-2 mt-3'" +
-                 "<'col-12 col-md-auto me-md-auto order-2 order-md-1'p>" +
-                 "<'col-12 col-md-auto order-1 order-md-2 d-flex justify-content-md-end align-items-center sme-count'li>" +
-             ">" +
-             "<'sme-processing'r>",
+        // No custom dom: datatable-global-ui.js moves pager + "Showing n of N"
+        // into the .programme-dt-footer slot. Search is our own #search box
+        // (custom_search), so the built-in filter stays off.
+        searching: false,
 
         lengthMenu: [[10, 25, 50, 100, 200], [10, 25, 50, 100, 200]],
         pageLength: 10,
@@ -989,6 +766,9 @@ $(document).ready(function() {
         columnDefs: [{
             defaultContent: '—',
             targets: '_all'
+        }, {
+            visible: false,
+            targets: smeHiddenIdx
         }],
 
         columns: [{
@@ -1003,12 +783,12 @@ $(document).ready(function() {
             {
                 data: 'student',
                 name: 'student.display_name',
-                className: 'text-wrap'
+                className: 'sme-col-name'
             },
             {
                 data: 'course',
                 name: 'course.course_name',
-                className: 'text-wrap'
+                className: 'sme-col-course'
             },
             {
                 data: 'assigned_by',
@@ -1028,7 +808,7 @@ $(document).ready(function() {
             },
             {
                 data: 'duration',
-                className: 'text-wrap',
+                className: 'sme-col-duration',
                 orderable: false
             },
             {
@@ -1070,6 +850,20 @@ $(document).ready(function() {
         ]
     });
 
+    // Pinned first 3 columns: each sticks at the summed width of the visible
+    // pinned columns before it (widths change per page and per Columns toggle).
+    var $pinStyle = $('<style id="smePinStyle"></style>').appendTo('head');
+    function pinLeadColumns() {
+        var left = 0, css = '';
+        $('#medicalExemptionTable thead th').slice(0, 3).each(function (i) {
+            css += '.sme-page #medicalExemptionTable tr > :nth-child(' + (i + 1) + '){left:' + left + 'px}';
+            left += this.getBoundingClientRect().width;
+        });
+        $pinStyle.text(css);
+    }
+    table.on('draw.dt column-visibility.dt', pinLeadColumns);
+    $(window).on('resize', pinLeadColumns);
+
     // Reload table when course filter changes
     $('#course_filter').on('change', function() {
         table.ajax.reload(null, false);
@@ -1099,8 +893,8 @@ $(document).ready(function() {
         $('#course_filter').val('');
         if (courseFilterSelect2) { $('#course_filter').trigger('change.select2'); }
         else { $('#course_filter').trigger('change'); }
-        $('#opd_category_filter').val('');
-        $('#exemption_category_filter').val('');
+        // .select2 namespace: repaint the searchable boxes without a second reload
+        $('#opd_category_filter, #exemption_category_filter').val('').trigger('change.select2');
         $('#from_date_filter').val('');
         $('#to_date_filter').val('');
 
@@ -1352,27 +1146,8 @@ $(document).ready(function() {
         }
         $form.on('change', '#smeMedicalCase, #courseDropdown', applyPtTimesIfExempted);
 
-        // Exemption Category = Cat-A (From PT) -> force Medical Case to "PT Exemption" and freeze it.
-        // Kept enabled (not `disabled`) so the value still posts to the server; the dropdown
-        // is just blocked from opening while frozen.
-        function applyMedicalCaseLockForCategory(){
-            var $category = $form.find('#smeExemptionCategory');
-            var $medicalCase = $form.find('#smeMedicalCase');
-            if (!$category.length || !$medicalCase.length) return;
-            var isCatAFromPt = $category.find('option:selected').text().trim() === 'Cat-A (From PT)';
-            $medicalCase.data('smeFrozen', isCatAFromPt);
-            $medicalCase.next('.select2-container').toggleClass('sme-frozen-select2', isCatAFromPt);
-            if (isCatAFromPt) {
-                $medicalCase.val('PT Exemption');
-                if ($medicalCase.hasClass('select2-hidden-accessible')) { $medicalCase.trigger('change.select2'); }
-                applyPtTimesIfExempted();
-            }
-        }
-        $form.on('change', '#smeExemptionCategory', applyMedicalCaseLockForCategory);
-        $form.on('select2:opening', '#smeMedicalCase', function(e){
-            if ($(this).data('smeFrozen')) { e.preventDefault(); }
-        });
-        applyMedicalCaseLockForCategory();
+        // Exemption Category and Medical Case are independent: picking a category never sets
+        // or locks Medical Case (client wants free flow between the two).
     }
 
     function submitModalForm(){
@@ -1496,10 +1271,10 @@ $(document).ready(function() {
         if (exemptionCategory) params.set('exemption_category_filter', exemptionCategory);
 
         // Respect the on-screen Column Visibility toggles. Only the exportable data
-        // columns (0..11) count; Document (12) and Action (13) are never exported.
+        // columns (0..13) count; Document (14) and Action (15) are never exported.
         var visibleCols = [];
         table.columns().every(function (idx) {
-            if (idx <= 11 && this.visible()) visibleCols.push(idx);
+            if (idx <= 13 && this.visible()) visibleCols.push(idx);
         });
         params.set('columns', visibleCols.join(','));
 
@@ -1591,23 +1366,23 @@ $(document).ready(function() {
         });
     });
 
-    // 🧱 Column Visibility modal (chips built from the live DataTable)
-    var $columnsGrid = $('#columnsGrid');
-    table.columns().every(function(idx) {
-        var title = $.trim($(this.header()).text()) || ('Column ' + (idx + 1));
-        var visible = this.visible();
-        $columnsGrid.append(
-            '<label class="sme-col-chip' + (visible ? ' is-checked' : '') + '" for="colToggle' + idx + '">' +
-                '<input class="form-check-input sme-col-toggle" type="checkbox" ' +
-                       (visible ? 'checked ' : '') +
-                       'id="colToggle' + idx + '" data-column="' + idx + '">' +
-                '<span>' + title + '</span>' +
-            '</label>'
+    // Column Visibility modal: one .colvis-item card per column, built from the live headers
+    var $colGrid = $('#smeColumnToggleGrid');
+    table.columns().every(function (idx) {
+        var title = $(this.header()).text().replace(/\s+/g, ' ').trim() || ('Column ' + (idx + 1));
+        var inputId = 'smecolvis_' + idx;
+        var $cb = $('<input type="checkbox" class="form-check-input m-0">')
+            .attr('id', inputId)
+            .prop('checked', this.visible())
+            .on('change', function () { table.column(idx).visible(this.checked); smeSaveHiddenCols(); });
+        $colGrid.append(
+            $('<div class="col-12 col-sm-6 col-md-4"></div>').append(
+                $('<label class="colvis-item d-flex align-items-center gap-2 border rounded-3 px-3 py-2 mb-0 w-100"></label>')
+                    .attr('for', inputId)
+                    .append($cb)
+                    .append($('<span></span>').text(title))
+            )
         );
-    });
-    $columnsGrid.on('change', '.sme-col-toggle', function() {
-        table.column($(this).data('column')).visible(this.checked);
-        $(this).closest('.sme-col-chip').toggleClass('is-checked', this.checked);
     });
 
     // ✅ Active filter
