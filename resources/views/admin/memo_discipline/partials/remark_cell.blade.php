@@ -1,7 +1,7 @@
-{{-- Remark cell: first 20 words; "Read more" opens #discRemarkModal (partials/remark_modal) with the full text. --}}
+{{-- Remark cell: first 5 words; "Read more" opens #discRemarkModal (partials/remark_modal) with the full text. --}}
 @php
     $remark = trim((string) $text);
-    $short = \Illuminate\Support\Str::words($remark, 20, '…');
+    $short = \Illuminate\Support\Str::words($remark, 5, '…');
 @endphp
 @if ($remark === '')
 —
