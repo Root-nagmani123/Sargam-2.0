@@ -1,4 +1,5 @@
-{{-- Remark cell: first 5 words; "Read more" opens #discRemarkModal (partials/remark_modal) with the full text. --}}
+{{-- Remark cell: first 5 words; "Read more" opens #discRemarkModal (partials/remark_modal)
+     with the whole memo: $details is a list of [label, value] pairs built by the page. --}}
 @php
     $remark = trim((string) $text);
     $cut = \Illuminate\Support\Str::words($remark, 5, '');
@@ -13,6 +14,6 @@
 @if ($truncated)
 <button type="button" class="btn btn-link link-primary small fw-medium text-nowrap p-0 align-baseline"
     data-bs-toggle="modal" data-bs-target="#discRemarkModal"
-    data-title="{{ $title }}" data-remark="{{ $remark }}">Read more</button>
+    data-details="{{ json_encode($details) }}">Read more</button>
 @endif
 @endif

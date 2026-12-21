@@ -582,11 +582,6 @@
                                 </td>
                                 <td class="fw-semibold text-warning">{{ $memo->mark_deduction_submit }}</td>
                                 <td class="fw-semibold text-danger">{{ $memo->final_mark_deduction }}</td>
-                                <td class="text-muted disc-wrap">@include('admin.memo_discipline.partials.remark_cell', ['text' => $memo->remarks, 'title' => 'Remarks'])</td>
-                                <td class="text-muted disc-wrap">@include('admin.memo_discipline.partials.remark_cell', ['text' => $memo->conclusion_remark, 'title' => 'Conclusion Remark'])</td>
-                                <td class="text-muted">{{ !empty($memo->created_date) ? \Carbon\Carbon::parse($memo->created_date)->format('d M Y') : 'N/A' }}</td>
-
-                                <!-- Status -->
                                 @php
                                     // One source of truth for the three status presentations. They
                                     // were three near-identical branches whose only real differences
@@ -598,7 +593,30 @@
                                         2 => ['class' => 'bg-warning-subtle text-warning', 'icon' => 'bi-envelope', 'label' => 'Memo Sent', 'chat' => true],
                                         default => ['class' => 'bg-secondary-subtle text-secondary', 'icon' => 'bi-lock', 'label' => 'Closed', 'chat' => true],
                                     };
+                                    // Everything this row shows, for the Read more modal (partials/remark_cell).
+                                    $memoDetails = [
+                                        ['Program Name', $memo->course->course_name ?? 'N/A'],
+                                        ['Name', $memo->student->display_name ?? 'N/A'],
+                                        ['OT/Participant Code', $memo->student->generated_OT_code ?? 'N/A'],
+                                        ['Cadre', $memo->student->cadre->cadre_name ?? 'N/A'],
+                                        ['Email', optional($memo->student)->email ?: 'N/A'],
+                                        ['Mobile No.', optional($memo->student)->contact_no ?: 'N/A'],
+                                        ['Date of Infraction', $memo->date ? \Carbon\Carbon::parse($memo->date)->format('d M Y') : 'N/A'],
+                                        ['Infraction', $memo->discipline->discipline_name ?? 'N/A'],
+                                        ['Category', $memo->minor_major == 2 ? 'Major' : ($memo->minor_major == 1 ? 'Minor' : '—')],
+                                        ['Submitted', $memo->mark_deduction_submit],
+                                        ['Final', $memo->final_mark_deduction],
+                                        ['Remarks', $memo->remarks ?: '—'],
+                                        ['Conclusion Remark', $memo->conclusion_remark ?: '—'],
+                                        ['Created Date', !empty($memo->created_date) ? \Carbon\Carbon::parse($memo->created_date)->format('d M Y') : 'N/A'],
+                                        ['Status', $discStatus['label']],
+                                    ];
                                 @endphp
+                                <td class="text-muted disc-wrap">@include('admin.memo_discipline.partials.remark_cell', ['text' => $memo->remarks, 'details' => $memoDetails])</td>
+                                <td class="text-muted disc-wrap">@include('admin.memo_discipline.partials.remark_cell', ['text' => $memo->conclusion_remark, 'details' => $memoDetails])</td>
+                                <td class="text-muted">{{ !empty($memo->created_date) ? \Carbon\Carbon::parse($memo->created_date)->format('d M Y') : 'N/A' }}</td>
+
+                                <!-- Status -->
                                 <td class="disc-status-cell">
                                     <span class="badge disc-status {{ $discStatus['class'] }}">
                                         <i class="bi {{ $discStatus['icon'] }}"></i> {{ $discStatus['label'] }}

@@ -126,8 +126,24 @@
                             <td class="text-center fw-semibold text-warning">{{ $memo->mark_deduction_submit }}</td>
                             @endif
                             <td class="text-center fw-semibold text-danger">{{ $memo->final_mark_deduction }}</td>
-                            <td class="text-muted disc-wrap">@include('admin.memo_discipline.partials.remark_cell', ['text' => $memo->remarks, 'title' => 'Remarks'])</td>
-                            <td class="text-muted disc-wrap">@include('admin.memo_discipline.partials.remark_cell', ['text' => $memo->conclusion_remark, 'title' => 'Conclusion Remark'])</td>
+                            @php
+                                // Everything this row shows, for the Read more modal (partials/remark_cell).
+                                // Marks Submitted only when the Training Section switch shows it in the table.
+                                $memoDetails = array_values(array_filter([
+                                    ['Program Name', $memo->course->course_name ?? 'N/A'],
+                                    ['Date of Infraction', $memo->date ? \Carbon\Carbon::parse($memo->date)->format('d M Y') : 'N/A'],
+                                    ['Infraction', $memo->discipline->discipline_name ?? 'N/A'],
+                                    ['Category', $memo->minor_major == 2 ? 'Major' : ($memo->minor_major == 1 ? 'Minor' : '—')],
+                                    $showSubmittedMarks ? ['Marks Submitted', $memo->mark_deduction_submit] : null,
+                                    ['Final Marks', $memo->final_mark_deduction],
+                                    ['Remarks', $memo->remarks ?: '—'],
+                                    ['Conclusion Remark', $memo->conclusion_remark ?: '—'],
+                                    ['Created Date', !empty($memo->created_date) ? \Carbon\Carbon::parse($memo->created_date)->format('d M Y') : 'N/A'],
+                                    ['Status', match ((int) $memo->status) { 1 => 'Recorded', 2 => 'Memo Sent', default => 'Closed' }],
+                                ]));
+                            @endphp
+                            <td class="text-muted disc-wrap">@include('admin.memo_discipline.partials.remark_cell', ['text' => $memo->remarks, 'details' => $memoDetails])</td>
+                            <td class="text-muted disc-wrap">@include('admin.memo_discipline.partials.remark_cell', ['text' => $memo->conclusion_remark, 'details' => $memoDetails])</td>
                             <td class="text-muted">{{ !empty($memo->created_date) ? \Carbon\Carbon::parse($memo->created_date)->format('d M Y') : 'N/A' }}</td>
                             <td>
                                 @if ($memo->status == 1)
