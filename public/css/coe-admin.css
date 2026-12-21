@@ -3344,3 +3344,30 @@
     outline: 2px solid var(--coe-brand);
     outline-offset: 2px;
 }
+
+/* ── View Question Paper (2026-12-21; admin/coe/paper_view/show, CoePaperViewer.page) ──
+   The paper on a page of its own: the editor's summary card, set cards and Question Paper |
+   Answer Key bar (.coe-qp-add / .coe-sets above), the viewer's sheet, watermark and cover. */
+.coe-qp-viewpage .coe-qp-viewpage__sub {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0 0 1rem;
+    color: #475467;
+    font-size: 0.875rem;
+    font-weight: 500;
+}
+.coe-qp-viewpage .coe-qp-viewpage__stage {
+    max-width: none;
+}
+.coe-qp-viewpage .coe-viewer__state {
+    margin: 2rem 0;
+}
+/* The Answer Key button: the selected set's sheet alone, no page break above it. */
+.coe-qp-viewpage .coe-qp-viewpage__key .coe-paper-key {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
+    break-before: auto;
+}

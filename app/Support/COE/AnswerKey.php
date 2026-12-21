@@ -109,15 +109,36 @@ class AnswerKey
         }
         $out = '<div class="coe-paper-key"><h2 class="coe-paper-key__title">'.self::TITLE.'</h2>';
         foreach ($this->sets->setPapers($html, $sets) as $set) {
-            $out .= '<div class="coe-paper-key__set">';
-            if ($this->hasSets($sets)) {
-                $out .= '<p class="coe-paper-set__label">Set '.$set['letter'].' / सेट '.$set['letter'].'</p>';
-            }
-            $out .= $this->sheet($this->sets->questions($set['html']), $this->answersOf($set, $key));
-            $out .= '</div>';
+            $out .= $this->setSheet($set, $key, $this->hasSets($sets));
         }
 
         return $out.'</div>';
+    }
+
+    /**
+     * One set's key on its own (View Question Paper, 2026-12-21: the Answer Key tab of the
+     * selected set card). $set = one entry of PaperSets::setPapers(); $label: the paper has sets.
+     */
+    public function renderSet(array $set, array $key, bool $label): string
+    {
+        return '<div class="coe-paper-key"><h2 class="coe-paper-key__title">'.self::TITLE.'</h2>'
+            .$this->setSheet($set, $key, $label).'</div>';
+    }
+
+    private function setSheet(array $set, array $key, bool $label): string
+    {
+        $out = '<div class="coe-paper-key__set">';
+        if ($label) {
+            $out .= '<p class="coe-paper-set__label">Set '.$set['letter'].' / सेट '.$set['letter'].'</p>';
+        }
+
+        return $out.$this->sheet($this->sets->questions($set['html']), $this->answersOf($set, $key)).'</div>';
+    }
+
+    /** Whether the paper is shown as sets A, B … (more than one). */
+    public function hasSets(?array $sets): bool
+    {
+        return $sets !== null && (int) ($sets['count'] ?? 0) > 1;
     }
 
     /** One set's correct options, question by question. @return list<string|null> */
@@ -162,11 +183,6 @@ class AnswerKey
         $all = $this->sets->setPapers($html, $sets);
 
         return ($sets['mode'] ?? null) === PaperSets::INDEPENDENT ? $all : [$all[0]];
-    }
-
-    private function hasSets(?array $sets): bool
-    {
-        return $sets !== null && (int) ($sets['count'] ?? 0) > 1;
     }
 
     private function cut(string $text): string

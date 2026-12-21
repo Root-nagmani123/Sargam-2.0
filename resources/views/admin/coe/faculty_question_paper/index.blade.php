@@ -186,7 +186,6 @@
 </div>
 
 @include('admin.coe.partials.freeze_modal', ['phoneMasked' => $otpPhoneMasked])
-@include('admin.coe.partials.paper_viewer_modal')
 
 {{-- Column Visibility --}}
 <div class="modal fade" id="qpfColumnVisibilityModal" tabindex="-1" aria-labelledby="qpfColumnVisibilityLabel" aria-hidden="true">
@@ -354,8 +353,8 @@ $(function () {
        Every change is sent first; on success the page reloads, so a row is
        always repainted from the database, never from the client alone. */
     var URLS = {
-        original: @json(route('admin.coe.faculty-question-paper.original', ['paper' => '__PAPER__'])),
-        translated: @json(route('admin.coe.faculty-question-paper.translated', ['paper' => '__PAPER__'])),
+        // View Question Paper (2026-12-21): the page; it asks …/original / …/translated for the paper.
+        view: @json(route('admin.coe.faculty-question-paper.view', ['paper' => '__PAPER__', 'which' => '__WHICH__'])),
         freezeOtp: @json(route('admin.coe.faculty-question-paper.freeze-otp', ['paper' => '__PAPER__'])),
         freeze: @json(route('admin.coe.faculty-question-paper.freeze', ['paper' => '__PAPER__'])),
         sendBack: @json(route('admin.coe.faculty-question-paper.send-back', ['paper' => '__PAPER__']))
@@ -409,18 +408,10 @@ $(function () {
         }).then(function (r) { if (r.isConfirmed && r.value) { successThenReload(r.value); } });
     });
 
-    // See Attachment / View … Paper: read-only viewer, no download.
+    // See Attachment / View … Paper: the View Question Paper page (read-only, no download).
     $table.on('click', '[data-coe-view]', function (e) {
         e.preventDefault();
-        var $row = $(this).closest('tr');
-        var which = $(this).attr('data-coe-view');
-        CoePaperViewer.open({
-            url: url(which, $row),
-            title: $row.attr('data-coe-code') + ' · ' + $row.attr('data-coe-name'),
-            subtitle: which === 'original'
-                ? 'Original Paper · V' + $row.attr('data-coe-version')
-                : 'Translated Paper (Rajbhasha)'
-        });
+        window.location.href = url('view', $(this).closest('tr')).replace('__WHICH__', $(this).attr('data-coe-view'));
     });
 
     function errorText(xhr) {

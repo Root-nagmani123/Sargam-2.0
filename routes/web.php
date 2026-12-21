@@ -2026,6 +2026,9 @@ Route::middleware(['auth'])->prefix('admin/coe')->name('admin.coe.')->group(func
             ->whereNumber('paper')->name('my-question-paper.original');
         Route::get('my-question-paper/{paper}/translated', [\App\Http\Controllers\Admin\COE\MyQuestionPaperController::class, 'translated'])
             ->whereNumber('paper')->name('my-question-paper.translated');
+        // View Question Paper (2026-12-21): the page; the paper comes from …/original (OTP pass) / …/translated.
+        Route::get('my-question-paper/{paper}/view/{which}', [\App\Http\Controllers\Admin\COE\MyQuestionPaperController::class, 'view'])
+            ->whereNumber('paper')->where('which', 'original|translated')->name('my-question-paper.view');
         Route::get('my-question-paper/{paper}/translate', [\App\Http\Controllers\Admin\COE\MyQuestionPaperController::class, 'translate'])
             ->whereNumber('paper')->name('my-question-paper.translate');
         Route::post('my-question-paper/{paper}/translation', [\App\Http\Controllers\Admin\COE\MyQuestionPaperController::class, 'storeTranslation'])
@@ -2049,6 +2052,9 @@ Route::middleware(['auth'])->prefix('admin/coe')->name('admin.coe.')->group(func
             ->whereNumber('paper')->name('question-paper.original');
         Route::get('question-paper/{paper}/translated', [\App\Http\Controllers\Admin\COE\QuestionPaperListController::class, 'translated'])
             ->whereNumber('paper')->name('question-paper.translated');
+        // View Question Paper (2026-12-21): the page; the paper comes from …/original / …/translated.
+        Route::get('question-paper/{paper}/view/{which}', [\App\Http\Controllers\Admin\COE\QuestionPaperListController::class, 'view'])
+            ->whereNumber('paper')->where('which', 'original|translated')->name('question-paper.view');
         Route::post('question-paper/{paper}/unfreeze', [\App\Http\Controllers\Admin\COE\QuestionPaperListController::class, 'unfreeze'])
             ->whereNumber('paper')->name('question-paper.unfreeze');
         Route::delete('question-paper/{paper}', [\App\Http\Controllers\Admin\COE\QuestionPaperListController::class, 'destroy'])
@@ -2086,6 +2092,9 @@ Route::middleware(['auth'])->prefix('admin/coe')->name('admin.coe.')->group(func
             ->whereNumber('paper')->name('faculty-question-paper.original');
         Route::get('faculty-question-paper/{paper}/translated', [\App\Http\Controllers\Admin\COE\FacultyQuestionPaperController::class, 'translated'])
             ->whereNumber('paper')->name('faculty-question-paper.translated');
+        // View Question Paper (2026-12-21): the page; the paper comes from …/original / …/translated.
+        Route::get('faculty-question-paper/{paper}/view/{which}', [\App\Http\Controllers\Admin\COE\FacultyQuestionPaperController::class, 'view'])
+            ->whereNumber('paper')->where('which', 'original|translated')->name('faculty-question-paper.view');
         // Edit Translated Paper: while it is Pending Verification (then Freeze; no trip back to Rajbhasha).
         Route::get('faculty-question-paper/{paper}/translation/edit', [\App\Http\Controllers\Admin\COE\FacultyQuestionPaperController::class, 'editTranslation'])
             ->whereNumber('paper')->name('faculty-question-paper.translation.edit');
@@ -2417,6 +2426,9 @@ Route::middleware(['auth'])->prefix('admin/coe')->name('admin.coe.')->group(func
         // Answer Key of an objective paper, when its faculty ticked Evaluating Faculty (2026-12-17).
         Route::get('faculty-result-entry/answer-key/{map}', [\App\Http\Controllers\Admin\COE\FacultyResultEntryController::class, 'answerKey'])
             ->whereNumber('map')->middleware('throttle:60,1')->name('faculty-result-entry.answer-key');
+        // …and its View Question Paper page (2026-12-21): set cards and the key only.
+        Route::get('faculty-result-entry/answer-key/{map}/view', [\App\Http\Controllers\Admin\COE\FacultyResultEntryController::class, 'answerKeyPage'])
+            ->whereNumber('map')->middleware('throttle:60,1')->name('faculty-result-entry.answer-key.view');
     });
     Route::get('merit-ranking', [\App\Http\Controllers\Admin\COE\MeritRankingController::class, 'index'])
         ->middleware('menu.permission:coe_merit_ranking')->name('merit-ranking.index');

@@ -70,11 +70,39 @@ class QuestionPaperStorage
         $contents = $this->contents($path);
         abort_if($contents === null, 404);
 
-        return str_ends_with(strtolower($name), '.html')
-            ? ['format' => 'html', 'content' => $this->sets->expand($html = $this->sanitizer->fromDocument($contents), $sets)
-                // An objective paper's answer key after it (built here, every text escaped).
-                .$this->keys->render($html, $sets, $answerKey)]
-            : ['format' => 'docx', 'content' => base64_encode($contents)];
+        if (! str_ends_with(strtolower($name), '.html')) {
+            return ['format' => 'docx', 'content' => base64_encode($contents)];
+        }
+        $html = $this->sanitizer->fromDocument($contents);
+
+        return [
+            'format' => 'html',
+            // Every set one after another, then an objective paper's answer key (built here, every
+            // text escaped): what COE's Print prints.
+            'content' => $this->sets->expand($html, $sets).$this->keys->render($html, $sets, $answerKey),
+        ] + $this->viewSets($html, $sets, $answerKey);
+    }
+
+    /**
+     * View Question Paper (2026-12-21): the paper set by set, for the set cards and the Question
+     * Paper | Answer Key buttons. `sets`: one entry per set (A first) with its card line (questions,
+     * marks), its paper (null when $withPaper is false: the evaluator sees the key only) and its key
+     * (null without one); `sets_mode`: shuffled / independent / null (a single paper).
+     *
+     * @return array{sets_mode: ?string, sets: list<array{letter:string, questions:int, marks:float, html:?string, key:?string}>}
+     */
+    public function viewSets(string $html, ?array $sets, ?array $answerKey, bool $withPaper = true): array
+    {
+        $label = $this->keys->hasSets($sets);
+        $list = [];
+        foreach ($this->sets->setPapers($html, $sets) as $set) {
+            $list[] = ['letter' => $set['letter']] + $this->sets->stats($set['html']) + [
+                'html' => $withPaper ? $set['html'] : null,
+                'key' => $answerKey ? $this->keys->renderSet($set, $answerKey, $label) : null,
+            ];
+        }
+
+        return ['sets_mode' => $label ? ($sets['mode'] ?? null) : null, 'sets' => $list];
     }
 
     /**

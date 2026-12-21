@@ -250,6 +250,39 @@ class PaperSets
         return $out;
     }
 
+    /**
+     * A set card's "10 questions • 100 marks": the numbered questions, and the sum of the "(N)"
+     * in each question row's last cell. Same as coe-paper-sets.js stats(): keep in step.
+     *
+     * @return array{questions: int, marks: float}
+     */
+    public function stats(string $html): array
+    {
+        [$doc, $root] = $this->load($html);
+        $questions = 0;
+        $marks = 0.0;
+        foreach ($this->tables($doc, $root, true) as $groups) {
+            foreach ($groups as $group) {
+                $row = $group[0];
+                if ($this->numberOf($row) === null) {
+                    continue;
+                }
+                $questions++;
+                $last = null;
+                foreach ($row->childNodes as $child) {
+                    if ($child instanceof DOMElement && in_array(strtolower($child->tagName), ['td', 'th'], true)) {
+                        $last = $child;
+                    }
+                }
+                if ($last && preg_match('/\((\d+(?:\.\d+)?)\)/', $last->textContent, $m)) {
+                    $marks += (float) $m[1];
+                }
+            }
+        }
+
+        return ['questions' => $questions, 'marks' => round($marks, 2)];
+    }
+
     /** A cell's first line of text (up to its first <br> or block), spaces collapsed. */
     private function firstLine(DOMElement $cell): string
     {

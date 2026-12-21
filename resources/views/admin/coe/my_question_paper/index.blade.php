@@ -181,7 +181,6 @@
 ])
 
 {{-- View Original / Translated Paper — read-only, no download (shared) --}}
-@include('admin.coe.partials.paper_viewer_modal')
 
 {{-- Column Visibility --}}
 <div class="modal fade" id="qpColumnVisibilityModal" tabindex="-1" aria-labelledby="qpColumnVisibilityLabel" aria-hidden="true">
@@ -277,33 +276,26 @@ $(function () {
         empty: { title: 'No Question Papers', zeroTitle: 'No Question Papers Found', text: 'No question paper has been assigned to you yet.' }
     });
 
-    function rowLabel($row) {
-        return $row.data('coe-code') + ' — ' + $row.data('coe-name');
-    }
-
     /* ── Row actions → server ────────────────────────────────────────────────
        Every change is sent first; on success the page reloads, so a row is
        always repainted from the database, never from the client alone. */
     var URLS = {
-        original: @json(route('admin.coe.my-question-paper.original', ['paper' => '__PAPER__'])),
+        // View Question Paper (2026-12-21): the page; it asks …/original (after the OTP) / …/translated.
+        view: @json(route('admin.coe.my-question-paper.view', ['paper' => '__PAPER__', 'which' => '__WHICH__'])),
         originalOtp: @json(route('admin.coe.my-question-paper.original-otp', ['paper' => '__PAPER__'])),
         originalOtpVerify: @json(route('admin.coe.my-question-paper.original-otp.verify', ['paper' => '__PAPER__'])),
-        translated: @json(route('admin.coe.my-question-paper.translated', ['paper' => '__PAPER__'])),
         send: @json(route('admin.coe.my-question-paper.send-for-approval', ['paper' => '__PAPER__']))
     };
 
     function url(name, $row) { return URLS[name].replace('__PAPER__', $row.attr('data-coe-id')); }
 
+    // The View Question Paper page (read-only, no download). The original's is opened only
+    // after its OTP (below): the page's request uses up the OTP's one-time pass.
     function openViewer(which, $row) {
-        CoePaperViewer.open({
-            url: url(which, $row),
-            title: rowLabel($row),
-            subtitle: which === 'original' ? 'Original Paper' : 'Translated Paper (Rajbhasha)'
-        });
+        window.location.href = url('view', $row).replace('__WHICH__', which);
     }
 
-    // See Attachment / View … Paper: read-only viewer, no download. The original
-    // opens only after its OTP (below).
+    // See Attachment / View … Paper. The original opens only after its OTP (below).
     $table.on('click', '[data-coe-view]', function (e) {
         e.preventDefault();
         if ($(this).attr('data-coe-view') !== 'original') {

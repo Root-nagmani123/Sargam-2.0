@@ -359,6 +359,134 @@
         el.content.addEventListener('click', function () { shield(false); });
     }
 
-    window.CoePaperViewer = { open: open, print: print };
+    function escapeHtml(text) {
+        return String(text).replace(/[&<>"']/g, function (c) {
+            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+        });
+    }
+
+    /**
+     * View Question Paper (2026-12-21; admin/coe/paper_view/show): the paper on a page of its own,
+     * guarded like the viewer. The server's JSON (the same address the viewer used) adds `sets`
+     * (QuestionPaperStorage::viewSets(): letter, questions, marks, html, key per set) and
+     * `sets_mode`: a card per set when there are several, Question Paper | Answer Key when a key
+     * came (it comes only to whom may see it), and the selected set's paper or key. A Word paper,
+     * or an answer without `sets`, is shown whole, as in the viewer.
+     *
+     *   CoePaperViewer.page({ url: '…/original', keyOnly: false });   // keyOnly: the evaluator, key only
+     */
+    function page(o) {
+        var card = document.getElementById('qpvCard');
+        var p = {
+            sets: document.getElementById('qpvSets'),
+            tabs: document.getElementById('qpvTabs'),
+            state: document.getElementById('qpvState'),
+            stage: document.getElementById('qpvStage'),
+            sheet: document.getElementById('qpvSheet'),
+            mark: document.getElementById('qpvMark')
+        };
+        var data = null;
+        var selected = 0;
+        var tab = o.keyOnly ? 'key' : 'paper';
+
+        // Printing gives a blank page; nothing on the card can be copied, dragged or right-clicked.
+        document.body.classList.add(NO_PRINT);
+        ['contextmenu', 'copy', 'cut', 'dragstart', 'selectstart'].forEach(function (type) {
+            card.addEventListener(type, function (e) { e.preventDefault(); });
+        });
+        function cover(on) { card.classList.toggle('is-shielded', !!on); }
+        guard({ active: function () { return true; }, shield: cover });
+        card.querySelector('.coe-qp-shield').addEventListener('click', function () { cover(false); });
+
+        function say(text) {
+            p.state.textContent = text || '';
+            p.state.hidden = !text;
+        }
+
+        // As the editor's set cards: Set A of a shuffled paper is the master, the card shown reads
+        // "Selected preview", the other shuffled sets "Unique question order".
+        function note(k) {
+            var shuffled = data.sets_mode === 'shuffled';
+            if (shuffled && k === 0) { return 'Master Paper'; }
+            if (k === selected) { return 'Selected preview'; }
+            return shuffled ? 'Unique question order' : 'Own questions';
+        }
+
+        function drawCards() {
+            p.sets.innerHTML = data.sets.map(function (s, k) {
+                var sel = k === selected;
+                var line = s.questions
+                    ? s.questions + ' questions  •  ' + s.marks + ' marks'
+                    : 'No numbered questions';
+                return '<div class="col-sm-6 col-xl-3">' +
+                    '<button type="button" class="coe-sets-card' + (sel ? ' is-selected' : '') + '" data-qpv-set="' + k + '" aria-pressed="' + sel + '">' +
+                    '<span class="coe-sets-card__head"><span class="coe-sets-card__name">Set ' + escapeHtml(s.letter) + '</span>' +
+                    '<span class="coe-sets-badge is-ready">Ready</span></span>' +
+                    '<span class="coe-sets-card__line">' + line + '</span>' +
+                    '<span class="coe-sets-card__note">' + note(k) + '</span></button></div>';
+            }).join('');
+        }
+
+        function drawSheet() {
+            var s = data.sets[selected];
+            p.sheet.className = 'coe-viewer__sheet coe-paper-view' + (tab === 'key' ? ' coe-qp-viewpage__key' : '');
+            p.sheet.innerHTML = (tab === 'key' ? s.key : s.html) || '';   // cleaned / escaped on the server
+            $(p.tabs).find('[data-qpv-tab]').each(function () {
+                var on = this.getAttribute('data-qpv-tab') === tab;
+                this.classList.toggle('is-active', on);
+                this.setAttribute('aria-pressed', String(on));
+            });
+        }
+
+        $(p.sets).on('click', '[data-qpv-set]', function () {
+            selected = parseInt(this.getAttribute('data-qpv-set'), 10) || 0;
+            drawCards();
+            drawSheet();
+        });
+        $(p.tabs).on('click', '[data-qpv-tab]', function () {
+            tab = this.getAttribute('data-qpv-tab');
+            drawSheet();
+        });
+
+        $.ajax({ url: o.url, method: 'GET', dataType: 'json', headers: { Accept: 'application/json' } })
+            .then(function (res) {
+                p.mark.style.backgroundImage = watermark(res.watermark || '');
+                p.stage.hidden = false;
+                if (res.format === 'html' && res.sets && res.sets.length) {
+                    data = res;
+                    var hasKey = res.sets.some(function (s) { return !!s.key; });
+                    if (o.keyOnly && !hasKey) { return $.Deferred().reject({ status: 404 }).promise(); }
+                    p.sets.hidden = res.sets.length < 2;
+                    p.tabs.hidden = o.keyOnly || !hasKey;
+                    if (!p.sets.hidden) { drawCards(); }
+                    drawSheet();
+                    return $.when();
+                }
+                if (res.format === 'html') {
+                    p.sheet.className = 'coe-viewer__sheet coe-paper-view';
+                    p.sheet.innerHTML = res.content;          // cleaned on the server (PaperHtmlSanitizer)
+                    return $.when();
+                }
+                return docxPreview().then(function () {
+                    return window.docx.renderAsync(toBytes(res.content), p.sheet, p.sheet, {
+                        className: 'docx',
+                        inWrapper: true,
+                        breakPages: true,
+                        useBase64URL: true,
+                        renderComments: false
+                    });
+                });
+            })
+            .then(function () { say(''); }, function (xhr) {
+                p.stage.hidden = true;
+                p.sheet.innerHTML = '';
+                var r = (xhr && xhr.responseJSON) || {};
+                say(xhr && xhr.status === 403 && r.message ? r.message
+                    : xhr && xhr.status === 404 ? 'This question paper is not available.'
+                    : 'The question paper could not be shown. Please try again.');
+            });
+    }
+
+    window.CoePaperViewer = { open: open, print: print, page: page };
     window.CoePaperGuard = { guard: guard, keepClipboard: keepClipboard, watermark: watermark, report: report, NO_PRINT: NO_PRINT };
 })(window, document, jQuery);

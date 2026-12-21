@@ -84,6 +84,21 @@ class MyQuestionPaperController extends Controller
     }
 
     /**
+     * View Original / Translated Paper (2026-12-21): the View Question Paper page. It holds no paper:
+     * original() still needs the one-time pass of a verified OTP (used up by the page's request, so a
+     * reload asks for a new OTP), and the answer key still shows only when the faculty ticked Rajbhasha.
+     */
+    public function view(int $paper, string $which)
+    {
+        $qp = $this->papers->find($paper);
+        abort_unless($which === 'original' ? $qp->original_file_path : $qp->translated_file_path, 404);
+
+        return $this->paperPage($qp, route('admin.coe.my-question-paper.'.$which, $paper),
+            $which === 'original' ? 'Original Paper' : 'Translated Paper (Rajbhasha)',
+            ['label' => 'Question Paper', 'url' => route('admin.coe.my-question-paper.index'), 'idle' => 'rajbhasha_question_paper']);
+    }
+
+    /**
      * View Original Paper / See Attachment (original) — read-only viewer, only
      * straight after the OTP is verified (verifyOriginalOtp()).
      */

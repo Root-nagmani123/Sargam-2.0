@@ -68,6 +68,19 @@ class QuestionPaperListController extends Controller
         ]);
     }
 
+    /**
+     * View Original / Translated Paper (2026-12-21): the View Question Paper page; the paper and
+     * (for whom the faculty ticked) its answer key come from original() / translated().
+     */
+    public function view(int $paper, string $which)
+    {
+        $qp = $which === 'original' ? $this->papers->originalFor($paper) : $this->papers->translationFor($paper);
+
+        return $this->paperPage($qp, route('admin.coe.question-paper.'.$which, $paper),
+            $which === 'original' ? 'Original Paper · V'.$qp->version : 'Translated Paper (Rajbhasha)',
+            ['label' => 'Question Paper', 'url' => route('admin.coe.question-paper.index'), 'idle' => 'coe_question_paper']);
+    }
+
     /** See Attachment / Print Original Paper (?print=1) — never a download. */
     public function original(Request $request, int $paper): JsonResponse
     {

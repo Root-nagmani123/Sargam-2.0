@@ -8,6 +8,27 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-21: View Question Paper is a page, set by set, with Question Paper | Answer Key.** Design
+  "View Question Paper". Every View Original / Translated Paper (and See Attachment) on the faculty's,
+  Rajbhasha's and COE's Question Paper lists, and the evaluating faculty's **Answer Key** on
+  Evaluation & Marks Entry, open a page (was the `paper_viewer_modal` popup / the key dialog):
+  breadcrumb + back, the Course / Examination (Subject — Component) / Term / Total Marks card, one
+  card per set ("Ready", "N questions • M marks", Master Paper / Unique question order / Own
+  questions / Selected preview; none for a single paper), **Question Paper | Answer Key** (only
+  when a key comes to that viewer), then the selected set alone. Decided: **same functionality, only
+  the UI** — who sees the paper / key, Rajbhasha's OTP pass (used up by the page's request: a reload
+  asks a new OTP), logging, watermark, cover, no print / copy, COE's Print (all sets + key) unchanged.
+  The evaluator's page shows the cards and the key only, in a new tab (unsaved marks stay). Routes
+  `GET faculty-question-paper/{paper}/view/{which}`, `my-question-paper/{paper}/view/{which}`,
+  `question-paper/{paper}/view/{which}` (which = original|translated), `faculty-result-entry/
+  answer-key/{map}/view`; each checks as its JSON does and renders only the shell
+  (`ShowsPaperInViewer::paperPage()`, view `admin/coe/paper_view/show`); the paper comes from the
+  existing JSON, which now adds `sets` / `sets_mode` (`QuestionPaperStorage::viewSets()`: letter,
+  questions, marks, html, key per set; `AnswerKey::renderSet()`; `PaperSets::stats()` = JS
+  `stats()`, keep in step); `content` unchanged. JS `CoePaperViewer.page()`. `CoePaperViewer.open()`
+  and `partials/paper_viewer_modal` are no longer used. Tests:
+  `FacultyQuestionPaperUploadTest::test_view_question_paper_is_a_page_showing_the_paper_and_its_key_set_by_set`.
+
 - **2026-12-18: Rajbhasha's Translate Question Paper offers no OMR Answer Sheet template.** Tester.
   Standard / Multi-Section / Case Study only (`MyQuestionPaperController::templates()` =
   `FacultyQuestionPaperController::TEMPLATES` without `omr`; a draft saved with `omr` reopens with no
@@ -1326,7 +1347,9 @@ system row excluded); the subject's faculty writes them all.
 - Storage: `local` disk `coe/question-papers/{drive}/…html`, not encrypted. HTML is
   cleaned by `PaperHtmlSanitizer` on write **and** on every read. Legacy `.docx` papers
   are view-only.
-- Viewer: JSON only (`ShowsPaperInViewer`), no-store headers, name·ID·IP·time watermark;
+- Viewer: the View Question Paper page (2026-12-21, `paper_view/show`, `CoePaperViewer.page()`)
+  shows the paper from the JSON, set by set;
+  JSON only (`ShowsPaperInViewer`), no-store headers, name·ID·IP·time watermark;
   the editor reports "Paper Hidden" (window left / PrintScreen). These guards only deter.
 - Logs: every view/edit/freeze/print is logged with role, module, IP; failures never
   block the action. The Logs screen is server-side (2026-12-09): never load the whole log;

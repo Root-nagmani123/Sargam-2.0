@@ -29,6 +29,8 @@ use Maatwebsite\Excel\Facades\Excel;
  */
 class FacultyResultEntryController extends Controller
 {
+    use ShowsPaperInViewer;
+
     public const IMPORT_MAX_MB = 5;
 
     public const IMPORT_EXTENSIONS = ['xlsx', 'xls', 'csv'];
@@ -174,10 +176,7 @@ class FacultyResultEntryController extends Controller
      */
     public function answerKey(Request $request, int $map): JsonResponse
     {
-        $column = collect($this->results->entryColumns($request->user()))->firstWhere('map_id', $map);
-        abort_if($column === null, 404);
-        $qp = QuestionPaper::where('examination_drive_component_map_id', $map)->first();
-        abort_unless($qp && $qp->answerKey() && AnswerKeyAccess::forEvaluator($qp, $request->user(), $this->facultyPk()), 404);
+        [$column, $qp] = $this->keyPaper($request, $map);
 
         $document = app(QuestionPaperStorage::class)->contents($qp->original_file_path);
         abort_if($document === null || ! str_ends_with(strtolower((string) $qp->original_file_name), '.html'), 404);
@@ -188,8 +187,35 @@ class FacultyResultEntryController extends Controller
 
         return response()->json([
             'title' => $column['subject'].' — '.$column['component'].' · '.$column['drive'],
+            'format' => 'html',
             'content' => app(AnswerKey::class)->render($html, $qp->sets(), $qp->answerKey()),
-        ])->header('Cache-Control', 'no-store, private');
+            'watermark' => $this->paperStamp($request),
+        // View Question Paper (2026-12-21): the key set by set, without the paper (key only, as before).
+        ] + app(QuestionPaperStorage::class)->viewSets($html, $qp->sets(), $qp->answerKey(), false))
+            ->header('Cache-Control', 'no-store, private');
+    }
+
+    /**
+     * Answer Key (2026-12-21): the View Question Paper page, opened in a new tab (the sheet's
+     * unsaved marks stay): set cards and the key only; the key itself comes from answerKey().
+     */
+    public function answerKeyPage(Request $request, int $map)
+    {
+        [, $qp] = $this->keyPaper($request, $map);
+
+        return $this->paperPage($qp, route('admin.coe.faculty-result-entry.answer-key', $map), 'Answer Key',
+            ['label' => 'Evaluation & Marks Entry', 'url' => route('admin.coe.faculty-result-entry.index')], true, false);
+    }
+
+    /** The sheet's column and its paper, when this user may see its key; else 404. @return array{0: array, 1: QuestionPaper} */
+    private function keyPaper(Request $request, int $map): array
+    {
+        $column = collect($this->results->entryColumns($request->user()))->firstWhere('map_id', $map);
+        abort_if($column === null, 404);
+        $qp = QuestionPaper::where('examination_drive_component_map_id', $map)->first();
+        abort_unless($qp && $qp->answerKey() && AnswerKeyAccess::forEvaluator($qp, $request->user(), $this->facultyPk()), 404);
+
+        return [$column, $qp];
     }
 
     /** The sheet's components with an answer key this user may open: list of {url, label}. */
@@ -209,7 +235,7 @@ class FacultyResultEntryController extends Controller
                 $col = $byMap[(int) $qp->examination_drive_component_map_id];
 
                 return [
-                    'url' => route('admin.coe.faculty-result-entry.answer-key', $col['map_id']),
+                    'url' => route('admin.coe.faculty-result-entry.answer-key.view', $col['map_id']),
                     'label' => $col['subject'].' — '.$col['component'].' · '.$col['drive'],
                 ];
             })

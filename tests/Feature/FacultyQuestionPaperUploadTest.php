@@ -573,6 +573,67 @@ class FacultyQuestionPaperUploadTest extends TestCase
         $this->assertSame(['coe', 'udc', 'aao'], AnswerKeyAccess::editorTicks($paper->fresh()));
     }
 
+    public function test_view_question_paper_is_a_page_showing_the_paper_and_its_key_set_by_set(): void
+    {
+        $this->component->update(['exam_type' => 'Online Objective']);
+        $this->upload([
+            'paper_html' => $this->questions(['Alpha', 'Beta', 'Gamma']),
+            'sets' => json_encode(['mode' => 'shuffled', 'count' => 3, 'shuffle' => true, 'keep_linked' => true,
+                'orders' => ['B' => [[2, 0, 1]], 'C' => [[1, 2, 0]]]]),
+            'answer_key' => json_encode(['A' => ['B', 'C', 'D']]),
+            'key_viewers' => json_encode(['rajbhasha']),
+        ])->assertOk();
+        $paper = $this->paper();
+
+        // The list's View opens the page; the page holds the facts, never the paper.
+        $this->actingAs($this->faculty)->get(route('admin.coe.faculty-question-paper.index'))->assertOk()
+            ->assertSee(str_replace('/', '\/', route('admin.coe.faculty-question-paper.view', ['paper' => '__PAPER__', 'which' => '__WHICH__'])), false);
+        $this->actingAs($this->faculty)->get(route('admin.coe.faculty-question-paper.view', [$this->paperId, 'original']))
+            ->assertOk()
+            ->assertSee('View Question Paper')
+            ->assertSee('Total Marks')
+            ->assertSee(str_replace('/', '\/', route('admin.coe.faculty-question-paper.original', $this->paperId)), false)
+            ->assertDontSee('Alpha');
+        // No translation yet: no page for it.
+        $this->actingAs($this->faculty)->get(route('admin.coe.faculty-question-paper.view', [$this->paperId, 'translated']))->assertNotFound();
+
+        // Its JSON gives each set on its own: the card's line, the set's paper and its key.
+        $json = $this->actingAs($this->faculty)
+            ->getJson(route('admin.coe.faculty-question-paper.original', $this->paperId))->assertOk()->json();
+        $this->assertSame('shuffled', $json['sets_mode']);
+        $this->assertSame(['A', 'B', 'C'], array_column($json['sets'], 'letter'));
+        $this->assertSame([3, 3, 3], array_column($json['sets'], 'questions'));
+        $this->assertEquals([6, 6, 6], array_column($json['sets'], 'marks'));
+        $this->assertLessThan(strpos($json['sets'][1]['html'], 'Alpha'), strpos($json['sets'][1]['html'], 'Gamma'));
+        $this->assertStringNotContainsString('coe-paper-set__label', $json['sets'][1]['html']);
+        $this->assertSame(['B' => ['Gamma' => 'D', 'Alpha' => 'B', 'Beta' => 'C']], $this->keyIn($json['sets'][1]['key']));
+        // Print still gets every set and the key in one (content), as before.
+        $this->assertCount(3, $this->setsIn($json['content']));
+
+        // COE's list: whom the faculty did not tick gets the paper set by set, with no key.
+        $coe = $this->nonFaculty();
+        $lister = \Spatie\Permission\Models\Role::create(['name' => 'QP view test '.uniqid(), 'guard_name' => 'web']);
+        $lister->givePermissionTo('coe_question_paper');
+        $coe->assignRole($lister);
+        $this->actingAs($coe->fresh())->get(route('admin.coe.question-paper.view', [$paper->id, 'original']))
+            ->assertOk()->assertSee('View Question Paper');
+        $this->assertSame([null, null, null], array_column($this->actingAs($coe->fresh())
+            ->getJson(route('admin.coe.question-paper.original', $paper->id))->assertOk()->json('sets'), 'key'));
+
+        // Rajbhasha: the page opens, but the paper still needs the OTP's one-time pass.
+        $lister->givePermissionTo(RajbhashaPaperService::PERMISSION);
+        $this->actingAs($coe->fresh())->get(route('admin.coe.my-question-paper.view', [$paper->id, 'original']))->assertOk();
+        $this->actingAs($coe->fresh())->getJson(route('admin.coe.my-question-paper.original', $paper->id))
+            ->assertForbidden()->assertJsonPath('message', 'Verify the OTP to view the original paper.');
+
+        // The evaluator's Answer Key: every set's key, no paper.
+        $keyOnly = app(\App\Services\COE\QuestionPaperStorage::class)->viewSets(
+            app(PaperHtmlSanitizer::class)->fromDocument(Storage::disk(QuestionPaper::DISK)->get($paper->original_file_path)),
+            $paper->sets(), $paper->answerKey(), false);
+        $this->assertSame([null, null, null], array_column($keyOnly['sets'], 'html'));
+        $this->assertSame(['C' => ['Beta' => 'C', 'Gamma' => 'D', 'Alpha' => 'B']], $this->keyIn($keyOnly['sets'][2]['key']));
+    }
+
     public function test_a_descriptive_paper_takes_no_answer_key(): void
     {
         $this->component->update(['exam_type' => 'Online Descriptive']);

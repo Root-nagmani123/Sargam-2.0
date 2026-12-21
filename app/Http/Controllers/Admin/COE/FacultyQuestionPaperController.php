@@ -461,6 +461,21 @@ class FacultyQuestionPaperController extends Controller
         return response()->json(['message' => 'Question paper verified and published.']);
     }
 
+    /**
+     * View Original / Translated Paper (2026-12-21): the View Question Paper page; the paper itself
+     * comes from original() / translated(), which check and log as before.
+     */
+    public function view(int $paper, string $which)
+    {
+        $qp = $which === 'original'
+            ? $this->papers->originalPaperFor($this->facultyPk(), $paper)
+            : $this->papers->translatedPaperFor($this->facultyPk(), $paper);
+
+        return $this->paperPage($qp, route('admin.coe.faculty-question-paper.'.$which, $paper),
+            $which === 'original' ? 'Original Paper · V'.$qp->version : 'Translated Paper (Rajbhasha)',
+            ['label' => 'Question Paper', 'url' => route('admin.coe.faculty-question-paper.index'), 'idle' => 'faculty_question_paper']);
+    }
+
     /** See Attachment / View Original Paper — read-only viewer, never a download. */
     public function original(Request $request, int $paper): JsonResponse
     {

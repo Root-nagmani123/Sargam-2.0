@@ -2,9 +2,12 @@
 
 namespace App\Http\Controllers\Admin\COE;
 
+use App\Models\QuestionPaper;
 use App\Services\COE\QuestionPaperStorage;
+use App\Services\COE\RajbhashaPaperService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 
 /**
  * See Attachment / View … Paper on the COE question paper screens: the paper
@@ -31,6 +34,29 @@ trait ShowsPaperInViewer
             'Cache-Control' => 'no-store, private, max-age=0',
             'Pragma' => 'no-cache',
             'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
+    /**
+     * View Question Paper (2026-12-21, design "View Question Paper"): a page of its own with the
+     * paper's facts, its set cards and Question Paper | Answer Key. The page holds no paper: its
+     * script asks $dataUrl (the same JSON paperViewer() gives, with its checks and its log), so who
+     * may see what is decided there, as before. The caller has already checked the paper is theirs.
+     *
+     * @param  array{label:string, url:string}  $list  the list the View button was on (breadcrumb)
+     */
+    protected function paperPage(QuestionPaper $qp, string $dataUrl, string $subtitle, array $list, bool $keyOnly = false, bool $showBack = true): Response
+    {
+        return response()->view('admin.coe.paper_view.show', [
+            'paper' => app(RajbhashaPaperService::class)->editorRow($qp),
+            'dataUrl' => $dataUrl,
+            'subtitle' => $subtitle,
+            'list' => $list,
+            'keyOnly' => $keyOnly,
+            'showBack' => $showBack,
+        ])->withHeaders([
+            'Cache-Control' => 'no-store, private, max-age=0',
+            'Pragma' => 'no-cache',
         ]);
     }
 

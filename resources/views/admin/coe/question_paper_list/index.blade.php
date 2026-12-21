@@ -220,7 +220,6 @@
 @include('admin.coe.partials.confirm_unfreeze_modal')
 
 {{-- See Attachment — read-only, no download (shared) --}}
-@include('admin.coe.partials.paper_viewer_modal')
 
 {{-- Column Visibility --}}
 <div class="modal fade" id="qplColumnVisibilityModal" tabindex="-1" aria-labelledby="qplColumnVisibilityLabel" aria-hidden="true">
@@ -287,6 +286,8 @@ $(function () {
     var URLS = {
         original: @json(route('admin.coe.question-paper.original', ['paper' => '__PAPER__'])),
         translated: @json(route('admin.coe.question-paper.translated', ['paper' => '__PAPER__'])),
+        // View Question Paper (2026-12-21): the page; Print still prints straight from …/original / …/translated.
+        view: @json(route('admin.coe.question-paper.view', ['paper' => '__PAPER__', 'which' => '__WHICH__'])),
         unfreeze: @json(route('admin.coe.question-paper.unfreeze', ['paper' => '__PAPER__']))
     };
 
@@ -294,18 +295,10 @@ $(function () {
 
     function rowLabel($row) { return $row.attr('data-coe-code') + ' · ' + $row.attr('data-coe-name'); }
 
-    // See Attachment: read-only viewer, no download.
+    // See Attachment / View … Paper: the View Question Paper page (read-only, no download).
     $table.on('click', '[data-coe-view]', function (e) {
         e.preventDefault();
-        var $row = $(this).closest('tr');
-        var which = $(this).attr('data-coe-view');
-        CoePaperViewer.open({
-            url: url(which, $row),
-            title: rowLabel($row),
-            subtitle: which === 'original'
-                ? 'Original Paper · V' + $row.attr('data-coe-version')
-                : 'Translated Paper (Rajbhasha)'
-        });
+        window.location.href = url('view', $(this).closest('tr')).replace('__WHICH__', $(this).attr('data-coe-view'));
     });
 
     // Print Original / Translated Paper: straight to the browser's print dialog.
