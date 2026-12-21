@@ -416,16 +416,17 @@ $(function () {
 
     // Update Access (2026-12-21): a published paper's "Who can see your answer Key" changes and goes
     // to the Course Coordinator again; nobody ticked sees the paper or key until the CC approves.
-    var KEY_VIEWERS = @json(\App\Support\COE\AnswerKeyAccess::VIEWERS);
+    var KEY_VIEWERS = @json(\App\Support\COE\AnswerKeyAccess::options());
     $table.on('click', 'button.coe-act--access', function (e) {
         e.preventDefault();
         var $row = $(this).closest('tr');
         var current = [];
         try { current = JSON.parse($row.attr('data-coe-viewers') || '[]'); } catch (err) { current = []; }
         var boxes = Object.keys(KEY_VIEWERS).map(function (k) {
-            return '<label class="d-flex align-items-center gap-2 mb-2 text-start">' +
-                '<input type="checkbox" class="form-check-input m-0 qpf-access" value="' + k + '"' + (current.indexOf(k) !== -1 ? ' checked' : '') + '>' +
-                '<span>' + $('<span>').text(KEY_VIEWERS[k]).html() + '</span></label>';
+            var on = current.indexOf(k) !== -1, off = KEY_VIEWERS[k].disabled && !on;
+            return '<label class="d-flex align-items-center gap-2 mb-2 text-start' + (off ? ' text-muted' : '') + '">' +
+                '<input type="checkbox" class="form-check-input m-0 qpf-access" value="' + k + '"' + (on ? ' checked' : '') + (off ? ' disabled' : '') + '>' +
+                '<span>' + $('<span>').text(KEY_VIEWERS[k].label).html() + '</span></label>';
         }).join('');
         Swal.fire({
             icon: 'question',

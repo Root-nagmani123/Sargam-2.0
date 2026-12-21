@@ -522,11 +522,32 @@ class FacultyQuestionPaperUploadTest extends TestCase
         $this->component->update(['exam_type' => 'Online Objective']);
         $create = route('admin.coe.faculty-question-paper.create', $this->paperId);
 
-        // Who can see your answer Key: on an objective paper, nobody ticked to start with.
+        // COE Section ticks are the people in Signature Master (2026-12-21), not roles. Two staff users,
+        // and nobody else Active in Signature Master (rolled back with the test).
+        $staff = User::whereDoesntHave('roles', fn ($q) => $q->whereIn('name', ['Faculty', 'Internal Faculty', 'Guest Faculty', 'CC', 'ACC', 'Super Admin', 'COE', 'UDC', 'AAO']))
+            ->whereNotIn('user_category', ['F', 'S'])->whereNotNull('user_id')->take(2)->get();
+        if ($staff->count() < 2) {
+            $this->markTestSkipped('Two non-faculty staff users without a COE Section role are needed.');
+        }
+        [$udc, $aao] = [$staff[0], $staff[1]];
+        \App\Models\COE\SignatureMaster::query()->update(['active_inactive' => 0]);
+        AnswerKeyAccess::forget();
+
+        // Who can see your answer Key: on an objective paper, nobody ticked to start with; a tick
+        // nobody holds in Signature Master says so.
         $this->actingAs($this->faculty)->get($create)->assertOk()
             ->assertSee('Who can see your answer Key')
-            ->assertSee('LDC (COE Section)')
+            ->assertSee('COE-Incharge — Not assigned in Signature Master')
+            ->assertSee('UDC (COE Section) — Not assigned in Signature Master')
             ->assertDontSee('id="keyViewer_udc" checked', false);
+        foreach (['UPPER DIVISION CLERK' => $udc, 'ASSISTANT ADMINISTRATIVE OFFICER' => $aao] as $designation => $person) {
+            \App\Models\COE\SignatureMaster::create(['designation_name' => $designation, 'person_name' => 'QP Test '.$person->user_name,
+                'employee_master_pk' => $person->user_id, 'signature_path' => 'coe/signatures/none.png', 'active_inactive' => 1]);
+        }
+        AnswerKeyAccess::forget();
+        $this->actingAs($this->faculty)->get($create)->assertOk()
+            ->assertSee('UDC (COE Section) — QP Test '.$udc->user_name)
+            ->assertSee('AAO (COE Section) — QP Test '.$aao->user_name);
 
         $this->upload(['paper_html' => $this->questions(['Alpha', 'Beta']), 'answer_key' => json_encode(['A' => ['A', 'B']]),
             'key_viewers' => json_encode(['udc', 'rajbhasha', 'bogus'])])->assertOk();
@@ -536,15 +557,9 @@ class FacultyQuestionPaperUploadTest extends TestCase
             ->assertSee('id="keyViewer_udc" checked', false)
             ->assertDontSee('id="keyViewer_aao" checked', false);
 
-        // COE's Question Paper list: a UDC sees the key after the paper, an AAO does not.
-        $staff = User::whereDoesntHave('roles', fn ($q) => $q->whereIn('name', ['Faculty', 'Internal Faculty', 'Guest Faculty', 'CC', 'ACC', 'Super Admin', 'COE', 'UDC', 'AAO']))
-            ->where('user_category', '!=', 'F')->take(2)->get();
-        if ($staff->count() < 2) {
-            $this->markTestSkipped('Two non-faculty users without a COE Section role are needed.');
-        }
-        [$udc, $aao] = [$staff[0], $staff[1]];
-        $udc->assignRole('UDC');
-        $aao->assignRole('AAO');
+        // COE's Question Paper list: the UDC of Signature Master sees the key after the paper, the AAO
+        // does not, even holding the role UDC (the role no longer counts).
+        $aao->assignRole('UDC');
         // Through a role: on the dev DB a permission can be held directly by one user only.
         $lister = \Spatie\Permission\Models\Role::create(['name' => 'QP key test '.uniqid(), 'guard_name' => 'web']);
         $lister->givePermissionTo('coe_question_paper');
@@ -571,7 +586,14 @@ class FacultyQuestionPaperUploadTest extends TestCase
         $this->assertTrue(AnswerKeyAccess::forRajbhasha($paper->fresh()));
         $rows = app(AdminPaperService::class)->papers($aao->fresh())->where('paper_id', $paper->id)->values();
         $this->assertNull($rows[0]['original_file']);
-        $this->assertSame('Not selected by the faculty for your role', $rows[0]['locked']);
+        $this->assertSame('Not selected by the faculty for you', $rows[0]['locked']);
+        // Signature Master's UDC changes: the new person sees it, the one before no longer.
+        \App\Models\COE\SignatureMaster::where('designation_name', 'UPPER DIVISION CLERK')->update(['employee_master_pk' => $aao->user_id]);
+        AnswerKeyAccess::forget();
+        $this->actingAs($aao->fresh())->getJson($coeView)->assertOk();
+        $this->actingAs($udc->fresh())->getJson($coeView)->assertForbidden();
+        \App\Models\COE\SignatureMaster::where('designation_name', 'UPPER DIVISION CLERK')->update(['employee_master_pk' => $udc->user_id]);
+        AnswerKeyAccess::forget();
 
         // Rejected by the CC: the ticked users do not see it either.
         $paper->update(['cc_status' => QuestionPaper::CC_REJECTED]);
@@ -693,7 +715,7 @@ class FacultyQuestionPaperUploadTest extends TestCase
 
         // The CC's list: the paper, who will see it, Approve / Reject; the paper and its key on the page.
         $this->actingAs($cc)->get($list)->assertOk()
-            ->assertSee($paper->paper_code)->assertSee('UDC (COE Section), Evaluating Faculty')->assertSee('data-ccq-approve', false);
+            ->assertSee($paper->paper_code)->assertSee(e(AnswerKeyAccess::labelOf('udc').', Evaluating Faculty'))->assertSee('data-ccq-approve', false);
         $this->actingAs($cc)->get(route('admin.coe.cc-question-paper.view', [$paper->id, 'original']))->assertOk()->assertSee('View Question Paper');
         $this->assertStringContainsString('coe-paper-key', $this->actingAs($cc)
             ->getJson(route('admin.coe.cc-question-paper.original', $paper->id))->assertOk()->json('content'));
@@ -752,8 +774,8 @@ class FacultyQuestionPaperUploadTest extends TestCase
         $this->assertTrue(Notification::where('receiver_user_id', $cc->user_id)->where('title', 'Question Paper Access Updated')
             ->where('reference_pk', $paper->id)->exists());
         $this->assertTrue(QuestionPaperLog::where('question_paper_id', $paper->id)->where('action', QuestionPaperLogger::ACCESS_UPDATED)
-            ->where('detail', 'AAO (COE Section), Rajbhasha')->exists());
-        $this->actingAs($cc)->get($list)->assertOk()->assertSee('AAO (COE Section), Rajbhasha')->assertSee('data-ccq-approve', false);
+            ->where('detail', mb_strimwidth(AnswerKeyAccess::labelOf('aao').', Rajbhasha', 0, 100, '…'))->exists());
+        $this->actingAs($cc)->get($list)->assertOk()->assertSee(e(AnswerKeyAccess::labelOf('aao').', Rajbhasha'))->assertSee('data-ccq-approve', false);
         $this->actingAs($cc)->postJson(route('admin.coe.cc-question-paper.approve', $paper->id))->assertOk();
         $this->assertTrue(AnswerKeyAccess::forRajbhasha($this->paper()));
 

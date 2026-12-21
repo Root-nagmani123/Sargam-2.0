@@ -206,11 +206,13 @@
                             <div class="mt-4" role="group" aria-labelledby="keyViewersLabel">
                                 <span class="coe-sets__label" id="keyViewersLabel">Who can see your answer Key</span>
                                 <div class="coe-sets-options justify-content-start mt-2">
-                                    @foreach (\App\Support\COE\AnswerKeyAccess::VIEWERS as $viewer => $viewerLabel)
+                                    {{-- COE Section ticks name their people from Signature Master (2026-12-21); none: disabled. --}}
+                                    @foreach (\App\Support\COE\AnswerKeyAccess::options() as $viewer => $viewerOption)
                                         <div class="form-check">
                                             <input class="form-check-input" type="checkbox" name="keyViewers" value="{{ $viewer }}"
-                                                   id="keyViewer_{{ $viewer }}" @checked(in_array($viewer, $keyViewers, true))>
-                                            <label class="form-check-label" for="keyViewer_{{ $viewer }}">{{ $viewerLabel }}</label>
+                                                   id="keyViewer_{{ $viewer }}" @checked(in_array($viewer, $keyViewers, true))
+                                                   @disabled($viewerOption['disabled'] && ! in_array($viewer, $keyViewers, true))>
+                                            <label class="form-check-label" for="keyViewer_{{ $viewer }}">{{ $viewerOption['label'] }}</label>
                                         </div>
                                     @endforeach
                                 </div>

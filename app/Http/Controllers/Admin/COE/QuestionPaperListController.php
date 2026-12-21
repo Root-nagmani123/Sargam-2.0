@@ -105,7 +105,7 @@ class QuestionPaperListController extends Controller
     }
 
     /**
-     * The answer key after the paper, only for whom the faculty ticked (LDC = COE, UDC, AAO;
+     * The answer key after the paper, only for whom the faculty ticked (COE-Incharge, UDC, AAO: the people in Signature Master;
      * Super Admin always; a paper saved before the choice: everyone here, as before).
      */
     /**

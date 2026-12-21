@@ -219,7 +219,7 @@ class AdminPaperService
         $locked = null;
         if ($paper && $this->viewer && ! AnswerKeyAccess::paperOnCoeList($paper, $this->viewer)) {
             $locked = match ($paper->ccState()) {
-                QuestionPaper::CC_APPROVED => 'Not selected by the faculty for your role',
+                QuestionPaper::CC_APPROVED => 'Not selected by the faculty for you',
                 QuestionPaper::CC_REJECTED => 'Rejected by CC',
                 QuestionPaper::CC_PENDING => 'CC approval pending',
                 default => 'Visible after Freeze and CC approval',

@@ -8,6 +8,23 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-21: "Who can see your answer Key": the COE Section ticks are the people in Signature Master.**
+  Tester: the ticks named roles and every holder of the role saw the paper. Now the three ticks read
+  **COE-Incharge — PREMKUMAR VR**, **UDC (COE Section) — GAURAV DUTT PANT**, **AAO (COE Section) —
+  ARVIND GOYAL** (dev): the Active Signature Master rows of that designation (`MarksheetService::signatoryOf()`,
+  aliases count), and only those people (login `user_id` = `employee_master_pk`) open a ticked paper
+  on COE's Question Paper list; **Spatie roles COE / UDC / AAO no longer count** there. Decided: (1)
+  "LDC (COE Section)" became **COE-Incharge** (same key `coe`, no data change); (2) the tick follows
+  Signature Master **now** (a new UDC sees what was ticked before, the old one no longer); (3) several
+  Active rows: all of them, names joined; none: the tick reads "… — Not assigned in Signature Master"
+  and is disabled (a saved tick stays). Names show on Add Question Paper / Edit pages, Update Access,
+  the CC page, the CC bells and the logs (`AnswerKeyAccess::labelOf()` / `options()` / `people()`,
+  read once per request, `forget()`). Evaluating Faculty / Rajbhasha and papers saved before the choice
+  (NULL: everyone on COE's list) unchanged. The people still need `coe_question_paper` to open COE's
+  list (dev: `arvind.goyal`, `premkumar.vr` do not hold it). Locked note now "Not selected by the
+  faculty for you". No migration. Tests:
+  `FacultyQuestionPaperUploadTest::test_the_answer_key_is_seen_only_by_whom_the_faculty_ticks`.
+
 - **2026-12-18: CC approves component by component; Exam Drive Date Confirmation redesigned.** Figma
   "Exam Drive Date Confirmation" (Examination Drive (CC) → Approve). Header: Drive Name, Course, Service,
   Examination Type, Term, Academic Session, Drive Dates, Status (the Passing Marks rule card is gone; each
@@ -159,7 +176,8 @@ answer-key/{map}/view`; each checks as its JSON does and renders only the shell
   **no longer on the screen** for faculty or Rajbhasha, in either mode (tester, screen only: they stay
   in the page hidden, `d-none`, with their saved values, on by default, so Sets B … are made as before).
   Real control (decided):
-  LDC = Spatie role **COE**, UDC / AAO = their roles (decided "LDC is COE"); on COE's Question Paper
+  LDC = Spatie role **COE**, UDC / AAO = their roles (decided "LDC is COE"; **since 2026-12-21 COE-Incharge /
+  UDC / AAO = the people in Signature Master**, roles no longer count); on COE's Question Paper
   list (View Original / Translated, print) the key shows after the paper only to a ticked role;
   **Rajbhasha** sees it (read-only on Translate, after View Original / Translated) only when ticked
   (replaces 2026-12-17's "never" for those papers); **Evaluating Faculty** get an **Answer Key**
