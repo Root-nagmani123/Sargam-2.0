@@ -131,6 +131,8 @@
                                     data-coe-self-url="{{ $paper['translation_editable'] ? route('admin.coe.faculty-question-paper.self.edit', $paper['id']) : '' }}"
                                     data-coe-resendable="{{ $paper['resendable'] ? '1' : '0' }}"
                                     data-coe-objective="{{ ! empty($paper['objective']) ? '1' : '0' }}"
+                                    data-coe-access="{{ ! empty($paper['access_editable']) ? '1' : '0' }}"
+                                    data-coe-viewers="{{ json_encode($paper['key_viewers'] ?? []) }}"
                                     data-coe-drive-approved="{{ $paper['drive_approved'] ? '1' : '0' }}">
                                     <td class="coe-col-check">
                                         <input type="checkbox" class="form-check-input m-0 qpf-row-check"
@@ -265,7 +267,9 @@ $(function () {
         ],
         'published': [
             ['coe-act--download', 'bi-eye', 'View Original Paper', null, 'original'],
-            ['coe-act--download', 'bi-translate', 'View Translated Paper', null, 'translated']
+            ['coe-act--download', 'bi-translate', 'View Translated Paper', null, 'translated'],
+            // Update Access (2026-12-21): change who can see the paper and key; goes to the CC again.
+            ['coe-act--create coe-act--wide coe-act--access', 'bi-people', 'Update Access', 'access']
         ]
     };
 
@@ -286,6 +290,7 @@ $(function () {
             if (a[3] === 'translate') { return !!$row.attr('data-coe-translate-url'); }
             if (a[3] === 'self') { return !!$row.attr('data-coe-self-url'); }
             if (a[3] === 'sendback') { return $row.attr('data-coe-resendable') === '1'; }
+            if (a[3] === 'access') { return $row.attr('data-coe-access') === '1'; }
             return !a[4] || $row.attr('data-coe-' + a[4]) === '1';
         });
         $row.find('.coe-cell-actions').html(
@@ -297,7 +302,7 @@ $(function () {
                 var href = a[3] === 'create' ? $row.attr('data-coe-create-url')
                     : a[3] === 'translate' ? $row.attr('data-coe-translate-url')
                     : a[3] === 'self' ? $row.attr('data-coe-self-url')
-                    : a[3] === 'sendback' ? null : a[3];
+                    : a[3] === 'sendback' || a[3] === 'access' ? null : a[3];
                 return act(a[0], a[1], a[2], href, a[4]);
             }).join('') + '</div>'
         );
@@ -357,7 +362,8 @@ $(function () {
         view: @json(route('admin.coe.faculty-question-paper.view', ['paper' => '__PAPER__', 'which' => '__WHICH__'])),
         freezeOtp: @json(route('admin.coe.faculty-question-paper.freeze-otp', ['paper' => '__PAPER__'])),
         freeze: @json(route('admin.coe.faculty-question-paper.freeze', ['paper' => '__PAPER__'])),
-        sendBack: @json(route('admin.coe.faculty-question-paper.send-back', ['paper' => '__PAPER__']))
+        sendBack: @json(route('admin.coe.faculty-question-paper.send-back', ['paper' => '__PAPER__'])),
+        access: @json(route('admin.coe.faculty-question-paper.access', ['paper' => '__PAPER__']))
     };
 
     function url(name, $row) { return URLS[name].replace('__PAPER__', $row.attr('data-coe-id')); }
@@ -402,6 +408,38 @@ $(function () {
             showLoaderOnConfirm: true,
             preConfirm: function (remarks) {
                 return send('POST', url('sendBack', $row), { remarks: remarks || '' })
+                    .then(function (res) { return res; }, function (msg) { Swal.showValidationMessage(msg); });
+            },
+            allowOutsideClick: function () { return !Swal.isLoading(); }
+        }).then(function (r) { if (r.isConfirmed && r.value) { successThenReload(r.value); } });
+    });
+
+    // Update Access (2026-12-21): a published paper's "Who can see your answer Key" changes and goes
+    // to the Course Coordinator again; nobody ticked sees the paper or key until the CC approves.
+    var KEY_VIEWERS = @json(\App\Support\COE\AnswerKeyAccess::VIEWERS);
+    $table.on('click', 'button.coe-act--access', function (e) {
+        e.preventDefault();
+        var $row = $(this).closest('tr');
+        var current = [];
+        try { current = JSON.parse($row.attr('data-coe-viewers') || '[]'); } catch (err) { current = []; }
+        var boxes = Object.keys(KEY_VIEWERS).map(function (k) {
+            return '<label class="d-flex align-items-center gap-2 mb-2 text-start">' +
+                '<input type="checkbox" class="form-check-input m-0 qpf-access" value="' + k + '"' + (current.indexOf(k) !== -1 ? ' checked' : '') + '>' +
+                '<span>' + $('<span>').text(KEY_VIEWERS[k]).html() + '</span></label>';
+        }).join('');
+        Swal.fire({
+            icon: 'question',
+            title: 'Update Access',
+            html: '<p class="small text-muted text-start mb-3">Who can see the question paper and answer key of ' + $('<span>').text($row.attr('data-coe-code')).html() +
+                '. It goes to the Course Coordinator for approval again; until then nobody selected can see it.</p>' + boxes,
+            showCancelButton: true,
+            confirmButtonText: 'Send to CC',
+            cancelButtonText: 'Cancel',
+            showLoaderOnConfirm: true,
+            preConfirm: function () {
+                var picked = $(Swal.getHtmlContainer()).find('.qpf-access:checked').map(function () { return this.value; }).get();
+                if (!picked.length) { Swal.showValidationMessage('Tick at least one user.'); return false; }
+                return send('POST', url('access', $row), { key_viewers: picked })
                     .then(function (res) { return res; }, function (msg) { Swal.showValidationMessage(msg); });
             },
             allowOutsideClick: function () { return !Swal.isLoading(); }

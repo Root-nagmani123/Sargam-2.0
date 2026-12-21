@@ -250,6 +250,21 @@ class FacultyQuestionPaperController extends Controller
     }
 
     /**
+     * Update Access (2026-12-21): a published paper's "Who can see your answer Key" changes and goes
+     * to the Course Coordinator again; nobody ticked sees it until the CC approves.
+     */
+    public function updateAccess(Request $request, int $paper): JsonResponse
+    {
+        $request->validate(['key_viewers' => ['nullable', 'array'], 'key_viewers.*' => ['string']]);
+        $qp = $this->papers->updateAccess($this->facultyPk(), $paper, $request->input('key_viewers', []));
+        $this->log->record(QuestionPaperLogger::ROLE_FACULTY, QuestionPaperLogger::MODULE_PAPER, QuestionPaperLogger::ACCESS_UPDATED, $qp,
+            mb_strimwidth(implode(', ', AnswerKeyAccess::labels($qp)), 0, 100, '…'));
+        $this->notify->ccAccessUpdated($qp);
+
+        return response()->json(['message' => 'Access updated and sent to the Course Coordinator for approval.']);
+    }
+
+    /**
      * Edit & Self-Translate — while it is Pending Verification (after Rajbhasha's translation, or
      * a COE unfreeze), the faculty edits the original themselves without sending it back to
      * Rajbhasha; Upload Paper then opens Edit Translated Paper to update the translation.

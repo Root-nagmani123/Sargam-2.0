@@ -504,6 +504,42 @@ class QuestionPaperService
         });
     }
 
+    /**
+     * Update Access (Question Paper Approval (CC), 2026-12-21): on a published objective paper the
+     * faculty changes "Who can see your answer Key" and it goes to the Course Coordinator again.
+     * Until the CC approves, nobody ticked sees the paper or its key (cc_status pending). At least
+     * one group must be ticked. The caller rings the CC's bell.
+     *
+     * @param  mixed  $viewers  the posted ticks (AnswerKeyAccess::normalize())
+     *
+     * @throws ModelNotFoundException when the paper is not this faculty's
+     * @throws ValidationException when it is not a published paper with an answer key, or nobody is ticked
+     */
+    public function updateAccess(int $facultyPk, int $paperId, $viewers): QuestionPaper
+    {
+        $paper = $this->ownPaper($facultyPk, $paperId);
+        $viewers = AnswerKeyAccess::normalize($viewers);
+        if ($viewers === []) {
+            throw ValidationException::withMessages(['key_viewers' => 'Tick at least one user who can see the question paper and answer key.']);
+        }
+
+        return DB::transaction(function () use ($paper, $viewers) {
+            $locked = QuestionPaper::lockForUpdate()->findOrFail($paper->id);
+            if ($locked->status !== QuestionPaper::STATUS_PUBLISHED || ! $locked->answerKey()) {
+                throw ValidationException::withMessages(['paper' => 'Access can be updated only on a published question paper with an answer key.']);
+            }
+            $locked->update([
+                'answer_key_viewers' => $viewers,
+                'cc_status' => QuestionPaper::CC_PENDING,
+                'cc_remarks' => null,
+                'cc_decided_by' => null,
+                'cc_decided_at' => null,
+            ]);
+
+            return $locked;
+        });
+    }
+
     /** Whether "Edit & Self-Translate" is open on the faculty's paper (as Edit Translated Paper). */
     public function selfEditable(int $facultyPk, int $paperId, ?array $found = null): bool
     {
@@ -816,6 +852,9 @@ class QuestionPaperService
             'translation_editable' => $this->translationEditable($paper),
             // Send to Rajbhasha (again): while it is Pending Verification with the faculty.
             'resendable' => $paper?->status === QuestionPaper::STATUS_SENT_FOR_APPROVAL,
+            // Update Access (2026-12-21): a published paper with an answer key; its current ticks.
+            'access_editable' => $paper?->status === QuestionPaper::STATUS_PUBLISHED && $paper->answerKey() !== null,
+            'key_viewers' => $paper?->keyViewers() ?? [],
         ];
     }
 

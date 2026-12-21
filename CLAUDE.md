@@ -113,7 +113,14 @@ Each COE change gets a line here; the details live in its section below.
   `cc_decided_by` / `cc_decided_at` (**migration `2026_12_21_000001_add_cc_approval_to_question_papers_table`**,
   run on dev by `--path`). The lists show "CC approval pending" / "Approved by CC" / "Rejected by CC: …"
   (`ccNote()`: faculty Comments, COE under the status). A paper frozen before this with ticks reads as
-  pending. Known: a gated paper with **nobody ticked** is never opened on COE's list (not even Print)
+  pending. **Update Access** (same day, tester): on My Question Paper (faculty) a Published paper with
+  an answer key has an **Update Access** button: a popup with the five ticks (current ones ticked, at
+  least one) and **Send to CC** (`POST faculty-question-paper/{paper}/access`,
+  `FacultyQuestionPaperController::updateAccess`, `QuestionPaperService::updateAccess()`): the ticks are
+  saved, `cc_status` goes back to pending, so **nobody ticked sees the paper or key until the CC
+  approves again** (decided), bell "Question Paper Access Updated" to the CC, logged "Access Updated"
+  (the ticks). Allowed whatever the CC's state (pending / approved / rejected); not on a paper that is
+  not published. Known: a gated paper with **nobody ticked** is never opened on COE's list (not even Print)
   and goes to no CC. Tests:
   `FacultyQuestionPaperUploadTest::test_a_frozen_paper_goes_to_the_cc_and_the_ticked_users_see_it_only_once_approved`,
   `test_the_answer_key_is_seen_only_by_whom_the_faculty_ticks`.

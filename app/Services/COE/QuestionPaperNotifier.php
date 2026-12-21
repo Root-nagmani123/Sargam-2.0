@@ -87,6 +87,14 @@ class QuestionPaperNotifier
             .implode(', ', \App\Support\COE\AnswerKeyAccess::labels($paper)).') can see them.');
     }
 
+    /** Update Access: the faculty changed who may see a published paper → the course's Course Coordinator. */
+    public function ccAccessUpdated(QuestionPaper $paper): void
+    {
+        $this->send($paper, self::MODULE_CC, $this->ccUserIds($paper), 'Question Paper Access Updated',
+            'The faculty has changed who can see the question paper and answer key for '.$this->subject($paper).' ('
+            .implode(', ', \App\Support\COE\AnswerKeyAccess::labels($paper)).'). Please approve it again; until then nobody selected can see them.');
+    }
+
     /** The CC approved → the faculty. */
     public function ccApproved(QuestionPaper $paper): void
     {

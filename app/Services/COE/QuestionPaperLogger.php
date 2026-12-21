@@ -64,6 +64,9 @@ class QuestionPaperLogger
 
     public const CC_REJECTED = 'Rejected by CC';
 
+    /** The faculty changed who may see a published paper and its key (Update Access); it goes to the CC again. */
+    public const ACCESS_UPDATED = 'Access Updated';
+
     /** The editor covered the paper: the window was left or PrintScreen pressed - a possible screen capture. */
     public const HIDDEN = 'Paper Hidden';
 
@@ -87,6 +90,7 @@ class QuestionPaperLogger
         self::PRINTED => 'amber',
         self::CC_APPROVED => 'green',
         self::CC_REJECTED => 'red',
+        self::ACCESS_UPDATED => 'amber',
         self::HIDDEN => 'red',
         self::DELETED => 'red',
     ];

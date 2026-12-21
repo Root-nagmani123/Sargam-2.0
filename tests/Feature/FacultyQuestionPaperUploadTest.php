@@ -734,6 +734,33 @@ class FacultyQuestionPaperUploadTest extends TestCase
         $row = app(\App\Services\COE\QuestionPaperService::class)->papersForFaculty((int) $this->map->faculty_master_pk)
             ->firstWhere('id', $this->paperId);
         $this->assertSame('Approved by CC', $row['comments']);
+        $this->assertTrue($row['access_editable']);
+
+        // Update Access (2026-12-21): the faculty changes who can see it; it goes to the CC again and
+        // nobody ticked sees it until then. At least one tick.
+        $access = route('admin.coe.faculty-question-paper.access', $this->paperId);
+        $this->actingAs($this->faculty)->get(route('admin.coe.faculty-question-paper.index'))->assertOk()
+            ->assertSee('data-coe-access="1"', false);
+        $this->actingAs($this->faculty)->postJson($access, ['key_viewers' => []])
+            ->assertStatus(422)->assertJsonValidationErrors('key_viewers');
+        $this->actingAs($this->faculty)->postJson($access, ['key_viewers' => ['aao', 'rajbhasha', 'bogus']])->assertOk()
+            ->assertJson(['message' => 'Access updated and sent to the Course Coordinator for approval.']);
+        $paper = $this->paper();
+        $this->assertSame(['aao', 'rajbhasha'], $paper->keyViewers());
+        $this->assertSame(QuestionPaper::CC_PENDING, $paper->cc_status);
+        $this->assertFalse(AnswerKeyAccess::forRajbhasha($paper));
+        $this->assertTrue(Notification::where('receiver_user_id', $cc->user_id)->where('title', 'Question Paper Access Updated')
+            ->where('reference_pk', $paper->id)->exists());
+        $this->assertTrue(QuestionPaperLog::where('question_paper_id', $paper->id)->where('action', QuestionPaperLogger::ACCESS_UPDATED)
+            ->where('detail', 'AAO (COE Section), Rajbhasha')->exists());
+        $this->actingAs($cc)->get($list)->assertOk()->assertSee('AAO (COE Section), Rajbhasha')->assertSee('data-ccq-approve', false);
+        $this->actingAs($cc)->postJson(route('admin.coe.cc-question-paper.approve', $paper->id))->assertOk();
+        $this->assertTrue(AnswerKeyAccess::forRajbhasha($this->paper()));
+
+        // Not published (COE reopened it): no Update Access.
+        app(AdminPaperService::class)->unfreeze($paper->id, 'Again.');
+        $this->actingAs($this->faculty)->postJson($access, ['key_viewers' => ['udc']])
+            ->assertStatus(422)->assertJsonValidationErrors('paper');
     }
 
     public function test_a_descriptive_paper_takes_no_answer_key(): void
