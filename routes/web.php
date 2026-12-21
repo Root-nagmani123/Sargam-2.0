@@ -2452,7 +2452,8 @@ Route::middleware(['auth'])->prefix('admin/coe')->name('admin.coe.')->group(func
             ->whereNumber('map')->middleware('throttle:60,1')->name('faculty-result-entry.answer-key.view');
     });
     // COE marks each OT Present / Absent per exam paper; Result Entry reads it (ExamAttendance).
-    Route::middleware('menu.permission:coe_attendance_records')->group(function () {
+    // '@menu': also the permission its sidebar row carries (staging's row names 'attendance_records').
+    Route::middleware('menu.permission:coe_attendance_records,@menu')->group(function () {
         Route::get('attendance-records', [\App\Http\Controllers\Admin\COE\AttendanceRecordController::class, 'index'])
             ->name('attendance-records.index');
         Route::post('attendance-records', [\App\Http\Controllers\Admin\COE\AttendanceRecordController::class, 'save'])

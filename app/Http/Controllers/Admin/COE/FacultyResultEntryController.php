@@ -44,7 +44,7 @@ class FacultyResultEntryController extends Controller
         $this->bumpIndexCacheOnWrite(['evaluation_marks']);
     }
 
-    /** ?course=<pk>&subject=<pk>&component=<column key>&tab=pending|completed */
+    /** ?course=<pk>&drive=<drive id>&subject=<pk>&component=<column key>&tab=pending|completed */
     public function index(Request $request)
     {
         $sheet = $this->sheet($request);
@@ -65,6 +65,7 @@ class FacultyResultEntryController extends Controller
         $data = $request->validate([
             // No course: the All Courses sheet.
             'course' => ['nullable', 'integer'],
+            'drive' => ['nullable', 'integer'],
             'subject' => ['nullable', 'integer'],
             'component' => ['nullable', 'string', 'max:64'],
             'marks' => ['array'],
@@ -77,13 +78,15 @@ class FacultyResultEntryController extends Controller
             isset($data['course']) ? (int) $data['course'] : null,
             isset($data['subject']) ? (int) $data['subject'] : null,
             $data['component'] ?? null,
+            isset($data['drive']) ? (int) $data['drive'] : null,
         );
         // The sheet falls back to all courses, all subjects or all components when the
         // asked one is not the user's; saving must never land on columns other than those asked for.
         if ($sheet['coursePk'] !== (isset($data['course']) ? (int) $data['course'] : null)
+            || (isset($data['drive']) && $sheet['driveId'] !== (int) $data['drive'])
             || (isset($data['subject']) && $sheet['subjectPk'] !== (int) $data['subject'])
             || (isset($data['component']) && $sheet['componentKey'] !== $data['component'])) {
-            return response()->json(['message' => 'You are not assigned to marks entry on this course, subject or component.'], 403);
+            return response()->json(['message' => 'You are not assigned to marks entry on this course, drive, subject or component.'], 403);
         }
 
         $approve = (bool) ($data['approve'] ?? false);
@@ -99,10 +102,10 @@ class FacultyResultEntryController extends Controller
         }
 
         $held = (int) ($result['held'] ?? 0);
-        // Attendance not marked on Attendance Records yet: those OTs stay drafts.
+        // Attendance not marked on Attendance Records yet: those OTs are left out (no marks yet).
         $heldNote = $held === 0 ? '' : ($held === 1
-            ? ' 1 OT whose attendance is not marked yet stays as a draft; approve it once the attendance is marked.'
-            : " {$held} OTs whose attendance is not marked yet stay as drafts; approve them once the attendance is marked.");
+            ? ' 1 OT whose attendance is not marked yet was left out; enter and approve its marks once COE marks the attendance.'
+            : " {$held} OTs whose attendance is not marked yet were left out; enter and approve their marks once COE marks the attendance.");
 
         return response()->json([
             'message' => $approve
@@ -131,6 +134,7 @@ class FacultyResultEntryController extends Controller
         $request->validate([
             'file' => ['required', 'file', 'mimes:xlsx,xls,csv,txt', 'max:'.(self::IMPORT_MAX_MB * 1024)],
             'course' => ['nullable', 'integer'],
+            'drive' => ['nullable', 'integer'],
             'subject' => ['nullable', 'integer'],
             'component' => ['nullable', 'string', 'max:64'],
         ], [
@@ -280,6 +284,7 @@ class FacultyResultEntryController extends Controller
             $request->integer('course') ?: null,
             $request->integer('subject') ?: null,
             $request->string('component')->trim()->value() ?: null,
+            $request->integer('drive') ?: null,
         );
     }
 }

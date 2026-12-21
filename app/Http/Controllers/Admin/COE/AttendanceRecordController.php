@@ -21,7 +21,7 @@ class AttendanceRecordController extends Controller
 {
     public function __construct(private ExamAttendance $attendance) {}
 
-    /** ?tab=active|archived&course=<pk>&subject=<pk>&component=<column key> */
+    /** ?tab=active|archived&course=<pk>&drive=<drive id>&subject=<pk>&component=<column key> */
     public function index(Request $request)
     {
         $scope = $request->query('tab') === 'archived' ? 'archived' : 'active';
@@ -37,6 +37,7 @@ class AttendanceRecordController extends Controller
         $data = $request->validate([
             'tab' => ['nullable', 'in:active,archived'],
             'course' => ['nullable', 'integer'],
+            'drive' => ['nullable', 'integer'],
             'subject' => ['nullable', 'integer'],
             'component' => ['nullable', 'string', 'max:64'],
             'status' => ['array'],
@@ -47,9 +48,10 @@ class AttendanceRecordController extends Controller
         // The sheet falls back to every course / subject / component when the asked one is not
         // on it; a save must never land on papers other than those asked for.
         if ($sheet['coursePk'] !== (isset($data['course']) ? (int) $data['course'] : null)
+            || (isset($data['drive']) && $sheet['driveId'] !== (int) $data['drive'])
             || (isset($data['subject']) && $sheet['subjectPk'] !== (int) $data['subject'])
             || (isset($data['component']) && $sheet['componentKey'] !== $data['component'])) {
-            return response()->json(['message' => 'This course, subject or component is not open for attendance. Reload the page.'], 422);
+            return response()->json(['message' => 'This course, drive, subject or component is not open for attendance. Reload the page.'], 422);
         }
 
         $result = $this->attendance->save($request->user(), $sheet['columns'], $data['status'] ?? [], $data['remarks'] ?? []);
@@ -65,7 +67,7 @@ class AttendanceRecordController extends Controller
         if ($result['saved'] > 0) {
             Log::info('COE attendance records saved', [
                 'user' => $request->user()?->user_id, 'rows' => $result['saved'],
-                'course' => $sheet['coursePk'], 'subject' => $sheet['subjectPk'], 'component' => $sheet['componentKey'],
+                'course' => $sheet['coursePk'], 'drive' => $sheet['driveId'], 'subject' => $sheet['subjectPk'], 'component' => $sheet['componentKey'],
             ]);
         }
 
@@ -80,12 +82,14 @@ class AttendanceRecordController extends Controller
         $course = $request->input('course');
         $subject = $request->input('subject');
         $component = $request->input('component');
+        $drive = $request->input('drive');
 
         return $this->attendance->sheet(
             $scope,
             is_numeric($course) ? (int) $course : null,
             is_numeric($subject) ? (int) $subject : null,
             is_string($component) && $component !== '' ? $component : null,
+            is_numeric($drive) ? (int) $drive : null,
         );
     }
 }

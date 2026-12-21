@@ -20,6 +20,65 @@ Each COE change gets a line here; the details live in its section below.
   Seniority: the Figma Grand Totals did not add up, so rows are summed and ranked on that). `x-breadcrum` gained an
   optional `subtitle`. Tests: `CoeReportsPagesTest`.
 
+- **2026-12-21: Invigilators are told as soon as a duty is assigned.** Tester: an assigned faculty got
+  no bell (it went only at Freeze, or when added to a frozen plan). Now every save of Add / Edit
+  Invigilators sends "Invigilation duty assigned" (`coe_invigilation`) to each person newly given a
+  role in a room, frozen plan or not (`notifyFilled()`); on a plan not frozen yet it adds "The seating
+  plan is not frozen yet, so it may still change." Freeze still sends its own bell. Removed people get
+  none. **My Invigilation Duty now lists duties on plans not frozen too** (tester: the assigned duty
+  did not show): Status carries a "Not frozen" tag, View Seating is offered, Print and Cancel Duty
+  only once frozen (`myDuties()` `frozen`, `cancellable`; before that COE changes the invigilators). Tests:
+  `CoeVenueAllocationFlowTest::test_an_invigilator_is_notified_as_soon_as_the_duty_is_assigned`,
+  `test_freeze_notifies_invigilators_and_lists_their_duty`.
+
+- **2026-12-21: Edit Invigilators: the multi-pick UI fixed.** Tester. (1) The list's checkbox never
+  showed ticked: the empty-box rule (`[role="option"]::before`) outranked the ticked one, and the global
+  `styles.css` blue selected background won; the ticked rule now carries `[role="option"]` (only
+  `--selected`: Select2 4.1 puts `aria-selected` on the hovered row), backgrounds are prefixed with `body .select2-container--default`.
+  (2) The open list ran off the dialog's top when it opened above its box: at most 240px, and
+  `invSelect2()`'s `fit()` shortens it (min 120px) to stay inside the dialog. (3) A picked name is one
+  chip on one line (full width, "…", full name as tooltip; was several lines each); pick columns
+  wider, dialog up to 1500px, table cells wrap by word. View only. Checked in headless Chrome.
+
+- **2026-12-21: Result Entry: no marks for an OT whose attendance is Not marked.** Tester. Was: the
+  faculty could enter them and they stayed a draft. Now the Marks / Remarks inputs of a Not marked row
+  are disabled ("Attendance not marked") and not sent; `ResultMarksService::save()` answers 422 for
+  marks or remarks on one (blank still clears an older draft); Import gets the same per-row error.
+  Approve leaves them out (`held`, "left out"). A draft saved before stays in the table until the
+  attendance is marked. Attendance Records' banner says so. Tests:
+  `CoeResultManagementFlowTest::test_attendance_comes_from_attendance_records_and_unmarked_ots_take_no_marks`.
+
+- **2026-12-21: Result Entry: only the component's evaluating faculty enter its marks.** Tester: the
+  subject's owner faculty (`examination_drive_faculty_maps`) could enter every component of the
+  subject, also one given to another faculty. Decided: only the component's evaluators (its Faculty
+  + Sub-coordinators, each on their OT codes; `evaluatorNames()`) see / save it; being the owner
+  gives nothing; a component with no evaluator is left to COE staff / Super Admin (`seesAll`).
+  `entryColumns()` (no owner branch), "entry ready" bell and Notify for Pending go to evaluators
+  only, `has_faculty` = Director row or an evaluator (`subjectFacultyPks()` removed). Question papers
+  are unchanged (still the subject's faculty). Tests:
+  `CoeResultManagementFlowTest::test_the_subject_owner_enters_only_the_components_they_evaluate`.
+
+- **2026-12-21: Attendance Records opens for the permission its menu row carries.** Tester
+  (staging): COE got 403; the UI-made menu row names `attendance_records`, the route asked for
+  `coe_attendance_records` only. The route now takes `menu.permission:coe_attendance_records,@menu`
+  (as Marks Moderation, 2026-11-29), for both the page and Save. Tests: `CoeAttendanceRecordsAccessTest`.
+  Also (tester): an **Examination Drive** filter between Course and Subject (`?drive=`, reloads;
+  "Drive · Course" when no course is picked; `ExamAttendance::sheet(..., $driveId)`, `drives` /
+  `driveId`; Save refuses a drive not on the sheet). Tests:
+  `CoeResultManagementFlowTest::test_coe_marks_attendance_on_attendance_records`.
+  Also (tester): Download (CSV / Excel / PDF) and Print write **"Not marked"** for a row with
+  neither radio picked (was blank): the cell's `data-export-empty`, read by `coe-grid.js` for any
+  cell that exports empty.
+  Also (tester): **Evaluation & Marks Entry (Faculty)** has the same Examination Drive filter
+  (`entrySheet(..., $driveId)`, `drives` / `driveId`; Save / Import / template carry `drive`, Save
+  answers 403 for a drive not on the faculty's sheet). Tests:
+  `CoeResultManagementFlowTest::test_result_entry_has_an_examination_drive_filter`.
+  Also (tester): Result Entry has an **Exam Date** column (after Subject / Component, the exam's
+  day as `exam_day`, sorted by date) and an **Exam Date** filter (on screen, `data-exam-date`, the
+  days of the tab's rows). And an **Attendance Remarks** column after Attendance: COE's remarks from
+  Attendance Records, read-only (`entries()['attendance_remarks']`, "-" when none), both tabs.
+  Column-visibility key `v5`.
+
 - **2026-12-21: Enter adds the next question on the faculty's question paper editor.** Tester: adding a
   question was not smooth (removing was). In a question's text cell (Add Question Paper / Edit Original
   Paper / Edit & Self-Translate, `$setsEditor` = `ADD_QUESTIONS`), Enter still gives a new line; **Enter
@@ -1770,8 +1829,10 @@ All rules in `ResultMarksService` (RMS) and `MarksModeration`.
   passed. One column per drive:subject:component. Values: number ≤ component
   `max_marks` (2 decimals), blank clears; `AB` = absent **only from Attendance Records**, which
   COE marks (`ExamAttendance`, `coe_exam_attendance`, 2026-12-18). Status 1 Draft / 2 Approved; Approve needs every cell of the
-  OTs whose attendance is marked filled, **locks them permanently**, and leaves Not marked OTs as drafts.
-  Faculty see OTs per their assigned codes; COE staff (no faculty row) see everything.
+  OTs whose attendance is marked filled, **locks them permanently**; a Not marked OT takes no marks
+  at all (2026-12-21).
+  Only a component's evaluators (Faculty + Sub-coordinators) see it, each on their OT codes (the
+  subject's owner gets nothing for that, 2026-12-21); COE staff (no faculty row) see everything.
   Excel import saves as draft only. `EvaluationMarksController` is an old mock (sample
   data, no table).
 - **OMR sheets** — since 2026-12-01 scanning, exams and verifying happen in Sargam's own

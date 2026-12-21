@@ -2,7 +2,7 @@
 
 @php
     $isArchived = $tab === 'archived';
-    $filters = array_filter(['course' => $coursePk, 'subject' => $subjectPk, 'component' => $componentKey]);
+    $filters = array_filter(['course' => $coursePk, 'drive' => $driveId, 'subject' => $subjectPk, 'component' => $componentKey]);
     $tabFilters = $isArchived ? ['tab' => 'archived'] : [];
     $editable = $rows !== [] && collect($rows)->contains('locked', false);
     $notMarked = count(array_filter($rows, fn ($r) => $r['status'] === null && ! $r['locked']));
@@ -60,7 +60,7 @@ tr.is-invalid .arc-att { outline: 2px solid #d92d20; outline-offset: 4px; border
     <div class="card overflow-hidden rounded-3">
         <div class="card-body p-3 p-md-4">
             <div class="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3 mb-4 programme-dt-toolbar coe-toolbar">
-                {{-- Course / Subject / Component change which papers are on the sheet, so they reload the page. --}}
+                {{-- Course / Examination Drive / Subject / Component change which papers are on the sheet, so they reload the page. --}}
                 <form method="GET" action="{{ route('admin.coe.attendance-records.index') }}" id="arcFilterForm"
                       class="d-flex flex-wrap align-items-center gap-3">
                     @if ($isArchived)
@@ -72,6 +72,14 @@ tr.is-invalid .arc-att { outline: 2px solid #d92d20; outline-offset: 4px; border
                             <option value="">All Courses</option>
                             @foreach ($courses as $pk => $name)
                                 <option value="{{ $pk }}" @selected($pk === $coursePk)>{{ $name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="programme-dt-filter-select">
+                        <select name="drive" class="form-select arc-filter" aria-label="Examination Drive">
+                            <option value="">All Examination Drives</option>
+                            @foreach ($drives as $id => $name)
+                                <option value="{{ $id }}" @selected($id === $driveId)>{{ $name }}</option>
                             @endforeach
                         </select>
                     </div>
@@ -119,8 +127,8 @@ tr.is-invalid .arc-att { outline: 2px solid #d92d20; outline-offset: 4px; border
             @if ($notMarked > 0)
                 <div class="alert alert-info d-flex align-items-start gap-2 py-2 mb-3" role="status">
                     <i class="bi bi-info-circle mt-1" aria-hidden="true"></i>
-                    <div>{{ $notMarked }} {{ $notMarked === 1 ? 'row is' : 'rows are' }} not marked yet. The faculty can enter marks for them,
-                        but their marks stay a draft on Evaluation &amp; Marks Entry until the attendance is marked here.</div>
+                    <div>{{ $notMarked }} {{ $notMarked === 1 ? 'row is' : 'rows are' }} not marked yet. The faculty cannot enter their marks
+                        on Evaluation &amp; Marks Entry until the attendance is marked here.</div>
                 </div>
             @endif
 
@@ -153,7 +161,7 @@ tr.is-invalid .arc-att { outline: 2px solid #d92d20; outline-offset: 4px; border
                                     <td>{{ $r['course'] }}</td>
                                     <td>{{ $label }}<div class="arc-sub">{{ $r['drive'] }}</div></td>
                                     <td data-order="{{ $r['day'] ?? '' }}">{{ $r['day'] ? \Carbon\Carbon::parse($r['day'])->format('d/m/Y') : '—' }}</td>
-                                    <td @if ($r['locked']) class="arc-locked" title="{{ $lockTitle }}" @endif>
+                                    <td data-export-empty="Not marked" @if ($r['locked']) class="arc-locked" title="{{ $lockTitle }}" @endif>
                                         <div class="arc-att" role="radiogroup" aria-label="Attendance of {{ $who }}, {{ $label }}">
                                             @foreach (['present' => 'Present', 'absent' => 'Absent'] as $value => $text)
                                                 <div class="form-check">
@@ -210,7 +218,7 @@ $(function () {
 
     var dt = CoeGrid.init({
         table: '#arcTable',
-        title: @json('Attendance Records' . ($coursePk ? ' - ' . $courses[$coursePk] : '')),
+        title: @json('Attendance Records' . ($coursePk ? ' - ' . $courses[$coursePk] : '') . ($driveId ? ' - ' . $drives[$driveId] : '')),
         snoCol: false,
         // Rows arrive in roll-number order (FC-101-2 before FC-101-10), which a text sort would break.
         order: [],
@@ -227,10 +235,11 @@ $(function () {
         empty: @json($emptyState)
     });
 
-    // A component belongs to one course / subject: changing either starts from All Components.
+    // A component belongs to one course / drive / subject: changing any of them starts from All
+    // Components; a new course also starts from All Examination Drives and All Subjects.
     $('.arc-filter').on('change', function () {
         if (this.name !== 'component') { $('#arcFilterForm select[name="component"]').val(''); }
-        if (this.name === 'course') { $('#arcFilterForm select[name="subject"]').val(''); }
+        if (this.name === 'course') { $('#arcFilterForm select[name="drive"], #arcFilterForm select[name="subject"]').val(''); }
         $('#arcFilterForm').submit();
     });
 
