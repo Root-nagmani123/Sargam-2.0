@@ -2,18 +2,24 @@
 
 ## 1. Overview
 
-The ज्ञानकोश (AI Platform) server calls one Sargam API. In return it gets a single ZIP holding one day's
-notice documents and a `manifest.json` that describes each document. The API is pull-only: Sargam never
-calls ज्ञानकोश.
+The ज्ञानकोश (AI Platform) server calls two Sargam APIs:
+
+- `published-notices` returns a single ZIP holding one day's notice documents and a `manifest.json` that
+  describes each document;
+- `expired-notices` returns a JSON list of notices whose expiry date has passed, so ज्ञानकोश can withdraw
+  them (section 6.4).
+
+Both are pull-only: Sargam never calls ज्ञानकोश.
 
 ## 2. Endpoint
 
 | | |
 |---|---|
 | Method | `GET` (also answers `HEAD`) |
-| URL | `https://sargam2.lbsnaa.gov.in/api/gyankosh/published-notices` |
-| Route name | `api.gyankosh.published-notices` |
-| Controller | `App\Http\Controllers\Api\KnowledgeFeedController@index` |
+| URL | `https://sargam2.lbsnaa.gov.in/api/gyankosh/published-notices` (ZIP) |
+| | `https://sargam2.lbsnaa.gov.in/api/gyankosh/expired-notices` (JSON, section 6.4) |
+| Route name | `api.gyankosh.published-notices`, `api.gyankosh.expired-notices` |
+| Controller | `App\Http\Controllers\Api\KnowledgeFeedController@index` / `@expired` |
 | Middleware | `api` group (`throttle:api`, 60 requests/min per IP) + `App\Http\Middleware\EnsureKnowledgeFeedKey` |
 
 ## 3. Authentication
@@ -105,15 +111,18 @@ A notice from `notices_notification` is included when **all** of these hold:
 |---|---|
 | `created_at` falls on the requested date (00:00:00 up to, but not including, 00:00:00 the next day, `Asia/Kolkata`) | `NoticeKnowledgeFeed::createdOn()` |
 | `active_inactive = 1` | 〃 |
+| `expiry_date` is empty or today or later (an expired notice is never served) | 〃 |
 | `document` is set **and** the file exists on the `public` disk (`storage/app/public/...`) | `NoticeKnowledgeFeed::holdBackReason()` |
 | `notice_type` is not in `KNOWLEDGE_NOTICE_EXCLUDE_TYPES` (default `Personal`) | 〃 |
 | `course_master_pk` is empty, unless `KNOWLEDGE_NOTICE_INCLUDE_COURSE=true` | 〃 |
 
-`display_date` and `expiry_date` are **not** checked. This has three consequences:
+`display_date` is **not** checked. This has these consequences:
 
-- A past date returns the notices created that day, even if they have since expired.
+- A past date returns the notices created that day, except those that have since expired or been
+  deactivated. Asking again for a past date therefore shows what is still valid.
 - A notice created today with a future display date is included today.
-- A notice edited or deactivated after its creation day is not re-sent.
+- A notice edited after its creation day is not re-sent.
+- Notices that have expired are listed by `expired-notices` (section 6.4).
 
 If a notice's file is missing on disk, the notice is left out of both the ZIP and the manifest.
 
@@ -190,6 +199,48 @@ Empty fields are omitted from each document entry.
 | `429` | More than 60 requests/min from one IP | Laravel throttle response |
 | `500` | ZIP could not be created in the temp directory | `{"error":"archive_failed"}` |
 
+### 6.4 `expired-notices` — notices to withdraw
+
+```
+GET /api/gyankosh/expired-notices[?from=YYYY-MM-DD][&to=YYYY-MM-DD]
+Authorization: Bearer <feed key>
+```
+
+Same key, middleware, IP allowlist and rate limit as `published-notices`.
+
+| Parameter | Required | Format | Default |
+|---|---|---|---|
+| `from` | no | `YYYY-MM-DD` | none: every expired notice |
+| `to` | no | `YYYY-MM-DD`, not later than yesterday | yesterday (`Asia/Kolkata`) |
+
+`expiry_date` is the last day a notice is shown on Sargam, so a notice counts as expired from the next day.
+The list holds notices whose `expiry_date` lies between `from` and `to` (inclusive) and that carry a document.
+`Personal` and course notices are left out, as in section 5, because they were never served. Active state
+and the file on disk are not checked: a notice that expired and was later deactivated is still listed.
+
+```json
+{
+  "external_source": "sargam",
+  "from": "2026-12-01",
+  "to": "2026-12-16",
+  "generated_at": "2026-12-17T10:50:04+05:30",
+  "count": 2,
+  "notices": [
+    {"external_id": "SARGAM-NOTICE-7783", "title": "...", "expired_on": "2026-12-01"},
+    {"external_id": "SARGAM-NOTICE-7902", "title": "...", "expired_on": "2026-12-01"}
+  ]
+}
+```
+
+`expired_on` is the `expiry_date`. IDs the consumer never received can be ignored. Suggested use: call daily
+with `from` = `to` = yesterday, and once without `from` for the full backlog.
+
+| Status | When |
+|---|---|
+| `200` | JSON above (`count` may be 0) |
+| `401` / `403` / `404` / `429` | as in 6.3 |
+| `422` | `from`/`to` not `YYYY-MM-DD`, `to` later than yesterday, or `from` after `to` — `{"error":"invalid_date",...}` |
+
 ## 7. Configuration (production `.env`)
 
 All values are read through `config/knowledge.php`. Add them to the production `.env` by hand (the repository
@@ -231,8 +282,8 @@ The API also depends on `config/app.php → timezone = Asia/Kolkata`, which alre
 
 | File | Role |
 |---|---|
-| `routes/api.php` | Registers the route behind `EnsureKnowledgeFeedKey` |
-| `app/Http/Controllers/Api/KnowledgeFeedController.php` | Validates `date`, builds and streams the ZIP |
+| `routes/api.php` | Registers both routes behind `EnsureKnowledgeFeedKey` |
+| `app/Http/Controllers/Api/KnowledgeFeedController.php` | Validates input; builds and streams the ZIP; returns the expired list |
 | `app/Services/Knowledge/NoticeKnowledgeFeed.php` | Notice selection and manifest metadata |
 | `app/Http/Middleware/EnsureKnowledgeFeedKey.php` | On/off switch, key check, IP allowlist |
 | `app/Console/Commands/KnowledgeFeedKey.php` | `knowledge:feed-key` command (auto-registered from `app/Console/Commands`) |
@@ -267,7 +318,7 @@ The API also depends on `config/app.php → timezone = Asia/Kolkata`, which alre
    (`opcache.validate_timestamps=0`).
 7. **Confirm registration** on the server:
    ```bash
-   php artisan route:list --path=gyankosh     # one row: GET|HEAD api/gyankosh/published-notices
+   php artisan route:list --path=gyankosh     # two rows: api/gyankosh/expired-notices and published-notices
    php artisan list knowledge                 # knowledge:feed-key
    ```
 8. **Enable the feed** if it was left off: set `KNOWLEDGE_FEED_ENABLED=true` and repeat step 5.
@@ -293,6 +344,9 @@ set, run the checks from a listed IP.
 | 11 | Logging | application log (`LOG_CHANNEL`, default `stack` → `storage/logs/`) | `Knowledge feed: archive served` per success; `Knowledge feed: rejected request` for checks 2, 3 and 10 |
 | 12 | Temp cleanup | temp directory after several calls | no leftover `gyankosh_*` files |
 | 13 | Consumer | ज्ञानकोश server calls with its key | `200`; the consumer reads `manifest.json` |
+| 14 | Expired list | `curl -s -H "Authorization: Bearer <key>" https://sargam2.lbsnaa.gov.in/api/gyankosh/expired-notices?from=<last week>` | `200`, JSON; every `expired_on` before today |
+| 15 | Expired, bad range | `...expired-notices?to=<today>` | `422`, `invalid_date` |
+| 16 | No expired in ZIP | `published-notices?date=<a day whose notice has expired>` | that notice absent |
 
 Use existing production notices for checks 7–9. Do not create test notices in production. Every notice that
 matches is served to ज्ञानकोश.
