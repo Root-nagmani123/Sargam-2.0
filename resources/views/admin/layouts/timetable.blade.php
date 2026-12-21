@@ -314,11 +314,22 @@
                     (data.items || []).slice(0, 5).forEach(function (item) {
                         var li = document.createElement('li');
                         li.className = 'border-bottom';
-                        li.innerHTML = '<a href="' + feedbackUrl + '" class="d-block px-3 py-2 text-decoration-none text-dark">' +
-                            '<div class="fw-semibold text-truncate" style="font-size:13px;max-width:260px">' + (item.main_faculty_name || '') + '</div>' +
-                            '<div class="text-muted text-truncate" style="font-size:12px;max-width:260px">' + (item.subject_topic || item.course_name || '') + '</div>' +
-                            '<div class="text-muted" style="font-size:11px">' + (item.from_date || '') + ' &bull; ' + (item.class_session || '') + '</div>' +
-                            '</a>';
+                        // Topic and faculty name are free text saved by staff: set them as text, never as markup.
+                        var a = document.createElement('a');
+                        a.href = feedbackUrl;
+                        a.className = 'd-block px-3 py-2 text-decoration-none text-dark';
+                        [
+                            ['fw-semibold text-truncate', 'font-size:13px;max-width:260px', item.main_faculty_name || ''],
+                            ['text-muted text-truncate', 'font-size:12px;max-width:260px', item.subject_topic || item.course_name || ''],
+                            ['text-muted', 'font-size:11px', (item.from_date || '') + ' • ' + (item.class_session || '')]
+                        ].forEach(function (cell) {
+                            var div = document.createElement('div');
+                            div.className = cell[0];
+                            div.style.cssText = cell[1];
+                            div.textContent = cell[2];
+                            a.appendChild(div);
+                        });
+                        li.appendChild(a);
                         list.appendChild(li);
                     });
                     if (!sessionStorage.getItem(POPUP_KEY) && typeof Swal !== 'undefined') {
