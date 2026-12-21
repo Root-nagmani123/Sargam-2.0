@@ -2352,28 +2352,9 @@
 }
 
 /* ============================================================================
-   Read-only paper viewer (See Attachment / View … Paper) — coe-paper-viewer.js
+   Read-only paper viewer (See Attachment / View … Paper) — coe-paper-viewer.js,
+   used by the View Question Paper page (admin/coe/paper_view/show)
    ========================================================================== */
-.coe-viewer .coe-viewer__head {
-    gap: 0.75rem;
-    border-bottom: 1px solid #e4e7ec;
-}
-.coe-viewer .coe-viewer__head .btn-close {
-    margin: 0;
-}
-.coe-viewer__heading {
-    min-width: 0;
-}
-.coe-viewer__heading .modal-title {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-.coe-viewer__sub {
-    margin: 0.15rem 0 0;
-    color: var(--ds-ink-muted, #667085);
-    font-size: 0.8125rem;
-}
 .coe-viewer__badge {
     display: inline-flex;
     align-items: center;
@@ -2386,15 +2367,6 @@
     font-size: 0.75rem;
     font-weight: 600;
     white-space: nowrap;
-}
-
-/* Nothing in the viewer can be selected, dragged or long-pressed to save. */
-.coe-viewer__body {
-    min-height: 60vh;
-    background: #f2f4f7;
-    -webkit-user-select: none;
-    user-select: none;
-    -webkit-touch-callout: none;
 }
 .coe-viewer__state {
     margin: 3rem 0;
@@ -2432,34 +2404,6 @@
     z-index: 2;
     background-repeat: repeat;
     pointer-events: none;
-}
-
-.coe-viewer__shield {
-    display: none;
-    position: absolute;
-    inset: 0;
-    z-index: 5;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 0.5rem;
-    border-radius: inherit;
-    background: #fff;
-    color: var(--ds-ink-muted, #667085);
-    text-align: center;
-    cursor: pointer;
-}
-.coe-viewer__shield .bi {
-    font-size: 2rem;
-}
-.coe-viewer__shield p {
-    margin: 0;
-}
-.coe-viewer.is-shielded .coe-viewer__stage {
-    visibility: hidden;
-}
-.coe-viewer.is-shielded .coe-viewer__shield {
-    display: flex;
 }
 
 /* ── Question Paper Management Logs: Role and Action badges ── */

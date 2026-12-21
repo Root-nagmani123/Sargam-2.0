@@ -1,8 +1,8 @@
 /**
  * COE question papers — read-only paper viewer (See Attachment / View … Paper).
- * Markup: resources/views/admin/coe/partials/paper_viewer_modal.blade.php.
+ * Markup: resources/views/admin/coe/paper_view/show.blade.php (the View Question Paper page).
  *
- *   CoePaperViewer.open({ url: '…/original', title: 'QP-3-015 · Counselling', subtitle: 'Original Paper · V1' });
+ *   CoePaperViewer.page({ url: '…/original', keyOnly: false });  // the page, set by set
  *   CoePaperViewer.print({ url: '…/original', title: '…' });   // administrator: print, no viewer
  *
  * The server answers { format: 'html' | 'docx', content, watermark }: an editor
@@ -40,10 +40,6 @@
     var CLIPBOARD_MARK = '[Question paper text - it can only be pasted inside the paper]';
 
     var scripts = {};
-    var el = null;
-    var modal = null;
-    var request = null;
-    var isOpen = false;
 
     function loadScript(src) {
         if (!scripts[src]) {
@@ -90,69 +86,6 @@
             'font-family="Arial, sans-serif" font-size="15" font-weight="600" fill="#0b2a5b" fill-opacity="0.22">' +
             escapeXml(text) + '</text></svg>';
         return 'url("data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg) + '")';
-    }
-
-    function state(text) {
-        el.state.textContent = text || '';
-        el.state.hidden = !text;
-    }
-
-    function clear() {
-        if (request) { request.abort(); request = null; }
-        el.sheet.innerHTML = '';
-        el.sheet.className = 'coe-viewer__sheet';
-        el.mark.style.backgroundImage = '';
-        el.stage.hidden = true;
-    }
-
-    function shield(on) {
-        el.content.classList.toggle('is-shielded', on);
-    }
-
-    function render(res) {
-        if (res.format === 'html') {
-            el.sheet.classList.add('coe-paper-view');
-            el.sheet.innerHTML = res.content;          // cleaned on the server (PaperHtmlSanitizer)
-            return $.when();
-        }
-        return docxPreview().then(function () {
-            return window.docx.renderAsync(toBytes(res.content), el.sheet, el.sheet, {
-                className: 'docx',
-                inWrapper: true,
-                breakPages: true,
-                useBase64URL: true,
-                renderComments: false
-            });
-        });
-    }
-
-    function open(o) {
-        setup();
-        clear();
-        shield(false);
-        el.title.textContent = o.title || 'Question Paper';
-        el.sub.textContent = o.subtitle || '';
-        state('Loading the question paper…');
-        modal.show();
-
-        var current = request = $.ajax({ url: o.url, method: 'GET', dataType: 'json', headers: { Accept: 'application/json' } });
-        current
-            .then(function (res) {
-                if (request !== current) { return $.Deferred().reject().promise(); }
-                el.mark.style.backgroundImage = watermark(res.watermark || '');
-                el.stage.hidden = false;
-                return render(res);
-            })
-            .then(function () {
-                if (request === current) { state(''); request = null; }
-            }, function (xhr) {
-                if (request !== current || (xhr && xhr.statusText === 'abort')) { return; }
-                request = null;
-                clear();
-                state(xhr && xhr.status === 404
-                    ? 'This question paper is not available.'
-                    : 'The question paper could not be shown. Please try again.');
-            });
     }
 
     // The page's coe-admin.css: the paper styles (.coe-paper-view) for the print copy.
@@ -324,41 +257,6 @@
         el.addEventListener('dragstart', function (e) { e.preventDefault(); });
     }
 
-    function setup() {
-        if (el) { return; }
-        var root = document.getElementById('coePaperViewer');
-        el = {
-            root: root,
-            content: root.querySelector('.coe-viewer'),
-            title: document.getElementById('coePaperViewerTitle'),
-            sub: document.getElementById('coePaperViewerSub'),
-            state: document.getElementById('coePaperViewerState'),
-            stage: document.getElementById('coePaperViewerStage'),
-            sheet: document.getElementById('coePaperViewerSheet'),
-            mark: document.getElementById('coePaperViewerMark')
-        };
-        modal = bootstrap.Modal.getOrCreateInstance(root);
-
-        root.addEventListener('show.bs.modal', function () {
-            isOpen = true;
-            document.body.classList.add(NO_PRINT);
-        });
-        // Nothing of the paper stays in the page once it is closed.
-        root.addEventListener('hidden.bs.modal', function () {
-            isOpen = false;
-            document.body.classList.remove(NO_PRINT);
-            clear();
-            state('');
-        });
-
-        ['contextmenu', 'copy', 'cut', 'dragstart', 'selectstart'].forEach(function (type) {
-            root.addEventListener(type, function (e) { e.preventDefault(); });
-        });
-
-        guard({ active: function () { return isOpen; }, shield: shield });
-        el.content.addEventListener('click', function () { shield(false); });
-    }
-
     function escapeHtml(text) {
         return String(text).replace(/[&<>"']/g, function (c) {
             return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
@@ -367,11 +265,11 @@
 
     /**
      * View Question Paper (2026-12-21; admin/coe/paper_view/show): the paper on a page of its own,
-     * guarded like the viewer. The server's JSON (the same address the viewer used) adds `sets`
+     * guarded (watermark, cover, no print / copy). The server's JSON (the paper's JSON address) adds `sets`
      * (QuestionPaperStorage::viewSets(): letter, questions, marks, html, key per set) and
      * `sets_mode`: a card per set when there are several, Question Paper | Answer Key when a key
      * came (it comes only to whom may see it), and the selected set's paper or key. A Word paper,
-     * or an answer without `sets`, is shown whole, as in the viewer.
+     * or an answer without `sets`, is shown whole.
      *
      *   CoePaperViewer.page({ url: '…/original', keyOnly: false });   // keyOnly: the evaluator, key only
      */
@@ -487,6 +385,6 @@
             });
     }
 
-    window.CoePaperViewer = { open: open, print: print, page: page };
+    window.CoePaperViewer = { print: print, page: page };
     window.CoePaperGuard = { guard: guard, keepClipboard: keepClipboard, watermark: watermark, report: report, NO_PRINT: NO_PRINT };
 })(window, document, jQuery);

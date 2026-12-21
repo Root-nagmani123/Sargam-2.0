@@ -25,8 +25,8 @@ Each COE change gets a line here; the details live in its section below.
   (`ShowsPaperInViewer::paperPage()`, view `admin/coe/paper_view/show`); the paper comes from the
   existing JSON, which now adds `sets` / `sets_mode` (`QuestionPaperStorage::viewSets()`: letter,
   questions, marks, html, key per set; `AnswerKey::renderSet()`; `PaperSets::stats()` = JS
-  `stats()`, keep in step); `content` unchanged. JS `CoePaperViewer.page()`. `CoePaperViewer.open()`
-  and `partials/paper_viewer_modal` are no longer used. Tests:
+  `stats()`, keep in step); `content` unchanged. JS `CoePaperViewer.page()`. The popup is removed
+  (`partials/paper_viewer_modal`, `CoePaperViewer.open()` and its modal-only CSS deleted). Tests:
   `FacultyQuestionPaperUploadTest::test_view_question_paper_is_a_page_showing_the_paper_and_its_key_set_by_set`.
 
 - **2026-12-18: Rajbhasha's Translate Question Paper offers no OMR Answer Sheet template.** Tester.
