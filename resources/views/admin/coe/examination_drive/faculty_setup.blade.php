@@ -316,7 +316,7 @@
                                 @endif
                             </td>
                             <td>
-                                @php($systemSource = in_array($row['source'], ['Sargam', 'Sargam 2.0', 'Gyan'], true))
+                                @php($systemSource = in_array($row['source'], ['Sargam', 'Sargam 2.0'], true))
                                 <button type="button" class="fedc-fac-open-btn"
                                         data-row-idx="{{ $loop->index }}"
                                         data-faculty="{{ $systemSource ? '' : ($row['sub_coordinators'][0] ?? '') }}"
@@ -684,8 +684,9 @@ $(function () {
 
     var $body = $('#fedcMapBody');
 
-    /* A system-sourced component (Sargam / Sargam 2.0 / Gyan) has no faculty: grey the picker out. */
-    var SYSTEM_SOURCES = ['Sargam', 'Sargam 2.0', 'Gyan'];
+    /* A system-sourced component (Sargam / Sargam 2.0) has no faculty: grey the picker out. Gyan keeps
+       its faculty: only a component's evaluating faculty enter (and apply Gyan) marks, ResultMarksService::entryColumns. */
+    var SYSTEM_SOURCES = ['Sargam', 'Sargam 2.0'];
     $body.on('change', '.fedc-source', function () {
         var source = $(this).val();
         var $btn = $(this).closest('.fedc-map-row').find('.fedc-fac-open-btn');

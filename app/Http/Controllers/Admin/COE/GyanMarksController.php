@@ -97,6 +97,8 @@ class GyanMarksController extends Controller
 
             return ['message' => "{$r['saved']} mark(s) saved as draft in Sargam"
                 .($r['skipped'] ? "; {$r['skipped']} skipped (incomplete, approved or not yours)." : '.')
+                .($r['no_attendance'] ? ' '.count($r['no_attendance']).' not used yet: attendance not marked on Attendance Records ('
+                    .implode(', ', array_slice($r['no_attendance'], 0, 10)).(count($r['no_attendance']) > 10 ? ' …' : '').').' : '')
                 .' Review and approve them in Result Entry.'];
         });
     }

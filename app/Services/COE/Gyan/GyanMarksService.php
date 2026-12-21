@@ -11,6 +11,7 @@ use App\Models\COE\GyanSyncRun;
 use App\Models\ExaminationDrive;
 use App\Models\ExaminationDriveComponentMap;
 use App\Models\User;
+use App\Services\COE\ExamAttendance;
 use App\Services\COE\ResultMarksService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -513,20 +514,32 @@ class GyanMarksService
             throw new GyanException('You are not assigned to marks entry on this component.', 403);
         }
         $allowed = array_flip($sheet['columns'][0]['students']);
+        // Result Entry takes no mark for an OT whose attendance COE has not marked on Attendance
+        // Records yet, and refuses the whole save over one such OT. Leave those OTs out here (as
+        // approved marks are) and name them, so the others' marks are still used.
+        $attendance = (new ExamAttendance($this->results))->forColumns($sheet['columns'])['status'][$key] ?? [];
 
         $preview = $this->preview($ctx);
         $input = [];
         $skipped = 0;
+        $noAttendance = [];
         foreach ($preview['rows'] as $row) {
             if ($row['mark'] === null || ($row['sargam']['approved'] ?? false) || ! isset($allowed[$row['student']])) {
                 $skipped++;
 
                 continue;
             }
+            if (! isset($attendance[(int) $row['student']])) {
+                $noAttendance[] = (string) $row['code'];
+
+                continue;
+            }
             $input[$key][$row['student']] = rtrim(rtrim(number_format($row['mark'], 2, '.', ''), '0'), '.');
         }
         if ($input === []) {
-            throw new GyanException('No complete Gyan marks to use yet. Fetch again once all activities are graded.');
+            throw new GyanException($noAttendance !== []
+                ? 'Attendance is not marked on Attendance Records yet for '.self::codeList($noAttendance).'. COE must mark it before their Gyan marks can be used.'
+                : 'No complete Gyan marks to use yet. Fetch again once all activities are graded.');
         }
 
         $result = $this->results->save($user, $sheet['columns'], $input, false);
@@ -534,6 +547,14 @@ class GyanMarksService
             throw new GyanException($result['errors']['_'] ?? 'Some Gyan marks could not be used: '.implode(' ', array_slice(array_values($result['errors']), 0, 3)));
         }
 
-        return ['saved' => $result['saved'], 'skipped' => $skipped];
+        return ['saved' => $result['saved'], 'skipped' => $skipped, 'no_attendance' => $noAttendance];
+    }
+
+    /** "UC-0001, UC-0002 … and 3 more" */
+    private static function codeList(array $codes, int $show = 10): string
+    {
+        $more = count($codes) - $show;
+
+        return implode(', ', array_slice($codes, 0, $show)).($more > 0 ? " and {$more} more" : '');
     }
 }
