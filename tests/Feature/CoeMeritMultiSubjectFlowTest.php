@@ -22,6 +22,7 @@ use Tests\TestCase;
 class CoeMeritMultiSubjectFlowTest extends TestCase
 {
     use DatabaseTransactions;
+    use Concerns\MarksExamAttendance;
 
     private ExaminationDrive $drive;
 
@@ -105,7 +106,7 @@ class CoeMeritMultiSubjectFlowTest extends TestCase
         $fill = fn (string $s, string $c, string $v) => [$this->key($s, $c) => array_fill_keys($this->ots, $v)];
 
         // Result Entry: the whole course sheet filled and approved (Super Admin enters all).
-        $this->actingAs($this->admin)->postJson(route('admin.coe.faculty-result-entry.save'), [
+        $this->postMarks($this->admin, [
             'course' => $this->drive->course_master_pk,
             'marks' => $fill('A', 'X', '40') + $fill('A', 'Y', '20') + $fill('B', 'Z', '15'),
             'approve' => true,
@@ -142,7 +143,7 @@ class CoeMeritMultiSubjectFlowTest extends TestCase
     private function completeDrive(): void
     {
         $fill = fn (string $s, string $c, string $v) => [$this->key($s, $c) => array_fill_keys($this->ots, $v)];
-        $this->actingAs($this->admin)->postJson(route('admin.coe.faculty-result-entry.save'), [
+        $this->postMarks($this->admin, [
             'course' => $this->drive->course_master_pk,
             'marks' => $fill('A', 'X', '40') + $fill('A', 'Y', '20') + $fill('B', 'Z', '15'),
             'approve' => true,
@@ -199,7 +200,7 @@ class CoeMeritMultiSubjectFlowTest extends TestCase
 
         // The second drive completed too: a second marksheet per OT, numbers carrying on.
         $fill = fn (string $v) => [$other->id.':'.$this->subjects['A'].':'.$this->components['X'] => array_fill_keys($this->ots, $v)];
-        $this->actingAs($this->admin)->postJson(route('admin.coe.faculty-result-entry.save'), [
+        $this->postMarks($this->admin, [
             'course' => $course, 'marks' => $fill('30'), 'approve' => true,
             'component' => $other->id.':'.$this->subjects['A'].':'.$this->components['X'],
         ])->assertOk();

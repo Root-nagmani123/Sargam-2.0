@@ -7,6 +7,11 @@
     $shown = array_values(array_filter($entries, fn ($e) => (bool) $e['mark']?->isLocked() === $isCompleted));
     $filters = array_filter(['course' => $coursePk, 'subject' => $subjectPk, 'component' => $componentKey]);
     $editable = ! $isCompleted && $shown !== [];
+    // Attendance comes from Attendance Records, marked by COE (2026-12-18): an OT not marked there stays a draft on Approve.
+    $notMarked = $isCompleted ? 0 : count(array_filter($shown, fn ($e) => ($e['attendance'] ?? null) === null));
+    $approveText = 'Every mark on this sheet ('.$pendingCount.' pending) whose OT\'s attendance is marked will be saved and locked, and sent to Result Compilation. Approved marks cannot be changed.'
+        .($notMarked ? ' '.$notMarked.' '.($notMarked === 1 ? 'row' : 'rows').' with no attendance marked yet will be kept as a draft.' : '');
+    $attLabels = [\App\Services\COE\ExamAttendance::PRESENT => 'Present', \App\Services\COE\ExamAttendance::ABSENT => 'Absent'];
     // What Generate Unique Code chose to show the faculty (OT Code, Roll Number, OT Name, User
     // Name), one column each after OT Unique Code; '—' on a row whose subject doesn't show it.
     $displayColumns = $displayColumns ?? [];
@@ -29,8 +34,10 @@
 <style>
 .coe-page .rre-table th:last-child,
 .coe-page .rre-table td:last-child { text-align: left; }
-.rre-att { width: 150px; }
-.rre-att.is-absent { background-color: #fef7d6; border-color: #f5e3a3; }
+.rre-att { display: inline-block; min-width: 92px; padding: 4px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; text-align: center; white-space: nowrap; }
+.rre-att--present { background: #e7f6ec; color: #1e7b3c; }
+.rre-att--absent { background: #fef7d6; color: #8a6100; }
+.rre-att--none { background: #eef0f3; color: #475467; }
 .rre-mark { width: 150px; }
 .rre-mark:disabled { background-color: #eef0f3; }
 .rre-mark:disabled::placeholder { color: #344054; opacity: 1; }
@@ -123,6 +130,17 @@
                             @endforeach
                         </select>
                     </div>
+                    {{-- Attendance narrows the rows on screen only (no reload). --}}
+                    <div class="programme-dt-filter-select">
+                        <select id="rreFilterAttendance" class="form-select" aria-label="Attendance">
+                            <option value="">All Attendance</option>
+                            <option value="present">Present</option>
+                            <option value="absent">Absent</option>
+                            @unless ($isCompleted)
+                                <option value="none">Not marked</option>
+                            @endunless
+                        </select>
+                    </div>
                     {{-- Back to every course, subject and component (the tab is kept). --}}
                     <a href="{{ route('admin.coe.faculty-result-entry.index', $isCompleted ? ['tab' => 'completed'] : []) }}"
                        class="btn programme-dt-btn-reset d-inline-flex align-items-center">Remove Filter</a>
@@ -139,6 +157,14 @@
                     </button>
                 </div>
             </div>
+
+            @if ($notMarked > 0)
+                <div class="alert alert-warning d-flex align-items-start gap-2 py-2 mb-3" role="status">
+                    <i class="bi bi-info-circle mt-1" aria-hidden="true"></i>
+                    <div>Attendance is marked by COE on Attendance Records. {{ $notMarked }} {{ $notMarked === 1 ? 'row has' : 'rows have' }} no attendance marked for the exam yet:
+                        you can enter marks, but Approve keeps {{ $notMarked === 1 ? 'it' : 'them' }} as a draft until COE marks the attendance.</div>
+                </div>
+            @endif
 
             <div class="programme-dt-panel">
                 <div class="table-responsive">
@@ -164,12 +190,19 @@
                                     $mark = $e['mark'];
                                     $absent = (bool) $mark?->is_absent;
                                     $marks = $absent ? '' : $two($mark?->marks);
+                                    // Pending: absent only when Attendance Records says so (a draft AB saved before is cleared on save).
+                                    $att = $e['attendance'] ?? null;
+                                    $attAbsent = $att === \App\Services\COE\ExamAttendance::ABSENT;
+                                    $attTitle = $att !== null ? 'Marked by COE on Attendance Records'
+                                        : 'COE has not marked the attendance'.(($e['exam_day'] ?? null) ? ' for the exam on '.\Carbon\Carbon::parse($e['exam_day'])->format('d/m/Y') : '').' yet. The marks stay a draft until it is marked.';
+                                    // The Attendance filter: the sheet's value on Pending, the saved mark on Completed.
+                                    $attFilter = $isCompleted ? ($absent ? 'absent' : 'present') : ($att ?? 'none');
                                     $remark = (string) ($mark?->remarks ?? '');
                                     $label = $e['subject'].' — '.$e['component'];
                                     // OMR component, no mark saved yet: pre-filled from the OMR sheet, saved on Save / Approve.
                                     $omr = $two($e['omr'] ?? null);
                                 @endphp
-                                <tr>
+                                <tr data-attendance="{{ $attFilter }}">
                                     <td>{{ $e['code'] }}</td>
                                     @foreach (array_keys($displayColumns) as $field)
                                         <td>{{ ($e['display'][$field] ?? '') !== '' ? $e['display'][$field] : '—' }}</td>
@@ -187,21 +220,16 @@
                                         @endif
                                     @else
                                         <td>
-                                            <select class="form-select rre-att {{ $absent ? 'is-absent' : '' }}"
-                                                    data-initial="{{ $absent ? 'Absent' : 'Present' }}"
-                                                    aria-label="Attendance of {{ $e['code'] }}, {{ $label }}">
-                                                <option value="Present" @selected(! $absent)>Present</option>
-                                                <option value="Absent" @selected($absent)>Absent</option>
-                                            </select>
+                                            <span class="rre-att rre-att--{{ $att ?? 'none' }}" title="{{ $attTitle }}">{{ $attLabels[$att] ?? 'Not marked' }}</span>
                                         </td>
                                         <td>
                                             <input type="number" inputmode="decimal" min="0" max="{{ $e['max'] }}" step="0.01"
-                                                   class="form-control rre-mark" value="{{ $omr !== '' ? $omr : $marks }}"
+                                                   class="form-control rre-mark" value="{{ $attAbsent ? '' : ($omr !== '' ? $omr : $marks) }}"
                                                    data-key="{{ $e['key'] }}" data-student="{{ $e['student'] }}" data-max="{{ $e['max'] }}"
-                                                   data-initial="{{ $marks }}"
-                                                   @if ($omr !== '') data-omr="{{ $omr }}" title="From the OMR sheet" @endif
-                                                   placeholder="{{ $absent ? 'Not applicable' : '0 - '.$num($e['max']) }}"
-                                                   @disabled($absent)
+                                                   data-initial="{{ $attAbsent ? 'AB' : $marks }}" data-absent="{{ $attAbsent ? 1 : 0 }}"
+                                                   @if ($omr !== '' && ! $attAbsent) data-omr="{{ $omr }}" title="From the OMR sheet" @endif
+                                                   placeholder="{{ $attAbsent ? 'Not applicable' : '0 - '.$num($e['max']) }}"
+                                                   @disabled($attAbsent)
                                                    aria-label="Marks of {{ $e['code'] }}, {{ $label }}, out of {{ $num($e['max']) }}">
                                         </td>
                                         @if ($withRemarks)
@@ -254,7 +282,7 @@
                 <div class="coe-instructions">
                     <h6 class="coe-instructions__title">Instructions &amp; Excel Template</h6>
                     <ul class="coe-instructions__list">
-                        <li><a href="{{ route('admin.coe.faculty-result-entry.template', $filters) }}">Download the template file</a> to ensure your Excel file has the correct format for importing marks. It lists every pending row of this table ({{ $pendingCount }}); fill in Attendance and Marks{{ $withRemarks ? ', and Remarks if any' : '' }}.</li>
+                        <li><a href="{{ route('admin.coe.faculty-result-entry.template', $filters) }}">Download the template file</a> to ensure your Excel file has the correct format for importing marks. It lists every pending row of this table ({{ $pendingCount }}); fill in Marks{{ $withRemarks ? ', and Remarks if any' : '' }}. Attendance is shown from Attendance Records (COE) and is not read back.</li>
                         <li><span class="coe-tip">Tip:</span> Make sure your Excel file matches the template format exactly to avoid import errors. Imported marks are saved as a draft — press Approve once you have checked them.</li>
                     </ul>
                 </div>
@@ -292,6 +320,7 @@ $(function () {
         pdf: '#rreDownloadPdf',
         print: '#rrePrintBtn',
         colvisGrid: '#rreColumnToggleGrid',
+        rowFilters: { '#rreFilterAttendance': 'attendance' },
         // The column set depends on the display options, so each set keeps its own choice.
         colvisKey: @json('coeFacultyResultEntry:hiddenColumns:v3:' . implode('+', array_keys($displayColumns))),
         empty: @json($emptyState)
@@ -327,20 +356,10 @@ $(function () {
     // Every page of the grid, not only the one on screen.
     function rows() { return dt.rows().nodes().to$(); }
     function parts($tr) {
-        return { att: $tr.find('.rre-att'), mark: $tr.find('.rre-mark'), remark: $tr.find('.rre-remark') };
+        return { mark: $tr.find('.rre-mark'), remark: $tr.find('.rre-remark') };
     }
-
-    function setAbsent($tr, absent) {
-        var p = parts($tr);
-        p.att.toggleClass('is-absent', absent);
-        p.mark.prop('disabled', absent).removeClass('is-invalid').attr('title', null)
-            .attr('placeholder', absent ? 'Not applicable' : '0 - ' + p.mark.data('max'));
-        if (absent) { p.mark.val(''); }
-    }
-
-    $(document).on('change', '.rre-att', function () {
-        setAbsent($(this).closest('tr'), $(this).val() === 'Absent');
-    });
+    // Attendance is read from Attendance Records (COE); Absent there = AB (the server makes it so).
+    function isAbsent(p) { return p.mark.attr('data-absent') === '1'; }
 
     $(document).on('input', '.rre-mark', function () {
         var $in = $(this);
@@ -352,11 +371,11 @@ $(function () {
         var marks = {}, remarks = {}, bad = 0;
         rows().each(function () {
             var p = parts($(this));
-            var absent = p.att.val() === 'Absent';
+            var absent = isAbsent(p);
             var value = absent ? 'AB' : $.trim(p.mark.val());
             if (!absent && !validMark(value, parseFloat(p.mark.data('max')))) { bad++; return; }
 
-            var initial = p.att.attr('data-initial') === 'Absent' ? 'AB' : p.mark.attr('data-initial');
+            var initial = p.mark.attr('data-initial');
             var note = WITH_REMARKS ? $.trim(p.remark.val()) : '';
             var noteChanged = WITH_REMARKS && note !== p.remark.attr('data-initial');
             if (value === initial && !noteChanged) { return; }
@@ -381,16 +400,16 @@ $(function () {
         }).done(function (res) {
             // Approve: the marks are locked and listed on Completed, with this sheet's filters.
             if (approve) {
-                Swal.fire({ icon: 'success', title: 'Approved', text: res.message })
-                    .then(function () { reloadSheet('completed'); });
+                // OTs without attendance stay drafts on Pending: land there when nothing was approved.
+                Swal.fire({ icon: res.held ? 'info' : 'success', title: res.approved ? 'Approved' : 'Saved as draft', text: res.message })
+                    .then(function () { reloadSheet(res.approved ? 'completed' : 'pending'); });
                 return;
             }
             // Save as Draft: drafts stay on Pending (still editable), so no reload: the
             // filters, search and page stay as they are; what was sent is now the saved state.
             rows().each(function () {
                 var p = parts($(this));
-                p.att.attr('data-initial', p.att.val());
-                p.mark.attr('data-initial', p.att.val() === 'Absent' ? '' : $.trim(p.mark.val()));
+                p.mark.attr('data-initial', isAbsent(p) ? 'AB' : $.trim(p.mark.val()));
                 if (WITH_REMARKS) { p.remark.attr('data-initial', $.trim(p.remark.val())); }
             });
             Swal.fire({ icon: 'success', title: 'Saved', text: res.message, timer: 2000, showConfirmButton: false });
@@ -410,7 +429,7 @@ $(function () {
     $('#rreApproveBtn').on('click', function () {
         Swal.fire({
             icon: 'question', title: 'Approve marks?',
-            text: 'Every mark on this sheet ({{ $pendingCount }} pending) will be saved and locked, and sent to Result Compilation. Approved marks cannot be changed.',
+            text: @json($approveText),
             showCancelButton: true, confirmButtonText: 'Approve', cancelButtonText: 'Cancel'
         }).then(function (r) { if (r.isConfirmed) { submit(true); } });
     });
@@ -424,9 +443,8 @@ $(function () {
         }).then(function (r) {
             if (!r.isConfirmed) { return; }
             rows().each(function () {
-                var $tr = $(this), p = parts($tr);
-                p.att.val(p.att.attr('data-initial'));
-                setAbsent($tr, p.att.val() === 'Absent');
+                var p = parts($(this));
+                if (isAbsent(p)) { p.remark.val(p.remark.attr('data-initial')); return; }
                 // An OMR cell goes back to its OMR score, not to empty.
                 p.mark.val(p.mark.attr('data-omr') || p.mark.attr('data-initial')).removeClass('is-invalid').attr('title', null);
                 p.remark.val(p.remark.attr('data-initial'));

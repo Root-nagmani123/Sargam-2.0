@@ -108,4 +108,20 @@ class Sheet extends Model
     {
         return (bool) preg_match('/[?#]/', (string) $this->roll_number);
     }
+
+    /**
+     * A failed sheet that lines up with another exam's sheet (named in its error by ProcessOmrSheet):
+     * ['exam' => that Exam] or ['standard' => true]; null otherwise.
+     */
+    public function printedForOtherLayout(): ?array
+    {
+        if ($this->status !== 'failed' || ! $this->error) {
+            return null;
+        }
+        if (preg_match('/\(exam #(\d+)\)/', $this->error, $m) && ($exam = Exam::find((int) $m[1])) && $exam->getKey() !== $this->exam_id) {
+            return ['exam' => $exam];
+        }
+
+        return str_contains($this->error, 'the standard LBSNAA sheet') ? ['standard' => true] : null;
+    }
 }

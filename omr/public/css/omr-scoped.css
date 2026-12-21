@@ -129,6 +129,7 @@ label{display:block;font-weight:600;font-size:13px;margin-bottom:6px;color:var(-
 .omr-app .file.err .bar i{background:var(--bad)}
 .omr-app .file .st{text-align:right;font-weight:600;color:var(--muted)}
 .omr-app .file.done .st{color:var(--ok)} .omr-app .file.err .st{color:var(--bad)}
+.omr-app .file.err .st{grid-column:1/-1;text-align:left;font-weight:500;line-height:1.45}
 
 .omr-app /* answer grid (all data) */
 .grid-table td,.omr-app .grid-table th{padding:6px 7px;font-size:12px;text-align:center}

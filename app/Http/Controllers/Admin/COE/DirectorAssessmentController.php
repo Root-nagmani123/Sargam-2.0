@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin\COE;
 
+use App\Http\Controllers\Admin\COE\Concerns\CachesIndexPage;
 use App\Http\Controllers\Controller;
 use App\Services\COE\DirectorAssessmentService;
 use Illuminate\Http\JsonResponse;
@@ -15,18 +16,69 @@ use Illuminate\Http\Request;
  */
 class DirectorAssessmentController extends Controller
 {
+    use CachesIndexPage;
+
+    /**
+     * Tables the cached sheet reads: table => modified column, or [key column, modified column].
+     * Notices / memos show as counts only, so COUNT / MAX(pk) is enough for them.
+     */
+    private const INDEX_SOURCES = [
+        'coe_evaluation_marks' => 'modified_date',
+        'examination_drives' => ['id', 'modified_date'],
+        'examination_drive_component_maps' => ['id', 'modified_date'],
+        'examination_drive_faculty_maps' => ['id', null],
+        'examination_type_master' => 'modified_date',
+        'component_master' => 'modified_date',
+        'subject_master' => 'modified_date',
+        'faculty_master' => null,
+        'course_master' => 'modified_date',
+        'student_master' => null,
+        'coe_roll_numbers' => 'modified_date',
+        'coe_roll_number_allocations' => 'modified_date',
+        'coe_participant_codes' => 'modified_date',
+        'student_notice_status' => null,
+        'student_memo_status' => null,
+        'discipline_memo_status' => null,
+        'discipline_master' => 'modified_date',
+    ];
+
+    /**
+     * The sheet (index) is cached in Redis (CachesIndexPage, page `evaluation_marks`). Every
+     * write here bumps it; Faculty Result Entry, Examination Drive, Re-exam, Roll Numbers and
+     * Unique Participant Code bump it too. Review (the OT profile) and Save are never cached.
+     */
     public function __construct(private DirectorAssessmentService $assessment)
     {
+        $this->bumpIndexCacheOnWrite(['evaluation_marks']);
     }
 
     /** ?course=<pk>&drive=<id>&subject=<pk>&tab=pending|completed (no course: every course) */
     public function index(Request $request)
     {
-        return view('admin.coe.director_assessment.index', $this->assessment->sheet(
-            $request->integer('course') ?: null,
-            $request->integer('drive') ?: null,
-            $request->integer('subject') ?: null,
-        ) + [
+        $filters = [$request->integer('course') ?: null, $request->integer('drive') ?: null, $request->integer('subject') ?: null];
+        $sources = self::INDEX_SOURCES;
+        if (\App\Services\COE\ReexamService::enabled()) {
+            $sources['coe_reexams'] = ['id', null];
+            $sources['coe_reexam_candidates'] = ['id', null];
+        }
+        // An exam ending by date opens its column at midnight (today in the key); photo URLs carry the host.
+        $keyParts = ['filters' => $filters, 'today' => now()->toDateString(), 'root' => url('/')];
+        $build = function () use ($filters) {
+            $sheet = $this->assessment->sheet(...$filters);
+            // An exam ending at a time opens its column at that minute: the cache must not outlive it.
+            $sheet['_opens_at'] = $this->assessment->nextOpening?->getTimestamp();
+
+            return $sheet;
+        };
+
+        $sheet = $this->cachedIndexData('evaluation_marks', $keyParts, $sources, $build);
+        if (($sheet['_opens_at'] ?? null) !== null && $sheet['_opens_at'] <= now()->getTimestamp()) {
+            self::bumpIndexCache('evaluation_marks');
+            $sheet = $this->cachedIndexData('evaluation_marks', $keyParts, $sources, $build);
+        }
+        unset($sheet['_opens_at']);
+
+        return view('admin.coe.director_assessment.index', $sheet + [
             'tab' => $this->tab($request),
             'remarksMax' => DirectorAssessmentService::REMARKS_MAX,
             'canSave' => \App\Services\COE\ResultMarksService::remarksEnabled(),

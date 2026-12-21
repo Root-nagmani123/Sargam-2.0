@@ -29,6 +29,7 @@ Route::middleware(['web', 'auth', 'menu.permission:coe_omr_evaluation'])
         Route::get('exams/{exam}/omr-sheet/print', [SheetDesignController::class, 'print'])->name('exams.designer.print');
         Route::get('exams/{exam}/key-scan', [ExamController::class, 'keyScan'])->name('exams.key-scan');
         Route::post('exams/{exam}/rescore', [ExamController::class, 'rescore'])->name('exams.rescore');
+        Route::post('exams/{exam}/adopt-design', [ExamController::class, 'adoptDesign'])->name('exams.adopt-design');
 
         Route::get('exams/{exam}/candidates', [CandidateController::class, 'index'])->name('exams.candidates');
         Route::post('exams/{exam}/candidates', [CandidateController::class, 'import'])->name('exams.candidates.import');

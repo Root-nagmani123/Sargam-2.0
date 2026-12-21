@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin\COE;
 
 use App\Exports\COE\EvaluationMarksTemplateExport;
+use App\Http\Controllers\Admin\COE\Concerns\CachesIndexPage;
 use App\Http\Controllers\Controller;
 use App\Imports\COE\EvaluationMarksImport;
 use App\Models\QuestionPaper;
@@ -29,6 +30,8 @@ use Maatwebsite\Excel\Facades\Excel;
  */
 class FacultyResultEntryController extends Controller
 {
+    use CachesIndexPage;
+
     use ShowsPaperInViewer;
 
     public const IMPORT_MAX_MB = 5;
@@ -37,6 +40,8 @@ class FacultyResultEntryController extends Controller
 
     public function __construct(private ResultMarksService $results)
     {
+        // Faculty marks show on Evaluation & Marks (Director Assessment): mark that cached sheet stale.
+        $this->bumpIndexCacheOnWrite(['evaluation_marks']);
     }
 
     /** ?course=<pk>&subject=<pk>&component=<column key>&tab=pending|completed */
@@ -93,9 +98,19 @@ class FacultyResultEntryController extends Controller
             ], 422);
         }
 
-        return response()->json(['message' => $approve
-            ? "Marks approved ({$result['approved']})."
-            : ($result['saved'] ? "Marks saved as draft ({$result['saved']})." : 'Nothing changed.')]);
+        $held = (int) ($result['held'] ?? 0);
+        // Attendance not marked on Attendance Records yet: those OTs stay drafts.
+        $heldNote = $held === 0 ? '' : ($held === 1
+            ? ' 1 OT whose attendance is not marked yet stays as a draft; approve it once the attendance is marked.'
+            : " {$held} OTs whose attendance is not marked yet stay as drafts; approve them once the attendance is marked.");
+
+        return response()->json([
+            'message' => $approve
+                ? "Marks approved ({$result['approved']}).".$heldNote
+                : ($result['saved'] ? "Marks saved as draft ({$result['saved']})." : 'Nothing changed.'),
+            'approved' => $result['approved'],
+            'held' => $held,
+        ]);
     }
 
     /** The whole pending table of the sheet on screen, pre-filled, as the import template. */

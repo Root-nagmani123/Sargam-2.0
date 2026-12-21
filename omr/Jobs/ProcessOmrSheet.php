@@ -65,14 +65,37 @@ class ProcessOmrSheet implements ShouldQueue
                 return;
             }
 
-            if ($result['fit'] < 0.22) {
-                // no known layout lines up: better to stop than to give wrong answers and scores
+            if ($result['fit'] < \Omr\Models\Exam::MIN_FIT) {
+                // no known layout lines up: better to stop than to give wrong answers and scores.
+                // Name the exam whose sheet it lines up with (the sheet page offers its design).
+                $other = $sheet->exam->otherExamLayout($disk->path($sheet->path));
+                $why = 'This scan does not match the layout saved for this exam (score '.$result['fit'].'). ';
+                if ($other && $other['exam_id']) {
+                    $why .= 'It lines up with the OMR sheet of the exam “'.$other['name'].'” (exam #'.$other['exam_id'].'): '
+                        .'it was most likely printed from that exam. Upload it to that exam, or use that exam’s sheet design for this exam.';
+                } elseif ($other) {
+                    $why .= 'It lines up with the standard LBSNAA sheet: it was most likely printed as a standard sheet. '
+                        .'Use the standard sheet for this exam, or print and use this exam’s own sheets.';
+                } else {
+                    $why .= 'Was the sheet printed from a different design, or the design changed after printing? '
+                        .'Set the OMR sheet design back to the printed one, save, and press “Retry failed”.';
+                }
                 $sheet->forceFill([
                     'status' => 'failed',
                     'name_image' => null,
-                    'error' => 'This scan does not match the layout saved for this exam (score '.$result['fit'].'). '
-                        .'Was the sheet printed from a different design, or the design changed after printing? '
-                        .'Set the OMR sheet design back to the printed one, save, and press “Retry failed”.',
+                    'error' => $why,
+                    'correct' => 0, 'wrong' => 0, 'multiple' => 0, 'blank' => 0, 'score' => 0, 'percentage' => 0,
+                ])->save();
+
+                return;
+            }
+
+            // a custom sheet must be the current print of the exam's design (its version mark)
+            if ($problem = $sheet->exam->sheetVersionProblem($result)) {
+                $sheet->forceFill([
+                    'status' => 'failed',
+                    'name_image' => null,
+                    'error' => $problem,
                     'correct' => 0, 'wrong' => 0, 'multiple' => 0, 'blank' => 0, 'score' => 0, 'percentage' => 0,
                 ])->save();
 

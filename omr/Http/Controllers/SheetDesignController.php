@@ -190,6 +190,8 @@ class SheetDesignController extends Controller
         } elseif (in_array($fill = $request->get('fill_series'), $exam->seriesList(), true)) {
             $opt['series_fill'] = $fill; // blank sheets for one booklet series, series bubble already filled
         }
+        // the version mark: a scan is accepted only when it carries this exam's current version
+        $opt['version'] = $exam->sheetVersion();
         $svg = (new SheetDesign())->build($design, $opt)['svg'];
 
         return view('omr::exams.print-custom', compact('exam', 'mode', 'svg', 'copies'));
@@ -208,14 +210,7 @@ class SheetDesignController extends Controller
 
     private function logoData(): ?string
     {
-        $disk = \Illuminate\Support\Facades\Storage::disk(config('omr.disk'));
-        foreach (['png' => 'image/png', 'jpg' => 'image/jpeg'] as $ext => $mime) {
-            if ($disk->exists(self::LOGO_PATH.'.'.$ext)) {
-                return 'data:'.$mime.';base64,'.base64_encode($disk->get(self::LOGO_PATH.'.'.$ext));
-            }
-        }
-
-        return null;
+        return SheetDesign::logoData();
     }
 
     /** Logo printed in the top-left box of every custom sheet (the same logo for all exams). */

@@ -19,11 +19,17 @@
 .ccdc-mini td     { padding:6px 8px;border-bottom:1px solid var(--ds-line);vertical-align:top; }
 /* The CC's per-component slot: highlighted so it reads as the part to fill in. */
 .ccdc-mini th.ccdc-slot-col { background:#dbe8ff;color:#1e3a8a; }
-.ccdc-mini td.ccdc-slot-col { background:#f2f7ff;min-width:250px; }
-.ccdc-slot-line   { display:flex;align-items:center;gap:6px; }
-.ccdc-slot-line + .ccdc-slot-line { margin-top:4px; }
-.ccdc-slot-line span { width:34px;font-size:11px;color:var(--ds-ink-muted);flex:none; }
-.ccdc-slot-line input { font-size:12px;padding:3px 6px;height:auto; }
+.ccdc-mini td.ccdc-slot-col { background:#f2f7ff;min-width:290px; }
+/* Exam Drive Date Confirmation (Figma): Date, then Start time / End time side by side. */
+.ccdc-slot-date   { display:flex;align-items:center;gap:8px; }
+.ccdc-slot-date > span { font-size:12px;color:var(--ds-ink-muted);flex:none;width:30px; }
+.ccdc-slot-times  { display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px; }
+.ccdc-slot-times label { display:block;font-size:12px;color:var(--ds-ink-muted);margin:0 0 2px; }
+.ccdc-slot-col input.form-control { font-size:13px;padding:5px 8px;height:auto;background:#fff; }
+.ccdc-mini th.ccdc-check, .ccdc-mini td.ccdc-check { width:34px;text-align:center; }
+.ccdc-mini .form-check-input { width:18px;height:18px;margin:0;cursor:pointer; }
+.ccdc-approved    { display:inline-block;font-size:11px;font-weight:700;color:#067647;background:#ecfdf3;border:1px solid #abefc6;border-radius:999px;padding:1px 8px;white-space:nowrap; }
+.ccdc-mini tr.is-approved td:not(.ccdc-slot-col) { color:var(--ds-ink-muted); }
 </style>
 @endpush
 
@@ -168,8 +174,10 @@
                          table above, and the drive's dates are taken from them (ccApprove). --}}
                 </div>
                 <div class="modal-footer coe-modal-footer">
-                    <button type="button" class="btn coe-btn coe-btn-cancel" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn coe-btn coe-btn-primary coe-btn--narrow" id="ccdcApproveSubmit">Approve</button>
+                    <button type="button" class="btn coe-btn coe-btn-cancel" id="ccdcCancelBtn" data-bs-dismiss="modal">Cancel</button>
+                    {{-- Save Draft: keeps the slots entered, approves nothing; the submit approves the ticked components --}}
+                    <button type="button" class="btn coe-btn coe-btn-cancel coe-btn-cancel--brand" id="ccdcDraftBtn">Save Draft</button>
+                    <button type="submit" class="btn coe-btn coe-btn-primary" id="ccdcApproveSubmit">Save Draft and Approve selected</button>
                 </div>
             </form>
         </div>
@@ -236,22 +244,18 @@ $(function () {
     var DETAILS_URL = @json(route('admin.coe.cc-examination-drive.details', ['id' => '__ID__']));
 
     /* Full drive details in the Approve window: info, Subject -> Faculty, components. */
-    // From / To date + time pickers for one component, prefilled (ccDetails cc_start / cc_end)
-    // and bounded by the course dates.
+    // Date + Start time + End time for one component (Figma), prefilled from ccDetails cc_start /
+    // cc_end ("Y-m-d\TH:i") and the date bounded by the course (or re-exam) dates.
     function slotInputs(c) {
         var bound = function (attr, v) { return v ? ' ' + attr + '="' + v + '"' : ''; };
-        var lim = bound('min', courseRange[0] ? courseRange[0] + 'T00:00' : '') + bound('max', courseRange[1] ? courseRange[1] + 'T23:59' : '');
-        return '<div class="ccdc-slot-line"><span>From</span><input type="datetime-local" step="60" class="form-control ccdc-slot-start" data-id="' + c.id +
-                   '" data-name="' + esc(c.subject + ' – ' + c.component) + '" value="' + esc(c.cc_start || '') + '"' + lim + '></div>' +
-               '<div class="ccdc-slot-line"><span>To</span><input type="datetime-local" step="60" class="form-control ccdc-slot-end" value="' + esc(c.cc_end || '') + '"' + lim + '></div>';
+        var lim = bound('min', courseRange[0]) + bound('max', courseRange[1]);
+        var start = c.cc_start || '', end = c.cc_end || '';
+        return '<div class="ccdc-slot" data-id="' + c.id + '" data-name="' + esc(c.subject + ' – ' + c.component) + '">' +
+            '<div class="ccdc-slot-date"><span>Date</span><input type="date" class="form-control ccdc-slot-day" value="' + esc(start.slice(0, 10)).replace(/^-$/, '') + '"' + lim + '></div>' +
+            '<div class="ccdc-slot-times"><div><label>Start time</label><input type="time" class="form-control ccdc-slot-from" value="' + esc(start.slice(11, 16)).replace(/^-$/, '') + '"></div>' +
+            '<div><label>End time</label><input type="time" class="form-control ccdc-slot-to" value="' + esc(end.slice(11, 16)).replace(/^-$/, '') + '"></div></div></div>';
     }
 
-    @php
-        $pct = fn (float $v) => rtrim(rtrim(number_format($v, 2), '0'), '.');
-        $passingRule = $pct(\App\Services\COE\ResultMarksService::PASSING_PERCENT) . '% of Max Marks; Bhutan (RBCS, RBFoS, RBPS): '
-            . $pct(\App\Services\COE\ResultMarksService::BHUTAN_PASSING_PERCENT) . '%';
-    @endphp
-    var PASSING_RULE = @json($passingRule);
 
     // View (a drive not pending at CC): the same details, read-only, slots as text.
     var readOnly = false;
@@ -264,28 +268,39 @@ $(function () {
         var $box = $('#ccdcDetails').html('<div class="text-muted small">Loading drive details…</div>');
         $.getJSON(DETAILS_URL.replace('__ID__', id)).done(function (d) {
             // Drives no longer carry a Service; the passing rule (ResultMarksService::passingPercent) shows here instead.
-            var info = [['Drive Name', d.name], ['Course', d.course], ['Passing Marks', PASSING_RULE], ['Examination Type', d.exam_type],
+            // Figma: Drive Name, Course, Service, Examination Type, Term / Academic Session, Drive Dates, Status
+            // (each component's Passing Marks, with Bhutan's, is in the Components table).
+            var info = [['Drive Name', d.name], ['Course', d.course], ['Service', d.service], ['Examination Type', d.exam_type],
                         ['Term', d.term], ['Academic Session', d.session], ['Drive Dates', (d.start_date || '-') + ' – ' + (d.end_date || '-')], ['Status', d.status]];
             var html = '<dl class="ccdc-info mb-0">' + info.map(function (i) { return '<div><dt>' + i[0] + '</dt><dd>' + esc(i[1]) + '</dd></div>'; }).join('') + '</dl>';
             html += '<div class="ccdc-sec-title">Subject &amp; Faculty</div><div class="table-responsive"><table class="ccdc-mini"><thead><tr><th>#</th><th>Subject</th><th>Faculty</th></tr></thead><tbody>' +
                 (d.mapping.length ? d.mapping.map(function (m, i) { return '<tr><td>' + (i + 1) + '</td><td>' + esc(m.subject) + '</td><td>' + esc(m.faculty) + '</td></tr>'; }).join('')
                                   : '<tr><td colspan="3" class="text-muted">No subject mapped.</td></tr>') + '</tbody></table></div>';
-            html += '<div class="ccdc-sec-title">Components</div><div class="table-responsive"><table class="ccdc-mini"><thead><tr><th>#</th><th>Subject</th><th>Component</th><th>Max Marks</th><th>Passing Marks</th><th>Weightage</th><th>Tentative Exam Range</th><th class="ccdc-slot-col">' + (readOnly ? 'Exam Date &amp; Time' : 'Proposed Exam Date &amp; Time<span class="coe-req">*</span>') + '</th><th>Mode</th><th>Exam Type</th><th>Faculty</th></tr></thead><tbody>' +
+            var open = d.components.filter(function (c) { return !c.approved; }).length;
+            var first = readOnly ? '<th>#</th>' : '<th class="ccdc-check"><input type="checkbox" class="form-check-input" id="ccdcTickAll" aria-label="Select all"' + (open ? '' : ' disabled') + '></th>';
+            html += '<div class="ccdc-sec-title">Components</div><div class="table-responsive"><table class="ccdc-mini"><thead><tr>' + first + '<th>Subject</th><th>Component</th><th>Max Marks</th><th>Passing Marks</th><th>Weightage</th><th>Tentative Exam Range</th><th class="ccdc-slot-col">' + (readOnly ? 'Exam Date &amp; Time' : 'Proposed Exam Date &amp; Time<span class="coe-req">*</span>') + '</th><th>Mode</th><th>Exam Type</th><th>Faculty</th></tr></thead><tbody>' +
                 (d.components.length ? d.components.map(function (c, i) {
-                    return '<tr><td>' + (i + 1) + '</td><td>' + esc(c.subject) + '</td><td>' + esc(c.component) + '</td><td>' + esc(c.max_marks) + '</td><td>' + esc(c.passing_marks) +
-                        '</td><td>' + esc(c.weightage) + '</td><td class="text-nowrap">' + esc(c.exam_date) + '</td><td class="ccdc-slot-col">' + (readOnly ? slotText(c) : slotInputs(c)) + '</td><td>' + esc(c.exam_mode) + '</td><td>' + esc(c.exam_type) + '</td><td>' + esc(c.faculty) + '</td></tr>';
+                    // an approved component is locked: its slot as text, a badge instead of the tick
+                    var lead = readOnly ? '<td>' + (i + 1) + '</td>'
+                        : '<td class="ccdc-check">' + (c.approved ? '<span class="ccdc-approved" title="Approved">&#10003;</span>'
+                            : '<input type="checkbox" class="form-check-input ccdc-tick" value="' + c.id + '" aria-label="Approve ' + esc(c.subject + ' – ' + c.component) + '">') + '</td>';
+                    var slot = readOnly || c.approved ? slotText(c) + (c.approved && !readOnly ? '<div class="mt-1"><span class="ccdc-approved">Approved</span></div>' : '') : slotInputs(c);
+                    return '<tr' + (c.approved && !readOnly ? ' class="is-approved"' : '') + '>' + lead + '<td>' + esc(c.subject) + '</td><td>' + esc(c.component) + '</td><td>' + esc(c.max_marks) + '</td><td>' + esc(c.passing_marks) +
+                        '</td><td>' + esc(c.weightage) + '</td><td>' + esc(c.exam_date) + '</td><td class="ccdc-slot-col">' + slot + '</td><td>' + esc(c.exam_mode) + '</td><td>' + esc(c.exam_type) + '</td><td>' + esc(c.faculty) + '</td></tr>';
                 }).join('') : '<tr><td colspan="11" class="text-muted">No components set up.</td></tr>') + '</tbody></table></div>';
+            details = d;
             $box.html(html);
         }).fail(function (xhr) {
             $box.html('<div class="text-danger small">' + esc((xhr.responseJSON && xhr.responseJSON.message) || 'Could not load the drive details.') + '</div>');
         });
     }
 
+    var details = null;
     function setMode(view) {
         readOnly = view;
         $('#ccdcApproveLabel').text(view ? 'Examination Drive Details' : 'Exam Drive Date Confirmation');
-        $('#ccdcApproveSubmit').toggleClass('d-none', view);
-        $modal.find('.coe-btn-cancel').text(view ? 'Close' : 'Cancel');
+        $('#ccdcApproveSubmit, #ccdcDraftBtn').toggleClass('d-none', view);
+        $('#ccdcCancelBtn').text(view ? 'Close' : 'Cancel');
     }
 
     /* View: an approved (or rejected / not yet sent) drive's details, nothing to save. */
@@ -309,25 +324,47 @@ $(function () {
         bootstrap.Modal.getOrCreateInstance($modal[0]).show();
     });
 
-    $('#ccdcApproveForm').on('submit', function (e) {
-        e.preventDefault();
-        if (readOnly || !driveId) { return; }
-        // One slot per component; the same checks as ccApprove, first, for a quicker message.
-        var slots = {}, list = [], problem = null;
+    // Select all: every component not approved yet.
+    $('#ccdcDetails').on('change', '#ccdcTickAll', function () {
+        $('#ccdcDetails .ccdc-tick').prop('checked', this.checked);
+    }).on('change', '.ccdc-tick', function () {
+        var $t = $('#ccdcDetails .ccdc-tick');
+        $('#ccdcTickAll').prop('checked', $t.length && $t.filter(':checked').length === $t.length);
+    });
+
+    /* The slots entered (and, to approve, the ticked components): the same checks as the server,
+       first, for a quicker message. Returns null when something is wrong (already shown). */
+    function collect(approve) {
+        var slots = {}, list = [], problem = null, ticked = [];
         var show = function (d) { var p = d.slice(0, 10).split('-'); return p[2] + '-' + p[1] + '-' + p[0] + (d.length > 10 ? ' ' + d.slice(11, 16) : ''); };
-        $('#ccdcDetails .ccdc-slot-start').each(function () {
-            var $s = $(this), $e = $s.closest('td').find('.ccdc-slot-end'), start = $s.val(), end = $e.val(), name = $s.attr('data-name');
-            $s.add($e).removeClass('is-invalid');
-            if (!problem && (!start || !end)) { problem = 'Enter the proposed exam date and time for ' + name + '.'; (start ? $e : $s).addClass('is-invalid'); }
-            else if (!problem && end <= start) { problem = 'The proposed exam of ' + name + ' must end after it starts.'; $e.addClass('is-invalid'); }
-            else if (!problem && ((courseRange[0] && start.slice(0, 10) < courseRange[0]) || (courseRange[1] && end.slice(0, 10) > courseRange[1]))) {
-                problem = 'The proposed exam of ' + name + ' must be within the ' + rangeWhat + ' (' + show(courseRange[0]) + ' to ' + show(courseRange[1]) + ').';
-                $s.addClass('is-invalid');
+        $('#ccdcDetails .ccdc-tick:checked').each(function () { ticked.push(this.value); });
+        $('#ccdcDetails .ccdc-slot').each(function () {
+            var $w = $(this), id = $w.attr('data-id'), name = $w.attr('data-name');
+            var $d = $w.find('.ccdc-slot-day'), $f = $w.find('.ccdc-slot-from'), $t = $w.find('.ccdc-slot-to');
+            var day = $d.val(), from = $f.val(), to = $t.val(), isTicked = ticked.indexOf(id) !== -1;
+            $d.add($f).add($t).removeClass('is-invalid');
+            if (!day && !from && !to) {
+                if (!problem && approve && isTicked) { problem = 'Enter the proposed exam date and time for ' + name + '.'; $d.addClass('is-invalid'); }
+                return;
             }
-            slots[$s.attr('data-id')] = { start: start, end: end };
-            list.push({ name: name, start: start, end: end, $e: $e });
+            if (!problem && (!day || !from || !to)) {
+                problem = 'Enter the date, start time and end time of ' + name + '.';
+                (!day ? $d : (!from ? $f : $t)).addClass('is-invalid'); return;
+            }
+            var start = day + 'T' + from, end = day + 'T' + to;
+            if (!problem && end <= start) { problem = 'The proposed exam of ' + name + ' must end after it starts.'; $t.addClass('is-invalid'); }
+            else if (!problem && ((courseRange[0] && day < courseRange[0]) || (courseRange[1] && day > courseRange[1]))) {
+                problem = 'The proposed exam of ' + name + ' must be within the ' + rangeWhat + ' (' + show(courseRange[0]) + ' to ' + show(courseRange[1]) + ').';
+                $d.addClass('is-invalid');
+            }
+            slots[id] = { start: start, end: end };
+            list.push({ name: name, start: start, end: end, $e: $t });
         });
-        if (!problem && !list.length) { problem = 'This drive has no components to schedule.'; }
+        // approved components keep their slots: a new one may not overlap them either
+        (details ? details.components : []).forEach(function (c) {
+            if (c.approved && c.cc_start && c.cc_end) { list.push({ name: c.subject + ' – ' + c.component, start: c.cc_start, end: c.cc_end, $e: $() }); }
+        });
+        if (!problem && approve && !ticked.length) { problem = 'Tick the components to approve.'; }
         for (var i = 0; !problem && i < list.length; i++) {
             for (var j = i + 1; j < list.length; j++) {
                 if (list[i].start < list[j].end && list[j].start < list[i].end) {
@@ -336,18 +373,28 @@ $(function () {
                 }
             }
         }
-        if (problem) { Swal.fire({ icon: 'warning', title: 'Check the exam slots', text: problem }); return; }
-        var $btn = $('#ccdcApproveSubmit').prop('disabled', true);
-        $.ajax({ url: BASE + '/' + driveId + '/approve', method: 'PUT', headers: { 'X-CSRF-TOKEN': CSRF },
-                 data: { slots: slots } })
+        if (problem) { Swal.fire({ icon: 'warning', title: 'Check the exam slots', text: problem }); return null; }
+        return { slots: slots, approve: ticked };
+    }
+
+    function send(approve) {
+        if (readOnly || !driveId) { return; }
+        var data = collect(approve);
+        if (!data) { return; }
+        var $btns = $('#ccdcApproveSubmit, #ccdcDraftBtn').prop('disabled', true);
+        $.ajax({ url: BASE + '/' + driveId + (approve ? '/approve' : '/draft'), method: 'PUT', headers: { 'X-CSRF-TOKEN': CSRF },
+                 data: approve ? data : { slots: data.slots } })
             .done(function (res) {
                 bootstrap.Modal.getOrCreateInstance($modal[0]).hide();
                 dt.ajax.reload(null, false);
-                Swal.fire({ icon: 'success', title: 'Approved', text: res.message });
+                Swal.fire({ icon: 'success', title: approve ? 'Approved' : 'Draft saved', text: res.message });
             })
-            .fail(function (xhr) { fail(xhr, 'Could not approve the drive.'); })
-            .always(function () { $btn.prop('disabled', false); });
-    });
+            .fail(function (xhr) { fail(xhr, approve ? 'Could not approve the components.' : 'Could not save the draft.'); })
+            .always(function () { $btns.prop('disabled', false); });
+    }
+
+    $('#ccdcApproveForm').on('submit', function (e) { e.preventDefault(); send(true); });
+    $('#ccdcDraftBtn').on('click', function () { send(false); });
 
     /* Reject: a reason is required; it shows on the status badge. */
     $table.on('click', '.coe-act--reject', function () {

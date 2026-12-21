@@ -31,8 +31,11 @@ class ExportController extends Controller
         return response()->streamDownload(function () use ($exam, $sheets, $withAnswers) {
             $out = fopen('php://output', 'w');
             fwrite($out, "\xEF\xBB\xBF"); // UTF-8 BOM so Excel shows names correctly
-            $head = array_merge(self::SUMMARY, ['Marks (component scale)', 'Max marks (component)', 'Passing marks', 'Result',
-                'Course', 'Examination drive', 'Subject', 'Component']);
+            // Marks (component scale) and Pass / Fail: hidden for now (config omr.show_marks_and_result).
+            $showResult = (bool) config('omr.show_marks_and_result');
+            $head = array_merge(self::SUMMARY, $showResult ? ['Marks (component scale)', 'Max marks (component)', 'Passing marks', 'Result'] : [],
+                ['Course', 'Examination drive', 'Subject', 'Component']);
+            $fixed = count($head);
             if ($withAnswers) {
                 for ($q = 1; $q <= $exam->total_questions; $q++) {
                     $head[] = 'Q'.$q;
@@ -46,7 +49,7 @@ class ExportController extends Controller
                     if (empty($exam->answer_key[$series])) {
                         continue;
                     }
-                    $row = ['', $label, '', '', '', $series === 'default' ? '' : $series, '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', ''];
+                    $row = array_pad(['', $label, '', '', '', $series === 'default' ? '' : $series], $fixed, '');
                     foreach ($exam->answer_key[$series] as $a) {
                         $row[] = $a;
                     }
@@ -60,7 +63,7 @@ class ExportController extends Controller
                     $s->rank ?? '', $s->upload_name, $s->candidate_name, $this->text($s->roll_number), $this->text($s->ot_code), $s->series,
                     $s->statusLabel(), $s->correct, $s->wrong, $s->multiple, $s->blank,
                     $s->score, $max, $s->percentage,
-                    $exam->scaledMarks($s), $exam->max_marks, $exam->passingLabel(), $exam->resultFor($s),
+                    ...($showResult ? [$exam->scaledMarks($s), $exam->max_marks, $exam->passingLabel(), $exam->resultFor($s)] : []),
                     $exam->course, $exam->examination_drive_id, $exam->subject_name, $exam->component_name,
                 ];
                 if ($withAnswers) {

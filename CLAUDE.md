@@ -8,6 +8,88 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-18: CC approves component by component; Exam Drive Date Confirmation redesigned.** Figma
+  "Exam Drive Date Confirmation" (Examination Drive (CC) → Approve). Header: Drive Name, Course, Service,
+  Examination Type, Term, Academic Session, Drive Dates, Status (the Passing Marks rule card is gone; each
+  component's Passing Marks with Bhutan's stays in the table). Components: a tick per row + Select all,
+  **Proposed Exam Date & Time** = Date + Start time + End time (one day; a slot saved over several days
+  opens on its start day), buttons **Cancel / Save Draft / Save Draft and Approve selected**. Decided:
+  **per component**: `PUT cc-examination-drive/{id}/draft` (`ccDraft`) saves the slots entered
+  (`proposed_start_at` / `_end_at`; a half-filled one refused), approves nothing; `…/approve`
+  (`ccApprove`, `approve[]` = component row ids; without it every component, as before) saves the slots
+  and approves the ticked ones (each needs a slot, entered or saved as draft), which are then **locked**
+  (slot shown as text, ✓ badge, ignored if sent again). The drive becomes Approved (dates from all slots,
+  faculty bells, entry-ready bells) **only once every component is**; until then it stays Pending at CC
+  ("(2 of 3 components approved)" in the details' Status). Same checks on every slot (course / re-exam
+  dates, clashes with the course's other drives and among the drive's own slots, approved ones included).
+  Reject clears every component's approval. New columns `examination_drive_component_maps.cc_approved_at` /
+  `cc_approved_by` (**migration `2026_12_18_000002_add_cc_approved_at_to_examination_drive_component_maps_table`**,
+  run on dev by `--path`; components of drives already approved are marked approved). A draft slot is
+  stored where the approved one is, so screens that read the CC slot (re-exam day check, clashes) see it.
+  Not changed: a faculty re-save while pending keeps the approvals. **A component's question paper opens
+  once that component is approved** (`QuestionPaperService::toRow()`: drive approved **or** the component's
+  `cc_approved_at`), and its subject faculty get **"Examination Drive Component Approved"** ("Re-Examination
+  Component Approved"; module `ExaminationDriveApproved`, opens My Question Paper; "The Course Coordinator has
+  approved Law — Oral Presentation (exam …) of <drive>. You can now create the question paper for this
+  component.", `notifyComponentsApproved()`; not on a Director drive). The last approval still sends the
+  drive's "Examination Drive Approved" bell. Tests:
+  `CoeReexamFlowTest::test_the_cc_saves_a_draft_and_approves_component_by_component`.
+
+- **2026-12-18: OMR Edit exam: "Mark key on OMR sheet" (header) only with Answer key type = System.**
+  Tester: it showed with Manual upload picked. The header button (`#markKeyBtn`) is hidden unless the
+  **System** radio is picked (server: `old('key_source')`, then the radios' `show()`), so after a failed
+  key sheet upload the user picks System to click the key on the sheet. The exam page's **OMR sheet**
+  button (design / print) is unchanged. View only. Test: `CoeOmrEvaluationFlowTest::test_the_omr_pages_render_inside_sargam`.
+
+- **2026-12-18: Examination Drive: Academic Session must be a 4-digit year; no SQL in the error popup.**
+  Tester (staging): "ewdsad" gave a raw SQLSTATE 1366 popup (the column is MySQL YEAR, the rule was
+  `string|max:10`). Create / Edit now validate `bail|required|digits:4|integer|between:1901,2155`
+  ("Academic Session must be a year of 4 digits, e.g. 2026."; `SESSION_MESSAGES`); the field takes
+  digits only (max 4). The drive page's error popups (create / update, delete, re-exam) show the
+  server's message only for a 4xx answer, else a general "Could not … Please check the details and try
+  again." (`edcError()`), so a server error's text (SQL) never shows there. Note: the staging server shows
+  SQL in errors because it runs with `APP_DEBUG=true`. Tests:
+  `CoeDirectorDriveSetupFlowTest::test_academic_session_must_be_a_year_and_never_reaches_the_database_as_text`.
+
+- **2026-12-18: OMR New / Edit exam offers only CC-approved examination drives.** Tester: the
+  Examination drive list showed pending and not-sent drives too. `DriveCourseLink::all()` now gives
+  `approved` (`cc_status` = approved) per drive; `ExamController::masterData()` keeps only the component
+  rows of approved drives (the edited exam keeps its own link, `$keepMap`), so Drive / Subject / Component
+  list only those. Saving a component of a drive not approved is refused ("This examination drive is not
+  approved by the Course Coordinator yet. Only approved drives can be linked.", `approvedDrive()`); an
+  exam linked before keeps its link. Closed drives that are approved still show. Tests:
+  `CoeOmrEvaluationFlowTest::test_new_exam_offers_only_cc_approved_drives_and_refuses_another`.
+
+- **2026-12-18: OMR: a scan must be the current print of the exam's own sheet design (version mark).**
+  Tester: after the design (logo, heading, text …) is changed and saved, scans of sheets printed
+  before must be refused at upload. Layout fit cannot see a text / logo change, so every print of a
+  custom design (`SheetDesignController::printCustom`) now carries a **sheet version mark**: 16 small
+  squares on the top marker line between the corner marks (start + 14 bits + stop, `SheetDesign::VERSION_*`,
+  `<g data-omr-version>`), version = `SheetDesign::version($design, $logo)` (crc32 of the design merged
+  with defaults, keys sorted at every level since the JSON column reorders nested keys, + the logo's md5
+  when the logo box is on; **the exam date is not in it**, so a design adopted from another exam keeps
+  its version). `OmrEngine::process()` returns `version` (`readVersion()`: present / value / fills;
+  null for the legacy geometry). `Exam::sheetVersionProblem()`: no mark → "Not the current print of this
+  exam’s OMR sheet: it has no sheet version mark …", other version → "… printed from an older version of
+  the design (…; sheet version X, current Y) …". Refused at upload (`UploadController::chunk`, sync image
+  scans: deleted, 422, logged "not the current print of the sheet"), else `ProcessOmrSheet` fails the
+  sheet with the same text. **Sheets printed before this change have no mark and are refused: print
+  them again** (switch off with env `OMR_SHEET_VERSION_CHECK=false`, `omr.sheet_version_check`). The
+  standard LBSNAA sheet (no custom design) is not checked; a key sheet upload (`saveKey`) is not checked;
+  a new logo changes every custom exam's version. Test fixtures `tests/fixtures/omr/custom_sheet_{marked,unmarked}.jpg`
+  (new-sheet defaults, no logo, 150 dpi). Tests:
+  `CoeOmrEvaluationFlowTest::test_a_scan_of_an_older_print_of_the_custom_design_is_refused_at_upload`.
+
+- **2026-12-18: OMR key sheet printed from another sheet design is named, and the exam can take it.**
+  Tester (exam 234, standard sheet): a key sheet printed from exam 21's 10-question design read
+  "no answer was found" (fit 0.016). `ExamController::saveKey` now checks a key scan whose fit is below
+  `Exam::MIN_FIT` with `Exam::otherExamLayout()` (as answer sheets, 2026-12-17) and says "it was printed
+  from the sheet design of the exam “X” (exam #N)" / "it is the standard LBSNAA sheet …"
+  (`keyLayoutProblem()`); the key is not changed. The edit page then shows **Use the sheet design of “X”
+  for this exam** / **Use the standard LBSNAA sheet** (flash `key_other_layout`), which posts
+  `adopt-design` with `back=edit` and returns to the edit page to upload the key again. Tests:
+  `CoeOmrEvaluationFlowTest::test_a_key_sheet_printed_from_another_design_names_it_and_the_exam_can_take_that_design`.
+
 - **2026-12-21: Question Paper Approval (CC): the ticked users see the paper and key only after Freeze +
   CC approval.** Tester. An objective paper whose faculty made the "Who can see your answer Key" choice
   (`QuestionPaper::isGated()`: key + `answer_key_viewers` not NULL) is now shown to the ticked users
@@ -49,7 +131,7 @@ Each COE change gets a line here; the details live in its section below.
   The evaluator's page shows the cards and the key only, in a new tab (unsaved marks stay). Routes
   `GET faculty-question-paper/{paper}/view/{which}`, `my-question-paper/{paper}/view/{which}`,
   `question-paper/{paper}/view/{which}` (which = original|translated), `faculty-result-entry/
-  answer-key/{map}/view`; each checks as its JSON does and renders only the shell
+answer-key/{map}/view`; each checks as its JSON does and renders only the shell
   (`ShowsPaperInViewer::paperPage()`, view `admin/coe/paper_view/show`); the paper comes from the
   existing JSON, which now adds `sets` / `sets_mode` (`QuestionPaperStorage::viewSets()`: letter,
   questions, marks, html, key per set; `AnswerKey::renderSet()`; `PaperSets::stats()` = JS
@@ -85,6 +167,63 @@ Each COE change gets a line here; the details live in its section below.
   Tests: `FacultyQuestionPaperUploadTest::test_the_answer_key_is_seen_only_by_whom_the_faculty_ticks`.
   Dev DB note: `model_has_permissions` has its primary key on `permission_id` only, so one permission
   can be held directly by one user only; tests give permissions through a role.
+
+- **2026-12-18: Attendance Records: COE marks exam attendance; Result Entry reads it from there.**
+  Replaces the 2026-12-17 link to the timetable attendance module (decided: that module no longer
+  feeds Result Entry). New screen **COE → Examination Management → Attendance Records**
+  (`GET/POST admin/coe/attendance-records`, `AttendanceRecordController`, `menu.permission:coe_attendance_records`;
+  menu row and the role grant are made in the UI). One row per OT × paper (Roll Number, OT Name - OT
+  Code, Course, Subject / Component + drive, Exam Date, Present / Absent radios, Remarks), Active /
+  Archived tabs by course (`CourseMaster::activeRunning`), filters Course / Subject / Component
+  (reload) and Attendance (on screen), Download CSV / Excel / PDF, Print, Reset the data, "Mark the
+  rest Present" (ticks unmarked rows shown, not saved), **Save Attendance Details** (JSON, only
+  changed rows, all or nothing). Papers: every component of an Active + CC-approved drive (re-exams:
+  their OTs) **from the exam's day** (slot start, else `exam_date`, else drive start;
+  `ResultMarksService::attendanceColumns()` / `examStarted()`), not the Director row. An OT whose
+  marks the faculty approved is **locked** (decided; re-checked under lock on save). Stored in the new
+  `coe_exam_attendance` (drive + subject + component + OT, `status` 1 Present / 2 Absent, `remarks`;
+  no row = not marked; **migration `2026_12_19_000001_create_coe_exam_attendance_table`**), model
+  `COE\AttendanceRecord`, rules in `ExamAttendance` (`forColumns`, `sheet`, `save`). Result Entry
+  is unchanged otherwise (Absent = AB / "Not applicable", Not marked = draft on Approve) and gained an
+  **Attendance** filter (on screen). `coe-grid.js` exports a radio cell as the picked one's
+  `data-label`. Tests: `CoeResultManagementFlowTest::test_coe_marks_attendance_on_attendance_records`,
+  `test_attendance_comes_from_attendance_records_and_unmarked_ots_stay_drafts`
+  (`tests/Feature/Concerns/MarksExamAttendance` now writes `coe_exam_attendance`).
+
+- **2026-12-18: Venue Allocation: several Chief / Invigilator / Assistant per room.** Add / Edit
+  Invigilators' Chief Invigilator, Invigilator and Assistant Invigilator cells are dropdowns with a
+  checkbox per name (Select2 multiple, list stays open, names as chips); no limit (decided). MTS stays
+  one per room (`INVIGILATOR_ROLES` `max`). Stored one row per person in the new
+  `coe_seat_plan_venue_invigilator_members` (room, `role`, `faculty_pk` | `employee_pk`; **migration
+  `2026_12_18_000001_create_coe_seat_plan_venue_invigilator_members_table`**, which copies the old
+  rows); `coe_seat_plan_venue_invigilators` is left in place, no longer read or written. Read through
+  `VenueAllocationController::invigilatorsOf()` (room => role => [pks]). Request: a role as a pk or a
+  list of pks. Rules unchanged otherwise: one role per person in a room, one room a day, Offline
+  Objective none, Online Objective no Assistant. The header picker ticks a person into every room of
+  the subject where free (unticking takes them off again). **Frozen plan:** nobody assigned can be
+  taken off (no × on their chip), people can be added to any role (MTS only when empty), so Edit
+  Invigilators is offered on every frozen row (was: only with an empty role, which no longer means
+  "someone cancelled"); each added person gets "Invigilation duty assigned". Cancel Duty removes only
+  that person. View / Print list one line per person (Print: a signature row each). Tests:
+  `CoeVenueAllocationFlowTest::test_a_room_takes_several_chief_invigilators_and_assistants_but_one_mts`,
+  `test_a_frozen_plan_keeps_its_invigilators_and_takes_more`.
+
+- **2026-12-17: Result Entry: attendance comes from the attendance module.** _(Replaced 2026-12-18: COE marks it on Attendance Records; the timetable is no longer read.)_ Faculty Result Entry
+  no longer takes Present / Absent from the faculty. `ExamAttendance::forColumns()` reads the OT's
+  attendance on a **timetable session of the drive's course + the component's subject on the exam
+  day** (CC slot, else Tentative Exam Range, else `exam_date`..`exam_end_date`; a session overlapping
+  the exam time first, then the newest) from `course_student_attendance`: `'3'` = Absent, `'1','2','4'
+..'7'` = Present, `'0'` / no row = **Not marked** (decided). The Attendance column is read-only
+  (Present / Absent / Not marked; tooltip says whether the timetable has no session at all). Absent
+  there → the mark is AB (input disabled; typed marks ignored; any save gives AB to every open cell of
+  an absent OT); 'AB' for anyone else → 422; a draft AB saved before is cleared. **Approve locks only
+  OTs whose attendance is marked**; a Not marked OT keeps its marks as a **draft** (`save()['held']`,
+  told in the reply and the confirm) until the attendance staff mark it in the attendance module
+  (COE does not; decided), then the faculty approves it. Import ignores the file's Attendance column
+  (template shows it, grey). No exam has a timetable session on dev yet, so every row reads Not marked
+  there. Tests: `CoeResultManagementFlowTest::test_attendance_comes_from_the_attendance_module_and_unmarked_ots_stay_drafts`;
+  tests that enter marks mark attendance first (`tests/Feature/Concerns/MarksExamAttendance`,
+  `attendFor()` / `postMarks()`).
 
 - **2026-12-17: Faculty saves the question paper as a draft before uploading.** Tester: writing every
   set and its answer key in one go is too much. Add Question Paper / Edit Original Paper / Edit &
@@ -133,6 +272,57 @@ Each COE change gets a line here; the details live in its section below.
   the server reads the paper as uploaded (no PHP twin, no migration). Code: `coe-paper-sets.js`
   `addQuestion()` / `removeQuestion()` (`numberOf` exported), `question_paper_editor.blade.php`
   `editQuestion()` / `followUndo()`, CSS `.coe-qp-qbtn`.
+
+- **2026-12-17: OMR marks reach Result Entry: roll numbers without separators, marks as the OMR exam shows.**
+  Testing drive 533: (1) Sargam roll numbers carry "-" ("MC--001") but a sheet bubbles only letters
+  and digits (roll prefixes are A–Z / 0–9, `SheetDesign`), so it reads "MC001" and **no sheet ever
+  matched** an OT. `OmrMarks` now matches on `OmrMarks::rollKey()` (letters and digits, upper case)
+  on both sides; two OTs equal after that get no OMR mark. (2) Result Entry took the raw `score`
+  (questions right × marks), while the OMR exam shows and passes on **Marks /max** (`Exam::scaledMarks()`,
+  percentage × the exam's max marks): 4 of 10 right on a 90-mark paper pre-filled 4, the OMR page said 36. Now the same as the OMR page (raw score only when the exam has no max marks). Tests:
+  `CoeOmrMarksFlowTest::test_a_sheet_matches_the_roll_number_without_its_separators`,
+  `test_the_mark_is_the_omr_exams_marks_out_of_its_max`. (3) New / Edit Exam: **Answer key type** (`key_source`):
+  **Manual upload** (scanned key sheet), **Input** (typed main / series keys), **CSV** or **System**
+  (click the answers on the OMR sheet; on create the designer opens after Create); list `$keySources`
+  in `exams/form.blade.php` (comment a line out to hide a type). Only the
+  picked section is shown and sent (disabled fieldsets), and only it changes the key
+  (`ExamController::saveKey`): the rest of the key is kept, fitted to the question count (it used to be
+  rebuilt from the typed boxes, so a save without them would wipe it). A request without `key_source`
+  reads every way, as before. Test:
+  `CoeOmrEvaluationFlowTest::test_only_the_picked_answer_key_type_changes_the_key`. (4) Key sheet
+  upload messages (tester: 0 answers read showed as a green "Key sheet read" listing all 150 questions,
+  and the empty key replaced the old one): **nothing read = an error** (red `err`, "The answer key sheet
+  could not be read: no answer was found … The key was not changed."), the key and the earlier key
+  sheet kept; success reads "Answer key uploaded: N of M answers read into the main key." and names at
+  most 10 questions ("… and N more"). The key sheet is stored under a new name, so the old one is
+  deleted only after the new one reads. Test:
+  `CoeOmrEvaluationFlowTest::test_an_unreadable_key_sheet_is_an_error_and_keeps_the_key`. (5) **A scan
+  printed from another exam's sheet** (tester: "does not match the layout … score 0.016"; the sheet's
+  header named another exam): when no layout of the exam fits (`Exam::MIN_FIT` 0.22), `ProcessOmrSheet`
+  tries the other exams' current designs and the standard sheet (`Exam::otherExamLayout()`: the exam it
+  matched last first (cache `omr:other-layout:<exam>`, a day), then the same course, then the newest; at
+  most 15 layouts within 20 s, ~1.5 s each; stops at fit ≥ 0.5) and names it in the error ("… lines up
+  with the OMR sheet of the exam “X” (exam #N) …"; `Sheet::printedForOtherLayout()` reads it back). The
+  failed sheet's page then offers **Use the sheet design of “X” for this exam** / **Use the standard LBSNAA
+  sheet** and **Open “X”**: `POST omr/exams/{exam}/adopt-design` (`ExamController::adoptDesign`, `from` =
+  exam id or `standard`): copies that design (the replaced one kept as an earlier layout; not when
+  switching to standard), sets the question count to it, fits the key, reads the failed sheets again,
+  logged. Test:
+  `CoeOmrEvaluationFlowTest::test_a_scan_of_another_layout_is_refused_at_upload_and_a_failed_sheet_can_take_its_design`.
+  (6) **Checked at upload** (tester: the error came only after processing; decided: refuse the file):
+  `UploadController::chunk`, an image scan read during the upload (`omr.queue_connection` sync, the
+  default) that fails the layout check is **deleted, not kept**, and answers 422 with the reason, shown in
+  red on that file's row ("Not this exam’s OMR sheet: it was printed from the exam “X”. Upload it to that
+  exam, or change this exam’s OMR sheet design …"; standard sheet / no match variants); logged. PDFs (split
+  into pages) and a non-sync queue are not checked at upload (they fail as before). A refused row's
+  message spans the row (`omr.css` → `omr-scoped.css`, regenerated with `omr/tools/scope-css.php`). The
+  sheet-page button of (5) still serves sheets that fail later (Retry failed after a design change).
+  (7) **No Marks /max or Pass / Fail on the OMR exam results page for now** (client: the marks go to
+  the faculty's Result Entry, Pass / Fail comes later from Merit & Ranking): the page's Marks /max and
+  Result columns, the header's "pass …" and the CSV export's Marks (component scale) / Max marks
+  (component) / Passing marks / Result columns are hidden behind `omr.show_marks_and_result`
+  (env `OMR_SHOW_MARKS_RESULT`, default off; code kept). Result Entry still gets the marks. Test:
+  `CoeOmrEvaluationFlowTest::test_the_results_page_and_export_leave_out_marks_and_result_unless_switched_on`.
 
 - **2026-12-17: Rajbhasha translates in the set cards; the answer key is never shown to Rajbhasha.**
   Tester: Rajbhasha's Translate page showed one paper, not the sets the faculty sees. (1) Rajbhasha's
@@ -424,6 +614,53 @@ Each COE change gets a line here; the details live in its section below.
   start; end still the course end), and checks the same before posting. Edit Re-exam gets the
   server's message only. Test fixtures open their course dates wide (rolled back). Tests:
   `CoeReexamFlowTest::test_reexam_dates_sit_inside_the_course_after_the_main_drive`.
+
+- **2026-12-11: Evaluation & Marks (Director Assessment) sheet is cached in Redis** (page
+  `evaluation_marks`, `Concerns\CachesIndexPage`). `DirectorAssessmentController::index()` caches
+  `DirectorAssessmentService::sheet()` per course + drive + subject filter (both tabs share it; key
+  also has today's date and `url('/')`, since rows carry photo URLs). A column opens when its exam
+  slot ends, to the minute: `columns()` now records the next such minute in `$nextOpening`, the
+  cached sheet keeps it (`_opens_at`) and is rebuilt once that minute has passed. Epoch bumped by
+  every write here and of Faculty Result Entry, Examination Drive, Re-exam, Roll Numbers and Unique
+  Participant Code; fingerprint `INDEX_SOURCES` (marks, drives, component / faculty maps, masters,
+  students, roll numbers, UPC, notices / memos, `coe_reexams`, `coe_reexam_candidates`). Not cached:
+  review (OT profile), save. Note: a cache hit skips `entryDrives()` → `ensureRows()`, which only
+  adds Director rows after CC approval, and CC approval bumps the cache. Tests:
+  `CoeDirectorAssessmentFlowTest::test_the_cached_sheet_follows_every_change`.
+
+- **2026-12-11: Venue Allocation list is cached in Redis** (page `venue_allocation`, same
+  `Concerns\CachesIndexPage`; `indexData()`: rows, filter options, Map Seating Plan drives, buildings,
+  room tree; key has scope + today's date). `canUnfreeze` is per user and never cached. Its epoch is
+  bumped by every write of Venue Allocation (incl. Cancel Duty) **and** of Examination Drive, Re-exam,
+  Roll Numbers, Laptop & Scriber Seats, COE Building / Floor / Room (each now has a constructor
+  calling `bumpIndexCacheOnWrite(['venue_allocation'])`). Fingerprint: the seat-plan tables, layouts,
+  course, venue (`venue_id`), Room Master / building / floor, exam building / floor, drives and
+  component maps (`id`), roll allocations, `coe_reexams`. Trait tables may now give
+  `[key column, modified column]`. A raw DB edit (no screen, no modified date) shows within the TTL
+  (`CoeReexamSeatingFlowTest` bumps by hand after one). Not cached: components, drive, invigilators,
+  edit / view / print / export, My Invigilation Duty, My Exam Seat. Tests:
+  `CoeVenueAllocationFlowTest::test_the_cached_list_follows_every_change` (skips while the fixture's
+  first component map has no unnumbered batch, as every test of that class does on today's dev DB).
+
+- **2026-12-11: OT Laptop Status list is cached in Redis too; both pages share
+  `Concerns\CachesIndexPage`.** `cachedIndexData($page, $keyParts, $tables, $build)` caches what
+  index() renders (key `coe:<page>:index:v1:*`, TTL `COE_<PAGE>_CACHE_SECONDS` default 300, off with
+  `COE_<PAGE>_CACHE_ENABLED=false`; store from `RedisBackedCache`, Redis down = database). The key
+  holds the page's epoch (`coe:<page>:list_epoch`, bumped after every non-GET request by
+  `bumpIndexCacheOnWrite()` in the constructor) and a source fingerprint (COUNT / MAX(pk) /
+  MAX(modified_date) per table), so changes from other screens show on the next load; an edit that
+  moves none of those shows within the TTL. OT Laptop Status (`indexData()`: rows, filters, Add Single
+  Record courses; key also has scope + today's date; the scriber list is not cached) is bumped by its
+  own writes and by Roll Numbers'; the OT's Laptop Declaration and Scriber's Master show through the
+  fingerprint. Not cached: participants, scribers, templates, every write. Tests:
+  `CoeLaptopDeclarationFlowTest::test_the_cached_list_follows_every_change`.
+
+- **2026-12-10: Roll Numbers list is cached in Redis.** `RollNumberController::index()` caches
+  `indexData()` (rows, filter options, Generate pickers) per scope (page `roll_number`, see
+  2026-12-11 for the mechanism; fingerprint: student_master, student_master_course\_\_map,
+  course_master, service_master, cadre_master, coe_roll_numbers, allocations). Generate, Import and
+  every other write read and write the database directly. Tests:
+  `CoeRollNumberFlowTest::test_the_cached_list_follows_every_change`.
 
 - **2026-12-07: Invigilators can cancel their duty; COE fills the empty role on a frozen plan.**
   My Invigilation Duty has **Cancel Duty** (faculty in any of the three roles, MTS; the Assistant
@@ -1199,7 +1436,7 @@ Masters (type, term, component, building/floor/room, subject max marks,
   `coe_faculty_result_entry`, `coe_merit_ranking`, `coe_marks_moderation`,
   `coe_evaluation_marks` (Evaluation & Marks / Director Assessment),
   `coe_signature_master`, `coe_marksheet_generation`, `coe_verified_marksheet`,
-  `coe_omr_evaluation` (OMR Evaluation, every `omr/` route).
+  `coe_omr_evaluation` (OMR Evaluation, every `omr/` route), `coe_attendance_records`.
 - **Not enforced (`auth` only):** all Master Data routes, Examination Drive (admin,
   faculty, CC, COE), Roll Numbers, UPC, Laptop & Scriber Seats, OT Laptop Status,
   Venue Allocation, My Invigilation Duty / My Exam Seat / My Marksheet (each shows only the user's own data), Scriber Master,
@@ -1466,6 +1703,9 @@ system row excluded); the subject's faculty writes them all.
   desk: laptop desk if needed (else Room Master laptop count caps it), scriber desk for
   scriber OTs, seat gap first. The seat becomes `is_manual`; the OT's
   `coe_seat_plan_venue_ots` listing follows them. Other OTs are not re-seated.
+- **Invigilators** (`coe_seat_plan_venue_invigilator_members`, one row per person, since 2026-12-18):
+  several Chief / Invigilator / Assistant (faculty) per room, one MTS (employee); read with
+  `invigilatorsOf()`, never the old `coe_seat_plan_venue_invigilators` columns.
 - Saving is **blocked if any OT is left without a seat**; freeze (publish) also needs
   zero unseated. Manual rows hide OTs/rooms already picked in other rows (client-side,
   re-checked on the server). **Unfreeze** (COE / Super Admin, 2026-12-07) reopens a frozen plan.
@@ -1477,8 +1717,9 @@ All rules in `ResultMarksService` (RMS) and `MarksModeration`.
 - **Result Entry (Faculty)** (`FacultyResultEntryController`, `coe_evaluation_marks`):
   open for drives that are Active **and** CC-approved, components whose exam date has
   passed. One column per drive:subject:component. Values: number ≤ component
-  `max_marks` (2 decimals), `AB` = absent, blank clears. Status 1 Draft / 2 Approved;
-  Approve needs every cell on the filtered sheet filled and **locks permanently**.
+  `max_marks` (2 decimals), blank clears; `AB` = absent **only from Attendance Records**, which
+  COE marks (`ExamAttendance`, `coe_exam_attendance`, 2026-12-18). Status 1 Draft / 2 Approved; Approve needs every cell of the
+  OTs whose attendance is marked filled, **locks them permanently**, and leaves Not marked OTs as drafts.
   Faculty see OTs per their assigned codes; COE staff (no faculty row) see everything.
   Excel import saves as draft only. `EvaluationMarksController` is an old mock (sample
   data, no table).
@@ -1500,7 +1741,7 @@ All rules in `ResultMarksService` (RMS) and `MarksModeration`.
   processed / review / failed → verified (only `verified` has been checked by a person).
   `OmrMarks::scores()` (read-only; off while either table is missing) feeds Result Entry
   for components whose Evaluation Through is `OMR`: sheet
-  `roll_number = coe_roll_numbers.roll_number` (`ot_code` alone is not unique across
+  `roll_number = coe_roll_numbers.roll_number` compared on letters and digits only (`rollKey()`, 2026-12-17) (`ot_code` alone is not unique across
   courses; roll numbers need not be frozen), `verified` only, latest sheet (highest `id`)
   wins, negative score → 0. The OMR sheet must carry the Sargam roll number, else the OT
   gets no score (no error). `ResultMarksService::entries()` gives it as `omr` only to a cell with **no

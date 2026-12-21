@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin\COE;
 
 use App\Exports\COE\RollNumberImportTemplateExport;
+use App\Http\Controllers\Admin\COE\Concerns\CachesIndexPage;
 use App\Http\Controllers\Controller;
 use App\Imports\COE\RollNumberImport;
 use App\Models\CourseMaster;
@@ -39,6 +40,8 @@ use Maatwebsite\Excel\Facades\Excel;
  */
 class RollNumberController extends Controller
 {
+    use CachesIndexPage;
+
     /** Scope tabs. `all` is the landing tab. */
     public const SCOPES = ['all', 'generated', 'frozen'];
 
@@ -64,11 +67,50 @@ class RollNumberController extends Controller
     /** Prefix characters accepted everywhere a prefix is typed. */
     private const PREFIX_REGEX = 'regex:/^[A-Za-z0-9\-\/]+$/';
 
+    /**
+     * index() is cached in Redis (CachesIndexPage, page `roll_number`). Every write here
+     * bumps this list's epoch, OT Laptop Status's (its rows show the roll number) and
+     * Venue Allocation's (its drives need roll numbers).
+     */
+    public function __construct()
+    {
+        $this->bumpIndexCacheOnWrite(['roll_number', 'ot_laptop_status', 'venue_allocation', 'evaluation_marks']);
+    }
+
     public function index(Request $request)
     {
         $scope = in_array($request->query('scope'), self::SCOPES, true)
             ? $request->query('scope') : 'all';
 
+        $data = $this->cachedIndexData('roll_number', ['scope' => $scope], [
+            'student_master' => null,
+            'student_master_course__map' => 'modified_date',
+            'course_master' => 'modified_date',
+            'service_master' => 'modified_date',
+            'cadre_master' => 'modified_date',
+            'coe_roll_numbers' => 'modified_date',
+            'coe_roll_number_allocations' => 'modified_date',
+        ], fn () => $this->indexData($scope));
+
+        return view('admin.coe.roll_number.index', array_merge($data, [
+            'scope' => $scope,
+            'rows' => collect($data['rows']),
+            'courses' => collect($data['courses']),
+            'activeCourses' => collect($data['activeCourses']),
+            'filterCourses' => collect($data['filterCourses']),
+            'filterServices' => collect($data['filterServices']),
+            'filterCadres' => collect($data['filterCadres']),
+            'filterBatches' => collect($data['filterBatches']),
+        ]));
+    }
+
+    /**
+     * Everything index() renders, as plain arrays so it can sit in the cache.
+     *
+     * @return array<string, mixed>
+     */
+    private function indexData(string $scope): array
+    {
         $writer = app(RollNumberWriter::class);
 
         $rows = $this->filteredQuery($scope)->get()->map(function (StudentMaster $student) use ($writer) {
@@ -124,18 +166,17 @@ class RollNumberController extends Controller
             $batchesByCourse[$c->pk] ??= [(int) trim((string) $c->course_year) ?: (int) now()->year];
         }
 
-        return view('admin.coe.roll_number.index', [
-            'scope' => $scope,
-            'rows' => $rows,
-            'filterCourses' => $optionsFrom('course_pk', 'course'),
-            'filterServices' => $optionsFrom('service_pk', 'service'),
-            'filterCadres' => $optionsFrom('cadre_pk', 'cadre'),
-            'filterBatches' => $rows->pluck('batch')->filter()->unique()->sortDesc()->values(),
+        return [
+            'rows' => $rows->values()->all(),
+            'filterCourses' => $optionsFrom('course_pk', 'course')->all(),
+            'filterServices' => $optionsFrom('service_pk', 'service')->all(),
+            'filterCadres' => $optionsFrom('cadre_pk', 'cadre')->all(),
+            'filterBatches' => $rows->pluck('batch')->filter()->unique()->sortDesc()->values()->all(),
             // Every course that has participants with a batch — the Generate and Add
             // Single Record pickers, with the batches each course actually has.
-            'courses' => $courseBatches['courses'],
+            'courses' => $courseBatches['courses']->all(),
             // Generate and Add Single Record create roll numbers, so only running courses.
-            'activeCourses' => $activeCourses,
+            'activeCourses' => $activeCourses->all(),
             'courseBatches' => $batchesByCourse,
             // Generate shows the OTs of the picked course + batch before numbering (as UPC does).
             'courseBatchCounts' => $courseBatches['counts'],
@@ -147,7 +188,7 @@ class RollNumberController extends Controller
                 fn (string $key) => app(RollNumberAllocator::class)->appliesRules($key)
             )),
             'otCodeStrategy' => RollNumberAllocation::STRATEGY_SEQUENTIAL_BY_OT_CODE,
-        ]);
+        ];
     }
 
     /**

@@ -264,4 +264,32 @@ class CoeOmrMarksFlowTest extends TestCase
         $save([$row('OMR', 'OMR'), $row('OMR', 'OMR')])->assertStatus(422)->assertJsonFragment(['message' => 'Each component can be added only once: '.$name('OMR').'.']);
         $this->assertSame($after, $ids());
     }
+
+    public function test_a_sheet_matches_the_roll_number_without_its_separators(): void
+    {
+        [$a, $b] = $this->ots;
+        // A sheet can bubble only letters and digits: "MC--001" comes back as "MC001", lower or upper case.
+        $this->sheet('OMR', strtolower(\App\Services\COE\OmrMarks::rollKey($a['roll'])), 21);
+        $this->sheet('OMR', $b['roll'], 22);
+
+        $omr = $this->omrOf('OMR');
+        $this->assertSame(21.0, $omr[$a['pk']]);
+        $this->assertSame(22.0, $omr[$b['pk']]);
+        $this->assertSame('MC001', \App\Services\COE\OmrMarks::rollKey(' mc--0/01 '));
+    }
+
+    public function test_the_mark_is_the_omr_exams_marks_out_of_its_max(): void
+    {
+        [$a] = $this->ots;
+        // As the OMR exam shows it: 4 of 10 questions right = 40% of the exam's max marks 50 = 20.
+        $exam = $this->exam('OMR');
+        DB::table(OmrMarks::EXAMS)->where('id', $exam)->update(['max_marks' => 50]);
+        DB::table(OmrMarks::SHEETS)->insert([
+            'exam_id' => $exam, 'upload_name' => 'zz.jpg', 'path' => 'zz/zz.jpg', 'roll_number' => $a['roll'],
+            'status' => 'verified', 'score' => 4, 'percentage' => 40, 'max_questions' => 10,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $this->assertSame(20.0, $this->omrOf('OMR')[$a['pk']]);
+    }
 }

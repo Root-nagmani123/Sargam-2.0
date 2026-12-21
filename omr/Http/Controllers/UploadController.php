@@ -100,6 +100,52 @@ class UploadController extends Controller
         ]);
         ProcessOmrSheet::dispatch($sheet->id);
 
+        // Checked during the upload (an image scan): a scan whose bubbles do not line up with this
+        // exam's sheet is refused, not kept, and the upload page says why on that file's row.
+        if ($mime !== 'application/pdf' && config('omr.queue_connection') === 'sync') {
+            $sheet->refresh();
+            if ($sheet->status === 'failed' && str_starts_with((string) $sheet->error, 'This scan does not match the layout')) {
+                $printed = $sheet->printedForOtherLayout();
+                preg_match('/\(score ([0-9.\-]+)\)/', (string) $sheet->error, $m);
+                $message = self::notThisExamMessage($printed, $m[1] ?? null);
+                \Illuminate\Support\Facades\Log::info('OMR upload refused: not this exam\'s sheet', [
+                    'exam_id' => $exam->id, 'file' => $sheet->upload_name, 'printed_for' => isset($printed['exam']) ? $printed['exam']->id : ($printed ? 'standard' : null),
+                    'user_id' => $request->user()?->getKey(),
+                ]);
+                $disk->delete($sheet->path);
+                $sheet->delete();
+
+                return response()->json(['message' => $message], 422);
+            }
+            if ($sheet->status === 'failed' && str_starts_with((string) $sheet->error, Exam::OLD_PRINT)) {
+                $message = (string) $sheet->error;
+                \Illuminate\Support\Facades\Log::info('OMR upload refused: not the current print of the sheet', [
+                    'exam_id' => $exam->id, 'file' => $sheet->upload_name, 'user_id' => $request->user()?->getKey(),
+                ]);
+                $disk->delete($sheet->path);
+                $sheet->delete();
+
+                return response()->json(['message' => $message], 422);
+            }
+        }
+
         return response()->json(['done' => true, 'sheet_id' => $sheet->id]);
+    }
+
+    /** Why an upload was refused: printed from another exam's sheet, the standard sheet, or neither. */
+    private static function notThisExamMessage(?array $printed, ?string $score): string
+    {
+        if (isset($printed['exam'])) {
+            return 'Not this exam’s OMR sheet: it was printed from the exam “'.$printed['exam']->name.'”. '
+                .'Upload it to that exam, or change this exam’s OMR sheet design to that one first, then upload again.';
+        }
+        if ($printed) {
+            return 'Not this exam’s OMR sheet: it is the standard LBSNAA sheet, but this exam uses its own sheet design. '
+                .'Use this exam’s printed sheets, or switch this exam to the standard sheet first, then upload again.';
+        }
+
+        return 'Not this exam’s OMR sheet: its bubbles do not line up with this exam’s sheet layout'.($score !== null ? ' (score '.$score.')' : '').'. '
+            .'Was it printed from another exam, or from an earlier design of this one? Upload it to the right exam, '
+            .'or set this exam’s sheet design back to the printed one, then upload again.';
     }
 }

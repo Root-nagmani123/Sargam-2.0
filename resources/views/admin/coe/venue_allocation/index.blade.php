@@ -52,6 +52,28 @@
 .va-inv-dd.select2-dropdown { min-width:340px;max-width:min(440px, calc(100vw - 32px)); }
 .va-inv-dd .select2-results__options { overflow-x:hidden; }
 .va-inv-dd .select2-results__option { white-space:normal;overflow-wrap:break-word;line-height:1.35;padding:7px 10px;font-size:14px; }
+/* Chief / Invigilator / Assistant: several people per room (2026-12-18). Picked names are chips,
+   one per line; the open list has a checkbox per name (ticked = in this room). */
+.va-inv-table .select2-container--default .select2-selection--multiple { min-height:38px;height:auto;padding:3px 6px;cursor:pointer; }
+.va-inv-table .select2-container--default .select2-selection--multiple .select2-selection__rendered { display:flex;flex-direction:column;align-items:stretch;margin:0;padding:0; }
+.va-inv-table .select2-container--default .select2-selection--multiple .select2-selection__choice {
+                     display:flex;align-items:flex-start;max-width:100%;margin:2px 0;padding:2px 6px 2px 2px;white-space:normal;
+                     overflow-wrap:anywhere;line-height:1.3;font-size:13px;background:#eef4fb;border:1px solid #c7d7ea;color:#1d2939; }
+.va-inv-table .select2-container--default .select2-selection--multiple .select2-selection__choice__remove {
+                     position:static;border:0;padding:0 5px;margin-right:2px;background:transparent;color:#667085; }
+.va-inv-table .select2-container--default .select2-selection--multiple .select2-selection__choice__display { padding:0;cursor:default; }
+.va-inv-table .select2-container--default .select2-selection--multiple .va-inv-kept { background:#f2f4f7;border-color:#d0d5dd;padding-left:6px; }
+.va-inv-table .select2-container--default .select2-selection--multiple .va-inv-kept .select2-selection__choice__remove { display:none; }
+.va-inv-table .select2-container--default .select2-search--inline .select2-search__field { margin:2px 0;height:22px;font-size:13px;width:100% !important; }
+.va-inv-table thead .select2-container--default .select2-selection--multiple { border:0;background:transparent;box-shadow:none;padding-left:0; }
+.va-inv-table thead .select2-container--default .select2-search--inline .select2-search__field::placeholder { color:#344054;font-weight:500; }
+.va-inv-dd--multi .select2-results__option[role="option"] { position:relative;padding-left:34px; }
+.va-inv-dd--multi .select2-results__option[role="option"]::before {
+                     content:'';position:absolute;left:10px;top:9px;width:16px;height:16px;border:1.5px solid #98a2b3;border-radius:3px;background:#fff; }
+.va-inv-dd--multi .select2-results__option--selected { background:#fff;color:#1d2939; }
+.va-inv-dd--multi .select2-results__option--selected::before {
+                     border-color:#004384;background:#004384 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23fff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round' d='M3.5 8.5l3 3 6-6.5'/%3E%3C/svg%3E") center/12px no-repeat; }
+.va-inv-dd--multi .select2-results__option--highlighted.select2-results__option--selectable { background:#eef4fb;color:#1d2939; }
 .va-inv-table thead .select2-container--default .select2-selection--single { border:0;background:transparent;box-shadow:none;padding-left:0; }
 .va-inv-table thead .select2-container--default .select2-selection--single .select2-selection__rendered { color:#344054;font-weight:500;padding-left:0;white-space:normal;line-height:1.25; }
 /* Map Seating Plan / Add Invigilators: the <form> sits between .modal-content and the body, so
@@ -336,7 +358,7 @@
     </div>
 </div>
 
-{{-- ── Add Invigilators modal: every room of the drive, by subject, one person per role ── --}}
+{{-- ── Add Invigilators modal: every room of the drive, by subject; several Chief / Invigilator / Assistant, one MTS ── --}}
 <div class="modal fade" id="vaInvModal" tabindex="-1" aria-labelledby="vaInvModalLabel" aria-hidden="true" data-bs-backdrop="static">
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable va-inv-dialog">
         <div class="modal-content coe-modal border-0 shadow">
@@ -467,10 +489,10 @@ $(function () {
     /* ── Add Invigilators ─────────────────────────────────────────────── */
     var $invModal = $('#vaInvModal'), $invBody = $('#vaInvBody');
     var ROLES = [
-        { key: 'chief', label: 'Chief Invigilator', list: 'faculty' },
-        { key: 'invigilator', label: 'Invigilator', list: 'faculty' },
-        { key: 'assistant', label: 'Assistant Invigilator', list: 'faculty' },
-        { key: 'mts', label: 'MTS', list: 'mts' }
+        { key: 'chief', label: 'Chief Invigilator', list: 'faculty', multi: true },
+        { key: 'invigilator', label: 'Invigilator', list: 'faculty', multi: true },
+        { key: 'assistant', label: 'Assistant Invigilator', list: 'faculty', multi: true },
+        { key: 'mts', label: 'MTS', list: 'mts', multi: false }
     ];
     var invPeople = { faculty: [], mts: [] };
     var invBusy = {};   // day -> { f: [ids], m: [ids] } held in rooms outside this dialog
@@ -481,24 +503,47 @@ $(function () {
     }
     $invModal.on('hidden.bs.modal', invClear);
 
-    // First option is a real, pickable one: "Select" clears a room's role; in a header it is the role's name.
-    function invSelect(role, value, first) {
-        var $s = $('<select class="form-select coe-control"></select>').attr('data-role', role.key).attr('aria-label', role.label);
-        $s.append(new Option(first, '', false, false));
+    // Chief / Invigilator / Assistant take several people (a dropdown with a checkbox per name,
+    // 2026-12-18); MTS takes one, and its first option "Select" clears it. In a header the
+    // first option / placeholder is the role's name. `locked` = people a frozen plan keeps.
+    function invSelect(role, values, first, locked) {
+        var multi = !!role.multi, vals = (values || []).map(String), keep = (locked || []).map(String);
+        var $s = $('<select class="form-select coe-control"></select>').attr('data-role', role.key).attr('aria-label', role.label)
+            .prop('multiple', multi).attr('data-placeholder', first).attr('data-locked', keep.join(','));
+        if (!multi) { $s.append(new Option(first, '', false, false)); }
         invPeople[role.list].forEach(function (p) {
-            $s.append(new Option(p.text, p.id, false, String(p.id) === String(value)));
+            var on = vals.indexOf(String(p.id)) !== -1;
+            $s.append(new Option(p.text, p.id, on, on));
         });
         return $s;
     }
 
+    function invLocked($s) { return ($s.attr('data-locked') || '').split(',').filter(Boolean); }
+
     // The list opens at its box's width (no auto-width), so it never widens the dialog body.
     // Someone who cannot be picked here (see invSync) is left out of the list, not just greyed.
     function invSelect2($s) {
+        var multi = $s.prop('multiple');
         $s.select2({
             // On the modal itself, not the scrolling body: a list opened on a short body was clipped.
             width: '100%', dropdownParent: $invModal,
-            templateResult: function (o) { return o.element && o.element.disabled && o.element.value !== '' ? null : o.text; }
+            placeholder: multi ? $s.attr('data-placeholder') : undefined,
+            // Several can be ticked in one go: the list stays open.
+            closeOnSelect: !multi,
+            templateResult: function (o) { return o.element && o.element.disabled && o.element.value !== '' ? null : o.text; },
+            // A person a frozen plan keeps shows no ×: they cannot be taken off.
+            templateSelection: function (o, $c) {
+                if (multi && $c && invLocked($s).indexOf(String(o.id)) !== -1) {
+                    $c.addClass('va-inv-kept').attr('title', 'Frozen: ' + o.text + ' stays assigned');
+                }
+                return o.text;
+            }
         });
+        if (multi) {
+            $s.on('select2:unselecting', function (e) {
+                if (invLocked($s).indexOf(String(e.params.args.data.id)) !== -1) { e.preventDefault(); }
+            });
+        }
         // The list is wider than the column (.va-inv-dd); in the right-hand columns, slide it
         // left so it stays in the window. Select2 re-positions on scroll, so re-check then too.
         var fit = function () {
@@ -513,13 +558,19 @@ $(function () {
             if (over > 0) { $box.css('margin-left', -over); }
         };
         $s.on('select2:open', function () {
-            $($s.data('select2').$dropdown).find('.select2-dropdown').addClass('va-inv-dd');
+            $($s.data('select2').$dropdown).find('.select2-dropdown').addClass('va-inv-dd').toggleClass('va-inv-dd--multi', multi);
             setTimeout(fit, 0);
         });
         $s.on('select2:closing', function () {
-            $($s.data('select2').$dropdown).css('margin-left', '').find('.select2-dropdown').removeClass('va-inv-dd');
+            $($s.data('select2').$dropdown).css('margin-left', '').find('.select2-dropdown').removeClass('va-inv-dd va-inv-dd--multi');
         });
         $invModal.find('.modal-body').off('scroll.vaInvDd').on('scroll.vaInvDd', function () { setTimeout(fit, 0); });
+    }
+
+    // The people a role cell holds, as strings (none = []).
+    function invVals(el) {
+        var v = $(el).val();
+        return (Array.isArray(v) ? v : (v ? [v] : [])).map(String);
     }
 
     /*
@@ -532,20 +583,19 @@ $(function () {
         var held = {};   // paper -> 'f' | 'm' -> person id -> [select elements holding them]
         var $selects = $invBody.find('tbody .va-inv-one');
         $selects.each(function () {
-            if (!this.value) { return; }
-            var p = $(this).closest('tr').attr('data-paper'), list = $(this).attr('data-role') === 'mts' ? 'm' : 'f';
+            var el = this, p = $(el).closest('tr').attr('data-paper'), list = $(el).attr('data-role') === 'mts' ? 'm' : 'f';
             held[p] = held[p] || { f: {}, m: {} };
-            (held[p][list][this.value] = held[p][list][this.value] || []).push(this);
+            invVals(el).forEach(function (v) { (held[p][list][v] = held[p][list][v] || []).push(el); });
         });
         $selects.each(function () {
             var sel = this, p = $(sel).closest('tr').attr('data-paper'), list = $(sel).attr('data-role') === 'mts' ? 'm' : 'f';
-            var taken = (held[p] || { f: {}, m: {} })[list];
+            var taken = (held[p] || { f: {}, m: {} })[list], mine = invVals(sel);
             var outside = ((invBusy[p] || {})[list] || []).map(String);
             for (var i = 0; i < sel.options.length; i++) {
                 var o = sel.options[i];
                 if (!o.value) { continue; }
-                // A person this room already holds stays visible, so it can be seen and changed.
-                o.disabled = o.value !== sel.value
+                // A person this cell already holds stays visible, so it can be seen and changed.
+                o.disabled = mine.indexOf(o.value) === -1
                     && ((taken[o.value] || []).some(function (h) { return h !== sel; }) || outside.indexOf(o.value) !== -1);
             }
         });
@@ -566,29 +616,30 @@ $(function () {
             var COLS = [['Component Name', 'va-inv-c-comp'], ['Exam Date', 'va-inv-c-date'], ['Exam Time', 'va-inv-c-date'],
                 ['Building Name', 'va-inv-c-text'], ['Floor', 'va-inv-c-text'], ['Room', 'va-inv-c-text'], ['OT', 'va-inv-c-ot']];
             COLS.forEach(function (c) { $('<th></th>').addClass(c[1]).text(c[0]).appendTo($head); });
-            // The header pick applies one person to every room of this subject; off when no room takes the role.
+            // The header pick applies to every room of this subject; off when no room takes the role.
             ROLES.forEach(function (role) {
                 var none = s.rooms.every(function (r) { return (r.locked || []).indexOf(role.key) !== -1; });
-                $('<th class="va-inv-pick"></th>').append(invSelect(role, '', role.label).addClass('va-inv-all')
+                $('<th class="va-inv-pick"></th>').append(invSelect(role, [], role.label).addClass('va-inv-all')
                     .prop('disabled', none)
-                    .attr('title', none ? 'Not needed for this exam type' : 'Apply to every room of ' + s.subject)).appendTo($head);
+                    .attr('title', none ? 'Not needed for this exam type'
+                        : (role.multi ? 'Tick to add to every room of ' : 'Apply to every room of ') + s.subject)).appendTo($head);
             });
             s.rooms.forEach(function (r) {
                 var $tr = $('<tr></tr>').attr('data-id', r.id).attr('data-paper', r.paper).toggleClass('is-frozen', !!r.frozen);
                 [r.component, r.exam_date, r.exam_time, r.building, r.floor, r.room, r.ot].forEach(function (v) {
                     $('<td></td>').text(v).appendTo($tr);
                 });
-                // Frozen seating plan: whoever is assigned stays (locked); an empty role (e.g. a
-                // cancelled duty) can be filled. A room with nothing to fill is not sent on save.
+                // Frozen seating plan: whoever is assigned stays (no ×); more people can be added
+                // (e.g. to replace a cancelled duty); MTS only when it has none.
                 if (r.frozen) { $tr.children().first().append(' <span class="va-inv-frozen">Frozen</span>'); }
                 // A role the paper's exam type does not take (Online Objective: no Assistant
                 // Invigilator) is disabled and sent empty.
                 ROLES.forEach(function (role) {
-                    var locked = (r.locked || []).indexOf(role.key) !== -1;
-                    var $s = invSelect(role, locked ? '' : r[role.key], 'Select').addClass('va-inv-one')
-                        .prop('disabled', locked || (!!r.frozen && !!r[role.key]));
+                    var locked = (r.locked || []).indexOf(role.key) !== -1, held = locked ? [] : (r[role.key] || []);
+                    var $s = invSelect(role, held, 'Select', r.frozen ? held : []).addClass('va-inv-one')
+                        .prop('disabled', locked || (!!r.frozen && !role.multi && held.length > 0));
                     if (locked) { $s.attr('title', 'Not needed for this exam type'); }
-                    else if (r.frozen && r[role.key]) { $s.attr('title', 'Frozen: only an empty role can be filled'); }
+                    else if (r.frozen && held.length) { $s.attr('title', role.multi ? 'Frozen: who is assigned stays; more can be added' : 'Frozen: MTS stays as assigned'); }
                     $('<td class="va-inv-pick"></td>').append($s).appendTo($tr);
                 });
                 $table.find('tbody').append($tr);
@@ -601,7 +652,7 @@ $(function () {
         $('#vaInvSubmit').prop('disabled', !invSendRows().length);
     }
 
-    // Rooms sent on save: every room of a plan not frozen; a frozen room only with an empty role to fill.
+    // Rooms sent on save: every room of a plan not frozen; a frozen room while a role can still take someone.
     function invSendRows() {
         return $invBody.find('tbody tr').filter(function () {
             return !$(this).hasClass('is-frozen') || $(this).find('.va-inv-one:not(:disabled)').length > 0;
@@ -613,17 +664,20 @@ $(function () {
     function invFlagClashes() {
         var seen = {};
         $invBody.find('tbody .va-inv-one').each(function () {
-            if (!this.value) { return; }
-            var p = $(this).closest('tr').attr('data-paper'), list = $(this).attr('data-role') === 'mts' ? 'm' : 'f';
-            var key = p + '|' + list + '|' + this.value;
-            // A frozen room keeps its people; only the editable rooms are flagged.
-            if ($(this).prop('disabled')) { seen[key] = true; return; }
-            var outside = ((invBusy[p] || {})[list] || []).map(String).indexOf(this.value) !== -1;
-            if (seen[key] || outside) {
-                invError($(this), outside ? 'Already invigilating another exam on this date — choose someone else.'
-                    : 'Also picked in another room on this date — choose someone else.');
-            }
-            seen[key] = true;
+            var $s = $(this), p = $s.closest('tr').attr('data-paper'), list = $s.attr('data-role') === 'mts' ? 'm' : 'f';
+            var kept = $s.prop('disabled') ? invVals(this) : invLocked($s);
+            invVals(this).forEach(function (v) {
+                var key = p + '|' + list + '|' + v;
+                // A frozen room keeps its people; only what can still change is flagged.
+                if (kept.indexOf(v) !== -1) { seen[key] = true; return; }
+                var outside = ((invBusy[p] || {})[list] || []).map(String).indexOf(v) !== -1;
+                if (seen[key] || outside) {
+                    var name = $s.find('option').filter(function () { return this.value === v; }).text();
+                    invError($s, name + (outside ? ': already invigilating another exam on this date — choose someone else.'
+                        : ': also picked in another room on this date — choose someone else.'));
+                }
+                seen[key] = true;
+            });
         });
     }
 
@@ -641,20 +695,31 @@ $(function () {
     });
 
     // Header pick: the person goes to every room of the subject where they are still free —
-    // so to one room per exam date, never two roles in a room.
-    $invBody.on('select2:select', '.va-inv-all', function () {
-        var $all = $(this), role = $all.attr('data-role'), v = $all.val(), skipped = 0;
+    // so to one room per exam date, never two roles in a room. On a multi role, unticking in
+    // the header takes the person off every room again (not where a frozen plan keeps them).
+    $invBody.on('select2:select', '.va-inv-all', function (e) {
+        var $all = $(this), role = $all.attr('data-role'), multi = $all.prop('multiple'), skipped = 0;
+        var v = String(e.params.data.id || '');
         invError($all, '');
         if (v) {
             $all.closest('table').find('tbody .va-inv-one[data-role="' + role + '"]').each(function () {
                 var $s = $(this), opt = $s.find('option').filter(function () { return this.value === v; })[0];
-                if ($s.val() === v || $s.prop('disabled')) { return; }   // frozen room: left as it is
+                if (invVals(this).indexOf(v) !== -1 || $s.prop('disabled')) { return; }   // frozen MTS: left as it is
                 if (!opt || opt.disabled) { skipped++; return; }
-                $s.val(v).trigger('change');
+                $s.val(multi ? invVals(this).concat([v]) : v).trigger('change');
             });
         }
-        $all.val('').trigger('change.select2');
+        if (!multi) { $all.val('').trigger('change.select2'); }
         if (skipped) { invError($all, 'Not set in ' + skipped + ' room(s): already invigilating another room on that exam date.'); }
+    });
+    $invBody.on('select2:unselect', '.va-inv-all', function (e) {
+        var $all = $(this), role = $all.attr('data-role'), v = String(e.params.data.id || '');
+        invError($all, '');
+        $all.closest('table').find('tbody .va-inv-one[data-role="' + role + '"]').each(function () {
+            var $s = $(this), vals = invVals(this);
+            if (vals.indexOf(v) === -1 || $s.prop('disabled') || invLocked($s).indexOf(v) !== -1) { return; }
+            $s.val(vals.filter(function (x) { return x !== v; })).trigger('change');
+        });
     });
 
     $table.on('click', '.va-act--invig', function () {
@@ -681,7 +746,11 @@ $(function () {
         var $rows = invSendRows();
         var rows = $rows.map(function () {
             var $tr = $(this), row = { id: $tr.attr('data-id') };
-            ROLES.forEach(function (role) { row[role.key] = $tr.find('.va-inv-one[data-role="' + role.key + '"]').val() || ''; });
+            // Several people per role: sent as a list (none = not sent, i.e. cleared).
+            ROLES.forEach(function (role) {
+                var v = $tr.find('.va-inv-one[data-role="' + role.key + '"]').val();
+                row[role.key] = role.multi ? (v || []) : (v || '');
+            });
             return row;
         }).get();
         $invBody.find('.coe-field-error').remove();

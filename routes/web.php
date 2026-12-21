@@ -2387,6 +2387,8 @@ Route::middleware(['auth'])->prefix('admin/coe')->name('admin.coe.')->group(func
         ->whereNumber('id')->name('cc-examination-drive.details');
     Route::put('cc-examination-drive/{id}/approve', [\App\Http\Controllers\Admin\COE\ExaminationDriveController::class, 'ccApprove'])
         ->whereNumber('id')->name('cc-examination-drive.approve');
+    Route::put('cc-examination-drive/{id}/draft', [\App\Http\Controllers\Admin\COE\ExaminationDriveController::class, 'ccDraft'])
+        ->whereNumber('id')->name('cc-examination-drive.draft');
     Route::put('cc-examination-drive/{id}/reject', [\App\Http\Controllers\Admin\COE\ExaminationDriveController::class, 'ccReject'])
         ->whereNumber('id')->name('cc-examination-drive.reject');
     Route::get('faculty-examination-drive/{id}/setup/export/{format}', [\App\Http\Controllers\Admin\COE\ExaminationDriveController::class, 'facultySetupExport'])
@@ -2445,6 +2447,13 @@ Route::middleware(['auth'])->prefix('admin/coe')->name('admin.coe.')->group(func
         // …and its View Question Paper page (2026-12-21): set cards and the key only.
         Route::get('faculty-result-entry/answer-key/{map}/view', [\App\Http\Controllers\Admin\COE\FacultyResultEntryController::class, 'answerKeyPage'])
             ->whereNumber('map')->middleware('throttle:60,1')->name('faculty-result-entry.answer-key.view');
+    });
+    // COE marks each OT Present / Absent per exam paper; Result Entry reads it (ExamAttendance).
+    Route::middleware('menu.permission:coe_attendance_records')->group(function () {
+        Route::get('attendance-records', [\App\Http\Controllers\Admin\COE\AttendanceRecordController::class, 'index'])
+            ->name('attendance-records.index');
+        Route::post('attendance-records', [\App\Http\Controllers\Admin\COE\AttendanceRecordController::class, 'save'])
+            ->middleware('throttle:30,1')->name('attendance-records.save');
     });
     Route::get('merit-ranking', [\App\Http\Controllers\Admin\COE\MeritRankingController::class, 'index'])
         ->middleware('menu.permission:coe_merit_ranking')->name('merit-ranking.index');

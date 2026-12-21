@@ -23,6 +23,14 @@ class SheetDesign
     private const LEGACY = ['tl' => [19, 19], 'br' => [775, 1104], 'scale' => 1.0];
 
     private array $geo = self::CURRENT;
+
+    // Sheet version mark: a strip of small squares on the top marker line, between the two top
+    // corner markers (outside the scaled layout): a dark start cell, VERSION_BITS bits of
+    // version(), a dark stop cell. Printed on every custom sheet; the reader checks it on upload, so
+    // only sheets printed from the exam's current design (text and logo included) are accepted.
+    public const VERSION_BITS = 14;
+    private const VERSION_CELL = 9;
+    private const VERSION_STEP = 13;
     private const OPTIONS = ['A', 'B', 'C', 'D'];
 
     private array $o = [];
@@ -60,6 +68,53 @@ class SheetDesign
             'sig_candidate' => true, 'score_table' => true, 'sig_invigilator' => true,
             'footer' => 'Practice sheet for training use · Not an official examination document',
         ];
+    }
+
+    /**
+     * Version of what a design prints: every design field (text, colour, boxes, layout) and the logo
+     * picture when the logo box is on. Any saved change gives another number (VERSION_BITS bits).
+     */
+    public static function version(array $design, ?string $logo = null): int
+    {
+        // keys sorted at every level: a JSON column gives nested keys back in its own order
+        $sort = function (array $a) use (&$sort): array {
+            if (array_keys($a) !== range(0, count($a) - 1)) {
+                ksort($a);
+            }
+
+            return array_map(fn ($v) => is_array($v) ? $sort($v) : $v, $a);
+        };
+        $d = $sort(array_merge(self::defaults(), $design));
+
+        return crc32(json_encode([$d, ! empty($d['logo']) && $logo !== null ? md5($logo) : null], JSON_UNESCAPED_UNICODE))
+            & ((1 << self::VERSION_BITS) - 1);
+    }
+
+    private const LOGO_PATH = 'omr-logo/logo';
+
+    /** The logo printed in the top-left box of every custom sheet (one for all exams), as a data URI. */
+    public static function logoData(): ?string
+    {
+        $disk = \Illuminate\Support\Facades\Storage::disk(config('omr.disk'));
+        foreach (['png' => 'image/png', 'jpg' => 'image/jpeg'] as $ext => $mime) {
+            if ($disk->exists(self::LOGO_PATH.'.'.$ext)) {
+                return 'data:'.$mime.';base64,'.base64_encode($disk->get(self::LOGO_PATH.'.'.$ext));
+            }
+        }
+
+        return null;
+    }
+
+    /** Centres of the version mark's cells, in page units: start, bits (high first), stop. */
+    private function versionCells(): array
+    {
+        $n = self::VERSION_BITS + 2;
+        $out = [];
+        for ($i = 0; $i < $n; $i++) {
+            $out[] = [397 + ($i - ($n - 1) / 2) * self::VERSION_STEP, $this->geo['tl'][1]];
+        }
+
+        return $out;
     }
 
     /** Starting point for a brand-new design (LBSNAA roll pattern FC101001, OT code A01). */
@@ -529,6 +584,20 @@ class SheetDesign
         foreach ([[$this->geo['tl'][0], $this->geo['tl'][1]], [$this->geo['br'][0], $this->geo['tl'][1]], [$this->geo['tl'][0], $this->geo['br'][1]], [$this->geo['br'][0], $this->geo['br'][1]]] as [$mx, $my]) {
             $page .= sprintf('<rect x="%.1f" y="%.1f" width="%d" height="%d" fill="#111"/>', $mx - $h, $my - $h, self::MARK, self::MARK);
         }
+        // sheet version mark (current print geometry only; sheets printed before it have none)
+        $cells = $this->geo === self::CURRENT ? $this->versionCells() : [];
+        if ($cells && isset($opt['version'])) {
+            $page .= '<g data-omr-version="'.(int) $opt['version'].'">';
+            $last = count($cells) - 1;
+            foreach ($cells as $i => [$vx, $vy]) {
+                $on = $i === 0 || $i === $last || (((int) $opt['version'] >> (self::VERSION_BITS - $i)) & 1);
+                if ($on) {
+                    $page .= sprintf('<rect x="%.1f" y="%.1f" width="%d" height="%d" fill="#111"/>',
+                        $vx - self::VERSION_CELL / 2, $vy - self::VERSION_CELL / 2, self::VERSION_CELL, self::VERSION_CELL);
+                }
+            }
+            $page .= '</g>';
+        }
         [$tx, $ty] = $this->offset();
         $svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 794 1123" class="omr-svg" '
             .'font-family="Montserrat, \'Noto Sans Devanagari\', Arial, sans-serif">'.$page
@@ -548,6 +617,15 @@ class SheetDesign
             'series_labels' => $d['series'] ? $seriesLabels : [],
             'name_box' => $tpl['name_box'],
             'series' => $tpl['series'],
+            // where the version mark is printed (read by OmrEngine::readVersion)
+            'version_mark' => $cells ? [
+                'bits' => self::VERSION_BITS,
+                'diameter' => round(self::VERSION_CELL / $wd, 5),
+                'cells' => array_map(fn ($c) => [
+                    round(($c[0] - $this->geo['tl'][0]) / $wd, 5),
+                    round(($c[1] - $this->geo['tl'][1]) / ($this->geo['br'][1] - $this->geo['tl'][1]), 5),
+                ], $cells),
+            ] : null,
         ];
 
         return ['svg' => $svg, 'template' => $template, 'capacity' => $capacity, 'questions' => $N, 'warnings' => $warnings];

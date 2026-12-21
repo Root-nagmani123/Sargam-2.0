@@ -2,6 +2,18 @@
 @section('title', $exam->exists ? 'Edit exam' : 'New exam')
 @push('styles')
 @include('admin.layouts.partials.select2-assets')
+<style>
+    .omr-app .key-source { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+    @media (max-width: 900px) { .omr-app .key-source { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    .omr-app .key-source__opt { display: flex; gap: 10px; align-items: flex-start; border: 1px solid var(--line, #d8dee8); border-radius: 8px; padding: 10px 12px; cursor: pointer; font-weight: 400; margin: 0; }
+    .omr-app .key-source__opt:has(input:checked) { border-color: var(--accent, #1d4ed8); background: var(--ink-soft, #eef2fb); }
+    .omr-app .key-source__opt input { margin-top: 3px; }
+    .omr-app .key-source__opt strong { display: block; }
+    .omr-app .key-source__opt small { color: var(--muted, #667085); }
+    .omr-app .key-section { border: 0; padding: 0; margin: 0; min-width: 0; }
+    .omr-app .key-section[hidden] { display: none; }
+    .omr-app #markKeyBtn[hidden] { display: none; }
+</style>
 @endpush
 @section('omr_content')
 <div class="head">
@@ -9,11 +21,33 @@
         <p class="muted">Changing the key or marks rescores every sheet of this exam.</p></div>
     @if ($exam->exists)
         <div class="actions">
-            <a class="btn ghost" href="{{ route('admin.coe.omr.exams.designer', $exam) }}">Mark key on OMR sheet</a>
+            {{-- only with Answer key type = System (clicked on the OMR sheet); shown / hidden by the radios below --}}
+            <a class="btn ghost" id="markKeyBtn" href="{{ route('admin.coe.omr.exams.designer', $exam) }}" @if (old('key_source', 'scan') !== 'system') hidden @endif>Mark key on OMR sheet</a>
             <a class="btn ghost" href="{{ route('admin.coe.omr.exams.show', $exam) }}">Back to results</a>
         </div>
     @endif
 </div>
+
+{{-- The key sheet just uploaded was printed from another sheet design: offer to switch this exam to it. --}}
+@if ($exam->exists && ($other = session('key_other_layout')))
+    @php
+        $otherExam = $other['from'] === 'standard' ? null : \Omr\Models\Exam::find($other['from']);
+        $fromLabel = $other['from'] === 'standard' ? 'the standard LBSNAA sheet' : 'the sheet design of “'.($other['name'] ?? '').'”';
+    @endphp
+    @if ($other['from'] === 'standard' || $otherExam)
+        <form method="post" action="{{ route('admin.coe.omr.exams.adopt-design', $exam) }}" class="flash err" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"
+              onsubmit="return confirm(@js('Use '.$fromLabel.' for this exam? The question count becomes that sheet\'s. Then upload the answer key sheet again.'))">
+            @csrf
+            <input type="hidden" name="from" value="{{ $other['from'] }}">
+            <input type="hidden" name="back" value="edit">
+            <span>The key sheet was printed from {{ $fromLabel }}.</span>
+            <button class="btn" type="submit">Use {{ $fromLabel }} for this exam</button>
+            @if ($otherExam)
+                <a class="btn ghost" href="{{ route('admin.coe.omr.exams.show', $otherExam) }}">Open “{{ $otherExam->name }}”</a>
+            @endif
+        </form>
+    @endif
+@endif
 
 <form method="post" enctype="multipart/form-data" action="{{ $exam->exists ? route('admin.coe.omr.exams.update', $exam) : route('admin.coe.omr.exams.store') }}">
     @csrf
@@ -116,58 +150,95 @@
             <textarea id="notes" name="notes" style="min-height:60px;letter-spacing:0">{{ old('notes', $exam->notes) }}</textarea></div>
     </div>
 
+    @php
+        $formSeries = $exam->exists ? $exam->seriesList() : ['A','B','C','D'];
+        // Which way the key is given (key_source): only that section is shown and sent.
+        // To hide a type, comment out its line; its section below stays (ExamController::saveKey reads all four).
+        $keySources = [
+            'scan' => ['Manual upload', 'Scanned OMR key sheet'],
+            'input' => ['Input', 'Type the answers'],
+            'csv' => ['CSV', 'Upload a key CSV'],
+            'system' => ['System', 'Click the answers on the OMR sheet'],
+        ];
+        $keySource = old('key_source', 'scan');
+        $keySource = isset($keySources[$keySource]) ? $keySource : 'scan';
+        $mainKey = array_filter((array) ($exam->answer_key['default'] ?? []), fn ($a) => $a !== '');
+    @endphp
     <div class="panel">
         <h2 style="margin-bottom:6px">Answer key</h2>
-
-        <div class="field" style="background:var(--ink-soft);border-radius:8px;padding:14px 16px">
-            <label for="key_scan">Upload the answer key sheet (scanned OMR sheet filled with the correct answers)</label>
-            <div class="row" style="align-items:end">
-                <div><input id="key_scan" type="file" name="key_scan" accept=".jpg,.jpeg,.png"></div>
-                <div><select name="key_scan_series" aria-label="Key sheet is for">
-                    <option value="default">Main key (all sheets)</option>
-                    @foreach ($exam->exists ? $exam->seriesList() : ['A','B','C','D'] as $s)<option value="{{ $s }}">Series {{ $s }} only</option>@endforeach
-                </select></div>
-            </div>
-            <div class="hint">The marks are read straight into the key below. Questions with no mark or two marks are listed so you can type them in. A new key sheet replaces the old one and rescores every sheet.</div>
-            @if ($exam->key_scan_path)
-                <div class="hint" style="margin-top:6px"><a href="{{ route('admin.coe.omr.exams.key-scan', $exam) }}" target="_blank" rel="noopener">View the key sheet used</a></div>
-            @endif
-        </div>
-
-        <p class="muted small" style="margin:0 0 14px">Or type the answers as letters in order (spaces are ignored; use <strong>-</strong> for a question that has no answer or is dropped), or paste lines like <code>1,A</code>, or upload a key CSV.</p>
+        @if ($exam->exists)
+            <p class="muted small" style="margin:0 0 12px">Main key (all sheets):
+                <strong>{{ $mainKey ? count($mainKey).' of '.$exam->total_questions.' answers set' : 'not set' }}</strong>.
+                Only the answer key type picked below changes the key; the rest of it is kept.</p>
+        @endif
 
         <div class="field">
-            <label for="key_default">Main key (used for every sheet unless its booklet series has its own key)</label>
-            <textarea id="key_default" name="key[default]" placeholder="AAAAABBBBB CCCCCDDDDD …">{{ old('key.default', $exam->keyString('default')) }}</textarea>
+            <label>Answer key type</label>
+            <div class="key-source" role="radiogroup" aria-label="Answer key type">
+                @foreach ($keySources as $value => [$title, $sub])
+                    <label class="key-source__opt">
+                        <input type="radio" name="key_source" value="{{ $value }}" @checked($keySource === $value)>
+                        <span><strong>{{ $title }}</strong><small>{{ $sub }}</small></span>
+                    </label>
+                @endforeach
+            </div>
         </div>
 
-        @php $formSeries = $exam->exists ? $exam->seriesList() : ['A','B','C','D']; @endphp
-        <details @if (collect($formSeries)->contains(fn ($s) => ! empty($exam->answer_key[$s] ?? null))) open @endif>
-            <summary>Separate keys for each booklet series ({{ implode(', ', $formSeries) }})</summary>
-            @foreach ($formSeries as $s)
-                <div class="field" style="margin-top:12px"><label for="key_{{ $s }}">Series {{ $s }}</label>
-                    <textarea id="key_{{ $s }}" name="key[{{ $s }}]">{{ old('key.'.$s, $exam->keyString($s)) }}</textarea></div>
-            @endforeach
-        </details>
+        <fieldset class="key-section" data-key-section="scan" @if ($keySource !== 'scan') hidden disabled @endif>
+            <div class="field" style="background:var(--ink-soft);border-radius:8px;padding:14px 16px">
+                <label for="key_scan">Upload the answer key sheet (scanned OMR sheet filled with the correct answers)</label>
+                <div class="row" style="align-items:end">
+                    <div><input id="key_scan" type="file" name="key_scan" accept=".jpg,.jpeg,.png"></div>
+                    <div><select name="key_scan_series" aria-label="Key sheet is for">
+                        <option value="default">Main key (all sheets)</option>
+                        @foreach ($formSeries as $s)<option value="{{ $s }}">Series {{ $s }} only</option>@endforeach
+                    </select></div>
+                </div>
+                <div class="hint">The marks are read straight into the key. Questions with no mark or two marks are listed so you can set them. A new key sheet replaces the old one and rescores every sheet.</div>
+                @if ($exam->key_scan_path)
+                    <div class="hint" style="margin-top:6px"><a href="{{ route('admin.coe.omr.exams.key-scan', $exam) }}" target="_blank" rel="noopener">View the key sheet used</a></div>
+                @endif
+            </div>
+        </fieldset>
 
-        <div class="row">
-            <div class="field"><label for="key_file">Or upload a key CSV</label>
-                <input id="key_file" type="file" name="key_file" accept=".csv,.txt">
-                <div class="hint">Format: Question,Answer per line (e.g. LBSNAA_Answer_Key.csv). Replaces the key of the chosen series.</div></div>
-            <div class="field"><label for="key_file_series">CSV is for</label>
-                <select id="key_file_series" name="key_file_series">
-                    <option value="default">Main key</option>
-                    @foreach ($formSeries as $s)<option value="{{ $s }}">Series {{ $s }}</option>@endforeach
-                </select></div>
-        </div>
+        <fieldset class="key-section" data-key-section="input" @if ($keySource !== 'input') hidden disabled @endif>
+            <p class="muted small" style="margin:0 0 14px">Type the answers as letters in order (spaces are ignored; use <strong>-</strong> for a question that has no answer or is dropped), or paste lines like <code>1,A</code>.</p>
+            <div class="field">
+                <label for="key_default">Main key (used for every sheet unless its booklet series has its own key)</label>
+                <textarea id="key_default" name="key[default]" placeholder="AAAAABBBBB CCCCCDDDDD …">{{ old('key.default', $exam->keyString('default')) }}</textarea>
+            </div>
+            <details @if (collect($formSeries)->contains(fn ($s) => ! empty($exam->answer_key[$s] ?? null))) open @endif>
+                <summary>Separate keys for each booklet series ({{ implode(', ', $formSeries) }})</summary>
+                @foreach ($formSeries as $s)
+                    <div class="field" style="margin-top:12px"><label for="key_{{ $s }}">Series {{ $s }}</label>
+                        <textarea id="key_{{ $s }}" name="key[{{ $s }}]">{{ old('key.'.$s, $exam->keyString($s)) }}</textarea></div>
+                @endforeach
+            </details>
+        </fieldset>
+
+        <fieldset class="key-section" data-key-section="csv" @if ($keySource !== 'csv') hidden disabled @endif>
+            <div class="row">
+                <div class="field"><label for="key_file">Upload a key CSV</label>
+                    <input id="key_file" type="file" name="key_file" accept=".csv,.txt">
+                    <div class="hint">Format: Question,Answer per line (e.g. LBSNAA_Answer_Key.csv). Replaces the key of the chosen series.</div></div>
+                <div class="field"><label for="key_file_series">CSV is for</label>
+                    <select id="key_file_series" name="key_file_series">
+                        <option value="default">Main key</option>
+                        @foreach ($formSeries as $s)<option value="{{ $s }}">Series {{ $s }}</option>@endforeach
+                    </select></div>
+            </div>
+        </fieldset>
+
+        <fieldset class="key-section" data-key-section="system" @if ($keySource !== 'system') hidden disabled @endif>
+            @if ($exam->exists)
+                <p class="muted small" style="margin:0">Click the correct answers on the exam's OMR sheet:
+                    <a href="{{ route('admin.coe.omr.exams.designer', $exam) }}">Mark key on OMR sheet</a>. Saving here keeps the key as it is.</p>
+            @else
+                <input type="hidden" name="open_designer" value="1">
+                <p class="muted small" style="margin:0">After <strong>Create exam</strong>, the exam's OMR sheet opens: click the correct answers on it (you can also design and print the sheet there).</p>
+            @endif
+        </fieldset>
     </div>
-
-    @unless ($exam->exists)
-        <div class="panel">
-            <label class="check" style="font-weight:600"><input type="checkbox" name="open_designer" value="1" @checked(old('open_designer'))>
-                Optional: after creating, open the OMR sheet so I can design it, click the correct answers and print sheets</label>
-        </div>
-    @endunless
 
     <div class="actions" style="margin-top:18px">
         <button class="btn" type="submit">{{ $exam->exists ? 'Save and rescore' : 'Create exam' }}</button>
@@ -185,6 +256,22 @@
 
 @push('scripts')
 <script>
+// Answer key type: only the picked section is shown, and only its fields are sent (a disabled fieldset sends nothing).
+(function () {
+    var radios = document.querySelectorAll('input[name="key_source"]');
+    function show() {
+        var picked = (document.querySelector('input[name="key_source"]:checked') || {}).value;
+        document.querySelectorAll('[data-key-section]').forEach(function (sec) {
+            var on = sec.getAttribute('data-key-section') === picked;
+            sec.hidden = !on;
+            sec.disabled = !on;
+        });
+        var mark = document.getElementById('markKeyBtn');
+        if (mark) mark.hidden = picked !== 'system';
+    }
+    radios.forEach(function (r) { r.addEventListener('change', show); });
+    show();
+})();
 (function () {
     const data = document.getElementById('master_json');
     if (!data) return;

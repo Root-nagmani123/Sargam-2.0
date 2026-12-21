@@ -9,7 +9,6 @@ use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithTitle;
 use Maatwebsite\Excel\Events\AfterSheet;
-use PhpOffice\PhpSpreadsheet\Cell\DataValidation;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
 
 /**
@@ -42,7 +41,7 @@ class EvaluationMarksTemplateExport implements FromArray, WithHeadings, ShouldAu
                 $e['code'],
                 $e['course'],
                 self::label($e),
-                $mark?->is_absent ? 'Absent' : 'Present',
+                self::attendanceLabel($e),
                 $mark === null || $mark->is_absent || $mark->marks === null ? '' : $mark->marks,
             ];
             if (ResultMarksService::remarksEnabled()) {
@@ -51,6 +50,16 @@ class EvaluationMarksTemplateExport implements FromArray, WithHeadings, ShouldAu
 
             return $row;
         }, $this->entries);
+    }
+
+    /** The OT's attendance at the exam from Attendance Records (COE), as the sheet shows it. */
+    public static function attendanceLabel(array $entry): string
+    {
+        return match ($entry['attendance'] ?? null) {
+            \App\Services\COE\ExamAttendance::PRESENT => 'Present',
+            \App\Services\COE\ExamAttendance::ABSENT => 'Absent',
+            default => 'Not marked',
+        };
     }
 
     /** "Subject — Component", as the sheet's Subject / Component column shows it. */
@@ -93,23 +102,11 @@ class EvaluationMarksTemplateExport implements FromArray, WithHeadings, ShouldAu
 
                 if ($lastRow > $head) {
                     $first = $head + 1;
-                    // Grey: do not touch. Yellow: fill in.
-                    $sheet->getStyle("A{$first}:C{$lastRow}")
+                    // Grey: do not touch (Attendance comes from Attendance Records). Yellow: fill in.
+                    $sheet->getStyle("A{$first}:D{$lastRow}")
                         ->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('F9FAFB');
-                    $sheet->getStyle("D{$first}:{$last}{$lastRow}")
+                    $sheet->getStyle("E{$first}:{$last}{$lastRow}")
                         ->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('FFFBEB');
-
-                    for ($row = $first; $row <= $lastRow; $row++) {
-                        $sheet->getCell("D{$row}")->getDataValidation()
-                            ->setType(DataValidation::TYPE_LIST)
-                            ->setErrorStyle(DataValidation::STYLE_INFORMATION)
-                            ->setAllowBlank(true)
-                            ->setShowDropDown(true)
-                            ->setShowErrorMessage(true)
-                            ->setErrorTitle('Attendance')
-                            ->setError('Choose Present or Absent.')
-                            ->setFormula1('"Present,Absent"');
-                    }
                 }
 
                 // OT codes as text, so 0012 does not arrive as 12.
@@ -119,7 +116,7 @@ class EvaluationMarksTemplateExport implements FromArray, WithHeadings, ShouldAu
                 $sheet->getComment("A{$head}")
                     ->getText()->createTextRun('Do not edit OT Unique Code, Course or Subject / Component — the import finds each row by them.');
                 $sheet->getComment("D{$head}")
-                    ->getText()->createTextRun('Present or Absent. An Absent row needs no marks.');
+                    ->getText()->createTextRun('From Attendance Records (COE); not read on import. An Absent OT is saved as AB, and a Not marked OT stays a draft until COE marks the attendance.');
                 $sheet->getComment("E{$head}")
                     ->getText()->createTextRun('Up to the maximum marks, 2 decimals at most. Leave blank to skip the row.');
             },
