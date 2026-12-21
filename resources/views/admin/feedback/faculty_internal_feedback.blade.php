@@ -112,16 +112,16 @@
                                         @php $pendingIndex = 0; @endphp
                                         @foreach ($pendingData as $feedback)
                                             <tr data-feedback-date="{{ \Carbon\Carbon::parse($feedback->from_date)->format('Y-m-d') }}">
-                                                <td class="text-center fw-semibold text-muted">{{ ++$pendingIndex }}</td>
-                                                <td class="text-nowrap">
+                                                <td tabindex="0" class="text-center fw-semibold text-muted">{{ ++$pendingIndex }}</td>
+                                                <td tabindex="0" class="text-nowrap">
                                                     <span class="fw-medium">{{ \Carbon\Carbon::parse($feedback->from_date)->format('d/m/Y') }}</span>
                                                     <br>
                                                     <small class="text-muted">{{ $feedback->class_session }}</small>
                                                 </td>
-                                                <td class="fw-medium sf-col-wrap">{{ $feedback->subject_topic }}</td>
-                                                <td class="sf-col-name">{{ $feedback->main_faculty_name }}</td>
+                                                <td tabindex="0" class="fw-medium sf-col-wrap">{{ $feedback->subject_topic }}</td>
+                                                <td tabindex="0" class="sf-col-name">{{ $feedback->main_faculty_name }}</td>
                                                 @if($isAdmin)
-                                                    <td class="sf-col-name">{{ $feedback->supporting_faculty_name }}</td>
+                                                    <td tabindex="0" class="sf-col-name">{{ $feedback->supporting_faculty_name }}</td>
                                                 @endif
 
                                                 @php
@@ -267,16 +267,16 @@
                                     @foreach ($submittedData as $feedback)
                                         <tr data-feedback-date="{{ \Carbon\Carbon::parse($feedback->from_date)->format('Y-m-d') }}"
                                             data-rating="{{ $feedback->content ?? 0 }}">
-                                            <td class="text-center fw-semibold text-muted">{{ ++$submittedIndex }}</td>
-                                            <td class="text-nowrap">
+                                            <td tabindex="0" class="text-center fw-semibold text-muted">{{ ++$submittedIndex }}</td>
+                                            <td tabindex="0" class="text-nowrap">
                                                 <span class="fw-medium">{{ \Carbon\Carbon::parse($feedback->from_date)->format('d/m/Y') }}</span>
                                                 <br>
                                                 <small class="text-muted">{{ $feedback->class_session }}</small>
                                             </td>
-                                            <td class="fw-medium sf-col-wrap">{{ $feedback->subject_topic }}</td>
-                                            <td class="sf-col-name">{{ $feedback->main_faculty_name }}</td>
+                                            <td tabindex="0" class="fw-medium sf-col-wrap">{{ $feedback->subject_topic }}</td>
+                                            <td tabindex="0" class="sf-col-name">{{ $feedback->main_faculty_name }}</td>
                                             @if($isAdmin)
-                                                <td class="sf-col-name">{{ $feedback->supporting_faculty_name }}</td>
+                                                <td tabindex="0" class="sf-col-name">{{ $feedback->supporting_faculty_name }}</td>
                                             @endif
 
                                             {{-- Content Rating --}}
