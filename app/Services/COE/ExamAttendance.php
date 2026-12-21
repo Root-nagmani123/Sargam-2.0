@@ -88,7 +88,7 @@ class ExamAttendance
      *
      * @return array{courses:array<int,string>, coursePk:?int, subjects:array<int,string>, subjectPk:?int, components:array<string,string>, componentKey:?string, columns:list<array>, rows:list<array>}
      */
-    public function sheet(string $scope, ?int $coursePk, ?int $subjectPk, ?string $componentKey): array
+    public function sheet(string $scope, ?int $coursePk, ?int $subjectPk, ?string $componentKey, ?int $driveId = null): array
     {
         $active = CourseMaster::activeRunning()->pluck('pk')->map(fn ($pk) => (int) $pk)->flip();
         $all = array_values(array_filter(
@@ -99,6 +99,15 @@ class ExamAttendance
         $courses = collect($all)->mapWithKeys(fn ($c) => [$c['course_pk'] => $c['course']])->sort(SORT_NATURAL | SORT_FLAG_CASE)->all();
         $coursePk = isset($courses[$coursePk]) ? $coursePk : null;
         $columns = $coursePk === null ? $all : array_values(array_filter($all, fn ($c) => $c['course_pk'] === $coursePk));
+
+        // Examination Drive filter: the drives of the course picked (every course: "Drive · Course").
+        $drives = collect($columns)->mapWithKeys(fn ($c) => [
+            (int) $c['drive_id'] => $coursePk === null ? $c['drive'].' · '.$c['course_short'] : $c['drive'],
+        ])->sort(SORT_NATURAL | SORT_FLAG_CASE)->all();
+        $driveId = isset($drives[$driveId]) ? $driveId : null;
+        if ($driveId !== null) {
+            $columns = array_values(array_filter($columns, fn ($c) => (int) $c['drive_id'] === $driveId));
+        }
 
         $subjects = collect($columns)->mapWithKeys(fn ($c) => [$c['subject_pk'] => $c['subject']])->sort(SORT_NATURAL | SORT_FLAG_CASE)->all();
         $subjectPk = isset($subjects[$subjectPk]) ? $subjectPk : null;
@@ -120,6 +129,8 @@ class ExamAttendance
         return [
             'courses' => $courses,
             'coursePk' => $coursePk,
+            'drives' => $drives,
+            'driveId' => $driveId,
             'subjects' => $subjects,
             'subjectPk' => $subjectPk,
             'components' => $components,

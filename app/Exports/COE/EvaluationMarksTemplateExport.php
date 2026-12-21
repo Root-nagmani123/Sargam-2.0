@@ -116,7 +116,7 @@ class EvaluationMarksTemplateExport implements FromArray, WithHeadings, ShouldAu
                 $sheet->getComment("A{$head}")
                     ->getText()->createTextRun('Do not edit OT Unique Code, Course or Subject / Component — the import finds each row by them.');
                 $sheet->getComment("D{$head}")
-                    ->getText()->createTextRun('From Attendance Records (COE); not read on import. An Absent OT is saved as AB, and a Not marked OT stays a draft until COE marks the attendance.');
+                    ->getText()->createTextRun('From Attendance Records (COE); not read on import. An Absent OT is saved as AB, and a Not marked OT takes no marks until COE marks the attendance.');
                 $sheet->getComment("E{$head}")
                     ->getText()->createTextRun('Up to the maximum marks, 2 decimals at most. Leave blank to skip the row.');
             },

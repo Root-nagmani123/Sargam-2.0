@@ -723,6 +723,35 @@ class CoeVenueAllocationFlowTest extends TestCase
             $this->held($room, 'assistant'), $this->held($room, 'mts')]);
     }
 
+    /** Tester 2026-12-21: a faculty given a duty is told at once, not only when the plan is frozen. */
+    public function test_an_invigilator_is_notified_as_soon_as_the_duty_is_assigned(): void
+    {
+        $f = DB::table('faculty_master as f')->join('user_credentials as u', 'u.user_id', '=', 'f.employee_master_pk')
+            ->where('f.active_inactive', 1)->first(['f.pk', 'u.user_id']);
+        if (! $f) {
+            $this->markTestSkipped('Needs an active faculty with a login.');
+        }
+        DB::table('examination_drive_component_maps')->where('id', $this->componentMapId)->update(['exam_type' => 'Online Descriptive']);
+        $this->map()->assertOk();
+        $room = $this->planVenue()->pk;
+        $bells = fn () => DB::table('notifications')->where('receiver_user_id', $f->user_id)->where('type', 'coe_invigilation')
+            ->where('reference_pk', $room)->where('title', 'Invigilation duty assigned');
+
+        // Not frozen: the bell goes on save and says the plan may still change; the duty page lists it.
+        $this->saveInvigilators([['id' => $room, 'chief' => [(int) $f->pk]]])->assertOk()->assertJsonFragment(['status' => 'success']);
+        $this->assertSame(1, $bells()->count());
+        $this->assertStringContainsString('not frozen yet', (string) $bells()->value('message'));
+        $duty = collect($this->actingAs(\App\Models\User::where('user_id', $f->user_id)->first())
+            ->get(route('admin.coe.my-invigilation.index'))->assertOk()->assertSee('Not frozen')->viewData('duties'))->firstWhere('id', $room);
+        $this->assertNotNull($duty);
+        $this->assertFalse($duty['frozen']);
+        $this->assertFalse($duty['cancellable']);
+
+        // Saved again unchanged: no second bell.
+        $this->saveInvigilators([['id' => $room, 'chief' => [(int) $f->pk]]])->assertOk();
+        $this->assertSame(1, $bells()->count());
+    }
+
     public function test_one_person_cannot_hold_two_roles_or_two_rooms_of_a_paper(): void
     {
         [[$chief], ] = $this->people();
@@ -859,10 +888,11 @@ class CoeVenueAllocationFlowTest extends TestCase
         $room = $this->planVenue()->pk;
         $this->saveInvigilators([['id' => $room, 'invigilator' => (int) $faculty->pk]])->assertOk();
 
-        // Not frozen yet: not on their page.
+        // Not frozen yet: on their page as "Not frozen", no Print yet (tester 2026-12-21; was hidden).
         $me = User::find($faculty->login);
         $this->actingAs($me)->get(route('admin.coe.my-invigilation.index'))->assertOk()
-            ->assertDontSee(route('admin.coe.venue-allocation.show', $room), false);
+            ->assertSee(route('admin.coe.venue-allocation.show', $room), false)->assertSee('Not frozen')
+            ->assertDontSee(route('admin.coe.venue-allocation.print', $room), false);
 
         $this->actingAs($this->admin)->postJson(route('admin.coe.venue-allocation.freeze', $room))->assertOk()
             ->assertJsonPath('status', 'success');
@@ -871,7 +901,8 @@ class CoeVenueAllocationFlowTest extends TestCase
             ->where('type', 'coe_invigilation')->where('reference_pk', $room)->exists());
         $this->actingAs($me)->get(route('admin.coe.my-invigilation.index'))->assertOk()
             ->assertSee('PHPUnit Exam Hall PHPUNIT')
-            ->assertSee(route('admin.coe.venue-allocation.show', $room), false);
+            ->assertSee(route('admin.coe.venue-allocation.show', $room), false)
+            ->assertSee(route('admin.coe.venue-allocation.print', $room), false);
     }
 
     public function test_an_ot_sees_their_seat_once_the_plan_is_frozen(): void

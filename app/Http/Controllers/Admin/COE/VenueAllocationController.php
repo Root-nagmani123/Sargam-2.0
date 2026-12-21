@@ -1261,13 +1261,10 @@ class VenueAllocationController extends Controller
         }
 
         $now = now();
-        // People added on a frozen plan: they are told at once (the freeze bell went out already).
+        // Everyone newly given a duty is told at once (tester 2026-12-21; was: only on a frozen
+        // plan, the others heard of it at Freeze). Freeze still sends its own bell.
         $filled = [];
         foreach ($rows as $row) {
-            $room = $rooms[(int) $row['id']];
-            if ((int) $room->plan_status !== SeatPlan::STATUS_PUBLISHED) {
-                continue;
-            }
             foreach (self::INVIGILATOR_ROLES as $role => $def) {
                 $added = array_values(array_diff($row[$role], $held[(int) $row['id']][$role] ?? []));
                 if ($added !== []) {
@@ -1301,7 +1298,7 @@ class VenueAllocationController extends Controller
         $message = 'Invigilators saved for ' . count($rows) . ' room(s).';
         if ($filled !== []) {
             [$sent, $missing] = $this->notifyFilled($filled, app(NotificationService::class));
-            $message .= " {$sent} newly assigned invigilator(s) of a frozen plan notified."
+            $message .= " {$sent} newly assigned invigilator(s) notified."
                 . ($missing > 0 ? " {$missing} have no login account and were not notified." : '');
         }
 
@@ -1373,8 +1370,8 @@ class VenueAllocationController extends Controller
     }
 
     /**
-     * People added on a frozen plan (room pk => [role => [person pks]]): each person gets the
-     * "Invigilation duty assigned" bell the freeze would have sent.
+     * People newly given a duty (room pk => [role => [person pks]]), frozen plan or not: each
+     * gets the "Invigilation duty assigned" bell.
      *
      * @return array{0: int, 1: int} [notified, without a login]
      */
@@ -1396,8 +1393,11 @@ class VenueAllocationController extends Controller
                         continue;
                     }
                     try {
+                        // Not frozen yet: My Invigilation Duty lists it once the seating plan is frozen.
+                        $later = (int) $room->plan_status === SeatPlan::STATUS_PUBLISHED
+                            ? '' : ' The seating plan is not frozen yet, so it may still change.';
                         $notifications->create($userId, 'coe_invigilation', 'Invigilation', (int) $roomPk,
-                            'Invigilation duty assigned', "You are {$def['label']} for {$what}: {$where}.");
+                            'Invigilation duty assigned', "You are {$def['label']} for {$what}: {$where}.{$later}");
                         $sent++;
                     } catch (\Throwable $e) {
                         Log::warning('COE invigilator notification failed', ['room' => $roomPk, 'role' => $role, 'exception' => $e->getMessage()]);
@@ -2314,13 +2314,13 @@ class VenueAllocationController extends Controller
         $rows = $this->invigilatorRooms()
             ->join('course_master as cm', 'cm.pk', '=', 'sp.course_master_pk')
             ->leftJoin('examination_drives as ed', 'ed.id', '=', 'dcm.examination_drive_id')
-            ->where('sp.status', SeatPlan::STATUS_PUBLISHED)
+            // Every plan the user is assigned on, frozen or not (tester 2026-12-21; was frozen only).
             ->whereIn('spv.pk', DB::table(self::INVIGILATORS)->select('seat_plan_venue_pk')
                 ->where(fn ($w) => $w->where(fn ($m) => $m->where('role', 'mts')->where('employee_pk', $userId))
                     ->when($facultyPks !== [], fn ($f) => $f->orWhere(fn ($m) => $m->where('role', '!=', 'mts')->whereIn('faculty_pk', $facultyPks)))))
             ->orderByRaw('COALESCE(dcm.exam_date, sp.exam_date) IS NULL, COALESCE(dcm.exam_date, sp.exam_date)')
             ->orderBy('vm.venue_name')
-            ->get(['spv.pk', 'spv.seat_plan_pk', 'spv.venue_id', 'sp.subject_name', 'sp.exam_name', 'sp.batch', 'cm.course_name',
+            ->get(['spv.pk', 'spv.seat_plan_pk', 'spv.venue_id', 'sp.status as plan_status', 'sp.subject_name', 'sp.exam_name', 'sp.batch', 'cm.course_name',
                 'ed.drive_name', 'dcm.exam_mode', DB::raw('DATE(COALESCE(dcm.exam_date, sp.exam_date)) as day'), 'vm.venue_name',
                 DB::raw('COALESCE(rp.building_name, eb.building_name) as building_name'),
                 DB::raw('COALESCE(rp.floor_name, ef.floor_name) as floor_name')]);
@@ -2343,8 +2343,12 @@ class VenueAllocationController extends Controller
                 }
             }
 
+            $frozen = (int) $r->plan_status === SeatPlan::STATUS_PUBLISHED;
+
             return [
                 'id' => (int) $r->pk,
+                // Not frozen: assigned, but the seating plan (and so the duty) may still change.
+                'frozen' => $frozen,
                 'date' => $this->examDateLabel($r->day),
                 'when' => $r->day === null ? 'upcoming' : ($r->day === $today ? 'today' : ($r->day > $today ? 'upcoming' : 'completed')),
                 'drive' => $text($r->drive_name) ?: '—',
@@ -2356,8 +2360,9 @@ class VenueAllocationController extends Controller
                 'room' => $r->venue_name,
                 'role' => implode(', ', $roles),
                 'ots' => (int) ($seated[$r->seat_plan_pk . ':' . $r->venue_id]->n ?? 0),
-                // Cancel (with a reason) until the day before the exam.
-                'cancellable' => $r->day === null || $r->day > $today,
+                // Cancel (with a reason) until the day before the exam, on a frozen plan (before
+                // that COE changes the invigilators on Venue Allocation).
+                'cancellable' => $frozen && ($r->day === null || $r->day > $today),
             ];
         });
 
