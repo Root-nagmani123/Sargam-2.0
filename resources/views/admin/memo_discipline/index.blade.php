@@ -582,8 +582,8 @@
                                 </td>
                                 <td class="fw-semibold text-warning">{{ $memo->mark_deduction_submit }}</td>
                                 <td class="fw-semibold text-danger">{{ $memo->final_mark_deduction }}</td>
-                                <td class="text-muted disc-wrap">{{ $memo->remarks ?? '—' }}</td>
-                                <td class="text-muted disc-wrap">{{ $memo->conclusion_remark ?? '—' }}</td>
+                                <td class="text-muted disc-wrap">@include('admin.memo_discipline.partials.remark_cell', ['text' => $memo->remarks, 'title' => 'Remarks'])</td>
+                                <td class="text-muted disc-wrap">@include('admin.memo_discipline.partials.remark_cell', ['text' => $memo->conclusion_remark, 'title' => 'Conclusion Remark'])</td>
                                 <td class="text-muted">{{ !empty($memo->created_date) ? \Carbon\Carbon::parse($memo->created_date)->format('d M Y') : 'N/A' }}</td>
 
                                 <!-- Status -->
@@ -698,6 +698,8 @@
         </div>
     </div>
     <!-- end Zero Configuration -->
+
+    @include('admin.memo_discipline.partials.remark_modal')
 
     {{-- Edit Discipline Memo modal --}}
     <div class="modal fade gen-memo-modal" id="editMemoModal" tabindex="-1" aria-labelledby="editMemoModalLabel" aria-hidden="true">
