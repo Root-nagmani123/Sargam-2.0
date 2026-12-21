@@ -172,7 +172,8 @@ class FacultyResultEntryController extends Controller
      * Answer Key (2026-12-17, Figma "Who can see your answer Key" → Evaluating Faculty): the key of
      * one component's objective paper, read-only, for a faculty who evaluates that component (it is
      * on their sheet, so its exam is over) when its faculty ticked Evaluating Faculty (or it is their
-     * own paper). JSON {title, content}; no question paper beyond the key's question lines.
+     * own paper; a ticked evaluator only once the paper is frozen and approved by the Course Coordinator,
+     * 2026-12-21). JSON {title, content, sets}: the paper and its key, set by set.
      */
     public function answerKey(Request $request, int $map): JsonResponse
     {
@@ -190,21 +191,21 @@ class FacultyResultEntryController extends Controller
             'format' => 'html',
             'content' => app(AnswerKey::class)->render($html, $qp->sets(), $qp->answerKey()),
             'watermark' => $this->paperStamp($request),
-        // View Question Paper (2026-12-21): the key set by set, without the paper (key only, as before).
-        ] + app(QuestionPaperStorage::class)->viewSets($html, $qp->sets(), $qp->answerKey(), false))
+        // View Question Paper (2026-12-21): set by set, the paper and its key (since the CC approval, 2026-12-21, both).
+        ] + app(QuestionPaperStorage::class)->viewSets($html, $qp->sets(), $qp->answerKey()))
             ->header('Cache-Control', 'no-store, private');
     }
 
     /**
      * Answer Key (2026-12-21): the View Question Paper page, opened in a new tab (the sheet's
-     * unsaved marks stay): set cards and the key only; the key itself comes from answerKey().
+     * unsaved marks stay): set cards, Question Paper | Answer Key (opening on the key); both come from answerKey().
      */
     public function answerKeyPage(Request $request, int $map)
     {
         [, $qp] = $this->keyPaper($request, $map);
 
         return $this->paperPage($qp, route('admin.coe.faculty-result-entry.answer-key', $map), 'Answer Key',
-            ['label' => 'Evaluation & Marks Entry', 'url' => route('admin.coe.faculty-result-entry.index')], true, false);
+            ['label' => 'Evaluation & Marks Entry', 'url' => route('admin.coe.faculty-result-entry.index')], false, false, true);
     }
 
     /** The sheet's column and its paper, when this user may see its key; else 404. @return array{0: array, 1: QuestionPaper} */

@@ -45,7 +45,7 @@ trait ShowsPaperInViewer
      *
      * @param  array{label:string, url:string}  $list  the list the View button was on (breadcrumb)
      */
-    protected function paperPage(QuestionPaper $qp, string $dataUrl, string $subtitle, array $list, bool $keyOnly = false, bool $showBack = true): Response
+    protected function paperPage(QuestionPaper $qp, string $dataUrl, string $subtitle, array $list, bool $keyOnly = false, bool $showBack = true, bool $startOnKey = false): Response
     {
         return response()->view('admin.coe.paper_view.show', [
             'paper' => app(RajbhashaPaperService::class)->editorRow($qp),
@@ -54,6 +54,8 @@ trait ShowsPaperInViewer
             'list' => $list,
             'keyOnly' => $keyOnly,
             'showBack' => $showBack,
+            // Opens on the Answer Key (the evaluator's Answer Key button).
+            'startOnKey' => $startOnKey,
         ])->withHeaders([
             'Cache-Control' => 'no-store, private, max-age=0',
             'Pragma' => 'no-cache',

@@ -551,20 +551,42 @@ class FacultyQuestionPaperUploadTest extends TestCase
         $udc->assignRole($lister);
         $aao->assignRole($lister);
         $coeView = route('admin.coe.question-paper.original', $paper->id);
-        $this->assertStringContainsString('coe-paper-key', $this->actingAs($udc->fresh())->getJson($coeView)->assertOk()->json('content'));
-        $this->assertStringNotContainsString('coe-paper-key', $this->actingAs($aao->fresh())->getJson($coeView)->assertOk()->json('content'));
 
-        // Rajbhasha ticked: the key shows, read-only, on Translate.
+        // Question Paper Approval (CC), 2026-12-21: before Freeze + CC approval nobody ticked opens
+        // the paper or its key; Rajbhasha still translates it, without the key.
+        $this->actingAs($udc->fresh())->getJson($coeView)->assertForbidden()
+            ->assertJsonPath('message', 'This question paper can be seen only after it is frozen and approved by the Course Coordinator.');
         $lister->givePermissionTo(RajbhashaPaperService::PERMISSION);
         $this->actingAs($aao->fresh())->get(route('admin.coe.my-question-paper.translate', $paper->id))
-            ->assertOk()->assertSee('data-qp-tab="key"', false)->assertSee('var SAVED_KEY = {"A":["A","B"]}', false);
+            ->assertOk()->assertDontSee('data-qp-tab="key"', false)->assertDontSee('var SAVED_KEY = {', false);
+        $paper->update(['status' => QuestionPaper::STATUS_PUBLISHED, 'cc_status' => QuestionPaper::CC_PENDING]);
+        $this->actingAs($udc->fresh())->getJson($coeView)->assertForbidden();
+        $this->assertFalse(AnswerKeyAccess::forRajbhasha($paper->fresh()));
+
+        // Approved by the CC: a UDC (ticked) sees the paper and the key, an AAO (not ticked) neither.
+        $paper->update(['cc_status' => QuestionPaper::CC_APPROVED]);
+        $this->assertStringContainsString('coe-paper-key', $this->actingAs($udc->fresh())->getJson($coeView)->assertOk()->json('content'));
+        $this->actingAs($aao->fresh())->getJson($coeView)->assertForbidden()
+            ->assertJsonPath('message', 'This question paper is not available to you.');
+        $this->assertTrue(AnswerKeyAccess::forRajbhasha($paper->fresh()));
+        $rows = app(AdminPaperService::class)->papers($aao->fresh())->where('paper_id', $paper->id)->values();
+        $this->assertNull($rows[0]['original_file']);
+        $this->assertSame('Not selected by the faculty for your role', $rows[0]['locked']);
+
+        // Rejected by the CC: the ticked users do not see it either.
+        $paper->update(['cc_status' => QuestionPaper::CC_REJECTED]);
+        $this->actingAs($udc->fresh())->getJson($coeView)->assertForbidden();
+        $this->assertFalse(AnswerKeyAccess::forRajbhasha($paper->fresh()));
 
         // Evaluating Faculty not ticked: the paper's own faculty still has it on Result Entry.
-        $this->assertFalse(AnswerKeyAccess::forEvaluator($paper, $udc, -1));
-        $this->assertTrue(AnswerKeyAccess::forEvaluator($paper, $udc, (int) $this->map->faculty_master_pk));
+        $paper->update(['cc_status' => QuestionPaper::CC_APPROVED]);
+        $this->assertFalse(AnswerKeyAccess::forEvaluator($paper->fresh(), $udc, -1));
+        $this->assertTrue(AnswerKeyAccess::forEvaluator($paper->fresh(), $udc, (int) $this->map->faculty_master_pk));
         $paper->update(['answer_key_viewers' => ['evaluator']]);
         $this->assertTrue(AnswerKeyAccess::forEvaluator($paper->fresh(), $udc, -1));
         $this->assertFalse(AnswerKeyAccess::forRajbhasha($paper->fresh()));
+        $paper->update(['cc_status' => QuestionPaper::CC_PENDING]);
+        $this->assertFalse(AnswerKeyAccess::forEvaluator($paper->fresh(), $udc, -1));
 
         // A paper saved before the choice keeps its rule: everyone on COE's list, not Rajbhasha.
         $paper->update(['answer_key_viewers' => null]);
@@ -610,15 +632,13 @@ class FacultyQuestionPaperUploadTest extends TestCase
         // Print still gets every set and the key in one (content), as before.
         $this->assertCount(3, $this->setsIn($json['content']));
 
-        // COE's list: whom the faculty did not tick gets the paper set by set, with no key.
+        // COE's list: whom the faculty did not tick never opens it (Question Paper Approval (CC), 2026-12-21).
         $coe = $this->nonFaculty();
         $lister = \Spatie\Permission\Models\Role::create(['name' => 'QP view test '.uniqid(), 'guard_name' => 'web']);
         $lister->givePermissionTo('coe_question_paper');
         $coe->assignRole($lister);
-        $this->actingAs($coe->fresh())->get(route('admin.coe.question-paper.view', [$paper->id, 'original']))
-            ->assertOk()->assertSee('View Question Paper');
-        $this->assertSame([null, null, null], array_column($this->actingAs($coe->fresh())
-            ->getJson(route('admin.coe.question-paper.original', $paper->id))->assertOk()->json('sets'), 'key'));
+        $this->actingAs($coe->fresh())->get(route('admin.coe.question-paper.view', [$paper->id, 'original']))->assertForbidden();
+        $this->actingAs($coe->fresh())->getJson(route('admin.coe.question-paper.original', $paper->id))->assertForbidden();
 
         // Rajbhasha: the page opens, but the paper still needs the OTP's one-time pass.
         $lister->givePermissionTo(RajbhashaPaperService::PERMISSION);
@@ -632,6 +652,88 @@ class FacultyQuestionPaperUploadTest extends TestCase
             $paper->sets(), $paper->answerKey(), false);
         $this->assertSame([null, null, null], array_column($keyOnly['sets'], 'html'));
         $this->assertSame(['C' => ['Beta' => 'C', 'Gamma' => 'D', 'Alpha' => 'B']], $this->keyIn($keyOnly['sets'][2]['key']));
+    }
+
+    public function test_a_frozen_paper_goes_to_the_cc_and_the_ticked_users_see_it_only_once_approved(): void
+    {
+        // The course's Course Coordinator: another faculty with a login (rolled back with the test).
+        $cc = User::role('Faculty')->where('pk', '!=', $this->faculty->pk)->get()
+            ->first(fn (User $u) => FacultyMaster::where('employee_master_pk', $u->user_id)->exists())
+            ?? $this->markTestSkipped('A second Faculty-role user linked to faculty_master is needed.');
+        $coursePk = (int) ExaminationDrive::whereKey($this->map->examination_drive_id)->value('course_master_pk');
+        \Illuminate\Support\Facades\DB::table('course_coordinator_master')->where('courses_master_pk', $coursePk)->delete();
+        \Illuminate\Support\Facades\DB::table('course_coordinator_master')->insert([
+            'courses_master_pk' => $coursePk,
+            'Coordinator_name' => (string) FacultyMaster::where('employee_master_pk', $cc->user_id)->value('pk'),
+            'created_date' => now(),
+        ]);
+        $cc->givePermissionTo('coe_cc_question_paper');   // the migration gives it to the Faculty role; made sure here
+
+        $this->component->update(['exam_type' => 'Online Objective']);
+        $this->upload(['paper_html' => $this->questions(['Alpha', 'Beta']), 'answer_key' => json_encode(['A' => ['A', 'B']]),
+            'key_viewers' => json_encode(['udc', 'evaluator'])])->assertOk();
+        $this->sentBackTranslated();
+        Storage::disk(QuestionPaper::DISK)->put($this->paper()->translated_file_path,
+            app(PaperHtmlSanitizer::class)->toDocument('Hindi', $this->questions(['अल्फा', 'बीटा'])));
+        $paper = $this->paper();
+
+        // Not frozen yet: not on the CC's list.
+        $list = route('admin.coe.cc-question-paper.index');
+        $this->actingAs($cc)->get($list)->assertOk()->assertDontSee($paper->paper_code);
+
+        // Freeze → waits on the CC, who gets a bell.
+        $this->action('freeze', ['otp' => $this->sendOtp()])->assertOk()
+            ->assertJson(['message' => 'Question paper verified and published. It has been sent to the Course Coordinator for approval.']);
+        $paper = $this->paper();
+        $this->assertSame(QuestionPaper::CC_PENDING, $paper->cc_status);
+        $this->assertSame('CC approval pending', $paper->ccNote());
+        $this->assertTrue(Notification::where('receiver_user_id', $cc->user_id)->where('module_name', QuestionPaperNotifier::MODULE_CC)
+            ->where('reference_pk', $paper->id)->exists());
+        $this->assertFalse(AnswerKeyAccess::forEvaluator($paper, $cc, -1));
+
+        // The CC's list: the paper, who will see it, Approve / Reject; the paper and its key on the page.
+        $this->actingAs($cc)->get($list)->assertOk()
+            ->assertSee($paper->paper_code)->assertSee('UDC (COE Section), Evaluating Faculty')->assertSee('data-ccq-approve', false);
+        $this->actingAs($cc)->get(route('admin.coe.cc-question-paper.view', [$paper->id, 'original']))->assertOk()->assertSee('View Question Paper');
+        $this->assertStringContainsString('coe-paper-key', $this->actingAs($cc)
+            ->getJson(route('admin.coe.cc-question-paper.original', $paper->id))->assertOk()->json('content'));
+
+        // Someone else (not this course's CC) neither sees nor decides it.
+        $other = $this->nonFaculty();
+        $role = \Spatie\Permission\Models\Role::create(['name' => 'QP cc test '.uniqid(), 'guard_name' => 'web']);
+        $role->givePermissionTo('coe_cc_question_paper');
+        $other->assignRole($role);
+        $this->actingAs($other->fresh())->get($list)->assertOk()->assertDontSee($paper->paper_code);
+        $this->actingAs($other->fresh())->postJson(route('admin.coe.cc-question-paper.approve', $paper->id))->assertNotFound();
+
+        // Reject needs remarks; rejected: nobody ticked sees it, the faculty is told.
+        $reject = route('admin.coe.cc-question-paper.reject', $paper->id);
+        $this->actingAs($cc)->postJson($reject, ['remarks' => ' '])->assertStatus(422)->assertJsonValidationErrors('remarks');
+        $this->actingAs($cc)->postJson($reject, ['remarks' => 'Answer of Q2 is wrong.'])->assertOk();
+        $paper = $this->paper();
+        $this->assertSame(QuestionPaper::CC_REJECTED, $paper->cc_status);
+        $this->assertSame('Rejected by CC: Answer of Q2 is wrong.', $paper->ccNote());
+        $this->assertFalse(AnswerKeyAccess::forEvaluator($paper, $cc, -1));
+        $this->assertTrue(QuestionPaperLog::where('question_paper_id', $paper->id)->where('action', QuestionPaperLogger::CC_REJECTED)->exists());
+        // Decided: no second decision.
+        $this->actingAs($cc)->postJson(route('admin.coe.cc-question-paper.approve', $paper->id))->assertStatus(422);
+
+        // COE unfreezes, the faculty freezes again: a new request, then approved.
+        app(AdminPaperService::class)->unfreeze($paper->id, 'Fix the key.');
+        $this->assertNull($this->paper()->cc_status);
+        $this->action('freeze', ['otp' => $this->sendOtp()])->assertOk();
+        $this->assertSame(QuestionPaper::CC_PENDING, $this->paper()->cc_status);
+        $this->actingAs($cc)->postJson(route('admin.coe.cc-question-paper.approve', $paper->id))->assertOk();
+        $paper = $this->paper();
+        $this->assertTrue($paper->ccApproved());
+        $this->assertSame((int) $cc->pk, (int) $paper->cc_decided_by);
+        $this->assertTrue(AnswerKeyAccess::forEvaluator($paper, $cc, -1));
+        $this->assertTrue(Notification::where('receiver_user_id', $this->faculty->user_id)->where('title', 'Question Paper Approved by CC')
+            ->where('reference_pk', $paper->id)->exists());
+        // The faculty's list says where it stands.
+        $row = app(\App\Services\COE\QuestionPaperService::class)->papersForFaculty((int) $this->map->faculty_master_pk)
+            ->firstWhere('id', $this->paperId);
+        $this->assertSame('Approved by CC', $row['comments']);
     }
 
     public function test_a_descriptive_paper_takes_no_answer_key(): void

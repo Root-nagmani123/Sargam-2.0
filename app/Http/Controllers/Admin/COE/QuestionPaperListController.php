@@ -53,9 +53,9 @@ class QuestionPaperListController extends Controller
     {
         $scope = in_array($request->query('scope'), self::SCOPES, true) ? $request->query('scope') : 'all';
 
-        $papers = $this->papers->papers();
+        $papers = $this->papers->papers($request->user());
         if ($scope === 'translated') {
-            $papers = $papers->filter(fn (array $p) => filled($p['translated_file']))->values();
+            $papers = $papers->filter(fn (array $p) => $p['has_translation'])->values();
         }
 
         return view('admin.coe.question_paper_list.index', [
@@ -72,9 +72,10 @@ class QuestionPaperListController extends Controller
      * View Original / Translated Paper (2026-12-21): the View Question Paper page; the paper and
      * (for whom the faculty ticked) its answer key come from original() / translated().
      */
-    public function view(int $paper, string $which)
+    public function view(Request $request, int $paper, string $which)
     {
         $qp = $which === 'original' ? $this->papers->originalFor($paper) : $this->papers->translationFor($paper);
+        $this->requirePaperAccess($qp, $request);
 
         return $this->paperPage($qp, route('admin.coe.question-paper.'.$which, $paper),
             $which === 'original' ? 'Original Paper · V'.$qp->version : 'Translated Paper (Rajbhasha)',
@@ -85,6 +86,7 @@ class QuestionPaperListController extends Controller
     public function original(Request $request, int $paper): JsonResponse
     {
         $qp = $this->papers->originalFor($paper);
+        $this->requirePaperAccess($qp, $request);
         $response = $this->paperViewer($request, $qp->original_file_path, $qp->original_file_name, $qp->sets(), $this->keyFor($qp, $request));
         $this->log->record(QuestionPaperLogger::ROLE_COE, QuestionPaperLogger::MODULE_PAPER, $this->viewAction($request), $qp, 'V'.$qp->version);
 
@@ -95,6 +97,7 @@ class QuestionPaperListController extends Controller
     public function translated(Request $request, int $paper): JsonResponse
     {
         $qp = $this->papers->translationFor($paper);
+        $this->requirePaperAccess($qp, $request);
         $response = $this->paperViewer($request, $qp->translated_file_path, $qp->translated_file_name, $qp->sets(), $this->keyFor($qp, $request));
         $this->log->record(QuestionPaperLogger::ROLE_COE, QuestionPaperLogger::MODULE_TRANSLATION, $this->viewAction($request), $qp);
 
@@ -105,6 +108,18 @@ class QuestionPaperListController extends Controller
      * The answer key after the paper, only for whom the faculty ticked (LDC = COE, UDC, AAO;
      * Super Admin always; a paper saved before the choice: everyone here, as before).
      */
+    /**
+     * Question Paper Approval (CC), 2026-12-21: an objective paper with the faculty's choice of viewers
+     * opens only for a ticked role, once frozen and approved by the Course Coordinator.
+     */
+    private function requirePaperAccess(QuestionPaper $qp, Request $request): void
+    {
+        abort_unless(AnswerKeyAccess::paperOnCoeList($qp, $request->user()), 403,
+            $qp->ccState() === null || $qp->ccState() === QuestionPaper::CC_PENDING
+                ? 'This question paper can be seen only after it is frozen and approved by the Course Coordinator.'
+                : 'This question paper is not available to you.');
+    }
+
     private function keyFor(QuestionPaper $qp, Request $request): ?array
     {
         return AnswerKeyAccess::onCoeList($qp, $request->user()) ? $qp->answerKey() : null;

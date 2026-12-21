@@ -8,6 +8,34 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-21: Question Paper Approval (CC): the ticked users see the paper and key only after Freeze +
+  CC approval.** Tester. An objective paper whose faculty made the "Who can see your answer Key" choice
+  (`QuestionPaper::isGated()`: key + `answer_key_viewers` not NULL) is now shown to the ticked users
+  (paper **and** key) only once it is **frozen and approved by the course's Course Coordinator**
+  (`ccApproved()`). Decided: (1) Freeze with someone ticked (`needsCc()`) sends it to the CC
+  automatically (`cc_status` pending, bell "Question Paper for CC Approval", module `CcQuestionPaper`);
+  (2) **new page Question Paper Approval (CC)** (`admin/coe/cc-question-paper`, `coe_cc_question_paper`,
+  menu + Faculty-role grant by **migration `2026_12_21_000002_add_coe_cc_question_paper_menu`**;
+  `CcQuestionPaperController`, `CcPaperService`): only the papers of the courses the user is CC of
+  (`CourseCoordinatorService::coursePksFor`; Super Admin sees all, read-only), View Original /
+  Translated (the View Question Paper page, key included), **Approve** / **Reject** (remarks required,
+  max 500), each once (pending only), logged (role "Course Coordinator", "Approved by CC" / "Rejected
+  by CC"), bell to the faculty; (3) rejected = the ticked users never see it; COE's **Unfreeze**
+  clears it and the next Freeze asks the CC again; (4) **COE list: a role not ticked never opens a gated
+  paper** (no See Attachment / Print, `locked` note, 403 on the page / JSON;
+  `AnswerKeyAccess::paperOnCoeList()`), a ticked one after approval; (5) **Rajbhasha** still sees the
+  paper to translate, the key only if ticked and approved; (6) **Evaluating Faculty** (ticked) get the
+  paper and key after approval: the Answer Key page now has Question Paper | Answer Key, opening on the
+  key (`startOnKey`). The paper's own faculty and Super Admin always see both. Descriptive papers and
+  papers saved before the choice: unchanged. Columns `question_papers.cc_status` / `cc_remarks` /
+  `cc_decided_by` / `cc_decided_at` (**migration `2026_12_21_000001_add_cc_approval_to_question_papers_table`**,
+  run on dev by `--path`). The lists show "CC approval pending" / "Approved by CC" / "Rejected by CC: …"
+  (`ccNote()`: faculty Comments, COE under the status). A paper frozen before this with ticks reads as
+  pending. Known: a gated paper with **nobody ticked** is never opened on COE's list (not even Print)
+  and goes to no CC. Tests:
+  `FacultyQuestionPaperUploadTest::test_a_frozen_paper_goes_to_the_cc_and_the_ticked_users_see_it_only_once_approved`,
+  `test_the_answer_key_is_seen_only_by_whom_the_faculty_ticks`.
+
 - **2026-12-21: View Question Paper is a page, set by set, with Question Paper | Answer Key.** Design
   "View Question Paper". Every View Original / Translated Paper (and See Attachment) on the faculty's,
   Rajbhasha's and COE's Question Paper lists, and the evaluating faculty's **Answer Key** on
@@ -1167,7 +1195,7 @@ Masters (type, term, component, building/floor/room, subject max marks,
   then clear caches). Follow that pattern for new screens.
 - **Enforced on the route:** question paper screens (`coe_question_paper`,
   `coe_my_question_paper_faculty`, `coe_my_question_paper_rajbhasha`,
-  `coe_question_paper_logs`), `coe_roll_code_mapping`, `coe_result_compilation`,
+  `coe_question_paper_logs`, `coe_cc_question_paper`), `coe_roll_code_mapping`, `coe_result_compilation`,
   `coe_faculty_result_entry`, `coe_merit_ranking`, `coe_marks_moderation`,
   `coe_evaluation_marks` (Evaluation & Marks / Director Assessment),
   `coe_signature_master`, `coe_marksheet_generation`, `coe_verified_marksheet`,
@@ -1336,7 +1364,9 @@ system row excluded); the subject's faculty writes them all.
   `question_papers.answer_key` (set letter => A–D per numbered question; Set A only for same
   questions). **Who sees it is the faculty's choice** (2026-12-18, `question_papers.answer_key_viewers`):
   ask `AnswerKeyAccess` (`onCoeList()` / `forRajbhasha()` / `forEvaluator()`) before passing
-  `$qp->answerKey()` to a viewer, else pass null; the faculty's own views always get it; a translation must keep every numbered question
+  `$qp->answerKey()` to a viewer, else pass null; the faculty's own views always get it. Since 2026-12-21 a gated paper
+  (`isGated()`) reaches the ticked users, paper and key, only after Freeze + **CC approval** (`ccApproved()`, Question
+  Paper Approval (CC), `CcPaperService`); COE's list asks `paperOnCoeList()` for the paper itself. A translation must keep every numbered question
   (`AnswerKey::checkTranslation()`, message without the key, also checked at freeze).
   The faculty adds / removes questions with **+ Question / − Question** (2026-12-17); the answers
   move with their questions. Doing that after a translation exists (Edit & Self-Translate) makes the

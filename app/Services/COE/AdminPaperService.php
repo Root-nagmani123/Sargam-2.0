@@ -5,6 +5,8 @@ namespace App\Services\COE;
 use App\Models\ExaminationDriveComponentMap;
 use App\Models\ExaminationDriveFacultyMap;
 use App\Models\QuestionPaper;
+use App\Models\User;
+use App\Support\COE\AnswerKeyAccess;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -46,6 +48,9 @@ class AdminPaperService
     /** The drive's columns a list row reads (toRow: name, batch, deadline fallbacks). */
     private const DRIVE_COLUMNS = ['id', 'drive_name', 'academic_session', 'start_date', 'created_date'];
 
+    /** Who papers() is listing for (null = no one in particular: every file). */
+    private ?User $viewer = null;
+
     public function __construct(private QuestionPaperStorage $files)
     {
     }
@@ -58,9 +63,15 @@ class AdminPaperService
      *
      * @return Collection<int, array{id:int, paper_id:?int, version:int, code:string, name:string, component:string, drive:string,
      *     faculty:string, batch:string, deadline:Carbon, original_file:?string, translated_file:?string, translated_by:?string, status:string}>
+     *
+     * $viewer (Question Paper Approval (CC), 2026-12-21): a gated paper's files are left out
+     * (no View / Print) for whom AnswerKeyAccess::paperOnCoeList() refuses; `locked` says why.
+     * Null: every file is listed (as before).
      */
-    public function papers(): Collection
+    public function papers(?User $viewer = null): Collection
     {
+        $this->viewer = $viewer;
+
         // Only the columns a row shows (toRow, the code, the subject): the list spans every drive.
         $maps = ExaminationDriveFacultyMap::with([
             'drive:'.implode(',', self::DRIVE_COLUMNS),
@@ -163,6 +174,11 @@ class AdminPaperService
                 // The faculty may now also edit the translation (QuestionPaperService).
                 'unfrozen_at' => now(),
                 'unfreeze_remarks' => $remarks,
+                // The CC's approval was for the frozen paper; the next freeze asks again.
+                'cc_status' => null,
+                'cc_remarks' => null,
+                'cc_decided_by' => null,
+                'cc_decided_at' => null,
             ]);
 
             return $paper;
@@ -198,6 +214,18 @@ class AdminPaperService
         $status = $paper->status ?? null;
         $showsOriginal = $paper && $paper->original_file_path && in_array($status, self::SHOWS_ORIGINAL, true);
         $showsTranslation = $paper && $paper->translated_file_path && in_array($status, self::SHOWS_TRANSLATION, true);
+        $hasTranslation = $showsTranslation;
+        // Question Paper Approval (CC): a gated paper is shown only to a ticked role, after Freeze + CC approval.
+        $locked = null;
+        if ($paper && $this->viewer && ! AnswerKeyAccess::paperOnCoeList($paper, $this->viewer)) {
+            $locked = match ($paper->ccState()) {
+                QuestionPaper::CC_APPROVED => 'Not selected by the faculty for your role',
+                QuestionPaper::CC_REJECTED => 'Rejected by CC',
+                QuestionPaper::CC_PENDING => 'CC approval pending',
+                default => 'Visible after Freeze and CC approval',
+            };
+            $showsOriginal = $showsTranslation = false;
+        }
 
         return [
             'paper_id' => $paper?->id,
@@ -217,6 +245,11 @@ class AdminPaperService
             'status' => $status ? self::VIEW[$status] : 'pending-faculty',
             // Unfreeze remarks while the reopened paper is back with the faculty.
             'reopen_remarks' => $paper?->reopenRemarks(),
+            // Question Paper Approval (CC): where it stands ("CC approval pending" …), and why this viewer sees no file.
+            'cc_note' => $paper?->ccNote(),
+            'locked' => $locked,
+            // The Translated tab lists it even when this viewer may not open it.
+            'has_translation' => $hasTranslation,
         ];
     }
 

@@ -2061,6 +2061,22 @@ Route::middleware(['auth'])->prefix('admin/coe')->name('admin.coe.')->group(func
             ->whereNumber('paper')->name('question-paper.destroy');
     });
 
+    // Question Paper Approval (CC), 2026-12-21: the controller lists only the CC's own courses.
+    Route::middleware('menu.permission:coe_cc_question_paper')->group(function () {
+        Route::get('cc-question-paper', [\App\Http\Controllers\Admin\COE\CcQuestionPaperController::class, 'index'])
+            ->name('cc-question-paper.index');
+        Route::get('cc-question-paper/{paper}/original', [\App\Http\Controllers\Admin\COE\CcQuestionPaperController::class, 'original'])
+            ->whereNumber('paper')->name('cc-question-paper.original');
+        Route::get('cc-question-paper/{paper}/translated', [\App\Http\Controllers\Admin\COE\CcQuestionPaperController::class, 'translated'])
+            ->whereNumber('paper')->name('cc-question-paper.translated');
+        Route::get('cc-question-paper/{paper}/view/{which}', [\App\Http\Controllers\Admin\COE\CcQuestionPaperController::class, 'view'])
+            ->whereNumber('paper')->where('which', 'original|translated')->name('cc-question-paper.view');
+        Route::post('cc-question-paper/{paper}/approve', [\App\Http\Controllers\Admin\COE\CcQuestionPaperController::class, 'approve'])
+            ->whereNumber('paper')->middleware('throttle:30,1')->name('cc-question-paper.approve');
+        Route::post('cc-question-paper/{paper}/reject', [\App\Http\Controllers\Admin\COE\CcQuestionPaperController::class, 'reject'])
+            ->whereNumber('paper')->middleware('throttle:30,1')->name('cc-question-paper.reject');
+    });
+
     // Question Paper Management Logs
     Route::middleware('menu.permission:coe_question_paper_logs')->group(function () {
         Route::get('question-paper-logs', [\App\Http\Controllers\Admin\COE\QuestionPaperLogController::class, 'index'])

@@ -328,6 +328,11 @@ return [
             'route' => 'admin.coe.question-paper.index',
             'params' => [],
         ],
+        // Question Paper Approval (CC): a frozen paper waits on the Course Coordinator.
+        'CcQuestionPaper' => [
+            'route' => 'admin.coe.cc-question-paper.index',
+            'params' => [],
+        ],
     ],
 
     // Default fallback route

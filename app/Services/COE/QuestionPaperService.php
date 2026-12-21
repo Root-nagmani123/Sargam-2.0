@@ -671,6 +671,12 @@ class QuestionPaperService
                 'frozen_at' => now(),
                 'frozen_by' => auth()->id(),
                 'unfrozen_at' => null,
+                // Question Paper Approval (CC, 2026-12-21): a paper with ticked viewers waits on the
+                // Course Coordinator; every freeze is a new request.
+                'cc_status' => $locked->needsCc() ? QuestionPaper::CC_PENDING : null,
+                'cc_remarks' => null,
+                'cc_decided_by' => null,
+                'cc_decided_at' => null,
             ]);
 
             return $locked;
@@ -790,8 +796,10 @@ class QuestionPaperService
                 ? trim($paper->translator->first_name.' '.$paper->translator->last_name)
                 : null,
             // A reopened paper shows the COE's reason until the faculty acts on it.
+            // A frozen paper with ticked viewers: where the Course Coordinator's approval stands.
             'comments' => ($reopen = $paper?->reopenRemarks()) !== null ? 'Reopened by COE: '.$reopen
-                : ($component === null ? 'No component set up yet' : $paper?->comments),
+                : (($cc = $paper?->ccNote()) !== null ? $cc
+                : ($component === null ? 'No component set up yet' : $paper?->comments)),
             'version' => $paper->version ?? 1,
             'status' => match (true) {
                 $paper !== null => self::FACULTY_VIEW[$paper->status] ?? $paper->status,

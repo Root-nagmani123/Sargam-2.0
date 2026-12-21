@@ -457,8 +457,14 @@ class FacultyQuestionPaperController extends Controller
         $qp = $this->papers->freeze($this->facultyPk(), $paper, $request->input('otp'));
         $this->log->record(QuestionPaperLogger::ROLE_FACULTY, QuestionPaperLogger::MODULE_PAPER, QuestionPaperLogger::FROZEN, $qp, 'V'.$qp->version);
         $this->notify->published($qp);
+        // Question Paper Approval (CC): ticked viewers see it only once the Course Coordinator approves.
+        if ($qp->needsCc()) {
+            $this->notify->ccApprovalRequested($qp);
+        }
 
-        return response()->json(['message' => 'Question paper verified and published.']);
+        return response()->json(['message' => $qp->needsCc()
+            ? 'Question paper verified and published. It has been sent to the Course Coordinator for approval.'
+            : 'Question paper verified and published.']);
     }
 
     /**

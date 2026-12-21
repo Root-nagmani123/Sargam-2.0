@@ -34,6 +34,9 @@ class QuestionPaperNotifier
 
     public const MODULE_COE = 'CoeQuestionPaper';
 
+    /** Question Paper Approval (CC), 2026-12-21. */
+    public const MODULE_CC = 'CcQuestionPaper';
+
     public const COE_ROLE = 'COE';
 
     public function __construct(private NotificationService $notifications)
@@ -74,6 +77,29 @@ class QuestionPaperNotifier
     {
         $this->send($paper, self::MODULE_COE, $this->coeUserIds(), 'Question Paper Published',
             'The question paper for '.$this->subject($paper).' has been frozen and published by the faculty.');
+    }
+
+    /** Frozen with ticked viewers (QuestionPaper::needsCc()) → the course's Course Coordinator. */
+    public function ccApprovalRequested(QuestionPaper $paper): void
+    {
+        $this->send($paper, self::MODULE_CC, $this->ccUserIds($paper), 'Question Paper for CC Approval',
+            'The question paper and answer key for '.$this->subject($paper).' have been frozen. Please approve them so that the selected users ('
+            .implode(', ', \App\Support\COE\AnswerKeyAccess::labels($paper)).') can see them.');
+    }
+
+    /** The CC approved → the faculty. */
+    public function ccApproved(QuestionPaper $paper): void
+    {
+        $this->send($paper, self::MODULE_FACULTY, $this->facultyUserIds($paper), 'Question Paper Approved by CC',
+            'The Course Coordinator has approved the question paper and answer key for '.$this->subject($paper).'. The selected users can now see them.');
+    }
+
+    /** The CC rejected (remarks) → the faculty. */
+    public function ccRejected(QuestionPaper $paper, string $remarks): void
+    {
+        $this->send($paper, self::MODULE_FACULTY, $this->facultyUserIds($paper), 'Question Paper Rejected by CC',
+            'The Course Coordinator has rejected the question paper and answer key for '.$this->subject($paper)
+            .'. The selected users will not see them. Remarks: '.$remarks);
     }
 
     /** N-037: COE unfroze a published paper → the faculty and Rajbhasha. */
@@ -126,6 +152,16 @@ class QuestionPaperNotifier
             ->pluck('employee_master_pk')
             ->map(fn ($id) => (int) $id)
             ->all();
+    }
+
+    /** The Course Coordinator(s) of the paper's drive's course with a linked login. */
+    private function ccUserIds(QuestionPaper $paper): callable
+    {
+        return function () use ($paper) {
+            $coursePk = (int) \App\Models\ExaminationDrive::whereKey($paper->examination_drive_id)->value('course_master_pk');
+
+            return $coursePk ? app(CourseCoordinatorService::class)->coordinatorUserIds($coursePk) : [];
+        };
     }
 
     private function rajbhashaUserIds(): callable

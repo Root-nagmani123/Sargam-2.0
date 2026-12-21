@@ -7,8 +7,7 @@ use App\Models\User;
 
 /**
  * "Who can see your answer Key" (Figma, Add Question Paper, 2026-12-17): an objective paper's
- * faculty ticks, per paper, who besides themselves sees its answer key. Only the key: the paper's
- * own flow (faculty → Rajbhasha → freeze) is not changed by it.
+ * faculty ticks, per paper, who besides themselves sees its answer key.
  *
  *   coe        "LDC (COE Section)" = the Spatie role COE     COE's Question Paper list
  *   udc        "UDC (COE Section)" = the role UDC            COE's Question Paper list
@@ -16,9 +15,15 @@ use App\Models\User;
  *   evaluator  "Evaluating Faculty" (the component's)        Evaluation & Marks Entry (Faculty)
  *   rajbhasha  "Rajbhasha"                                   Rajbhasha's views and Translate page
  *
- * The paper's own faculty always sees it; Super Admin too, where they reach it. A paper saved
- * before the choice (`answer_key_viewers` NULL) keeps the rule it had: everyone on COE's list,
- * nobody else.
+ * Question Paper Approval (CC, 2026-12-21): on such a paper (QuestionPaper::isGated()) the ticked
+ * users see the paper AND its key only once it is frozen (Published) and the course's Course
+ * Coordinator has approved it (QuestionPaper::ccApproved()); a role not ticked never sees them on
+ * COE's list. Rajbhasha still sees the paper to translate it (its key only after the approval).
+ * The paper's own faculty always sees both; Super Admin too, where they reach it.
+ *
+ * A paper saved before the choice (`answer_key_viewers` NULL) and a descriptive paper (no key)
+ * keep the rule they had: everyone on COE's list sees the paper (the key: everyone there for the
+ * former), nobody else the key.
  */
 class AnswerKeyAccess
 {
@@ -47,6 +52,12 @@ class AnswerKeyAccess
         return array_values(array_filter(array_keys(self::VIEWERS), fn (string $k) => in_array($k, $input, true)));
     }
 
+    /** The ticked groups' labels ("LDC (COE Section), Rajbhasha"). @return list<string> */
+    public static function labels(QuestionPaper $paper): array
+    {
+        return array_values(array_map(fn (string $k) => self::VIEWERS[$k], $paper->keyViewers() ?? []));
+    }
+
     /** The ticks the editor opens with: the paper's, else (saved before the choice) those who saw it then, else none. @return list<string> */
     public static function editorTicks(?QuestionPaper $paper): array
     {
@@ -57,16 +68,55 @@ class AnswerKeyAccess
         return $paper->keyViewers() ?? self::BEFORE;
     }
 
-    /** COE's Question Paper list: the user's COE Section role was ticked (or Super Admin, or a paper saved before). */
-    public static function onCoeList(QuestionPaper $paper, ?User $user): bool
+    /**
+     * COE's Question Paper list: may this user open the paper itself (View / Print)? A gated paper:
+     * only a ticked COE Section role, once frozen and approved by the CC; Super Admin always.
+     */
+    public static function paperOnCoeList(QuestionPaper $paper, ?User $user): bool
     {
-        $viewers = $paper->keyViewers();
-        if ($viewers === null || ($user && self::isSuperAdmin($user))) {
+        if (! $paper->isGated() || ($user && self::isSuperAdmin($user))) {
             return true;
         }
+
+        return $paper->ccApproved() && self::hasTickedRole($paper, $user);
+    }
+
+    /**
+     * COE's Question Paper list: the key after the paper. A gated paper as paperOnCoeList(); a paper
+     * saved before the choice: everyone here, as before; Super Admin always.
+     */
+    public static function onCoeList(QuestionPaper $paper, ?User $user): bool
+    {
+        if ($paper->keyViewers() === null || ($user && self::isSuperAdmin($user))) {
+            return true;
+        }
+
+        return $paper->ccApproved() && self::hasTickedRole($paper, $user);
+    }
+
+    /** Rajbhasha's screens: the key only when ticked, and once frozen and approved by the CC. */
+    public static function forRajbhasha(QuestionPaper $paper): bool
+    {
+        return in_array('rajbhasha', $paper->keyViewers() ?? [], true) && $paper->ccApproved();
+    }
+
+    /**
+     * Evaluation & Marks Entry: the paper and its key for the paper's own faculty and Super Admin;
+     * for an evaluating faculty when ticked, once frozen and approved by the CC.
+     */
+    public static function forEvaluator(QuestionPaper $paper, User $user, ?int $facultyPk): bool
+    {
+        return ($facultyPk !== null && (int) $paper->faculty_master_pk === $facultyPk)
+            || self::isSuperAdmin($user)
+            || (in_array('evaluator', $paper->keyViewers() ?? [], true) && $paper->ccApproved());
+    }
+
+    private static function hasTickedRole(QuestionPaper $paper, ?User $user): bool
+    {
         if (! $user) {
             return false;
         }
+        $viewers = $paper->keyViewers() ?? [];
         foreach (self::ROLES as $key => $role) {
             if (in_array($key, $viewers, true) && $user->hasRole($role)) {
                 return true;
@@ -74,20 +124,6 @@ class AnswerKeyAccess
         }
 
         return false;
-    }
-
-    /** Rajbhasha's screens: only when ticked. */
-    public static function forRajbhasha(QuestionPaper $paper): bool
-    {
-        return in_array('rajbhasha', $paper->keyViewers() ?? [], true);
-    }
-
-    /** Evaluation & Marks Entry: ticked, or the paper's own faculty, or Super Admin. */
-    public static function forEvaluator(QuestionPaper $paper, User $user, ?int $facultyPk): bool
-    {
-        return in_array('evaluator', $paper->keyViewers() ?? [], true)
-            || ($facultyPk !== null && (int) $paper->faculty_master_pk === $facultyPk)
-            || self::isSuperAdmin($user);
     }
 
     private static function isSuperAdmin(User $user): bool

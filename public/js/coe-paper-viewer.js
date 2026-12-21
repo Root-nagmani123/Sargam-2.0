@@ -271,7 +271,7 @@
      * came (it comes only to whom may see it), and the selected set's paper or key. A Word paper,
      * or an answer without `sets`, is shown whole.
      *
-     *   CoePaperViewer.page({ url: '…/original', keyOnly: false });   // keyOnly: the evaluator, key only
+     *   CoePaperViewer.page({ url: '…/original', keyOnly: false, startOnKey: false });   // keyOnly: key only; startOnKey: open on the key
      */
     function page(o) {
         var card = document.getElementById('qpvCard');
@@ -285,7 +285,7 @@
         };
         var data = null;
         var selected = 0;
-        var tab = o.keyOnly ? 'key' : 'paper';
+        var tab = o.keyOnly || o.startOnKey ? 'key' : 'paper';
 
         // Printing gives a blank page; nothing on the card can be copied, dragged or right-clicked.
         document.body.classList.add(NO_PRINT);

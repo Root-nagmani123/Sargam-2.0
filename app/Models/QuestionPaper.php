@@ -30,6 +30,14 @@ class QuestionPaper extends Model
 
     public const STATUS_PUBLISHED = 'published';                 // faculty verified and froze it
 
+    // Question Paper Approval (CC, 2026-12-21): `cc_status` of a frozen paper whose faculty ticked
+    // who may see it (needsCc()). Only after CC_APPROVED do the ticked users see the paper and key.
+    public const CC_PENDING = 'pending';
+
+    public const CC_APPROVED = 'approved';
+
+    public const CC_REJECTED = 'rejected';
+
     /** Papers live on this private disk and are only ever served through a controller. */
     public const DISK = 'local';
 
@@ -54,6 +62,7 @@ class QuestionPaper extends Model
         'answer_key' => 'array',
         // Who besides the faculty sees the key (App\Support\COE\AnswerKeyAccess); null = saved before the choice.
         'answer_key_viewers' => 'array',
+        'cc_decided_at' => 'datetime',
     ];
 
     /** The paper's sets, or null for a single paper (see App\Support\COE\PaperSets). */
@@ -77,6 +86,49 @@ class QuestionPaper extends Model
     public function keyViewers(): ?array
     {
         return is_array($this->answer_key_viewers) ? array_values($this->answer_key_viewers) : null;
+    }
+
+    /**
+     * An objective paper whose faculty made the "Who can see your answer Key" choice (2026-12-21):
+     * its paper and key reach others only as AnswerKeyAccess allows (Freeze + CC approval, ticked).
+     * A descriptive paper, or one saved before the choice, is not gated (as before).
+     */
+    public function isGated(): bool
+    {
+        return $this->answerKey() !== null && $this->keyViewers() !== null;
+    }
+
+    /** Gated with someone ticked: on Freeze it goes to the Course Coordinator for approval. */
+    public function needsCc(): bool
+    {
+        return $this->isGated() && $this->keyViewers() !== [];
+    }
+
+    /** Where the CC approval stands for a frozen paper that needs one (pending / approved / rejected), else null. */
+    public function ccState(): ?string
+    {
+        if ($this->status !== self::STATUS_PUBLISHED || ! $this->needsCc()) {
+            return null;
+        }
+
+        return in_array($this->cc_status, [self::CC_APPROVED, self::CC_REJECTED], true) ? $this->cc_status : self::CC_PENDING;
+    }
+
+    /** Frozen and approved by the CC: the ticked users may now see the paper and its key. */
+    public function ccApproved(): bool
+    {
+        return $this->ccState() === self::CC_APPROVED;
+    }
+
+    /** "CC approval pending" / "Approved by CC" / "Rejected by CC: …" for the lists, or null. */
+    public function ccNote(): ?string
+    {
+        return match ($this->ccState()) {
+            self::CC_PENDING => 'CC approval pending',
+            self::CC_APPROVED => 'Approved by CC',
+            self::CC_REJECTED => 'Rejected by CC'.(trim((string) $this->cc_remarks) !== '' ? ': '.trim((string) $this->cc_remarks) : ''),
+            default => null,
+        };
     }
 
     public function drive(): BelongsTo

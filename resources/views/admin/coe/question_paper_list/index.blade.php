@@ -170,6 +170,13 @@
                                         @if ($paper['reopen_remarks'] ?? null)
                                             <div class="coe-muted small mt-1" title="{{ $paper['reopen_remarks'] }}">Reopen remarks: {{ \Illuminate\Support\Str::limit($paper['reopen_remarks'], 80) }}</div>
                                         @endif
+                                        {{-- Question Paper Approval (CC): where it stands, and why this user has no View / Print. --}}
+                                        @if ($paper['cc_note'] ?? null)
+                                            <div class="coe-muted small mt-1" title="{{ $paper['cc_note'] }}">{{ \Illuminate\Support\Str::limit($paper['cc_note'], 80) }}</div>
+                                        @endif
+                                        @if (($paper['locked'] ?? null) && (! ($paper['cc_note'] ?? null) || str_starts_with($paper['locked'], 'Not selected')))
+                                            <div class="coe-muted small mt-1"><i class="bi bi-lock" aria-hidden="true"></i> {{ $paper['locked'] }}</div>
+                                        @endif
                                     </td>
                                     <td>
                                         <div class="coe-act-group" role="group" aria-label="Row actions">

@@ -3315,3 +3315,13 @@
     border-top: 0;
     break-before: auto;
 }
+
+/* ── Question Paper Approval (CC), 2026-12-21: rejected badge and the Reject action ── */
+.coe-page .coe-state--rejected {
+    background: #fef3f2;
+    border-color: #fecdca;
+    color: #b42318;
+}
+.coe-page .coe-act--reject {
+    color: var(--coe-danger);
+}

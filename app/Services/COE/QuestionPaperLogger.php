@@ -27,6 +27,9 @@ class QuestionPaperLogger
 
     public const ROLE_COE = 'COE';
 
+    /** Question Paper Approval (CC), 2026-12-21: the course's Course Coordinator. */
+    public const ROLE_CC = 'Course Coordinator';
+
     /** What was acted on: the faculty's paper, or Rajbhasha's translation of it. */
     public const MODULE_PAPER = 'Exam Paper';
 
@@ -56,6 +59,11 @@ class QuestionPaperLogger
 
     public const PRINTED = 'Printed';
 
+    /** The Course Coordinator approved / rejected a frozen paper and its key for the ticked users. */
+    public const CC_APPROVED = 'Approved by CC';
+
+    public const CC_REJECTED = 'Rejected by CC';
+
     /** The editor covered the paper: the window was left or PrintScreen pressed - a possible screen capture. */
     public const HIDDEN = 'Paper Hidden';
 
@@ -77,6 +85,8 @@ class QuestionPaperLogger
         self::FROZEN => 'teal',
         self::UNFROZEN => 'red',
         self::PRINTED => 'amber',
+        self::CC_APPROVED => 'green',
+        self::CC_REJECTED => 'red',
         self::HIDDEN => 'red',
         self::DELETED => 'red',
     ];
@@ -85,6 +95,7 @@ class QuestionPaperLogger
         self::ROLE_FACULTY => 'blue',
         self::ROLE_RAJBHASHA => 'purple',
         self::ROLE_COE => 'red',
+        self::ROLE_CC => 'teal',
     ];
 
     public function record(string $role, string $module, string $action, QuestionPaper|int|null $paper, ?string $detail = null): void

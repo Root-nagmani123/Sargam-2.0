@@ -76,7 +76,8 @@
 $(function () {
     CoePaperViewer.page({
         url: @json($dataUrl),
-        keyOnly: @json((bool) $keyOnly)
+        keyOnly: @json((bool) $keyOnly),
+        startOnKey: @json((bool) ($startOnKey ?? false))
     });
 });
 </script>
