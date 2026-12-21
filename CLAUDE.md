@@ -15,7 +15,9 @@ Each COE change gets a line here; the details live in its section below.
   plan is not frozen yet, so it may still change." Freeze still sends its own bell. Removed people get
   none. **My Invigilation Duty now lists duties on plans not frozen too** (tester: the assigned duty
   did not show): Status carries a "Not frozen" tag, View Seating is offered, Print and Cancel Duty
-  only once frozen (`myDuties()` `frozen`, `cancellable`; before that COE changes the invigilators). Tests:
+  only once frozen (`myDuties()` `frozen`, `cancellable`; before that COE changes the invigilators).
+  Page fixes: the Status filter's Select2 CSS was not loaded (list opened over the table); Building /
+  Floor / Room are one **Venue** column (Room, "Building · Floor" under it) so Cancel Duty stays on screen. Tests:
   `CoeVenueAllocationFlowTest::test_an_invigilator_is_notified_as_soon_as_the_duty_is_assigned`,
   `test_freeze_notifies_invigilators_and_lists_their_duty`.
 

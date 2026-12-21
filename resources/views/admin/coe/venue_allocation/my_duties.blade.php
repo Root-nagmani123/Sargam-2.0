@@ -3,6 +3,9 @@
 @section('title', 'My Invigilation Duty')
 
 @push('styles')
+{{-- CoeGrid turns the Status filter into a Select2: without its CSS the list opened inline over the table. --}}
+<link rel="stylesheet" href="{{ asset('admin_assets/libs/select2/dist/css/select2.min.css') }}">
+<link rel="stylesheet" href="{{ asset('css/select2-theme.css') }}">
 <link rel="stylesheet"
       href="{{ asset('css/coe-admin.css') }}?v={{ @filemtime(public_path('css/coe-admin.css')) ?: time() }}">
 <style>
@@ -18,9 +21,15 @@
 .mid-when.is-completed { background:#f2f4f7;color:#667085; }
 .mid-provisional  { display:inline-block;margin-top:4px;border-radius:10px;padding:1px 8px;font-size:11px;font-weight:500;white-space:nowrap;background:#fff4e5;color:#b54708; }
 .mid-role          { font-weight:600;color:#101828; }
+/* Room for the sort arrows: they sat over short headers (Building, Floor, OTs). */
+#midTable thead th.sorting, #midTable thead th.sorting_asc, #midTable thead th.sorting_desc { padding-right:24px !important; }
 .mid-act           { display:inline-flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;color:#004384;
                      text-decoration:none;padding:0 4px; }
 .mid-act i         { font-size:16px; }
+/* Actions side by side, one line. */
+.mid-acts          { display:flex;justify-content:center;gap:12px;white-space:nowrap; }
+.mid-where         { display:block;font-size:12px;color:#667085; }
+.mid-act span      { white-space:nowrap; }
 .mid-act--cancel   { color:#dc3545;background:none;border:none;cursor:pointer; }
 </style>
 @endpush
@@ -82,9 +91,7 @@
                                 <th>Course</th>
                                 <th>Subject / Component</th>
                                 <th>Exam Mode</th>
-                                <th>Building</th>
-                                <th>Floor</th>
-                                <th>Room</th>
+                                <th>Venue</th>
                                 <th>OTs</th>
                                 <th>Action</th>
                             </tr>
@@ -104,11 +111,11 @@
                                     <td>{{ $d['course'] }}</td>
                                     <td>{{ $d['paper'] }}</td>
                                     <td>{{ $d['mode'] }}</td>
-                                    <td>{{ $d['building'] }}</td>
-                                    <td>{{ $d['floor'] }}</td>
-                                    <td class="fw-semibold">{{ $d['room'] }}</td>
+                                    {{-- Room, with Building · Floor under it (were three columns; the table ran off the screen). --}}
+                                    <td><span class="fw-semibold">{{ $d['room'] }}</span>
+                                        <span class="mid-where">{{ $d['building'] }} · {{ $d['floor'] }}</span></td>
                                     <td>{{ $d['ots'] }}</td>
-                                    <td class="text-nowrap">
+                                    <td><div class="mid-acts">
                                         <a class="mid-act" href="{{ route('admin.coe.venue-allocation.show', $d['id']) }}" title="Who sits where in this room">
                                             <i class="bi bi-eye" aria-hidden="true"></i><span>View Seating</span></a>
                                         @if ($d['frozen'])
@@ -122,7 +129,7 @@
                                                     data-what="{{ $d['role'] }} · {{ $d['paper'] }} · {{ $d['date'] }} · {{ $d['room'] }}">
                                                 <i class="bi bi-x-circle" aria-hidden="true"></i><span>Cancel Duty</span></button>
                                         @endif
-                                    </td>
+                                    </div></td>
                                 </tr>
                             @endforeach
                         </tbody>
@@ -148,8 +155,8 @@ $(function () {
         title: 'My Invigilation Duty',
         snoCol: 0,
         order: [],
-        noSort: [0, 12],
-        exclude: [12],
+        noSort: [0, 10],
+        exclude: [10],
         filters: { '#midFilterWhen': 2 },
         reset: '#midResetFilters',
         download: '#midDownloadBtn',
