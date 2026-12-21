@@ -126,8 +126,8 @@
                             <td class="text-center fw-semibold text-warning">{{ $memo->mark_deduction_submit }}</td>
                             @endif
                             <td class="text-center fw-semibold text-danger">{{ $memo->final_mark_deduction }}</td>
-                            <td class="text-muted">{{ $memo->remarks ?? '—' }}</td>
-                            <td class="text-muted">{{ $memo->conclusion_remark ?? '—' }}</td>
+                            <td class="text-muted disc-wrap">{{ $memo->remarks ?? '—' }}</td>
+                            <td class="text-muted disc-wrap">{{ $memo->conclusion_remark ?? '—' }}</td>
                             <td class="text-muted">{{ !empty($memo->created_date) ? \Carbon\Carbon::parse($memo->created_date)->format('d M Y') : 'N/A' }}</td>
                             <td>
                                 @if ($memo->status == 1)
