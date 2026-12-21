@@ -588,6 +588,14 @@
     max-width: none;
 }
 
+/* Free-text cells (Remarks, Conclusion Remark) wrap inside the 220px cap. Left
+   nowrap, long text spilled out of the cell over Conclusion / Created Date. */
+.disc-page table#discTable tbody td.disc-wrap {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    min-width: 160px;
+}
+
 /* ── Action cell (Send Discipline Memo) ──
    The cell mixes a bordered button (Edit), borderless Material-icon buttons
    (Send/Close/Delete) and a "—" placeholder. As inline-blocks they'd each sit
