@@ -21,9 +21,23 @@
     $fieldCols = array_map(fn ($i) => $i + $extra, $withRemarks ? [4, 6, 7] : [4, 6]);
     // Exam Date filter (on screen): the exam days of the rows on this tab, oldest first.
     $examDays = collect($shown)->pluck('exam_day')->filter()->unique()->sort()->values()->all();
+    // What the page's script needs for this sheet; it is re-read after each in-place reload.
+    $pageConfig = [
+        'tab' => $tab,
+        'filters' => (object) $filters,
+        'title' => 'Evaluation & Marks Entry'.($coursePk ? ' - '.\App\Services\COE\CourseParticipants::plainName($courses[$coursePk]) : ''),
+        'noSort' => $isCompleted ? [] : $fieldCols,
+        'colvisKey' => 'coeFacultyResultEntry:hiddenColumns:v5:'.implode('+', array_keys($displayColumns)),
+        'approveText' => $approveText,
+        'withRemarks' => $withRemarks,
+        'editable' => $editable,
+        'importExtensions' => $importExtensions,
+        'importMaxMb' => $importMaxMb,
+    ];
     $emptyState = $isCompleted
         ? ['title' => 'No Approved Marks', 'zeroTitle' => 'No Records Found', 'text' => 'Marks you approve show here.']
         : ['title' => 'No Marks to Enter', 'zeroTitle' => 'No Records Found', 'text' => 'Marks entry opens once you are mapped on an examination drive, its Course Coordinator approves it and the exam is over.'];
+    $pageConfig['empty'] = $emptyState;
 @endphp
 
 @section('title', 'Evaluation & Marks Entry')
@@ -53,6 +67,10 @@
 @endpush
 
 @section('setup_content')
+{{-- #rrePage is swapped in place when a filter, tab or Remove Filter changes the sheet (tester 2026-12-21:
+     no full page reload); #rreConfig holds what the script needs for this sheet. --}}
+<div id="rrePage">
+<script type="application/json" id="rreConfig">@json($pageConfig)</script>
 <div class="container-fluid coe-page">
     <x-breadcrum title="Evaluation & Marks Entry" :showBack="false"
                  :items="['Setup', 'COE', 'Examination Management', 'Evaluation & Marks Entry']">
@@ -102,7 +120,7 @@
     <div class="card overflow-hidden rounded-3">
         <div class="card-body p-3 p-md-4">
             <div class="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3 mb-4 programme-dt-toolbar coe-toolbar">
-                {{-- Course / Subject / Component change what is on the sheet, so they reload the page. --}}
+                {{-- Course / Drive / Subject / Component change what is on the sheet: the page swaps #rrePage in place. --}}
                 <form method="GET" action="{{ route('admin.coe.faculty-result-entry.index') }}" id="rreFilterForm"
                       class="d-flex flex-wrap align-items-center gap-3">
                     @if ($isCompleted)
@@ -162,7 +180,7 @@
                         </select>
                     </div>
                     {{-- Back to every course, subject and component (the tab is kept). --}}
-                    <a href="{{ route('admin.coe.faculty-result-entry.index', $isCompleted ? ['tab' => 'completed'] : []) }}"
+                    <a href="{{ route('admin.coe.faculty-result-entry.index', $isCompleted ? ['tab' => 'completed'] : []) }}" id="rreRemoveFilter"
                        class="btn programme-dt-btn-reset d-inline-flex align-items-center">Remove Filter</a>
                 </form>
                 <div class="d-flex flex-wrap align-items-center gap-2 ms-lg-auto">
@@ -250,24 +268,11 @@
                                         </td>
                                         {{-- COE's remarks on Attendance Records, read-only here. --}}
                                         <td class="rre-att-remarks">{{ $e['attendance_remarks'] !== '' ? $e['attendance_remarks'] : '-' }}</td>
-                                        <td>
-                                            <input type="number" inputmode="decimal" min="0" max="{{ $e['max'] }}" step="0.01"
-                                                   class="form-control rre-mark" value="{{ $attAbsent ? '' : ($omr !== '' ? $omr : $marks) }}"
-                                                   data-key="{{ $e['key'] }}" data-student="{{ $e['student'] }}" data-max="{{ $e['max'] }}"
-                                                   data-initial="{{ $attAbsent ? 'AB' : $marks }}" data-absent="{{ $attAbsent ? 1 : 0 }}"
-                                                   @if ($omr !== '' && ! $attAbsent) data-omr="{{ $omr }}" title="From the OMR sheet" @endif
-                                                   placeholder="{{ $attAbsent ? 'Not applicable' : ($attNone ? 'Attendance not marked' : '0 - '.$num($e['max'])) }}"
-                                                   data-no-attendance="{{ $attNone ? 1 : 0 }}" @if ($attNone) title="{{ $attTitle }}" @endif
-                                                   @disabled($attAbsent || $attNone)
-                                                   aria-label="Marks of {{ $e['code'] }}, {{ $label }}, out of {{ $num($e['max']) }}">
-                                        </td>
+                                        {{-- Kept short (tester 2026-12-21: slow page; ~3 KB a row): no per-row aria-labels; the
+                                             attendance tooltip is on the badge only. --}}
+                                        <td><input type="number" inputmode="decimal" min="0" max="{{ $e['max'] }}" step="0.01" class="form-control rre-mark" value="{{ $attAbsent ? '' : ($omr !== '' ? $omr : $marks) }}" data-key="{{ $e['key'] }}" data-student="{{ $e['student'] }}" data-max="{{ $e['max'] }}" data-initial="{{ $attAbsent ? 'AB' : $marks }}" data-absent="{{ $attAbsent ? 1 : 0 }}"@if ($omr !== '' && ! $attAbsent) data-omr="{{ $omr }}" title="From the OMR sheet"@endif placeholder="{{ $attAbsent ? 'Not applicable' : ($attNone ? 'Attendance not marked' : '0 - '.$num($e['max'])) }}" data-no-attendance="{{ $attNone ? 1 : 0 }}"{{ ($attAbsent || $attNone) ? ' disabled' : '' }}></td>
                                         @if ($withRemarks)
-                                            <td>
-                                                <input type="text" class="form-control rre-remark" value="{{ $remark }}"
-                                                       maxlength="{{ \App\Services\COE\ResultMarksService::REMARKS_MAX }}"
-                                                       data-initial="{{ $remark }}" placeholder="{{ $attNone ? '' : 'Optional Notes' }}" autocomplete="off" @disabled($attNone)
-                                                       aria-label="Remarks for {{ $e['code'] }}, {{ $label }}">
-                                            </td>
+                                            <td><input type="text" class="form-control rre-remark" value="{{ $remark }}" maxlength="{{ \App\Services\COE\ResultMarksService::REMARKS_MAX }}" data-initial="{{ $remark }}" placeholder="{{ $attNone ? '' : 'Optional Notes' }}" autocomplete="off"{{ $attNone ? ' disabled' : '' }}></td>
                                         @endif
                                     @endif
                                 </tr>
@@ -325,6 +330,7 @@
 </div>
 @endif
 
+</div>{{-- #rrePage --}}
 @endsection
 
 @push('scripts')
@@ -333,50 +339,15 @@
 $(function () {
     'use strict';
 
-    var WITH_REMARKS = @json($withRemarks);
     var CSRF = { 'X-CSRF-TOKEN': '{{ csrf_token() }}', 'Accept': 'application/json' };
+    var INDEX_URL = @json(route('admin.coe.faculty-result-entry.index'));
+    var SAVE_URL = @json(route('admin.coe.faculty-result-entry.save'));
+    var IMPORT_URL = @json(route('admin.coe.faculty-result-entry.import'));
 
-    var dt = CoeGrid.init({
-        table: '#rreTable',
-        title: @json('Evaluation & Marks Entry' . ($coursePk ? ' - ' . \App\Services\COE\CourseParticipants::plainName($courses[$coursePk]) : '')),
-        snoCol: false,
-        // Rows arrive in OT-code order (A2 before A10), which a text sort would break.
-        order: [],
-        noSort: @json($isCompleted ? [] : $fieldCols),
-        searchToggle: '#rreSearchToggle',
-        searchSlot: '#rreDtSearch',
-        download: '#rreDownloadExcel',
-        pdf: '#rreDownloadPdf',
-        print: '#rrePrintBtn',
-        colvisGrid: '#rreColumnToggleGrid',
-        rowFilters: { '#rreFilterAttendance': 'attendance', '#rreFilterExamDate': 'exam-date' },
-        // The column set depends on the display options, so each set keeps its own choice.
-        colvisKey: @json('coeFacultyResultEntry:hiddenColumns:v5:' . implode('+', array_keys($displayColumns))),
-        empty: @json($emptyState)
-    });
-
-    // A component belongs to one course / subject: changing either starts from All Components.
-    // Bound before the early return below, so the filters also work on an empty sheet
-    // (the first course may have nothing to enter while another course does).
-    $('.rre-filter').on('change', function () {
-        if (this.name !== 'component') { $('#rreFilterForm select[name="component"]').val(''); }
-        if (this.name === 'course') { $('#rreFilterForm select[name="drive"]').val(''); }
-        $('#rreFilterForm').submit();
-    });
-
-    if (!$('#rreApproveBtn').length) { return; }
-
-    // After a save, back to this sheet with its Course / Subject / Component kept
-    // (they are often not in the address bar, e.g. when opened from the menu);
-    // approved marks are shown on Completed. Other query params (menu) are kept.
-    var SHEET_FILTERS = @json((object) $filters);
-    function reloadSheet(tab) {
-        var url = new URL(window.location.href);
-        ['course', 'drive', 'subject', 'component', 'tab'].forEach(function (k) { url.searchParams.delete(k); });
-        $.each(SHEET_FILTERS, function (k, v) { url.searchParams.set(k, v); });
-        if (tab === 'completed') { url.searchParams.set('tab', 'completed'); }
-        window.location.href = url.toString();
-    }
+    /* The sheet lives in #rrePage. A filter, a tab, Remove Filter, and the reload after Approve /
+       Import fetch the page and swap #rrePage in place (tester 2026-12-21: the whole page reloaded on
+       every filter): no sidebar / scripts reload; the grid is built again (initPage). */
+    var cfg, dt, dz, importFile;
 
     function validMark(value, max) {
         value = $.trim(value);
@@ -384,12 +355,126 @@ $(function () {
     }
 
     // Every page of the grid, not only the one on screen.
-    function rows() { return dt.rows().nodes().to$(); }
+    function rows() { return dt ? dt.rows().nodes().to$() : $(); }
     function parts($tr) {
         return { mark: $tr.find('.rre-mark'), remark: $tr.find('.rre-remark') };
     }
     // Attendance is read from Attendance Records (COE); Absent there = AB (the server makes it so).
     function isAbsent(p) { return p.mark.attr('data-absent') === '1'; }
+
+    // Typed and not saved (an OMR pre-fill left as it is does not count).
+    function dirty() {
+        var any = false;
+        rows().each(function () {
+            var p = parts($(this));
+            if (!p.mark.length || p.mark.attr('data-no-attendance') === '1' || isAbsent(p)) { return; }
+            var value = $.trim(p.mark.val()), initial = p.mark.attr('data-initial');
+            var markChanged = value !== initial && !(initial === '' && value === (p.mark.attr('data-omr') || ''));
+            var noteChanged = cfg.withRemarks && p.remark.length && $.trim(p.remark.val()) !== p.remark.attr('data-initial');
+            if (markChanged || noteChanged) { any = true; return false; }
+        });
+        return any;
+    }
+
+    function sheetUrl(filters, tab) {
+        var url = new URL(INDEX_URL, window.location.href);
+        // Other query params of the address (e.g. menu) are kept.
+        new URL(window.location.href).searchParams.forEach(function (v, k) {
+            if (['course', 'drive', 'subject', 'component', 'tab'].indexOf(k) === -1) { url.searchParams.set(k, v); }
+        });
+        $.each(filters || {}, function (k, v) { if (v !== '' && v !== null) { url.searchParams.set(k, v); } });
+        if (tab === 'completed') { url.searchParams.set('tab', 'completed'); }
+        return url.toString();
+    }
+
+    function initPage() {
+        cfg = JSON.parse(document.getElementById('rreConfig').textContent);
+        dt = CoeGrid.init({
+            table: '#rreTable',
+            title: cfg.title,
+            snoCol: false,
+            // Rows arrive in OT-code order (A2 before A10), which a text sort would break.
+            order: [],
+            noSort: cfg.noSort,
+            searchToggle: '#rreSearchToggle',
+            searchSlot: '#rreDtSearch',
+            download: '#rreDownloadExcel',
+            pdf: '#rreDownloadPdf',
+            print: '#rrePrintBtn',
+            colvisGrid: '#rreColumnToggleGrid',
+            rowFilters: { '#rreFilterAttendance': 'attendance', '#rreFilterExamDate': 'exam-date' },
+            // The column set depends on the display options, so each set keeps its own choice.
+            colvisKey: cfg.colvisKey,
+            empty: cfg.empty
+        });
+
+        importFile = null;
+        dz = null;
+        if (cfg.editable && $('#rreImportFile').length) {
+            dz = CoeGrid.dropzone({
+                root: '#rreImportFile',
+                accept: new RegExp('\\.(' + cfg.importExtensions.join('|') + ')$', 'i'),
+                acceptText: 'Only ' + cfg.importExtensions.map(function (e) { return '.' + e; }).join(', ') + ' files are allowed.',
+                maxBytes: cfg.importMaxMb * 1024 * 1024,
+                onChange: function (file) { importFile = file; $('#rreImportSubmit').prop('disabled', !file); }
+            });
+        }
+    }
+
+    // Fetch the sheet at url and swap it in. ask: confirm first when there are unsaved marks.
+    function load(url, ask) {
+        var go = ask && dirty() ? Swal.fire({
+            icon: 'warning', title: 'Discard unsaved marks?',
+            text: 'Marks you have entered on this sheet are not saved yet. Changing the filter discards them.',
+            showCancelButton: true, confirmButtonText: 'Discard and continue', cancelButtonText: 'Stay'
+        }).then(function (r) { return r.isConfirmed; }) : $.Deferred().resolve(true).promise();
+
+        return $.when(go).then(function (ok) {
+            if (!ok) { restoreFilters(); return; }
+            var $page = $('#rrePage');
+            $page.find('select, a, button').prop('disabled', true).addClass('disabled');
+            $page.find('.programme-dt-panel').css('opacity', .5);
+            return $.ajax({ url: url, dataType: 'html' }).done(function (html) {
+                var fresh = new DOMParser().parseFromString(html, 'text/html').getElementById('rrePage');
+                if (!fresh) { window.location.href = url; return; }   // e.g. sent to login
+                // Tear down what lives outside #rrePage: Select2 lists, the grid, open modals.
+                $page.find('select').each(function () { if ($(this).data('select2')) { $(this).select2('destroy'); } });
+                if (dt) { dt.destroy(); dt = null; }
+                $page.find('.modal.show').each(function () { bootstrap.Modal.getOrCreateInstance(this).hide(); });
+                $('.modal-backdrop').remove();
+                $('body').removeClass('modal-open').css({ overflow: '', paddingRight: '' });
+                $page[0].replaceWith(document.importNode(fresh, true));
+                history.replaceState(null, '', url);
+                initPage();
+            }).fail(function () {
+                $page.find('select, a, button').prop('disabled', false).removeClass('disabled');
+                $page.find('.programme-dt-panel').css('opacity', '');
+                restoreFilters();
+                Swal.fire({ icon: 'error', title: 'Could not load', text: 'Reload the page and try again.' });
+            });
+        });
+    }
+
+    // Back to the sheet's own values (a cancelled or failed change).
+    function restoreFilters() {
+        $.each(['course', 'drive', 'subject', 'component'], function (_, k) {
+            $('#rreFilterForm select[name="' + k + '"]').val(cfg.filters[k] !== undefined ? String(cfg.filters[k]) : '').trigger('change.select2');
+        });
+    }
+
+    // A component belongs to one course / subject: changing either starts from All Components.
+    $(document).on('change', '#rreFilterForm .rre-filter', function () {
+        var next = $.extend({}, cfg.filters);
+        next[this.name] = this.value;
+        if (this.name !== 'component') { next.component = ''; }
+        if (this.name === 'course') { next.drive = ''; }
+        load(sheetUrl(next, cfg.tab), true);
+    });
+    // Pending / Completed and Remove Filter: same, in place.
+    $(document).on('click', '#rrePage .coe-tabs a, #rreRemoveFilter', function (e) {
+        e.preventDefault();
+        load(this.href, true);
+    });
 
     $(document).on('input', '.rre-mark', function () {
         var $in = $(this);
@@ -408,13 +493,13 @@ $(function () {
             if (!absent && !validMark(value, parseFloat(p.mark.data('max')))) { bad++; return; }
 
             var initial = p.mark.attr('data-initial');
-            var note = WITH_REMARKS ? $.trim(p.remark.val()) : '';
-            var noteChanged = WITH_REMARKS && note !== p.remark.attr('data-initial');
+            var note = cfg.withRemarks ? $.trim(p.remark.val()) : '';
+            var noteChanged = cfg.withRemarks && note !== p.remark.attr('data-initial');
             if (value === initial && !noteChanged) { return; }
 
             var key = p.mark.attr('data-key'), student = p.mark.attr('data-student');
             (marks[key] = marks[key] || {})[student] = value;
-            if (WITH_REMARKS) { (remarks[key] = remarks[key] || {})[student] = note; }
+            if (cfg.withRemarks) { (remarks[key] = remarks[key] || {})[student] = note; }
         });
         if (bad) {
             Swal.fire({ icon: 'error', title: 'Check the marks', text: bad + ' mark(s) are not valid. Fix the highlighted cells.' });
@@ -422,27 +507,29 @@ $(function () {
         }
 
         var $btns = $('#rreDraftBtn, #rreApproveBtn').prop('disabled', true);
+        var f = cfg.filters;
         $.ajax({
-            url: @json(route('admin.coe.faculty-result-entry.save')),
+            url: SAVE_URL,
             method: 'POST',
             contentType: 'application/json',
             // JSON, not form fields: a full sheet can pass PHP's max_input_vars.
-            data: JSON.stringify({ course: @json($coursePk), drive: @json($driveId), subject: @json($subjectPk), component: @json($componentKey), marks: marks, remarks: remarks, approve: approve }),
+            data: JSON.stringify({ course: f.course || null, drive: f.drive || null, subject: f.subject || null, component: f.component || null,
+                marks: marks, remarks: remarks, approve: approve }),
             headers: CSRF
         }).done(function (res) {
             // Approve: the marks are locked and listed on Completed, with this sheet's filters.
             if (approve) {
                 // OTs without attendance stay on Pending: land there when nothing was approved.
                 Swal.fire({ icon: res.held ? 'info' : 'success', title: res.approved ? 'Approved' : 'Saved as draft', text: res.message })
-                    .then(function () { reloadSheet(res.approved ? 'completed' : 'pending'); });
+                    .then(function () { load(sheetUrl(cfg.filters, res.approved ? 'completed' : 'pending'), false); });
                 return;
             }
-            // Save as Draft: drafts stay on Pending (still editable), so no reload: the
-            // filters, search and page stay as they are; what was sent is now the saved state.
+            // Save as Draft: drafts stay on Pending (still editable), so the sheet stays as it is
+            // (filters, search, page); what was sent is now the saved state.
             rows().each(function () {
                 var p = parts($(this));
                 p.mark.attr('data-initial', isAbsent(p) ? 'AB' : $.trim(p.mark.val()));
-                if (WITH_REMARKS) { p.remark.attr('data-initial', $.trim(p.remark.val())); }
+                if (cfg.withRemarks) { p.remark.attr('data-initial', $.trim(p.remark.val())); }
             });
             Swal.fire({ icon: 'success', title: 'Saved', text: res.message, timer: 2000, showConfirmButton: false });
         }).fail(function (xhr) {
@@ -457,17 +544,17 @@ $(function () {
         }).always(function () { $btns.prop('disabled', false); });
     }
 
-    $('#rreDraftBtn').on('click', function () { submit(false); });
-    $('#rreApproveBtn').on('click', function () {
+    $(document).on('click', '#rreDraftBtn', function () { submit(false); });
+    $(document).on('click', '#rreApproveBtn', function () {
         Swal.fire({
             icon: 'question', title: 'Approve marks?',
-            text: @json($approveText),
+            text: cfg.approveText,
             showCancelButton: true, confirmButtonText: 'Approve', cancelButtonText: 'Cancel'
         }).then(function (r) { if (r.isConfirmed) { submit(true); } });
     });
 
     // Back to what is saved; nothing is sent.
-    $('#rreResetBtn').on('click', function () {
+    $(document).on('click', '#rreResetBtn', function () {
         Swal.fire({
             icon: 'warning', title: 'Reset the data?',
             text: 'Changes you have not saved on this sheet will be discarded.',
@@ -485,32 +572,21 @@ $(function () {
     });
 
     /* ── Import ──────────────────────────────────────────────────────────── */
-    var IMPORT_EXT = @json($importExtensions);
-    var $importBtn = $('#rreImportSubmit');
-    var importFile = null;
-
-    var dz = CoeGrid.dropzone({
-        root: '#rreImportFile',
-        accept: new RegExp('\\.(' + IMPORT_EXT.join('|') + ')$', 'i'),
-        acceptText: 'Only ' + IMPORT_EXT.map(function (e) { return '.' + e; }).join(', ') + ' files are allowed.',
-        maxBytes: @json($importMaxMb) * 1024 * 1024,
-        onChange: function (file) { importFile = file; $importBtn.prop('disabled', !file); }
-    });
-
-    $importBtn.on('click', function () {
+    $(document).on('click', '#rreImportSubmit', function () {
         if (!importFile) { return; }
+        var $btn = $(this);
         var form = new FormData();
         form.append('file', importFile);
         // Onto this sheet: the same Course / Subject the template came from.
-        $.each(@json($filters), function (k, v) { form.append(k, v); });
-        $importBtn.prop('disabled', true);
+        $.each(cfg.filters, function (k, v) { form.append(k, v); });
+        $btn.prop('disabled', true);
         $.ajax({
-            url: @json(route('admin.coe.faculty-result-entry.import')),
+            url: IMPORT_URL,
             method: 'POST', data: form, processData: false, contentType: false, headers: CSRF
         }).done(function (res) {
             bootstrap.Modal.getOrCreateInstance(document.getElementById('rreImportModal')).hide();
             Swal.fire({ icon: 'success', title: 'Imported', text: res.message })
-                .then(function () { reloadSheet('pending'); });
+                .then(function () { load(sheetUrl(cfg.filters, 'pending'), false); });
         }).fail(function (xhr) {
             var res = xhr.responseJSON || {};
             var $html = $('<div class="text-start"></div>').append($('<p class="mb-2"></p>').text(res.message || 'Could not import the file.'));
@@ -520,10 +596,16 @@ $(function () {
                 $html.append($list);
             }
             Swal.fire({ icon: 'error', title: 'Nothing imported', html: $html[0] });
-        }).always(function () { $importBtn.prop('disabled', !importFile); });
+        }).always(function () { $btn.prop('disabled', !importFile); });
     });
 
-    $('#rreImportModal').on('hidden.bs.modal', function () { dz.reset(); importFile = null; $importBtn.prop('disabled', true); });
+    $(document).on('hidden.bs.modal', '#rreImportModal', function () {
+        if (dz) { dz.reset(); }
+        importFile = null;
+        $('#rreImportSubmit').prop('disabled', true);
+    });
+
+    initPage();
 });
 </script>
 @endpush

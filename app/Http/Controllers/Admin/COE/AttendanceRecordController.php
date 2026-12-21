@@ -25,11 +25,40 @@ class AttendanceRecordController extends Controller
     public function index(Request $request)
     {
         $scope = $request->query('tab') === 'archived' ? 'archived' : 'active';
-
-        return view('admin.coe.attendance_records.index', $this->sheet($request, $scope) + [
+        $sheet = $this->sheet($request, $scope);
+        $rows = $sheet['rows'];
+        $data = $sheet + [
             'tab' => $scope,
             'remarksMax' => AttendanceRecord::REMARKS_MAX,
-        ]);
+            'editable' => collect($rows)->contains('locked', false),
+            'notMarked' => count(array_filter($rows, fn ($r) => $r['status'] === null && ! $r['locked'])),
+            'printTitle' => 'Attendance Records'
+                .($sheet['coursePk'] ? ' - '.$sheet['courses'][$sheet['coursePk']] : '')
+                .($sheet['driveId'] ? ' - '.$sheet['drives'][$sheet['driveId']] : ''),
+        ];
+
+        // A filter change on the page (tester 2026-12-21: no page reload): the rows and the lists.
+        // Options as [value, label] pairs: a JSON object with number keys loses its order in JS.
+        if ($request->wantsJson()) {
+            $pairs = fn (array $list) => array_map(fn ($v, $l) => [(string) $v, (string) $l], array_keys($list), $list);
+
+            return response()->json([
+                'html' => view('admin.coe.attendance_records._rows', $data)->render(),
+                'options' => [
+                    'course' => $pairs($sheet['courses']), 'drive' => $pairs($sheet['drives']),
+                    'subject' => $pairs($sheet['subjects']), 'component' => $pairs($sheet['components']),
+                ],
+                'selected' => [
+                    'course' => (string) ($sheet['coursePk'] ?? ''), 'drive' => (string) ($sheet['driveId'] ?? ''),
+                    'subject' => (string) ($sheet['subjectPk'] ?? ''), 'component' => (string) ($sheet['componentKey'] ?? ''),
+                ],
+                'editable' => $data['editable'],
+                'notMarked' => $data['notMarked'],
+                'title' => $data['printTitle'],
+            ]);
+        }
+
+        return view('admin.coe.attendance_records.index', $data);
     }
 
     public function save(Request $request): JsonResponse
