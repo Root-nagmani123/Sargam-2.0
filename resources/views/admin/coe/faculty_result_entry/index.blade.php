@@ -5,20 +5,22 @@
     $two = fn ($v) => $v === null ? '' : number_format((float) $v, 2, '.', '');
     $isCompleted = $tab === 'completed';
     $shown = array_values(array_filter($entries, fn ($e) => (bool) $e['mark']?->isLocked() === $isCompleted));
-    $filters = array_filter(['course' => $coursePk, 'subject' => $subjectPk, 'component' => $componentKey]);
+    $filters = array_filter(['course' => $coursePk, 'drive' => $driveId, 'subject' => $subjectPk, 'component' => $componentKey]);
     $editable = ! $isCompleted && $shown !== [];
-    // Attendance comes from Attendance Records, marked by COE (2026-12-18): an OT not marked there stays a draft on Approve.
+    // Attendance comes from Attendance Records, marked by COE (2026-12-18): an OT not marked there takes no marks (2026-12-21).
     $notMarked = $isCompleted ? 0 : count(array_filter($shown, fn ($e) => ($e['attendance'] ?? null) === null));
     $approveText = 'Every mark on this sheet ('.$pendingCount.' pending) whose OT\'s attendance is marked will be saved and locked, and sent to Result Compilation. Approved marks cannot be changed.'
-        .($notMarked ? ' '.$notMarked.' '.($notMarked === 1 ? 'row' : 'rows').' with no attendance marked yet will be kept as a draft.' : '');
+        .($notMarked ? ' '.$notMarked.' '.($notMarked === 1 ? 'row' : 'rows').' with no attendance marked yet '.($notMarked === 1 ? 'is' : 'are').' left out.' : '');
     $attLabels = [\App\Services\COE\ExamAttendance::PRESENT => 'Present', \App\Services\COE\ExamAttendance::ABSENT => 'Absent'];
     // What Generate Unique Code chose to show the faculty (OT Code, Roll Number, OT Name, User
     // Name), one column each after OT Unique Code; '—' on a row whose subject doesn't show it.
     $displayColumns = $displayColumns ?? [];
     $extra = count($displayColumns);
-    // OT Unique Code, the display columns, Course, Subject / Component, then Attendance, Marks
-    // (and Remarks) are fields.
-    $fieldCols = array_map(fn ($i) => $i + $extra, $withRemarks ? [3, 4, 5] : [3, 4]);
+    // OT Unique Code, the display columns, Course, Subject / Component, Exam Date, then Attendance,
+    // Attendance Remarks (COE's, read-only), Marks (and Remarks) are fields.
+    $fieldCols = array_map(fn ($i) => $i + $extra, $withRemarks ? [4, 6, 7] : [4, 6]);
+    // Exam Date filter (on screen): the exam days of the rows on this tab, oldest first.
+    $examDays = collect($shown)->pluck('exam_day')->filter()->unique()->sort()->values()->all();
     $emptyState = $isCompleted
         ? ['title' => 'No Approved Marks', 'zeroTitle' => 'No Records Found', 'text' => 'Marks you approve show here.']
         : ['title' => 'No Marks to Enter', 'zeroTitle' => 'No Records Found', 'text' => 'Marks entry opens once you are mapped on an examination drive, its Course Coordinator approves it and the exam is over.'];
@@ -38,6 +40,7 @@
 .rre-att--present { background: #e7f6ec; color: #1e7b3c; }
 .rre-att--absent { background: #fef7d6; color: #8a6100; }
 .rre-att--none { background: #eef0f3; color: #475467; }
+.rre-att-remarks { min-width: 140px; max-width: 260px; white-space: normal; word-break: break-word; color: #475467; }
 .rre-mark { width: 150px; }
 .rre-mark:disabled { background-color: #eef0f3; }
 .rre-mark:disabled::placeholder { color: #344054; opacity: 1; }
@@ -97,6 +100,14 @@
                         </select>
                     </div>
                     <div class="programme-dt-filter-select">
+                        <select name="drive" class="form-select rre-filter" aria-label="Examination Drive">
+                            <option value="">All Examination Drives</option>
+                            @foreach ($drives as $id => $name)
+                                <option value="{{ $id }}" @selected($id === $driveId)>{{ \App\Services\COE\CourseParticipants::plainName($name) }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="programme-dt-filter-select">
                         <select name="subject" class="form-select rre-filter" aria-label="Subject">
                             <option value="">All Subjects</option>
                             @foreach ($allSubjects as $pk => $s)
@@ -123,6 +134,15 @@
                             @endunless
                         </select>
                     </div>
+                    {{-- Exam Date narrows the rows on screen only (no reload). --}}
+                    <div class="programme-dt-filter-select">
+                        <select id="rreFilterExamDate" class="form-select" aria-label="Exam Date">
+                            <option value="">All Exam Dates</option>
+                            @foreach ($examDays as $day)
+                                <option value="{{ $day }}">{{ \Carbon\Carbon::parse($day)->format('d/m/Y') }}</option>
+                            @endforeach
+                        </select>
+                    </div>
                     {{-- Back to every course, subject and component (the tab is kept). --}}
                     <a href="{{ route('admin.coe.faculty-result-entry.index', $isCompleted ? ['tab' => 'completed'] : []) }}"
                        class="btn programme-dt-btn-reset d-inline-flex align-items-center">Remove Filter</a>
@@ -144,7 +164,7 @@
                 <div class="alert alert-warning d-flex align-items-start gap-2 py-2 mb-3" role="status">
                     <i class="bi bi-info-circle mt-1" aria-hidden="true"></i>
                     <div>Attendance is marked by COE on Attendance Records. {{ $notMarked }} {{ $notMarked === 1 ? 'row has' : 'rows have' }} no attendance marked for the exam yet:
-                        you can enter marks, but Approve keeps {{ $notMarked === 1 ? 'it' : 'them' }} as a draft until COE marks the attendance.</div>
+                        {{ $notMarked === 1 ? 'its marks' : 'their marks' }} can be entered once COE marks the attendance.</div>
                 </div>
             @endif
 
@@ -159,7 +179,9 @@
                                 @endforeach
                                 <th scope="col">Course</th>
                                 <th scope="col">Subject / Component</th>
+                                <th scope="col">Exam Date</th>
                                 <th scope="col">Attendance</th>
+                                <th scope="col">Attendance Remarks</th>
                                 <th scope="col">{{ $marksHead }}</th>
                                 @if ($withRemarks)
                                     <th scope="col">Remarks</th>
@@ -176,7 +198,9 @@
                                     $att = $e['attendance'] ?? null;
                                     $attAbsent = $att === \App\Services\COE\ExamAttendance::ABSENT;
                                     $attTitle = $att !== null ? 'Marked by COE on Attendance Records'
-                                        : 'COE has not marked the attendance'.(($e['exam_day'] ?? null) ? ' for the exam on '.\Carbon\Carbon::parse($e['exam_day'])->format('d/m/Y') : '').' yet. The marks stay a draft until it is marked.';
+                                        : 'COE has not marked the attendance'.(($e['exam_day'] ?? null) ? ' for the exam on '.\Carbon\Carbon::parse($e['exam_day'])->format('d/m/Y') : '').' yet. Marks can be entered once it is marked.';
+                                    // Not marked: no marks or remarks until COE marks the attendance (tester 2026-12-21).
+                                    $attNone = $att === null;
                                     // The Attendance filter: the sheet's value on Pending, the saved mark on Completed.
                                     $attFilter = $isCompleted ? ($absent ? 'absent' : 'present') : ($att ?? 'none');
                                     $remark = (string) ($mark?->remarks ?? '');
@@ -184,15 +208,17 @@
                                     // OMR component, no mark saved yet: pre-filled from the OMR sheet, saved on Save / Approve.
                                     $omr = $two($e['omr'] ?? null);
                                 @endphp
-                                <tr data-attendance="{{ $attFilter }}">
+                                <tr data-attendance="{{ $attFilter }}" data-exam-date="{{ $e['exam_day'] ?? '' }}">
                                     <td>{{ $e['code'] }}</td>
                                     @foreach (array_keys($displayColumns) as $field)
                                         <td>{{ ($e['display'][$field] ?? '') !== '' ? $e['display'][$field] : '—' }}</td>
                                     @endforeach
                                     <td>{{ $e['course'] }}</td>
                                     <td>{{ $label }}</td>
+                                    <td data-order="{{ $e['exam_day'] ?? '' }}">{{ ($e['exam_day'] ?? null) ? \Carbon\Carbon::parse($e['exam_day'])->format('d/m/Y') : '—' }}</td>
                                     @if ($isCompleted)
                                         <td>{{ $absent ? 'Absent' : 'Present' }}</td>
+                                        <td class="rre-att-remarks">{{ $e['attendance_remarks'] !== '' ? $e['attendance_remarks'] : '-' }}</td>
                                         <td class="rre-locked" title="Approved">
                                             {{ $absent ? 'Not applicable' : $marks.' / '.$num($e['max']) }}
                                             <i class="bi bi-lock-fill" aria-hidden="true"></i>
@@ -204,21 +230,24 @@
                                         <td>
                                             <span class="rre-att rre-att--{{ $att ?? 'none' }}" title="{{ $attTitle }}">{{ $attLabels[$att] ?? 'Not marked' }}</span>
                                         </td>
+                                        {{-- COE's remarks on Attendance Records, read-only here. --}}
+                                        <td class="rre-att-remarks">{{ $e['attendance_remarks'] !== '' ? $e['attendance_remarks'] : '-' }}</td>
                                         <td>
                                             <input type="number" inputmode="decimal" min="0" max="{{ $e['max'] }}" step="0.01"
                                                    class="form-control rre-mark" value="{{ $attAbsent ? '' : ($omr !== '' ? $omr : $marks) }}"
                                                    data-key="{{ $e['key'] }}" data-student="{{ $e['student'] }}" data-max="{{ $e['max'] }}"
                                                    data-initial="{{ $attAbsent ? 'AB' : $marks }}" data-absent="{{ $attAbsent ? 1 : 0 }}"
                                                    @if ($omr !== '' && ! $attAbsent) data-omr="{{ $omr }}" title="From the OMR sheet" @endif
-                                                   placeholder="{{ $attAbsent ? 'Not applicable' : '0 - '.$num($e['max']) }}"
-                                                   @disabled($attAbsent)
+                                                   placeholder="{{ $attAbsent ? 'Not applicable' : ($attNone ? 'Attendance not marked' : '0 - '.$num($e['max'])) }}"
+                                                   data-no-attendance="{{ $attNone ? 1 : 0 }}" @if ($attNone) title="{{ $attTitle }}" @endif
+                                                   @disabled($attAbsent || $attNone)
                                                    aria-label="Marks of {{ $e['code'] }}, {{ $label }}, out of {{ $num($e['max']) }}">
                                         </td>
                                         @if ($withRemarks)
                                             <td>
                                                 <input type="text" class="form-control rre-remark" value="{{ $remark }}"
                                                        maxlength="{{ \App\Services\COE\ResultMarksService::REMARKS_MAX }}"
-                                                       data-initial="{{ $remark }}" placeholder="Optional Notes" autocomplete="off"
+                                                       data-initial="{{ $remark }}" placeholder="{{ $attNone ? '' : 'Optional Notes' }}" autocomplete="off" @disabled($attNone)
                                                        aria-label="Remarks for {{ $e['code'] }}, {{ $label }}">
                                             </td>
                                         @endif
@@ -301,9 +330,9 @@ $(function () {
         pdf: '#rreDownloadPdf',
         print: '#rrePrintBtn',
         colvisGrid: '#rreColumnToggleGrid',
-        rowFilters: { '#rreFilterAttendance': 'attendance' },
+        rowFilters: { '#rreFilterAttendance': 'attendance', '#rreFilterExamDate': 'exam-date' },
         // The column set depends on the display options, so each set keeps its own choice.
-        colvisKey: @json('coeFacultyResultEntry:hiddenColumns:v3:' . implode('+', array_keys($displayColumns))),
+        colvisKey: @json('coeFacultyResultEntry:hiddenColumns:v5:' . implode('+', array_keys($displayColumns))),
         empty: @json($emptyState)
     });
 
@@ -312,6 +341,7 @@ $(function () {
     // (the first course may have nothing to enter while another course does).
     $('.rre-filter').on('change', function () {
         if (this.name !== 'component') { $('#rreFilterForm select[name="component"]').val(''); }
+        if (this.name === 'course') { $('#rreFilterForm select[name="drive"]').val(''); }
         $('#rreFilterForm').submit();
     });
 
@@ -323,7 +353,7 @@ $(function () {
     var SHEET_FILTERS = @json((object) $filters);
     function reloadSheet(tab) {
         var url = new URL(window.location.href);
-        ['course', 'subject', 'component', 'tab'].forEach(function (k) { url.searchParams.delete(k); });
+        ['course', 'drive', 'subject', 'component', 'tab'].forEach(function (k) { url.searchParams.delete(k); });
         $.each(SHEET_FILTERS, function (k, v) { url.searchParams.set(k, v); });
         if (tab === 'completed') { url.searchParams.set('tab', 'completed'); }
         window.location.href = url.toString();
@@ -352,6 +382,8 @@ $(function () {
         var marks = {}, remarks = {}, bad = 0;
         rows().each(function () {
             var p = parts($(this));
+            // Attendance not marked yet: nothing to send for this row.
+            if (p.mark.attr('data-no-attendance') === '1') { return; }
             var absent = isAbsent(p);
             var value = absent ? 'AB' : $.trim(p.mark.val());
             if (!absent && !validMark(value, parseFloat(p.mark.data('max')))) { bad++; return; }
@@ -376,12 +408,12 @@ $(function () {
             method: 'POST',
             contentType: 'application/json',
             // JSON, not form fields: a full sheet can pass PHP's max_input_vars.
-            data: JSON.stringify({ course: @json($coursePk), subject: @json($subjectPk), component: @json($componentKey), marks: marks, remarks: remarks, approve: approve }),
+            data: JSON.stringify({ course: @json($coursePk), drive: @json($driveId), subject: @json($subjectPk), component: @json($componentKey), marks: marks, remarks: remarks, approve: approve }),
             headers: CSRF
         }).done(function (res) {
             // Approve: the marks are locked and listed on Completed, with this sheet's filters.
             if (approve) {
-                // OTs without attendance stay drafts on Pending: land there when nothing was approved.
+                // OTs without attendance stay on Pending: land there when nothing was approved.
                 Swal.fire({ icon: res.held ? 'info' : 'success', title: res.approved ? 'Approved' : 'Saved as draft', text: res.message })
                     .then(function () { reloadSheet(res.approved ? 'completed' : 'pending'); });
                 return;

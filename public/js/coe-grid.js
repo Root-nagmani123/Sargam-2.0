@@ -144,7 +144,9 @@
                     if (this.type === 'radio') { return this.checked ? ($(this).data('label') || $(this).val()) : null; }
                     return $(this).val();
                 }).get().join(' ') : plainText(node);
-                return String(text).replace(/\s+/g, ' ').trim();
+                text = String(text).replace(/\s+/g, ' ').trim();
+                // A cell left empty (e.g. no radio picked) exports its data-export-empty text instead.
+                return text === '' && $(node).attr('data-export-empty') ? $(node).attr('data-export-empty') : text;
             } }
         };
         // A cell's text for export / print: a screen-only bit (.coe-no-export, e.g. "Result locked")
