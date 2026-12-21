@@ -595,21 +595,28 @@
                                     };
                                     // Everything this row shows, for the Read more modal (partials/remark_cell).
                                     $memoDetails = [
-                                        ['Program Name', $memo->course->course_name ?? 'N/A'],
-                                        ['Name', $memo->student->display_name ?? 'N/A'],
-                                        ['OT/Participant Code', $memo->student->generated_OT_code ?? 'N/A'],
-                                        ['Cadre', $memo->student->cadre->cadre_name ?? 'N/A'],
-                                        ['Email', optional($memo->student)->email ?: 'N/A'],
-                                        ['Mobile No.', optional($memo->student)->contact_no ?: 'N/A'],
-                                        ['Date of Infraction', $memo->date ? \Carbon\Carbon::parse($memo->date)->format('d M Y') : 'N/A'],
-                                        ['Infraction', $memo->discipline->discipline_name ?? 'N/A'],
-                                        ['Category', $memo->minor_major == 2 ? 'Major' : ($memo->minor_major == 1 ? 'Minor' : '—')],
-                                        ['Submitted', $memo->mark_deduction_submit],
-                                        ['Final', $memo->final_mark_deduction],
-                                        ['Remarks', $memo->remarks ?: '—'],
-                                        ['Conclusion Remark', $memo->conclusion_remark ?: '—'],
-                                        ['Created Date', !empty($memo->created_date) ? \Carbon\Carbon::parse($memo->created_date)->format('d M Y') : 'N/A'],
-                                        ['Status', $discStatus['label']],
+                                        ['title' => 'Officer Trainee', 'fields' => [
+                                            ['label' => 'Name', 'value' => $memo->student->display_name ?? 'N/A'],
+                                            ['label' => 'OT/Participant Code', 'value' => $memo->student->generated_OT_code ?? 'N/A'],
+                                            ['label' => 'Cadre', 'value' => $memo->student->cadre->cadre_name ?? 'N/A'],
+                                            ['label' => 'Program Name', 'value' => $memo->course->course_name ?? 'N/A'],
+                                            ['label' => 'Email', 'value' => optional($memo->student)->email ?: 'N/A'],
+                                            ['label' => 'Mobile No.', 'value' => optional($memo->student)->contact_no ?: 'N/A'],
+                                        ]],
+                                        ['title' => 'Memo', 'fields' => [
+                                            ['label' => 'Infraction', 'value' => $memo->discipline->discipline_name ?? 'N/A', 'badge' => 'bg-info-subtle text-info'],
+                                            ['label' => 'Category', 'value' => $memo->minor_major == 2 ? 'Major' : ($memo->minor_major == 1 ? 'Minor' : '—'),
+                                                'badge' => $memo->minor_major == 2 ? 'bg-danger-subtle text-danger' : ($memo->minor_major == 1 ? 'bg-secondary-subtle text-secondary' : null)],
+                                            ['label' => 'Date of Infraction', 'value' => $memo->date ? \Carbon\Carbon::parse($memo->date)->format('d M Y') : 'N/A'],
+                                            ['label' => 'Created Date', 'value' => !empty($memo->created_date) ? \Carbon\Carbon::parse($memo->created_date)->format('d M Y') : 'N/A'],
+                                            ['label' => 'Submitted', 'value' => $memo->mark_deduction_submit],
+                                            ['label' => 'Final', 'value' => $memo->final_mark_deduction],
+                                            ['label' => 'Status', 'value' => $discStatus['label'], 'badge' => $discStatus['class']],
+                                        ]],
+                                        ['title' => 'Remarks', 'fields' => [
+                                            ['label' => 'Remarks', 'value' => $memo->remarks, 'wide' => true],
+                                            ['label' => 'Conclusion Remark', 'value' => $memo->conclusion_remark, 'wide' => true],
+                                        ]],
                                     ];
                                 @endphp
                                 <td class="text-muted disc-wrap">@include('admin.memo_discipline.partials.remark_cell', ['text' => $memo->remarks, 'details' => $memoDetails])</td>
