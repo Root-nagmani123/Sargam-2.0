@@ -166,6 +166,27 @@ class DisciplineOtSubmittedMarksFlagTest extends TestCase
         $this->assertSame($discipline->mark_deduction, $this->as($admin, ['Super Admin'])->getJson($mark)->assertOk()->json());
     }
 
+    public function test_an_officer_trainee_cannot_read_the_discipline_master(): void
+    {
+        // The Discipline Master screen shows the same default marks, so it must not answer an OT.
+        MemoDiscipline::setOtCanSeeSubmittedMarks(false, null);
+        $discipline = DB::table('discipline_master')->where('active_inactive', 1)->whereNotNull('course_master_pk')->first();
+        if (! $discipline) {
+            $this->markTestSkipped('needs an active discipline with a course');
+        }
+        $grid = '/admin/discipline?draw=1&start=0&length=-1';
+        $edit = '/admin/discipline/edit/'.encrypt($discipline->pk);
+        $xhr = ['X-Requested-With' => 'XMLHttpRequest'];
+
+        $ot = $this->officerTrainee();
+        $this->as($ot, ['Student-OT'])->withHeaders($xhr)->getJson($grid)->assertForbidden();
+        $this->as($ot, ['Student-OT'])->get($edit)->assertForbidden();
+
+        $admin = $this->staffWithRole('Super Admin');
+        $this->as($admin, ['Super Admin'])->withHeaders($xhr)->getJson($grid)->assertOk()->assertJsonStructure(['data']);
+        $this->as($admin, ['Super Admin'])->get($edit)->assertOk()->assertSee('value="'.$discipline->mark_deduction.'"', false);
+    }
+
     /** A Memo Sent discipline memo for $ot in one of their courses, or the test is skipped. */
     private function memoFor($ot, string $mark): int
     {
