@@ -402,7 +402,7 @@ $(function () {
             return ui.button({
                 className: 'coe-qp-qbtn',
                 contents: '<i class="bi bi-' + (add ? 'plus' : 'dash') + '-lg" aria-hidden="true"></i> Question',
-                tooltip: add ? 'Add a question below the one the cursor is in' : 'Remove the question the cursor is in',
+                tooltip: add ? 'Add a question below the one the cursor is in (or press Enter on an empty last line of a question)' : 'Remove the question the cursor is in',
                 container: context.options.container,
                 click: function () { editQuestion(add); }
             }).render();
@@ -461,6 +461,7 @@ $(function () {
         toolbar: TOOLBAR,
         callbacks: {
             onChange: function () { $('#qpaperEditorError').addClass('d-none'); followUndo(); refresh(); renderSoon(); },
+            onKeydown: function (e) { if (ADD_QUESTIONS) { enterAddsQuestion(e); } },
             onKeyup: function () { syncStyleLabel(); rememberCaret(); },
             onMouseup: function () { syncStyleLabel(); rememberCaret(); }
         }
@@ -940,9 +941,83 @@ $(function () {
         }
     }
 
-    function editQuestion(add) {
+    /*
+     * Enter adds the next question (2026-12-21, tester: adding was not smooth). In a question's text
+     * cell, Enter gives a new line as before; Enter again on that empty line (anywhere in the
+     * question, e.g. above the Hindi placeholder line) drops the empty line and adds a question below,
+     * as + Question does (like a list in Word). Shift+Enter, an Enter on a line with text, and every
+     * other cell keep the plain Enter. Faculty's own paper only (ADD_QUESTIONS), never on a translation.
+     */
+    function enterAddsQuestion(e) {
+        if (e.keyCode !== 13 || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) { return; }
+        if (!CPS || isPreview() || K.tab === 'key') { return; }
+        var sel = window.getSelection(), root = editableEl();
+        if (!sel || !sel.rangeCount || !sel.isCollapsed || !root || !root.contains(sel.anchorNode)) { return; }
+        var el = sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentNode;
+        var cell = el.closest('td'), row = cell && cell.parentNode;
+        if (!row || !row.closest('table.coe-paper-questions') || !root.contains(row) || row.cells[1] !== cell) { return; }
+        var caret = sel.getRangeAt(0), after = document.createRange(), before = document.createRange();
+        after.setStart(caret.endContainer, caret.endOffset);
+        after.setEnd(cell, cell.childNodes.length);
+        before.setStart(cell, 0);
+        before.setEnd(caret.startContainer, caret.startOffset);
+        // Only on an empty line: nothing before the cursor on it, nothing after it on it.
+        if (!/\n[ \u00a0]*$/.test(linesOf(before.cloneContents()))) { return; }
+        if (!/^[ \u00a0]*(\n|$)/.test(linesOf(after.cloneContents()))) { return; }
+        if (CPS.addQuestion(root, cell, true).error) { return; }
+        e.preventDefault();
+        dropEmptyLine(cell, caret);
+        trimEmptyEnd(cell);
+        editQuestion(true, cell);
+    }
+
+    // The text of a piece of the sheet with its line breaks (<br>, a new paragraph) as "\n". White
+    // space in the HTML itself (the template's indentation, its own line ends) is one space, as shown.
+    function linesOf(node) {
+        var out = '';
+        Array.prototype.forEach.call(node.childNodes, function (c) {
+            if (c.nodeType === 3) { out += c.nodeValue.replace(/[ \t\r\n]+/g, ' '); return; }
+            if (c.nodeType !== 1) { return; }
+            if (c.nodeName === 'BR') { out += '\n'; return; }
+            if (/^(P|DIV|LI|H[1-6])$/.test(c.nodeName)) { out += '\n'; }
+            out += linesOf(c);
+        });
+        return out;
+    }
+
+    // Drops the empty line the cursor is on: its empty paragraph, else the line break after it
+    // (the line is only that break), else the one before it.
+    function dropEmptyLine(cell, caret) {
+        var node = caret.startContainer, el = node.nodeType === 1 ? node : node.parentNode;
+        var block = el.closest('p, div');
+        if (block && block !== cell && cell.contains(block) && !block.textContent.replace(/[\s\u00a0]+/g, '') && !block.querySelector('img, table')) {
+            block.parentNode.removeChild(block);
+            return;
+        }
+        var next = node.nodeType === 1 ? node.childNodes[caret.startOffset] : (caret.startOffset >= node.nodeValue.length ? node.nextSibling : null);
+        while (next && next.nodeType === 3 && !next.nodeValue.replace(/[\s\u00a0]+/g, '')) { next = next.nextSibling; }
+        if (next && next.nodeName === 'BR') { next.parentNode.removeChild(next); return; }
+        var prev = node.nodeType === 1 ? node.childNodes[caret.startOffset - 1] : (caret.startOffset === 0 ? node.previousSibling : null);
+        while (prev && prev.nodeType === 3 && !prev.nodeValue.replace(/[\s\u00a0]+/g, '')) { prev = prev.previousSibling; }
+        if (prev && prev.nodeName === 'BR') { prev.parentNode.removeChild(prev); }
+    }
+
+    // Drops the empty lines at the end of a question's cell.
+    function trimEmptyEnd(box) {
+        for (var n = box.lastChild; n; n = box.lastChild) {
+            var blank = n.nodeType === 3 ? !n.nodeValue.replace(/[\s\u00a0]+/g, '')
+                : n.nodeType === 1 && (n.nodeName === 'BR' || (/^(P|DIV)$/.test(n.nodeName)
+                    && !n.textContent.replace(/[\s\u00a0]+/g, '') && !n.querySelector('img, table')));
+            if (!blank) { break; }
+            box.removeChild(n);
+        }
+        if (n && n.nodeType === 1 && /^(P|DIV)$/.test(n.nodeName)) { trimEmptyEnd(n); }
+        if (!box.childNodes.length) { box.appendChild(document.createElement('br')); }
+    }
+
+    function editQuestion(add, target) {
         if (!ADD_QUESTIONS || !CPS || isPreview() || K.tab === 'key') { return; }
-        var root = editableEl(), at = caretEl();
+        var root = editableEl(), at = target || caretEl();
         var check = add ? CPS.addQuestion(root, at, true) : CPS.removeQuestion(root, at, true);
         if (check.error) {
             Swal.fire({ icon: 'info', title: add ? 'Add a question' : 'Remove a question', text: check.error });
@@ -970,8 +1045,13 @@ $(function () {
             if (res.row) {
                 // The cursor into the new question, to type over its placeholder.
                 var cell = res.row.cells[1] || res.row.cells[0], range = document.createRange(), sel = window.getSelection();
-                range.selectNodeContents(cell);
-                range.collapse(true);
+                var first = cell.firstChild;
+                if (first && first.nodeType === 3 && /^\s*Type question \d+ here\.\s*$/.test(first.nodeValue)) {
+                    range.selectNodeContents(first);                 // typing replaces the placeholder
+                } else {
+                    range.selectNodeContents(cell);
+                    range.collapse(true);
+                }
                 sel.removeAllRanges();
                 sel.addRange(range);
                 lastCaret = cell;

@@ -8,6 +8,20 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-21: Enter adds the next question on the faculty's question paper editor.** Tester: adding a
+  question was not smooth (removing was). In a question's text cell (Add Question Paper / Edit Original
+  Paper / Edit & Self-Translate, `$setsEditor` = `ADD_QUESTIONS`), Enter still gives a new line; **Enter
+  again on that empty line** (anywhere in the question, e.g. above the Hindi placeholder line) drops the
+  empty line and adds a question below, as + Question does (renumbering, later sections going on from
+  it, section heading, answers moving; decided: "Enter on an empty line", like a list in Word). The new
+  question (also from + Question) opens with "Type question N here." selected, so typing replaces it.
+  Template HTML white space (indentation, line ends) is not a line (`linesOf()`; it made the first
+  Enter add the question). Shift+Enter, Ctrl+Enter, an Enter on a line with text, the number / marks
+  cells, Set B … previews and the Answer Key tab keep the plain Enter. **Rajbhasha does not add questions** (decided:
+  the translation keeps the original's questions; Translate / Edit Translated Paper unchanged).
+  `question_paper_editor.blade.php` `enterAddsQuestion()` (Summernote `onKeydown`), `linesOf()`,
+  `dropEmptyLine()`, `trimEmptyEnd()`; `editQuestion(add, target)`. Browser only, no server change.
+
 - **2026-12-21: "Who can see your answer Key": the COE Section ticks are the people in Signature Master.**
   Tester: the ticks named roles and every holder of the role saw the paper. Now the three ticks read
   **COE-Incharge — PREMKUMAR VR**, **UDC (COE Section) — GAURAV DUTT PANT**, **AAO (COE Section) —
