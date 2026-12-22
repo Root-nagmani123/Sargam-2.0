@@ -8,12 +8,14 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
-- **2026-12-22: My Question Paper (faculty): row actions in a fixed 4-wide grid.** Tester: the
-  Action cell laid up to 7 buttons in one strip (Pending Verification), each row centred
-  differently, stretching the table. Now a grid of 4 columns × 78px, left-aligned and the same width
-  on every row (cell min 340px), so a button keeps its place down the table and 7 actions take two
-  lines. Page `<style>` scoped to `#qpfTable` in `faculty_question_paper/index.blade.php`; buttons
-  and their rules unchanged; COE's and Rajbhasha's lists not changed. View only.
+- **2026-12-22: Question paper lists: row actions in a fixed grid.** Tester: on My Question Paper
+  (faculty) the Action cell laid up to 7 buttons in one strip (Pending Verification), each row
+  centred differently, stretching the table. Now a grid of 78px columns, left-aligned and the same
+  width on every row, so a button keeps its place down the table and many actions wrap: **faculty
+  4 wide** (7 actions take two lines), **Rajbhasha's My Question Paper and COE's Question Paper 3
+  wide** (at most 3 actions there; on COE's list Unfreeze shows only when published, so the Print
+  buttons sit one column further left on other rows). One rule in `coe-admin.css` on `#qpfTable` /
+  `#qpTable` / `#qplTable` (`--coe-act-cols`). Buttons and their rules unchanged. View only.
 
 - **2026-12-22: Faculty setup's Tentative Exam Range picker colours days that already have an exam.**
   Tester (drive 116). In the start / end date pickers, a day holding another exam of the course is
