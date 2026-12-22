@@ -16,8 +16,8 @@ use Illuminate\Support\Facades\Schema;
  * number (coe_roll_numbers) equals the sheet's roll_number, letters and digits only (a sheet
  * can bubble only those: Sargam's "MC--001" is read as "MC001"). Only sheets a person has
  * checked (status `verified`) count; when an OT has several, the latest wins. The mark is
- * the one the OMR exam shows (Marks /max: percentage of the exam's max marks), else the
- * raw score when the exam has no max marks. A negative mark counts as 0.
+ * the sheet's Score (sheets.score, the OMR results page's Score column). A negative
+ * score counts as 0.
  *
  * Read-only: nothing here writes to `sheets` or `exams`.
  */
@@ -80,7 +80,7 @@ class OmrMarks
             ->where('s.status', self::FINAL_STATUS)
             ->whereNotNull('s.roll_number')
             ->orderByDesc('s.id')
-            ->get(['e.drive_component_map_id as map_id', 'e.max_marks', 's.roll_number', 's.score', 's.percentage'])
+            ->get(['e.drive_component_map_id as map_id', 's.roll_number', 's.score'])
             ->each(function ($sheet) use (&$out, $keyOfMap, $studentOfRoll) {
                 $key = $keyOfMap[(int) $sheet->map_id] ?? null;
                 $student = $studentOfRoll[self::rollKey($sheet->roll_number)] ?? null;
@@ -88,11 +88,9 @@ class OmrMarks
                 if ($key === null || $student === null || isset($out[$key][$student])) {
                     return;
                 }
-                // As the OMR exam's own Marks column (Exam::scaledMarks()).
-                $mark = (float) $sheet->max_marks > 0 && $sheet->percentage !== null
-                    ? (float) $sheet->percentage / 100 * (float) $sheet->max_marks
-                    : (float) $sheet->score;
-                $out[$key][$student] = max(0.0, round($mark, 2));
+                // The sheet's Score, as the OMR results page shows it (decided 2026-12-22;
+                // was the percentage of the exam's max marks).
+                $out[$key][$student] = max(0.0, round((float) $sheet->score, 2));
             });
 
         return $out;

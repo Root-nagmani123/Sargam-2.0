@@ -8,6 +8,15 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-22: OMR marks reach Result Entry as the sheet's Score.** Tester (drive 113, exam 42,
+  +4 / −1, max 10): 3 right and 7 wrong showed Score 5.00 on the OMR results page but 1.25 on
+  Result Entry (12.5% × the exam's max 10). Decided: Result Entry pre-fills **`sheets.score`**, the
+  OMR page's Score column, not scaled to the exam's or the component's max marks (replaces 2026-12-17
+  (2) "Marks /max"). Negative → 0, above the component's max → not filled, a saved mark wins (all
+  unchanged). A mark already saved or approved keeps its value. `OmrMarks::scores()`. Test:
+  `CoeOmrMarksFlowTest::test_the_mark_is_the_omr_sheets_score` (that class's tests that build a
+  Result Entry sheet need `coe_exam_attendance`, i.e. migration `2026_12_19_000001`).
+
 - **2026-12-21: Enter adds the next question on the faculty's question paper editor.** Tester: adding a
   question was not smooth (removing was). In a question's text cell (Add Question Paper / Edit Original
   Paper / Edit & Self-Translate, `$setsEditor` = `ADD_QUESTIONS`), Enter still gives a new line; **Enter
@@ -316,7 +325,7 @@ answer-key/{map}/view`; each checks as its JSON does and renders only the shell
   Testing drive 533: (1) Sargam roll numbers carry "-" ("MC--001") but a sheet bubbles only letters
   and digits (roll prefixes are A–Z / 0–9, `SheetDesign`), so it reads "MC001" and **no sheet ever
   matched** an OT. `OmrMarks` now matches on `OmrMarks::rollKey()` (letters and digits, upper case)
-  on both sides; two OTs equal after that get no OMR mark. (2) Result Entry took the raw `score`
+  on both sides; two OTs equal after that get no OMR mark. (2) _(Replaced 2026-12-22: Result Entry takes the sheet's Score again.)_ Result Entry took the raw `score`
   (questions right × marks), while the OMR exam shows and passes on **Marks /max** (`Exam::scaledMarks()`,
   percentage × the exam's max marks): 4 of 10 right on a 90-mark paper pre-filled 4, the OMR page said 36. Now the same as the OMR page (raw score only when the exam has no max marks). Tests:
   `CoeOmrMarksFlowTest::test_a_sheet_matches_the_roll_number_without_its_separators`,
@@ -1782,7 +1791,7 @@ All rules in `ResultMarksService` (RMS) and `MarksModeration`.
   for components whose Evaluation Through is `OMR`: sheet
   `roll_number = coe_roll_numbers.roll_number` compared on letters and digits only (`rollKey()`, 2026-12-17) (`ot_code` alone is not unique across
   courses; roll numbers need not be frozen), `verified` only, latest sheet (highest `id`)
-  wins, negative score → 0. The OMR sheet must carry the Sargam roll number, else the OT
+  wins, mark = `sheets.score` (2026-12-22), negative score → 0. The OMR sheet must carry the Sargam roll number, else the OT
   gets no score (no error). `ResultMarksService::entries()` gives it as `omr` only to a cell with **no
   saved mark** and only when ≤ max marks; the page pre-fills the Marks box (`data-omr`,
   Reset goes back to it) and it is stored like typed marks on Save as Draft / Approve.

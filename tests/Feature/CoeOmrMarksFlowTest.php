@@ -278,18 +278,19 @@ class CoeOmrMarksFlowTest extends TestCase
         $this->assertSame('MC001', \App\Services\COE\OmrMarks::rollKey(' mc--0/01 '));
     }
 
-    public function test_the_mark_is_the_omr_exams_marks_out_of_its_max(): void
+    public function test_the_mark_is_the_omr_sheets_score(): void
     {
         [$a] = $this->ots;
-        // As the OMR exam shows it: 4 of 10 questions right = 40% of the exam's max marks 50 = 20.
+        // The Score of the OMR results page, not scaled to the exam's max marks:
+        // +4 / -1 marking, 3 right and 7 wrong = 5 (12.5%); 12.5% of 10 would be 1.25.
         $exam = $this->exam('OMR');
-        DB::table(OmrMarks::EXAMS)->where('id', $exam)->update(['max_marks' => 50]);
+        DB::table(OmrMarks::EXAMS)->where('id', $exam)->update(['max_marks' => 10]);
         DB::table(OmrMarks::SHEETS)->insert([
             'exam_id' => $exam, 'upload_name' => 'zz.jpg', 'path' => 'zz/zz.jpg', 'roll_number' => $a['roll'],
-            'status' => 'verified', 'score' => 4, 'percentage' => 40, 'max_questions' => 10,
+            'status' => 'verified', 'score' => 5, 'percentage' => 12.5, 'max_questions' => 10,
             'created_at' => now(), 'updated_at' => now(),
         ]);
 
-        $this->assertSame(20.0, $this->omrOf('OMR')[$a['pk']]);
+        $this->assertSame(5.0, $this->omrOf('OMR')[$a['pk']]);
     }
 }
