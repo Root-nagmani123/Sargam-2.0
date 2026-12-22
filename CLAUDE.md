@@ -8,6 +8,17 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-22: Faculty setup's Tentative Exam Range picker colours days that already have an exam.**
+  Tester (drive 116). In the start / end date pickers, a day holding another exam of the course is
+  light orange (`.fedc-exam-day`), and its tooltip lists them ("Exam already set: Law — Written
+  (Marksheet test) 10:00–13:00"). The exams counted are those Save's clash check compares with
+  (`slotClashError()`): components of the course's drives that are not Closed, other drives and
+  other subjects (the subject open on the page is left out, its rows being edited), by the CC slot,
+  else the tentative one (`slotStart()` / `slotEnd()`); a row with no times is not shown. At most
+  62 days per slot are coloured. View data `examDays` (Y-m-d => labels) from
+  `ExaminationDriveController::courseExamDays()`; flatpickr `onDayCreate`. Display only: Save's
+  rules unchanged. No test (dev DB has no timed component).
+
 - **2026-12-22: FC / Phase-I marksheet: Hindi and ICT rows only when the drive holds them.** Tester:
   a drive with no Hindi / ICT paper still printed "Hindi (Qualifying) 50 NA" and "ICT 50 NA". Now
   `marksheet/templates/_summary.blade.php` prints a qualifying row (Hindi, ICT / Computer Module) only
