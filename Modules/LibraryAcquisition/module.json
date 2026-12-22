@@ -1,0 +1,13 @@
+{
+    "name": "LibraryAcquisition",
+    "alias": "libraryacquisition",
+    "description": "",
+    "keywords": [],
+    "priority": 0,
+    "providers": [
+        "Modules\\LibraryAcquisition\\Providers\\LibraryAcquisitionServiceProvider"
+    ],
+    "aliases": {},
+    "files": [],
+    "requires": []
+}

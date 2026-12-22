@@ -224,6 +224,18 @@ return [
         ],
     ],
 
+    // Library acquisition: requests open the manager queue; status updates open the requester's list.
+    'library_acquisition' => [
+        'ManageRequest' => [
+            'route' => 'library-acquisition.manage',
+            'params' => [],
+        ],
+        'RequestStatus' => [
+            'route' => 'library-acquisition.index',
+            'params' => [],
+        ],
+    ],
+
     // Default fallback route
     'default' => [
         'route' => 'admin.dashboard',
