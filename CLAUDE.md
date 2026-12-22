@@ -8,6 +8,22 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-22: Venue Allocation seats only the OTs given to the paper's faculty.** Tester: Map Seating
+  Plan's Select Roll Number offered the whole course (559) though drive setup gave the faculty a few OTs.
+  Each paper now seats the OTs its Faculty / Sub-coordinators were given at drive setup (roll numbers or
+  the subject's UPC; `ResultMarksService::paperStudents()`, null = every OT: no evaluator, or one with no
+  codes, as on Result Entry / Attendance Records). `drive()` sends them as the component's `only` (the
+  dialog already narrowed re-exams with it); OT Count / Laptop Required / the picker = the OTs any paper
+  of the drive seats. `checkManualRooms` and `allocationInput` (system seating, "every OT needs a seat")
+  use the same set (`seatedOnly()`: re-exam OTs, else the paper's). Plans mapped before are unchanged.
+  Tests: `CoeVenueAllocationPaperOtsTest`.
+
+- **2026-12-22: Attendance Records: Exam Date & Time.** Tester: show the session's time in the date
+  column. The cell shows the time under the date ("10:00 – 11:30 AM": the CC's slot, else the Tentative
+  Exam Range's; a paper with no slot shows the date only), header "Exam Date & Time", sorted by date then
+  the slot's start; exports carry both. `ExamAttendance::sessionTime()`, `forColumns()` `time` / `at`,
+  row `time` / `sort`. Result Entry's Exam Date is unchanged.
+
 - **2026-12-21: Evaluation & Marks Entry (Faculty): filters no longer reload the page; lighter rows.**
   Tester (slow page; every filter reloaded the page). Course / Examination Drive / Subject / Component,
   Pending / Completed, Remove Filter, and the reload after Approve / Import fetch the page and swap

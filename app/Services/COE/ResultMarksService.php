@@ -439,6 +439,29 @@ class ResultMarksService
     }
 
     /**
+     * The OTs given to a component's Faculty / Sub-coordinators at drive setup (their roll numbers
+     * or the subject's UPCs), or null when the paper takes every OT of the course: no evaluator, or
+     * one with no codes (as Result Entry / Attendance Records). Venue Allocation seats only these
+     * (tester 2026-12-22: Map Seating Plan offered the whole course).
+     *
+     * @return list<int>|null
+     */
+    public function paperStudents(int $componentMapId): ?array
+    {
+        $map = ExaminationDriveComponentMap::find($componentMapId);
+        $drive = $map ? ExaminationDrive::find($map->examination_drive_id) : null;
+        if (! $map || ! $drive) {
+            return null;
+        }
+        $names = $map->subCoordinatorNames();
+        if ($names === [] || collect($names)->contains(fn ($n) => $this->assignedCodes($map, $n) === [])) {
+            return null;
+        }
+
+        return array_keys(array_filter($this->participants($drive), fn ($p) => $this->evaluatorNames($map, $p) !== []));
+    }
+
+    /**
      * Attendance can be marked from the exam's day on: the slot's start day (the CC's, else the
      * Tentative Exam Range's), else the exam date, else the drive's start date. No date at all:
      * open, as examOver() is.

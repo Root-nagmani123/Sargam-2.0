@@ -139,7 +139,7 @@ tr.is-invalid .arc-att { outline: 2px solid #d92d20; outline-offset: 4px; border
                                 <th scope="col">OT Name - OT Code</th>
                                 <th scope="col">Course</th>
                                 <th scope="col">Subject / Component</th>
-                                <th scope="col">Exam Date</th>
+                                <th scope="col">Exam Date &amp; Time</th>
                                 <th scope="col">Attendance</th>
                                 <th scope="col">Remarks</th>
                             </tr>

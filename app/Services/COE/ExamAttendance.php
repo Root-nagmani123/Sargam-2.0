@@ -45,11 +45,12 @@ class ExamAttendance
      * @param  list<array<string, mixed>>  $columns  ResultMarksService::column() rows (key, drive_id, map_id)
      * @return array{status: array<string, array<int, string>>, remarks: array<string, array<int, string>>, day: array<string, ?string>}
      *         status: column key => student pk => present | absent (missing = not marked);
-     *         remarks: column key => student pk => COE's remarks; day: column key => Y-m-d of the exam
+     *         remarks: column key => student pk => COE's remarks; day: column key => Y-m-d of the exam;
+     *         time: column key => the session's time ("10:00 – 11:30 AM"), null when the paper has no slot
      */
     public function forColumns(array $columns): array
     {
-        $out = ['status' => [], 'remarks' => [], 'day' => []];
+        $out = ['status' => [], 'remarks' => [], 'day' => [], 'time' => [], 'at' => []];
         if ($columns === []) {
             return $out;
         }
@@ -62,6 +63,9 @@ class ExamAttendance
             $keys[$col['key']] = true;
             $map = $maps[(int) $col['map_id']] ?? null;
             $out['day'][$col['key']] = $map ? $this->examDay($map) : null;
+            // The session's time (tester 2026-12-21): the CC's slot, else the Tentative Exam Range's.
+            $out['time'][$col['key']] = $map ? self::sessionTime($map) : null;
+            $out['at'][$col['key']] = $map?->slotStart()?->format('Y-m-d H:i');
         }
 
         AttendanceRecord::whereIn('examination_drive_id', array_unique(array_map(fn ($c) => (int) $c['drive_id'], $columns)))
@@ -181,6 +185,9 @@ class ExamAttendance
                     'component' => $col['component'],
                     'drive' => $col['drive'],
                     'day' => $attendance['day'][$col['key']] ?? null,
+                    'time' => $attendance['time'][$col['key']] ?? null,
+                    // Sorts the Exam Date & Time column: date, then the slot's start (24-hour).
+                    'sort' => $attendance['at'][$col['key']] ?? ($attendance['day'][$col['key']] ?? ''),
                     'status' => $attendance['status'][$col['key']][$pk] ?? null,
                     'remarks' => $attendance['remarks'][$col['key']][$pk] ?? '',
                     'locked' => (bool) ($marks[$col['key']][$pk] ?? null)?->isLocked(),
@@ -318,6 +325,21 @@ class ExamAttendance
     }
 
     /** The exam's (first) day: the slot's start (CC, else Tentative Exam Range), else exam_date. */
+    /** The slot's time, "10:00 – 11:30 AM" (as Venue Allocation shows it); null without a slot. */
+    public static function sessionTime(ExaminationDriveComponentMap $map): ?string
+    {
+        $from = $map->slotStart();
+        if ($from === null) {
+            return null;
+        }
+        $to = $map->slotEnd();
+        if ($to === null) {
+            return $from->format('h:i A');
+        }
+
+        return ($from->format('A') === $to->format('A') ? $from->format('h:i') : $from->format('h:i A')).' – '.$to->format('h:i A');
+    }
+
     private function examDay(ExaminationDriveComponentMap $map): ?string
     {
         $start = $map->slotStart() ?? $map->exam_date;
