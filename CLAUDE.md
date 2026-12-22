@@ -8,6 +8,15 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-22: FC / Phase-I marksheet: Hindi and ICT rows only when the drive holds them.** Tester:
+  a drive with no Hindi / ICT paper still printed "Hindi (Qualifying) 50 NA" and "ICT 50 NA". Now
+  `marksheet/templates/_summary.blade.php` prints a qualifying row (Hindi, ICT / Computer Module) only
+  when the marksheet's `summary.qualifying[paper].max` is set (the drive holds that paper), with that
+  max; "NA" still shows for an OT with no mark on a held paper. The template's fixed max (50 / 75) is
+  no longer printed (replaces 2026-12-08 "max printed from the template, when not held"). View only;
+  the PDF download and published snapshots follow (same view). Tests:
+  `CoeMarksheetTemplateFlowTest::test_a_qualifying_paper_prints_only_when_the_drive_holds_it`.
+
 - **2026-12-22: Signature Master "DEPUTY DIRECTOR" counts as COE.** Tester (staging): PREMKUMAR VR's
   row there is saved as DEPUTY DIRECTOR (his HR designation; dev: COE-Incharge), so nobody was COE: the
   faculty's "Who can see your answer Key" tick read "COE-Incharge — Not assigned in Signature Master"
@@ -602,7 +611,7 @@ answer-key/{map}/view`; each checks as its JSON does and renders only the shell
   `marksheet/templates/{fc,phase1,phase2,dummy}` + shared `_header`, `_summary`, `_signatures`;
   `show.blade.php` includes `templateView($m)`. **FC / Phase-I:** one row per subject → TOTAL →
   Director's Assessment → GRAND TOTAL → Hindi / ICT (Computer Module on Phase-I) below, not totalled,
-  "NA" with no mark (max printed from the template, 50 / 75, when not held); FC prints Service,
+  "NA" with no mark (_since 2026-12-22 only when the drive holds the paper; no row otherwise_); FC prints Service,
   Phase-I Cadre (`student_master.cadre_master_pk`); course dates in the header; "Pass marks N% in
   each subject" (the OT's service percentage); signatures "[Name]" + designation in words, COE with
   the publish date (`published_on`). **On FC / Phase-I / Phase-II the course's Director Assessment

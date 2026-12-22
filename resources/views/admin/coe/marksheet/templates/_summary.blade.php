@@ -1,6 +1,6 @@
 {{-- FC / Phase-I body: one row per subject → TOTAL → Director's Assessment → GRAND TOTAL, then the
-     qualifying papers (not totalled; NA when the OT has no mark).
-     In: $who (label => value), $qualifyingRows (paper => [label, max printed when not held]). --}}
+     qualifying papers the drive holds (not totalled; NA when the OT has no mark; a paper not held has no row).
+     In: $who (label => value), $qualifyingRows (paper => [label, max kept for reference]). --}}
 @php
     $sum = $m['summary'];
     $max = fn ($v) => $v === null ? '' : (fmod((float) $v, 1.0) == 0.0 ? number_format((float) $v, 0) : number_format((float) $v, 2));
@@ -56,10 +56,12 @@
         @endif
         @foreach ($qualifyingRows as $paper => [$label, $defaultMax])
             @php $q = $sum['qualifying'][$paper] ?? ['max' => null, 'obtained' => null]; @endphp
+            {{-- Only a paper the drive holds (max set); one not held prints no row. --}}
+            @continue($q['max'] === null)
             <tr>
                 <td class="ms-num">{{ ++$n }}.</td>
                 <td>{{ $label }}</td>
-                <td class="ms-num">{{ $max($q['max'] ?? $defaultMax) }}</td>
+                <td class="ms-num">{{ $max($q['max']) }}</td>
                 <td class="ms-num">{{ $got($q['obtained']) }}</td>
             </tr>
         @endforeach
