@@ -107,7 +107,9 @@
                         <tbody>
                             @foreach ($papers as $paper)
                                 <tr data-coe-paper="{{ $paper['paper_id'] }}"
-                                    data-coe-code="{{ $paper['code'] }}">
+                                    data-coe-code="{{ $paper['code'] }}"
+                                    data-coe-name="{{ $paper['name'] }}"
+                                    data-coe-viewers='@json($paper['viewers'])'>
                                     <td></td>
                                     <td>{{ $paper['code'] }}</td>
                                     <td class="coe-col-wrap">{{ $paper['name'] }}</td>
@@ -244,12 +246,22 @@ $(function () {
         window.location.href = url('view', $(this).closest('tr')).replace('__WHICH__', $(this).attr('data-coe-view'));
     });
 
+    function esc(s) { return $('<div>').text(s == null ? '' : String(s)).html(); }
+
+    // Approve: says plainly who will see the paper and key, and where (tester 2026-12-22).
     $table.on('click', '[data-ccq-approve]', function () {
         var $row = $(this).closest('tr');
+        var viewers = [];
+        try { viewers = JSON.parse($row.attr('data-coe-viewers') || '[]'); } catch (e) { viewers = []; }
+        var list = viewers.length
+            ? viewers.map(function (v) { return esc(v); }).join('<br>')
+            : '<em>Nobody selected</em>';
         Swal.fire({
             icon: 'question',
             title: 'Approve question paper?',
-            text: 'The users the faculty selected (' + $row.children().eq(6).text() + ') will be able to see the question paper and its answer key.',
+            html: '<p class="mb-2">' + esc($row.attr('data-coe-code')) + ' · ' + esc($row.attr('data-coe-name')) + '</p>'
+                + '<p class="mb-1">Paper and answer key will be visible to:</p>'
+                + '<p class="mb-0 fw-semibold">' + list + '</p>',
             showCancelButton: true,
             confirmButtonText: 'Approve',
             cancelButtonText: 'Cancel'

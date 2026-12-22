@@ -78,7 +78,7 @@ class CcQuestionPaperController extends Controller
         $this->log->record(QuestionPaperLogger::ROLE_CC, QuestionPaperLogger::MODULE_PAPER, QuestionPaperLogger::CC_APPROVED, $qp, 'V'.$qp->version);
         $this->notify->ccApproved($qp);
 
-        return response()->json(['message' => 'Approved. The selected users can now see the question paper and its answer key.']);
+        return response()->json(['message' => 'Question paper approved.']);
     }
 
     /** Reject (remarks required): the ticked users do not see it. */

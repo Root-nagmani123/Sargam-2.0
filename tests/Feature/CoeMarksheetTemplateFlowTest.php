@@ -86,8 +86,35 @@ class CoeMarksheetTemplateFlowTest extends TestCase
             ->assertOk()
             ->assertSee('MARKS-SHEET')->assertSee('Name of the Probationer')->assertSee('Service:')
             ->assertSee('TOTAL:')->assertSee("Director's Assessment", false)->assertSee('GRAND TOTAL:')
-            ->assertSee('195.00')->assertSee('Hindi (Qualifying)')->assertSee('NA')
+            ->assertSee('195.00')
+            // No drive holds Hindi / ICT: no row for them (2026-12-22).
+            ->assertDontSee('Hindi (Qualifying)')->assertDontSee('>ICT<', false)
             ->assertSee('Pass marks 50% in each subject')->assertDontSee('Remarks:');
+    }
+
+    /** A qualifying paper prints only when the drive holds it, with its own max (2026-12-22). */
+    public function test_a_qualifying_paper_prints_only_when_the_drive_holds_it(): void
+    {
+        $this->fixture('ZZ 999th Foundation Course');
+        // A subject merit reads as the Hindi paper (name "Hindi"), made in the transaction.
+        $hindi = DB::table('subject_master')->insertGetId(['subject_name' => 'Hindi', 'sub_short_name' => 'ZZH'.uniqid(), 'active_inactive' => 1], 'pk');
+        $component = DB::table('component_master')->insertGetId(['component_name' => 'ZZ Template H '.uniqid(), 'active_inactive' => 1], 'pk');
+        DB::table('examination_drive_component_maps')->insert([
+            'examination_drive_id' => $this->drive->id, 'subject_master_pk' => $hindi, 'component_master_pk' => $component,
+            'max_marks' => 40, 'passing_marks' => 0, 'source' => 'Sargam 2.0', 'weightage' => 0,
+            'exam_date' => now()->subDays(3)->toDateString(), 'exam_end_date' => now()->subDays(2)->toDateString(),
+        ]);
+        DB::table('coe_evaluation_marks')->insert(array_map(fn ($pk) => [
+            'examination_drive_id' => $this->drive->id, 'subject_master_pk' => $hindi, 'component_master_pk' => $component,
+            'student_master_pk' => $pk, 'marks' => 33, 'is_absent' => 0, 'status' => 2, 'created_date' => now(),
+        ], $this->ots));
+
+        $row = $this->rows()->where('sheet_key', (string) $this->drive->id)->first();
+        $this->assertSame(40.0, $row['summary']['qualifying']['Hindi']['max']);
+        $this->assertNull($row['summary']['qualifying']['ICT']['max']);
+
+        $this->actingAs($this->admin)->get(route('admin.coe.marksheet.show', ['sheet' => $this->drive->id, 'ot' => $row['code']]))
+            ->assertOk()->assertSee('Hindi (Qualifying)')->assertSee('33.00')->assertDontSee('>ICT<', false);
     }
 
     public function test_the_marksheet_waits_for_the_ots_director_assessment(): void
@@ -108,7 +135,7 @@ class CoeMarksheetTemplateFlowTest extends TestCase
         $row = $this->rows()->where('sheet_key', (string) $this->drive->id)->first();
         $this->assertSame('phase1', $row['template']);
         $this->actingAs($this->admin)->get(route('admin.coe.marksheet.show', ['sheet' => $this->drive->id, 'ot' => $row['code']]))
-            ->assertOk()->assertSee('Cadre:')->assertSee('Computer Module (Qualifying)')->assertSee('GRAND TOTAL:');
+            ->assertOk()->assertSee('Cadre:')->assertDontSee('Computer Module (Qualifying)')->assertSee('GRAND TOTAL:');
     }
 
     public function test_other_courses_keep_the_dummy_layout_and_the_director_drive_its_own_marksheet(): void
