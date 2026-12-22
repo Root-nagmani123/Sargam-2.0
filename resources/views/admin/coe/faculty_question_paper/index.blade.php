@@ -9,6 +9,19 @@
 {{-- COE question-paper layer (coe-*), shared with the other COE grids. --}}
 <link rel="stylesheet"
       href="{{ asset('css/coe-admin.css') }}?v={{ @filemtime(public_path('css/coe-admin.css')) ?: time() }}">
+<style>
+/* Row actions: a fixed 4-wide grid, same width on every row, so a button sits in the same place
+   down the table and a row with 7 actions takes two lines instead of stretching the table. */
+#qpfTable td.coe-cell-actions { min-width: 340px; }
+#qpfTable .coe-act-group {
+    display: grid;
+    grid-template-columns: repeat(4, 78px);
+    justify-content: start;
+    gap: 10px 4px;
+}
+#qpfTable .coe-act,
+#qpfTable .coe-act--wide { width: 78px; }
+</style>
 @endpush
 
 @section('setup_content')
