@@ -220,7 +220,7 @@
 
     {{-- Conversation offcanvas — the reply form + send/poll logic ship inside the
          AJAX-loaded conversation partial, so we only need the shell + loader here. --}}
-    <div class="offcanvas offcanvas-end disc-chat" tabindex="-1" id="chatOffcanvas" aria-labelledby="conversationTopic" role="dialog">
+    <div class="offcanvas offcanvas-end chat-panel" tabindex="-1" id="chatOffcanvas" aria-labelledby="conversationTopic" role="dialog">
         <div class="offcanvas-header conv-header">
             <div class="d-flex align-items-start justify-content-between gap-2">
                 <div>

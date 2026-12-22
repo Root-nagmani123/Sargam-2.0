@@ -819,7 +819,7 @@
         </div>
     </div>
 
-    <div class="offcanvas offcanvas-end disc-chat" tabindex="-1" id="chatOffcanvas" aria-labelledby="conversationTopic"
+    <div class="offcanvas offcanvas-end chat-panel" tabindex="-1" id="chatOffcanvas" aria-labelledby="conversationTopic"
         role="dialog">
         <div class="offcanvas-header conv-header">
             <div class="d-flex align-items-start justify-content-between gap-2">
