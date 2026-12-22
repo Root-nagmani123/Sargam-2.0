@@ -14,6 +14,7 @@ use App\Models\ExaminationDrive;
 use App\Services\COE\CourseParticipants;
 use App\Services\COE\ExamRooms;
 use App\Services\COE\ReexamService;
+use App\Services\COE\ResultMarksService;
 use App\Services\COE\SeatAllocator;
 use App\Services\NotificationService;
 use Illuminate\Http\JsonResponse;
@@ -296,6 +297,8 @@ class VenueAllocationController extends Controller
         // Re-exam: subject pk => its re-exam OTs; null for a normal drive (whole cohort, as before).
         $reexam = ReexamService::seatingBySubject($id);
         $only = $reexam === null ? null : array_values(array_unique(array_merge([], ...array_values($reexam))));
+        // A normal drive: each paper seats the OTs given to its faculty at drive setup (null = all).
+        $papers = [];
 
         $subjects = DB::table('examination_drive_component_maps as dcm')
             ->join('component_master as comp', 'comp.pk', '=', 'dcm.component_master_pk')
@@ -309,8 +312,10 @@ class VenueAllocationController extends Controller
                 // Exam time: the CC's confirmed slot, else the Tentative Exam Range's times.
                 DB::raw('COALESCE(dcm.proposed_start_at, dcm.exam_start_at) as starts_at'),
                 DB::raw('COALESCE(dcm.proposed_end_at, dcm.exam_end_at) as ends_at')])
-            ->map(function ($c) use ($plans, $taken, $reexam) {
+            ->map(function ($c) use ($plans, $taken, $reexam, &$papers) {
                 $own = $plans->where('map_id', $c->id);
+                $paper = $reexam === null ? $this->paperOts((int) $c->id) : null;
+                $papers[] = $paper;
 
                 return [
                     'id' => (int) $c->id,
@@ -322,7 +327,10 @@ class VenueAllocationController extends Controller
                     'frozen' => $own->contains(fn ($p) => (int) $p->status === SeatPlan::STATUS_PUBLISHED),
                     'taken' => $own->flatMap(fn ($p) => ($taken[$p->pk] ?? collect())->pluck('student_master_pk'))
                         ->map(fn ($pk) => (int) $pk)->values(),
-                ] + ($reexam === null ? [] : [
+                ] + ($reexam === null ? ($paper === null ? [] : [
+                    // The OTs given to this paper's faculty at drive setup; the dialog lists only these.
+                    'only' => $paper,
+                ]) : [
                     // Re-exam: this paper's OTs (the subject's candidates); the dialog lists only these.
                     'only' => array_values(array_map('intval', $reexam[(int) $c->subject_master_pk] ?? [])),
                 ]);
@@ -330,6 +338,10 @@ class VenueAllocationController extends Controller
             ->groupBy('subject')
             ->map(fn ($components, $subject) => ['subject' => $subject, 'components' => $components->values()])
             ->values();
+        // OT Count / Laptop Required: the OTs any paper of the drive seats (every OT once a paper takes all).
+        if ($reexam === null && $papers !== [] && ! in_array(null, $papers, true)) {
+            $only = array_values(array_unique(array_merge([], ...$papers)));
+        }
 
         $ots = $this->participantQuery($courseId, $batch, SeatPlan::CATEGORY_ALL, $only)
             ->orderBy('rn.serial_number')
@@ -670,7 +682,7 @@ class VenueAllocationController extends Controller
         }
 
         if ($manual) {
-            $this->checkManualRooms($rooms, $validated, $courseId, $batch, $category, $plan, ReexamService::seatingStudents((int) $component->id));
+            $this->checkManualRooms($rooms, $validated, $courseId, $batch, $category, $plan, $this->seatedOnly((int) $component->id));
         }
 
         return compact('validated', 'courseId', 'batch', 'component', 'rooms', 'category', 'plan', 'manual');
@@ -744,7 +756,7 @@ class VenueAllocationController extends Controller
 
             if ($unknown = array_values(array_diff($r['ots'], $eligible->keys()->all()))) {
                 throw ValidationException::withMessages([$field => count($unknown) . ($only !== null
-                    ? ' selected OT(s) do not sit this re-exam paper, or have no roll number.'
+                    ? ' selected OT(s) do not sit this paper (not given to its faculty at drive setup), or have no roll number.'
                     : ' selected OT(s) are not in this course and candidate category, or have no roll number.')]);
             }
             if ($twice = array_values(array_intersect($r['ots'], array_keys($seen)))) {
@@ -2123,7 +2135,7 @@ class VenueAllocationController extends Controller
     private function allocationInput(SeatPlan $plan): Collection
     {
         // A re-exam paper seats only its subject's re-exam OTs; any other paper its whole cohort.
-        $only = ReexamService::seatingStudents($plan->examination_drive_component_map_id === null ? null : (int) $plan->examination_drive_component_map_id);
+        $only = $plan->examination_drive_component_map_id === null ? null : $this->seatedOnly((int) $plan->examination_drive_component_map_id);
 
         return $this->participantQuery((int) $plan->course_master_pk, (int) $plan->batch, (int) $plan->candidate_category, $only)
             ->select(['sm.pk', 'sm.ph', 'sm.service_master_pk', 'sm.cadre_master_pk', 'sm.gender',
@@ -2143,6 +2155,23 @@ class VenueAllocationController extends Controller
                 'requires_laptop' => $this->requiresLaptop((int) $plan->laptop_requirement, $row->laptop_required),
                 'requires_scriber' => (int) $row->scriber_required === 1,
             ]);
+    }
+
+    /** @var array<int, list<int>|null> component map id => paperOts() */
+    private array $paperOtsCache = [];
+
+    /** The OTs given to the paper's faculty at drive setup, or null = every OT (ResultMarksService::paperStudents). */
+    private function paperOts(int $componentMapId): ?array
+    {
+        return array_key_exists($componentMapId, $this->paperOtsCache)
+            ? $this->paperOtsCache[$componentMapId]
+            : $this->paperOtsCache[$componentMapId] = app(ResultMarksService::class)->paperStudents($componentMapId);
+    }
+
+    /** Who a paper seats: a re-exam's OTs, else those given to its faculty, else (null) the whole cohort. */
+    private function seatedOnly(int $componentMapId): ?array
+    {
+        return ReexamService::seatingStudents($componentMapId) ?? $this->paperOts($componentMapId);
     }
 
     /**
