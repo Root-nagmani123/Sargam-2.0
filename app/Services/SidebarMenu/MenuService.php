@@ -706,7 +706,7 @@ class MenuService
         $isAdmin = isSidebarPrivilegedUser();
 
         # if Admin then load all menus else load only user permissions
-        $permissions = $isAdmin ? [] : $user->getAllPermissions()->pluck('name')->toArray();
+        $permissions = $isAdmin ? [] : array_merge($user->getAllPermissions()->pluck('name')->toArray(), \App\Support\COE\AnswerKeyAccess::menuPermissionsOf($user)); // + menus given by person (2026-12-22)
 
 
         $categories = $this->categoryStructure();

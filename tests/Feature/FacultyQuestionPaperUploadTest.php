@@ -617,6 +617,64 @@ class FacultyQuestionPaperUploadTest extends TestCase
         $this->assertSame(['coe', 'udc', 'aao'], AnswerKeyAccess::editorTicks($paper->fresh()));
     }
 
+    public function test_question_paper_answer_key_view_lists_a_persons_ticked_papers_not_by_role(): void
+    {
+        $this->component->update(['exam_type' => 'Online Objective']);
+        // Three staff users: the UDC of Signature Master, the AAO, and one holding only the role UDC.
+        $staff = User::whereDoesntHave('roles', fn ($q) => $q->whereIn('name', ['Faculty', 'Internal Faculty', 'Guest Faculty', 'CC', 'ACC', 'Super Admin', 'COE', 'UDC', 'AAO', 'Rajbhasha']))
+            ->whereNotIn('user_category', ['F', 'S'])->whereNotNull('user_id')->take(3)->get()
+            ->reject(fn (User $u) => $u->getAllPermissions()->pluck('name')->contains(AnswerKeyAccess::RAJBHASHA_PERMISSION))->values();
+        if ($staff->count() < 3) {
+            $this->markTestSkipped('Three non-faculty staff users without a COE Section or Rajbhasha role are needed.');
+        }
+        [$udc, $aao, $roleOnly] = [$staff[0], $staff[1], $staff[2]];
+        \App\Models\COE\SignatureMaster::query()->update(['active_inactive' => 0]);
+        foreach (['UPPER DIVISION CLERK' => $udc, 'ASSISTANT ADMINISTRATIVE OFFICER' => $aao] as $designation => $person) {
+            \App\Models\COE\SignatureMaster::create(['designation_name' => $designation, 'person_name' => 'QP Test '.$person->user_name,
+                'employee_master_pk' => $person->user_id, 'signature_path' => 'coe/signatures/none.png', 'active_inactive' => 1]);
+        }
+        $roleOnly->assignRole('UDC');
+        AnswerKeyAccess::forget();
+
+        $this->upload(['paper_html' => $this->questions(['Alpha', 'Beta']), 'answer_key' => json_encode(['A' => ['A', 'B']]),
+            'key_viewers' => json_encode(['udc'])])->assertOk();
+        $paper = $this->paper();
+        $list = route('admin.coe.key-view-question-paper.index');
+        $view = route('admin.coe.key-view-question-paper.view', [$paper->id, 'original']);
+        $json = route('admin.coe.key-view-question-paper.original', $paper->id);
+
+        // The menu and the page go by person: Signature Master's UDC / AAO yes, the role alone no.
+        $this->assertSame([AnswerKeyAccess::VIEW_MENU_PERMISSION], AnswerKeyAccess::menuPermissionsOf($udc));
+        $this->assertSame([AnswerKeyAccess::VIEW_MENU_PERMISSION], AnswerKeyAccess::menuPermissionsOf($aao));
+        $this->assertSame([], AnswerKeyAccess::menuPermissionsOf($roleOnly->fresh()));
+        $this->actingAs($roleOnly->fresh())->get($list)->assertForbidden();
+        $this->actingAs($roleOnly->fresh())->getJson($json)->assertForbidden();
+
+        // Before Freeze + CC approval: not listed, not opened.
+        $this->actingAs($udc)->get($list)->assertOk()->assertDontSee($paper->paper_code);
+        $this->actingAs($udc)->get($view)->assertNotFound();
+        $paper->update(['status' => QuestionPaper::STATUS_PUBLISHED, 'cc_status' => QuestionPaper::CC_PENDING]);
+        $this->actingAs($udc)->get($list)->assertOk()->assertDontSee($paper->paper_code);
+
+        // Approved: the ticked UDC sees it and opens the View Question Paper page with the key; the
+        // AAO (not ticked) neither lists nor opens it.
+        $paper->update(['cc_status' => QuestionPaper::CC_APPROVED]);
+        $this->actingAs($udc)->get($list)->assertOk()->assertSee($paper->paper_code)->assertSee('View Original Paper');
+        $this->actingAs($udc)->get($view)->assertOk()->assertSee('View Question Paper')
+            ->assertSee(str_replace('/', '\/', $json), false)->assertDontSee('Alpha');
+        $this->assertStringContainsString('coe-paper-key', $this->actingAs($udc)->getJson($json)->assertOk()->json('content'));
+        $this->actingAs($aao)->get($list)->assertOk()->assertDontSee($paper->paper_code);
+        $this->actingAs($aao)->getJson($json)->assertNotFound();
+
+        // Rajbhasha ticked: whoever holds Rajbhasha's page sees it there too.
+        $paper->update(['answer_key_viewers' => ['rajbhasha']]);
+        $rajbhasha = \Spatie\Permission\Models\Role::create(['name' => 'QP key view test '.uniqid(), 'guard_name' => 'web']);
+        $rajbhasha->givePermissionTo(RajbhashaPaperService::PERMISSION);
+        $roleOnly->assignRole($rajbhasha);
+        $this->actingAs($roleOnly->fresh())->get($list)->assertOk()->assertSee($paper->paper_code);
+        $this->actingAs($udc)->get($list)->assertOk()->assertDontSee($paper->paper_code);
+    }
+
     public function test_view_question_paper_is_a_page_showing_the_paper_and_its_key_set_by_set(): void
     {
         $this->component->update(['exam_type' => 'Online Objective']);

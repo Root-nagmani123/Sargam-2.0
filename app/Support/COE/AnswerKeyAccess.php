@@ -180,6 +180,63 @@ class AnswerKeyAccess
             || (in_array('evaluator', $paper->keyViewers() ?? [], true) && $paper->ccApproved());
     }
 
+    /** Question Paper / Answer Key View (2026-12-22): its menu's permission, given by person (menuPermissionsOf()), not by role. */
+    public const VIEW_MENU_PERMISSION = 'coe_question_paper_key_view';
+
+    /** Who counts as Rajbhasha for the "Rajbhasha" tick. */
+    public const RAJBHASHA_PERMISSION = 'coe_my_question_paper_rajbhasha';
+
+    /**
+     * The ticks $user stands for: COE-Incharge / UDC / AAO when they are that Active Signature Master
+     * person now, `rajbhasha` when they hold Rajbhasha's page. Evaluating Faculty is not here (they
+     * have the Answer Key on Evaluation & Marks Entry). @return list<string>
+     */
+    public static function ticksOf(?User $user): array
+    {
+        if (! $user) {
+            return [];
+        }
+        $out = [];
+        $employee = MarksheetService::employeePkOf($user);
+        if ($employee !== null) {
+            foreach (self::people() as $key => $people) {
+                if (in_array($employee, array_column($people, 'employee'), true)) {
+                    $out[] = $key;
+                }
+            }
+        }
+        if ($user->getAllPermissions()->pluck('name')->contains(self::RAJBHASHA_PERMISSION)) {
+            $out[] = 'rajbhasha';
+        }
+
+        return $out;
+    }
+
+    /** May $user open Question Paper / Answer Key View: Super Admin, or someone a faculty can tick. */
+    public static function opensKeyView(?User $user): bool
+    {
+        return $user !== null && (self::isSuperAdmin($user) || self::ticksOf($user) !== []);
+    }
+
+    /**
+     * Question Paper / Answer Key View: does $user see this paper and its key there? Frozen and
+     * approved by the CC, and $user is one of those ticked (Super Admin: every such paper).
+     */
+    public static function onKeyView(QuestionPaper $paper, User $user): bool
+    {
+        if (! $paper->ccApproved()) {
+            return false;
+        }
+
+        return self::isSuperAdmin($user) || array_intersect($paper->keyViewers() ?? [], self::ticksOf($user)) !== [];
+    }
+
+    /** Sidebar menus a user gets as a person, not through a role (merged into their permission names). @return list<string> */
+    public static function menuPermissionsOf(?User $user): array
+    {
+        return self::opensKeyView($user) ? [self::VIEW_MENU_PERMISSION] : [];
+    }
+
     /** Is $user one of the people (Signature Master, now) of a ticked COE Section tick? */
     private static function isTickedPerson(QuestionPaper $paper, ?User $user): bool
     {
