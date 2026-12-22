@@ -1533,8 +1533,8 @@ $(document).ready(function() {
             }
         });
 
-        // Show offcanvas
-        let chatOffcanvas = new bootstrap.Offcanvas(document.getElementById('chatOffcanvas'));
+        // Reuse the data-bs-toggle instance: a second `new Offcanvas` adds a backdrop that never closes.
+        let chatOffcanvas = bootstrap.Offcanvas.getOrCreateInstance(document.getElementById('chatOffcanvas'));
         chatOffcanvas.show();
     });
 });
