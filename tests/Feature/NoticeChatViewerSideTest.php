@@ -23,14 +23,17 @@ class NoticeChatViewerSideTest extends TestCase
 
     private const TRAINEE_TEXT = 'PR428-TRAINEE-MESSAGE';
 
-    /** A notice thread holding one staff ('f') message followed by one trainee ('s') message. */
-    private function threadWithBothSides(User $staff): int
+    /**
+     * A notice thread owned by $trainee (trainees may only open their own chat),
+     * holding one staff ('f') message followed by one trainee ('s') message.
+     */
+    private function threadWithBothSides(User $staff, User $trainee): int
     {
         $template = DB::table('student_notice_status')->orderByDesc('pk')->first();
-        $studentPk = DB::table('student_master')->orderByDesc('pk')->value('pk');
-        if (! $template || ! $studentPk) {
-            $this->markTestSkipped('needs an existing notice and student to copy required fields from');
+        if (! $template) {
+            $this->markTestSkipped('needs an existing notice to copy required fields from');
         }
+        $studentPk = (int) $trainee->user_id; // a trainee login's user_id is its student_master pk
 
         $threadPk = (int) DB::table('student_notice_status')->insertGetId([
             'course_master_pk' => $template->course_master_pk,
@@ -76,8 +79,9 @@ class NoticeChatViewerSideTest extends TestCase
 
     public function test_the_trainee_view_puts_the_trainees_own_message_on_the_right(): void
     {
-        $thread = $this->threadWithBothSides($this->staffWithRole('Super Admin'));
-        $html = $this->conversation($this->officerTrainee(), ['Student-OT'], $thread, 'student');
+        $trainee = $this->officerTrainee();
+        $thread = $this->threadWithBothSides($this->staffWithRole('Super Admin'), $trainee);
+        $html = $this->conversation($trainee, ['Student-OT'], $thread, 'student');
 
         $this->assertSame(['chat-right', true], $this->bubble($html, self::TRAINEE_TEXT));
         $this->assertSame(['chat-left', false], $this->bubble($html, self::STAFF_TEXT));
@@ -86,7 +90,7 @@ class NoticeChatViewerSideTest extends TestCase
     public function test_the_admin_view_puts_the_staff_message_on_the_right(): void
     {
         $staff = $this->staffWithRole('Super Admin');
-        $thread = $this->threadWithBothSides($staff);
+        $thread = $this->threadWithBothSides($staff, $this->officerTrainee());
         $html = $this->conversation($staff, ['Super Admin'], $thread, 'admin');
 
         $this->assertSame(['chat-right', false], $this->bubble($html, self::STAFF_TEXT));
