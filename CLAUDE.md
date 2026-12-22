@@ -8,6 +8,12 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-22: Question Paper Approval (CC): a simple Approve message.** Tester. The confirm reads
+  "Approve question paper?", the paper (code · Subject — Component) and "Paper and answer key will be
+  visible to:" with one viewer per line (`AnswerKeyAccess::labels()`, row `data-coe-viewers`; COE tick =
+  "COE-Incharge — PREMKUMAR VR", his Signature Master designation). Success: "Question paper approved."
+  Text only (`cc_question_paper/index.blade.php`, `CcQuestionPaperController::approve`).
+
 - **2026-12-22: New menu Question Paper / Answer Key View, by person, not role.** Tester: two users
   with the role UDC both saw COE's Question Paper list, though only one is the UDC of Signature
   Master. Decided: a new page under Question Paper Management (after Question Paper Approval (CC)),
