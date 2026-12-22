@@ -23,7 +23,7 @@ class SidebarController extends Controller
             return '<ul class="sidebar-groups-list"><li>No groups found.</li></ul>';
         }
 
-        $permissions = $isAdmin ? [] : $user->getAllPermissions()->pluck('name')->toArray();
+        $permissions = $isAdmin ? [] : array_merge($user->getAllPermissions()->pluck('name')->toArray(), \App\Support\COE\AnswerKeyAccess::menuPermissionsOf($user)); // + menus given by person (2026-12-22)
 
         $category = SidebarCategory::with(['groups.menus.children'])->find($request->category_id);
 
@@ -84,7 +84,7 @@ class SidebarController extends Controller
             return $this->renderNoActiveMenuMessage();
         }
 
-        $permissions = $isAdmin ? [] : $user->getAllPermissions()->pluck('name')->toArray();
+        $permissions = $isAdmin ? [] : array_merge($user->getAllPermissions()->pluck('name')->toArray(), \App\Support\COE\AnswerKeyAccess::menuPermissionsOf($user)); // + menus given by person (2026-12-22)
 
         $groupId = $request->group_id;
         $currentPath = $this->resolveCurrentPath($request);

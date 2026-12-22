@@ -2077,6 +2077,17 @@ Route::middleware(['auth'])->prefix('admin/coe')->name('admin.coe.')->group(func
             ->whereNumber('paper')->middleware('throttle:30,1')->name('cc-question-paper.reject');
     });
 
+    // Question Paper / Answer Key View, 2026-12-22: by person, not role: the controller checks
+    // AnswerKeyAccess::opensKeyView() (Signature Master COE-Incharge / UDC / AAO, Rajbhasha, Super Admin).
+    Route::get('question-paper-key-view', [\App\Http\Controllers\Admin\COE\KeyViewQuestionPaperController::class, 'index'])
+        ->name('key-view-question-paper.index');
+    Route::get('question-paper-key-view/{paper}/original', [\App\Http\Controllers\Admin\COE\KeyViewQuestionPaperController::class, 'original'])
+        ->whereNumber('paper')->name('key-view-question-paper.original');
+    Route::get('question-paper-key-view/{paper}/translated', [\App\Http\Controllers\Admin\COE\KeyViewQuestionPaperController::class, 'translated'])
+        ->whereNumber('paper')->name('key-view-question-paper.translated');
+    Route::get('question-paper-key-view/{paper}/view/{which}', [\App\Http\Controllers\Admin\COE\KeyViewQuestionPaperController::class, 'view'])
+        ->whereNumber('paper')->where('which', 'original|translated')->name('key-view-question-paper.view');
+
     // Question Paper Management Logs
     Route::middleware('menu.permission:coe_question_paper_logs')->group(function () {
         Route::get('question-paper-logs', [\App\Http\Controllers\Admin\COE\QuestionPaperLogController::class, 'index'])

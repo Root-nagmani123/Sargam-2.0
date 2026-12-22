@@ -8,6 +8,25 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-22: New menu Question Paper / Answer Key View, by person, not role.** Tester: two users
+  with the role UDC both saw COE's Question Paper list, though only one is the UDC of Signature
+  Master. Decided: a new page under Question Paper Management (after Question Paper Approval (CC)),
+  `admin/coe/question-paper-key-view` (`KeyViewQuestionPaperController`, `KeyViewPaperService`, view
+  `key_view_question_paper/index`): the papers the faculty ticked **this person** for in "Who can see
+  your answer Key", **frozen and approved by the CC** only; **View Original / Translated Paper** opens
+  the View Question Paper page straight away (set cards, Question Paper | Answer Key), logged "Answer
+  Key View". Who: COE-Incharge / UDC / AAO = the Active Signature Master people
+  (`AnswerKeyAccess::ticksOf()`), **Rajbhasha** = who holds `coe_my_question_paper_rajbhasha` (also on
+  the tester's ask), Super Admin (every such paper). Opened by person: the route has no
+  `menu.permission`, the controller checks `AnswerKeyAccess::opensKeyView()` (403 otherwise), and the
+  menu's permission `coe_question_paper_key_view` is **given to no role**: the sidebar adds it per
+  person (`AnswerKeyAccess::menuPermissionsOf()`, merged in `MenuService::buildMenus()` and both
+  `SidebarController` builders). Rajbhasha opens the original here **without the OTP** (the paper is
+  frozen, CC-approved and they were ticked). Papers saved before the choice and descriptive papers
+  are not listed. COE's Question Paper list is unchanged (still by role). **Migration
+  `2026_12_22_000001_add_coe_question_paper_key_view_menu`** (menu row + permission; not run on dev
+  yet). Tests: `FacultyQuestionPaperUploadTest::test_question_paper_answer_key_view_lists_a_persons_ticked_papers_not_by_role`.
+
 - **2026-12-22: OMR marks reach Result Entry as the sheet's Score.** Tester (drive 113, exam 42,
   +4 / −1, max 10): 3 right and 7 wrong showed Score 5.00 on the OMR results page but 1.25 on
   Result Entry (12.5% × the exam's max 10). Decided: Result Entry pre-fills **`sheets.score`**, the
