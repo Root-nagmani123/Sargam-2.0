@@ -62,6 +62,16 @@ class CoeParticipantCodeEditTest extends TestCase
     }
 
     /**
+     * The first row of an exam master (Exam Type / Term / Component), or one added for the test when
+     * the table is empty (a database freshly migrated for COE); rolled back with the transaction.
+     */
+    private function masterPk(string $table, string $nameColumn): int
+    {
+        return (int) (DB::table($table)->value('pk')
+            ?? DB::table($table)->insertGetId([$nameColumn => 'ZZ Test '.uniqid(), 'active_inactive' => 1]));
+    }
+
+    /**
      * Only the code changes; the same characters as a prefix; no other OT of the course + batch +
      * subject may hold it; a frozen code, or one already given to a faculty on a (not Closed)
      * drive, is refused.
@@ -105,8 +115,8 @@ class CoeParticipantCodeEditTest extends TestCase
         // Given to a faculty on a drive of the course: refused until it is removed there.
         $drive = ExaminationDrive::create([
             'drive_name' => 'ZZ Edit Code Drive',
-            'examination_type_master_pk' => DB::table('examination_type_master')->value('pk'),
-            'term_master_pk' => DB::table('term_master')->value('pk'),
+            'examination_type_master_pk' => $this->masterPk('examination_type_master', 'exam_type_name'),
+            'term_master_pk' => $this->masterPk('term_master', 'term_name'),
             'course_master_pk' => $this->course,
             'phase' => '2026',
             'academic_session' => 2026,
@@ -118,7 +128,7 @@ class CoeParticipantCodeEditTest extends TestCase
         ExaminationDriveComponentMap::create([
             'examination_drive_id' => $drive->id,
             'subject_master_pk' => $this->subject,
-            'component_master_pk' => DB::table('component_master')->value('pk'),
+            'component_master_pk' => $this->masterPk('component_master', 'component_name'),
             'max_marks' => 50,
             'passing_marks' => 25,
             'source' => 'Faculty',

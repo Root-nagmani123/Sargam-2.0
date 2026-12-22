@@ -212,12 +212,6 @@ class ResultMarksService
         return array_values(array_filter(array_map(fn ($c) => trim((string) $c), $codes), 'strlen'));
     }
 
-    /** Faculty pks mapped to the map's subject on its drive (examination_drive_faculty_maps). */
-    private function subjectFacultyPks(ExaminationDrive $drive, int $subjectPk): array
-    {
-        return $drive->facultyMaps->where('subject_master_pk', $subjectPk)->pluck('faculty_master_pk')->map(fn ($pk) => (int) $pk)->all();
-    }
-
     /**
      * Drives open for marks entry: released (Active, not Draft or Closed) and
      * approved by the Course Coordinator — the same gate as question-paper upload.
@@ -356,14 +350,15 @@ class ResultMarksService
                     continue;
                 }
                 $participants = $this->entryParticipants($drive, (int) $map->subject_master_pk, $map);
-                $owners = $this->subjectFacultyPks($drive, (int) $map->subject_master_pk);
-                // The subject's faculty see every OT of the component, unless they are given
-                // OT codes on it themselves: then, like any evaluator, only those OTs.
-                $hasOwnCodes = array_filter(
-                    array_intersect($map->subCoordinatorNames(), $mine),
-                    fn ($name) => $this->assignedCodes($map, $name) !== []
-                ) !== [];
-                $isOwner = $all || (array_intersect($owners, array_keys($mine)) !== [] && ! $hasOwnCodes);
+                // Only the component's evaluating faculty (its Faculty / Sub-coordinators, each on
+                // their OT codes) enter its marks (tester 2026-12-21): the subject's owner faculty
+                // gets nothing for being the owner, and a component with no evaluator is left to
+                // COE staff / Super Admin ($all). Was: the owner saw every OT of every component.
+                // A Gyan component has no evaluating faculty (the picker is off for it): its marks come
+                // from Gyan and the subject's mapped faculty enter / apply them for every OT.
+                $isOwner = $all || ($map->source === 'Gyan'
+                    && $drive->facultyMaps->where('subject_master_pk', $map->subject_master_pk)
+                        ->contains(fn ($f) => isset($mine[(int) $f->faculty_master_pk])));
 
                 $students = [];
                 $tutors = [];
@@ -393,7 +388,7 @@ class ResultMarksService
      *
      * @return list<array<string, mixed>>  column() + students
      */
-    public function attendanceColumns(?int $coursePk = null): array
+    public function attendanceColumns(?int $coursePk = null, bool $withStudents = true): array
     {
         $columns = [];
         foreach ($this->entryDrives($coursePk, true) as $drive) {
@@ -401,12 +396,69 @@ class ResultMarksService
                 if (! $this->examStarted($drive, $map) || self::isDirectorComponent($drive, $map)) {
                     continue;
                 }
-                $students = array_keys($this->entryParticipants($drive, (int) $map->subject_master_pk, $map));
-                $columns[] = $this->column($drive, $map) + ['students' => $students];
+                $col = $this->column($drive, $map);
+                $this->attendancePapers[$col['key']] = [$drive, $map];
+                $columns[] = $col + ['students' => $withStudents ? $this->attendanceStudents($drive, $map) : null];
             }
         }
 
         return $columns;
+    }
+
+    /** @var array<string, array{0:ExaminationDrive, 1:ExaminationDriveComponentMap}> column key => its drive and component (attendanceColumns) */
+    private array $attendancePapers = [];
+
+    /**
+     * Fills 'students' of columns read with attendanceColumns(..., false): Attendance Records
+     * narrows by course / drive / subject / component first and loads OTs only for what is left
+     * (tester 2026-12-21: the page built every drive's OTs on every load and Save).
+     */
+    public function withAttendanceStudents(array $columns): array
+    {
+        foreach ($columns as $i => $col) {
+            if ($col['students'] === null && isset($this->attendancePapers[$col['key']])) {
+                $columns[$i]['students'] = $this->attendanceStudents(...$this->attendancePapers[$col['key']]);
+            }
+        }
+
+        return $columns;
+    }
+
+    /** @return list<int> the OTs who sit $map: those given to its Faculty / Sub-coordinators at drive setup */
+    private function attendanceStudents(ExaminationDrive $drive, ExaminationDriveComponentMap $map): array
+    {
+        // Only the OTs given to the component's Faculty / Sub-coordinators at drive setup
+        // (tester 2026-12-21: the whole course was listed). As on Result Entry, an evaluator
+        // with no codes takes every OT, and so does a component with no evaluator.
+        $participants = $this->entryParticipants($drive, (int) $map->subject_master_pk, $map);
+        if ($map->subCoordinatorNames() !== []) {
+            $participants = array_filter($participants, fn ($p) => $this->evaluatorNames($map, $p) !== []);
+        }
+
+        return array_keys($participants);
+    }
+
+    /**
+     * The OTs given to a component's Faculty / Sub-coordinators at drive setup (their roll numbers
+     * or the subject's UPCs), or null when the paper takes every OT of the course: no evaluator, or
+     * one with no codes (as Result Entry / Attendance Records). Venue Allocation seats only these
+     * (tester 2026-12-22: Map Seating Plan offered the whole course).
+     *
+     * @return list<int>|null
+     */
+    public function paperStudents(int $componentMapId): ?array
+    {
+        $map = ExaminationDriveComponentMap::find($componentMapId);
+        $drive = $map ? ExaminationDrive::find($map->examination_drive_id) : null;
+        if (! $map || ! $drive) {
+            return null;
+        }
+        $names = $map->subCoordinatorNames();
+        if ($names === [] || collect($names)->contains(fn ($n) => $this->assignedCodes($map, $n) === [])) {
+            return null;
+        }
+
+        return array_keys(array_filter($this->participants($drive), fn ($p) => $this->evaluatorNames($map, $p) !== []));
     }
 
     /**
@@ -428,7 +480,7 @@ class ResultMarksService
      *
      * @return array{courses:array<int,string>, coursePk:?int, subjects:array, subjectPk:?int, components:array<string,string>, componentKey:?string, columns:list<array>, rows:array<int,array>, marks:array}
      */
-    public function entrySheet(User $user, ?int $coursePk, ?int $subjectPk, ?string $componentKey = null): array
+    public function entrySheet(User $user, ?int $coursePk, ?int $subjectPk, ?string $componentKey = null, ?int $driveId = null): array
     {
         $all = $this->entryColumns($user);
         $courses = collect($all)->mapWithKeys(fn ($c) => [$c['course_pk'] => $c['course']])
@@ -437,6 +489,15 @@ class ResultMarksService
         $coursePk = isset($courses[$coursePk]) ? $coursePk : null;
 
         $courseColumns = $coursePk === null ? $all : array_values(array_filter($all, fn ($c) => $c['course_pk'] === $coursePk));
+        // Examination Drive filter (tester): the drives of the course picked ("Drive · Course" with
+        // every course); a drive picked narrows Subject and Component to its papers.
+        $drives = collect($courseColumns)->mapWithKeys(fn ($c) => [
+            (int) $c['drive_id'] => $coursePk === null ? $c['drive'].' · '.$c['course_short'] : $c['drive'],
+        ])->sort(SORT_NATURAL | SORT_FLAG_CASE)->all();
+        $driveId = isset($drives[$driveId]) ? $driveId : null;
+        if ($driveId !== null) {
+            $courseColumns = array_values(array_filter($courseColumns, fn ($c) => (int) $c['drive_id'] === $driveId));
+        }
         $subjects = $this->groupBySubject($courseColumns);
         $subjectPk = isset($subjects[$subjectPk]) ? $subjectPk : null;
         $columns = $subjectPk ? array_values($subjects[$subjectPk]['columns']) : $courseColumns;
@@ -474,6 +535,8 @@ class ResultMarksService
         return [
             'courses' => $courses,
             'coursePk' => $coursePk,
+            'drives' => $drives,
+            'driveId' => $driveId,
             'subjects' => $subjectPk ? [$subjectPk => $subjects[$subjectPk]] : $subjects,
             'allSubjects' => $subjects,
             'subjectPk' => $subjectPk,
@@ -502,7 +565,7 @@ class ResultMarksService
      *
      * @param  array<string, array<int, float>>  $omr  OmrMarks::scores()
      * @param  array{status?:array, remarks?:array, day?:array}  $attendance  ExamAttendance::forColumns()
-     * @return list<array{key:string, student:int, code:string, course:string, subject:string, component:string, max:float, mark:?EvaluationMark, omr:?float, attendance:?string, exam_day:?string}>
+     * @return list<array{key:string, student:int, code:string, course:string, subject:string, component:string, max:float, mark:?EvaluationMark, omr:?float, attendance:?string, attendance_remarks:string, exam_day:?string}>
      */
     private function entries(array $columns, array $subjects, array $rows, array $marks, array $omr = [], array $attendance = []): array
     {
@@ -528,6 +591,8 @@ class ResultMarksService
                         ? $omr[$col['key']][$pk]
                         : null,
                     'attendance' => $attendance['status'][$col['key']][$pk] ?? null,
+                    // COE's remarks on Attendance Records (read-only here).
+                    'attendance_remarks' => (string) ($attendance['remarks'][$col['key']][$pk] ?? ''),
                     'exam_day' => $attendance['day'][$col['key']] ?? null,
                 ];
             }
@@ -676,8 +741,7 @@ class ResultMarksService
             // Why nobody may be entering it yet (Result Compilation's Action column).
             'open' => $drive->status === ExaminationDrive::STATUS_ACTIVE && $drive->cc_status === ExaminationDrive::CC_APPROVED,
             // The Training Section enters the Director's overall assessment: never short of a faculty.
-            'has_faculty' => self::isDirectorComponent($drive, $map)
-                || $this->subjectFacultyPks($drive, (int) $map->subject_master_pk) !== [] || $map->subCoordinatorNames() !== [],
+            'has_faculty' => self::isDirectorComponent($drive, $map) || $map->subCoordinatorNames() !== [],
             'director' => self::isDirectorComponent($drive, $map),
             // Owed only by mapped OTs (roll number + the subject's code), whoever enters it.
             'mapped_only' => self::isDirectorPaper($drive, $map),
@@ -780,6 +844,14 @@ class ResultMarksService
                     continue;
                 }
                 $att = $attendance[$key][(int) $student] ?? null;
+                // Not marked on Attendance Records yet: no marks, no remarks (tester 2026-12-21; was a
+                // draft). Blank is allowed, so a draft saved before can still be cleared.
+                $sentNote = $withRemarks && is_array($remarks[$key] ?? null) && trim((string) ($remarks[$key][$student] ?? '')) !== '';
+                if ($att === null && ($value !== null || $sentNote)) {
+                    $errors[$key.'|'.$student] = 'This OT\'s attendance is not marked on Attendance Records yet. Marks can be entered once COE marks it.';
+
+                    continue;
+                }
                 if ($att === ExamAttendance::ABSENT) {
                     // Absent on Attendance Records: AB, whatever was typed.
                     $value = [null, true];
@@ -2394,7 +2466,8 @@ class ResultMarksService
                 $ready[(int) $map->id] = [
                     'drive' => $drive,
                     'map' => $map,
-                    'faculty' => $this->subjectFacultyPks($drive, (int) $map->subject_master_pk),
+                    // Evaluators only (2026-12-21): the subject's owner no longer enters marks.
+                    'faculty' => [],
                     'names' => $names,
                 ];
             }
@@ -2584,9 +2657,6 @@ class ResultMarksService
                     $code = $this->codeFor($p, (int) $map->subject_master_pk);
                     if (self::isDirectorAssessment($drive)) {
                         $tiWaiting[(int) $map->id][$pk] = $code;
-                    }
-                    foreach ($this->subjectFacultyPks($drive, (int) $map->subject_master_pk) as $fpk) {
-                        $owedByPk[$fpk][(int) $map->id][$pk] = $code;
                     }
                     foreach ($this->evaluatorNames($map, $p) as $name) {
                         $owedByName[trim($name)][(int) $map->id][$pk] = $code;

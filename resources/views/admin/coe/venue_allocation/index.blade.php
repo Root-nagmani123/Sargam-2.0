@@ -23,22 +23,22 @@
 .va-act--invig     { color:#28a745;line-height:1.15; }
 .va-act--invig i   { color:#28a745; }
 /* Add Invigilators — as wide as the screen allows; only the table scrolls sideways, never the dialog */
-.va-inv-dialog     { max-width:min(1400px, calc(100vw - 2rem)); }
+.va-inv-dialog     { max-width:min(1500px, calc(100vw - 2rem)); }
 #vaInvBody         { overflow-x:hidden; }
 .va-inv-subject    { color:#004384;font-weight:600;font-size:18px;margin:4px 0 10px; }
 .va-inv-subject:not(:first-child) { margin-top:22px; }
 .va-inv-wrap       { overflow-x:auto; }
-.va-inv-table      { width:100%;min-width:1080px;margin-bottom:0;table-layout:fixed; }
+.va-inv-table      { width:100%;min-width:1360px;margin-bottom:0;table-layout:fixed; }
 .va-inv-frozen    { display:inline-block;margin-left:4px;padding:0 7px;border-radius:9px;font-size:11px;font-weight:500;
                      background:#eef4ff;color:#004384;vertical-align:middle; }
 .va-inv-table tr.is-frozen td { color:#667085; }
 .va-inv-table thead th { background:#eef0f3;font-weight:500;font-size:13px;color:#344054;vertical-align:middle;border-bottom:0; }
-.va-inv-table td   { vertical-align:middle;font-size:14px;padding-top:14px;padding-bottom:14px;overflow-wrap:anywhere; }
-.va-inv-table .va-inv-c-comp { width:12%; }
-.va-inv-table .va-inv-c-date { width:8%; }   /* Exam Date, Exam Time */
-.va-inv-table .va-inv-c-text { width:7%; }
-.va-inv-table .va-inv-c-ot   { width:5%; }
-.va-inv-table .va-inv-pick   { width:11.5%; }
+.va-inv-table td   { vertical-align:middle;font-size:14px;padding-top:14px;padding-bottom:14px;overflow-wrap:break-word;word-break:normal;hyphens:auto; }
+.va-inv-table .va-inv-c-comp { width:9%; }
+.va-inv-table .va-inv-c-date { width:6.5%; }   /* Exam Date, Exam Time */
+.va-inv-table .va-inv-c-text { width:6%; }
+.va-inv-table .va-inv-c-ot   { width:3.5%; }
+.va-inv-table .va-inv-pick   { width:14.25%; }
 /* Role headers read as "Chief Invigilator ▾": no box, the pick applies to every room below */
 .va-inv-table tbody .select2-container--default .select2-selection--single { height:auto;min-height:38px;display:flex;align-items:center;
                      padding:6px 0; }
@@ -50,18 +50,19 @@
 /* The open list is wider than its column (names like "Air Commodore YK Dixit VSM (GUE-00350)"):
    one name per line, no sideways scroll. invSelect2() keeps it inside the window. */
 .va-inv-dd.select2-dropdown { min-width:340px;max-width:min(440px, calc(100vw - 32px)); }
-.va-inv-dd .select2-results__options { overflow-x:hidden; }
+.va-inv-dd .select2-results__options { overflow-x:hidden;max-height:240px; }
 .va-inv-dd .select2-results__option { white-space:normal;overflow-wrap:break-word;line-height:1.35;padding:7px 10px;font-size:14px; }
 /* Chief / Invigilator / Assistant: several people per room (2026-12-18). Picked names are chips,
    one per line; the open list has a checkbox per name (ticked = in this room). */
 .va-inv-table .select2-container--default .select2-selection--multiple { min-height:38px;height:auto;padding:3px 6px;cursor:pointer; }
 .va-inv-table .select2-container--default .select2-selection--multiple .select2-selection__rendered { display:flex;flex-direction:column;align-items:stretch;margin:0;padding:0; }
 .va-inv-table .select2-container--default .select2-selection--multiple .select2-selection__choice {
-                     display:flex;align-items:flex-start;max-width:100%;margin:2px 0;padding:2px 6px 2px 2px;white-space:normal;
-                     overflow-wrap:anywhere;line-height:1.3;font-size:13px;background:#eef4fb;border:1px solid #c7d7ea;color:#1d2939; }
+                     display:flex;align-items:center;width:100%;max-width:100%;box-sizing:border-box;margin:2px 0;padding:2px 6px 2px 2px;white-space:nowrap;
+                     line-height:1.3;font-size:12.5px;background:#eef4fb;border:1px solid #c7d7ea;color:#1d2939; }
 .va-inv-table .select2-container--default .select2-selection--multiple .select2-selection__choice__remove {
                      position:static;border:0;padding:0 5px;margin-right:2px;background:transparent;color:#667085; }
-.va-inv-table .select2-container--default .select2-selection--multiple .select2-selection__choice__display { padding:0;cursor:default; }
+.va-inv-table .select2-container--default .select2-selection--multiple .select2-selection__choice__display {
+                     padding:0;cursor:default;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
 .va-inv-table .select2-container--default .select2-selection--multiple .va-inv-kept { background:#f2f4f7;border-color:#d0d5dd;padding-left:6px; }
 .va-inv-table .select2-container--default .select2-selection--multiple .va-inv-kept .select2-selection__choice__remove { display:none; }
 .va-inv-table .select2-container--default .select2-search--inline .select2-search__field { margin:2px 0;height:22px;font-size:13px;width:100% !important; }
@@ -70,10 +71,11 @@
 .va-inv-dd--multi .select2-results__option[role="option"] { position:relative;padding-left:34px; }
 .va-inv-dd--multi .select2-results__option[role="option"]::before {
                      content:'';position:absolute;left:10px;top:9px;width:16px;height:16px;border:1.5px solid #98a2b3;border-radius:3px;background:#fff; }
-.va-inv-dd--multi .select2-results__option--selected { background:#fff;color:#1d2939; }
-.va-inv-dd--multi .select2-results__option--selected::before {
+body .select2-container--default .va-inv-dd--multi .select2-results__option--selected { background:#fff;color:#1d2939; }
+/* Ticked = picked (--selected). Not aria-selected: Select2 4.1 sets that on the hovered row. */
+.va-inv-dd--multi .select2-results__option[role="option"].select2-results__option--selected::before {
                      border-color:#004384;background:#004384 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23fff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round' d='M3.5 8.5l3 3 6-6.5'/%3E%3C/svg%3E") center/12px no-repeat; }
-.va-inv-dd--multi .select2-results__option--highlighted.select2-results__option--selectable { background:#eef4fb;color:#1d2939; }
+body .select2-container--default .va-inv-dd--multi .select2-results__option--highlighted.select2-results__option--selectable { background:#eef4fb;color:#1d2939; }
 .va-inv-table thead .select2-container--default .select2-selection--single { border:0;background:transparent;box-shadow:none;padding-left:0; }
 .va-inv-table thead .select2-container--default .select2-selection--single .select2-selection__rendered { color:#344054;font-weight:500;padding-left:0;white-space:normal;line-height:1.25; }
 /* Map Seating Plan / Add Invigilators: the <form> sits between .modal-content and the body, so
@@ -533,6 +535,8 @@ $(function () {
             templateResult: function (o) { return o.element && o.element.disabled && o.element.value !== '' ? null : o.text; },
             // A person a frozen plan keeps shows no ×: they cannot be taken off.
             templateSelection: function (o, $c) {
+                // One line per chip (ellipsis); the full name is the tooltip.
+                if (multi && $c) { $c.attr('title', o.text); }
                 if (multi && $c && invLocked($s).indexOf(String(o.id)) !== -1) {
                     $c.addClass('va-inv-kept').attr('title', 'Frozen: ' + o.text + ' stays assigned');
                 }
@@ -556,6 +560,16 @@ $(function () {
             var limit = Math.min(edge, document.documentElement.clientWidth) - 8;
             var over = $dd[0].getBoundingClientRect().right - limit;
             if (over > 0) { $box.css('margin-left', -over); }
+            // Opened above the box and past the dialog's top: shorten the list to what fits.
+            $dd.find('.select2-results__options').css('max-height', '');
+            var top = ($invModal.find('.modal-content')[0] || $invModal[0]).getBoundingClientRect().top + 8;
+            var rect = $dd[0].getBoundingClientRect();
+            if ($dd.hasClass('select2-dropdown--above') && rect.top < top) {
+                var $list = $dd.find('.select2-results__options');
+                var h = Math.max(120, $list.outerHeight() - (top - rect.top));
+                $list.css('max-height', h + 'px');
+                $box.css('top', (parseFloat($box.css('top')) || 0) + (rect.height - $dd[0].getBoundingClientRect().height) + 'px');
+            }
         };
         $s.on('select2:open', function () {
             $($s.data('select2').$dropdown).find('.select2-dropdown').addClass('va-inv-dd').toggleClass('va-inv-dd--multi', multi);

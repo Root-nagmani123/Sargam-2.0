@@ -1,6 +1,7 @@
 {{-- Clean Bootstrap 5.3 Breadcrumb/Header Component --}}
 @props([
     'title' => 'Page',
+    'subtitle' => null,
     'variant' => 'glass',
     'items' => null,
     'section' => null,
@@ -287,6 +288,9 @@
                         </ol>
                     </nav>
                     <h4 class="modern-breadcrumb-title mb-0 text-dark">{{ $title }}</h4>
+                    @if (filled($subtitle))
+                        <p class="modern-breadcrumb-subtitle mb-0 mt-2">{{ $subtitle }}</p>
+                    @endif
                 </div>
             </div>
 
@@ -341,6 +345,11 @@
         font-weight: 700;
         line-height: 1.15;
         letter-spacing: -0.01em;
+    }
+
+    .modern-breadcrumb-subtitle {
+        font-size: 0.8125rem;
+        color: #6b7280;
     }
 
     .modern-breadcrumb-back {

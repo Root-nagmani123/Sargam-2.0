@@ -45,18 +45,40 @@ class CoeCourseMappingFlowTest extends TestCase
         }
 
         $this->admin = $admin;
-        $this->course = DB::table('course_master')->insertGetId([
+        $this->course = $this->freeCoursePk();
+        DB::table('course_master')->insert([
+            'pk' => $this->course,
             'course_name' => 'ZZ Mapped Course '.uniqid(),
             'couse_short_name' => 'ZZMAP',
             'course_year' => (string) self::YEAR,
             'start_year' => now()->toDateString(),
             'end_date' => now()->addMonth()->toDateString(),
             'active_inactive' => 1,
-        ], 'pk');
+        ]);
         $this->ots = $ots->map(fn ($pk) => (int) $pk)->all();
         DB::table('student_master_course__map')->insert(array_map(fn ($pk) => [
             'student_master_pk' => $pk, 'course_master_pk' => $this->course, 'active_inactive' => 1,
         ], $this->ots));
+    }
+
+    /**
+     * A course pk no course, student (student_master.course_master_pk) or mapping row uses, below
+     * the table's highest pk. The next AUTO_INCREMENT value is not safe: the dev database has
+     * students left pointing at course pks not created yet, and they would join the test's course.
+     * A pk below the highest one does not move AUTO_INCREMENT either.
+     */
+    private function freeCoursePk(): int
+    {
+        $taken = DB::table('course_master')->pluck('pk')
+            ->merge(DB::table('student_master')->whereNotNull('course_master_pk')->distinct()->pluck('course_master_pk'))
+            ->merge(DB::table('student_master_course__map')->distinct()->pluck('course_master_pk'))
+            ->map(fn ($pk) => (int) $pk)->flip();
+        for ($pk = (int) DB::table('course_master')->max('pk') - 1; $pk > 0; $pk--) {
+            if (! $taken->has($pk)) {
+                return $pk;
+            }
+        }
+        $this->markTestSkipped('No free course pk below the highest one.');
     }
 
     private function generateCodes()

@@ -1484,7 +1484,7 @@ Masters (type, term, component, building/floor/room, subject max marks,
   `coe_faculty_result_entry`, `coe_merit_ranking`, `coe_marks_moderation`,
   `coe_evaluation_marks` (Evaluation & Marks / Director Assessment),
   `coe_signature_master`, `coe_marksheet_generation`, `coe_verified_marksheet`,
-  `coe_omr_evaluation` (OMR Evaluation, every `omr/` route), `coe_attendance_records`.
+  `coe_omr_evaluation` (OMR Evaluation, every `omr/` route), `coe_attendance_records`, `coe_reports`.
 - **Not enforced (`auth` only):** all Master Data routes, Examination Drive (admin,
   faculty, CC, COE), Roll Numbers, UPC, Laptop & Scriber Seats, OT Laptop Status,
   Venue Allocation, My Invigilation Duty / My Exam Seat / My Marksheet (each shows only the user's own data), Scriber Master,
@@ -1767,8 +1767,10 @@ All rules in `ResultMarksService` (RMS) and `MarksModeration`.
   passed. One column per drive:subject:component. Values: number ≤ component
   `max_marks` (2 decimals), blank clears; `AB` = absent **only from Attendance Records**, which
   COE marks (`ExamAttendance`, `coe_exam_attendance`, 2026-12-18). Status 1 Draft / 2 Approved; Approve needs every cell of the
-  OTs whose attendance is marked filled, **locks them permanently**, and leaves Not marked OTs as drafts.
-  Faculty see OTs per their assigned codes; COE staff (no faculty row) see everything.
+  OTs whose attendance is marked filled, **locks them permanently**; a Not marked OT takes no marks
+  at all (2026-12-21).
+  Only a component's evaluators (Faculty + Sub-coordinators) see it, each on their OT codes (the
+  subject's owner gets nothing for that, 2026-12-21); COE staff (no faculty row) see everything.
   Excel import saves as draft only. `EvaluationMarksController` is an old mock (sample
   data, no table).
 - **OMR sheets** — since 2026-12-01 scanning, exams and verifying happen in Sargam's own

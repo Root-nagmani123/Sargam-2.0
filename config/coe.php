@@ -21,23 +21,23 @@ return [
 
         'screens' => [
             // Faculty → My Question Paper (list; View Original / Translated open on it).
-            'faculty_question_paper' => (float) env('COE_IDLE_FACULTY_QUESTION_PAPER', 2),
+            'faculty_question_paper' => (float) env('COE_IDLE_FACULTY_QUESTION_PAPER', 15),
             // Faculty → Add Question Paper (editor).
-            'faculty_add_question_paper' => (float) env('COE_IDLE_FACULTY_ADD_QUESTION_PAPER', 2),
+            'faculty_add_question_paper' => (float) env('COE_IDLE_FACULTY_ADD_QUESTION_PAPER', 15),
             // Faculty → Edit & Self-Translate (editor).
-            'faculty_self_translate' => (float) env('COE_IDLE_FACULTY_SELF_TRANSLATE', 2),
+            'faculty_self_translate' => (float) env('COE_IDLE_FACULTY_SELF_TRANSLATE', 15),
             // Faculty → Edit Translated Paper (editor).
-            'faculty_edit_translation' => (float) env('COE_IDLE_FACULTY_EDIT_TRANSLATION', 2),
+            'faculty_edit_translation' => (float) env('COE_IDLE_FACULTY_EDIT_TRANSLATION', 15),
             // Faculty → Create Paper Sets.
-            'faculty_paper_sets' => (float) env('COE_IDLE_FACULTY_PAPER_SETS', 2),
+            'faculty_paper_sets' => (float) env('COE_IDLE_FACULTY_PAPER_SETS', 15),
 
             // Rajbhasha → My Question Paper (list; View Original / Translated open on it).
-            'rajbhasha_question_paper' => (float) env('COE_IDLE_RAJBHASHA_QUESTION_PAPER', 2),
+            'rajbhasha_question_paper' => (float) env('COE_IDLE_RAJBHASHA_QUESTION_PAPER', 15),
             // Rajbhasha → Translate Question Paper (editor).
-            'rajbhasha_translate' => (float) env('COE_IDLE_RAJBHASHA_TRANSLATE', 2),
+            'rajbhasha_translate' => (float) env('COE_IDLE_RAJBHASHA_TRANSLATE', 15),
 
             // COE → Question Paper (list; View Original / Translated, Unfreeze open on it).
-            'coe_question_paper' => (float) env('COE_IDLE_COE_QUESTION_PAPER', 2),
+            'coe_question_paper' => (float) env('COE_IDLE_COE_QUESTION_PAPER', 15),
         ],
     ],
 

@@ -65,7 +65,8 @@ class ExaminationDriveController extends Controller
         'academic_session.between'  => 'Academic Session must be a year between 1901 and 2155.',
     ];
     // OMR: marks come from the OMR app's scanned sheets (sheets + exams), see OmrMarks.
-    public const SOURCES      = ['Faculty', 'Sargam', 'Sargam 2.0', OmrMarks::SOURCE];
+    // 'Gyan': marks fetched from Gyan (Moodle) — see App\Services\COE\Gyan\GyanMarksService.
+    public const SOURCES      = ['Faculty', 'Sargam', 'Sargam 2.0', OmrMarks::SOURCE, 'Gyan'];
     public const EXAM_MODES   = ['Online', 'Offline', 'Offline & Online'];
     public const COMPONENT_EXAM_TYPES = ['Online Objective', 'Offline Objective', 'Online Descriptive', 'Offline Descriptive'];
 
@@ -1834,6 +1835,10 @@ class ExaminationDriveController extends Controller
             // Re-exam: Faculty & Sub coordinates (re-exam OTs only) and the Tentative Exam Range
             // are editable (ReexamService::setupRows).
             'reexam'      => $this->reexamInfo($drive),
+            // Gyan panel: this subject's saved components evaluated through Gyan.
+            'gyanComponents' => $this->gyanComponents($drive, $subjectPk),
+            // Component name -> pk, so choosing Gyan on a row can open its Gyan Setup straight away.
+            'gyanComponentPks' => ComponentMaster::pluck('pk', 'component_name')->mapWithKeys(fn ($pk, $name) => [trim((string) $name) => (int) $pk])->all(),
         ]);
     }
 
@@ -1847,6 +1852,38 @@ class ExaminationDriveController extends Controller
         $main = ExaminationDrive::find($link->main_drive_id);
 
         return ['no' => (int) $link->reexam_no, 'main' => filled($main?->drive_name) ? trim($main->drive_name) : 'Examination Drive #' . $link->main_drive_id];
+    }
+
+    /**
+     * Saved components of the subject whose Evaluation Through is Gyan, with their
+     * Gyan setup and last fetch, for the Gyan panel of the faculty setup page.
+     *
+     * @return list<array{component_pk:int, component:string, course:?string, activities:int, last:?string}>
+     */
+    private function gyanComponents(ExaminationDrive $drive, int $subjectPk): array
+    {
+        $maps = $drive->componentMaps->where('subject_master_pk', $subjectPk)
+            ->where('source', \App\Services\COE\Gyan\GyanMarksService::SOURCE);
+        if ($maps->isEmpty()) {
+            return [];
+        }
+        $links = \App\Models\COE\GyanComponentLink::withCount('activities')
+            ->where('examination_drive_id', $drive->id)->where('subject_master_pk', $subjectPk)
+            ->get()->keyBy('component_master_pk');
+
+        return $maps->map(function ($map) use ($links) {
+            $link = $links[$map->component_master_pk] ?? null;
+            $run = $link?->lastRun();
+
+            return [
+                'component_pk' => (int) $map->component_master_pk,
+                'component'    => trim((string) ($map->component->component_name ?? '')),
+                'max'          => (float) $map->max_marks,
+                'course'       => $link?->moodle_course_name,
+                'activities'   => (int) ($link->activities_count ?? 0),
+                'last'         => $run ? ucfirst($run->status).' · '.optional($run->finished_at ?? $run->started_at)->format('d-m-Y h:i A') : null,
+            ];
+        })->values()->all();
     }
 
     /**

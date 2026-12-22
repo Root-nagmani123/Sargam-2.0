@@ -316,7 +316,7 @@
                                 @endif
                             </td>
                             <td>
-                                @php($systemSource = in_array($row['source'], ['Sargam', 'Sargam 2.0'], true))
+                                @php($systemSource = in_array($row['source'], ['Sargam', 'Sargam 2.0', 'Gyan'], true))
                                 <button type="button" class="fedc-fac-open-btn"
                                         data-row-idx="{{ $loop->index }}"
                                         data-faculty="{{ $systemSource ? '' : ($row['sub_coordinators'][0] ?? '') }}"
@@ -405,6 +405,9 @@
             </div>
         </div>
     </div>
+
+    {{-- Gyan (Moodle) marks — only components evaluated through Gyan; outside the read-only fieldset. --}}
+    @include('admin.coe.examination_drive.partials.gyan_panel')
 </div>
 
 {{-- ── Assign Faculty modal ────────────────────────────────────────────── --}}
@@ -681,8 +684,9 @@ $(function () {
 
     var $body = $('#fedcMapBody');
 
-    /* A system-sourced component (Sargam / Sargam 2.0) has no faculty: grey the picker out. */
-    var SYSTEM_SOURCES = ['Sargam', 'Sargam 2.0'];
+    /* A system-sourced component (Sargam / Sargam 2.0 / Gyan) has no faculty: grey the picker out.
+       Gyan marks are entered by the subject's mapped faculty (ResultMarksService::entryColumns). */
+    var SYSTEM_SOURCES = ['Sargam', 'Sargam 2.0', 'Gyan'];
     $body.on('change', '.fedc-source', function () {
         var source = $(this).val();
         var $btn = $(this).closest('.fedc-map-row').find('.fedc-fac-open-btn');

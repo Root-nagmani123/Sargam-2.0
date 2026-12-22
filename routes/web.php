@@ -2396,6 +2396,18 @@ Route::middleware(['auth'])->prefix('admin/coe')->name('admin.coe.')->group(func
         ->whereNumber('id')->name('cc-examination-drive.reject');
     Route::get('faculty-examination-drive/{id}/setup/export/{format}', [\App\Http\Controllers\Admin\COE\ExaminationDriveController::class, 'facultySetupExport'])
         ->whereNumber('id')->whereIn('format', ['csv', 'excel', 'pdf', 'print'])->name('faculty-examination-drive.setup.export');
+    // Gyan (Moodle) marks for a component evaluated through Gyan (faculty setup page, Gyan panel).
+    // Access is checked per component in GyanMarksService::context(); fetch / apply are throttled.
+    Route::prefix('faculty-examination-drive/{drive}/gyan/{subject}/{component}')
+        ->whereNumber(['drive', 'subject', 'component'])->name('gyan.')->group(function () {
+            Route::get('config', [\App\Http\Controllers\Admin\COE\GyanMarksController::class, 'config'])->name('config');
+            Route::post('config', [\App\Http\Controllers\Admin\COE\GyanMarksController::class, 'saveConfig'])->name('config.save');
+            Route::get('courses', [\App\Http\Controllers\Admin\COE\GyanMarksController::class, 'courses'])->name('courses');
+            Route::get('activities', [\App\Http\Controllers\Admin\COE\GyanMarksController::class, 'activities'])->name('activities');
+            Route::get('marks', [\App\Http\Controllers\Admin\COE\GyanMarksController::class, 'marks'])->name('marks');
+            Route::post('fetch', [\App\Http\Controllers\Admin\COE\GyanMarksController::class, 'fetch'])->middleware('throttle:10,1')->name('fetch');
+            Route::post('apply', [\App\Http\Controllers\Admin\COE\GyanMarksController::class, 'apply'])->middleware('throttle:10,1')->name('apply');
+        });
     Route::get('faculty-examination-drive/{id}/setup', [\App\Http\Controllers\Admin\COE\ExaminationDriveController::class, 'facultySetup'])
         ->whereNumber('id')->name('faculty-examination-drive.setup');
     // Add Component from the setup page: saves straight into Component Master for every drive.
@@ -2452,7 +2464,8 @@ Route::middleware(['auth'])->prefix('admin/coe')->name('admin.coe.')->group(func
             ->whereNumber('map')->middleware('throttle:60,1')->name('faculty-result-entry.answer-key.view');
     });
     // COE marks each OT Present / Absent per exam paper; Result Entry reads it (ExamAttendance).
-    Route::middleware('menu.permission:coe_attendance_records')->group(function () {
+    // '@menu': also the permission its sidebar row carries (staging's row names 'attendance_records').
+    Route::middleware('menu.permission:coe_attendance_records,@menu')->group(function () {
         Route::get('attendance-records', [\App\Http\Controllers\Admin\COE\AttendanceRecordController::class, 'index'])
             ->name('attendance-records.index');
         Route::post('attendance-records', [\App\Http\Controllers\Admin\COE\AttendanceRecordController::class, 'save'])
@@ -2530,4 +2543,13 @@ Route::middleware(['auth'])->prefix('admin/coe')->name('admin.coe.')->group(func
     Route::post('verified-marksheet/reexam/export/{format}', [\App\Http\Controllers\Admin\COE\ReexamMarksheetController::class, 'exportVerified'])
         ->whereIn('format', ['csv', 'excel', 'pdf'])
         ->middleware('menu.permission:coe_verified_marksheet')->name('reexam-marksheet.verified-export');
+
+    // COE -> Reports (design pages, Figma "COE Reports"; one permission for the group)
+    Route::middleware('menu.permission:coe_reports')->group(function () {
+        Route::get('reports', [\App\Http\Controllers\Admin\COE\CoeReportController::class, 'index'])
+            ->name('reports.index');
+        Route::get('reports/{report}', [\App\Http\Controllers\Admin\COE\CoeReportController::class, 'show'])
+            ->whereIn('report', array_keys(\App\Http\Controllers\Admin\COE\CoeReportController::REPORTS))
+            ->name('reports.show');
+    });
 });
