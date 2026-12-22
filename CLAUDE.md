@@ -8,6 +8,13 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-22: My Question Paper (faculty): row actions in a fixed 4-wide grid.** Tester: the
+  Action cell laid up to 7 buttons in one strip (Pending Verification), each row centred
+  differently, stretching the table. Now a grid of 4 columns × 78px, left-aligned and the same width
+  on every row (cell min 340px), so a button keeps its place down the table and 7 actions take two
+  lines. Page `<style>` scoped to `#qpfTable` in `faculty_question_paper/index.blade.php`; buttons
+  and their rules unchanged; COE's and Rajbhasha's lists not changed. View only.
+
 - **2026-12-22: Faculty setup's Tentative Exam Range picker colours days that already have an exam.**
   Tester (drive 116). In the start / end date pickers, a day holding another exam of the course is
   light orange (`.fedc-exam-day`), and its tooltip lists them ("Exam already set: Law — Written
