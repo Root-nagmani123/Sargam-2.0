@@ -9,6 +9,9 @@
 <link rel="stylesheet"
       href="{{ asset('css/coe-admin.css') }}?v={{ @filemtime(public_path('css/coe-admin.css')) ?: time() }}">
 <style>
+/* Tentative Exam Range picker: a day that already holds another exam of the course */
+.flatpickr-day.fedc-exam-day:not(.selected) { background:#fde7d9;border-color:#f4b183;color:#9a3412;font-weight:600; }
+.flatpickr-day.fedc-exam-day:not(.selected):hover { background:#fbd2b6; }
 /* Toolbar */
 .fedc-toolbar       { display:flex;justify-content:flex-end;gap:12px;margin-bottom:18px; }
 .fedc-tool-btn      { display:inline-flex;align-items:center;gap:8px;padding:10px 20px;border:0;border-radius:8px;
@@ -541,6 +544,8 @@ $(function () {
     var SUBJECT_PK   = @json($subjectPk);
     // Drive dates [start, end] (Y-m-d): the bounds of every component's exam range.
     var DRIVE_RANGE  = @json($driveRange);
+    // {Y-m-d: ["Subject — Component (Drive) 10:00–13:00", ...]}: the course's other exams.
+    var EXAM_DAYS = @json((object) $examDays);
     function fpDate(iso) { var p = iso.split('-'); return new Date(p[0], p[1] - 1, p[2]); }
     var SUBJECT_NAME = @json($subjectTabs[$subjectPk] ?? '');
     var READ_ONLY = @json((bool) $readOnly);
@@ -627,6 +632,14 @@ $(function () {
             // Any time on the drive's last day.
             maxDate: DRIVE_RANGE[1] ? new Date(fpDate(DRIVE_RANGE[1]).getTime() + 86399000) : null,
             defaultDate: v ? new Date(v.replace(' ', 'T')) : null,
+            // A day that already holds another exam of the course: coloured, its exams on hover.
+            onDayCreate: function (d, s, fp, dayEl) {
+                var exams = EXAM_DAYS[fp.formatDate(dayEl.dateObj, 'Y-m-d')];
+                if (exams) {
+                    dayEl.classList.add('fedc-exam-day');
+                    dayEl.title = 'Exam already set:\n' + exams.join('\n');
+                }
+            },
             onChange: function (dates, str, fp) {
                 $el.attr('data-value', dates[0] ? fp.formatDate(dates[0], 'Y-m-d H:i') : '').removeClass('is-invalid');
                 keepRange($el);

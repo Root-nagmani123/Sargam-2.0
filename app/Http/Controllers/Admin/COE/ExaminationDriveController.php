@@ -1818,6 +1818,8 @@ class ExaminationDriveController extends Controller
             'rollNumbers' => $rollNumbers,
             // Exam Range picker limits: the drive's own dates.
             'driveRange'  => [optional($drive->start_date)->toDateString(), optional($drive->end_date)->toDateString()],
+            // The picker colours days that already hold another exam of the course.
+            'examDays'    => $this->courseExamDays($drive, (int) $subjectPk),
             'uniqueCodes' => $uniqueCodes,
             // Select Unique Codes shows, next to each code, what Generate Unique Code chose for the faculty.
             'uniqueDetails' => $this->uniqueCodeDetails($drive, $subjectPk ? (int) $subjectPk : null, $uniqueCodes),
@@ -1840,6 +1842,48 @@ class ExaminationDriveController extends Controller
             // Component name -> pk, so choosing Gyan on a row can open its Gyan Setup straight away.
             'gyanComponentPks' => ComponentMaster::pluck('pk', 'component_name')->mapWithKeys(fn ($pk, $name) => [trim((string) $name) => (int) $pk])->all(),
         ]);
+    }
+
+    /**
+     * Days (Y-m-d) on which the course already has an exam, for the Tentative Exam Range picker:
+     * the same slots slotClashError() compares with (other drives and subjects, drive not Closed),
+     * each day => ["Subject — Component (Drive) 10:00–13:00", ...].
+     *
+     * @return array<string, list<string>>
+     */
+    private function courseExamDays(ExaminationDrive $drive, int $subjectPk): array
+    {
+        $rows = ExaminationDriveComponentMap::query()
+            ->join('examination_drives as ed', 'ed.id', '=', 'examination_drive_component_maps.examination_drive_id')
+            ->where('ed.course_master_pk', $drive->course_master_pk)
+            ->where('ed.status', '!=', ExaminationDrive::STATUS_CLOSED)
+            ->where(fn ($q) => $q->whereNotNull('examination_drive_component_maps.proposed_start_at')
+                ->orWhereNotNull('examination_drive_component_maps.exam_start_at'))
+            ->where(fn ($q) => $q->where('examination_drive_component_maps.examination_drive_id', '!=', $drive->id)
+                ->orWhere('examination_drive_component_maps.subject_master_pk', '!=', $subjectPk)
+                ->orWhereNull('examination_drive_component_maps.subject_master_pk'))
+            ->with(['component', 'subject'])
+            ->get(['examination_drive_component_maps.*', 'ed.drive_name']);
+
+        $days = [];
+        foreach ($rows as $row) {
+            $start = $row->slotStart();
+            $end = $row->slotEnd();
+            if (! $start || ! $end) {
+                continue;
+            }
+            $label = implode(' — ', array_filter([
+                \App\Services\COE\CourseParticipants::plainName((string) ($row->subject->subject_name ?? '')),
+                \App\Services\COE\CourseParticipants::plainName((string) ($row->component->component_name ?? '')),
+            ])) . ' (' . (filled($row->drive_name) ? \App\Services\COE\CourseParticipants::plainName((string) $row->drive_name) : 'Examination Drive #' . $row->examination_drive_id) . ') '
+                . $start->format('H:i') . '–' . $end->format('H:i');
+            // shortcut: at most 62 days per slot, so a slot left as a whole long drive cannot flood the calendar.
+            for ($d = $start->copy()->startOfDay(), $n = 0; $d->lte($end) && $n < 62; $d->addDay(), $n++) {
+                $days[$d->toDateString()][] = $label;
+            }
+        }
+
+        return $days;
     }
 
     /** ['no' => 1, 'main' => 'Law Drive'] when $drive is a re-exam, else null. */
