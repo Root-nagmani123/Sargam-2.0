@@ -6,7 +6,8 @@
     use Carbon\Carbon;
     $tz = 'Asia/Kolkata';
     $currentDateKey = null;
-    $isStudentView = $type == 'student';
+    // $type is always notice/memo (forced by the controller); the viewer is $user_type.
+    $isStudentView = $user_type == 'student';
     // Treat stored created_date as UTC (OT/DB) and display in India time
 @endphp
 
