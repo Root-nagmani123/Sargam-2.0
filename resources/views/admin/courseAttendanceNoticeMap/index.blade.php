@@ -487,7 +487,7 @@
     <!-- end Zero Configuration -->
    
     <!-- Enhanced Offcanvas with GIGW Guidelines -->
-    <div class="offcanvas offcanvas-end shadow-lg chat-panel" tabindex="-1" id="chatOffcanvas" aria-labelledby="conversationTopic" role="dialog">
+    <div class="offcanvas offcanvas-end shadow-lg" tabindex="-1" id="chatOffcanvas" aria-labelledby="conversationTopic" role="dialog">
         <div class="offcanvas-header conv-header">
             <div class="w-100">
                 <div class="d-flex align-items-start justify-content-between gap-2">
@@ -805,8 +805,8 @@ $(document).ready(function() {
             }
         });
 
-        // Reuse the data-bs-toggle instance: a second `new Offcanvas` adds a backdrop that never closes.
-        let chatOffcanvas = bootstrap.Offcanvas.getOrCreateInstance(document.getElementById('chatOffcanvas'));
+        // Show offcanvas
+        let chatOffcanvas = new bootstrap.Offcanvas(document.getElementById('chatOffcanvas'));
         chatOffcanvas.show();
     });
 
