@@ -135,8 +135,11 @@ class CoeBuildingMasterFlowTest extends TestCase
         $this->save('admin.coe.room.store', ['pk' => encrypt($saved->pk), 'capacity' => 80, 'laptop_count' => '', 'scriber_count' => ''] + $room)->assertOk();
         $this->assertSame([80, null], [(int) $saved->fresh()->capacity, $saved->fresh()->laptop_count]);
 
+        // The Room cell shows the Venue Master full name (else the short name); the short name is in data-coe-val-name.
+        $fullName = trim((string) \Illuminate\Support\Facades\DB::table('venue_master')->whereRaw('TRIM(venue_short_name) = ?', [$venue])
+            ->orderByRaw('active_inactive = 1 DESC')->orderBy('venue_id')->value('venue_name')) ?: $venue;
         $rows = collect($this->grid('admin.coe.room.index'));
-        $this->assertTrue($rows->contains(fn ($r) => $r['room_name'] === e($venue) && $r['building_master_pk'] === e($classroom->building_name)
+        $this->assertTrue($rows->contains(fn ($r) => $r['room_name'] === e($fullName) && $r['building_master_pk'] === e($classroom->building_name)
             && (int) $r['capacity'] === 80 && $r['DT_RowAttr']['data-coe-val-name'] === $venue
             && $r['DT_RowAttr']['data-coe-val-building'] === (string) $classroom->pk));
         // Every row is in a Classroom building: no hostel rooms.
@@ -169,7 +172,8 @@ class CoeBuildingMasterFlowTest extends TestCase
             ->assertStatus(422)->assertJsonValidationErrors('faulty_laptop_count');
         $this->save('admin.coe.room.store', ['faulty_laptop_count' => 3] + $room)->assertOk();
 
-        $row = collect($this->grid('admin.coe.room.index'))->firstWhere('room_name', e($venue));
+        $row = collect($this->grid('admin.coe.room.index'))->first(fn ($r) => ($r['DT_RowAttr']['data-coe-val-name'] ?? null) === $venue);
+        $this->assertNotNull($row, "Room $venue is not in the Room Master list.");
         $this->assertSame([3, 7], [(int) $row['faulty_laptop_count'], (int) $row['available_laptops']]);
     }
 
