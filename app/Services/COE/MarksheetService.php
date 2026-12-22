@@ -56,6 +56,8 @@ class MarksheetService
         // The 2024 / 2025 marksheets are "Compared By" an Assistant (2026-12-08).
         'ASSISTANT' => 'AAO',
         'COE-INCHARGE' => 'COE',
+        // Staging: the COE (PREMKUMAR VR) is saved under his HR designation (2026-12-22).
+        'DEPUTY DIRECTOR' => 'COE',
     ];
 
     /**

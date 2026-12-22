@@ -8,6 +8,13 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-22: Signature Master "DEPUTY DIRECTOR" counts as COE.** Tester (staging): PREMKUMAR VR's
+  row there is saved as DEPUTY DIRECTOR (his HR designation; dev: COE-Incharge), so nobody was COE: the
+  faculty's "Who can see your answer Key" tick read "COE-Incharge — Not assigned in Signature Master"
+  (disabled), and he could not sign marksheets as COE. Alias `'DEPUTY DIRECTOR' => 'COE'` in
+  `MarksheetService::SIGNATORY_ALIASES`: every Active Deputy Director row in Signature Master is a COE
+  signer and a COE-Incharge tick. Code only, no data change.
+
 - **2026-12-22: Question Paper Approval (CC): a simple Approve message.** Tester. The confirm reads
   "Approve question paper?", the paper (code · Subject — Component) and "Paper and answer key will be
   visible to:" with one viewer per line (`AnswerKeyAccess::labels()`, row `data-coe-viewers`; COE tick =
@@ -1865,7 +1872,7 @@ All rules in `ResultMarksService` (RMS) and `MarksModeration`.
   Examination)**. **Signer = the person assigned in Signature Master** (2026-12-04): the login
   whose `user_id` is an Active row's `employee_master_pk` signs as that row's designation
   (`signatoryOf()`: `UDC` / `AAO` / `COE` or the aliases `UPPER DIVISION CLERK`,
-  `ASSISTANT ADMINISTRATIVE OFFICER`, `COE-Incharge`), highest of COE > AAO > UDC, with that row's
+  `ASSISTANT ADMINISTRATIVE OFFICER`, `COE-Incharge`, `DEPUTY DIRECTOR`), highest of COE > AAO > UDC, with that row's
   image. Spatie roles play no part; Super Admin signs only when assigned. Several Active rows per
   designation are fine. JSON `signed` column holds each signature (row pk, by, at).
 - The signer's own image must be on the disk (`signatureProblem($signature)`); earlier
@@ -1874,7 +1881,7 @@ All rules in `ResultMarksService` (RMS) and `MarksModeration`.
   sheets are read from the snapshot only.
 - **Designation names:** Signature Master picks the designation from `designation_master`
   full names; `MarksheetService::SIGNATORY_ALIASES` maps them (`UPPER DIVISION CLERK` → UDC,
-  `ASSISTANT ADMINISTRATIVE OFFICER` → AAO, `COE-Incharge` → COE). Another name signs nothing
+  `ASSISTANT ADMINISTRATIVE OFFICER` → AAO, `COE-Incharge` / `DEPUTY DIRECTOR` → COE). Another name signs nothing
   until it is added there.
 - **Layout per course** (2026-12-08): `templateFor()` → `fc` / `phase1` / `phase2` / `dummy`, views
   under `marksheet/templates/`; FC / Phase-I / Phase-II fold the course's Director Assessment drive
