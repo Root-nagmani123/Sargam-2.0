@@ -173,4 +173,62 @@ class MemoNoticeChatAccessTest extends TestCase
             [self::MARK.'-3', 'f', (int) $staff->pk],
         ], $this->probeMessages());
     }
+
+    /** L-135: the staff reply/close form refuses every trainee, the thread's owner included. */
+    public function test_a_trainee_cannot_use_the_staff_reply_and_close_form(): void
+    {
+        $trainee = $this->trainee();
+        $ownMemo = $this->memoFor((int) $trainee->user_id);
+        $otherNotice = $this->noticeFor($this->otherStudentPk($trainee));
+        $memoBefore = (array) DB::table('student_memo_status')->where('pk', $ownMemo)->first();
+        $conclusion = (int) DB::table('memo_conclusion_master')->where('active_inactive', 1)->value('pk');
+        $close = ['date' => now()->toDateString(), 'time' => '10:00', 'status' => 2];
+
+        $this->asTrainee($trainee)->post(route('memo.notice.management.memo_notice_conversation'), $close + [
+            'memo_notice_id' => $ownMemo, 'type' => 'memo', 'message' => self::MARK.'-close-own',
+            'conclusion_type' => $conclusion, 'mark_of_deduction' => 0, 'conclusion_remark' => self::MARK,
+        ])->assertForbidden();
+        $this->asTrainee($trainee)->post(route('memo.notice.management.memo_notice_conversation'), $close + [
+            'memo_notice_id' => $otherNotice, 'type' => 'notice', 'message' => self::MARK.'-close-other',
+        ])->assertForbidden();
+
+        $this->assertSame($memoBefore, (array) DB::table('student_memo_status')->where('pk', $ownMemo)->first());
+        $this->assertSame(1, (int) DB::table('student_notice_status')->where('pk', $otherNotice)->value('status'));
+        $this->assertSame([], $this->probeMessages());
+    }
+
+    public function test_the_staff_reply_form_records_the_logged_in_staff_member(): void
+    {
+        $staff = $this->staffWithRole('Super Admin');
+        $notice = $this->noticeFor($this->otherStudentPk($this->trainee()));
+
+        $this->asStaff($staff)->post(route('memo.notice.management.memo_notice_conversation'), [
+            'memo_notice_id' => $notice, 'type' => 'notice', 'message' => self::MARK.'-staff',
+            'date' => now()->toDateString(), 'time' => '10:00', 'status' => 1,
+        ])->assertRedirect();
+
+        $this->assertSame([[self::MARK.'-staff', 'f', (int) $staff->pk]], $this->probeMessages());
+    }
+
+    /** L-136: the message poll serves a trainee only their own thread; staff keep access. */
+    public function test_the_message_poll_serves_a_trainee_only_their_own_thread(): void
+    {
+        $trainee = $this->trainee();
+        $own = $this->noticeFor((int) $trainee->user_id);
+        $other = $this->noticeFor($this->otherStudentPk($trainee));
+        $otherMemo = $this->memoFor($this->otherStudentPk($trainee));
+        foreach ([$own, $other] as $n) {
+            DB::table('notice_message_student_decip_incharge')->insert([
+                'student_notice_status_pk' => $n, 'student_decip_incharge_msg' => self::MARK.'-poll-'.$n,
+                'role_type' => 'f', 'created_by' => 1, 'created_date' => now('UTC'),
+            ]);
+        }
+        $poll = fn (int $id, string $type) => route('memo.notice.management.getNewMessages', [$id, $type]).'?last_pk=0';
+
+        $this->asTrainee($trainee)->get($poll($other, 'notice'))->assertForbidden();
+        $this->asTrainee($trainee)->get($poll($otherMemo, 'memo'))->assertForbidden();
+        $this->asTrainee($trainee)->get($poll($own, 'notice'))->assertOk()->assertSee(self::MARK.'-poll-'.$own);
+        $this->asStaff($this->staffWithRole('Super Admin'))->get($poll($other, 'notice'))
+            ->assertOk()->assertSee(self::MARK.'-poll-'.$other);
+    }
 }

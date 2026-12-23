@@ -1580,6 +1580,8 @@ function store_memo_notice_bkp(Request $request){
 }
 public function getNewMessages(Request $request, $id, $type)
 {
+    $this->authorizeMemoNoticeChat((int) $id, $type === 'memo' ? 'memo' : 'notice'); // L-136
+
     $lastPk = (int) $request->query('last_pk', 0);
 
     if ($type === 'memo') {
@@ -1808,6 +1810,10 @@ public function updateNoticeTemplate(Request $request, $id)
 public function memo_notice_conversation(Request $request)
 {
     $type = $request->input('type'); // 'memo' or 'notice'
+
+    // Staff reply/close form (L-135): a trainee may not post or close here, even in their own thread.
+    abort_if($this->authorizeMemoNoticeChat((int) $request->input('memo_notice_id'), $type === 'memo' ? 'memo' : 'notice'), 403);
+
 // print_r($request->all());die;
     $validator = Validator::make($request->all(), [
         'memo_notice_id' => [
@@ -1883,7 +1889,7 @@ public function memo_notice_conversation(Request $request)
         'student_decip_incharge_msg' => $validated['message'],
         'doc_upload' => $filePath,
         'role_type' => 'f',
-        'created_by' => auth()->user()->id ?? 1,
+        'created_by' => (int) auth()->user()->pk, // User has no `id`; `->id ?? 1` stored every reply as user 1
         'created_date' => now('UTC'),
     ]);
 
@@ -1942,7 +1948,7 @@ public function memo_notice_conversation(Request $request)
                     'memo_conclusion_master_pk' => $validated['conclusion_type'],
                     'conclusion_remark' => $validated['conclusion_remark'] ?? null,
                     'mark_of_deduction' => $validated['mark_of_deduction'] ?? null,
-                    'decicion_taken_by' => auth()->user()->id ?? 1,
+                    'decicion_taken_by' => (int) auth()->user()->pk,
                     'decision_date' => now(),
                     'modified_date' => now(),
                 ]);
