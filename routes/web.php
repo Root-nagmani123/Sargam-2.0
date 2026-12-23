@@ -215,6 +215,13 @@ Route::middleware(['auth', EnsureMenuPermission::class.':roles'])->group(functio
 // Protected Routes
 Route::middleware(['auth'])->group(function () {
 
+    // Screen inactivity time (partials/idle_timeout, public/js/idle-timeout.js, config/idle_timeout.php):
+    // keeps an opted-in screen's session alive up to its minutes, then signs the idle user out.
+    Route::post('idle-timeout/keep-alive', [\App\Http\Controllers\IdleTimeoutController::class, 'keepAlive'])
+        ->middleware('throttle:30,1')->name('idle-timeout.keep-alive');
+    Route::post('idle-timeout/sign-out', [\App\Http\Controllers\IdleTimeoutController::class, 'signOut'])
+        ->middleware('throttle:10,1')->name('idle-timeout.sign-out');
+
     Route::prefix('admin')->name('admin.')->group(function () {
         // Roles under /admin: the same screen as the un-prefixed group above, so the
         // same screen gate. store/update/destroy are additionally Super Admin only
