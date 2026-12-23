@@ -1056,7 +1056,8 @@ Route::middleware(['auth'])->group(function () {
     });
 
     Route::get('/getstudentmarks', [AttendanceController::class, 'OTmarkAttendanceData'])->name('ot.student.attendance.data');
-    Route::prefix('student-medical-exemption')->name('student.medical.exemption.')->controller(StudentMedicalExemptionController::class)->group(function () {
+    // Same permission the sidebar gates this screen on (menus.permission_name); Super Admin passes.
+    Route::prefix('student-medical-exemption')->name('student.medical.exemption.')->middleware([EnsureMenuPermission::class.':student_medical_exemption'])->controller(StudentMedicalExemptionController::class)->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/get-students-by-course', 'getStudentsByCourse')->name('getStudentsByCourse');
         Route::get('/create', 'create')->name('create');
