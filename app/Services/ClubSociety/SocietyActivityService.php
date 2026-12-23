@@ -209,19 +209,39 @@ class SocietyActivityService
 
         // No hasColumn() probe: auth_student_master_pk() reads email_id without one. Where the
         // column is missing no uncategorised login can be an OT, so only the category-S ones
-        // are granted, as before: MySQL refuses the query (caught below), and SQLite, which
-        // reads an unknown quoted column as a string, matches no email.
+        // are granted, as before: MySQL refuses the query (caught below, and logged), and
+        // SQLite, which reads an unknown quoted column as a string, matches no email.
+        // Any other query error is rethrown: the caller then logs it and changes no grant,
+        // instead of revoking the uncategorised-login bearers' menu (PR #427 F-010).
         try {
             $blank = DB::table('user_credentials')
                 ->where(fn ($q) => $q->whereNull('user_category')->orWhere('user_category', ''))
                 ->whereIn('user_id', $emails->keys()->map(fn ($p) => (string) $p))
                 ->get(['pk', 'user_id', 'email_id'])
                 ->filter(fn ($u) => ($emails[(int) $u->user_id] ?? null) === strtolower(trim((string) ($u->email_id ?? ''))));
-        } catch (QueryException) {
+        } catch (QueryException $e) {
+            if (! self::isMissingColumn($e)) {
+                throw $e;
+            }
+            Log::warning('club_society.activity_access_email_column_missing', ['error' => $e->getMessage()]);
+
             return $onlyS();
         }
 
         return $s->pluck('pk')->merge($blank->pluck('pk'))->map(fn ($p) => (int) $p)->unique()->values();
+    }
+
+    /**
+     * An unknown column, and nothing else: SQLSTATE 42S22 / MySQL error 1054, or SQLite's
+     * "no such column" (SQLSTATE HY000, so only its message tells it apart).
+     */
+    private static function isMissingColumn(QueryException $e): bool
+    {
+        $info = $e->errorInfo ?? [];
+
+        return ($info[0] ?? null) === '42S22'
+            || (int) ($info[1] ?? 0) === 1054
+            || str_contains(strtolower((string) ($info[2] ?? '')), 'no such column');
     }
 
     // ------------------------------------------------------------------ reads

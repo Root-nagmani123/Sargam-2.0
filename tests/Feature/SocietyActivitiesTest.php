@@ -6,10 +6,12 @@ use App\Models\User;
 use App\Services\ClubSociety\ActivityParticipationReport as Participation;
 use App\Services\ClubSociety\AppointmentOrderService as Orders;
 use App\Services\ClubSociety\SocietyActivityService as Activities;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Tests\Feature\Concerns\PublishedElectionFixture;
@@ -203,6 +205,49 @@ class SocietyActivitiesTest extends TestCase
         $this->actingAs($user)->withSession(['user_roles' => ['Student-OT']]);
         $this->assertSame((string) $b, auth_student_master_pk());
         $this->get(route('club.society.my_activities.index'))->assertOk();
+    }
+
+    public function test_a_query_error_on_the_uncategorised_login_lookup_changes_no_grant_and_is_logged_unless_the_column_is_missing(): void
+    {
+        // PR #427 F-010: only a missing email_id column falls back to the category-S logins.
+        Schema::table('user_credentials', fn ($t) => $t->string('email_id')->nullable());
+        $permission = DB::table('permissions')->insertGetId(['name' => Activities::MENU_PERMISSION, 'guard_name' => 'web']);
+        [$a, $b] = collect($this->bearers())->pluck('student')->unique()->values()->take(2)->all();
+        DB::table('user_credentials')->insert([
+            ['pk' => 801, 'user_id' => (string) $a, 'user_category' => 'S',  'email_id' => null],
+            ['pk' => 802, 'user_id' => (string) $b, 'user_category' => null, 'email_id' => "ot{$b}@example.test"],
+        ]);
+        $holders = fn () => DB::table('model_has_permissions')->where('permission_id', $permission)->orderBy('model_id')
+            ->pluck('model_id')->map(fn ($p) => (int) $p)->all();
+
+        Activities::syncOfficeBearerAccess();
+        $this->assertSame([801, 802], $holders(), 'both bearers are granted');
+
+        $error = null;
+        DB::connection()->beforeExecuting(function ($sql, $bindings) use (&$error) {
+            if ($error && str_contains($sql, 'user_credentials') && preg_match('/"user_category" is null/i', $sql)) {
+                $pdo = new \PDOException($error[2]);
+                $pdo->errorInfo = $error;
+                throw new QueryException($sql, $bindings, $pdo);
+            }
+        });
+        $logged = [];
+        Log::listen(function ($e) use (&$logged) {
+            $logged[] = $e->message;
+        });
+
+        // Any other error (here a lock wait timeout): the grants stay and the sync's failure is logged.
+        $error = ['HY000', 1205, 'Lock wait timeout exceeded; try restarting transaction'];
+        Activities::syncOfficeBearerAccess();
+        $this->assertSame([801, 802], $holders());
+        $this->assertSame(['club_society.activity_access_sync_failed'], $logged);
+
+        // A missing email_id column (MySQL 1054): only the category-S login keeps it, and that is logged.
+        $logged = [];
+        $error = ['42S22', 1054, "Unknown column 'email_id' in 'field list'"];
+        Activities::syncOfficeBearerAccess();
+        $this->assertSame([801], $holders());
+        $this->assertSame(['club_society.activity_access_email_column_missing'], $logged);
     }
 
     public function test_migration_000030_grants_the_office_bearers_by_its_own_frozen_query_and_only_adds(): void
