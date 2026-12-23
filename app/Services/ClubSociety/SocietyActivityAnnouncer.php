@@ -119,13 +119,13 @@ class SocietyActivityAnnouncer
             ->leftJoin('election_body as b', 'b.pk', '=', 'a.election_body_pk')
             ->whereIn('a.pk', $mine->all())
             ->orderBy('a.published_at')->orderBy('a.pk')
-            ->get(['a.pk', 'a.course_master_pk', 'a.title', 'a.created_by_student_pk', 'b.name as body_name']);
+            ->get(['a.pk', 'a.course_master_pk', 'a.title', 'a.created_by_student_pk', 'b.name as body_name', 'b.kind as body_kind']);
     }
 
     /** "New activity by Society for Social Service: Blood Donation Camp." */
     private static function line(object $a, bool $full = true): string
     {
-        $body = trim((string) $a->body_name) !== '' ? $a->body_name : 'a society';
+        $body = SocietyActivityService::bodyLabel($a->body_name ?? null, $a->body_kind ?? null) ?: 'a society';
 
         return $full ? "New activity by {$body}: {$a->title}." : "\"{$a->title}\" by {$body}";
     }

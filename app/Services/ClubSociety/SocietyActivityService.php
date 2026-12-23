@@ -16,9 +16,9 @@ use Illuminate\Validation\ValidationException;
  * Club/ Society Election, BRD Addendum v1.1 Feature E (CR-01): Society Activities.
  *
  * Who may do what (addendum §2, BR-E0):
- *  - A society office bearer is an OT with an ACTIVE appointment (published order or a
- *    later change) to a responsibility of a body of kind SOCIETY: the Officers' Mess and
- *    the Societies, never a House. Access ends with the appointment.
+ *  - An office bearer here is an OT with an ACTIVE appointment (published order or a
+ *    later change) to a responsibility of a body of a kind in BODY_KINDS: a House, the
+ *    Officers' Mess or a Society. Access ends with the appointment.
  *  - Any office bearer of a body can post for it (E-11); the creator is recorded. The
  *    body's office bearers see its drafts.
  *  - Main goal, arrangements and the participant list are for the Super Admin and the
@@ -64,6 +64,17 @@ class SocietyActivityService
 
     public const MENU_PERMISSION = 'ot_club_society_my_activities';
 
+    /** The bodies whose office bearers post activities: the Officers' Mess and the Societies, and the Houses. */
+    public const BODY_KINDS = ['SOCIETY', 'HOUSE'];
+
+    /** A body's name as the screens show it: "Nanda Devi House", "Officers' Mess". */
+    public static function bodyLabel(?string $name, ?string $kind): string
+    {
+        $name = trim((string) $name);
+
+        return $kind === 'HOUSE' && $name !== '' ? "{$name} House" : $name;
+    }
+
     public const STATE_DRAFT     = 'DRAFT';
     public const STATE_UPCOMING  = 'UPCOMING';
     public const STATE_LIVE      = 'LIVE';
@@ -93,15 +104,15 @@ class SocietyActivityService
             ->where('a.person_type', 'OT')
             ->where('a.student_pk', $studentPk)
             ->where('a.status', 'ACTIVE')
-            ->where('b.kind', 'SOCIETY')
+            ->whereIn('b.kind', self::BODY_KINDS)
             ->where(fn ($q) => $q->whereNull('a.end_date')->orWhere('a.end_date', '>=', $today))
             ->orderBy('b.display_order')
             ->orderBy('r.rank_order')
-            ->get(['b.pk as body', 'b.name', 'b.course_master_pk as course', 'r.title as position', 'a.start_date as since'])
+            ->get(['b.pk as body', 'b.name', 'b.kind', 'b.course_master_pk as course', 'r.title as position', 'a.start_date as since'])
             ->unique('body')
             ->values()
             ->map(fn ($r) => (object) [
-                'body' => (int) $r->body, 'name' => (string) $r->name, 'course' => (int) $r->course,
+                'body' => (int) $r->body, 'name' => self::bodyLabel($r->name, $r->kind), 'course' => (int) $r->course,
                 'position' => (string) $r->position, 'since' => $r->since,
             ]);
     }
@@ -130,7 +141,7 @@ class SocietyActivityService
     }
 
     /**
-     * E-01: give "My Society Activities" to exactly the OTs who are society office bearers
+     * E-01: give "My Society Activities" to exactly the OTs who are House or society office bearers
      * now. The permission is granted to no role; it is held per user and kept in step here,
      * after every change to the appointments (publish, update, revised order, copy).
      * Never throws: a failure is logged and the screens still check the appointment.
@@ -152,7 +163,7 @@ class SocietyActivityService
             $students = DB::table('office_bearer_assignment as a')
                 ->join('election_responsibility as r', 'r.pk', '=', 'a.election_responsibility_pk')
                 ->join('election_body as b', 'b.pk', '=', 'r.election_body_pk')
-                ->where('a.person_type', 'OT')->where('a.status', 'ACTIVE')->where('b.kind', 'SOCIETY')
+                ->where('a.person_type', 'OT')->where('a.status', 'ACTIVE')->whereIn('b.kind', self::BODY_KINDS)
                 ->where(fn ($q) => $q->whereNull('a.end_date')->orWhere('a.end_date', '>=', $today))
                 ->distinct()->pluck('a.student_pk');
 
@@ -369,12 +380,12 @@ class SocietyActivityService
         return self::cards($rows)->sortByDesc(fn ($c) => $c->start?->timestamp ?? 0)->values();
     }
 
-    /** Society bodies of a course, in order, for tabs and filters. */
+    /** The bodies of a course that post activities (Houses, the Mess, the Societies), in order, for tabs and filters. */
     public static function societies(int $coursePk): Collection
     {
-        return DB::table('election_body')->where('course_master_pk', $coursePk)->where('kind', 'SOCIETY')
-            ->orderBy('display_order')->orderBy('pk')->get(['pk', 'name'])
-            ->map(fn ($b) => (object) ['pk' => (int) $b->pk, 'name' => (string) $b->name]);
+        return DB::table('election_body')->where('course_master_pk', $coursePk)->whereIn('kind', self::BODY_KINDS)
+            ->orderBy('display_order')->orderBy('pk')->get(['pk', 'name', 'kind'])
+            ->map(fn ($b) => (object) ['pk' => (int) $b->pk, 'name' => self::bodyLabel($b->name, $b->kind)]);
     }
 
     /** Courses with Election Rules, newest first (Super Admin filter). */
@@ -546,9 +557,9 @@ class SocietyActivityService
      */
     public static function save(?int $pk, int $bodyPk, ?int $studentPk, array $data, array $photos, bool $publish, ?int $userPk, bool $asAdmin = false): object
     {
-        $body = DB::table('election_body')->where('pk', $bodyPk)->where('kind', 'SOCIETY')->first();
+        $body = DB::table('election_body')->where('pk', $bodyPk)->whereIn('kind', self::BODY_KINDS)->first();
         if (! $body) {
-            self::fail('body', 'Activities are posted for the Officers\' Mess or a Society.');
+            self::fail('body', 'Activities are posted for a House, the Officers\' Mess or a Society.');
         }
         $coursePk = (int) $body->course_master_pk;
 
@@ -859,7 +870,7 @@ class SocietyActivityService
     {
         return ['a.pk', 'a.course_master_pk', 'a.election_body_pk', 'a.created_by_student_pk', 'a.title', 'a.category', 'a.start_at', 'a.end_at',
             'a.venue', 'a.description', 'a.status', 'a.published_at', 'a.hidden_at', 'a.staff_volunteers', 'a.allow_join', 'a.auto_approve',
-            'a.max_participants', 'a.join_close_at', 'a.who_can_join', 'b.name as body_name'];
+            'a.max_participants', 'a.join_close_at', 'a.who_can_join', 'b.name as body_name', 'b.kind as body_kind'];
     }
 
     /** List rows to what the screens show: state, times, the creator and the took-part count. */
@@ -888,7 +899,7 @@ class SocietyActivityService
                 'pk'          => (int) $r->pk,
                 'coursePk'    => (int) $r->course_master_pk,
                 'bodyPk'      => (int) $r->election_body_pk,
-                'body'        => (string) $r->body_name,
+                'body'        => self::bodyLabel($r->body_name, $r->body_kind ?? null),
                 'title'       => (string) $r->title,
                 'category'    => $r->category,
                 'categoryLabel' => self::CATEGORIES[$r->category] ?? '',

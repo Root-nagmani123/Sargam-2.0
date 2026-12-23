@@ -29,6 +29,9 @@ class SocietyActivitiesTest extends TestCase
     /** Slot 1 of Nanda Devi: Chief Steward, a House post only. */
     private const STEWARD = 3101;
 
+    /** Slot 17 of Nanda Devi: a Steward nominee below the seat limit, so no post at all. */
+    private const NON_BEARER = 3117;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -116,20 +119,21 @@ class SocietyActivitiesTest extends TestCase
         ], $over);
     }
 
-    public function test_my_society_activities_is_for_society_office_bearers_only_and_the_menu_follows_the_appointment(): void
+    public function test_my_society_activities_is_for_house_and_society_office_bearers_only_and_the_menu_follows_the_appointment(): void
     {
         [$sec] = $this->pair();
 
-        $this->asOt(self::STEWARD)->get(route('club.society.my_activities.index'))->assertForbidden();
+        $this->asOt(self::NON_BEARER)->get(route('club.society.my_activities.index'))->assertForbidden();
+        $this->asOt(self::STEWARD)->get(route('club.society.my_activities.index'))->assertOk()->assertSee('Nanda Devi House');
         $this->asOt($sec->student)->get(route('club.society.my_activities.index'))
             ->assertOk()->assertSee($sec->name)->assertSee('Post Activity');
 
-        // E-01: the permission is held by exactly the society office bearers now.
+        // E-01: the permission is held by exactly the office bearers now (only the Societies' have logins here).
         $permission = DB::table('permissions')->insertGetId(['name' => Activities::MENU_PERMISSION, 'guard_name' => 'web']);
-        foreach (array_merge([self::STEWARD], array_column($this->bearers(), 'student')) as $i => $student) {
+        foreach (array_merge([self::NON_BEARER], array_column($this->bearers(), 'student')) as $i => $student) {
             DB::table('user_credentials')->insert(['pk' => 500 + $i, 'user_id' => (string) $student, 'user_category' => 'S']);
         }
-        DB::table('model_has_permissions')->insert(['permission_id' => $permission, 'model_type' => (new User())->getMorphClass(), 'model_id' => 500]); // the Steward: wrong
+        DB::table('model_has_permissions')->insert(['permission_id' => $permission, 'model_type' => (new User())->getMorphClass(), 'model_id' => 500]); // an OT with no post: wrong
         Activities::syncOfficeBearerAccess();
 
         $holders = DB::table('model_has_permissions')->where('permission_id', $permission)->pluck('model_id')->map(fn ($p) => (int) $p)->sort()->values()->all();
@@ -151,7 +155,7 @@ class SocietyActivitiesTest extends TestCase
         $permission = DB::table('permissions')->insertGetId(['name' => Activities::MENU_PERMISSION, 'guard_name' => 'web']);
         [$a, $b] = collect($this->bearers())->pluck('student')->unique()->values()->take(2)->all();
         DB::table('user_credentials')->insert([
-            ['pk' => 701, 'user_id' => (string) self::STEWARD, 'user_category' => 'S'],
+            ['pk' => 701, 'user_id' => (string) self::NON_BEARER, 'user_category' => 'S'],
             ['pk' => 702, 'user_id' => (string) $a, 'user_category' => 'S'],
             // $b has no category-S login, so the uncategorised-login lookup runs too; this
             // fixture's user_credentials has no email_id column, so only 702 can be granted.
@@ -166,7 +170,7 @@ class SocietyActivitiesTest extends TestCase
             }
         });
 
-        $this->asOt(self::STEWARD)->get(route('club.society.my_activities.index'))->assertForbidden();
+        $this->asOt(self::NON_BEARER)->get(route('club.society.my_activities.index'))->assertForbidden();
 
         $this->assertSame([], $schemaQueries);
         $holders = DB::table('model_has_permissions')->where('permission_id', $permission)->pluck('model_id')->map(fn ($p) => (int) $p)->all();
@@ -189,8 +193,8 @@ class SocietyActivitiesTest extends TestCase
             // D has a category-S login: that one is granted, the uncategorised one is not.
             ['pk' => 604, 'user_id' => (string) $d, 'user_category' => 'S',  'email_id' => null],
             ['pk' => 605, 'user_id' => (string) $d, 'user_category' => '',   'email_id' => "ot{$d}@example.test"],
-            // The Steward holds no society post.
-            ['pk' => 606, 'user_id' => (string) self::STEWARD, 'user_category' => '', 'email_id' => 'ot' . self::STEWARD . '@example.test'],
+            // This OT holds no post at all.
+            ['pk' => 606, 'user_id' => (string) self::NON_BEARER, 'user_category' => '', 'email_id' => 'ot' . self::NON_BEARER . '@example.test'],
             // Another category's login whose user_id equals a bearer's pk is an employee, never the OT.
             ['pk' => 607, 'user_id' => (string) $b, 'user_category' => 'E', 'email_id' => "ot{$b}@example.test"],
         ]);
@@ -262,7 +266,7 @@ class SocietyActivitiesTest extends TestCase
             ['pk' => 701, 'user_id' => (string) $a, 'user_category' => 'S',  'email_id' => null],
             ['pk' => 702, 'user_id' => (string) $b, 'user_category' => null, 'email_id' => "ot{$b}@example.test"],
             ['pk' => 703, 'user_id' => (string) $c, 'user_category' => '',   'email_id' => 'someone@example.test'],
-            ['pk' => 704, 'user_id' => (string) self::STEWARD, 'user_category' => 'S', 'email_id' => null],
+            ['pk' => 704, 'user_id' => (string) self::NON_BEARER, 'user_category' => 'S', 'email_id' => null],
         ]);
         // An administrator's grant to a non-bearer: a migration that only adds keeps it.
         DB::table('model_has_permissions')->insert(['permission_id' => $permission, 'model_type' => 'App\\Models\\User', 'model_id' => 704]);
@@ -279,6 +283,58 @@ class SocietyActivitiesTest extends TestCase
         // The service, which also removes, agrees on who the office bearers' logins are.
         Activities::syncOfficeBearerAccess();
         $this->assertSame([701, 702], $holders());
+    }
+
+    public function test_a_house_office_bearer_posts_for_their_own_house_only_and_holds_the_menu(): void
+    {
+        $house = (int) $this->body('Nanda Devi')->pk;
+        $other = (int) $this->body('Kangchendjunga')->pk;
+        $this->assertFalse(DB::table('office_bearer_assignment')->where('student_pk', self::NON_BEARER)->where('status', 'ACTIVE')->exists(), 'the fixture leaves slot 17 without a post');
+
+        $this->asOt(self::STEWARD)->post(route('club.society.my_activities.store'), $this->full($house, ['participants' => [3104]]))
+            ->assertSessionHasNoErrors()->assertRedirect(route('club.society.my_activities.index', ['body' => $house]));
+        $a = DB::table('society_activity')->first();
+        $this->assertSame([$house, 'PUBLISHED', self::STEWARD], [(int) $a->election_body_pk, $a->status, (int) $a->created_by_student_pk]);
+        $this->asOt(self::STEWARD)->post(route('club.society.my_activities.store'), $this->full($other))->assertForbidden();
+
+        // Every OT sees it in Explore, under the House's own tab.
+        $this->asOt(self::NON_BEARER)->get(route('club.society.activities.index'))->assertOk()->assertSee('Blood Donation Camp')->assertSee('Nanda Devi House (1)');
+
+        // E-01: the sync gives the House office bearers the menu too.
+        $permission = DB::table('permissions')->insertGetId(['name' => Activities::MENU_PERMISSION, 'guard_name' => 'web']);
+        DB::table('user_credentials')->insert([
+            ['pk' => 901, 'user_id' => (string) self::STEWARD, 'user_category' => 'S'],
+            ['pk' => 902, 'user_id' => (string) self::NON_BEARER, 'user_category' => 'S'],
+        ]);
+        Activities::syncOfficeBearerAccess();
+        $holders = DB::table('model_has_permissions')->where('permission_id', $permission)->pluck('model_id')->map(fn ($p) => (int) $p)->all();
+        $this->assertSame([901], $holders);
+    }
+
+    public function test_migration_000035_grants_the_house_office_bearers_by_its_own_frozen_query_and_only_adds(): void
+    {
+        $file = database_path('migrations/society/2026_12_23_000035_grant_my_society_activities_to_house_office_bearers.php');
+        $this->assertStringNotContainsString('App\\Services\\ClubSociety', file_get_contents($file), 'the grant calls no Club/Society service');
+
+        $permission = DB::table('permissions')->insertGetId(['name' => Activities::MENU_PERMISSION, 'guard_name' => 'web']);
+        $society = collect($this->bearers())->pluck('student')->first();
+        DB::table('user_credentials')->insert([
+            ['pk' => 911, 'user_id' => (string) self::STEWARD, 'user_category' => 'S'],
+            ['pk' => 912, 'user_id' => (string) $society, 'user_category' => 'S'],
+            ['pk' => 913, 'user_id' => (string) self::NON_BEARER, 'user_category' => 'S'],
+        ]);
+        // An administrator's grant to a non-bearer: a migration that only adds keeps it.
+        DB::table('model_has_permissions')->insert(['permission_id' => $permission, 'model_type' => 'App\\Models\\User', 'model_id' => 913]);
+
+        $migration = include $file;
+        $migration->up();
+        $migration->up(); // idempotent
+
+        $holders = fn () => DB::table('model_has_permissions')->where('permission_id', $permission)->orderBy('model_id')->pluck('model_id')->map(fn ($p) => (int) $p)->all();
+        $this->assertSame([911, 912, 913], $holders());
+
+        Activities::syncOfficeBearerAccess();
+        $this->assertSame([911, 912], $holders());
     }
 
     public function test_an_office_bearer_saves_a_draft_then_publishes_with_photos_participants_and_a_co_organiser(): void

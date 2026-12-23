@@ -57,7 +57,7 @@
         @else
             <div class="sa-info mb-3">
                 <i class="bi bi-info-circle-fill" aria-hidden="true"></i>
-                <div>Activities posted by elected office bearers of the Officers’ Mess and the Societies. Open an activity to see its main goal, set-up and the full list of OTs who took part – these are visible only to the Super Admin.</div>
+                <div>Activities posted by elected office bearers of the Houses, the Officers’ Mess and the Societies. Open an activity to see its main goal, set-up and the full list of OTs who took part – these are visible only to the Super Admin.</div>
             </div>
 
             @if ($tab === 'summary')

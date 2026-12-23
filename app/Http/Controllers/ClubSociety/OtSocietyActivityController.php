@@ -14,7 +14,7 @@ use Maatwebsite\Excel\Concerns\ToArray;
 use Maatwebsite\Excel\Facades\Excel;
 
 /**
- * OT panel -> Club/ Society -> Explore Activities and My Society Activities
+ * OT panel -> Club/ Society -> Explore Activities and My Society Activities (House and society office bearers)
  * (BRD Addendum v1.1 Feature E; Figma "Election – Society Activities" S1, S5, S2, S3, S4).
  *
  * The acting OT is always auth_student_master_pk(), never a value from the request.
@@ -399,13 +399,13 @@ class OtSocietyActivityController extends Controller
         return $courses->first();
     }
 
-    /** BR-E0: the OT's society posts now; anyone else is refused, and the menu is put right. */
+    /** BR-E0: the OT's House and society posts now; anyone else is refused, and the menu is put right. */
     private function bearerships(int $studentPk): Collection
     {
         $bearer = Activities::officeBearerships($studentPk);
         if ($bearer->isEmpty()) {
             Activities::syncOfficeBearerAccess();
-            abort(403, 'My Society Activities is for the elected office bearers of the Officers\' Mess and the Societies.');
+            abort(403, 'My Society Activities is for the elected office bearers of the Houses, the Officers\' Mess and the Societies.');
         }
 
         return $bearer;

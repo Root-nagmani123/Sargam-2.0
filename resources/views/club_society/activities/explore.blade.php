@@ -33,7 +33,7 @@
 
         <div class="sa-info mb-3">
             <i class="bi bi-info-circle-fill" aria-hidden="true"></i>
-            <div>Activities posted by the elected office bearers of the Officers’ Mess and the Societies. Houses don’t post here. For upcoming activities you can ask to join; the organiser approves your request unless auto-approval is on. Participant lists and plans are seen only by the Super Admin.</div>
+            <div>Activities posted by the elected office bearers of the Houses, the Officers’ Mess and the Societies. For upcoming activities you can ask to join; the organiser approves your request unless auto-approval is on. Participant lists and plans are seen only by the Super Admin.</div>
         </div>
 
         <nav class="sa-segment mb-3" aria-label="Filter by body">
