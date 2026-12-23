@@ -177,6 +177,37 @@ class SocietyActivitiesTest extends TestCase
         $this->get(route('club.society.my_activities.index'))->assertOk();
     }
 
+    public function test_migration_000030_grants_the_office_bearers_by_its_own_frozen_query_and_only_adds(): void
+    {
+        $file = database_path('migrations/society/2026_12_08_000030_add_society_activities_sidebar_menus.php');
+        $this->assertStringNotContainsString('App\\Services\\ClubSociety', file_get_contents($file), 'the grant calls no Club/Society service');
+
+        Schema::table('user_credentials', fn ($t) => $t->string('email_id')->nullable());
+        $permission = DB::table('permissions')->insertGetId(['name' => Activities::MENU_PERMISSION, 'guard_name' => 'web']);
+        [$a, $b, $c] = collect($this->bearers())->pluck('student')->unique()->values()->take(3)->all();
+        DB::table('user_credentials')->insert([
+            ['pk' => 701, 'user_id' => (string) $a, 'user_category' => 'S',  'email_id' => null],
+            ['pk' => 702, 'user_id' => (string) $b, 'user_category' => null, 'email_id' => "ot{$b}@example.test"],
+            ['pk' => 703, 'user_id' => (string) $c, 'user_category' => '',   'email_id' => 'someone@example.test'],
+            ['pk' => 704, 'user_id' => (string) self::STEWARD, 'user_category' => 'S', 'email_id' => null],
+        ]);
+        // An administrator's grant to a non-bearer: a migration that only adds keeps it.
+        DB::table('model_has_permissions')->insert(['permission_id' => $permission, 'model_type' => 'App\\Models\\User', 'model_id' => 704]);
+
+        $grant = new \ReflectionMethod($migration = include $file, 'grantOfficeBearers');
+        $grant->setAccessible(true);
+        $grant->invoke($migration);
+        $grant->invoke($migration); // idempotent
+
+        $holders = fn () => DB::table('model_has_permissions')->where('permission_id', $permission)->orderBy('model_id')->pluck('model_id')->map(fn ($p) => (int) $p)->all();
+        $this->assertSame([701, 702, 704], $holders());
+        $this->assertSame((new User())->getMorphClass(), DB::table('model_has_permissions')->where('model_id', 701)->value('model_type'));
+
+        // The service, which also removes, agrees on who the office bearers' logins are.
+        Activities::syncOfficeBearerAccess();
+        $this->assertSame([701, 702], $holders());
+    }
+
     public function test_an_office_bearer_saves_a_draft_then_publishes_with_photos_participants_and_a_co_organiser(): void
     {
         [$sec, $other] = $this->pair();
