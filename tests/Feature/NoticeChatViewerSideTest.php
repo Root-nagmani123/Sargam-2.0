@@ -11,7 +11,8 @@ use Tests\TestCase;
  * The Notice/Memo conversation partial must put the viewer's own messages on the right.
  * The trainee view used to test `$type == 'student'`, which is never true because the
  * controller forces $type to memo/notice, so trainees saw staff messages as their own.
- * The viewer is the {user_type} route segment (PR #428 F-001).
+ * The viewer comes from the login: get_conversation_model() ignores the {user_type}
+ * route segment (PR #428 F-001, PR #431).
  *
  * Requests go through the real HTTP kernel; the fixture thread rolls back.
  */
