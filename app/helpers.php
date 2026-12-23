@@ -1157,6 +1157,12 @@ function canOpenMedicalExemptionDocument($studentMasterPk, $coursePk): bool
         return true;
     }
 
+    // A trainee login's user_id is a student pk, which can equal a faculty's employee key:
+    // never read a trainee as a coordinator (same split as canViewOtStudentAttendance()).
+    if ($ownStudentPk !== null || ($user->user_category ?? '') === 'S' || isOfficerTraineeUser()) {
+        return false;
+    }
+
     // Views ask once per row: look the coordinated courses up once per request.
     $memoKey = 'sme_coordinated_courses.'.$user->getAuthIdentifier();
     $courses = request()->attributes->get($memoKey);

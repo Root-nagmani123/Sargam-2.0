@@ -159,6 +159,26 @@ class StudentMedicalExemptionDocumentTest extends TestCase
         $this->assertSame(403, $this->as($this->coordinatorOf($otherCourse))->get($this->documentUrl($row))->getStatusCode(), 'coordinator of another course');
     }
 
+    public function test_a_trainee_is_never_read_as_a_coordinator_through_an_equal_employee_key(): void
+    {
+        $path = 'uploads/exemptions/smedoc_'.uniqid().'.pdf';
+        Storage::disk('private')->put($path, '%PDF-1.4 collision');
+        $row = $this->exemptionWithDocument($path);
+        [$trainee, $studentPk] = $this->trainee();
+
+        // A faculty whose employee key equals the trainee's student pk coordinates the exemption's course.
+        $facultyPk = DB::table('faculty_master')->insertGetId([
+            'faculty_type' => '1', 'first_name' => 'Smedoc', 'full_name' => 'Smedoc Collision', 'employee_master_pk' => $studentPk,
+            'country_master_pk' => 0, 'state_master_pk' => 0, 'state_district_mapping_pk' => 0, 'city_master_pk' => 0,
+        ]);
+        DB::table('course_coordinator_master')->insert([
+            'courses_master_pk' => $row->course_master_pk, 'Coordinator_name' => (string) $facultyPk, 'created_date' => now(),
+        ]);
+
+        $this->assertNotEquals($studentPk, (int) $row->student_master_pk, 'the trainee does not own the exemption');
+        $this->assertSame(403, $this->as($trainee)->get($this->documentUrl($row))->getStatusCode());
+    }
+
     public function test_inline_follows_the_file_content_not_its_name(): void
     {
         $holder = $this->account('E', null, [], true);
