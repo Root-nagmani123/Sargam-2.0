@@ -26,7 +26,24 @@
                     <span class="badge rounded-pill ms-1">{{ $key === 'all' ? $counts->sum() : ($counts[$key] ?? 0) }}</span></a></li>
             @endforeach
         </ul>
-        @include('guesttaclaim::partials.claim-table', ['claims' => $claims, 'actions' => 'guesttaclaim::claims._actions'])
+        <form method="POST" action="{{ route('guest-ta-claim.claims.ta-bill') }}">
+            @csrf
+            @if ($claims->isNotEmpty() && app(\Modules\GuestTaClaim\Services\PermissionService::class)->hasAny(auth()->user(), ['claim.create']))
+                <div class="d-flex justify-content-end mt-3">
+                    <button type="submit" class="btn btn-primary">
+                        <i class="bi bi-file-earmark-pdf me-1"></i>Generate TA Bill
+                    </button>
+                </div>
+            @endif
+            @if ($errors->any())
+                <div class="alert alert-danger mt-3" role="alert">{{ $errors->first() }}</div>
+            @endif
+            @include('guesttaclaim::partials.claim-table', [
+                'claims' => $claims,
+                'actions' => 'guesttaclaim::claims._actions',
+                'selectable' => $claims->isNotEmpty() && app(\Modules\GuestTaClaim\Services\PermissionService::class)->hasAny(auth()->user(), ['claim.create']),
+            ])
+        </form>
     </div>
 </div>
 @endsection
