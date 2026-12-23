@@ -3,7 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\User;
-use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
 
@@ -12,15 +12,25 @@ use Tests\TestCase;
  * Student Medical Exemption screen may be idle up to 8 hours, every other page keeps
  * SESSION_LIFETIME (30 minutes), and the screen's pings and polls never lengthen the
  * other pages' limit. Needs the database (a real Super Admin); the rules that do not are
- * in IdleTimeoutRulesTest. Runs against the real database (see phpunit.xml); writes roll back.
+ * in IdleTimeoutRulesTest. Runs against the real database (see phpunit.xml) inside a transaction
+ * that is always rolled back, and skips when that database is unreachable.
  */
 class IdleTimeoutTest extends TestCase
 {
-    use DatabaseTransactions;
+    private bool $inTransaction = false;
 
     protected function setUp(): void
     {
         parent::setUp();
+
+        try {
+            DB::connection()->getPdo();
+        } catch (\Throwable $e) {
+            $this->markTestSkipped('the idle-timeout request tests need the application database');
+        }
+        DB::beginTransaction();
+        $this->inTransaction = true;
+
         config([
             'session.lifetime' => 30,
             'idle_timeout.screens.student_medical_exemption' => 480.0,
@@ -35,6 +45,16 @@ class IdleTimeoutTest extends TestCase
             Route::get('/__idle-probe/poll', fn () => response('poll'))->name('idle-probe.poll');
         });
         app('router')->getRoutes()->refreshNameLookups();
+    }
+
+    protected function tearDown(): void
+    {
+        if ($this->inTransaction) {
+            DB::rollBack();
+            $this->inTransaction = false;
+        }
+
+        parent::tearDown();
     }
 
     private function signIn(): void
@@ -142,6 +162,32 @@ class IdleTimeoutTest extends TestCase
         $this->travel(10)->minutes();
         $this->postJson(route('idle-timeout.keep-alive'), ['screen' => 'student_medical_exemption', 'active' => '0'])
             ->assertOk()->assertJson(['idle' => 10 * 60]);
+    }
+
+    /**
+     * The screen's clock on the server starts at the page request; the browser's starts when it
+     * began loading the page, a moment earlier, and a response to the warning is posted at once.
+     * Replays that: the page, 95 idle pings 300 s apart (2 s load offset), then "Stay signed in"
+     * 30 s before the browser's 8 hours. The user stays signed in, and is still idle-limited.
+     */
+    public function test_staying_signed_in_from_the_warning_is_accepted(): void
+    {
+        $this->signIn();
+        $this->freezeSecond();
+        $this->get('/__idle-probe/screen')->assertOk();
+        $this->travel(2)->seconds();
+        for ($k = 1; $k <= 95; $k++) {
+            $this->travel(300)->seconds();
+            $this->postJson(route('idle-timeout.keep-alive'), ['screen' => 'student_medical_exemption', 'active' => '0'])->assertOk();
+        }
+        $this->travel(8 * 3600 - 30 - 2 - 95 * 300)->seconds(); // 8 h - 30 s after the page request
+
+        $this->postJson(route('idle-timeout.keep-alive'), ['screen' => 'student_medical_exemption', 'active' => '1'])
+            ->assertOk()->assertJson(['idle' => 0]);
+        $this->assertAuthenticated();
+
+        $this->travel(8 * 60 + 1)->minutes();
+        $this->get('/__idle-probe/screen')->assertRedirect(route('login'));
     }
 
     public function test_an_expired_json_request_is_401_with_the_sign_in_address(): void
