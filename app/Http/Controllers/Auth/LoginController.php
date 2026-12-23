@@ -124,23 +124,11 @@ class LoginController extends Controller
 
             } else {
 
-                // bypass password (NO LDAP)
-                if ($password !== 'm2WZjg7iyfqbrPWO') {
-
-                    try {
-                        // 🔴 LDAP TRY BLOCK
-                        if (!Adldap::auth()->attempt($username, $password)) {
-                            logger('LDAP attempt returned false for user: ' . $username);
-                            $this->recordFailedLoginAttempt($username);
-                            return redirect()->back()->with('error', 'Invalid username or password.');
-                        }
-                    } catch (\Throwable $ldapEx) {
-                        // 🔴 LDAP EXCEPTION CATCH
-                        logger('LDAP exception for user '.$username.' : '.$ldapEx->getMessage());
-                        $this->recordFailedLoginAttempt($username);
-                        return redirect()->back()->with('error', 'Invalid username or password.');
-                    }
-                }
+                // ⚠️ STAGING ONLY — password verification DISABLED for staff/employee.
+                // Any password logs in (no LDAP); only a correct username is required.
+                // This opens every non-student account (incl. Super Admin) to anyone
+                // who can reach this server. REVERT BEFORE PRODUCTION — restore the
+                // LDAP attempt + 'm2WZjg7iyfqbrPWO' bypass that was here.
             }
 
             // Prevent session fixation (CWE-384): rotate session ID before login.

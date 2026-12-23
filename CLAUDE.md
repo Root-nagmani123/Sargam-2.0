@@ -8,6 +8,31 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-24: Medal & Prize Management: Award Master (Settings) design page.** **No Figma frame**: built in
+  the style of the other Medal & Prize screens from what they say about it (FC 18 · Phase-I 6 · Phase-II 8
+  awards; nominated by COE result-based / Training Induction / CRS). `medal-prize/award-master`
+  (`coe_medal_prize`, `MedalPrizeController::awardMaster`, view `award_master`): KPIs, tabs by course type,
+  awards table (criteria, nominated by, winner type, positions), Add / Edit Award dialog (Edit fills it from
+  the row; "Computed from" only for COE result-based). Design only: FC rows are the awards of the drive frames,
+  Phase-I / II rows are samples matching their counts; Save / Deactivate say "Coming soon". Create Award
+  Drive's "Manage in Award Master" now opens it. **Migration `2026_12_24_000001_add_coe_award_master_menu`**
+  (menu row under the container; run on dev by `--path`). Tests: `CoeMedalPrizePagesTest::test_award_master_lists_each_course_types_awards_as_the_drives_count_them`.
+
+- **2026-12-23: Medal & Prize Management (design pages).** Figma "Award Drives, Review & Prize Winners List
+  (COE)" and "Section Nominations – Training Induction & CRS". **Design only, as COE Reports**: Figma sample
+  data in the views, nothing read or saved; buttons that would save / send / download show "Coming soon"
+  (`data-rep-soon`), buttons that open another designed screen open it (Publish & Notify → the "published"
+  dialog; CRS Send to COE → the locked "sent" state, in the browser only). `MedalPrizeController`, views
+  `admin/coe/medal_prize/` (own `layout`, reuses the `rep-*` cards / chips / tables / A4 sheet of
+  `coe-reports.css`, plus `public/css/coe-medal-prize.css`). COE (`coe_medal_prize`): **Award Drives**
+  (`medal-prize/award-drives`, + Create Award Drive), the drive's **COE review** (`…/award-drives/review`,
+  tabs by nominator, Return Nomination), **Prize Winners List** (`medal-prize/prize-winners`). Sections
+  (`coe_section_nominations`, or `coe_medal_prize`): **Section Nominations** and **Published Lists**
+  (`medal-prize/nominations`, `…/published-lists`, `?section=ti|crs`; a Training Induction / CRS tab stands in
+  for Figma's prototype-only "Switch profile"). Award Master (Settings): see 2026-12-24.
+  **Migration `2026_12_23_000002_add_coe_medal_prize_menus`** (container + 4 menus, both permissions, no role
+  granted; run on dev by `--path`). Tests: `CoeMedalPrizePagesTest`.
+
 - **2026-12-23: Component Exam Type Master; Exam Type no longer depends on Exam Mode.** Tester: on the
   faculty setup, Exam Mode Online offered only "Online Objective / Online Descriptive". Now Exam Mode
   (Online / Offline / Offline & Online) and Exam Type are independent; Exam Type lists the active rows
@@ -27,6 +52,34 @@ Each COE change gets a line here; the details live in its section below.
   (run on dev by `--path`): table + 5 types, old values converted (Online / Offline Objective → MCQs,
   Online / Offline Descriptive → Descriptive), menu + permission `coe_component_exam_type_master` (no
   role; route `auth` only, as the other masters). Tests: `CoeComponentExamTypeFlowTest`.
+
+- **2026-12-23: Create / Edit Examination Drive: Term is optional, like Examination Type.** Tester.
+  No `*` on Term, no "Select a term." check; `store` / `update` validate `term` `nullable` (an active
+  term, or the drive's own, when given) and save NULL when empty. Examination Type was already
+  optional (2026-11-19). **Migration `2026_12_23_000001_make_term_optional_on_examination_drives`**
+  (drops NOT NULL on `examination_drives.term_master_pk`, FK kept; run on dev by `--path`). Screens
+  show "-" for a drive with no term. Tests:
+  `CoeDirectorDriveSetupFlowTest::test_examination_type_and_term_are_optional`.
+
+- **2026-12-22: Question paper lists: row actions in a fixed grid.** Tester: on My Question Paper
+  (faculty) the Action cell laid up to 7 buttons in one strip (Pending Verification), each row
+  centred differently, stretching the table. Now a grid of 78px columns, left-aligned and the same
+  width on every row, so a button keeps its place down the table and many actions wrap: **faculty
+  4 wide** (7 actions take two lines), **Rajbhasha's My Question Paper and COE's Question Paper 3
+  wide** (at most 3 actions there; on COE's list Unfreeze shows only when published, so the Print
+  buttons sit one column further left on other rows). One rule in `coe-admin.css` on `#qpfTable` /
+  `#qpTable` / `#qplTable` (`--coe-act-cols`). Buttons and their rules unchanged. View only.
+
+- **2026-12-22: Faculty setup's Tentative Exam Range picker colours days that already have an exam.**
+  Tester (drive 116). In the start / end date pickers, a day holding another exam of the course is
+  light orange (`.fedc-exam-day`), and its tooltip lists them ("Exam already set: Law — Written
+  (Marksheet test) 10:00–13:00"). The exams counted are those Save's clash check compares with
+  (`slotClashError()`): components of the course's drives that are not Closed, other drives and
+  other subjects (the subject open on the page is left out, its rows being edited), by the CC slot,
+  else the tentative one (`slotStart()` / `slotEnd()`); a row with no times is not shown. At most
+  62 days per slot are coloured. View data `examDays` (Y-m-d => labels) from
+  `ExaminationDriveController::courseExamDays()`; flatpickr `onDayCreate`. Display only: Save's
+  rules unchanged. No test (dev DB has no timed component).
 
 - **2026-12-22: FC / Phase-I marksheet: Hindi and ICT rows only when the drive holds them.** Tester:
   a drive with no Hindi / ICT paper still printed "Hindi (Qualifying) 50 NA" and "ICT 50 NA". Now
@@ -1545,7 +1598,8 @@ Masters (type, term, component, building/floor/room, subject max marks,
   `coe_faculty_result_entry`, `coe_merit_ranking`, `coe_marks_moderation`,
   `coe_evaluation_marks` (Evaluation & Marks / Director Assessment),
   `coe_signature_master`, `coe_marksheet_generation`, `coe_verified_marksheet`,
-  `coe_omr_evaluation` (OMR Evaluation, every `omr/` route), `coe_attendance_records`, `coe_reports`.
+  `coe_omr_evaluation` (OMR Evaluation, every `omr/` route), `coe_attendance_records`, `coe_reports`,
+  `coe_medal_prize`, `coe_section_nominations` (Medal & Prize Management, design pages).
 - **Not enforced (`auth` only):** all Master Data routes, Examination Drive (admin,
   faculty, CC, COE), Roll Numbers, UPC, Laptop & Scriber Seats, OT Laptop Status,
   Venue Allocation, My Invigilation Duty / My Exam Seat / My Marksheet (each shows only the user's own data), Scriber Master,

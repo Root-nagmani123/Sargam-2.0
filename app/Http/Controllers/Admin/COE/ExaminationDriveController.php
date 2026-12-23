@@ -119,10 +119,10 @@ class ExaminationDriveController extends Controller
             'drive_name'       => ['required', 'string', 'max:150'],
             'course'           => ['required', 'string', Rule::exists('course_master', 'course_name')],
             // No Service on a drive: passing marks follow each OT's own service
-            // (ResultMarksService::passingPercent). Examination Type is optional.
+            // (ResultMarksService::passingPercent). Examination Type and Term are optional.
             // Only active types / terms can be picked for a new drive.
             'exam_type'        => ['nullable', 'string', Rule::exists('examination_type_master', 'exam_type_name')->where('active_inactive', 1)],
-            'term'             => ['required', 'string', Rule::exists('term_master', 'term_name')->where('active_inactive', 1)],
+            'term'             => ['nullable', 'string', Rule::exists('term_master', 'term_name')->where('active_inactive', 1)],
             'academic_session' => ['bail', 'required', 'digits:4', 'integer', 'between:1901,2155'], // MySQL YEAR column
             'status'           => ['required', Rule::in(ExaminationDrive::STATUSES)],
             'start_date'       => ['required', 'date'],
@@ -139,7 +139,7 @@ class ExaminationDriveController extends Controller
         $examTypePk = filled($data['exam_type'] ?? null)
             ? ExaminationTypeMaster::where('exam_type_name', $data['exam_type'])->value('pk')
             : null;
-        $termPk     = TermMaster::where('term_name', $data['term'])->value('pk');
+        $termPk     = filled($data['term'] ?? null) ? TermMaster::where('term_name', $data['term'])->value('pk') : null;
         $coursePk   = CourseMaster::where('course_name', $data['course'])->value('pk');
         $this->assertWithinCourse((int) $coursePk, $data['start_date'], $data['end_date'], 'start_date', 'Drive dates');
         $statusCode = array_search($data['status'], ExaminationDrive::STATUSES, true);
@@ -222,9 +222,9 @@ class ExaminationDriveController extends Controller
         $data = $request->validate([
             'drive_name'       => ['required', 'string', 'max:150'],
             'course'           => ['required', 'string', Rule::exists('course_master', 'course_name')],
-            // No Service (see store()); Examination Type is optional.
+            // No Service (see store()); Examination Type and Term are optional.
             'exam_type'        => ['nullable', 'string', $activeOrCurrent('examination_type_master', 'exam_type_name', $keepType)],
-            'term'             => ['required', 'string', $activeOrCurrent('term_master', 'term_name', $keepTerm)],
+            'term'             => ['nullable', 'string', $activeOrCurrent('term_master', 'term_name', $keepTerm)],
             'academic_session' => ['bail', 'required', 'digits:4', 'integer', 'between:1901,2155'], // MySQL YEAR column
             'status'           => ['required', Rule::in(ExaminationDrive::STATUSES)],
             'start_date'       => ['required', 'date'],
@@ -240,7 +240,7 @@ class ExaminationDriveController extends Controller
         $examTypePk = filled($data['exam_type'] ?? null)
             ? ExaminationTypeMaster::where('exam_type_name', $data['exam_type'])->value('pk')
             : null;
-        $termPk     = TermMaster::where('term_name', $data['term'])->value('pk');
+        $termPk     = filled($data['term'] ?? null) ? TermMaster::where('term_name', $data['term'])->value('pk') : null;
         $coursePk   = CourseMaster::where('course_name', $data['course'])->value('pk');
         $this->assertWithinCourse((int) $coursePk, $data['start_date'], $data['end_date'], 'start_date', 'Drive dates');
         $statusCode = array_search($data['status'], ExaminationDrive::STATUSES, true);
@@ -1807,6 +1807,8 @@ class ExaminationDriveController extends Controller
             'rollNumbers' => $rollNumbers,
             // Exam Range picker limits: the drive's own dates.
             'driveRange'  => [optional($drive->start_date)->toDateString(), optional($drive->end_date)->toDateString()],
+            // The picker colours days that already hold another exam of the course.
+            'examDays'    => $this->courseExamDays($drive, (int) $subjectPk),
             'uniqueCodes' => $uniqueCodes,
             // Select Unique Codes shows, next to each code, what Generate Unique Code chose for the faculty.
             'uniqueDetails' => $this->uniqueCodeDetails($drive, $subjectPk ? (int) $subjectPk : null, $uniqueCodes),
@@ -1829,6 +1831,48 @@ class ExaminationDriveController extends Controller
             // Component name -> pk, so choosing Gyan on a row can open its Gyan Setup straight away.
             'gyanComponentPks' => ComponentMaster::pluck('pk', 'component_name')->mapWithKeys(fn ($pk, $name) => [trim((string) $name) => (int) $pk])->all(),
         ]);
+    }
+
+    /**
+     * Days (Y-m-d) on which the course already has an exam, for the Tentative Exam Range picker:
+     * the same slots slotClashError() compares with (other drives and subjects, drive not Closed),
+     * each day => ["Subject — Component (Drive) 10:00–13:00", ...].
+     *
+     * @return array<string, list<string>>
+     */
+    private function courseExamDays(ExaminationDrive $drive, int $subjectPk): array
+    {
+        $rows = ExaminationDriveComponentMap::query()
+            ->join('examination_drives as ed', 'ed.id', '=', 'examination_drive_component_maps.examination_drive_id')
+            ->where('ed.course_master_pk', $drive->course_master_pk)
+            ->where('ed.status', '!=', ExaminationDrive::STATUS_CLOSED)
+            ->where(fn ($q) => $q->whereNotNull('examination_drive_component_maps.proposed_start_at')
+                ->orWhereNotNull('examination_drive_component_maps.exam_start_at'))
+            ->where(fn ($q) => $q->where('examination_drive_component_maps.examination_drive_id', '!=', $drive->id)
+                ->orWhere('examination_drive_component_maps.subject_master_pk', '!=', $subjectPk)
+                ->orWhereNull('examination_drive_component_maps.subject_master_pk'))
+            ->with(['component', 'subject'])
+            ->get(['examination_drive_component_maps.*', 'ed.drive_name']);
+
+        $days = [];
+        foreach ($rows as $row) {
+            $start = $row->slotStart();
+            $end = $row->slotEnd();
+            if (! $start || ! $end) {
+                continue;
+            }
+            $label = implode(' — ', array_filter([
+                \App\Services\COE\CourseParticipants::plainName((string) ($row->subject->subject_name ?? '')),
+                \App\Services\COE\CourseParticipants::plainName((string) ($row->component->component_name ?? '')),
+            ])) . ' (' . (filled($row->drive_name) ? \App\Services\COE\CourseParticipants::plainName((string) $row->drive_name) : 'Examination Drive #' . $row->examination_drive_id) . ') '
+                . $start->format('H:i') . '–' . $end->format('H:i');
+            // shortcut: at most 62 days per slot, so a slot left as a whole long drive cannot flood the calendar.
+            for ($d = $start->copy()->startOfDay(), $n = 0; $d->lte($end) && $n < 62; $d->addDay(), $n++) {
+                $days[$d->toDateString()][] = $label;
+            }
+        }
+
+        return $days;
     }
 
     /** ['no' => 1, 'main' => 'Law Drive'] when $drive is a re-exam, else null. */

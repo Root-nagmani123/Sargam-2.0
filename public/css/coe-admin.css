@@ -328,6 +328,31 @@
     width: 96px;
 }
 
+/* Question paper lists (faculty #qpfTable, Rajbhasha #qpTable, COE #qplTable): row actions in a
+   fixed grid of 78px columns, left-aligned and the same width on every row, so a button keeps its
+   place down the table and many actions wrap instead of stretching it. Faculty has up to 7: 4 wide. */
+.coe-page #qpfTable,
+.coe-page #qpTable,
+.coe-page #qplTable {
+    --coe-act-cols: 3;
+}
+.coe-page #qpfTable {
+    --coe-act-cols: 4;
+}
+.coe-page #qpfTable .coe-act-group,
+.coe-page #qpTable .coe-act-group,
+.coe-page #qplTable .coe-act-group {
+    display: grid;
+    grid-template-columns: repeat(var(--coe-act-cols), 78px);
+    justify-content: start;
+    gap: 10px 4px;
+}
+.coe-page #qpfTable .coe-act,
+.coe-page #qpTable .coe-act,
+.coe-page #qplTable .coe-act {
+    width: 78px;
+}
+
 .coe-page .coe-act--del {
     color: var(--coe-danger);
 }

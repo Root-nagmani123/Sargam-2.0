@@ -2574,4 +2574,22 @@ Route::middleware(['auth'])->prefix('admin/coe')->name('admin.coe.')->group(func
             ->whereIn('report', array_keys(\App\Http\Controllers\Admin\COE\CoeReportController::REPORTS))
             ->name('reports.show');
     });
+
+    // COE -> Medal & Prize Management (design pages, Figma "Award Drives …" / "Section Nominations …")
+    Route::middleware('menu.permission:coe_medal_prize')->group(function () {
+        Route::get('medal-prize/award-drives', [\App\Http\Controllers\Admin\COE\MedalPrizeController::class, 'drives'])
+            ->name('medal-prize.drives');
+        Route::get('medal-prize/award-drives/review', [\App\Http\Controllers\Admin\COE\MedalPrizeController::class, 'review'])
+            ->name('medal-prize.review');
+        Route::get('medal-prize/prize-winners', [\App\Http\Controllers\Admin\COE\MedalPrizeController::class, 'winners'])
+            ->name('medal-prize.winners');
+        Route::get('medal-prize/award-master', [\App\Http\Controllers\Admin\COE\MedalPrizeController::class, 'awardMaster'])
+            ->name('medal-prize.award-master');
+    });
+    Route::middleware('menu.permission:coe_section_nominations,coe_medal_prize')->group(function () {
+        Route::get('medal-prize/nominations', [\App\Http\Controllers\Admin\COE\MedalPrizeController::class, 'nominations'])
+            ->name('medal-prize.nominations');
+        Route::get('medal-prize/published-lists', [\App\Http\Controllers\Admin\COE\MedalPrizeController::class, 'published'])
+            ->name('medal-prize.published');
+    });
 });
