@@ -177,8 +177,8 @@
                                     <td>{{ $from ? $from->format('h:i A') : 'N/A' }}</td>
                                     <td>{{ $record->ot_code ?? 'N/A' }}</td>
                                     {{-- Explicit sort/search text, so the export (sortLikeGrid / filterLikeGrid) can mirror it. --}}
-                                    {{-- Medical documents open only for the screen's permission holders. --}}
-                                    @php $docLabel = $record->medical_document ? (hasMenuPermission('student_medical_exemption') ? 'View' : 'Attached') : 'N/A'; @endphp
+                                    {{-- Same rule as the document route (canOpenMedicalExemptionDocument). --}}
+                                    @php $docLabel = $record->medical_document ? (canOpenMedicalExemptionDocument($record->student_master_pk, $record->course_master_pk) ? 'View' : 'Attached') : 'N/A'; @endphp
                                     <td data-order="{{ $docLabel }}" data-search="{{ $docLabel }}">
                                         @if($docLabel === 'View')
                                             <a href="{{ route('student.medical.exemption.document', encrypt($record->exemption_pk)) }}" target="_blank" rel="noopener"

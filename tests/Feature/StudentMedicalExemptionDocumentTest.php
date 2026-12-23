@@ -102,6 +102,63 @@ class StudentMedicalExemptionDocumentTest extends TestCase
         }
     }
 
+    /** A new trainee (student_master row) with a category-S login. Returns [actor, student pk]. */
+    private function trainee(): array
+    {
+        $studentPk = DB::table('student_master')->insertGetId([
+            'service_master_pk' => 0, 'user_id' => 'smedoc-'.uniqid(), 'display_name' => 'Smedoc Trainee', 'status' => 1,
+        ]);
+        $user = User::find(DB::table('user_credentials')->insertGetId([
+            'user_name' => 'smedoc.ot.'.$studentPk, 'user_id' => $studentPk, 'user_category' => 'S',
+        ]));
+
+        return [[$user, ['Student-OT']], $studentPk];
+    }
+
+    /** A login whose faculty_master row coordinates the given course. */
+    private function coordinatorOf(int $coursePk): array
+    {
+        $employeeKey = (int) DB::table('user_credentials')->max('user_id') + 900400 + $this->seq++;
+        $facultyPk = DB::table('faculty_master')->insertGetId([
+            'faculty_type' => '1', 'first_name' => 'Smedoc', 'full_name' => 'Smedoc Coordinator', 'employee_master_pk' => $employeeKey,
+            'country_master_pk' => 0, 'state_master_pk' => 0, 'state_district_mapping_pk' => 0, 'city_master_pk' => 0,
+        ]);
+        DB::table('course_coordinator_master')->insert([
+            'courses_master_pk' => $coursePk, 'Coordinator_name' => (string) $facultyPk, 'created_date' => now(),
+        ]);
+        $user = User::find(DB::table('user_credentials')->insertGetId([
+            'user_name' => 'smedoc.cc.'.$employeeKey, 'user_id' => $employeeKey, 'user_category' => 'E',
+        ]));
+
+        return [$user, ['Faculty']];
+    }
+
+    public function test_the_trainee_it_belongs_to_opens_it_and_another_trainee_does_not(): void
+    {
+        $path = 'uploads/exemptions/smedoc_'.uniqid().'.pdf';
+        Storage::disk('private')->put($path, '%PDF-1.4 own');
+        $row = $this->exemptionWithDocument($path);
+        [$owner, $ownerStudentPk] = $this->trainee();
+        [$other] = $this->trainee();
+        DB::table('student_medical_exemption')->where('pk', $row->pk)->update(['student_master_pk' => $ownerStudentPk]);
+
+        $this->assertSame('%PDF-1.4 own', $this->as($owner)->get($this->documentUrl($row))->streamedContent(), 'own attachment');
+        $this->assertSame(403, $this->as($other)->get($this->documentUrl($row))->getStatusCode(), "another trainee's attachment");
+    }
+
+    public function test_a_coordinator_of_the_course_opens_it_and_a_coordinator_of_another_course_does_not(): void
+    {
+        $path = 'uploads/exemptions/smedoc_'.uniqid().'.pdf';
+        Storage::disk('private')->put($path, '%PDF-1.4 cc');
+        $row = $this->exemptionWithDocument($path);
+        $otherCourse = DB::table('course_master')->insertGetId([
+            'course_name' => 'Smedoc Other Course', 'course_year' => (int) now()->format('Y'), 'active_inactive' => 1, 'end_date' => now()->addDays(30),
+        ]);
+
+        $this->assertSame('%PDF-1.4 cc', $this->as($this->coordinatorOf((int) $row->course_master_pk))->get($this->documentUrl($row))->streamedContent(), 'coordinator of the course');
+        $this->assertSame(403, $this->as($this->coordinatorOf($otherCourse))->get($this->documentUrl($row))->getStatusCode(), 'coordinator of another course');
+    }
+
     public function test_inline_follows_the_file_content_not_its_name(): void
     {
         $holder = $this->account('E', null, [], true);

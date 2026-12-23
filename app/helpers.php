@@ -1136,6 +1136,40 @@ function hasMenuPermission(string ...$permissions): bool
 }
 
 /**
+ * May the signed-in user open a Student Medical Exemption attachment? Holders of the
+ * screen permission (and Super Admin), the trainee the exemption belongs to, and the
+ * coordinators (CC/ACC) of its course. Used by the document route and by every view
+ * that draws the link, so a link is never offered that the route refuses.
+ */
+function canOpenMedicalExemptionDocument($studentMasterPk, $coursePk): bool
+{
+    if (hasMenuPermission('student_medical_exemption')) {
+        return true;
+    }
+
+    $user = \Illuminate\Support\Facades\Auth::user();
+    if (! $user || empty($user->user_id)) {
+        return false;
+    }
+
+    $ownStudentPk = auth_student_master_pk();
+    if ($ownStudentPk !== null && $ownStudentPk === (string) $studentMasterPk) {
+        return true;
+    }
+
+    // Views ask once per row: look the coordinated courses up once per request.
+    $memoKey = 'sme_coordinated_courses.'.$user->getAuthIdentifier();
+    $courses = request()->attributes->get($memoKey);
+    if ($courses === null) {
+        $facultyPk = DB::table('faculty_master')->where(login_faculty_key_column(), $user->user_id)->value('pk');
+        $courses = $facultyPk ? array_map('intval', \App\Models\CourseCordinatorMaster::courseIdsForFaculty((int) $facultyPk)) : [];
+        request()->attributes->set($memoKey, $courses);
+    }
+
+    return is_numeric($coursePk) && in_array((int) $coursePk, $courses, true);
+}
+
+/**
  * Estate authority: can manage all estate records (Estate Admin role or Super Admin).
  * DB role names: 'Estate Admin' (id:8), 'Super Admin' (id:1).
  */

@@ -99,7 +99,7 @@ class MedicalExceptionFacultyViewController extends Controller
             return 'N/A';
         }
 
-        return hasMenuPermission('student_medical_exemption') ? 'View' : 'Attached';
+        return canOpenMedicalExemptionDocument($row->student_master_pk, $row->course_master_pk) ? 'View' : 'Attached';
     }
 
     /**
@@ -299,6 +299,8 @@ class MedicalExceptionFacultyViewController extends Controller
               'sm.generated_OT_code as ot_code',
               'sme.doc_upload as medical_document',
               'sme.pk as exemption_pk',
+              'sme.student_master_pk',
+              'sme.course_master_pk',
               'ems.speciality_name as application_type',
               DB::raw('COUNT(sme.pk) OVER (PARTITION BY sme.course_master_pk) as exemption_count'),
               'sme.created_date as submitted_on'
@@ -534,6 +536,8 @@ class MedicalExceptionFacultyViewController extends Controller
                 'sm.generated_OT_code as ot_code',
                 'sme.doc_upload as medical_document',
                 'sme.pk as exemption_pk',
+                'sme.student_master_pk',
+                'sme.course_master_pk',
                 'ems.speciality_name as application_type',
                 DB::raw('COUNT(sme.pk) OVER (PARTITION BY sme.course_master_pk) as exemption_count'),
                 'sme.created_date as submitted_on'

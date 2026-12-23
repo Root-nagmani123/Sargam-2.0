@@ -1064,12 +1064,14 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/store', 'store')->name('store');
         Route::get('/edit/{id}', 'edit')->name('edit');
         Route::get('/show/{id}', 'show')->name('show');
-        Route::get('/document/{id}', 'document')->name('document');
         Route::post('/update/{id}', 'update')->name('update');
         Route::get('/export', 'export')->name('export');
 
         Route::delete('/delete/{id}', 'delete')->name('delete');
     });
+    // Outside the screen gate: the trainee it belongs to and its course's coordinators may
+    // open an attachment too; document() checks canOpenMedicalExemptionDocument().
+    Route::get('/student-medical-exemption/document/{id}', [StudentMedicalExemptionController::class, 'document'])->name('student.medical.exemption.document');
 
     // Medical Exemption Report — per-OT summary + drill-down (read-only report)
     Route::prefix('medical-exemption-report')->name('medical.exemption.report.')->controller(MedicalExemptionReportController::class)->group(function () {

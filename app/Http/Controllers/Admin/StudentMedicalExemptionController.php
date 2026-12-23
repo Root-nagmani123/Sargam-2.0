@@ -814,13 +814,15 @@ class StudentMedicalExemptionController extends Controller
 
 
     /**
-     * Stream an exemption's attachment to a holder of the screen permission (route group).
+     * Stream an exemption's attachment to whoever canOpenMedicalExemptionDocument() admits:
+     * screen-permission holders, the trainee it belongs to, and its course's coordinators.
      * New uploads go to the private disk; files from before that are read from the public
      * disk until `medical-exemption:privatise-documents` has moved them.
      */
     public function document($id)
     {
         $record = StudentMedicalExemption::findOrFail(decrypt($id));
+        abort_unless(canOpenMedicalExemptionDocument($record->student_master_pk, $record->course_master_pk), 403, 'You do not have permission to open this attachment.');
         $path = str_replace('\\', '/', (string) $record->Doc_upload);
 
         if ($path === '' || str_contains($path, "\0") || in_array('..', explode('/', $path), true)) {

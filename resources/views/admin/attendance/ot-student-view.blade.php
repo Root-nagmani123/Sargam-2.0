@@ -355,8 +355,8 @@
                         </td>
 
                         <td class="text-center text-nowrap px-4">
-                            {{-- Medical documents open only for the screen's permission holders. --}}
-                            @if($record['exemption_document'] && ! empty($record['exemption_pk']) && hasMenuPermission('student_medical_exemption'))
+                            {{-- Same rule as the document route (canOpenMedicalExemptionDocument). --}}
+                            @if($record['exemption_document'] && ! empty($record['exemption_pk']) && canOpenMedicalExemptionDocument($student_pk, $course_pk))
                             <a href="{{ route('student.medical.exemption.document', encrypt($record['exemption_pk'])) }}" target="_blank" rel="noopener"
                                 class="btn btn-sm btn-outline-primary me-2" title="View Document"
                                 aria-label="View Exemption Document">

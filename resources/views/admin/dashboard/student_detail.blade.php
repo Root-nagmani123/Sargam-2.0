@@ -256,8 +256,8 @@
                                     <td>{{ $exemption->speciality->speciality_name ?? 'N/A' }}</td>
                                     <td>{{ $exemption->Description ?? 'N/A' }}</td>
                                     <td class="text-center">
-                                        {{-- Medical documents open only for the screen's permission holders. --}}
-                                        @if($exemption->Doc_upload && hasMenuPermission('student_medical_exemption'))
+                                        {{-- Same rule as the document route (canOpenMedicalExemptionDocument). --}}
+                                        @if($exemption->Doc_upload && canOpenMedicalExemptionDocument($exemption->student_master_pk, $exemption->course_master_pk))
                                             <a href="{{ route('student.medical.exemption.document', encrypt($exemption->pk)) }}" target="_blank" rel="noopener"
                                                 class="btn btn-sm btn-info" title="View Document" data-bs-toggle="tooltip"
                                                 data-bs-placement="top">
