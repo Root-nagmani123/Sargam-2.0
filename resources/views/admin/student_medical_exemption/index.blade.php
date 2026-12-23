@@ -678,6 +678,7 @@
 @endsection
 
 @push('scripts')
+@include('partials.idle_timeout', ['screen' => 'student_medical_exemption'])
 {{-- Select2 (select2.full.min.js) is already loaded globally in the admin footer. --}}
 <script>
 $(document).ready(function() {

@@ -75,6 +75,10 @@ class ElectionDrawTest extends TestCase
     {
         parent::setUp();
 
+        // These tests act on simulated dates days apart within one session; a real session
+        // would have idled out between them, which is not what they test.
+        $this->withoutMiddleware(\App\Http\Middleware\EnforceIdleLimit::class);
+
         config(['database.connections.election_probe' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '']]);
         $this->previousConnection = DB::getDefaultConnection();
         DB::setDefaultConnection('election_probe');
