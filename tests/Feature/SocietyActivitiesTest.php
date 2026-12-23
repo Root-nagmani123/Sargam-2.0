@@ -143,6 +143,34 @@ class SocietyActivitiesTest extends TestCase
         $this->asOt($sec->student)->get(route('club.society.my_activities.index'))->assertForbidden();
     }
 
+    public function test_a_non_bearer_is_refused_and_the_menu_put_right_without_any_schema_lookup(): void
+    {
+        // PR #427 F-009: the 403 path runs the sync, which looked the schema up four times.
+        $permission = DB::table('permissions')->insertGetId(['name' => Activities::MENU_PERMISSION, 'guard_name' => 'web']);
+        [$a, $b] = collect($this->bearers())->pluck('student')->unique()->values()->take(2)->all();
+        DB::table('user_credentials')->insert([
+            ['pk' => 701, 'user_id' => (string) self::STEWARD, 'user_category' => 'S'],
+            ['pk' => 702, 'user_id' => (string) $a, 'user_category' => 'S'],
+            // $b has no category-S login, so the uncategorised-login lookup runs too; this
+            // fixture's user_credentials has no email_id column, so only 702 can be granted.
+            ['pk' => 703, 'user_id' => (string) $b, 'user_category' => ''],
+        ]);
+        DB::table('model_has_permissions')->insert(['permission_id' => $permission, 'model_type' => (new User())->getMorphClass(), 'model_id' => 701]);
+
+        $schemaQueries = [];
+        DB::listen(function ($q) use (&$schemaQueries) {
+            if (preg_match('/sqlite_master|sqlite_schema|pragma|information_schema/i', $q->sql)) {
+                $schemaQueries[] = $q->sql;
+            }
+        });
+
+        $this->asOt(self::STEWARD)->get(route('club.society.my_activities.index'))->assertForbidden();
+
+        $this->assertSame([], $schemaQueries);
+        $holders = DB::table('model_has_permissions')->where('permission_id', $permission)->pluck('model_id')->map(fn ($p) => (int) $p)->all();
+        $this->assertSame([702], $holders, 'the stale grant goes, the bearer gets theirs');
+    }
+
     public function test_the_menu_also_goes_to_an_office_bearer_whose_only_login_is_uncategorised_as_the_ot_identity_rule_allows(): void
     {
         Schema::table('user_credentials', fn ($t) => $t->string('email_id')->nullable());

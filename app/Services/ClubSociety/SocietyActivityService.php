@@ -3,6 +3,7 @@
 namespace App\Services\ClubSociety;
 
 use App\Models\User;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -133,14 +134,15 @@ class SocietyActivityService
      * now. The permission is granted to no role; it is held per user and kept in step here,
      * after every change to the appointments (publish, update, revised order, copy).
      * Never throws: a failure is logged and the screens still check the appointment.
+     *
+     * No schema lookups: it runs on the OT 403 path of My Society Activities as well as
+     * after each appointment change. permissions and model_has_permissions come from the
+     * permission migration and user_credentials is the login table itself; if one is ever
+     * missing, the query fails into the catch below.
      */
     public static function syncOfficeBearerAccess(): void
     {
         try {
-            $schema = DB::getSchemaBuilder();
-            if (! $schema->hasTable('permissions') || ! $schema->hasTable('model_has_permissions') || ! $schema->hasTable('user_credentials')) {
-                return;
-            }
             $permissionId = DB::table('permissions')->where('name', self::MENU_PERMISSION)->where('guard_name', 'web')->value('id');
             if (! $permissionId) {
                 return;
@@ -194,17 +196,30 @@ class SocietyActivityService
         $s = DB::table('user_credentials')->where('user_category', 'S')->whereIn('user_id', $ids)->get(['pk', 'user_id']);
         $withS = $s->pluck('user_id')->map(fn ($u) => (string) $u)->all();
         $rest = $ids->reject(fn ($u) => in_array($u, $withS, true))->values();
-        if ($rest->isEmpty() || ! DB::getSchemaBuilder()->hasColumn('user_credentials', 'email_id')) {
-            return $s->pluck('pk')->map(fn ($p) => (int) $p)->values();
+        $onlyS = fn () => $s->pluck('pk')->map(fn ($p) => (int) $p)->values();
+        if ($rest->isEmpty()) {
+            return $onlyS();
         }
 
         $emails = DB::table('student_master')->whereIn('pk', $rest->map(fn ($u) => (int) $u))->pluck('email', 'pk')
             ->map(fn ($e) => strtolower(trim((string) $e)))->filter();
-        $blank = $emails->isEmpty() ? collect() : DB::table('user_credentials')
-            ->where(fn ($q) => $q->whereNull('user_category')->orWhere('user_category', ''))
-            ->whereIn('user_id', $emails->keys()->map(fn ($p) => (string) $p))
-            ->get(['pk', 'user_id', 'email_id'])
-            ->filter(fn ($u) => ($emails[(int) $u->user_id] ?? null) === strtolower(trim((string) $u->email_id)));
+        if ($emails->isEmpty()) {
+            return $onlyS();
+        }
+
+        // No hasColumn() probe: auth_student_master_pk() reads email_id without one. Where the
+        // column is missing no uncategorised login can be an OT, so only the category-S ones
+        // are granted, as before: MySQL refuses the query (caught below), and SQLite, which
+        // reads an unknown quoted column as a string, matches no email.
+        try {
+            $blank = DB::table('user_credentials')
+                ->where(fn ($q) => $q->whereNull('user_category')->orWhere('user_category', ''))
+                ->whereIn('user_id', $emails->keys()->map(fn ($p) => (string) $p))
+                ->get(['pk', 'user_id', 'email_id'])
+                ->filter(fn ($u) => ($emails[(int) $u->user_id] ?? null) === strtolower(trim((string) ($u->email_id ?? ''))));
+        } catch (QueryException) {
+            return $onlyS();
+        }
 
         return $s->pluck('pk')->merge($blank->pluck('pk'))->map(fn ($p) => (int) $p)->unique()->values();
     }
