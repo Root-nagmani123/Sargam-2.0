@@ -513,7 +513,7 @@ class StudentMedicalExemptionController extends Controller
             'course_master_pk' => 'required|numeric',
             'student_master_pk' => 'required|numeric',
             'employee_master_pk' => 'required|numeric',
-            'exemption_category_master_pk' => 'nullable|numeric',
+            'exemption_category_master_pk' => 'required|numeric',
             'opd_category' => 'required|string|max:50',
             'arrival_date' => 'required|date',
             'arrival_time' => 'nullable',
@@ -721,8 +721,8 @@ class StudentMedicalExemptionController extends Controller
         $validated = $request->validate([
             'course_master_pk' => 'required|numeric',
             'student_master_pk' => 'required|numeric',
-            'employee_master_pk' => 'nullable|numeric',
-            'exemption_category_master_pk' => 'nullable|numeric',
+            'employee_master_pk' => 'required|numeric',
+            'exemption_category_master_pk' => 'required|numeric',
             'opd_category' => 'required|string|max:50',
             'arrival_date' => 'required|date',
             'arrival_time' => 'nullable',
@@ -738,6 +738,7 @@ class StudentMedicalExemptionController extends Controller
         ], [
             'course_master_pk.required' => 'Please select a course.',
             'student_master_pk.required' => 'Please select an officer trainee.',
+            'employee_master_pk.required' => 'The treating doctor is required.',
             'exemption_category_master_pk.required' => 'Please select an exemption category.',
             'exemption_medical_speciality_pk.required' => 'Please select a medical speciality.',
             'opd_category.required' => 'Please select Medical Case.',

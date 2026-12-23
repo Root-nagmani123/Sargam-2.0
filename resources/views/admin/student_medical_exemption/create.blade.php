@@ -138,8 +138,8 @@
                 <div class="row g-3">
                     <div class="col-md-4">
                         <div class="sme-field">
-                            <label class="form-label">Exemption Category</label>
-                            <select name="exemption_category_master_pk" id="smeExemptionCategory" class="form-select">
+                            <label class="form-label">Exemption Category <span class="text-danger">*</span></label>
+                            <select name="exemption_category_master_pk" id="smeExemptionCategory" class="form-select" required>
                                 <option value="">Select Category</option>
                                 @foreach($categories as $cat)
                                 <option value="{{ $cat->pk }}" {{ old('exemption_category_master_pk') == $cat->pk ? 'selected' : '' }}>
