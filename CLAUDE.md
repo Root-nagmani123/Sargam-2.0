@@ -18,6 +18,28 @@ Each COE change gets a line here; the details live in its section below.
   Drive's "Manage in Award Master" now opens it. **Migration `2026_12_24_000001_add_coe_award_master_menu`**
   (menu row under the container; run on dev by `--path`). Tests: `CoeMedalPrizePagesTest::test_award_master_lists_each_course_types_awards_as_the_drives_count_them`.
 
+- **2026-12-23: Venue Allocation invigilators: three roles, each listing its own employees.** Client
+  (query supplied). Add / Edit Invigilators has **Chief Invigilator**, **Assistant Invigilator** and
+  **MTS** only (the "Invigilator" role is gone; rows saved with it are no longer read, shown or counted).
+  Every role holds an `employee_master` row (`employee_pk`), active only (plus whoever a room already
+  holds): Chief = `emp_group_pk` 1 / 2, Assistant = `designation_master_pk` LDC 1463984278 / UDC
+  1830666402 / Assistant 1581299329, MTS = 1053070059 (`INVIGILATOR_ROLES` `groups` / `designations`,
+  `roleOptions()`; the dialog JSON sends `people` per role, `busy` = day => [employee pks]). Chief /
+  Assistant rows saved before as a faculty (`faculty_pk`) read as that faculty's `employee_master_pk`
+  (`invigilatorsOf()`, `whereEmployee()`); a faculty with none drops out. One role per person per room
+  and one room a day now span all three roles. Login = the employee pk (My Invigilation Duty, Cancel
+  Duty, bells). Tests: `CoeVenueAllocationFlowTest` (invigilator tests use employees).
+
+- **2026-12-22: Venue Allocation seats only the OTs given to the paper's faculty.** Tester: Map Seating
+  Plan's Select Roll Number offered the whole course (559) though drive setup gave the faculty a few OTs.
+  Each paper now seats the OTs its Faculty / Sub-coordinators were given at drive setup (roll numbers or
+  the subject's UPC; `ResultMarksService::paperStudents()`, null = every OT: no evaluator, or one with no
+  codes, as on Result Entry / Attendance Records). `drive()` sends them as the component's `only` (the
+  dialog already narrowed re-exams with it); OT Count / Laptop Required / the picker = the OTs any paper
+  of the drive seats. `checkManualRooms` and `allocationInput` (system seating, "every OT needs a seat")
+  use the same set (`seatedOnly()`: re-exam OTs, else the paper's). Plans mapped before are unchanged.
+  Tests: `CoeVenueAllocationPaperOtsTest`.
+
 - **2026-12-23: Medal & Prize Management (design pages).** Figma "Award Drives, Review & Prize Winners List
   (COE)" and "Section Nominations – Training Induction & CRS". **Design only, as COE Reports**: Figma sample
   data in the views, nothing read or saved; buttons that would save / send / download show "Coming soon"
@@ -1871,8 +1893,9 @@ system row excluded); the subject's faculty writes them all.
   scriber OTs, seat gap first. The seat becomes `is_manual`; the OT's
   `coe_seat_plan_venue_ots` listing follows them. Other OTs are not re-seated.
 - **Invigilators** (`coe_seat_plan_venue_invigilator_members`, one row per person, since 2026-12-18):
-  several Chief / Invigilator / Assistant (faculty) per room, one MTS (employee); read with
-  `invigilatorsOf()`, never the old `coe_seat_plan_venue_invigilators` columns.
+  several Chief / Assistant per room, one MTS, all employees of the role's group / designation
+  (2026-12-23, `INVIGILATOR_ROLES`); read with `invigilatorsOf()`, never the old
+  `coe_seat_plan_venue_invigilators` columns.
 - Saving is **blocked if any OT is left without a seat**; freeze (publish) also needs
   zero unseated. Manual rows hide OTs/rooms already picked in other rows (client-side,
   re-checked on the server). **Unfreeze** (COE / Super Admin, 2026-12-07) reopens a frozen plan.
