@@ -21,8 +21,8 @@ use Maatwebsite\Excel\Facades\Excel;
  * The OT is taken from the session, never the request, and sees only the courses they
  * belong to (active enrolment or an active House) whose office bearers are live: a
  * published order or a copy from another course. There is no edit, copy or history here:
- * the change history carries reasons and remarks meant for administrators. L-05 (BRD v1.2):
- * no download or print of the list, which carries contacts; the published orders stay.
+ * the change history carries reasons and remarks meant for administrators. The list, with
+ * its contacts, can be printed or downloaded (PDF or Excel), as on every other list page.
  */
 class OtOfficeBearerController extends Controller
 {
