@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -23,6 +24,44 @@ class IdleTimeout
     public const KEEP_ALIVE_ROUTE = 'idle-timeout.keep-alive';
 
     public const SIGN_OUT_ROUTE = 'idle-timeout.sign-out';
+
+    /** Cache key prefix of a session id ended by an idle sign-out (hashed, never stored raw). */
+    private const REVOKED_PREFIX = 'idle_timeout.revoked.';
+
+    /**
+     * Remembers that this session id was signed out. invalidate() deletes the stored session,
+     * but a request of the same browser that loaded it a moment earlier (the header poll, a
+     * second tab) writes it back when it finishes, with the old id and still signed in.
+     * EnforceIdleLimit refuses an id on this list, whatever the session driver. Kept for the
+     * session lifetime: a stored session that sees no request for that long has expired anyway,
+     * and every request it does see meets the check first.
+     */
+    public static function revoke(string $sessionId): void
+    {
+        if ($sessionId === '') {
+            return;
+        }
+        try {
+            Cache::put(self::REVOKED_PREFIX.hash('sha256', $sessionId), true, self::sessionLimitSeconds() + 60);
+        } catch (Throwable $e) {
+            report($e); // the sign-out itself still happens
+        }
+    }
+
+    /** Whether this session id was ended by an idle sign-out (false if the cache is down). */
+    public static function isRevoked(string $sessionId): bool
+    {
+        if ($sessionId === '') {
+            return false;
+        }
+        try {
+            return Cache::has(self::REVOKED_PREFIX.hash('sha256', $sessionId));
+        } catch (Throwable $e) {
+            report($e);
+
+            return false;
+        }
+    }
 
     /** The screen a route name belongs to (config idle_timeout.screen_routes), or null. */
     public static function screenForRoute(?string $routeName): ?string

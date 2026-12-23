@@ -30,6 +30,12 @@ class EnforceIdleLimit
             return $next($request);
         }
 
+        // A session id already ended by an idle sign-out, written back by a request that was
+        // still running at the time (IdleTimeout::revoke): end it again.
+        if (IdleTimeout::isRevoked($request->session()->getId())) {
+            return $this->signOut($request, null, null);
+        }
+
         $name = optional($request->route())->getName();
         if ($name === IdleTimeout::SIGN_OUT_ROUTE) {
             return $next($request); // ends the session itself, with its own message
@@ -90,6 +96,7 @@ class EnforceIdleLimit
             'route' => optional($request->route())->getName(),
         ]);
 
+        IdleTimeout::revoke($request->session()->getId());
         Auth::logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();

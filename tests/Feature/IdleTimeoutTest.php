@@ -190,6 +190,51 @@ class IdleTimeoutTest extends TestCase
         $this->get('/__idle-probe/screen')->assertRedirect(route('login'));
     }
 
+    /**
+     * The race behind round-1 F-002: a request of the same browser that loaded the session just
+     * before the sign-out (the header poll, another tab) writes it back afterwards, under the old
+     * id and still signed in. Replayed at the session store: the old payload is written back after
+     * the sign-out, then a request arrives with the old session cookie. It must be refused.
+     */
+    public function test_a_session_written_back_after_the_sign_out_is_refused(): void
+    {
+        $this->signInThroughTheSession();
+        $this->get('/__idle-probe/other')->assertOk();
+        $this->assertAuthenticated();
+
+        $store = app('session')->driver();
+        $oldId = $store->getId();
+        $loadedByTheLateRequest = $store->getHandler()->read($oldId);
+        $this->assertNotSame('', $loadedByTheLateRequest);
+
+        // The browser sends its session cookie with the sign-out (fetch credentials: same-origin);
+        // the test client sends cookies on a JSON request only withCredentials().
+        $this->withCookie(config('session.cookie'), $oldId)->withCredentials()
+            ->postJson(route('idle-timeout.sign-out'), ['screen' => 'student_medical_exemption'])->assertOk();
+        $this->assertGuest();
+        $this->assertNotSame($oldId, $store->getId()); // invalidate() moved the session to a new id
+
+        $store->getHandler()->write($oldId, $loadedByTheLateRequest); // the late request finishes
+        app('auth')->forgetGuards(); // a fresh request: the user comes only from the session
+
+        $this->withCookie(config('session.cookie'), $oldId)
+            ->get('/__idle-probe/other')
+            ->assertRedirect(route('login'));
+        $this->assertGuest();
+    }
+
+    /** Signed in the way a real request is: the user id in the session, not actingAs(). */
+    private function signInThroughTheSession(): void
+    {
+        $user = User::query()->whereIn('pk', fn ($q) => $q->select('model_id')->from('model_has_roles')
+            ->join('roles', 'roles.id', '=', 'model_has_roles.role_id')
+            ->where('roles.name', 'Super Admin'))->first();
+        if (! $user) {
+            $this->markTestSkipped('No Super Admin user.');
+        }
+        $this->withSession([app('auth')->guard()->getName() => $user->getAuthIdentifier()]);
+    }
+
     public function test_an_expired_json_request_is_401_with_the_sign_in_address(): void
     {
         $this->signIn();

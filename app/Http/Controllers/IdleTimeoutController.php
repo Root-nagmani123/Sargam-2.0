@@ -48,6 +48,7 @@ class IdleTimeoutController extends Controller
             'ip' => $request->ip(),
         ]);
 
+        IdleTimeout::revoke($request->session()->getId());
         Auth::logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();
