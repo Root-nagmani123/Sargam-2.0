@@ -18,8 +18,14 @@
  * the server is asked once more (activity elsewhere cancels the sign-out); then the screen
  * is covered, the server signs the user out (POST signOutUrl) and, only once it has
  * confirmed, the page and the other open tabs go to the sign-in page. A failed sign-out is
- * retried and never reported as done. If a ping finds the session already gone (computer
- * asleep, signed out elsewhere) the page goes to the sign-in page.
+ * retried and never reported as done. If a ping finds the session already gone (401: computer
+ * asleep, signed out elsewhere) the page and the other tabs go to the sign-in page. A 419 only
+ * means this tab's token is stale (for example the user signed in again in another tab), so
+ * only this tab reloads; the other tabs are left alone.
+ *
+ * The timer counts from the moment the browser started loading the page, which is never later
+ * than the server's own start, and a response to the warning is reported to the server at once,
+ * so the screen is never signed out by the server after the user chose to stay.
  */
 (function (window, document) {
     'use strict';
@@ -29,6 +35,19 @@
     var EVENTS = ['mousemove', 'mousedown', 'keydown', 'wheel', 'scroll', 'touchstart', 'input'];
     var WRITE_EVERY_MS = 2000;
     var running = null;
+
+    // When the browser started loading this page: never later than the server handling the
+    // request, so this tab's limit never ends after the server's.
+    function pageStart() {
+        var now = Date.now();
+        try {
+            var origin = window.performance && Number(window.performance.timeOrigin);
+            if (origin > 0 && origin <= now) {
+                return Math.floor(origin);
+            }
+        } catch (e) { /* no Performance API */ }
+        return now;
+    }
 
     function readShared() {
         try {
@@ -120,11 +139,13 @@
         var warnMs = Math.min(Math.max(Number(opts.warnSeconds) || 60, 5) * 1000, Math.floor(timeoutMs / 2));
         var pingMs = Math.max(Number(opts.keepAliveSeconds) || 300, 30) * 1000;
         var ui = build(opts);
-        var last = Date.now();
+        var last = pageStart();
         var lastWrite = 0;
         var lastPing = Date.now();
         var serverLast = 0;       // last real activity anywhere, as the server last reported it
         var pinging = false;
+        var pingAgain = false;    // activity reported while a ping was already on its way
+        var reloading = false;
         var confirming = false;
         var signOutTries = 0;
         var warned = false;
@@ -170,7 +191,40 @@
             }
             if (warned) {
                 hideWarning();
+                reportNow(); // the user chose to stay: tell the server before its limit runs out
             }
+        }
+
+        function reportNow() {
+            if (pinging) {
+                pingAgain = true;
+            } else {
+                keepAlive();
+            }
+        }
+
+        function afterPing() {
+            pinging = false;
+            if (pingAgain && !done) {
+                pingAgain = false;
+                keepAlive();
+            }
+        }
+
+        // This tab's CSRF token no longer matches the session (419): the session may well be
+        // alive (signed in again elsewhere), so reload this tab only and tell no other tab.
+        function reloadStale() {
+            if (reloading) {
+                return;
+            }
+            reloading = true;
+            done = true;
+            window.clearInterval(timer);
+            ui.warn.hidden = true;
+            ui.cover.textContent = 'Your sign-in has changed. Reloading this page…';
+            ui.cover.hidden = false;
+            announce();
+            window.location.reload();
         }
 
         function lastActivity() {
@@ -198,7 +252,8 @@
         }
 
         // Keeps the session stored and reports activity since the previous ping (active=1);
-        // the answer carries the server's idle time. A 401 / 419 means the session has ended.
+        // the answer carries the server's idle time. A 401 means the session has ended; a 419
+        // means only that this tab's token is stale.
         // then(result): result is true when the server answered, false otherwise.
         function keepAlive() {
             if (done || pinging || !opts.keepAliveUrl) {
@@ -211,8 +266,12 @@
             lastPing = sentAt;
 
             return post(opts.keepAliveUrl, { active: active }).then(function (res) {
-                pinging = false;
-                if (res.status === 401 || res.status === 419) {
+                afterPing();
+                if (res.status === 419) {
+                    reloadStale();
+                    return false;
+                }
+                if (res.status === 401) {
                     if (!done) {
                         stop();
                         writeShared(OUT_KEY, Date.now());
@@ -226,12 +285,13 @@
                 return res.json().then(function (data) {
                     var idle = Number(data && data.idle);
                     if (idle >= 0) {
-                        serverLast = Math.max(serverLast, sentAt - idle * 1000);
+                        // The server counts whole seconds, rounded down: take the earlier end.
+                        serverLast = Math.max(serverLast, sentAt - (idle + 1) * 1000);
                     }
                     return true;
                 });
             }).catch(function () {
-                pinging = false; // offline for a moment: the next ping tries again
+                afterPing(); // offline for a moment: the next ping tries again
                 return false;
             });
         }
@@ -252,7 +312,11 @@
             signOutTries++;
 
             post(opts.signOutUrl).then(function (res) {
-                if (res.status === 401 || res.status === 419) {
+                if (res.status === 419) {
+                    reloadStale(); // stale token: the session may be alive in another tab
+                    return;
+                }
+                if (res.status === 401) {
                     signedOut(); // already signed out on the server
                     return;
                 }
@@ -338,7 +402,7 @@
             }
         });
 
-        writeShared(LAST_KEY, last);
+        writeShared(LAST_KEY, Math.max(last, readShared()));
         timer = window.setInterval(tick, 1000);
 
         running = { touch: touch, signOut: signOut, keepAlive: keepAlive, timeoutMs: timeoutMs, warnMs: warnMs, pingMs: pingMs };
