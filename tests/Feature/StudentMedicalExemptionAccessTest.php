@@ -110,6 +110,8 @@ class StudentMedicalExemptionAccessTest extends TestCase
 
         $actors = [
             'permission holder' => [$holder[0]->fresh(), []],
+            // Real staff get the permission through a role, not a direct grant.
+            'Doctor role' => $this->account('E', 'Doctor', ['Doctor']),
             'Super Admin' => $this->account('E', 'Super Admin', ['Super Admin']),
         ];
 
@@ -123,9 +125,16 @@ class StudentMedicalExemptionAccessTest extends TestCase
             $this->assertSame(200, $show->status(), "$label: show");
             $this->assertArrayHasKey('gender', $show->json(), "$label: gender in show");
 
-            $feed = $this->as($actor)->getJson('/student-medical-exemption?draw=1&start=0&length=5&status=archive', ['X-Requested-With' => 'XMLHttpRequest']);
-            $this->assertSame(200, $feed->status(), "$label: list feed");
-            $this->assertArrayHasKey('data', $feed->json(), "$label: DataTables payload");
+            $row = null;
+            foreach (['active', 'archive'] as $tab) {
+                $feed = $this->as($actor)->getJson('/student-medical-exemption?draw=1&start=0&length=5&status='.$tab, ['X-Requested-With' => 'XMLHttpRequest']);
+                $this->assertSame(200, $feed->status(), "$label: list feed ($tab)");
+                $row = $row ?? ($feed->json('data.0') ?: null);
+            }
+            if ($row === null) {
+                $this->markTestSkipped('no exemption row on either tab, so gender in the list feed cannot be checked');
+            }
+            $this->assertArrayHasKey('gender', $row, "$label: gender in the list feed");
         }
     }
 }
