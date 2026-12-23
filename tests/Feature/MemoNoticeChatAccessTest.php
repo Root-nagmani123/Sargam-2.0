@@ -276,6 +276,24 @@ class MemoNoticeChatAccessTest extends TestCase
         ], $this->probeMessages());
     }
 
+    /** The staff conversation page shows the close/conclusion fields only to notice/memo managers. */
+    public function test_the_close_fields_render_only_for_managers(): void
+    {
+        $notice = $this->noticeFor($this->otherStudentPk($this->trainee()));
+        $page = fn (User $u, array $roles) => $this->as($u, $roles)
+            ->get(route('memo.notice.management.conversation', [$notice, 'notice']))->assertOk();
+
+        $page($this->staffLogin(true), ['Faculty'])
+            ->assertSee('<input type="hidden" name="status" value="1">', false)
+            ->assertDontSee('name="conclusion_type"', false)
+            ->assertDontSee('name="mark_of_deduction"', false)
+            ->assertDontSee('>CLOSED</option>', false);
+
+        $page($this->staffWithRole('Super Admin'), ['Super Admin'])
+            ->assertSee('name="conclusion_type"', false)
+            ->assertSee('>CLOSED</option>', false);
+    }
+
     /** PR #431 F-003: staff need a notice/memo management role or Faculty to open or post. */
     public function test_staff_without_a_memo_notice_management_role_are_refused(): void
     {

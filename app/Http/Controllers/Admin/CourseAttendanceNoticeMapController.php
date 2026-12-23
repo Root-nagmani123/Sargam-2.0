@@ -1247,7 +1247,10 @@ $memo_conclusion_master = collect(); // default empty collection
     });
 
 // print_r($memoNotice);die;
-    return view('admin.courseAttendanceNoticeMap.conversation', compact('id', 'memoNotice', 'type', 'memo_conclusion_master','template_details', 'sessionRows'));
+    // Closing / concluding is managers-only (enforced in memo_notice_conversation); hide those fields otherwise.
+    $canCloseMemoNotice = $this->userCanManageMemoNotice();
+
+    return view('admin.courseAttendanceNoticeMap.conversation', compact('id', 'memoNotice', 'type', 'memo_conclusion_master','template_details', 'sessionRows', 'canCloseMemoNotice'));
 }
 
 function conversation_bkp($id,$type){
