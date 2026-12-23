@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Support\IdleTimeout;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 
@@ -17,15 +16,23 @@ use Illuminate\Support\Facades\Log;
  */
 class IdleTimeoutController extends Controller
 {
-    public function keepAlive(Request $request): Response
+    /**
+     * EnforceIdleLimit has already applied the screen's limit and, when the ping reports
+     * activity (active=1), recorded it. Answers how long the user has been idle by the
+     * server's clock, which includes requests from every other page of the app.
+     */
+    public function keepAlive(Request $request): JsonResponse
     {
-        // The request itself renews the session; refuse a screen that has no inactivity time,
-        // so the ping cannot keep a session open from anywhere else.
+        // Unknown keys are refused; any signed-in client may still post a known one.
         if (IdleTimeout::minutes((string) $request->input('screen', '')) === null) {
             abort(422);
         }
 
-        return response()->noContent();
+        $active = $request->session()->get(IdleTimeout::ACTIVE_KEY);
+
+        return response()->json([
+            'idle' => is_int($active) ? max(0, now()->getTimestamp() - $active) : 0,
+        ]);
     }
 
     public function signOut(Request $request): JsonResponse
