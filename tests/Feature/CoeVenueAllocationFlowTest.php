@@ -319,7 +319,7 @@ class CoeVenueAllocationFlowTest extends TestCase
     /** A paper that takes no invigilators, so a plan can be frozen without assigning any. */
     private function noInvigilatorsNeeded(): void
     {
-        DB::table('examination_drive_component_maps')->where('id', $this->componentMapId)->update(['exam_type' => 'Offline Objective']);
+        DB::table('examination_drive_component_maps')->where('id', $this->componentMapId)->update(['exam_mode' => 'Offline', 'exam_type' => 'MCQs']);
     }
 
     public function test_change_room_is_refused_on_a_frozen_plan(): void
@@ -408,7 +408,7 @@ class CoeVenueAllocationFlowTest extends TestCase
     public function test_freeze_needs_an_invigilator_in_every_room(): void
     {
         [[$chief], ] = $this->people();
-        DB::table('examination_drive_component_maps')->where('id', $this->componentMapId)->update(['exam_type' => 'Online Descriptive']);
+        DB::table('examination_drive_component_maps')->where('id', $this->componentMapId)->update(['exam_type' => 'Descriptive']);
         $this->map()->assertOk();
         $room = $this->planVenue()->pk;
 
@@ -652,7 +652,7 @@ class CoeVenueAllocationFlowTest extends TestCase
     public function test_invigilators_are_saved_and_shown_again(): void
     {
         [[$chief, $invigilator], $mts] = $this->people();
-        DB::table('examination_drive_component_maps')->where('id', $this->componentMapId)->update(['exam_type' => 'Online Objective']);
+        DB::table('examination_drive_component_maps')->where('id', $this->componentMapId)->update(['exam_mode' => 'Online', 'exam_type' => 'MCQs']);
         $this->map()->assertOk();
         $room = $this->planVenue()->pk;
 
@@ -690,7 +690,7 @@ class CoeVenueAllocationFlowTest extends TestCase
             $this->markTestSkipped('Needs four active faculty.');
         }
         [$a, $b, $c, $d] = $faculty;
-        DB::table('examination_drive_component_maps')->where('id', $this->componentMapId)->update(['exam_type' => 'Online Descriptive']);
+        DB::table('examination_drive_component_maps')->where('id', $this->componentMapId)->update(['exam_type' => 'Descriptive']);
         $this->map()->assertOk();
         $room = $this->planVenue()->pk;
 
@@ -731,7 +731,7 @@ class CoeVenueAllocationFlowTest extends TestCase
         if (! $f) {
             $this->markTestSkipped('Needs an active faculty with a login.');
         }
-        DB::table('examination_drive_component_maps')->where('id', $this->componentMapId)->update(['exam_type' => 'Online Descriptive']);
+        DB::table('examination_drive_component_maps')->where('id', $this->componentMapId)->update(['exam_type' => 'Descriptive']);
         $this->map()->assertOk();
         $room = $this->planVenue()->pk;
         $bells = fn () => DB::table('notifications')->where('receiver_user_id', $f->user_id)->where('type', 'coe_invigilation')
@@ -755,7 +755,7 @@ class CoeVenueAllocationFlowTest extends TestCase
     public function test_one_person_cannot_hold_two_roles_or_two_rooms_of_a_paper(): void
     {
         [[$chief], ] = $this->people();
-        DB::table('examination_drive_component_maps')->where('id', $this->componentMapId)->update(['exam_type' => 'Online Objective']);
+        DB::table('examination_drive_component_maps')->where('id', $this->componentMapId)->update(['exam_mode' => 'Online', 'exam_type' => 'MCQs']);
         $second = $this->addRoom('PHPUNIT2', 5);
         $this->map(['venue_ids' => [$this->venueId, $second]])->assertOk();
         [$a, $b] = SeatPlanVenue::whereIn('venue_id', [$this->venueId, $second])->orderBy('venue_id')->pluck('pk')->all();
@@ -775,7 +775,7 @@ class CoeVenueAllocationFlowTest extends TestCase
     {
         [[$chief], ] = $this->people();
         DB::table('examination_drive_component_maps')->where('id', $this->componentMapId)
-            ->update(['exam_type' => 'Online Objective', 'exam_date' => '2026-11-11']);
+            ->update(['exam_mode' => 'Online', 'exam_type' => 'MCQs', 'exam_date' => '2026-11-11']);
         $this->map()->assertOk();
         $a = $this->planVenue();
         $plan = SeatPlan::find($a->seat_plan_pk);
@@ -804,7 +804,7 @@ class CoeVenueAllocationFlowTest extends TestCase
     public function test_a_frozen_plan_keeps_its_invigilators_and_takes_more(): void
     {
         [[$chief, $other], ] = $this->people();
-        DB::table('examination_drive_component_maps')->where('id', $this->componentMapId)->update(['exam_type' => 'Online Objective']);
+        DB::table('examination_drive_component_maps')->where('id', $this->componentMapId)->update(['exam_mode' => 'Online', 'exam_type' => 'MCQs']);
         $this->map()->assertOk();
         $room = $this->planVenue()->pk;
         $this->saveInvigilators([['id' => $room, 'chief' => $chief]])->assertOk();
@@ -837,7 +837,7 @@ class CoeVenueAllocationFlowTest extends TestCase
             $this->markTestSkipped('Needs an active faculty member with a login, another active faculty and a COE / Super Admin.');
         }
         DB::table('examination_drive_component_maps')->where('id', $this->componentMapId)
-            ->update(['exam_type' => 'Online Objective', 'exam_date' => now()->addDays(10)->toDateString()]);
+            ->update(['exam_mode' => 'Online', 'exam_type' => 'MCQs', 'exam_date' => now()->addDays(10)->toDateString()]);
         $this->map()->assertOk();
         $room = $this->planVenue()->pk;
         $this->saveInvigilators([['id' => $room, 'chief' => $chief, 'invigilator' => (int) $faculty->pk]])->assertOk();
@@ -883,7 +883,7 @@ class CoeVenueAllocationFlowTest extends TestCase
         if ($faculty === null) {
             $this->markTestSkipped('Needs an active faculty member with a login.');
         }
-        DB::table('examination_drive_component_maps')->where('id', $this->componentMapId)->update(['exam_type' => 'Online Objective']);
+        DB::table('examination_drive_component_maps')->where('id', $this->componentMapId)->update(['exam_mode' => 'Online', 'exam_type' => 'MCQs']);
         $this->map()->assertOk();
         $room = $this->planVenue()->pk;
         $this->saveInvigilators([['id' => $room, 'invigilator' => (int) $faculty->pk]])->assertOk();
@@ -974,7 +974,7 @@ class CoeVenueAllocationFlowTest extends TestCase
     public function test_an_offline_objective_paper_takes_no_invigilators(): void
     {
         [[$chief], ] = $this->people();
-        DB::table('examination_drive_component_maps')->where('id', $this->componentMapId)->update(['exam_type' => 'Offline Objective']);
+        DB::table('examination_drive_component_maps')->where('id', $this->componentMapId)->update(['exam_mode' => 'Offline', 'exam_type' => 'MCQs']);
         $this->map()->assertOk();
         $room = $this->planVenue()->pk;
 
@@ -987,18 +987,18 @@ class CoeVenueAllocationFlowTest extends TestCase
     public function test_an_online_objective_paper_takes_no_assistant_invigilator(): void
     {
         [[$chief, $other], $mts] = $this->people();
-        DB::table('examination_drive_component_maps')->where('id', $this->componentMapId)->update(['exam_type' => 'Online Descriptive']);
+        DB::table('examination_drive_component_maps')->where('id', $this->componentMapId)->update(['exam_type' => 'Descriptive']);
         $this->map()->assertOk();
         $room = $this->planVenue()->pk;
         $dialog = fn () => collect($this->actingAs($this->admin)->getJson(route('admin.coe.venue-allocation.invigilators', $room))
             ->assertOk()->json('subjects'))->flatMap(fn ($s) => $s['rooms'])->firstWhere('id', $room);
 
-        // Online Descriptive: all four roles.
+        // Descriptive: all four roles.
         $this->assertSame([], $dialog()['locked']);
         $this->saveInvigilators([['id' => $room, 'chief' => $chief, 'assistant' => $other, 'mts' => $mts]])->assertOk();
 
-        // Online Objective: no Assistant Invigilator; one saved earlier shows empty.
-        DB::table('examination_drive_component_maps')->where('id', $this->componentMapId)->update(['exam_type' => 'Online Objective']);
+        // Online + MCQs: no Assistant Invigilator; one saved earlier shows empty.
+        DB::table('examination_drive_component_maps')->where('id', $this->componentMapId)->update(['exam_mode' => 'Online', 'exam_type' => 'MCQs']);
         $mine = $dialog();
         $this->assertSame(['assistant'], $mine['locked']);
         $this->assertSame([[$chief], [], [$mts]], [$mine['chief'], $mine['assistant'], $mine['mts']]);

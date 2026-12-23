@@ -92,7 +92,7 @@ class CoeOmrMarksFlowTest extends TestCase
                 'component_master_pk' => $this->components[$c], 'max_marks' => 50, 'passing_marks' => 40,
                 'source' => $source, 'weightage' => 50,
                 'exam_date' => now()->subDays(3)->toDateString(), 'exam_end_date' => now()->subDays(2)->toDateString(),
-                'exam_mode' => 'Offline', 'exam_type' => 'Offline Objective', 'created_date' => now(),
+                'exam_mode' => 'Offline', 'exam_type' => 'MCQs', 'created_date' => now(),
             ]);
         }
 
@@ -239,7 +239,7 @@ class CoeOmrMarksFlowTest extends TestCase
         $row = fn (string $c, string $source) => [
             'component' => $name($c), 'max_marks' => 50, 'source' => $source, 'weightage' => 30,
             'exam_date' => now()->subDays(3)->toDateString(), 'exam_end_date' => now()->subDays(2)->toDateString(),
-            'exam_mode' => 'Offline', 'exam_type' => 'Offline Objective',
+            'exam_mode' => 'Offline', 'exam_type' => 'MCQs',
         ];
         $save = fn (array $rows) => $this->actingAs($this->admin)
             ->putJson(route('admin.coe.examination-drive.components.save', $this->drive->id), [

@@ -5,7 +5,7 @@ namespace App\Support\COE;
 use Illuminate\Validation\ValidationException;
 
 /**
- * The answer key of an objective paper (exam type Online / Offline Objective, 2026-12-16;
+ * The answer key of an objective paper (exam type MCQs since 2026-12-23, was Online / Offline Objective; 2026-12-16;
  * Figma "Add Question Paper" → Answer Key). `question_papers.answer_key` holds the correct
  * option (A–D) of each numbered question, per set letter, in the order the questions stand:
  * {"A": ["B", "D", …], "B": […]}. Same questions in a different order (and a single paper)
@@ -27,10 +27,13 @@ class AnswerKey
     {
     }
 
-    /** Whether a component's exam type takes an answer key: Online Objective, Offline Objective. */
+    /**
+     * Whether a component's exam type takes an answer key: MCQs only (Component Exam Type
+     * Master, 2026-12-23; was Online / Offline Objective). "MCQs and Descriptive" takes none.
+     */
     public static function isObjective(?string $examType): bool
     {
-        return stripos((string) $examType, 'objective') !== false;
+        return \App\Models\COE\ComponentExamType::takesAnswerKey($examType);
     }
 
     /** " · with answer key", for the question paper logs. */

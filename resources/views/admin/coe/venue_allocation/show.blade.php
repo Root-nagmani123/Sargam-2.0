@@ -168,7 +168,7 @@
             <section class="vsp-inv" aria-labelledby="vspInvTitle">
                 <div class="vsp-inv__title" id="vspInvTitle">Invigilators</div>
                 @if (! $allocation['takes_invigilators'])
-                    <div class="small text-muted">An Offline Objective paper takes no invigilators.</div>
+                    <div class="small text-muted">An offline MCQs paper takes no invigilators.</div>
                 @elseif (collect($allocation['invigilators'])->pluck('name')->filter()->isEmpty())
                     <div class="small text-muted">No invigilators added yet — use Add Invigilators on the Venue Allocation list.</div>
                 @else

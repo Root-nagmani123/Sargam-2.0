@@ -2157,6 +2157,17 @@ Route::middleware(['auth'])->prefix('admin/coe')->name('admin.coe.')->group(func
         ->name('examination-type.toggle-status');
     Route::delete('examination-type/{id}', [\App\Http\Controllers\Admin\COE\ExaminationTypeController::class, 'destroy'])
         ->name('examination-type.destroy');
+    // Component Exam Type Master (MCQs, Descriptive, …), 2026-12-23. Auth only, as the other masters.
+    Route::get('component-exam-type', [\App\Http\Controllers\Admin\COE\ComponentExamTypeController::class, 'index'])
+        ->name('component-exam-type.index');
+    Route::get('component-exam-type/export/{format}', [\App\Http\Controllers\Admin\COE\ComponentExamTypeController::class, 'export'])
+        ->whereIn('format', ['csv', 'excel', 'pdf', 'print'])->name('component-exam-type.export');
+    Route::post('component-exam-type', [\App\Http\Controllers\Admin\COE\ComponentExamTypeController::class, 'store'])
+        ->name('component-exam-type.store');
+    Route::patch('component-exam-type/{id}/toggle-status', [\App\Http\Controllers\Admin\COE\ComponentExamTypeController::class, 'toggleStatus'])
+        ->name('component-exam-type.toggle-status');
+    Route::delete('component-exam-type/{id}', [\App\Http\Controllers\Admin\COE\ComponentExamTypeController::class, 'destroy'])
+        ->name('component-exam-type.destroy');
     Route::get('examination-term', [\App\Http\Controllers\Admin\COE\ExaminationTermController::class, 'index'])
         ->name('examination-term.index');
     Route::get('examination-term/export/{format}', [\App\Http\Controllers\Admin\COE\ExaminationTermController::class, 'export'])

@@ -10,6 +10,7 @@ use App\DataTables\ExaminationDriveFacultyDataTable;
 use App\Http\Controllers\Concerns\ExportsMasterGrid;
 use App\Http\Controllers\Admin\COE\Concerns\CachesIndexPage;
 use App\Http\Controllers\Controller;
+use App\Models\COE\ComponentExamType;
 use App\Models\COE\ParticipantCode;
 use App\Models\COE\RollNumberAllocation;
 use App\Models\ComponentMaster;
@@ -68,27 +69,20 @@ class ExaminationDriveController extends Controller
     // 'Gyan': marks fetched from Gyan (Moodle) — see App\Services\COE\Gyan\GyanMarksService.
     public const SOURCES      = ['Faculty', 'Sargam', 'Sargam 2.0', OmrMarks::SOURCE, 'Gyan'];
     public const EXAM_MODES   = ['Online', 'Offline', 'Offline & Online'];
-    public const COMPONENT_EXAM_TYPES = ['Online Objective', 'Offline Objective', 'Online Descriptive', 'Offline Descriptive'];
-
     /**
-     * Exam Types a component may take for its Exam Mode: Online -> the Online types, Offline ->
-     * the Offline types, Offline & Online (or anything else) -> all. Matched on the type's first
-     * word, so a new "Online ..." / "Offline ..." type falls into place by itself. The faculty
-     * setup page filters its dropdown with the same rule.
+     * Exam Types a component of this drive may take (2026-12-23: from Component Exam Type
+     * Master, whatever its Exam Mode): the active types, plus any type already saved on the
+     * drive's components, so a type deactivated later still shows and saves on them.
      *
      * @return list<string>
      */
-    public static function examTypesFor(?string $mode): array
+    private function componentExamTypes(ExaminationDrive $drive): array
     {
-        $prefix = match ($mode) {
-            'Online'  => 'Online ',
-            'Offline' => 'Offline ',
-            default   => null,
-        };
+        $saved = ExaminationDriveComponentMap::where('examination_drive_id', $drive->id)
+            ->whereNotNull('exam_type')->where('exam_type', '!=', '')
+            ->distinct()->pluck('exam_type')->map(fn ($t) => trim((string) $t))->all();
 
-        return $prefix === null
-            ? self::COMPONENT_EXAM_TYPES
-            : array_values(array_filter(self::COMPONENT_EXAM_TYPES, fn ($t) => str_starts_with($t, $prefix)));
+        return array_values(array_unique(array_merge(ComponentExamType::activeNames(), $saved)));
     }
 
 
@@ -656,7 +650,8 @@ class ExaminationDriveController extends Controller
             'rows.*.exam_start_at'  => ['sometimes', 'required', 'date_format:Y-m-d H:i'],
             'rows.*.exam_end_at'    => ['sometimes', 'required', 'date_format:Y-m-d H:i', 'after:rows.*.exam_start_at'],
             'rows.*.exam_mode'      => ['sometimes', 'required', 'string', Rule::in(self::EXAM_MODES)],
-            'rows.*.exam_type'      => ['sometimes', 'required', 'string', Rule::in(self::COMPONENT_EXAM_TYPES)],
+            // Component Exam Type Master (any Exam Mode), or the type a component already has.
+            'rows.*.exam_type'      => ['sometimes', 'required', 'string', Rule::in($this->componentExamTypes($drive))],
             // JSON-encoded string, not an array: jQuery drops an empty array from the
             // request, so "[]" (cleared) would be indistinguishable from "not sent".
             'rows.*.sub_faculty'    => ['nullable', 'string', 'json'],
@@ -713,14 +708,7 @@ class ExaminationDriveController extends Controller
                     . $drive->start_date->format('d-m-Y') . ' to ' . $drive->end_date->format('d-m-Y') . ').'], 422);
             }
         }
-        // Exam Type must suit the Exam Mode (examTypesFor()); checked where a page sends both.
-        foreach ($data['rows'] ?? [] as $row) {
-            if (filled($row['exam_type'] ?? null) && array_key_exists('exam_mode', $row)
-                && ! in_array($row['exam_type'], self::examTypesFor($row['exam_mode']), true)) {
-                return response()->json(['message' => "{$row['component']}: Exam Type {$row['exam_type']} does not match Exam Mode {$row['exam_mode']}. "
-                    . 'Choose one of: ' . implode(', ', self::examTypesFor($row['exam_mode'])) . '.'], 422);
-            }
-        }
+        // Exam Type and Exam Mode are independent (2026-12-23): any type with any mode.
         // Pending at CC: what was submitted stays; faculty may correct it, not remove it.
         if ($this->isSetupOwner($drive) && $drive->cc_status === ExaminationDrive::CC_PENDING) {
             $kept = collect($data['rows'] ?? [])->pluck('component')->all();
@@ -1812,7 +1800,8 @@ class ExaminationDriveController extends Controller
             // this subject's rows (set before the rule) so they still show.
             'faculty'     => $this->setupFacultyNames($drive, $subjectPk),
             'examModes'   => self::EXAM_MODES,
-            'componentExamTypes' => self::COMPONENT_EXAM_TYPES,
+            // Component Exam Type Master's active types (+ those saved on the drive), any Exam Mode.
+            'componentExamTypes' => $this->componentExamTypes($drive),
             // Select Roll Number / Select Unique Codes list the course's generated
             // roll numbers and Unique Participant Codes (COE › Roll Numbers / Unique Participant Code).
             'rollNumbers' => $rollNumbers,

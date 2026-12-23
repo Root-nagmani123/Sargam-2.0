@@ -596,22 +596,12 @@ $(function () {
             return '<option value="' + m + '"' + (m === sel ? ' selected' : '') + '>' + m + '</option>';
         }).join('');
     }
-    // Exam Types offered for an Exam Mode: Online -> Online types, Offline -> Offline types,
-    // both -> all (same rule as ExaminationDriveController::examTypesFor on save).
-    function typesForMode(mode) {
-        var prefix = mode === 'Online' ? 'Online ' : (mode === 'Offline' ? 'Offline ' : null);
-        return prefix === null ? EXAM_TYPES : EXAM_TYPES.filter(function (t) { return t.indexOf(prefix) === 0; });
-    }
-    function typeOptions(sel, mode) {
-        return '<option value="">Select</option>' + typesForMode(mode).map(function (t) {
-            return '<option value="' + t + '"' + (t === sel ? ' selected' : '') + '>' + t + '</option>';
+    // Exam Type: every type of Component Exam Type Master, whatever the Exam Mode (2026-12-23).
+    function typeOptions(sel) {
+        return '<option value="">Select</option>' + EXAM_TYPES.map(function (t) {
+            var v = $('<div>').text(t).html();
+            return '<option value="' + v + '"' + (t === sel ? ' selected' : '') + '>' + v + '</option>';
         }).join('');
-    }
-    // Rebuild a row's Exam Type list for its Exam Mode, keeping the choice if it still fits.
-    function syncExamType($row) {
-        var $type = $row.find('.fedc-sel-type'), mode = $row.find('.fedc-sel-mode').val();
-        var current = $type.val();
-        $type.html(typeOptions(typesForMode(mode).indexOf(current) !== -1 ? current : '', mode));
     }
 
     /* ── Exam Range: one flatpickr range per row; start/end kept as Y-m-d ── */
@@ -675,7 +665,7 @@ $(function () {
                 '<span class="fedc-exam-to">to</span>' +
                 '<input type="text" class="form-control fedc-exam-at fedc-exam-end" readonly placeholder="End: dd/mm/yyyy hh:mm" data-value="' + (DRIVE_RANGE[1] ? DRIVE_RANGE[1] + ' 23:59' : '') + '"></div></td>' +
             '<td><select class="form-select fedc-sel-mode">' + modeOptions(EXAM_MODES[0]) + '</select></td>' +
-            '<td><select class="form-select fedc-sel-type">' + typeOptions('', EXAM_MODES[0]) + '</select></td>' +
+            '<td><select class="form-select fedc-sel-type">' + typeOptions('') + '</select></td>' +
             '<td><div class="fedc-actions">' +
             '<button type="button" class="fedc-row-del fedc-row-del-btn" aria-label="Remove row"><i class="bi bi-dash"></i></button>' +
             '<button type="button" class="fedc-row-add fedc-row-add-btn" aria-label="Add row"><i class="bi bi-plus"></i></button>' +
@@ -721,9 +711,6 @@ $(function () {
         fedcToast('Unsaved Tentative Exam Range restored. Click Save to keep it.');
     }
     $body.find('.fedc-exam-at').each(function () { initDateTime(this); });
-    // Exam Type follows Exam Mode: filter saved rows now, and any row when its mode changes.
-    $body.find('.fedc-map-row').each(function () { syncExamType($(this)); });
-    $body.on('change', '.fedc-sel-mode', function () { syncExamType($(this).closest('.fedc-map-row')); });
 
     /* ── Add Component: "+ Add Component" in a Components list opens the popup; the new
        component is saved to Component Master and offered in every row's list. ── */

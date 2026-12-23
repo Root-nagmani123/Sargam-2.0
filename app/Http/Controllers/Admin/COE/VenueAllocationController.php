@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin\COE;
 use App\Http\Controllers\Admin\COE\Concerns\CachesIndexPage;
 use App\Http\Controllers\Concerns\ExportsMasterGrid;
 use App\Http\Controllers\Controller;
+use App\Models\COE\ComponentExamType;
 use App\Models\COE\SeatAllocation;
 use App\Models\COE\SeatPlan;
 use App\Models\COE\SeatPlanVenue;
@@ -58,14 +59,19 @@ class VenueAllocationController extends Controller
     /** Must match public/js/coe-seat-map.js — desks per row, per block. */
     private const SEAT_BLOCKS = ['A' => 4, 'B' => 13, 'C' => 6];
 
-    /** examination_drive_component_maps.exam_type that takes no invigilators. */
-    private const OFFLINE_OBJECTIVE = 'Offline Objective';
+    /*
+     * Invigilator rules by the component's Exam Mode + Exam Type (ComponentExamType, 2026-12-23;
+     * were the types Offline / Online Objective): Offline + MCQs takes no invigilators, Online +
+     * MCQs no Assistant Invigilator (disabled in Add Invigilators).
+     */
+    private const NO_INVIGILATORS = 'An offline MCQs paper takes no invigilators.';
 
-
-    /** Component exam type => the invigilator roles its rooms do not take (disabled in Add Invigilators). */
-    private const ROLES_NOT_TAKEN = [
-        'Online Objective' => ['assistant'],
-    ];
+    /** Query filter on `dcm`: rooms whose paper takes invigilators (not Offline + MCQs). */
+    private function takesInvigilatorsSql(): \Closure
+    {
+        return fn ($w) => $w->whereNull('dcm.exam_type')->orWhere('dcm.exam_type', '!=', ComponentExamType::MCQS)
+            ->orWhereNull('dcm.exam_mode')->orWhere('dcm.exam_mode', '!=', 'Offline');
+    }
 
     /**
      * Add Invigilators: request field (= coe_seat_plan_venue_invigilator_members.role), whether
@@ -999,7 +1005,7 @@ class VenueAllocationController extends Controller
             ->join('venue_master as vm', 'vm.venue_id', '=', 'spv.venue_id')
             ->leftJoin('examination_drive_component_maps as dcm', 'dcm.id', '=', 'sp.examination_drive_component_map_id')
             ->whereIn('spv.seat_plan_pk', $planPks ?: [0])
-            ->where(fn ($w) => $w->whereNull('dcm.exam_type')->orWhere('dcm.exam_type', '!=', self::OFFLINE_OBJECTIVE))
+            ->where($this->takesInvigilatorsSql())
             ->whereNotExists(fn ($q) => $q->from(self::INVIGILATORS . ' as inv')->whereColumn('inv.seat_plan_venue_pk', 'spv.pk'))
             ->orderBy('spv.display_order')
             ->get(['spv.seat_plan_pk', 'vm.venue_name'])
@@ -1053,9 +1059,9 @@ class VenueAllocationController extends Controller
 
         $component = $plan->examination_drive_component_map_id === null ? null
             : DB::table('examination_drive_component_maps')->where('id', $plan->examination_drive_component_map_id)
-                ->first(['examination_drive_id', 'exam_type']);
-        if ($component && $component->exam_type === self::OFFLINE_OBJECTIVE) {
-            return response()->json(['status' => 'error', 'message' => 'An Offline Objective paper takes no invigilators.'], 422);
+                ->first(['examination_drive_id', 'exam_type', 'exam_mode']);
+        if ($component && ComponentExamType::takesNoInvigilators($component->exam_mode, $component->exam_type)) {
+            return response()->json(['status' => 'error', 'message' => self::NO_INVIGILATORS], 422);
         }
         // A frozen plan opens too: only its empty roles can be filled (a duty cancelled, 2026-12-07).
 
@@ -1064,14 +1070,14 @@ class VenueAllocationController extends Controller
                 ->where('sp.course_master_pk', $plan->course_master_pk)
                 ->where('sp.batch', $plan->batch),
                 fn ($q) => $q->where('sp.pk', $plan->pk))
-            ->where(fn ($w) => $w->whereNull('dcm.exam_type')->orWhere('dcm.exam_type', '!=', self::OFFLINE_OBJECTIVE))
+            ->where($this->takesInvigilatorsSql())
             ->orderBy('sp.subject_name')
             ->orderBy('dcm.exam_date')
             ->orderBy('sp.exam_name')
             ->orderBy('sp.pk')
             ->orderBy('spv.display_order')
             ->get(['spv.pk', 'spv.seat_plan_pk', 'spv.venue_id', 'sp.examination_drive_component_map_id as map_id', 'sp.subject_name', 'sp.exam_name', 'sp.exam_date as plan_date', 'sp.status as plan_status',
-                'dcm.exam_date', 'dcm.exam_type', 'vm.venue_name',
+                'dcm.exam_date', 'dcm.exam_type', 'dcm.exam_mode', 'vm.venue_name',
                 // Exam time: the CC's confirmed slot, else the Tentative Exam Range's times.
                 DB::raw('COALESCE(dcm.proposed_start_at, dcm.exam_start_at) as starts_at'),
                 DB::raw('COALESCE(dcm.proposed_end_at, dcm.exam_end_at) as ends_at'),
@@ -1082,7 +1088,7 @@ class VenueAllocationController extends Controller
         $held = $this->invigilatorsOf($rooms->pluck('pk')->all());
         foreach ($rooms as $r) {
             $r->people = $held[(int) $r->pk] ?? [];
-            foreach (self::ROLES_NOT_TAKEN[$r->exam_type] ?? [] as $role) {
+            foreach (ComponentExamType::rolesNotTaken($r->exam_mode, $r->exam_type) as $role) {
                 $r->people[$role] = [];
             }
         }
@@ -1112,7 +1118,7 @@ class VenueAllocationController extends Controller
             'assistant' => $r->people['assistant'] ?? [],
             'mts' => $r->people['mts'] ?? [],
             // Roles this paper's exam type does not take: shown disabled.
-            'locked' => self::ROLES_NOT_TAKEN[$r->exam_type] ?? [],
+            'locked' => ComponentExamType::rolesNotTaken($r->exam_mode, $r->exam_type),
             // A frozen plan's room keeps who it has; people can only be added (MTS: when empty).
             'frozen' => (int) $r->plan_status === SeatPlan::STATUS_PUBLISHED,
         ])
@@ -1180,7 +1186,7 @@ class VenueAllocationController extends Controller
 
         $rooms = $this->invigilatorRooms()
             ->whereIn('spv.pk', array_map(fn ($r) => (int) $r['id'], $rows))
-            ->get(['spv.pk', 'sp.pk as plan_pk', 'sp.status as plan_status', 'sp.examination_drive_component_map_id as map_id', 'dcm.exam_type', 'vm.venue_name',
+            ->get(['spv.pk', 'sp.pk as plan_pk', 'sp.status as plan_status', 'sp.examination_drive_component_map_id as map_id', 'dcm.exam_type', 'dcm.exam_mode', 'vm.venue_name',
                 DB::raw('DATE(COALESCE(dcm.exam_date, sp.exam_date)) as day')])
             ->keyBy(fn ($r) => (int) $r->pk);
         $held = $this->invigilatorsOf($rooms->keys()->all());
@@ -1199,8 +1205,8 @@ class VenueAllocationController extends Controller
                 $errors["rows.{$i}.id"] = 'That room is no longer part of a seating plan.';
                 continue;
             }
-            if ($room->exam_type === self::OFFLINE_OBJECTIVE) {
-                $errors["rows.{$i}.id"] = 'An Offline Objective paper takes no invigilators.';
+            if (ComponentExamType::takesNoInvigilators($room->exam_mode, $room->exam_type)) {
+                $errors["rows.{$i}.id"] = self::NO_INVIGILATORS;
                 continue;
             }
             // Frozen plan: whoever is assigned stays; people may be added (a cancelled duty replaced).
@@ -1216,8 +1222,8 @@ class VenueAllocationController extends Controller
                 if ($row[$role] === []) {
                     continue;
                 }
-                if (in_array($role, self::ROLES_NOT_TAKEN[$room->exam_type] ?? [], true)) {
-                    $fail("rows.{$i}.{$role}", "An {$room->exam_type} paper takes no {$def['label']}.");
+                if (in_array($role, ComponentExamType::rolesNotTaken($room->exam_mode, $room->exam_type), true)) {
+                    $fail("rows.{$i}.{$role}", "An online MCQs paper takes no {$def['label']}.");
                     continue;
                 }
                 $people = $def['faculty'] ? $faculty : $mts;
@@ -1722,10 +1728,11 @@ class VenueAllocationController extends Controller
             'laptop_seats' => $room->laptop_seats,
             'scriber_seats' => $room->scriber_seats,
             'seats' => $seats->values(),
-            // An Offline Objective paper takes no invigilators; otherwise who is assigned, by role.
-            'takes_invigilators' => $plan->examination_drive_component_map_id === null
-                || DB::table('examination_drive_component_maps')->where('id', $plan->examination_drive_component_map_id)
-                    ->value('exam_type') !== self::OFFLINE_OBJECTIVE,
+            // An offline MCQs paper takes no invigilators; otherwise who is assigned, by role.
+            'takes_invigilators' => ($paper = $plan->examination_drive_component_map_id === null ? null
+                    : DB::table('examination_drive_component_maps')->where('id', $plan->examination_drive_component_map_id)
+                        ->first(['exam_mode', 'exam_type'])) === null
+                || ! ComponentExamType::takesNoInvigilators($paper->exam_mode, $paper->exam_type),
             'invigilators' => $this->roomInvigilators((int) $planVenue->pk),
         ];
     }
@@ -2563,7 +2570,7 @@ class VenueAllocationController extends Controller
                 'rp.room_scribers as scriber_capacity',
                 DB::raw('COALESCE(rp.building_name, eb.building_name) as building_name'),
                 DB::raw('COALESCE(rp.floor_name, ef.floor_name) as floor_name'),
-                'vsl.laptop_seats', 'vsl.scriber_seats', 'dcm.exam_type', 'ed.drive_name', 'dcm.examination_drive_id',
+                'vsl.laptop_seats', 'vsl.scriber_seats', 'dcm.exam_type', 'dcm.exam_mode', 'ed.drive_name', 'dcm.examination_drive_id',
                 DB::raw('EXISTS (SELECT 1 FROM ' . self::INVIGILATORS . ' inv WHERE inv.seat_plan_venue_pk = spv.pk) as has_invigilators')]);
 
         $counts = DB::table('coe_seat_allocations')
@@ -2609,9 +2616,9 @@ class VenueAllocationController extends Controller
                 'empty_laptop' => max(0, $availLaptop - $laptopReq),
                 'status' => (int) $r->status === SeatPlan::STATUS_PUBLISHED ? 'Frozen' : 'Pending',
                 'unallocated' => (int) $r->unallocated_count,
-                // Not for an Offline Objective paper. A frozen plan opens too: who it has stays,
+                // Not for an offline MCQs paper. A frozen plan opens too: who it has stays,
                 // people can be added (a cancelled duty replaced; several per role since 2026-12-18).
-                'invigilators' => $r->exam_type !== self::OFFLINE_OBJECTIVE,
+                'invigilators' => ! ComponentExamType::takesNoInvigilators($r->exam_mode, $r->exam_type),
                 // Add Invigilators becomes Edit Invigilators once someone is assigned.
                 'has_invigilators' => (bool) $r->has_invigilators,
                 // Rooms of this plan still without an invigilator: Freeze stays disabled until none.

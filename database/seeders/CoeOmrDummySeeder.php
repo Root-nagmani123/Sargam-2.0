@@ -51,7 +51,7 @@ class CoeOmrDummySeeder extends Seeder
                 'subject_name'         => 'Climate',
                 'component_name'       => 'Written',
                 'exam_mode'            => 'Online',
-                'exam_type'            => 'Online Objective',
+                'exam_type'            => 'MCQs',
                 'exam_date'            => '2026-07-07',
                 'total_questions'      => self::QUESTIONS,
                 'marks_correct'        => 1.00,

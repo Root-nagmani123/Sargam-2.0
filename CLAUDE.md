@@ -8,6 +8,26 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-23: Component Exam Type Master; Exam Type no longer depends on Exam Mode.** Tester: on the
+  faculty setup, Exam Mode Online offered only "Online Objective / Online Descriptive". Now Exam Mode
+  (Online / Offline / Offline & Online) and Exam Type are independent; Exam Type lists the active rows
+  of the new **Component Exam Type Master** (COE › Master Data, after Examination Type Master;
+  `admin/coe/component-exam-type`, `ComponentExamTypeController`, DataTable `ComponentExamTypeMasterDataTable`,
+  shared master page; model `App\Models\COE\ComponentExamType`, table `coe_component_exam_type_master`):
+  **MCQs, Descriptive, Presentation, Group work/exercise, MCQs and Descriptive**. Not the drive's
+  Examination Type Master. The component still stores the type's **name** in
+  `examination_drive_component_maps.exam_type`; a rename is carried to those rows; deactivated = no
+  longer offered (a component that has it keeps it, `componentExamTypes()`); delete only inactive and
+  unused. Rules decided: **answer key = MCQs only** (`AnswerKey::isObjective()` →
+  `ComponentExamType::takesAnswerKey()`; "MCQs and Descriptive" takes none); **Venue Allocation:
+  Offline + MCQs takes no invigilators, Online + MCQs no Assistant Invigilator**
+  (`takesNoInvigilators()` / `rolesNotTaken()`; "Offline & Online" + MCQs takes all roles). MCQs can't
+  be renamed or deleted. The mode/type match check on save (`examTypesFor()`) and
+  `COMPONENT_EXAM_TYPES` are gone. **Migration `2026_12_23_000001_create_coe_component_exam_type_master_table`**
+  (run on dev by `--path`): table + 5 types, old values converted (Online / Offline Objective → MCQs,
+  Online / Offline Descriptive → Descriptive), menu + permission `coe_component_exam_type_master` (no
+  role; route `auth` only, as the other masters). Tests: `CoeComponentExamTypeFlowTest`.
+
 - **2026-12-22: FC / Phase-I marksheet: Hindi and ICT rows only when the drive holds them.** Tester:
   a drive with no Hindi / ICT paper still printed "Hindi (Qualifying) 50 NA" and "ICT 50 NA". Now
   `marksheet/templates/_summary.blade.php` prints a qualifying row (Hindi, ICT / Computer Module) only
@@ -1585,6 +1605,9 @@ Masters (type, term, component, building/floor/room, subject max marks,
       app stores as `exams.drive_component_map_id` (shown as "OMR Exam ID" on an OMR row).
     - Evaluation Through (`source`, `SOURCES`): `Faculty`, `Sargam`, `Sargam 2.0` (no
       faculty), `OMR` (`OmrMarks::SOURCE`; faculty optional, marks from OMR sheets).
+    - Exam Mode (`EXAM_MODES`) and Exam Type are independent (2026-12-23); Exam Type = an active
+      row of Component Exam Type Master (or the one the drive's components already have). Rules
+      on the type go through `ComponentExamType` (MCQs: answer key; Mode + MCQs: invigilators).
 - **CC** (`ccIndex`, `ccApprove`, `ccReject`): approve sets proposed start/end dates
   (inside course dates) as the drive dates; reject needs remarks, faculty can re-save.
   A mapped faculty is locked after approval; admins are not.
@@ -1599,6 +1622,7 @@ store with `pk` = edit. Delete is allowed only for **inactive** rows that nothin
 | Master                              | Table                                                        | Key rules                                                                                                                                                                   |
 | ----------------------------------- | ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Examination Type / Term / Component | `examination_type_master`, `term_master`, `component_master` | name unique, max 100                                                                                                                                                        |
+| Component Exam Type                 | `coe_component_exam_type_master`                             | name unique, max 100; a rename follows on `examination_drive_component_maps.exam_type`; MCQs can't be renamed / deleted (answer key, invigilators); 2026-12-23     |
 | Building                            | shared `building_master`, `building_type='Classroom'` only   | name unique among Classroom buildings; inactive = **2**                                                                                                                     |
 | Floor                               | shared `floor_master`                                        | name unique; inactive = 2                                                                                                                                                   |
 | Room                                | shared `building_floor_room_mapping`                         | `room_name` = active `venue_master.venue_short_name`; `room_type` frozen to Classroom; laptop/scriber count ≤ capacity; `faulty_laptop_count` only if the DBA column exists |
@@ -1686,7 +1710,7 @@ system row excluded); the subject's faculty writes them all.
   reverted in `ccf9a75a9`). The translation editors (Rajbhasha's Translate, the faculty's Edit
   Translated Paper) show the same cards locked (2026-12-17): Set A translated, B … previews; or,
   different questions, set by set (`set_html[]`).
-- **Answer key** (2026-12-16): Online / Offline Objective components only, required on upload,
+- **Answer key** (2026-12-16): MCQs components only (Online / Offline Objective before 2026-12-23), required on upload,
   `question_papers.answer_key` (set letter => A–D per numbered question; Set A only for same
   questions). **Who sees it is the faculty's choice** (2026-12-18, `question_papers.answer_key_viewers`):
   ask `AnswerKeyAccess` (`onCoeList()` / `forRajbhasha()` / `forEvaluator()`) before passing

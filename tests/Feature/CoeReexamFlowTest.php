@@ -542,7 +542,7 @@ class CoeReexamFlowTest extends TestCase
         $this->setupRequest($reexam, [
             'component' => $component, 'max_marks' => 5, 'source' => 'Faculty', 'faculty' => $facultyName,
             'exam_start_at' => $day.' 10:00', 'exam_end_at' => $day.' 13:00',
-            'exam_mode' => 'Online', 'exam_type' => 'Online Objective',
+            'exam_mode' => 'Online', 'exam_type' => 'MCQs',
         ])->assertOk()->assertJsonFragment(['message' => 'Component mapping saved. Sent to the Course Coordinator for approval.']);
 
         $map = DB::table('examination_drive_component_maps')->where('examination_drive_id', $reexam->id)->first();
@@ -560,7 +560,7 @@ class CoeReexamFlowTest extends TestCase
         $this->needsFacultyLogin();
         $reexam = $this->reexamDrive();
         $component = DB::table('component_master')->where('pk', $this->compX)->value('component_name');
-        $base = ['component' => $component, 'max_marks' => 50, 'source' => 'Faculty', 'exam_mode' => 'Offline', 'exam_type' => 'Offline Objective'];
+        $base = ['component' => $component, 'max_marks' => 50, 'source' => 'Faculty', 'exam_mode' => 'Offline', 'exam_type' => 'MCQs'];
 
         $this->setupRequest($reexam, $base)->assertStatus(422);
         $outside = now()->addDays(420)->toDateString();
@@ -587,7 +587,7 @@ class CoeReexamFlowTest extends TestCase
             'component' => $component, 'max_marks' => 50, 'source' => 'Faculty', 'faculty' => $facultyName,
             'sub_faculty' => '[]', 'codes' => '{}', 'unique_codes' => '{}', $key => $codes,
             'exam_start_at' => $day.' 10:00', 'exam_end_at' => $day.' 13:00',
-            'exam_mode' => 'Offline', 'exam_type' => 'Offline Descriptive',
+            'exam_mode' => 'Offline', 'exam_type' => 'Descriptive',
         ];
 
         // The page lists only the subject's re-exam OT.
@@ -740,7 +740,7 @@ class CoeReexamFlowTest extends TestCase
         $this->setupRequest($reexam, [
             'component' => $component, 'max_marks' => 50, 'source' => 'Faculty',
             'faculty' => trim((string) FacultyMaster::where('pk', $this->facultyPk)->value('full_name')),
-            'exam_start_at' => $day.' 10:00', 'exam_end_at' => $day.' 13:00', 'exam_mode' => 'Offline', 'exam_type' => 'Offline Objective',
+            'exam_start_at' => $day.' 10:00', 'exam_end_at' => $day.' 13:00', 'exam_mode' => 'Offline', 'exam_type' => 'MCQs',
         ])->assertOk();
         $this->assertSame(0, $bells('ExaminationDriveCc')->where('title', 'Examination Drive for Approval')->count());
         $this->assertSame($bells('ExaminationDriveCc')->count(), $bells('ExaminationDriveCc')->where('title', 'Re-Examination for Approval')->count());

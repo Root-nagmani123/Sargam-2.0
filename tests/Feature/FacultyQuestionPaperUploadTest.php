@@ -419,7 +419,7 @@ class FacultyQuestionPaperUploadTest extends TestCase
 
     public function test_an_objective_paper_is_uploaded_with_its_answer_key_and_every_view_but_rajbhashas_shows_it(): void
     {
-        $this->component->update(['exam_type' => 'Offline Objective']);
+        $this->component->update(['exam_mode' => 'Offline', 'exam_type' => 'MCQs']);
         $create = route('admin.coe.faculty-question-paper.create', $this->paperId);
 
         // The list names it, and Add Question Paper has the Answer Key tab.
@@ -499,7 +499,7 @@ class FacultyQuestionPaperUploadTest extends TestCase
 
     public function test_different_question_sets_each_have_their_own_answer_key(): void
     {
-        $this->component->update(['exam_type' => 'Online Objective']);
+        $this->component->update(['exam_mode' => 'Online', 'exam_type' => 'MCQs']);
         $data = ['paper_html' => $this->questions(['Alpha', 'Beta']), 'sets' => json_encode(['mode' => 'independent', 'count' => 2]),
             'set_html' => [$this->questions(['One', 'Two', 'Three'])]];
 
@@ -519,7 +519,7 @@ class FacultyQuestionPaperUploadTest extends TestCase
 
     public function test_the_answer_key_is_seen_only_by_whom_the_faculty_ticks(): void
     {
-        $this->component->update(['exam_type' => 'Online Objective']);
+        $this->component->update(['exam_mode' => 'Online', 'exam_type' => 'MCQs']);
         $create = route('admin.coe.faculty-question-paper.create', $this->paperId);
 
         // COE Section ticks are the people in Signature Master (2026-12-21), not roles. Two staff users,
@@ -619,7 +619,7 @@ class FacultyQuestionPaperUploadTest extends TestCase
 
     public function test_question_paper_answer_key_view_lists_a_persons_ticked_papers_not_by_role(): void
     {
-        $this->component->update(['exam_type' => 'Online Objective']);
+        $this->component->update(['exam_mode' => 'Online', 'exam_type' => 'MCQs']);
         // Three staff users: the UDC of Signature Master, the AAO, and one holding only the role UDC.
         $staff = User::whereDoesntHave('roles', fn ($q) => $q->whereIn('name', ['Faculty', 'Internal Faculty', 'Guest Faculty', 'CC', 'ACC', 'Super Admin', 'COE', 'UDC', 'AAO', 'Rajbhasha']))
             ->whereNotIn('user_category', ['F', 'S'])->whereNotNull('user_id')->take(3)->get()
@@ -677,7 +677,7 @@ class FacultyQuestionPaperUploadTest extends TestCase
 
     public function test_view_question_paper_is_a_page_showing_the_paper_and_its_key_set_by_set(): void
     {
-        $this->component->update(['exam_type' => 'Online Objective']);
+        $this->component->update(['exam_mode' => 'Online', 'exam_type' => 'MCQs']);
         $this->upload([
             'paper_html' => $this->questions(['Alpha', 'Beta', 'Gamma']),
             'sets' => json_encode(['mode' => 'shuffled', 'count' => 3, 'shuffle' => true, 'keep_linked' => true,
@@ -749,7 +749,7 @@ class FacultyQuestionPaperUploadTest extends TestCase
         ]);
         $cc->givePermissionTo('coe_cc_question_paper');   // the migration gives it to the Faculty role; made sure here
 
-        $this->component->update(['exam_type' => 'Online Objective']);
+        $this->component->update(['exam_mode' => 'Online', 'exam_type' => 'MCQs']);
         $this->upload(['paper_html' => $this->questions(['Alpha', 'Beta']), 'answer_key' => json_encode(['A' => ['A', 'B']]),
             'key_viewers' => json_encode(['udc', 'evaluator'])])->assertOk();
         $this->sentBackTranslated();
@@ -845,7 +845,7 @@ class FacultyQuestionPaperUploadTest extends TestCase
 
     public function test_a_descriptive_paper_takes_no_answer_key(): void
     {
-        $this->component->update(['exam_type' => 'Online Descriptive']);
+        $this->component->update(['exam_type' => 'Descriptive']);
         $this->actingAs($this->faculty)->get(route('admin.coe.faculty-question-paper.create', $this->paperId))
             ->assertOk()->assertDontSee('data-qp-tab="key"', false);
 
@@ -859,7 +859,7 @@ class FacultyQuestionPaperUploadTest extends TestCase
 
     public function test_a_half_done_paper_is_saved_as_a_draft_and_opens_again_until_it_is_uploaded(): void
     {
-        $this->component->update(['exam_type' => 'Online Objective']);
+        $this->component->update(['exam_mode' => 'Online', 'exam_type' => 'MCQs']);
         $draft = fn (array $data) => $this->actingAs($this->faculty)
             ->postJson(route('admin.coe.faculty-question-paper.draft', $this->paperId), $data);
         $file = 'coe/question-paper-drafts/'.$this->map->faculty_master_pk.'/'.$this->paperId.'-add.json';
