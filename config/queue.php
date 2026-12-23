@@ -42,6 +42,14 @@ return [
             'after_commit' => false,
         ],
 
+        'filesdrive' => [
+            'driver' => 'database',
+            'table' => 'filesdrive_jobs',
+            'queue' => 'filesdrive-optimization',
+            'retry_after' => 21600,
+            'after_commit' => true,
+        ],
+
         'beanstalkd' => [
             'driver' => 'beanstalkd',
             'host' => 'localhost',
