@@ -22,7 +22,9 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Modules\Protocol\Entities\GuestHouseRequest;
+use Modules\Protocol\Entities\ProtocolCaretakerMaster;
 use Modules\Protocol\Services\{ApprovalService,ProtocolBillCalculator,ProtocolDirectory};
+use Modules\Protocol\Services\ProtocolSmsNotificationService;
 
 class ApprovalController extends Controller
 {
@@ -91,11 +93,14 @@ class ApprovalController extends Controller
             $protocolRequest->load([
                 'requestable.assignedGuestHouse',
                 'requestable.assignedRooms',
+                'requestable.caretaker',
             ]);
         } elseif ($protocolRequest->request_type === 'vehicle') {
             $protocolRequest->load([
                 'requestable.vehicle',
             ]);
+        } elseif ($protocolRequest->request_type === 'ticket') {
+            $protocolRequest->loadFullRequestable();
         }
 
             $protocolRequest->load([
@@ -107,7 +112,7 @@ class ApprovalController extends Controller
 
             if ($request->boolean('pdf')) {
                 return Pdf::loadView('protocol::approval.request-pdf', compact('protocolRequest'))
-                    ->setPaper('a4', 'landscape')
+                    ->setPaper('a4', $protocolRequest->request_type === 'ticket' ? 'portrait' : 'landscape')
                     ->setOptions([
                         'isRemoteEnabled' => false,
                         'isPhpEnabled' => false,
@@ -116,12 +121,15 @@ class ApprovalController extends Controller
             }
 
         $GuestHouse = BuildingMaster::orderBy('building_name', 'asc')->where('active_inactive', 1)->pluck('building_name', 'pk');
+        $caretakers = ProtocolCaretakerMaster::query()
+            ->orderBy('name')
+            ->get(['id', 'name', 'mobile']);
        
 
         // The list of Protocol Approvers that can be recommended to
         $managers = app(ProtocolDirectory::class)->approvers();
 
-        return view('protocol::approval.review', compact('protocolRequest', 'managers','GuestHouse'));
+        return view('protocol::approval.review', compact('protocolRequest', 'managers', 'GuestHouse', 'caretakers'));
     }
 
     public function assign(AssignProtocolRequest $request, ProtocolRequest $protocolRequest)
@@ -141,6 +149,10 @@ class ApprovalController extends Controller
 
             $this->saveResourceAssignment($lockedRequest, $data, $staffEmployeeId);
         });
+
+        if ($protocolRequest->request_type === 'vehicle') {
+            app(ProtocolSmsNotificationService::class)->vehicleAssigned($protocolRequest);
+        }
 
         return redirect()
             ->route('protocol.approval.review', $protocolRequest)
@@ -196,6 +208,8 @@ class ApprovalController extends Controller
 
     public function ticketFiles(ProtocolRequest $protocolRequest)
     {
+        abort_unless(ProtocolRequestAccess::canView(Auth::user(), $protocolRequest), 403);
+
         abort_unless($protocolRequest->request_type === 'ticket', 404);
 
         $files = $protocolRequest->ticketFiles()->get()->map(fn (ProtocolTicketFile $file) => [
@@ -229,27 +243,32 @@ class ApprovalController extends Controller
 
     public function bill(ProtocolRequest $protocolRequest)
     {
-        // abort_unless(ProtocolRequestAccess::canView(Auth::user(), $protocolRequest), 403);
+        abort_unless(ProtocolRequestAccess::canView(Auth::user(), $protocolRequest), 403);
         abort_unless(
             $protocolRequest->status === ProtocolRequest::STATUS_APPROVED
                 && in_array($protocolRequest->request_type, ['vehicle', 'guesthouse'], true),
             404
         );
 
-        $protocolRequest->loadMissing(['bill', 'requestable']);
+        $protocolRequest->loadMissing(['bill', 'requestable', 'batch.guests']);
         $requestDetails = ['type' => $protocolRequest->request_type];
         $bill = $protocolRequest->bill;
 
         if ($protocolRequest->request_type === 'guesthouse') {
             $guestHouse = $protocolRequest->requestable;
             abort_unless($guestHouse instanceof GuestHouseRequest, 404);
-            $guestHouse->loadMissing(['assignedGuestHouse', 'assignedRooms']);
+            $guestHouse->loadMissing(['assignedGuestHouse', 'assignedRooms', 'caretaker']);
+            $mainGuest = $protocolRequest->batch?->guests->firstWhere('is_main_guest', true);
             $requestDetails += [
                 'date_from' => ($bill?->stay_date_from ?? $protocolRequest->requestable->date_from)?->toDateString(),
                 'date_to' => ($bill?->stay_date_to ?? $protocolRequest->requestable->date_to)?->toDateString(),
                 'room_count' => $guestHouse->no_of_rooms,
                 'guest_house_name' => $guestHouse->assignedGuestHouse?->building_name,
                 'assigned_room_numbers' => $guestHouse->assignedRoomLabels(),
+                'caretaker_name' => $guestHouse->caretaker?->name,
+                'caretaker_mobile' => $guestHouse->caretaker?->mobile,
+                'main_guest_name' => $mainGuest?->guest_name,
+                'main_guest_mobile' => $mainGuest?->mobile_no,
             ];
         }
 
@@ -289,11 +308,11 @@ class ApprovalController extends Controller
             404
         );
 
-        $protocolRequest->loadMissing(['bill', 'requestable', 'vehicleDriver']);
+        $protocolRequest->loadMissing(['bill', 'requestable', 'vehicleDriver', 'batch.guests']);
         abort_unless($protocolRequest->bill, 404, 'The bill has not been generated yet.');
         if ($protocolRequest->request_type === 'guesthouse') {
             abort_unless($protocolRequest->requestable instanceof GuestHouseRequest, 404);
-            $protocolRequest->requestable->loadMissing(['assignedGuestHouse', 'assignedRooms']);
+            $protocolRequest->requestable->loadMissing(['assignedGuestHouse', 'assignedRooms', 'caretaker']);
         }
 
         return Pdf::loadView('protocol::approval.bill-pdf', compact('protocolRequest'))
@@ -462,6 +481,12 @@ class ApprovalController extends Controller
             return "Request {$protocolRequest->request_number} recommended for further approval.";
         });
 
+        if ($data['decision'] === 'reject') {
+            app(ProtocolSmsNotificationService::class)->requestRejected($protocolRequest);
+        } elseif ($requiresResourceAssignment && $protocolRequest->request_type === 'vehicle') {
+            app(ProtocolSmsNotificationService::class)->vehicleAssigned($protocolRequest);
+        }
+
         if ($requiresResourceAssignment) {
             return redirect()
                 ->route('protocol.approval.review', $protocolRequest)
@@ -504,7 +529,10 @@ class ApprovalController extends Controller
                 ]);
             }
 
-            $requestable->update(['assigned_guest_house' => $data['assigned_guest_house']]);
+            $requestable->update([
+                'assigned_guest_house' => $data['assigned_guest_house'],
+                'caretaker_id' => $data['caretaker_id'] ?? null,
+            ]);
             $requestable->assignedRooms()->sync($data['assigned_room_ids']);
         }
 
@@ -597,6 +625,8 @@ class ApprovalController extends Controller
 
             throw $exception;
         }
+
+        app(ProtocolSmsNotificationService::class)->ticketsUploaded($protocolRequest, count($storedFiles));
 
         return redirect()
             ->route('protocol.requests.all')

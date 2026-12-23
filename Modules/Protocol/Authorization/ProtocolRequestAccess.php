@@ -24,16 +24,15 @@ final class ProtocolRequestAccess
      */
     public static function canView(User $user, ProtocolRequest $protocolRequest): bool
     {
-        if (self::owns($user, $protocolRequest)) {
+        if ($user->hasAnyPermission([
+            'protocol.protocol_requests',
+            'protocol.my_requests',
+            'protocol.employee_bill_report',
+        ])) {
             return true;
         }
 
-        if ($protocolRequest->recommended_to_id && (int) $protocolRequest->recommended_to_id === (int) $user->getKey()) {
-            return true;
-        }
-
-        return $user->can('protocol.protocol_requests')
-            && app(ApprovalService::class)->scopedQuery()->whereKey($protocolRequest->getKey())->exists();
+        return false;
     }
 
     /** Edit / update: only the employee who raised it */

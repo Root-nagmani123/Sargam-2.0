@@ -28,6 +28,23 @@ return [
         ],
     ],
 
+    'ticket_classes' => [
+        'Air' => ['Economy', 'Premium Economy', 'Business Class', 'First Class'],
+        'Rail' => [
+            'General (Unreserved)',
+            'Second Sitting (2S)',
+            'Sleeper (SL)',
+            'AC Chair Car (CC)',
+            'AC 3 Tier (3A)',
+            'AC 3 Economy (3E)',
+            'AC 2 Tier (2A)',
+            'AC First Class (1A)',
+            'Executive Chair Car (EC)',
+            'First Class (FC)',
+        ],
+        'Bus' => ['Ordinary', 'Seater', 'Semi-Sleeper', 'Sleeper', 'AC Seater', 'AC Sleeper', 'AC Luxury'],
+    ],
+
     /*
     |--------------------------------------------------------------------------
     | Status Lifecycle
