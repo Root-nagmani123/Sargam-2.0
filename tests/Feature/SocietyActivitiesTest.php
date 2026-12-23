@@ -519,6 +519,42 @@ class SocietyActivitiesTest extends TestCase
         $this->flushSession();
         $this->asOt($sec->student)->get(route('club.society.my_activities.requests', [$a->pk, 'tab' => 'declined']))->assertSee('Pending when requests closed');
     }
+
+    public function test_expiry_tells_each_ot_once_and_only_for_the_requests_it_declined_itself(): void
+    {
+        [$sec] = $this->pair();
+        $this->asOt($sec->student)->post(route('club.society.my_activities.store'), $this->joinable($sec->body, ['max_participants' => 5]))->assertSessionHasNoErrors();
+        $a = DB::table('society_activity')->first();
+        foreach ([3105, 3206, 3307] as $ot) {
+            $this->asOt($ot)->post(route('club.society.activities.join', $a->pk))->assertSessionHasNoErrors();
+        }
+        $this->travelTo(Carbon::parse('2026-10-14 20:05', 'Asia/Kolkata'));
+
+        // Between this call's read and its update, another expiry run declines 3105's request
+        // and the organiser approves 3206's: this call must tell neither of them.
+        $raced = false;
+        DB::listen(function ($q) use (&$raced) {
+            if ($raced || ! str_starts_with(strtolower(ltrim($q->sql)), 'select') || ! str_contains($q->sql, 'society_activity_join_request') || ! str_contains($q->sql, 'join_close_at')) {
+                return;
+            }
+            $raced = true;
+            DB::table('society_activity_join_request')->where('student_pk', 3105)->update(['status' => 'AUTO_DECLINED', 'active_key' => null]);
+            DB::table('society_activity_join_request')->where('student_pk', 3206)->update(['status' => 'APPROVED']);
+        });
+
+        $this->assertSame(1, \App\Services\ClubSociety\SocietyActivityJoinService::expireDue());
+        $this->assertTrue($raced, 'the expiry read ran');
+        $this->assertSame([], $this->bells(3105, 'SocietyActivity'));
+        $this->assertSame([], $this->bells(3206, 'SocietyActivity'));
+        $this->assertSame([], $this->mails(3206));
+        $this->assertSame(['Join request closed'], $this->bells(3307, 'SocietyActivity'));
+
+        // Run again over the same, now decided, rows: nothing more is sent.
+        $this->assertSame(0, \App\Services\ClubSociety\SocietyActivityJoinService::expireDue());
+        $this->assertSame(['Join request closed'], $this->bells(3307, 'SocietyActivity'));
+        $this->assertSame(['Sargam: Join request closed'], $this->mails(3307));
+        $this->assertSame('AUTO_DECLINED', DB::table('society_activity_join_request')->where('student_pk', 3307)->value('status'));
+    }
     // ---- Feature I: edit after requests close, add OTs on the spot -------------------------
 
     public function test_on_the_day_the_creator_adds_ots_on_the_spot_within_the_limit_and_the_joining_rules_stay_as_they_were(): void

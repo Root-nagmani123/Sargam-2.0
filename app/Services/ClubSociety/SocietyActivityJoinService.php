@@ -446,6 +446,10 @@ class SocietyActivityJoinService
      * Decline the requests still pending when their activity's requests closed, and tell
      * each OT. Safe to run often; the screens run it before they read.
      *
+     * Each row is claimed with its own conditional update, and only a call whose update
+     * moved the row tells the OT: concurrent calls (screens, ask/approve, the sweep) that
+     * read the same pending rows, or an approval that got there first, send nothing more.
+     *
      * @return int declined
      */
     public static function expireDue(): int
@@ -462,9 +466,14 @@ class SocietyActivityJoinService
                 return 0;
             }
 
-            $done = DB::table('society_activity_join_request')->whereIn('pk', $rows->pluck('pk'))->where('status', 'PENDING')
-                ->update(['status' => 'AUTO_DECLINED', 'decided_at' => $now, 'active_key' => null]);
+            $done = 0;
             foreach ($rows as $r) {
+                $moved = DB::table('society_activity_join_request')->where('pk', $r->pk)->where('status', 'PENDING')
+                    ->update(['status' => 'AUTO_DECLINED', 'decided_at' => $now, 'active_key' => null]);
+                if ($moved !== 1) {
+                    continue;
+                }
+                $done++;
                 self::notify((int) $r->student_pk, 'Join request closed', "Join requests for \"{$r->title}\" closed before your request was approved.", (int) $r->activity, self::MODULE, true);
             }
 
