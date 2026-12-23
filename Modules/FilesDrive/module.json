@@ -1,0 +1,13 @@
+{
+    "name": "FilesDrive",
+    "alias": "filesdrive",
+    "description": "",
+    "keywords": [],
+    "priority": 0,
+    "providers": [
+        "Modules\\FilesDrive\\Providers\\FilesDriveServiceProvider"
+    ],
+    "aliases": {},
+    "files": [],
+    "requires": []
+}
