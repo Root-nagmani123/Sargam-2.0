@@ -11,8 +11,8 @@ use Tests\TestCase;
  * Remediation L-134: the Notice/Memo chat routes checked only the login, so any
  * trainee could read another trainee's conversation, and anyone could post as anyone
  * by sending created_by / role_type / student_id. Now a trainee may only open or post
- * in their own thread, staff access is unchanged, and the poster's identity comes from
- * the login.
+ * in their own thread, staff need a notice/memo management role, and the poster's
+ * identity comes from the login.
  *
  * Requests go through the real HTTP kernel; fixture threads and messages roll back.
  */
@@ -208,6 +208,58 @@ class MemoNoticeChatAccessTest extends TestCase
         ])->assertRedirect();
 
         $this->assertSame([[self::MARK.'-staff', 'f', (int) $staff->pk]], $this->probeMessages());
+    }
+
+    private const CHAT_STAFF_ROLES = ['Super Admin', 'SuperAdmin', 'Training Induction Admin', 'Training-Induction', 'Internal Faculty', 'Guest Faculty', 'Faculty'];
+
+    /** A staff (non-'S') login; $withFaculty picks one holding Faculty and no other chat role, else one holding none. */
+    private function staffLogin(bool $withFaculty): User
+    {
+        $roles = fn ($q, array $names) => $q->from('model_has_roles as m')->join('roles as r', 'r.id', '=', 'm.role_id')
+            ->whereColumn('m.model_id', 'u.pk')->where('m.model_type', User::class)->whereIn('r.name', $names);
+        $pk = DB::table('user_credentials as u')
+            ->where(fn ($q) => $q->whereNull('u.user_category')->orWhere('u.user_category', '!=', 'S'))
+            ->whereNotExists(fn ($q) => $roles($q, array_diff(self::CHAT_STAFF_ROLES, $withFaculty ? ['Faculty'] : [])))
+            ->when($withFaculty, fn ($q) => $q->whereExists(fn ($s) => $roles($s, ['Faculty'])))
+            ->orderBy('u.pk')->value('u.pk');
+        if (! $pk) {
+            $this->markTestSkipped('no matching staff login');
+        }
+
+        return User::findOrFail($pk);
+    }
+
+    /** PR #431 F-003: a Faculty login without a management role can still open the chat and read the poll. */
+    public function test_a_faculty_login_keeps_chat_access(): void
+    {
+        $faculty = $this->staffLogin(true);
+        $notice = $this->noticeFor($this->otherStudentPk($this->trainee()));
+
+        $this->as($faculty, ['Faculty'])->get(route('memo.notice.management.get_conversation_model', [$notice, 'notice', 'admin']))
+            ->assertOk()->assertSee('name="role_type" value="f"', false);
+        $this->as($faculty, ['Faculty'])->get(route('memo.notice.management.getNewMessages', [$notice, 'notice']).'?last_pk=0')->assertOk();
+    }
+
+    /** PR #431 F-003: staff need a notice/memo management role or Faculty to open or post. */
+    public function test_staff_without_a_memo_notice_management_role_are_refused(): void
+    {
+        $staff = $this->staffLogin(false);
+        $notice = $this->noticeFor($this->otherStudentPk($this->trainee()));
+        $as = fn () => $this->as($staff, ['Employee']);
+
+        $as()->get(route('memo.notice.management.get_conversation_model', [$notice, 'notice', 'admin']))->assertForbidden();
+        $as()->get(route('memo.notice.management.conversation', [$notice, 'notice']))->assertForbidden();
+        $as()->get(route('memo.notice.management.getNewMessages', [$notice, 'notice']).'?last_pk=0')->assertForbidden();
+        $as()->postJson(route('memo.notice.management.memo_notice_conversation_model'), [
+            'memo_notice_id' => $notice, 'type' => 'notice', 'student_decip_incharge_msg' => self::MARK.'-nm-1',
+        ])->assertForbidden();
+        $as()->post(route('memo.notice.management.memo_notice_conversation'), [
+            'memo_notice_id' => $notice, 'type' => 'notice', 'message' => self::MARK.'-nm-2',
+            'date' => now()->toDateString(), 'time' => '10:00', 'status' => 2,
+        ])->assertForbidden();
+
+        $this->assertSame(1, (int) DB::table('student_notice_status')->where('pk', $notice)->value('status'));
+        $this->assertSame([], $this->probeMessages());
     }
 
     /** L-136: the message poll serves a trainee only their own thread; staff keep access. */

@@ -2870,8 +2870,9 @@ private function resolveMemoNoticeStudentPk(int $id, string $type): ?int
 
 /**
  * Chat access (remediation L-134): a trainee may only open or post in their own
- * notice/memo conversation; staff access is unchanged. A trainee-category login
- * counts as a trainee even without the role, so it fails closed.
+ * notice/memo conversation; staff need a notice/memo management role or the Faculty
+ * role (PR #431 F-003; faculty logins hold plain "Faculty", not Internal/Guest Faculty).
+ * A trainee-category login counts as a trainee even without the role, so it fails closed.
  *
  * @return bool true when the viewer is a trainee (and owns the thread), false for staff
  */
@@ -2879,6 +2880,8 @@ private function authorizeMemoNoticeChat(int $id, string $type): bool
 {
     $user = auth()->user();
     if (!isOfficerTraineeUser() && ($user->user_category ?? null) !== 'S') {
+        abort_unless($this->userCanManageMemoNotice() || hasRole('Faculty'), 403);
+
         return false;
     }
 
