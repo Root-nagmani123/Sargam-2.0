@@ -225,7 +225,7 @@
                             </select>
                         </div>
                     </div>
-                    {{-- Examination Type (optional) + Term --}}
+                    {{-- Examination Type + Term, both optional --}}
                     <div class="row g-3 mb-3">
                         <div class="col-sm-6">
                             <label class="coe-form-label" for="edcExamType">Examination Type</label>
@@ -235,7 +235,7 @@
                             </select>
                         </div>
                         <div class="col-sm-6">
-                            <label class="coe-form-label" for="edcTerm">Term<span class="coe-req">*</span></label>
+                            <label class="coe-form-label" for="edcTerm">Term</label>
                             <select id="edcTerm" name="term" class="form-select coe-control">
                                 <option value="">Select Term</option>
                                 @foreach ($activeTerms as $t)<option value="{{ $t }}">{{ $t }}</option>@endforeach
@@ -753,7 +753,6 @@ $(function () {
         var isEdit = !!$editingRow;
         ok = fieldError($('#edcDriveName'), $.trim($('#edcDriveName').val()) ? '' : 'Enter the drive name.') && ok;
         ok = fieldError($course, $course.val() ? '' : 'Select a course.') && ok;
-        ok = fieldError($term,   $term.val()   ? '' : 'Select a term.') && ok;
         ok = fieldError($('#edcSession'), $.trim($('#edcSession').val()) ? '' : 'Enter the academic session.') && ok;
         ok = fieldError($('#edcStartDate'), $('#edcStartDate').val() ? '' : 'Select the start date.') && ok;
         ok = fieldError($('#edcEndDate'),   $('#edcEndDate').val()   ? '' : 'Select the end date.') && ok;
@@ -786,7 +785,7 @@ $(function () {
         var payload = {
             course: $course.val(),
             exam_type: $type.val() || '',
-            term: $term.val(),
+            term: $term.val() || '',
             academic_session: $.trim($('#edcSession').val()),
             status: $status.val(),
             start_date: $('#edcStartDate').val(),

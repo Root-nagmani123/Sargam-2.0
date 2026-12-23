@@ -143,6 +143,19 @@ class CoeDirectorDriveSetupFlowTest extends TestCase
         $this->assertFalse(DB::table('examination_drives')->where('drive_name', 'ZZ Director Drive')->exists());
     }
 
+    public function test_examination_type_and_term_are_optional(): void
+    {
+        $subject = DB::table('subject_master')->where('pk', $this->subject)->value('subject_name');
+        $id = $this->create([
+            'drive_name' => 'ZZ No Type Drive', 'exam_type' => '', 'term' => '', 'status' => 'Draft',
+            'mappings' => [['subject' => $subject, 'faculty' => $this->names[0]]],
+        ])->assertOk()->json('id');
+
+        $drive = DB::table('examination_drives')->where('id', $id)->first();
+        $this->assertNull($drive->examination_type_master_pk);
+        $this->assertNull($drive->term_master_pk);
+    }
+
     public function test_a_director_drive_needs_no_mapping_and_tells_the_training_section(): void
     {
         $id = $this->create()->assertOk()->assertJsonPath('message', fn ($m) => str_contains($m, 'Training Section'))->json('id');

@@ -125,10 +125,10 @@ class ExaminationDriveController extends Controller
             'drive_name'       => ['required', 'string', 'max:150'],
             'course'           => ['required', 'string', Rule::exists('course_master', 'course_name')],
             // No Service on a drive: passing marks follow each OT's own service
-            // (ResultMarksService::passingPercent). Examination Type is optional.
+            // (ResultMarksService::passingPercent). Examination Type and Term are optional.
             // Only active types / terms can be picked for a new drive.
             'exam_type'        => ['nullable', 'string', Rule::exists('examination_type_master', 'exam_type_name')->where('active_inactive', 1)],
-            'term'             => ['required', 'string', Rule::exists('term_master', 'term_name')->where('active_inactive', 1)],
+            'term'             => ['nullable', 'string', Rule::exists('term_master', 'term_name')->where('active_inactive', 1)],
             'academic_session' => ['bail', 'required', 'digits:4', 'integer', 'between:1901,2155'], // MySQL YEAR column
             'status'           => ['required', Rule::in(ExaminationDrive::STATUSES)],
             'start_date'       => ['required', 'date'],
@@ -145,7 +145,7 @@ class ExaminationDriveController extends Controller
         $examTypePk = filled($data['exam_type'] ?? null)
             ? ExaminationTypeMaster::where('exam_type_name', $data['exam_type'])->value('pk')
             : null;
-        $termPk     = TermMaster::where('term_name', $data['term'])->value('pk');
+        $termPk     = filled($data['term'] ?? null) ? TermMaster::where('term_name', $data['term'])->value('pk') : null;
         $coursePk   = CourseMaster::where('course_name', $data['course'])->value('pk');
         $this->assertWithinCourse((int) $coursePk, $data['start_date'], $data['end_date'], 'start_date', 'Drive dates');
         $statusCode = array_search($data['status'], ExaminationDrive::STATUSES, true);
@@ -228,9 +228,9 @@ class ExaminationDriveController extends Controller
         $data = $request->validate([
             'drive_name'       => ['required', 'string', 'max:150'],
             'course'           => ['required', 'string', Rule::exists('course_master', 'course_name')],
-            // No Service (see store()); Examination Type is optional.
+            // No Service (see store()); Examination Type and Term are optional.
             'exam_type'        => ['nullable', 'string', $activeOrCurrent('examination_type_master', 'exam_type_name', $keepType)],
-            'term'             => ['required', 'string', $activeOrCurrent('term_master', 'term_name', $keepTerm)],
+            'term'             => ['nullable', 'string', $activeOrCurrent('term_master', 'term_name', $keepTerm)],
             'academic_session' => ['bail', 'required', 'digits:4', 'integer', 'between:1901,2155'], // MySQL YEAR column
             'status'           => ['required', Rule::in(ExaminationDrive::STATUSES)],
             'start_date'       => ['required', 'date'],
@@ -246,7 +246,7 @@ class ExaminationDriveController extends Controller
         $examTypePk = filled($data['exam_type'] ?? null)
             ? ExaminationTypeMaster::where('exam_type_name', $data['exam_type'])->value('pk')
             : null;
-        $termPk     = TermMaster::where('term_name', $data['term'])->value('pk');
+        $termPk     = filled($data['term'] ?? null) ? TermMaster::where('term_name', $data['term'])->value('pk') : null;
         $coursePk   = CourseMaster::where('course_name', $data['course'])->value('pk');
         $this->assertWithinCourse((int) $coursePk, $data['start_date'], $data['end_date'], 'start_date', 'Drive dates');
         $statusCode = array_search($data['status'], ExaminationDrive::STATUSES, true);
