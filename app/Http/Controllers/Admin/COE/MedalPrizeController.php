@@ -37,6 +37,12 @@ class MedalPrizeController extends Controller
         return view('admin.coe.medal_prize.winners');
     }
 
+    /** Award Master (Settings): no Figma frame; built from what the other screens say about it. */
+    public function awardMaster()
+    {
+        return view('admin.coe.medal_prize.award_master');
+    }
+
     public function nominations(Request $request)
     {
         $section = $this->section($request);

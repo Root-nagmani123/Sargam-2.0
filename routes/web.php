@@ -2572,6 +2572,8 @@ Route::middleware(['auth'])->prefix('admin/coe')->name('admin.coe.')->group(func
             ->name('medal-prize.review');
         Route::get('medal-prize/prize-winners', [\App\Http\Controllers\Admin\COE\MedalPrizeController::class, 'winners'])
             ->name('medal-prize.winners');
+        Route::get('medal-prize/award-master', [\App\Http\Controllers\Admin\COE\MedalPrizeController::class, 'awardMaster'])
+            ->name('medal-prize.award-master');
     });
     Route::middleware('menu.permission:coe_section_nominations,coe_medal_prize')->group(function () {
         Route::get('medal-prize/nominations', [\App\Http\Controllers\Admin\COE\MedalPrizeController::class, 'nominations'])

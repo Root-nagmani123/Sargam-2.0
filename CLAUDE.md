@@ -8,6 +8,16 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-24: Medal & Prize Management: Award Master (Settings) design page.** **No Figma frame**: built in
+  the style of the other Medal & Prize screens from what they say about it (FC 18 · Phase-I 6 · Phase-II 8
+  awards; nominated by COE result-based / Training Induction / CRS). `medal-prize/award-master`
+  (`coe_medal_prize`, `MedalPrizeController::awardMaster`, view `award_master`): KPIs, tabs by course type,
+  awards table (criteria, nominated by, winner type, positions), Add / Edit Award dialog (Edit fills it from
+  the row; "Computed from" only for COE result-based). Design only: FC rows are the awards of the drive frames,
+  Phase-I / II rows are samples matching their counts; Save / Deactivate say "Coming soon". Create Award
+  Drive's "Manage in Award Master" now opens it. **Migration `2026_12_24_000001_add_coe_award_master_menu`**
+  (menu row under the container; run on dev by `--path`). Tests: `CoeMedalPrizePagesTest::test_award_master_lists_each_course_types_awards_as_the_drives_count_them`.
+
 - **2026-12-23: Medal & Prize Management (design pages).** Figma "Award Drives, Review & Prize Winners List
   (COE)" and "Section Nominations – Training Induction & CRS". **Design only, as COE Reports**: Figma sample
   data in the views, nothing read or saved; buttons that would save / send / download show "Coming soon"
@@ -19,7 +29,7 @@ Each COE change gets a line here; the details live in its section below.
   tabs by nominator, Return Nomination), **Prize Winners List** (`medal-prize/prize-winners`). Sections
   (`coe_section_nominations`, or `coe_medal_prize`): **Section Nominations** and **Published Lists**
   (`medal-prize/nominations`, `…/published-lists`, `?section=ti|crs`; a Training Induction / CRS tab stands in
-  for Figma's prototype-only "Switch profile"). Not built: Award Master (Settings) (no screen in Figma).
+  for Figma's prototype-only "Switch profile"). Award Master (Settings): see 2026-12-24.
   **Migration `2026_12_23_000002_add_coe_medal_prize_menus`** (container + 4 menus, both permissions, no role
   granted; run on dev by `--path`). Tests: `CoeMedalPrizePagesTest`.
 

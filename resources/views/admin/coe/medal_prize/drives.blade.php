@@ -135,7 +135,7 @@
                 <fieldset class="mp-box mt-3">
                     <legend class="mp-box-head">
                         <span>Awards included (18) – from Award Master · Foundation Course</span>
-                        <a href="#" class="mp-link" data-rep-soon>Manage in Award Master</a>
+                        <a href="{{ route('admin.coe.medal-prize.award-master') }}" class="mp-link">Manage in Award Master</a>
                     </legend>
                     @foreach ([
                         ['COE · result-based', '6 awards · computed from Merit & Ranking (written, order of merit, DA, MBS, ICT, President’s Gold Medal)', true],

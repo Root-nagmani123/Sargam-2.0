@@ -50,7 +50,7 @@ class CoeMedalPrizePagesTest extends TestCase
 
     public function test_without_a_permission_every_page_is_refused(): void
     {
-        foreach (['drives', 'review', 'winners', 'nominations', 'published'] as $route) {
+        foreach (['drives', 'review', 'winners', 'award-master', 'nominations', 'published'] as $route) {
             $this->page($route)->assertForbidden();
         }
     }
@@ -66,7 +66,7 @@ class CoeMedalPrizePagesTest extends TestCase
         $this->page('published', ['section' => 'crs'])->assertOk()->assertSee('Published Lists – CRS')->assertSee('CRS award winners');
         $this->page('published')->assertOk()->assertSee('Training Induction award winners');
 
-        foreach (['drives', 'review', 'winners'] as $route) {
+        foreach (['drives', 'review', 'winners', 'award-master'] as $route) {
             $this->page($route)->assertForbidden();
         }
     }
@@ -84,5 +84,17 @@ class CoeMedalPrizePagesTest extends TestCase
             ->assertSee('To be announced');
         $this->page('nominations')->assertOk();
         $this->page('published')->assertOk();
+    }
+
+    public function test_award_master_lists_each_course_types_awards_as_the_drives_count_them(): void
+    {
+        $this->grant('coe_medal_prize');
+
+        // The drive frames say FC 18 (6 COE + 12 Training Induction), Phase-I 6, Phase-II 8 (one CRS award).
+        $this->page('award-master')->assertOk()->assertSee('Add Award')
+            ->assertSee('FC 18 · Phase-I 6 · Phase-II 8')
+            ->assertSeeInOrder(['Foundation Course (18)', 'IAS Phase-I (6)', 'IAS Phase-II (8)'])
+            ->assertSee('B.N. Yugandhar CRS Award')->assertSee('data-mp-coe-only', false);
+        $this->page('drives')->assertSee(route('admin.coe.medal-prize.award-master'));
     }
 }
