@@ -555,6 +555,43 @@ class SocietyActivitiesTest extends TestCase
         $this->assertSame(['Sargam: Join request closed'], $this->mails(3307));
         $this->assertSame('AUTO_DECLINED', DB::table('society_activity_join_request')->where('student_pk', 3307)->value('status'));
     }
+
+    public function test_an_ot_of_another_course_can_neither_open_nor_join_an_activity_by_its_id(): void
+    {
+        [$sec] = $this->pair();
+        $this->asOt($sec->student)->post(route('club.society.my_activities.store'), $this->joinable($sec->body, ['auto_approve' => 1]))->assertSessionHasNoErrors();
+        $a = DB::table('society_activity')->first();
+
+        // An OT in a House of another course that has an election drive of its own.
+        DB::table('course_master')->insert(['pk' => 103, 'course_name' => 'Other Course', 'couse_short_name' => 'Other', 'start_year' => '2026-01-01']);
+        DB::table('election_rule')->insert(['course_master_pk' => 103]);
+        $house = (int) DB::table('group_type_master_course_master_map')->insertGetId(['type_name' => 20, 'group_name' => 'Other House', 'course_name' => 103]);
+        DB::table('student_master')->insert(['pk' => 5001, 'first_name' => 'Outside', 'last_name' => 'Ot', 'email' => 'ot5001@example.test']);
+        DB::table('student_course_group_map')->insert(['student_master_pk' => 5001, 'group_type_master_course_master_map_pk' => $house]);
+        $this->assertSame([103], \App\Services\ClubSociety\NominationService::coursesFor(5001)->pluck('course_master_pk')->all());
+
+        $this->asOt(5001)->get(route('club.society.activities.show', $a->pk))->assertNotFound();
+        $this->asOt(5001)->get(route('club.society.activities.index', ['course' => self::FC]))->assertOk()->assertDontSee('Blood Donation Camp');
+        $this->asOt(5001)->post(route('club.society.activities.join', $a->pk))
+            ->assertSessionHasErrors(['activity' => 'This activity is open to the OTs of its course only.']);
+        $this->flushSession();
+        $this->assertFalse(DB::table('society_activity_join_request')->where('student_pk', 5001)->exists());
+        $this->assertFalse(DB::table('society_activity_participant')->where('student_pk', 5001)->exists());
+
+        // Control: an OT of the course opens it.
+        $this->asOt(3105)->get(route('club.society.activities.show', $a->pk))->assertOk()->assertSee('Blood Donation Camp');
+    }
+
+    public function test_the_ot_routes_run_their_auth_and_menu_permission_gates(): void
+    {
+        $this->withMiddleware();
+        $url = route('club.society.activities.index');
+
+        $this->get($url)->assertRedirect();
+        $this->asOt(3105)->get($url)->assertForbidden();
+        $this->asOt(3105)->get(route('club.society.my_activities.index'))->assertForbidden();
+        $this->asOt(3105)->post(route('club.society.activities.join', 1))->assertForbidden();
+    }
     // ---- Feature I: edit after requests close, add OTs on the spot -------------------------
 
     public function test_on_the_day_the_creator_adds_ots_on_the_spot_within_the_limit_and_the_joining_rules_stay_as_they_were(): void
