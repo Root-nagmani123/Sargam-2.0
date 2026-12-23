@@ -70,15 +70,15 @@ class OfficeBearerViewAndExportTest extends TestCase
             ->assertDontSee('Copy to Next Course');
 
         $this->get(route('club.society.office.bearers.order.pdf', ['course' => self::FC, 'order' => $order->pk]))->assertOk()->assertHeader('Content-Type', 'application/pdf');
-        $this->get(route('club.society.office.bearers.print', ['course' => self::FC]))->assertOk()->assertHeader('Content-Type', 'application/pdf');
-
-        // Download: the same list as a PDF file or as Excel.
-        $this->get(route('club.society.office.bearers.index', ['course' => self::FC]))
-            ->assertSee(route('club.society.office.bearers.download', ['course' => self::FC, 'format' => 'xlsx']), false);
-        $pdf = $this->get(route('club.society.office.bearers.download', ['course' => self::FC, 'format' => 'pdf']))->assertOk();
-        $this->assertStringStartsWith('attachment', $pdf->headers->get('content-disposition'));
-        $this->get(route('club.society.office.bearers.download', ['course' => self::FC, 'format' => 'xlsx']))->assertOk()->assertDownload();
-        $this->get(route('club.society.office.bearers.download', ['course' => self::FC, 'format' => 'csv']))->assertNotFound();
+        // L-05: no download or print of the list for OTs.
+        $this->assertFalse(\Illuminate\Support\Facades\Route::has('club.society.office.bearers.print'));
+        $this->assertFalse(\Illuminate\Support\Facades\Route::has('club.society.office.bearers.download'));
+        $this->get('/club-society/office-bearers/' . self::FC . '/print')->assertNotFound();
+        $this->get('/club-society/office-bearers/' . self::FC . '/download/pdf')->assertNotFound();
+        $this->get('/club-society/office-bearers/' . self::FC . '/download/xlsx')->assertNotFound();
+        $this->get(route('club.society.office.bearers.index', ['course' => self::FC]))->assertOk()
+            ->assertDontSee('bi-printer', false)
+            ->assertDontSee('/club-society/office-bearers/' . self::FC . '/download', false);
     }
 
     public function test_l01_the_ots_own_house_opens_by_default(): void
@@ -113,8 +113,6 @@ class OfficeBearerViewAndExportTest extends TestCase
         $this->actAsOt(5001);
         $this->get(route('club.society.office.bearers.index'))->assertOk()->assertSee('not published yet')->assertDontSee('Yash Thakur');
         $this->get(route('club.society.office.bearers.index', ['course' => self::FC]))->assertOk()->assertDontSee('Yash Thakur');
-        $this->get(route('club.society.office.bearers.print', ['course' => self::FC]))->assertNotFound();
-        $this->get(route('club.society.office.bearers.download', ['course' => self::FC, 'format' => 'xlsx']))->assertNotFound();
         $this->get(route('club.society.office.bearers.order.pdf', ['course' => self::FC, 'order' => $order->pk]))->assertNotFound();
 
         $staff = (new User())->forceFill(['pk' => 1, 'user_id' => 1, 'user_category' => 'E']);

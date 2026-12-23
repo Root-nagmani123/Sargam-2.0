@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\ClubSociety;
 
-use App\Exports\OfficeBearerListExport;
 use App\Http\Controllers\Controller;
 use App\Services\ClubSociety\AppointmentOrderService as Orders;
 use App\Services\ClubSociety\NominationService as Nominations;
@@ -12,7 +11,6 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
-use Maatwebsite\Excel\Facades\Excel;
 
 /**
  * OT panel -> Club/ Society -> Office Bearers (BRD §3: "View Office Bearers list – OT Yes
@@ -21,8 +19,8 @@ use Maatwebsite\Excel\Facades\Excel;
  * The OT is taken from the session, never the request, and sees only the courses they
  * belong to (active enrolment or an active House) whose office bearers are live: a
  * published order or a copy from another course. There is no edit, copy or history here:
- * the change history carries reasons and remarks meant for administrators. The list, with
- * its contacts, can be printed or downloaded (PDF or Excel), as on every other list page.
+ * the change history carries reasons and remarks meant for administrators. L-05 (BRD v1.2):
+ * no download or print of the list, which carries contacts; the published orders stay.
  */
 class OtOfficeBearerController extends Controller
 {
@@ -49,34 +47,6 @@ class OtOfficeBearerController extends Controller
             'base'       => $base,
             'original'   => $base->order ?? null,
             'corrigenda' => Changes::corrigenda($coursePk),
-        ]);
-    }
-
-    /** The same list as a file: PDF (with photos) or Excel. */
-    public function download($course, string $format)
-    {
-        abort_unless(in_array($format, ['pdf', 'xlsx'], true), 404);
-        $coursePk = $this->courseOrFail($course);
-        $name     = Changes::listFileName($coursePk);
-
-        if ($format === 'xlsx') {
-            return Excel::download(new OfficeBearerListExport(Changes::current($coursePk), Orders::course($coursePk)), $name . '.xlsx');
-        }
-
-        return response(Changes::listPdf($coursePk), 200, [
-            'Content-Type'        => 'application/pdf',
-            'Content-Disposition' => 'attachment; filename="' . $name . '.pdf"',
-        ]);
-    }
-
-    /** B-05 for OTs: the current list with photos and contacts, as an inline PDF. */
-    public function print($course)
-    {
-        $coursePk = $this->courseOrFail($course);
-
-        return response(Changes::listPdf($coursePk), 200, [
-            'Content-Type'        => 'application/pdf',
-            'Content-Disposition' => 'inline; filename="' . Changes::listFileName($coursePk) . '.pdf"',
         ]);
     }
 
