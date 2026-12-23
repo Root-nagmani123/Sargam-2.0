@@ -177,6 +177,10 @@ class StudentMedicalExemptionController extends Controller
                     return $ot ? "{$name} - {$ot}" : $name;
                 })
 
+                ->addColumn('gender', fn($row) =>
+                    $row->student->gender ?? 'N/A'
+                )
+
                 ->addColumn('ot_code', fn($row) =>
                     $row->student->generated_OT_code ?? 'N/A'
                 )
@@ -293,6 +297,7 @@ class StudentMedicalExemptionController extends Controller
 
                 ->addColumn('action', function ($row) {
 
+                    $viewUrl = route('student.medical.exemption.show', encrypt($row->pk));
                     $editUrl = route('student.medical.exemption.edit', encrypt($row->pk));
                     $deleteUrl = route('student.medical.exemption.delete', encrypt($row->pk));
 
@@ -300,6 +305,11 @@ class StudentMedicalExemptionController extends Controller
                     // sme-edit-btn / delete-btn + data-url are the page JS hooks.
                     return '
                         <div class="sme-act-group" role="group" aria-label="Row actions">
+                            <button type="button" class="sme-act sme-act--view sme-view-btn"
+                                    data-url="' . $viewUrl . '" title="View details">
+                                <span class="sme-act__icon"><i class="bi bi-eye" aria-hidden="true"></i></span>
+                                <span class="sme-act__label">View</span>
+                            </button>
                             <a href="' . $editUrl . '" class="sme-act sme-act--edit sme-edit-btn" title="Edit">
                                 <span class="sme-act__icon"><i class="bi bi-pencil" aria-hidden="true"></i></span>
                                 <span class="sme-act__label">Edit</span>
@@ -409,7 +419,7 @@ class StudentMedicalExemptionController extends Controller
             ->join('student_master as sm', 'scg.student_master_pk', '=', 'sm.pk')
             ->where('gm.course_name', $courseId)
             ->where('sm.status', '1')
-            ->select('sm.pk', 'sm.generated_OT_code', 'sm.display_name')
+            ->select('sm.pk', 'sm.generated_OT_code', 'sm.display_name', 'sm.gender')
             ->distinct()
             ->orderBy('sm.display_name')
             ->get();
@@ -626,6 +636,7 @@ class StudentMedicalExemptionController extends Controller
             'course_name' => $record->course->course_name ?? 'N/A',
             'student_name' => $record->student->display_name ?? 'N/A',
             'ot_code' => $record->student->generated_OT_code ?? 'N/A',
+            'gender' => $record->student->gender ?? 'N/A',
             'doctor_name' => $doctorName,
             'category' => $record->category->exemp_category_name ?? 'N/A',
             'opd_category' => $record->opd_category ?? 'N/A',
@@ -823,7 +834,7 @@ class StudentMedicalExemptionController extends Controller
             ->join('student_master', 'student_course_group_map.student_master_pk', '=', 'student_master.pk')
             ->where('group_type_master_course_master_map.course_name', $courseId)
             ->where('student_master.status', '1')
-            ->select('student_master.pk', 'student_master.generated_OT_code', 'student_master.display_name')
+            ->select('student_master.pk', 'student_master.generated_OT_code', 'student_master.display_name', 'student_master.gender')
             ->distinct()
             ->orderBy('student_master.display_name', 'asc')
             ->get();
@@ -888,7 +899,7 @@ class StudentMedicalExemptionController extends Controller
     /**
      * Turn the `columns=0,1,2,…` request param (built from the live DataTable's
      * visible columns) into a clean list of exportable data-column indexes.
-     * Only 0..13 are valid — Document (14) and Action (15) are never exported.
+     * Only 0..14 are valid — Document (15) and Action (16) are never exported.
      * Returns null when nothing usable is supplied, so the export shows every column.
      *
      * @return array<int,int>|null
@@ -901,7 +912,7 @@ class StudentMedicalExemptionController extends Controller
 
         $cols = array_values(array_unique(array_filter(
             array_map('intval', explode(',', $raw)),
-            static fn ($v) => $v >= 0 && $v <= 13
+            static fn ($v) => $v >= 0 && $v <= 14
         )));
 
         return $cols !== [] ? $cols : null;
