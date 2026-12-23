@@ -1814,6 +1814,11 @@ public function memo_notice_conversation(Request $request)
     // Staff reply/close form (L-135): a trainee may not post or close here, even in their own thread.
     abort_if($this->authorizeMemoNoticeChat((int) $request->input('memo_notice_id'), $type === 'memo' ? 'memo' : 'notice'), 403);
 
+    // Closing or concluding a case (status 2, conclusion, remark, marks deduction) is for notice/memo managers; Faculty may only reply.
+    $closesOrConcludes = in_array($request->input('status'), [2, '2'], true)
+        || $request->filled('conclusion_type') || $request->filled('conclusion_remark') || $request->filled('mark_of_deduction');
+    abort_if($closesOrConcludes && ! $this->userCanManageMemoNotice(), 403);
+
 // print_r($request->all());die;
     $validator = Validator::make($request->all(), [
         'memo_notice_id' => [

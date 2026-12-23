@@ -240,6 +240,42 @@ class MemoNoticeChatAccessTest extends TestCase
         $this->as($faculty, ['Faculty'])->get(route('memo.notice.management.getNewMessages', [$notice, 'notice']).'?last_pk=0')->assertOk();
     }
 
+    /** Closing or concluding a case on the staff form is for notice/memo managers; Faculty may only reply. */
+    public function test_only_managers_can_close_or_conclude_on_the_staff_form(): void
+    {
+        $faculty = $this->staffLogin(true);
+        $manager = $this->staffWithRole('Super Admin');
+        $student = $this->otherStudentPk($this->trainee());
+        $notice = $this->noticeFor($student);
+        $memo = $this->memoFor($student);
+        DB::table('student_memo_status')->where('pk', $memo)->update(['status' => 1, 'communication_status' => 1,
+            'memo_conclusion_master_pk' => null, 'conclusion_remark' => null, 'mark_of_deduction' => null]);
+        $memoBefore = (array) DB::table('student_memo_status')->where('pk', $memo)->first();
+        $conclusion = (int) DB::table('memo_conclusion_master')->where('active_inactive', 1)->value('pk');
+        $form = ['date' => now()->toDateString(), 'time' => '10:00'];
+        $post = fn (User $u, array $roles, array $data) => $this->as($u, $roles)
+            ->post(route('memo.notice.management.memo_notice_conversation'), $form + $data);
+
+        // Faculty: closing, and concluding while leaving it open, are both refused.
+        $post($faculty, ['Faculty'], ['memo_notice_id' => $notice, 'type' => 'notice', 'message' => self::MARK.'-f-close', 'status' => 2])
+            ->assertForbidden();
+        $post($faculty, ['Faculty'], ['memo_notice_id' => $memo, 'type' => 'memo', 'message' => self::MARK.'-f-conclude', 'status' => 1,
+            'conclusion_type' => $conclusion, 'mark_of_deduction' => 0, 'conclusion_remark' => self::MARK])->assertForbidden();
+        $this->assertSame(1, (int) DB::table('student_notice_status')->where('pk', $notice)->value('status'));
+        $this->assertSame($memoBefore, (array) DB::table('student_memo_status')->where('pk', $memo)->first());
+
+        // Faculty can still reply; a manager can close.
+        $post($faculty, ['Faculty'], ['memo_notice_id' => $notice, 'type' => 'notice', 'message' => self::MARK.'-f-reply', 'status' => 1])
+            ->assertRedirect();
+        $post($manager, ['Super Admin'], ['memo_notice_id' => $notice, 'type' => 'notice', 'message' => self::MARK.'-m-close', 'status' => 2])
+            ->assertRedirect();
+        $this->assertSame(2, (int) DB::table('student_notice_status')->where('pk', $notice)->value('status'));
+        $this->assertSame([
+            [self::MARK.'-f-reply', 'f', (int) $faculty->pk],
+            [self::MARK.'-m-close', 'f', (int) $manager->pk],
+        ], $this->probeMessages());
+    }
+
     /** PR #431 F-003: staff need a notice/memo management role or Faculty to open or post. */
     public function test_staff_without_a_memo_notice_management_role_are_refused(): void
     {
