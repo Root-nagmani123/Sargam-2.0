@@ -3,6 +3,7 @@
 namespace Modules\GuestTaClaim\Http\Controllers;
 
 use DomainException;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use App\Models\FacultyMaster;
@@ -40,6 +41,40 @@ class ClaimController extends Controller
             ->latest('id')->paginate(25)->withQueryString();
 
         return view('guesttaclaim::claims.index', compact('claims', 'counts', 'tab'));
+    }
+
+    public function generateTaBill(Request $request)
+    {
+        $data = $request->validate([
+            'claim_ids' => ['required', 'array', 'min:1'],
+            'claim_ids.*' => ['required', 'integer', 'distinct', 'exists:gtc_claims,id'],
+        ]);
+
+        $claimsById = Claim::query()
+            ->whereIn('id', $data['claim_ids'])
+            ->with('sessions')
+            ->get()
+            ->keyBy('id');
+
+        $claims = collect($data['claim_ids'])->map(function ($claimId) use ($claimsById) {
+            $claim = $claimsById->get($claimId);
+            abort_unless($claim, 404);
+            $this->authorizeView($claim);
+
+            return $claim;
+        });
+
+        if ($claims->pluck('course_id')->unique()->count() !== 1) {
+            throw ValidationException::withMessages([
+                'claim_ids' => 'Select claims from the same course to generate a TA Bill.',
+            ]);
+        }
+
+        $courseName = $claims->first()->course_name;
+
+        return Pdf::loadView('guesttaclaim::claims.bulk-ta-bill', compact('claims', 'courseName'))
+            ->setPaper('a4', 'portrait')
+            ->download('guest-ta-bill-' . now()->format('Ymd-His') . '.pdf');
     }
 
     /** Step 1: course + dates, faculty-wise guest sessions. */

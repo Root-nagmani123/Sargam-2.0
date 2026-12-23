@@ -36,6 +36,7 @@ Route::group(['middleware' => ['web', 'auth'], 'prefix' => 'guest-ta-claim', 'as
             Route::post('claims/{claim}/revert', [ClaimController::class, 'revert'])->name('claims.revert');
         });
         Route::get('claims', [ClaimController::class, 'index'])->name('claims.index');
+        Route::post('claims/ta-bill', [ClaimController::class, 'generateTaBill'])->name('claims.ta-bill');
         Route::get('claims/{claim}/bill', [ClaimController::class, 'bill'])->name('claims.bill');
         Route::get('claims/{claim}', [ClaimController::class, 'show'])->name('claims.show');
 
