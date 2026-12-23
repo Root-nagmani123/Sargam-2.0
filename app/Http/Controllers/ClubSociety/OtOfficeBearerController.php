@@ -21,6 +21,7 @@ use Illuminate\Support\Facades\Storage;
  * published order or a copy from another course. There is no edit, copy or history here:
  * the change history carries reasons and remarks meant for administrators. L-05 (BRD v1.2):
  * no download or print of the list, which carries contacts; the published orders stay.
+ * Decision record: docs/deploy-notes-club-society.md, §0 Recorded #6.
  */
 class OtOfficeBearerController extends Controller
 {
