@@ -143,6 +143,40 @@ class SocietyActivitiesTest extends TestCase
         $this->asOt($sec->student)->get(route('club.society.my_activities.index'))->assertForbidden();
     }
 
+    public function test_the_menu_also_goes_to_an_office_bearer_whose_only_login_is_uncategorised_as_the_ot_identity_rule_allows(): void
+    {
+        Schema::table('user_credentials', fn ($t) => $t->string('email_id')->nullable());
+        $permission = DB::table('permissions')->insertGetId(['name' => Activities::MENU_PERMISSION, 'guard_name' => 'web']);
+        [$a, $b, $c, $d] = collect($this->bearers())->pluck('student')->unique()->values()->take(4)->all();
+        $this->assertNotNull($d, 'the fixture has four OT society office bearers');
+
+        DB::table('user_credentials')->insert([
+            ['pk' => 601, 'user_id' => (string) $a, 'user_category' => 'S',  'email_id' => null],
+            // B signs in only with an uncategorised login carrying their own email: granted.
+            ['pk' => 602, 'user_id' => (string) $b, 'user_category' => null, 'email_id' => " OT{$b}@example.test "],
+            // C's uncategorised login has someone else's email: not theirs, not granted.
+            ['pk' => 603, 'user_id' => (string) $c, 'user_category' => '',   'email_id' => 'someone@example.test'],
+            // D has a category-S login: that one is granted, the uncategorised one is not.
+            ['pk' => 604, 'user_id' => (string) $d, 'user_category' => 'S',  'email_id' => null],
+            ['pk' => 605, 'user_id' => (string) $d, 'user_category' => '',   'email_id' => "ot{$d}@example.test"],
+            // The Steward holds no society post.
+            ['pk' => 606, 'user_id' => (string) self::STEWARD, 'user_category' => '', 'email_id' => 'ot' . self::STEWARD . '@example.test'],
+            // Another category's login whose user_id equals a bearer's pk is an employee, never the OT.
+            ['pk' => 607, 'user_id' => (string) $b, 'user_category' => 'E', 'email_id' => "ot{$b}@example.test"],
+        ]);
+        Activities::syncOfficeBearerAccess();
+
+        $holders = DB::table('model_has_permissions')->where('permission_id', $permission)->pluck('model_id')->map(fn ($p) => (int) $p)->sort()->values()->all();
+        $this->assertSame([601, 602, 604], $holders);
+
+        // The same login is the one auth_student_master_pk() reads as B, so the screen opens for them.
+        $user = (new User())->forceFill(['pk' => 602, 'user_id' => (string) $b, 'user_category' => null, 'email_id' => "ot{$b}@example.test"]);
+        Auth::setUser($user);
+        $this->actingAs($user)->withSession(['user_roles' => ['Student-OT']]);
+        $this->assertSame((string) $b, auth_student_master_pk());
+        $this->get(route('club.society.my_activities.index'))->assertOk();
+    }
+
     public function test_an_office_bearer_saves_a_draft_then_publishes_with_photos_participants_and_a_co_organiser(): void
     {
         [$sec, $other] = $this->pair();

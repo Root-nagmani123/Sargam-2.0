@@ -154,8 +154,7 @@ class SocietyActivityService
                 ->where(fn ($q) => $q->whereNull('a.end_date')->orWhere('a.end_date', '>=', $today))
                 ->distinct()->pluck('a.student_pk');
 
-            $users = $students->isEmpty() ? collect() : DB::table('user_credentials')
-                ->where('user_category', 'S')->whereIn('user_id', $students)->pluck('pk')->map(fn ($p) => (int) $p);
+            $users = $students->isEmpty() ? collect() : self::otLogins($students);
 
             $type = (new User())->getMorphClass();
             $held = DB::table('model_has_permissions')->where('permission_id', $permissionId)->where('model_type', $type)
@@ -176,6 +175,38 @@ class SocietyActivityService
         } catch (\Throwable $e) {
             Log::warning('club_society.activity_access_sync_failed', ['error' => $e->getMessage()]);
         }
+    }
+
+    /**
+     * The user_credentials pks that sign in as these students, by the same identity rule
+     * as auth_student_master_pk(): a category-S login whose user_id is the student, or,
+     * for a student with no category-S login, an uncategorised login whose user_id is the
+     * student and whose email is the student's. (That helper also needs the session's
+     * Officer Trainee role, which only exists at sign-in; the screens still ask it.)
+     *
+     * @param  Collection<int, mixed>  $students
+     * @return Collection<int, int>
+     */
+    private static function otLogins(Collection $students): Collection
+    {
+        $ids = $students->map(fn ($p) => (string) (int) $p)->unique()->values();
+
+        $s = DB::table('user_credentials')->where('user_category', 'S')->whereIn('user_id', $ids)->get(['pk', 'user_id']);
+        $withS = $s->pluck('user_id')->map(fn ($u) => (string) $u)->all();
+        $rest = $ids->reject(fn ($u) => in_array($u, $withS, true))->values();
+        if ($rest->isEmpty() || ! DB::getSchemaBuilder()->hasColumn('user_credentials', 'email_id')) {
+            return $s->pluck('pk')->map(fn ($p) => (int) $p)->values();
+        }
+
+        $emails = DB::table('student_master')->whereIn('pk', $rest->map(fn ($u) => (int) $u))->pluck('email', 'pk')
+            ->map(fn ($e) => strtolower(trim((string) $e)))->filter();
+        $blank = $emails->isEmpty() ? collect() : DB::table('user_credentials')
+            ->where(fn ($q) => $q->whereNull('user_category')->orWhere('user_category', ''))
+            ->whereIn('user_id', $emails->keys()->map(fn ($p) => (string) $p))
+            ->get(['pk', 'user_id', 'email_id'])
+            ->filter(fn ($u) => ($emails[(int) $u->user_id] ?? null) === strtolower(trim((string) $u->email_id)));
+
+        return $s->pluck('pk')->merge($blank->pluck('pk'))->map(fn ($p) => (int) $p)->unique()->values();
     }
 
     // ------------------------------------------------------------------ reads
