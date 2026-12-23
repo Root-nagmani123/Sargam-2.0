@@ -102,6 +102,27 @@ class StudentMedicalExemptionDocumentTest extends TestCase
         }
     }
 
+    public function test_inline_follows_the_file_content_not_its_name(): void
+    {
+        $holder = $this->account('E', null, [], true);
+        $cases = [
+            // Uploads before the mimes rule kept any content under any name.
+            'html named .png' => ['<html><body><script>document.title="x"</script></body></html>', 'attachment'],
+            'real png' => [base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), 'inline'],
+        ];
+
+        foreach ($cases as $label => [$bytes, $disposition]) {
+            $path = 'uploads/exemptions/smedoc_'.uniqid().'.png';
+            Storage::disk('public')->put($path, $bytes);
+            $row = $this->exemptionWithDocument($path);
+
+            $response = $this->as($holder)->get($this->documentUrl($row));
+
+            $this->assertSame(200, $response->getStatusCode(), $label);
+            $this->assertStringStartsWith($disposition, (string) $response->headers->get('Content-Disposition'), $label);
+        }
+    }
+
     public function test_a_word_file_downloads_instead_of_opening_inline(): void
     {
         $path = 'uploads/exemptions/smedoc_'.uniqid().'.docx';

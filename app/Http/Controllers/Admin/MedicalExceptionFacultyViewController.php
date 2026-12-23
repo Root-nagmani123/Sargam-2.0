@@ -92,13 +92,23 @@ class MedicalExceptionFacultyViewController extends Controller
         return $value ? Carbon::parse($value)->format($format) : 'N/A';
     }
 
+    /** The Document cell's text as faculty_view.blade.php renders it for this user. */
+    private static function documentLabel($row): string
+    {
+        if (! $row->medical_document) {
+            return 'N/A';
+        }
+
+        return hasMenuPermission('student_medical_exemption') ? 'View' : 'Attached';
+    }
+
     /**
      * Apply the grid's client-side search to the export rows.
      *
      * Mirrors DataTables 1.13's "smart" search: the term is split on spaces, a
      * "double-quoted phrase" stays one word, and every word must appear,
      * case-insensitively, somewhere in the row's rendered text (S.No. is not
-     * searchable; the Document column searches as "View" / "N/A").
+     * searchable; the Document column searches as documentLabel() renders it).
      */
     private function filterLikeGrid(Collection $rows, array $defs, string $search): Collection
     {
@@ -116,7 +126,7 @@ class MedicalExceptionFacultyViewController extends Controller
             unset($defs['sno']);
             $rows = $rows->filter(function ($row) use ($defs, $words) {
                 $cells = array_map(fn ($col) => (string) $col['value']($row, 0), $defs);
-                $cells[] = $row->medical_document ? 'View' : 'N/A';
+                $cells[] = self::documentLabel($row);
                 $haystack = mb_strtolower(implode('  ', $cells));
 
                 foreach ($words as $word) {
@@ -145,7 +155,7 @@ class MedicalExceptionFacultyViewController extends Controller
         unset($sortValues['sno']); // not orderable on the grid
         $sortValues['date'] = fn ($row) => $row->from_date ? Carbon::parse($row->from_date)->timestamp : 0;
         $sortValues['submitted_on'] = fn ($row) => $row->submitted_on ? Carbon::parse($row->submitted_on)->timestamp : 0;
-        $sortValues['document'] = fn ($row) => $row->medical_document ? 'View' : 'N/A';
+        $sortValues['document'] = fn ($row) => self::documentLabel($row);
 
         $rules = [];
         foreach (explode(',', $order) as $part) {

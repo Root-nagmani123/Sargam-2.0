@@ -829,8 +829,9 @@ class StudentMedicalExemptionController extends Controller
 
         foreach (['private', 'public'] as $disk) {
             if (Storage::disk($disk)->exists($path)) {
-                // Only types a browser shows safely open inline; Word files download.
-                $inline = in_array(strtolower(pathinfo($path, PATHINFO_EXTENSION)), ['pdf', 'jpg', 'jpeg', 'png'], true);
+                // Decide on the detected type, which is also what response() sends as Content-Type:
+                // an old upload named .png that holds HTML must download, not render as a page.
+                $inline = in_array(Storage::disk($disk)->mimeType($path), ['application/pdf', 'image/jpeg', 'image/png'], true);
 
                 return Storage::disk($disk)->response($path, basename($path), [], $inline ? 'inline' : 'attachment');
             }
