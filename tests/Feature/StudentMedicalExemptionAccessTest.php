@@ -81,6 +81,7 @@ class StudentMedicalExemptionAccessTest extends TestCase
                 'get-students-by-course' => fn () => $this->as($actor)->getJson('/student-medical-exemption/get-students-by-course?course_id='.$course),
                 'create' => fn () => $this->as($actor)->get('/student-medical-exemption/create'),
                 'show' => fn () => $this->as($actor)->getJson('/student-medical-exemption/show/'.$id),
+                'document' => fn () => $this->as($actor)->get('/student-medical-exemption/document/'.$id),
                 'edit' => fn () => $this->as($actor)->get('/student-medical-exemption/edit/'.$id),
                 'export' => fn () => $this->as($actor)->get('/student-medical-exemption/export?format=xlsx'),
                 'store' => fn () => $this->as($actor)->post('/student-medical-exemption/store', []),

@@ -24,6 +24,7 @@ use Yajra\DataTables\Facades\DataTables;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 use App\Support\PdfPageNumbers;
 
 
@@ -290,7 +291,7 @@ class StudentMedicalExemptionController extends Controller
 
                 ->addColumn('document', function ($row) {
                     if ($row->Doc_upload) {
-                        return '<a href="' . asset('storage/' . $row->Doc_upload) . '" target="_blank" rel="noopener noreferrer" class="sme-doc-view">View</a>';
+                        return '<a href="' . e(route('student.medical.exemption.document', encrypt($row->pk))) . '" target="_blank" rel="noopener noreferrer" class="sme-doc-view">View</a>';
                     }
                     return 'NA';
                 })
@@ -557,7 +558,7 @@ class StudentMedicalExemptionController extends Controller
         if ($request->hasFile('Doc_upload')) {
             $file = $request->file('Doc_upload');
             $filename = time() . '_' . $file->getClientOriginalName();
-            $path = $file->storeAs('uploads/exemptions', $filename, 'public');
+            $path = $file->storeAs('uploads/exemptions', $filename, 'private');
             $validated['Doc_upload'] = $path;
         }
 
@@ -648,7 +649,7 @@ class StudentMedicalExemptionController extends Controller
             'days' => $record->days ?? 'N/A',
             'description' => $record->Description ?: '—',
             'pt_outdoor_advise' => $record->pt_outdoor_advise ?: '—',
-            'document_url' => $record->Doc_upload ? asset('storage/' . $record->Doc_upload) : null,
+            'document_url' => $record->Doc_upload ? route('student.medical.exemption.document', encrypt($record->pk)) : null,
             'status' => $record->active_inactive == 1 ? 'Active' : 'Inactive',
             'created_date' => $record->created_date
                 ? Carbon::parse($record->created_date)->format('d-m-Y H:i')
@@ -757,7 +758,7 @@ class StudentMedicalExemptionController extends Controller
         if ($request->hasFile('Doc_upload')) {
             $file = $request->file('Doc_upload');
             $filename = time() . '_' . $file->getClientOriginalName();
-            $validated['Doc_upload'] = $file->storeAs('uploads/exemptions', $filename, 'public');
+            $validated['Doc_upload'] = $file->storeAs('uploads/exemptions', $filename, 'private');
         }
 
         $record->update($validated);
@@ -810,6 +811,32 @@ class StudentMedicalExemptionController extends Controller
         return redirect()->route('student.medical.exemption.index')->with('success', 'Record updated successfully.');
     }
 
+
+    /**
+     * Stream an exemption's attachment to a holder of the screen permission (route group).
+     * New uploads go to the private disk; files from before that are read from the public
+     * disk until `medical-exemption:privatise-documents` has moved them.
+     */
+    public function document($id)
+    {
+        $record = StudentMedicalExemption::findOrFail(decrypt($id));
+        $path = str_replace('\\', '/', (string) $record->Doc_upload);
+
+        if ($path === '' || str_contains($path, "\0") || in_array('..', explode('/', $path), true)) {
+            abort(404);
+        }
+
+        foreach (['private', 'public'] as $disk) {
+            if (Storage::disk($disk)->exists($path)) {
+                // Only types a browser shows safely open inline; Word files download.
+                $inline = in_array(strtolower(pathinfo($path, PATHINFO_EXTENSION)), ['pdf', 'jpg', 'jpeg', 'png'], true);
+
+                return Storage::disk($disk)->response($path, basename($path), [], $inline ? 'inline' : 'attachment');
+            }
+        }
+
+        abort(404);
+    }
 
     public function delete($id)
     {

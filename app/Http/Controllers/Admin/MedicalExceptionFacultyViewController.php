@@ -288,6 +288,7 @@ class MedicalExceptionFacultyViewController extends Controller
               'sme.to_date',
               'sm.generated_OT_code as ot_code',
               'sme.doc_upload as medical_document',
+              'sme.pk as exemption_pk',
               'ems.speciality_name as application_type',
               DB::raw('COUNT(sme.pk) OVER (PARTITION BY sme.course_master_pk) as exemption_count'),
               'sme.created_date as submitted_on'
@@ -522,6 +523,7 @@ class MedicalExceptionFacultyViewController extends Controller
                 'sme.to_date',
                 'sm.generated_OT_code as ot_code',
                 'sme.doc_upload as medical_document',
+                'sme.pk as exemption_pk',
                 'ems.speciality_name as application_type',
                 DB::raw('COUNT(sme.pk) OVER (PARTITION BY sme.course_master_pk) as exemption_count'),
                 'sme.created_date as submitted_on'

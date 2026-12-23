@@ -255,7 +255,7 @@
                         <input type="file" name="Doc_upload" id="Doc_upload" class="form-control"
                                accept=".pdf,.jpg,.jpeg,.png,.doc,.docx">
                         @if($record->Doc_upload)
-                        <a href="{{ asset('storage/' . $record->Doc_upload) }}" target="_blank" class="d-inline-block mt-1 small">View existing file</a>
+                        <a href="{{ route('student.medical.exemption.document', encrypt($record->pk)) }}" target="_blank" rel="noopener" class="d-inline-block mt-1 small">View existing file</a>
                         @endif
                         <div id="fileError" class="text-danger small mt-1" style="display:none;"></div>
                         @error('Doc_upload')<small class="text-danger">{{ $message }}</small>@enderror
