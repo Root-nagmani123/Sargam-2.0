@@ -8,6 +8,14 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-23: Create / Edit Examination Drive: Term is optional, like Examination Type.** Tester.
+  No `*` on Term, no "Select a term." check; `store` / `update` validate `term` `nullable` (an active
+  term, or the drive's own, when given) and save NULL when empty. Examination Type was already
+  optional (2026-11-19). **Migration `2026_12_23_000001_make_term_optional_on_examination_drives`**
+  (drops NOT NULL on `examination_drives.term_master_pk`, FK kept; run on dev by `--path`). Screens
+  show "-" for a drive with no term. Tests:
+  `CoeDirectorDriveSetupFlowTest::test_examination_type_and_term_are_optional`.
+
 - **2026-12-22: Question paper lists: row actions in a fixed grid.** Tester: on My Question Paper
   (faculty) the Action cell laid up to 7 buttons in one strip (Pending Verification), each row
   centred differently, stretching the table. Now a grid of 78px columns, left-aligned and the same
