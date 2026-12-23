@@ -1,0 +1,194 @@
+/* COE › Medal & Prize Management (Figma "Award Drives …" / "Section Nominations …").
+   Loaded after coe-admin.css and coe-reports.css (cards, KPIs, chips, filters, tables, the A4 sheet).
+   Scoped to .coe-mp (page) and .coe-mp-modal (dialogs, which sit outside the page). */
+
+.coe-mp,
+.coe-mp-modal {
+    --mp-muted: #59616b;
+    --mp-line: #e0e3e5;
+    --mp-green: #128842;
+    --mp-green-soft: #e0f7e5;
+    --mp-amber: #a86b00;
+    --mp-amber-soft: #fff4d9;
+    --mp-blue-soft: #e4ebff;
+    --mp-red: #c62828;
+    --mp-gold: #fef8e0;
+    --mp-silver: #eef0f3;
+    --mp-bronze: #fbeee4;
+}
+
+/* ── Text ── */
+.coe-mp .rep-kpi-value.mp-green { color: var(--mp-green); }
+.coe-mp .rep-kpi-value.mp-amber { color: var(--mp-amber); }
+
+:is(.coe-mp, .coe-mp-modal) .mp-muted { color: var(--mp-muted); }
+:is(.coe-mp, .coe-mp-modal) .mp-small { font-size: 12px; }
+
+.coe-mp .mp-card-title { font-size: 15px; font-weight: 600; }
+
+:is(.coe-mp, .coe-mp-modal) .mp-link {
+    color: var(--coe-brand);
+    font-size: 13px;
+    font-weight: 500;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+:is(.coe-mp, .coe-mp-modal) .mp-link--danger { color: var(--mp-red); font-size: 12px; }
+
+:is(.coe-mp, .coe-mp-modal) .mp-note {
+    background: var(--mp-blue-soft);
+    border-radius: 8px;
+    padding: 10px 12px;
+    margin-bottom: 12px;
+    color: var(--coe-brand);
+    font-size: 12px;
+}
+
+:is(.coe-mp, .coe-mp-modal) .mp-note--amber { background: var(--mp-amber-soft); color: var(--mp-amber); }
+
+/* ── Screen tables: the theme forces td weight / size !important ── */
+.coe-mp .mp-table td { vertical-align: middle; padding: 12px 6px; }
+.coe-mp .mp-table th { padding: 12px 6px; vertical-align: middle; }
+.coe-mp .mp-table td.mp-course { min-width: 105px; }
+.coe-mp .mp-table td.mp-strong { font-weight: 500 !important; min-width: 135px; }
+.coe-mp .mp-table td.mp-small { font-size: 12px !important; }
+.coe-mp .mp-table td.mp-muted { color: var(--mp-muted) !important; }
+.coe-mp .mp-table .mp-sub { display: block; margin-top: 3px; font-size: 11px; color: var(--mp-muted); }
+.coe-mp .mp-table tr.is-pending td,
+.coe-mp .mp-table tr.mp-row--gold td { background: var(--mp-gold); }
+.coe-mp .mp-table tr.mp-row--silver td { background: var(--mp-silver); }
+.coe-mp .mp-table tr.mp-row--bronze td { background: var(--mp-bronze); }
+
+/* ── Buttons ── */
+.coe-mp .mp-btn-sm { padding: 5px 14px; font-size: 12px; font-weight: 500; border-radius: 6px; }
+
+.coe-mp .mp-btn-outline { padding: 6px 12px; font-size: 13px; border-color: var(--coe-brand); }
+
+.coe-mp-modal .mp-btn-auto { min-width: 0; }
+
+.coe-mp-modal .mp-btn-danger { border: 1px solid var(--mp-red); background: var(--mp-red); color: #fff; }
+
+.coe-mp-modal .mp-btn-danger:hover { background: #a91f1f; border-color: #a91f1f; color: #fff; }
+
+/* ── Award drive progress (M2) ── */
+.coe-mp .mp-steps { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; list-style: none; padding: 14px 16px; }
+
+.coe-mp .mp-step { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--mp-muted); }
+
+.coe-mp .mp-step + .mp-step::before { content: ''; width: 40px; height: 2px; background: var(--mp-line); margin-right: 2px; }
+
+.coe-mp .mp-step-no {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 24px;
+    height: 22px;
+    padding: 0 7px;
+    border-radius: 14px;
+    background: #e8e8e8;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.coe-mp .mp-step.is-done,
+.coe-mp .mp-step.is-current { color: #000; font-weight: 600; }
+.coe-mp .mp-step.is-done .mp-step-no { background: var(--mp-green); color: #fff; }
+.coe-mp .mp-step.is-current .mp-step-no { background: var(--coe-brand); color: #fff; }
+
+/* ── Label / value facts (Ceremony details) ── */
+.coe-mp .mp-facts { display: flex; flex-wrap: wrap; gap: 16px 40px; margin: 0; }
+.coe-mp .mp-facts dt { font-size: 12px; font-weight: 400; color: var(--mp-muted); }
+.coe-mp .mp-facts dd { margin: 2px 0 0; font-size: 14px; font-weight: 500; }
+
+/* ── CRS: attachment and status timeline ── */
+:is(.coe-mp, .coe-mp-modal) .mp-file {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+    border: 1px solid var(--mp-line);
+    border-radius: 8px;
+    font-size: 13px;
+}
+
+:is(.coe-mp, .coe-mp-modal) .mp-file .bi { color: var(--mp-muted); }
+
+.coe-mp .mp-timeline { display: flex; flex-wrap: wrap; gap: 12px; list-style: none; margin: 0; padding: 0; }
+.coe-mp .mp-timeline li { display: flex; flex-direction: column; gap: 6px; min-width: 140px; }
+.coe-mp .mp-timeline small { font-size: 12px; color: var(--mp-muted); }
+
+/* ── Dialogs ── */
+.mp-dialog-560 { max-width: 560px; }
+.mp-dialog-600 { max-width: 600px; }
+.mp-dialog-680 { max-width: 680px; }
+.mp-dialog-760 { max-width: 760px; }
+.mp-dialog-860 { max-width: 860px; }
+
+.coe-mp-modal .mp-modal-sub { margin: 2px 0 0; font-size: 12px; color: var(--mp-muted); }
+
+.coe-mp-modal .mp-box { background: #f3f4f6; border: 0; border-radius: 10px; padding: 14px; margin: 0; }
+
+.coe-mp-modal .mp-box-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.coe-mp-modal .mp-check { margin-bottom: 10px; }
+.coe-mp-modal .mp-check:last-child { margin-bottom: 0; }
+.coe-mp-modal .mp-check b { display: block; font-size: 13px; font-weight: 500; }
+.coe-mp-modal .mp-check small { display: block; font-size: 12px; color: var(--mp-muted); }
+
+.coe-mp-modal .mp-kv { display: grid; gap: 10px; margin: 0 0 14px; }
+.coe-mp-modal .mp-kv > div { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 8px; }
+.coe-mp-modal .mp-kv dt { font-size: 13px; font-weight: 400; color: var(--mp-muted); }
+.coe-mp-modal .mp-kv dd { margin: 0; font-size: 13px; font-weight: 500; }
+.coe-mp-modal .mp-box.mp-kv { gap: 6px; }
+
+.coe-mp-modal .mp-success {
+    display: flex;
+    gap: 10px;
+    padding: 12px 14px;
+    border-radius: 8px;
+    background: var(--mp-green-soft);
+    color: var(--mp-green);
+    font-size: 13px;
+}
+
+/* Position boxes (1st gold, 2nd silver, 3rd bronze) */
+.coe-mp-modal .mp-position { border: 0; border-radius: 10px; padding: 14px; margin: 0 0 14px; }
+.coe-mp-modal .mp-position--gold { background: var(--mp-gold); }
+.coe-mp-modal .mp-position--silver { background: var(--mp-silver); }
+.coe-mp-modal .mp-position--bronze { background: var(--mp-bronze); }
+.coe-mp-modal .mp-position legend { margin-bottom: 8px; font-size: 14px; line-height: 1.4; } /* Bootstrap floats it (width 100%) so it stays inside the box */
+.coe-mp-modal .mp-position legend b { font-weight: 600; }
+.coe-mp-modal .mp-position legend span { margin-left: 4px; font-size: 13px; color: var(--mp-muted); }
+.coe-mp-modal .mp-position:disabled .coe-control { background: #fff; opacity: 1; }
+
+.coe-mp-modal .mp-tags { display: flex; flex-wrap: wrap; gap: 8px; }
+.coe-mp-modal .mp-tag { padding: 4px 10px; border-radius: 12px; background: var(--mp-blue-soft); color: var(--coe-brand); font-size: 12px; }
+
+.coe-mp-modal .mp-search { position: relative; }
+.coe-mp-modal .mp-search .bi { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--mp-muted); font-size: 13px; }
+.coe-mp-modal .mp-search .coe-control { padding-left: 34px; }
+
+/* ── List of Prize Winners sheet (M3) ── */
+.coe-mp .mp-sheet { font-size: 12px; }
+
+.coe-mp .mp-sheet-head { display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; }
+.coe-mp .mp-sheet-head img { width: 24px; height: 40px; object-fit: cover; margin-bottom: 6px; } /* square source, cropped as on the reports */
+.coe-mp .mp-sheet-head b { font-size: 13px; }
+.coe-mp .mp-sheet-head h3 { margin: 10px 0 0; text-decoration: underline; text-underline-offset: 3px; }
+
+.coe-mp .mp-sheet-venue { margin: 12px 0; text-align: right; }
+
+.coe-mp .mp-sheet-table td { vertical-align: top; line-height: 1.45; }
+.coe-mp .mp-sheet-table td.strong { text-transform: uppercase; }
+
+.coe-mp .mp-sign b { font-weight: 600; }
+.coe-mp .mp-sign span { white-space: normal; }

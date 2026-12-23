@@ -8,6 +8,21 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-23: Medal & Prize Management (design pages).** Figma "Award Drives, Review & Prize Winners List
+  (COE)" and "Section Nominations – Training Induction & CRS". **Design only, as COE Reports**: Figma sample
+  data in the views, nothing read or saved; buttons that would save / send / download show "Coming soon"
+  (`data-rep-soon`), buttons that open another designed screen open it (Publish & Notify → the "published"
+  dialog; CRS Send to COE → the locked "sent" state, in the browser only). `MedalPrizeController`, views
+  `admin/coe/medal_prize/` (own `layout`, reuses the `rep-*` cards / chips / tables / A4 sheet of
+  `coe-reports.css`, plus `public/css/coe-medal-prize.css`). COE (`coe_medal_prize`): **Award Drives**
+  (`medal-prize/award-drives`, + Create Award Drive), the drive's **COE review** (`…/award-drives/review`,
+  tabs by nominator, Return Nomination), **Prize Winners List** (`medal-prize/prize-winners`). Sections
+  (`coe_section_nominations`, or `coe_medal_prize`): **Section Nominations** and **Published Lists**
+  (`medal-prize/nominations`, `…/published-lists`, `?section=ti|crs`; a Training Induction / CRS tab stands in
+  for Figma's prototype-only "Switch profile"). Not built: Award Master (Settings) (no screen in Figma).
+  **Migration `2026_12_23_000002_add_coe_medal_prize_menus`** (container + 4 menus, both permissions, no role
+  granted; run on dev by `--path`). Tests: `CoeMedalPrizePagesTest`.
+
 - **2026-12-23: Create / Edit Examination Drive: Term is optional, like Examination Type.** Tester.
   No `*` on Term, no "Select a term." check; `store` / `update` validate `term` `nullable` (an active
   term, or the drive's own, when given) and save NULL when empty. Examination Type was already
@@ -1553,7 +1568,8 @@ Masters (type, term, component, building/floor/room, subject max marks,
   `coe_faculty_result_entry`, `coe_merit_ranking`, `coe_marks_moderation`,
   `coe_evaluation_marks` (Evaluation & Marks / Director Assessment),
   `coe_signature_master`, `coe_marksheet_generation`, `coe_verified_marksheet`,
-  `coe_omr_evaluation` (OMR Evaluation, every `omr/` route), `coe_attendance_records`, `coe_reports`.
+  `coe_omr_evaluation` (OMR Evaluation, every `omr/` route), `coe_attendance_records`, `coe_reports`,
+  `coe_medal_prize`, `coe_section_nominations` (Medal & Prize Management, design pages).
 - **Not enforced (`auth` only):** all Master Data routes, Examination Drive (admin,
   faculty, CC, COE), Roll Numbers, UPC, Laptop & Scriber Seats, OT Laptop Status,
   Venue Allocation, My Invigilation Duty / My Exam Seat / My Marksheet (each shows only the user's own data), Scriber Master,
