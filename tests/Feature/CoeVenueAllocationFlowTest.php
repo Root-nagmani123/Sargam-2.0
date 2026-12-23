@@ -624,24 +624,53 @@ class CoeVenueAllocationFlowTest extends TestCase
 
     // ── Add Invigilators ────────────────────────────────────────────────────
 
-    /** @return array{0: array<int, int>, 1: int} two active faculty pks and one active MTS employee pk */
-    private function people(): array
+    /** Who each role lists (2026-12-23): Chief = employee group 1 / 2, Assistant = LDC / UDC / Assistant, MTS. */
+    private function roleQuery(string $role, bool $withLogin = false)
     {
-        $faculty = DB::table('faculty_master')->where('active_inactive', 1)->limit(2)->pluck('pk')->map(fn ($pk) => (int) $pk)->all();
-        $mts = DB::table('employee_master as em')->join('designation_master as dm', 'dm.pk', '=', 'em.designation_master_pk')
-            ->where('dm.designation_name', 'MULTI TASKING STAFF')->where('em.status', 1)->value('em.pk');
-        if (count($faculty) < 2 || $mts === null) {
-            $this->markTestSkipped('Needs two active faculty and an active Multi Tasking Staff employee.');
+        return DB::table('employee_master as em')->where('em.status', 1)
+            ->when($role === 'chief', fn ($q) => $q->whereIn('em.emp_group_pk', [1, 2]))
+            ->when($role === 'assistant', fn ($q) => $q->whereIn('em.designation_master_pk', [1581299329, 1830666402, 1463984278]))
+            ->when($role === 'mts', fn ($q) => $q->where('em.designation_master_pk', 1053070059))
+            ->when($withLogin, fn ($q) => $q->whereIn('em.pk', DB::table('user_credentials')->select('user_id')))
+            ->orderBy('em.pk');
+    }
+
+    /** @return array<int, int> $count active employees the role lists (skips when there are fewer) */
+    private function staff(string $role, int $count = 2): array
+    {
+        $pks = $this->roleQuery($role)->limit($count)->pluck('em.pk')->map(fn ($pk) => (int) $pk)->all();
+        if (count($pks) < $count) {
+            $this->markTestSkipped("Needs {$count} active employees for the {$role} role.");
         }
 
-        return [$faculty, (int) $mts];
+        return $pks;
+    }
+
+    /** @return array{0: array<int, int>, 1: int} two Chief Invigilator employee pks and one MTS employee pk */
+    private function people(): array
+    {
+        return [$this->staff('chief'), $this->staff('mts', 1)[0]];
+    }
+
+    /** An employee of the role with a login: {pk, login (user_credentials.pk), user_id}. */
+    private function staffWithLogin(string $role): ?object
+    {
+        return $this->roleQuery($role, true)->join('user_credentials as uc', 'uc.user_id', '=', 'em.pk')
+            ->first(['em.pk', 'uc.pk as login', 'uc.user_id']);
     }
 
     /** Who holds a role in a room (coe_seat_plan_venue_invigilator_members), in the order added. */
     private function held(int $room, string $role): array
     {
         return DB::table('coe_seat_plan_venue_invigilator_members')->where('seat_plan_venue_pk', $room)->where('role', $role)
-            ->orderBy('pk')->get(['faculty_pk', 'employee_pk'])->map(fn ($m) => (int) ($m->faculty_pk ?? $m->employee_pk))->all();
+            ->orderBy('pk')->pluck('employee_pk')->map(fn ($pk) => (int) $pk)->all();
+    }
+
+    /** "First Middle Last" of an employee, as the dialog / View name them. */
+    private function employeeName(int $pk): string
+    {
+        return trim((string) DB::table('employee_master')->where('pk', $pk)
+            ->selectRaw("TRIM(CONCAT_WS(' ', NULLIF(first_name, ''), NULLIF(middle_name, ''), NULLIF(last_name, ''))) as n")->value('n'));
     }
 
     private function saveInvigilators(array $rows)
@@ -651,26 +680,25 @@ class CoeVenueAllocationFlowTest extends TestCase
 
     public function test_invigilators_are_saved_and_shown_again(): void
     {
-        [[$chief, $invigilator], $mts] = $this->people();
+        [[$chief], $mts] = $this->people();
         DB::table('examination_drive_component_maps')->where('id', $this->componentMapId)->update(['exam_type' => 'Online Objective']);
         $this->map()->assertOk();
         $room = $this->planVenue()->pk;
 
-        $this->saveInvigilators([['id' => $room, 'chief' => $chief, 'invigilator' => $invigilator, 'mts' => $mts]])
+        $this->saveInvigilators([['id' => $room, 'chief' => $chief, 'mts' => $mts]])
             ->assertOk()->assertJsonPath('status', 'success');
 
-        $rooms = collect($this->actingAs($this->admin)->getJson(route('admin.coe.venue-allocation.invigilators', $room))
-            ->assertOk()->json('subjects'))->flatMap(fn ($s) => $s['rooms']);
-        $mine = $rooms->firstWhere('id', $room);
-        $this->assertSame([[$chief], [$invigilator], [], [$mts]], [$mine['chief'], $mine['invigilator'], $mine['assistant'], $mine['mts']]);
+        $dialog = $this->actingAs($this->admin)->getJson(route('admin.coe.venue-allocation.invigilators', $room))->assertOk();
+        $mine = collect($dialog->json('subjects'))->flatMap(fn ($s) => $s['rooms'])->firstWhere('id', $room);
+        $this->assertSame([[$chief], [], [$mts]], [$mine['chief'], $mine['assistant'], $mine['mts']]);
+        $this->assertArrayNotHasKey('invigilator', $mine);
         $this->assertNotSame('—', $mine['ot']);
 
         // View shows who invigilates; the listing offers Edit (not Add) Invigilators.
-        $name = fn (int $pk) => trim((string) DB::table('faculty_master')->where('pk', $pk)->value('full_name'));
         $view = $this->actingAs($this->admin)->get(route('admin.coe.venue-allocation.show', $room))->assertOk()
             ->assertSee('Invigilators')->assertSee('Chief Invigilator');
-        if ($name($chief) !== '') {
-            $view->assertSee($name($chief));
+        if ($this->employeeName($chief) !== '') {
+            $view->assertSee($this->employeeName($chief));
         }
         $listing = $this->actingAs($this->admin)->get(route('admin.coe.venue-allocation.index'))->assertOk()->getContent();
         $this->assertMatchesRegularExpression('/data-coe-id="' . $room . '"[^>]*data-va-invig-has="1"/s', $listing);
@@ -682,54 +710,41 @@ class CoeVenueAllocationFlowTest extends TestCase
 
     public function test_a_room_takes_several_chief_invigilators_and_assistants_but_one_mts(): void
     {
-        $faculty = DB::table('faculty_master')->where('active_inactive', 1)->limit(4)->pluck('pk')->map(fn ($pk) => (int) $pk)->all();
-        [, $mts] = $this->people();
-        $mts2 = (int) DB::table('employee_master as em')->join('designation_master as dm', 'dm.pk', '=', 'em.designation_master_pk')
-            ->where('dm.designation_name', 'MULTI TASKING STAFF')->where('em.status', 1)->where('em.pk', '!=', $mts)->value('em.pk');
-        if (count($faculty) < 4) {
-            $this->markTestSkipped('Needs four active faculty.');
-        }
-        [$a, $b, $c, $d] = $faculty;
+        [$a, $b] = $this->staff('chief');
+        [$c, $d] = $this->staff('assistant');
+        [$mts, $mts2] = $this->staff('mts');
         DB::table('examination_drive_component_maps')->where('id', $this->componentMapId)->update(['exam_type' => 'Online Descriptive']);
         $this->map()->assertOk();
         $room = $this->planVenue()->pk;
 
-        $this->saveInvigilators([['id' => $room, 'chief' => [$a, $b], 'invigilator' => [$c], 'assistant' => [$d], 'mts' => $mts]])->assertOk();
-        $this->assertSame([[$a, $b], [$c], [$d], [$mts]], [$this->held($room, 'chief'), $this->held($room, 'invigilator'),
-            $this->held($room, 'assistant'), $this->held($room, 'mts')]);
+        $this->saveInvigilators([['id' => $room, 'chief' => [$a, $b], 'assistant' => [$c, $d], 'mts' => $mts]])->assertOk();
+        $this->assertSame([[$a, $b], [$c, $d], [$mts]], [$this->held($room, 'chief'), $this->held($room, 'assistant'), $this->held($room, 'mts')]);
         $mine = collect($this->actingAs($this->admin)->getJson(route('admin.coe.venue-allocation.invigilators', $room))
             ->assertOk()->json('subjects'))->flatMap(fn ($s) => $s['rooms'])->firstWhere('id', $room);
         $this->assertSame([$a, $b], $mine['chief']);
 
         // View lists each person under their role.
-        $name = fn (int $pk) => trim((string) DB::table('faculty_master')->where('pk', $pk)->value('full_name'));
         $view = $this->actingAs($this->admin)->get(route('admin.coe.venue-allocation.show', $room))->assertOk();
-        foreach ([$a, $b] as $pk) {
-            if ($name($pk) !== '') {
-                $view->assertSee($name($pk));
+        foreach ([$a, $b, $c] as $pk) {
+            if ($this->employeeName($pk) !== '') {
+                $view->assertSee($this->employeeName($pk));
             }
         }
 
-        // Still one role per person in a room, and one MTS.
-        $this->saveInvigilators([['id' => $room, 'chief' => [$a, $b], 'invigilator' => [$b]]])
-            ->assertStatus(422)->assertJsonValidationErrors('rows.0.invigilator');
-        if ($mts2) {
-            $this->saveInvigilators([['id' => $room, 'mts' => [$mts, $mts2]]])->assertStatus(422)->assertJsonValidationErrors('rows.0.mts');
-        }
+        // One MTS a room.
+        $this->saveInvigilators([['id' => $room, 'mts' => [$mts, $mts2]]])->assertStatus(422)->assertJsonValidationErrors('rows.0.mts');
 
-        // A person moves between roles; one taken off a role leaves the others.
-        $this->saveInvigilators([['id' => $room, 'chief' => [$b], 'invigilator' => [$c, $a]]])->assertOk();
-        $this->assertSame([[$b], [$c, $a], [], []], [$this->held($room, 'chief'), $this->held($room, 'invigilator'),
-            $this->held($room, 'assistant'), $this->held($room, 'mts')]);
+        // One taken off a role leaves the others.
+        $this->saveInvigilators([['id' => $room, 'chief' => [$b], 'assistant' => [$d]]])->assertOk();
+        $this->assertSame([[$b], [$d], []], [$this->held($room, 'chief'), $this->held($room, 'assistant'), $this->held($room, 'mts')]);
     }
 
     /** Tester 2026-12-21: a faculty given a duty is told at once, not only when the plan is frozen. */
     public function test_an_invigilator_is_notified_as_soon_as_the_duty_is_assigned(): void
     {
-        $f = DB::table('faculty_master as f')->join('user_credentials as u', 'u.user_id', '=', 'f.employee_master_pk')
-            ->where('f.active_inactive', 1)->first(['f.pk', 'u.user_id']);
+        $f = $this->staffWithLogin('chief');
         if (! $f) {
-            $this->markTestSkipped('Needs an active faculty with a login.');
+            $this->markTestSkipped('Needs a Chief Invigilator employee with a login.');
         }
         DB::table('examination_drive_component_maps')->where('id', $this->componentMapId)->update(['exam_type' => 'Online Descriptive']);
         $this->map()->assertOk();
@@ -755,15 +770,17 @@ class CoeVenueAllocationFlowTest extends TestCase
     public function test_one_person_cannot_hold_two_roles_or_two_rooms_of_a_paper(): void
     {
         [[$chief], ] = $this->people();
+        [$clerk] = $this->staff('assistant', 1);
         DB::table('examination_drive_component_maps')->where('id', $this->componentMapId)->update(['exam_type' => 'Online Objective']);
         $second = $this->addRoom('PHPUNIT2', 5);
         $this->map(['venue_ids' => [$this->venueId, $second]])->assertOk();
         [$a, $b] = SeatPlanVenue::whereIn('venue_id', [$this->venueId, $second])->orderBy('venue_id')->pluck('pk')->all();
 
-        $this->saveInvigilators([['id' => $a, 'chief' => $chief, 'assistant' => $chief]])
-            ->assertStatus(422)->assertJsonValidationErrors('rows.0.assistant');
-        $this->saveInvigilators([['id' => $a, 'chief' => $chief], ['id' => $b, 'invigilator' => $chief]])
-            ->assertStatus(422)->assertJsonValidationErrors('rows.1.invigilator');
+        // Each role takes only the employees it lists: a clerk is no Chief Invigilator.
+        $this->saveInvigilators([['id' => $a, 'chief' => $clerk]])
+            ->assertStatus(422)->assertJsonValidationErrors('rows.0.chief');
+        $this->saveInvigilators([['id' => $a, 'chief' => $chief], ['id' => $b, 'chief' => $chief]])
+            ->assertStatus(422)->assertJsonValidationErrors('rows.1.chief');
 
         // Also against a room of the same paper saved earlier.
         $this->saveInvigilators([['id' => $a, 'chief' => $chief]])->assertOk();
@@ -791,14 +808,14 @@ class CoeVenueAllocationFlowTest extends TestCase
 
         // The dialog of the other paper lists them as busy that day...
         $busy = $this->actingAs($this->admin)->getJson(route('admin.coe.venue-allocation.invigilators', $b->pk))->assertOk()->json('busy');
-        $this->assertContains($chief, $busy['d2026-11-11']['f'] ?? []);
-        // ...and the server refuses them, in any role.
-        $this->saveInvigilators([['id' => $b->pk, 'assistant' => $chief]])
-            ->assertStatus(422)->assertJsonValidationErrors('rows.0.assistant');
+        $this->assertContains($chief, $busy['d2026-11-11'] ?? []);
+        // ...and the server refuses them.
+        $this->saveInvigilators([['id' => $b->pk, 'chief' => $chief]])
+            ->assertStatus(422)->assertJsonValidationErrors('rows.0.chief');
 
         // Another day is fine.
         $other->forceFill(['exam_date' => '2026-11-12'])->save();
-        $this->saveInvigilators([['id' => $b->pk, 'assistant' => $chief]])->assertOk();
+        $this->saveInvigilators([['id' => $b->pk, 'chief' => $chief]])->assertOk();
     }
 
     public function test_a_frozen_plan_keeps_its_invigilators_and_takes_more(): void
@@ -828,19 +845,17 @@ class CoeVenueAllocationFlowTest extends TestCase
 
     public function test_an_invigilator_cancels_their_duty_with_a_reason_before_the_exam(): void
     {
-        $faculty = DB::table('faculty_master as f')->join('user_credentials as uc', 'uc.user_id', '=', 'f.employee_master_pk')
-            ->where('f.active_inactive', 1)->first(['f.pk', 'uc.pk as login', 'uc.user_id']);
-        [$pair, ] = $this->people();
-        $chief = $faculty === null ? null : collect($pair)->first(fn ($pk) => $pk !== (int) $faculty->pk);
+        $faculty = $this->staffWithLogin('assistant');
+        [[$chief], ] = $this->people();
         $coe = User::role(['COE', 'Super Admin'])->first();
-        if ($faculty === null || $coe === null || $chief === null) {
-            $this->markTestSkipped('Needs an active faculty member with a login, another active faculty and a COE / Super Admin.');
+        if ($faculty === null || $coe === null || (int) $faculty->pk === $chief) {
+            $this->markTestSkipped('Needs an Assistant Invigilator employee with a login, a Chief Invigilator employee and a COE / Super Admin.');
         }
         DB::table('examination_drive_component_maps')->where('id', $this->componentMapId)
-            ->update(['exam_type' => 'Online Objective', 'exam_date' => now()->addDays(10)->toDateString()]);
+            ->update(['exam_type' => 'Online Descriptive', 'exam_date' => now()->addDays(10)->toDateString()]);
         $this->map()->assertOk();
         $room = $this->planVenue()->pk;
-        $this->saveInvigilators([['id' => $room, 'chief' => $chief, 'invigilator' => (int) $faculty->pk]])->assertOk();
+        $this->saveInvigilators([['id' => $room, 'chief' => $chief, 'assistant' => (int) $faculty->pk]])->assertOk();
         $url = route('admin.coe.my-invigilation.cancel', $room);
         $me = User::find($faculty->login);
 
@@ -859,7 +874,7 @@ class CoeVenueAllocationFlowTest extends TestCase
         DB::table('examination_drive_component_maps')->where('id', $this->componentMapId)->update(['exam_date' => now()->addDays(10)->toDateString()]);
 
         $this->actingAs($me)->postJson($url, ['reason' => 'Unwell on that day'])->assertOk()->assertJsonPath('status', 'success');
-        $this->assertSame([], $this->held($room, 'invigilator'));
+        $this->assertSame([], $this->held($room, 'assistant'));
         $this->assertSame([$chief], $this->held($room, 'chief'));
         $this->assertTrue(SeatPlan::find($this->planVenue()->seat_plan_pk)->isPublished());
 
@@ -872,21 +887,20 @@ class CoeVenueAllocationFlowTest extends TestCase
 
         // The duty is gone from their page; COE fills the empty role on the frozen plan.
         $this->actingAs($me)->get(route('admin.coe.my-invigilation.index'))->assertOk()->assertDontSee($url, false);
-        $this->saveInvigilators([['id' => $room, 'chief' => $chief, 'invigilator' => (int) $faculty->pk]])->assertOk();
+        $this->saveInvigilators([['id' => $room, 'chief' => $chief, 'assistant' => (int) $faculty->pk]])->assertOk();
     }
 
     public function test_freeze_notifies_invigilators_and_lists_their_duty(): void
     {
-        // An active faculty member with a login (faculty_master.employee_master_pk = user_id).
-        $faculty = DB::table('faculty_master as f')->join('user_credentials as uc', 'uc.user_id', '=', 'f.employee_master_pk')
-            ->where('f.active_inactive', 1)->first(['f.pk', 'uc.pk as login', 'uc.user_id']);
+        // A Chief Invigilator employee with a login (user_credentials.user_id = employee_master.pk).
+        $faculty = $this->staffWithLogin('chief');
         if ($faculty === null) {
-            $this->markTestSkipped('Needs an active faculty member with a login.');
+            $this->markTestSkipped('Needs a Chief Invigilator employee with a login.');
         }
         DB::table('examination_drive_component_maps')->where('id', $this->componentMapId)->update(['exam_type' => 'Online Objective']);
         $this->map()->assertOk();
         $room = $this->planVenue()->pk;
-        $this->saveInvigilators([['id' => $room, 'invigilator' => (int) $faculty->pk]])->assertOk();
+        $this->saveInvigilators([['id' => $room, 'chief' => (int) $faculty->pk]])->assertOk();
 
         // Not frozen yet: on their page as "Not frozen", no Print yet (tester 2026-12-21; was hidden).
         $me = User::find($faculty->login);
@@ -986,14 +1000,15 @@ class CoeVenueAllocationFlowTest extends TestCase
 
     public function test_an_online_objective_paper_takes_no_assistant_invigilator(): void
     {
-        [[$chief, $other], $mts] = $this->people();
+        [[$chief], $mts] = $this->people();
+        [$other] = $this->staff('assistant', 1);
         DB::table('examination_drive_component_maps')->where('id', $this->componentMapId)->update(['exam_type' => 'Online Descriptive']);
         $this->map()->assertOk();
         $room = $this->planVenue()->pk;
         $dialog = fn () => collect($this->actingAs($this->admin)->getJson(route('admin.coe.venue-allocation.invigilators', $room))
             ->assertOk()->json('subjects'))->flatMap(fn ($s) => $s['rooms'])->firstWhere('id', $room);
 
-        // Online Descriptive: all four roles.
+        // Online Descriptive: all three roles.
         $this->assertSame([], $dialog()['locked']);
         $this->saveInvigilators([['id' => $room, 'chief' => $chief, 'assistant' => $other, 'mts' => $mts]])->assertOk();
 
@@ -1005,7 +1020,7 @@ class CoeVenueAllocationFlowTest extends TestCase
 
         $this->saveInvigilators([['id' => $room, 'chief' => $chief, 'assistant' => $other]])
             ->assertStatus(422)->assertJsonValidationErrors('rows.0.assistant');
-        $this->saveInvigilators([['id' => $room, 'chief' => $chief, 'invigilator' => $other, 'mts' => $mts]])->assertOk();
+        $this->saveInvigilators([['id' => $room, 'chief' => $chief, 'mts' => $mts]])->assertOk();
         $this->assertSame([], $this->held($room, 'assistant'));
     }
 
