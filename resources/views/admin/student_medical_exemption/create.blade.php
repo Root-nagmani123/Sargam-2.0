@@ -114,6 +114,11 @@
                     </div>
 
                     <div class="col-md-6">
+                        <label class="form-label" for="smeGenderField">Gender</label>
+                        <input type="text" id="smeGenderField" class="form-control bg-light" placeholder="Auto-filled from Officer Trainee" tabindex="-1" value="" readonly>
+                    </div>
+
+                    <div class="col-md-6">
                         <label class="form-label">Treating Doctor Name <span class="text-danger">*</span></label>
                         <select name="employee_master_pk" class="form-select" required>
                             <option value="">Select Doctor</option>
@@ -125,30 +130,32 @@
                         </select>
                         @error('employee_master_pk')<small class="text-danger">{{ $message }}</small>@enderror
                     </div>
-
-                    <div class="col-md-6">
-                        <label class="form-label">Exemption Category</label>
-                        <select name="exemption_category_master_pk" id="smeExemptionCategory" class="form-select">
-                            <option value="">Select Category</option>
-                            @foreach($categories as $cat)
-                            <option value="{{ $cat->pk }}" {{ old('exemption_category_master_pk') == $cat->pk ? 'selected' : '' }}>
-                                {{ $cat->exemp_category_name }}
-                            </option>
-                            @endforeach
-                        </select>
-                        @error('exemption_category_master_pk')<small class="text-danger">{{ $message }}</small>@enderror
-                    </div>
                 </div>
 
                 {{-- ============ Exemption and Other Information ============ --}}
                 <h6 class="sme-section-title mt-4">Exemption and Other Information</h6>
                 <hr class="my-3">
                 <div class="row g-3">
-                    <div class="col-md-6">
+                    <div class="col-md-4">
+                        <div class="sme-field">
+                            <label class="form-label">Exemption Category <span class="text-danger">*</span></label>
+                            <select name="exemption_category_master_pk" id="smeExemptionCategory" class="form-select" required>
+                                <option value="">Select Category</option>
+                                @foreach($categories as $cat)
+                                <option value="{{ $cat->pk }}" {{ old('exemption_category_master_pk') == $cat->pk ? 'selected' : '' }}>
+                                    {{ $cat->exemp_category_name }}
+                                </option>
+                                @endforeach
+                            </select>
+                            @error('exemption_category_master_pk')<small class="text-danger">{{ $message }}</small>@enderror
+                        </div>
+                    </div>
+
+                    <div class="col-md-4">
                         <div class="sme-field">
                             <label class="form-label">Medical Case <span class="text-danger">*</span></label>
                             <select name="opd_category" id="smeMedicalCase" class="form-select" required>
-                                <option value="">Select Category</option>
+                                <option value="">Select Medical Case</option>
                                 @foreach($opdOptions as $opt)
                                 <option value="{{ $opt }}" {{ old('opd_category') == $opt ? 'selected' : '' }}>{{ $opt }}</option>
                                 @endforeach
@@ -157,7 +164,7 @@
                         </div>
                     </div>
 
-                    <div class="col-md-6">
+                    <div class="col-md-4">
                         <div class="sme-field">
                             <label class="form-label">Medical Speciality <span class="text-danger">*</span></label>
                             <select name="exemption_medical_speciality_pk" class="form-select" required>
@@ -207,7 +214,7 @@
                     <div class="col-md-3 col-6">
                         <div class="sme-field">
                             <label class="form-label">Days</label>
-                            <input type="number" name="days" id="daysField" class="form-control sme-days" placeholder="eg. 6" readonly value="{{ old('days') }}">
+                            <input type="number" name="days" id="daysField" class="form-control sme-days bg-light" placeholder="eg. 6" readonly value="{{ old('days') }}">
                         </div>
                     </div>
 
@@ -272,11 +279,15 @@ $(document).ready(function() {
         var $opts = $('<div>').append($('<option>').val('').text(placeholder || 'Select Officer Trainee'));
         (list || []).forEach(function(s) {
             var label = s.display_name + (s.generated_OT_code ? ' (' + s.generated_OT_code + ')' : '');
-            $opts.append($('<option>').val(String(s.pk)).text(label));
+            $opts.append($('<option>').val(String(s.pk)).text(label).attr('data-gender', s.gender || ''));
         });
         $sel.html($opts.html()).val('');
         if ($sel.hasClass('select2-hidden-accessible')) { $sel.trigger('change.select2'); }
+        $('#smeGenderField').val('');
     }
+    $('#studentDropdown').on('change', function() {
+        $('#smeGenderField').val($(this).find('option:selected').attr('data-gender') || '');
+    });
     $('#courseDropdown').on('change', function() {
         var courseId = $(this).val();
         if (!courseId) { setStudents([], 'Select Course First'); return; }

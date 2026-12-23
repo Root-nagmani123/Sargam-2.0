@@ -350,4 +350,18 @@ class MedicalExceptionFacultyExportTest extends TestCase
         $this->assertSame(['Mefx Bravo', 'Mefx Charlie', 'mefx alpha'], $this->students($faculty, 'order=course:asc,bogus:asc,date:desc'));
         $this->assertSame(200, $this->export($faculty, 'order[]=x')->getStatusCode());
     }
+
+    public function test_the_document_column_searches_as_the_grid_shows_it_to_the_coordinator(): void
+    {
+        [$faculty, $course] = $this->facultyWithCourse('Mefx Document Course');
+        $this->exemption($course, 'Mefx With File', 'Fever');
+        $this->exemption($course, 'Mefx Without File', 'Fever');
+        DB::table('student_medical_exemption')->where('course_master_pk', $course)
+            ->whereIn('student_master_pk', DB::table('student_master')->where('display_name', 'Mefx With File')->pluck('pk'))
+            ->update(['Doc_upload' => 'uploads/exemptions/mefx.pdf']);
+
+        // The course's coordinator may open the file, so the grid shows "View" (a link), not "Attached".
+        $this->assertSame(['Mefx With File'], $this->students($faculty, 'q=View'));
+        $this->assertSame([], $this->students($faculty, 'q=Attached'));
+    }
 }

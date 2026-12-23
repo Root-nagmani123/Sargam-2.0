@@ -1063,7 +1063,8 @@ Route::middleware(['auth'])->group(function () {
     });
 
     Route::get('/getstudentmarks', [AttendanceController::class, 'OTmarkAttendanceData'])->name('ot.student.attendance.data');
-    Route::prefix('student-medical-exemption')->name('student.medical.exemption.')->controller(StudentMedicalExemptionController::class)->group(function () {
+    // Same permission the sidebar gates this screen on (menus.permission_name); Super Admin passes.
+    Route::prefix('student-medical-exemption')->name('student.medical.exemption.')->middleware([EnsureMenuPermission::class.':student_medical_exemption'])->controller(StudentMedicalExemptionController::class)->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/get-students-by-course', 'getStudentsByCourse')->name('getStudentsByCourse');
         Route::get('/create', 'create')->name('create');
@@ -1075,6 +1076,9 @@ Route::middleware(['auth'])->group(function () {
 
         Route::delete('/delete/{id}', 'delete')->name('delete');
     });
+    // Outside the screen gate: the trainee it belongs to and its course's coordinators may
+    // open an attachment too; document() checks canOpenMedicalExemptionDocument().
+    Route::get('/student-medical-exemption/document/{id}', [StudentMedicalExemptionController::class, 'document'])->name('student.medical.exemption.document');
 
     // Medical Exemption Report — per-OT summary + drill-down (read-only report)
     Route::prefix('medical-exemption-report')->name('medical.exemption.report.')->controller(MedicalExemptionReportController::class)->group(function () {

@@ -29,10 +29,10 @@ class StudentMedicalExemptionExport implements FromCollection, WithColumnWidths,
     protected $exemptionCategoryFilter;
 
     /**
-     * Indexes (0-based, matching the listing table's data columns 0..13) the user
+     * Indexes (0-based, matching the listing table's data columns 0..14) the user
      * left visible via the Column Visibility modal, or null when every column shows.
-     * Columns 14 (Document) and 15 (Action) are never exported, so callers pass at
-     * most 0..13 here.
+     * Columns 15 (Document) and 16 (Action) are never exported, so callers pass at
+     * most 0..14 here.
      *
      * @var array<int,int>|null
      */
@@ -54,7 +54,7 @@ class StudentMedicalExemptionExport implements FromCollection, WithColumnWidths,
     }
 
     /**
-     * All exportable data columns, keyed by their on-screen table index (0..13,
+     * All exportable data columns, keyed by their on-screen table index (0..14,
      * matching {@see StudentMedicalExemptionController::parseVisibleColumns()}).
      * S.No is always index 0 and is never hidden.
      *
@@ -63,20 +63,21 @@ class StudentMedicalExemptionExport implements FromCollection, WithColumnWidths,
     private function columnDefinitions(): array
     {
         return [
-            0  => ['key' => 's_no',               'width' => 6,  'align' => 'center'],
-            1  => ['key' => 'date',                'width' => 12, 'align' => 'center'],
-            2  => ['key' => 'officer_trainee',     'width' => 26, 'align' => null],
-            3  => ['key' => 'course',               'width' => 22, 'align' => null],
-            4  => ['key' => 'doctor_name',          'width' => 18, 'align' => null],
-            5  => ['key' => 'created_by',           'width' => 18, 'align' => null],
-            6  => ['key' => 'created_on',           'width' => 18, 'align' => null],
-            7  => ['key' => 'medical_speciality',   'width' => 18, 'align' => null],
-            8  => ['key' => 'duration',             'width' => 26, 'align' => null],
-            9  => ['key' => 'days',                 'width' => 8,  'align' => 'center'],
-            10 => ['key' => 'category',             'width' => 20, 'align' => null],
-            11 => ['key' => 'opd_category',         'width' => 18, 'align' => null],
-            12 => ['key' => 'pt_outdoor_advise',    'width' => 30, 'align' => null],
-            13 => ['key' => 'description',          'width' => 34, 'align' => null],
+            0  => ['key' => 's_no', 'width' => 6, 'align' => 'center'],
+            1  => ['key' => 'date', 'width' => 12, 'align' => 'center'],
+            2  => ['key' => 'officer_trainee', 'width' => 26, 'align' => null],
+            3  => ['key' => 'gender', 'width' => 9, 'align' => 'center'],
+            4  => ['key' => 'course', 'width' => 22, 'align' => null],
+            5  => ['key' => 'doctor_name', 'width' => 18, 'align' => null],
+            6  => ['key' => 'created_by', 'width' => 18, 'align' => null],
+            7  => ['key' => 'created_on', 'width' => 18, 'align' => null],
+            8  => ['key' => 'medical_speciality', 'width' => 18, 'align' => null],
+            9  => ['key' => 'duration', 'width' => 26, 'align' => null],
+            10 => ['key' => 'days', 'width' => 8, 'align' => 'center'],
+            11 => ['key' => 'category', 'width' => 20, 'align' => null],
+            12 => ['key' => 'opd_category', 'width' => 18, 'align' => null],
+            13 => ['key' => 'pt_outdoor_advise', 'width' => 30, 'align' => null],
+            14 => ['key' => 'description', 'width' => 34, 'align' => null],
         ];
     }
 
@@ -417,6 +418,7 @@ class StudentMedicalExemptionExport implements FromCollection, WithColumnWidths,
         return [
             'date' => $from ? $from->format('d/m/Y') : 'N/A',
             'officer_trainee' => $officerTrainee,
+            'gender' => optional($record->student)->gender ?: 'N/A',
             'course' => optional($record->course)->course_name ?? 'N/A',
             'doctor_name' => $doctorName,
             'created_by' => $createdByName,
@@ -442,6 +444,7 @@ class StudentMedicalExemptionExport implements FromCollection, WithColumnWidths,
         return [
             'Date',
             'Officer Trainee',
+            'Gender',
             'Course',
             'Doctor Name',
             'Created By',

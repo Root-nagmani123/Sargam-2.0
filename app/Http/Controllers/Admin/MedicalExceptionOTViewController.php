@@ -100,6 +100,9 @@ class MedicalExceptionOTViewController extends Controller
             // from_date / to_date are datetime columns, so the date and the time
             // asked for are two views of one value, not two fields.
             ->map(fn ($exemption) => [
+                'pk' => $exemption->pk,
+                'student_master_pk' => $exemption->student_master_pk,
+                'course_master_pk' => $exemption->course_master_pk,
                 'course_name' => $exemption->course_name,
                 'doctor_name' => $this->doctorName($exemption->employee),
                 'from_date' => $exemption->from_date,

@@ -420,11 +420,16 @@
                                 @if($exemption['doc_upload'])
                                 <div>
                                     <div class="detail-label">Document</div>
-                                    <a href="{{ asset('storage/' . $exemption['doc_upload']) }}"
-                                       target="_blank"
+                                    {{-- Same rule as the document route (canOpenMedicalExemptionDocument). --}}
+                                    @if(canOpenMedicalExemptionDocument($exemption['student_master_pk'], $exemption['course_master_pk']))
+                                    <a href="{{ route('student.medical.exemption.document', encrypt($exemption['pk'])) }}"
+                                       target="_blank" rel="noopener"
                                        class="btn btn-sm btn-outline-primary">
                                         View
                                     </a>
+                                    @else
+                                    <div class="detail-value">Attached</div>
+                                    @endif
                                 </div>
                                 @endif
 
