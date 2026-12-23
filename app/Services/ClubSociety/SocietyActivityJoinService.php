@@ -451,9 +451,6 @@ class SocietyActivityJoinService
     public static function expireDue(): int
     {
         try {
-            if (! DB::getSchemaBuilder()->hasTable('society_activity_join_request')) {
-                return 0;
-            }
             $now  = NominationService::now();
             $rows = DB::table('society_activity_join_request as q')
                 ->join('society_activity as a', 'a.pk', '=', 'q.society_activity_pk')
