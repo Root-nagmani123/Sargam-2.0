@@ -76,14 +76,15 @@ class VenueAllocationController extends Controller
     /**
      * Add Invigilators: request field (= coe_seat_plan_venue_invigilator_members.role), its label,
      * how many a room takes, and which active employee_master rows it lists (2026-12-23, client's
-     * query): Chief = employee group 1 / 2 (`emp_group_pk`), Assistant = LDC / UDC / Assistant,
+     * query; Chief groups changed 2026-12-24): Chief = Group A-Gazetted 1 / Group B-Gazetted
+     * 1004441159 (`emp_group_pk`; Group B(NG) 2 left out), Assistant = LDC / UDC / Assistant,
      * MTS = Multi Tasking Staff (`designation_master_pk`). Every role holds an employee
      * (employee_pk). The old "Invigilator" role is gone; rows saved with it are no longer read.
      * Chief / Assistant rows saved before as a faculty (faculty_pk) are read through
      * faculty_master.employee_master_pk.
      */
     private const INVIGILATOR_ROLES = [
-        'chief' => ['label' => 'Chief Invigilator', 'max' => null, 'groups' => [1, 2]],
+        'chief' => ['label' => 'Chief Invigilator', 'max' => null, 'groups' => [1, 1004441159]],
         'assistant' => ['label' => 'Assistant Invigilator', 'max' => null, 'designations' => [1581299329, 1830666402, 1463984278]],
         'mts' => ['label' => 'MTS', 'max' => 1, 'designations' => [1053070059]],
     ];

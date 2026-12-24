@@ -624,11 +624,11 @@ class CoeVenueAllocationFlowTest extends TestCase
 
     // ── Add Invigilators ────────────────────────────────────────────────────
 
-    /** Who each role lists (2026-12-23): Chief = employee group 1 / 2, Assistant = LDC / UDC / Assistant, MTS. */
+    /** Who each role lists (2026-12-23): Chief = employee group 1 / 1004441159, Assistant = LDC / UDC / Assistant, MTS. */
     private function roleQuery(string $role, bool $withLogin = false)
     {
         return DB::table('employee_master as em')->where('em.status', 1)
-            ->when($role === 'chief', fn ($q) => $q->whereIn('em.emp_group_pk', [1, 2]))
+            ->when($role === 'chief', fn ($q) => $q->whereIn('em.emp_group_pk', [1, 1004441159]))
             ->when($role === 'assistant', fn ($q) => $q->whereIn('em.designation_master_pk', [1581299329, 1830666402, 1463984278]))
             ->when($role === 'mts', fn ($q) => $q->where('em.designation_master_pk', 1053070059))
             ->when($withLogin, fn ($q) => $q->whereIn('em.pk', DB::table('user_credentials')->select('user_id')))
