@@ -217,6 +217,15 @@ class GuestTaClaimRouteGateTest extends TestCase
             ->assertSessionHasErrors(['claim_ids' => 'One or more selected claims could not be found.']);
     }
 
+    public function test_claims_list_ignores_a_non_string_tab(): void
+    {
+        $this->makeClaims();
+
+        $this->actingAs($this->login('claim.create'))
+            ->get(route('guest-ta-claim.claims.index').'?tab[]=x')
+            ->assertOk();
+    }
+
     /** A real login holding no Guest TA Claim permission and not a module super admin, granted $permission. */
     private function login(?string $permission = null): User
     {

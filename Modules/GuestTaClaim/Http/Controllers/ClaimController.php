@@ -33,7 +33,8 @@ class ClaimController extends Controller
 
     public function index(Request $request)
     {
-        $tab = $request->query('tab', 'all');
+        $tab = $request->query('tab');
+        $tab = is_string($tab) ? $tab : 'all';
         $course = $request->query('course');
         $course = is_string($course) && $course !== '' ? $course : null;
         $base = Claim::visibleTo(auth()->user());
