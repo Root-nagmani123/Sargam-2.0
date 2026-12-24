@@ -18,6 +18,13 @@ Each COE change gets a line here; the details live in its section below.
   Drive's "Manage in Award Master" now opens it. **Migration `2026_12_24_000001_add_coe_award_master_menu`**
   (menu row under the container; run on dev by `--path`). Tests: `CoeMedalPrizePagesTest::test_award_master_lists_each_course_types_awards_as_the_drives_count_them`.
 
+- **2026-12-23: A component's Exam Type takes up to 100 characters.** Tester (staging): saving a
+  component with the new master type "Written and Viva Voce" (21 characters) gave SQLSTATE 1406 "Data
+  too long for column 'exam_type'": `examination_drive_component_maps.exam_type` was varchar(20) (from
+  2026-10-15), the Component Exam Type Master takes 100. **Migration
+  `2026_12_23_000002_widen_exam_type_on_examination_drive_component_maps`** (varchar(100), nullable
+  kept; rollback refused while a name is longer than 20; run on dev / staging by `--path`). No code change.
+
 - **2026-12-23: Venue Allocation invigilators: three roles, each listing its own employees.** Client
   (query supplied). Add / Edit Invigilators has **Chief Invigilator**, **Assistant Invigilator** and
   **MTS** only (the "Invigilator" role is gone; rows saved with it are no longer read, shown or counted).
