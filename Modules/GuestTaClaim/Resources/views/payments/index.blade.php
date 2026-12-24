@@ -13,6 +13,7 @@
             'Payments',
         ]"
     />
+    @include('guesttaclaim::partials.flash')
 <div class="gtc-card">
     <h2>Payment requests</h2>
     <p class="gtc-sub">Claims approved by the course coordinator or submitted with a signed bill.</p>
@@ -23,4 +24,9 @@
     @include('guesttaclaim::partials.claim-table', ['claims' => $claims, 'actions' => 'guesttaclaim::payments._actions', 'showActions' => true,
         'empty' => $tab === 'paid' ? 'No claims have been paid yet.' : 'No approved claims are waiting for payment.'])
 </div>
+@include('guesttaclaim::partials.action-modals')
 @endsection
+
+@push('scripts')
+    <script>{!! \Modules\GuestTaClaim\Support\Format::js() !!}</script>
+@endpush
