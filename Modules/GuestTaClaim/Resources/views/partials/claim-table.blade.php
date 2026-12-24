@@ -1,5 +1,6 @@
-{{-- params: claims, actions? (view name rendered per row with $claim), empty? --}}
+{{-- params: claims, actions? (view name rendered per row with $claim, shown only with showActions), empty? --}}
 @php($fmt = \Modules\GuestTaClaim\Support\Format::class)
+@php($showActions = ($showActions ?? false) && isset($actions))
 @if ($claims->isEmpty())
     <div class="gtc-empty">{{ $empty ?? 'No claims here yet.' }}</div>
 @else
@@ -11,6 +12,7 @@
                 @endif
                 <th>Claim no.</th><th>Guest faculty</th><th>Course</th><th>Period</th>
                 <th class="text-end">Sessions</th><th class="text-end">Amount</th><th>Status</th><th>Last update</th>
+                @if ($showActions)<th class="no-print"><span class="visually-hidden">Actions</span></th>@endif
             </tr></thead>
             <tbody>
             @foreach ($claims as $claim)
@@ -30,6 +32,9 @@
                     <td class="text-end">{{ $fmt::money($claim->amountPaidOrClaimed()) }}</td>
                     <td>@include('guesttaclaim::partials.status', ['status' => $claim->status])</td>
                     <td class="text-nowrap">{{ $fmt::dateTime($claim->updated_at) }}</td>
+                    @if ($showActions)
+                        <td class="no-print text-end text-nowrap">@include($actions, ['claim' => $claim])</td>
+                    @endif
                 </tr>
             @endforeach
             </tbody>
