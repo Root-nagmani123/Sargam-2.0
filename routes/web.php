@@ -215,6 +215,13 @@ Route::middleware(['auth', EnsureMenuPermission::class.':roles'])->group(functio
 // Protected Routes
 Route::middleware(['auth'])->group(function () {
 
+    // Screen inactivity time (partials/idle_timeout, public/js/idle-timeout.js, config/idle_timeout.php):
+    // keeps an opted-in screen's session alive up to its minutes, then signs the idle user out.
+    Route::post('idle-timeout/keep-alive', [\App\Http\Controllers\IdleTimeoutController::class, 'keepAlive'])
+        ->middleware('throttle:30,1')->name('idle-timeout.keep-alive');
+    Route::post('idle-timeout/sign-out', [\App\Http\Controllers\IdleTimeoutController::class, 'signOut'])
+        ->middleware('throttle:10,1')->name('idle-timeout.sign-out');
+
     Route::prefix('admin')->name('admin.')->group(function () {
         // Roles under /admin: the same screen as the un-prefixed group above, so the
         // same screen gate. store/update/destroy are additionally Super Admin only
@@ -1056,7 +1063,8 @@ Route::middleware(['auth'])->group(function () {
     });
 
     Route::get('/getstudentmarks', [AttendanceController::class, 'OTmarkAttendanceData'])->name('ot.student.attendance.data');
-    Route::prefix('student-medical-exemption')->name('student.medical.exemption.')->controller(StudentMedicalExemptionController::class)->group(function () {
+    // Same permission the sidebar gates this screen on (menus.permission_name); Super Admin passes.
+    Route::prefix('student-medical-exemption')->name('student.medical.exemption.')->middleware([EnsureMenuPermission::class.':student_medical_exemption'])->controller(StudentMedicalExemptionController::class)->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/get-students-by-course', 'getStudentsByCourse')->name('getStudentsByCourse');
         Route::get('/create', 'create')->name('create');
@@ -1068,6 +1076,9 @@ Route::middleware(['auth'])->group(function () {
 
         Route::delete('/delete/{id}', 'delete')->name('delete');
     });
+    // Outside the screen gate: the trainee it belongs to and its course's coordinators may
+    // open an attachment too; document() checks canOpenMedicalExemptionDocument().
+    Route::get('/student-medical-exemption/document/{id}', [StudentMedicalExemptionController::class, 'document'])->name('student.medical.exemption.document');
 
     // Medical Exemption Report — per-OT summary + drill-down (read-only report)
     Route::prefix('medical-exemption-report')->name('medical.exemption.report.')->controller(MedicalExemptionReportController::class)->group(function () {

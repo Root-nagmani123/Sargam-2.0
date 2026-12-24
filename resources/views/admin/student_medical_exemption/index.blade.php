@@ -140,6 +140,15 @@
     resize: vertical;
     line-height: 1.5;
 }
+/* Footer stays on screen while a tall form scrolls (short laptop screens). */
+#smeFormModal .modal-footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 3;
+    background: var(--ds-surface);
+    border-bottom-left-radius: inherit;
+    border-bottom-right-radius: inherit;
+}
 #smeFormBody .sme-remarks-row {
     margin-top: var(--ds-space-1);
     padding-top: var(--ds-space-3);
@@ -186,6 +195,7 @@
 }
 .sme-view-status {
     display: inline-block;
+    align-self: flex-start;          /* .sme-view-field is a flex column: don't stretch */
     padding: 0.25rem 0.75rem;
     border-radius: 50rem;
     font-size: 0.8125rem;
@@ -198,10 +208,12 @@
    .programme-dt-search .dataTables_filter markup so it gets the same look. */
 .sme-page .programme-dt-search .dataTables_filter input { background: #fff; }
 
-/* --- Table panel: scrolls both ways, header sticks -------------- */
+/* --- Table panel: scrolls sideways only ------------------------- */
+/* No max-height: a second vertical scroller inside the page put a scrollbar
+   on the table's right edge (even 10 rows overflowed 70vh by a few px). */
 .sme-page .programme-dt-panel .table-responsive {
-    max-height: 70vh;
-    overflow: auto;
+    overflow-x: auto;
+    overflow-y: hidden;
     -webkit-overflow-scrolling: touch;
 }
 
@@ -212,9 +224,6 @@
 }
 
 .sme-page #medicalExemptionTable thead th {
-    position: sticky;
-    top: 0;
-    z-index: 10;
     padding: 0.75rem !important;
 }
 /* Sort arrows sit at right:10px — keep room for them */
@@ -255,16 +264,26 @@
     background: linear-gradient(to right, rgba(0, 0, 0, .08), transparent);
 }
 
-/* --- Column widths: long text wraps instead of stretching the row --- */
-.sme-page #medicalExemptionTable .sme-col-name   { min-width: 170px; max-width: 220px; }
-.sme-page #medicalExemptionTable .sme-col-course { min-width: 160px; max-width: 240px; }
-.sme-page #medicalExemptionTable .sme-col-duration { min-width: 140px; max-width: 150px; }
+/* --- Column widths: long text wraps instead of stretching the row ---
+   `width`, not max-width: table cells ignore max-width, and in a
+   max-content table a cell's width is what caps its column. */
+.sme-page #medicalExemptionTable .sme-col-name     { width: 190px; min-width: 150px; }
+.sme-page #medicalExemptionTable .sme-col-course   { width: 140px; min-width: 110px; }
+.sme-page #medicalExemptionTable .sme-col-wrap     { width: 120px; min-width: 90px; }
 .sme-page #medicalExemptionTable .sme-col-name,
 .sme-page #medicalExemptionTable .sme-col-course,
-.sme-page #medicalExemptionTable .sme-col-duration {
+.sme-page #medicalExemptionTable .sme-col-wrap,
+.sme-page #medicalExemptionTable .sme-col-text {
     white-space: normal;
     word-break: break-word;
+    box-sizing: border-box;          /* widths above include the sort-arrow padding */
 }
+/* Duration renders as "from –<br>to": two lines, never four. */
+.sme-page #medicalExemptionTable td.sme-col-duration { white-space: nowrap; }
+/* Long headers ("PT/ Outdoor Advise") wrap instead of widening the column. */
+.sme-page #medicalExemptionTable thead th { white-space: normal; vertical-align: middle; }
+/* Phones: the shared full_numbers pager is wider than the screen. */
+.sme-page .programme-dt-footer .pagination { flex-wrap: wrap; row-gap: var(--ds-space-1); }
 
 /* Row action buttons rendered server-side keep their classes; this
    just gives them a consistent, touch-friendly footprint. */
@@ -322,6 +341,7 @@
 }
 .sme-page #medicalExemptionTable .sme-act__icon > i { font-size: 1.1rem; line-height: 1; }
 .sme-page #medicalExemptionTable .sme-act__label { white-space: nowrap; }
+.sme-page #medicalExemptionTable .sme-act--view { color: var(--ds-ink-muted); }
 .sme-page #medicalExemptionTable .sme-act--edit { color: #2563eb; }
 .sme-page #medicalExemptionTable .sme-act--del  { color: var(--bs-danger); }
 .sme-page #medicalExemptionTable .sme-act:hover .sme-act__label { text-decoration: underline; }
@@ -334,9 +354,17 @@
 
 .sme-page #medicalExemptionTable .sme-col-text {
     white-space: normal;
+    width: 180px;
     min-width: 140px;
-    max-width: 220px;
     word-break: break-word;
+}
+/* Long remarks: two lines in the grid; the full text is on hover (title)
+   and in the View details modal. */
+.sme-page #medicalExemptionTable .sme-clamp {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
 }
 
 .sme-page #medicalExemptionTable .sme-doc-view {
@@ -563,6 +591,7 @@
                                 <th>S. No.</th>
                                 <th>Date</th>
                                 <th>Officer Trainee</th>
+                                <th>Gender</th>
                                 <th>Course</th>
                                 <th>Doctor Name</th>
                                 <th>Created By</th>
@@ -649,6 +678,7 @@
 @endsection
 
 @push('scripts')
+@include('partials.idle_timeout', ['screen' => 'student_medical_exemption'])
 {{-- Select2 (select2.full.min.js) is already loaded globally in the admin footer. --}}
 <script>
 $(document).ready(function() {
@@ -716,6 +746,13 @@ $(document).ready(function() {
     var smeHiddenIdx = $('#medicalExemptionTable thead th').map(function (i) {
         return smeSavedHidden.indexOf(smeColLabel(this)) !== -1 ? i : null;
     }).get();
+
+    // Two-line clamp; the cell's full text goes in title. d is already
+    // HTML-escaped by Yajra, so it is safe inside the attribute and the div.
+    function smeClamp(d, type) {
+        if (type !== 'display' || !d || d === '-') { return d; }
+        return '<div class="sme-clamp" title="' + d + '">' + d + '</div>';
+    }
 
     let table = $('#medicalExemptionTable').DataTable({
         processing: true,
@@ -786,30 +823,43 @@ $(document).ready(function() {
                 className: 'sme-col-name'
             },
             {
+                data: 'gender',
+                orderable: false,
+                searchable: false
+            },
+            {
                 data: 'course',
                 name: 'course.course_name',
                 className: 'sme-col-course'
             },
             {
                 data: 'assigned_by',
-                name: 'employee.first_name'
+                name: 'employee.first_name',
+                className: 'sme-col-wrap'
             },
             {
                 data: 'created_by',
-                name: 'creator.first_name'
+                name: 'creator.first_name',
+                className: 'sme-col-wrap'
             },
             {
                 data: 'created_on',
-                name: 'created_date'
+                name: 'created_date',
+                className: 'sme-col-wrap'
             },
             {
                 data: 'speciality',
-                name: 'speciality.speciality_name'
+                name: 'speciality.speciality_name',
+                className: 'sme-col-wrap'
             },
             {
                 data: 'duration',
                 className: 'sme-col-duration',
-                orderable: false
+                orderable: false,
+                // "from - to" on two lines (value is server-escaped text).
+                render: function (d, type) {
+                    return type === 'display' && d ? String(d).replace(' - ', ' –<br>') : d;
+                }
             },
             {
                 data: 'days',
@@ -817,23 +867,27 @@ $(document).ready(function() {
             },
             {
                 data: 'category',
-                name: 'category.exemp_category_name'
+                name: 'category.exemp_category_name',
+                className: 'sme-col-wrap'
             },
             {
                 data: 'opd_type',
-                name: 'opd_category'
+                name: 'opd_category',
+                className: 'sme-col-wrap'
             },
             {
                 data: 'pt_advise',
                 name: 'pt_outdoor_advise',
                 className: 'sme-col-text text-wrap',
-                orderable: false
+                orderable: false,
+                render: smeClamp
             },
             {
                 data: 'description',
                 name: 'Description',
                 className: 'sme-col-text text-wrap',
-                orderable: false
+                orderable: false,
+                render: smeClamp
             },
             {
                 data: 'document',
@@ -1045,11 +1099,12 @@ $(document).ready(function() {
         (list || []).forEach(function(s){
             modalOtMap[String(s.pk)] = s.generated_OT_code || '';
             var label = s.display_name + (s.generated_OT_code ? ' (' + s.generated_OT_code + ')' : '');
-            $opts.append($('<option>').val(String(s.pk)).text(label));
+            $opts.append($('<option>').val(String(s.pk)).text(label).attr('data-gender', s.gender || ''));
         });
         $sel.html($opts.html()).val('');
         if ($sel.hasClass('select2-hidden-accessible')) { $sel.trigger('change.select2'); }
         $('#otCodeField').val('');
+        $('#smeAjaxForm #smeGenderField').val('');
     }
 
     function initModalForm(){
@@ -1081,6 +1136,11 @@ $(document).ready(function() {
                 $('#otCodeField').val(modalOtMap[$(this).val()] || '');
             });
         }
+
+        // Gender follows the selected officer trainee (read-only, from student_master).
+        $form.on('change', '#studentDropdown', function(){
+            $form.find('#smeGenderField').val($(this).find('option:selected').attr('data-gender') || '');
+        });
 
         // Client-side file validation for Doc_upload
         $form.on('change', '#Doc_upload', function(){
@@ -1271,10 +1331,10 @@ $(document).ready(function() {
         if (exemptionCategory) params.set('exemption_category_filter', exemptionCategory);
 
         // Respect the on-screen Column Visibility toggles. Only the exportable data
-        // columns (0..13) count; Document (14) and Action (15) are never exported.
+        // columns (0..14) count; Document (15) and Action (16) are never exported.
         var visibleCols = [];
         table.columns().every(function (idx) {
-            if (idx <= 13 && this.visible()) visibleCols.push(idx);
+            if (idx <= 14 && this.visible()) visibleCols.push(idx);
         });
         params.set('columns', visibleCols.join(','));
 
@@ -1327,6 +1387,7 @@ $(document).ready(function() {
                 smeViewField('Course Name', data.course_name, 'col-12') +
                 smeViewField('Name of Officer Trainee', data.student_name) +
                 smeViewField('OT Code', data.ot_code) +
+                smeViewField('Gender', data.gender) +
                 smeViewField('Treating Doctor Name', data.doctor_name) +
                 smeViewField('Exemption Category', data.category) +
             '</div>' +

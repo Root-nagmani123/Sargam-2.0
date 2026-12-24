@@ -37,13 +37,14 @@ class FacultyDashboardCountParityTest extends TestCase
 
         $nonZero = 0;
         foreach ($faculty as $facultyPk) {
-            foreach ([['%counsel%', 'counsellor_group_name'], ['%house%', 'house_group_name']] as [$like, $label]) {
+            // The first entry is UserController::COUNSELLEE_GROUP_TYPES (Counsellor + Tutor groups).
+            foreach ([[['%counsel%', '%tutor%'], 'counsellor_group_name'], ['%house%', 'house_group_name']] as [$like, $label]) {
                 foreach ([true, false] as $currentOnly) {
                     $expected = $rows->invoke($controller, (int) $facultyPk, $like, $label, $currentOnly)
                         ->pluck('student_master_pk')->filter()->unique()->count();
                     $actual = $count->invoke($controller, (int) $facultyPk, $like, $currentOnly);
 
-                    $this->assertSame($expected, $actual, "faculty {$facultyPk}, {$like}, currentOnly=" . (int) $currentOnly);
+                    $this->assertSame($expected, $actual, "faculty {$facultyPk}, " . implode('|', (array) $like) . ", currentOnly=" . (int) $currentOnly);
                     $nonZero += $expected > 0 ? 1 : 0;
                 }
             }

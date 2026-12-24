@@ -256,12 +256,15 @@
                                     <td>{{ $exemption->speciality->speciality_name ?? 'N/A' }}</td>
                                     <td>{{ $exemption->Description ?? 'N/A' }}</td>
                                     <td class="text-center">
-                                        @if($exemption->Doc_upload)
-                                            <a href="{{ asset('storage/' . $exemption->Doc_upload) }}" target="_blank"
+                                        {{-- Same rule as the document route (canOpenMedicalExemptionDocument). --}}
+                                        @if($exemption->Doc_upload && canOpenMedicalExemptionDocument($exemption->student_master_pk, $exemption->course_master_pk))
+                                            <a href="{{ route('student.medical.exemption.document', encrypt($exemption->pk)) }}" target="_blank" rel="noopener"
                                                 class="btn btn-sm btn-info" title="View Document" data-bs-toggle="tooltip"
                                                 data-bs-placement="top">
                                                 <i class="fas fa-file-pdf"></i> View
                                             </a>
+                                        @elseif($exemption->Doc_upload)
+                                            <span class="text-muted">Attached</span>
                                         @else
                                             <span class="text-muted">N/A</span>
                                         @endif

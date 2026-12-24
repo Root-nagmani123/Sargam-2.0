@@ -3,7 +3,8 @@
 @section('title', 'Course Group Mapping')
 
 @push('styles')
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/choices.js@10.2.0/public/assets/styles/choices.min.css" />
+{{-- Select2 for the Course / Group Type / Faculty filters and the modal's Faculty field (CSS only — the JS is global). --}}
+@include('admin.layouts.partials.select2-assets')
 <link rel="stylesheet" href="{{ asset('css/programme-admin.css') }}?v={{ @filemtime(public_path('css/programme-admin.css')) ?: time() }}">
 @endpush
 
@@ -178,7 +179,7 @@
                 <div class="prog-modal-body">
                     <div id="gmAddGroupMappingAlert" class="alert d-none mb-3" role="alert"></div>
 
-                    <div class="gm-mapping-form-fields prog-field-card">
+                    <div class="gm-mapping-form-fields">
                         <div class="prog-field">
                             <label for="gmCourseId" class="prog-field-label">Course Name <span class="prog-req">*</span></label>
                             <select class="prog-control" id="gmCourseId" name="course_id" required>
@@ -207,7 +208,7 @@
 
                         <div class="prog-field">
                             <label for="gmFacilityId" class="prog-field-label">Faculty</label>
-                            <select class="prog-control js-gm-faculty-choice" id="gmFacilityId" name="facility_id">
+                            <select class="prog-control" id="gmFacilityId" name="facility_id">
                                 <option value="">Select</option>
                                 @foreach($facilities ?? [] as $pk => $name)
                                 <option value="{{ $pk }}">{{ $name }}</option>
@@ -334,7 +335,7 @@
                             <i class="bi bi-info-circle-fill flex-shrink-0 mt-1" aria-hidden="true"></i>
                             <span id="importBulkInfoText">Your file is ready. Select a course to complete the import.</span>
                         </div>
-                        <div class="prog-field-card">
+                        <div>
                             <label for="course_master_pk_model" class="prog-field-label">Course Name <span class="prog-req">*</span></label>
                             <select name="course_master_pk" id="course_master_pk_model" class="prog-control" required>
                                 <option value="">Select</option>
@@ -501,7 +502,7 @@
                 <div class="prog-modal-body">
                     <div id="editStudentAlert" class="alert d-none" role="alert"></div>
                     <input type="hidden" name="student_id" id="editStudentId">
-                    <div class="prog-field-card">
+                    <div>
                         <div class="prog-field">
                             <label for="editStudentName" class="prog-field-label">Display Name <span class="prog-req">*</span></label>
                             <input type="text" class="prog-control" id="editStudentName"
@@ -530,7 +531,6 @@
 @endsection
 
 @push('scripts')
-<script src="https://cdn.jsdelivr.net/npm/choices.js@10.2.0/public/assets/scripts/choices.min.js"></script>
 {!! $dataTable->scripts() !!}
 <script>
 $(document).on('preXhr.dt', '#group-mapping-table', function(e, settings, data) {
@@ -554,6 +554,44 @@ $(document).on('preXhr.dt', '#group-mapping-table', function(e, settings, data) 
 $(document).ready(function() {
     window.groupMappingCurrentFilter = 'active';
 
+    /* ---------- Searchable filters (Select2) ----------
+       Initialised here, once, rather than through the global `.select2` /
+       data-searchable hooks: custom.js runs an unscoped `$(".select2").select2()`
+       that would paint a second widget. Select2 reports a pick as a jQuery
+       `change`, so the handlers below keep working; after setting a value from
+       JS, trigger 'change.select2' to refresh the widget without reloading. */
+    var GM_FILTER_SELECTS = '#courseFilter, #groupTypeFilter, #facultyFilter';
+    // Select2 4.1.0-rc.0 under jQuery 3.6+ opens without focusing its search
+    // box, so typing goes nowhere until the user clicks it. Focus it ourselves.
+    window.gmFocusSelect2Search = function() {
+        setTimeout(function() {
+            var field = document.querySelector('.select2-container--open .select2-search__field');
+            if (field) {
+                field.focus();
+            }
+        }, 0);
+    };
+    if ($.fn.select2) {
+        $(GM_FILTER_SELECTS).each(function() {
+            var $sel = $(this);
+            if ($sel.hasClass('select2-hidden-accessible')) {
+                $sel.select2('destroy');
+            }
+            $sel.select2({
+                placeholder: $.trim($sel.find('option[value=""]').first().text()) || 'Select',
+                allowClear: true,
+                width: '100%',
+                // The toolbar sits in a `.card.overflow-hidden` — a panel inside
+                // the card would be clipped at its edge; on <body> it never is.
+                dropdownParent: $('body'),
+                // The panel is outside .programme-dt-filter-select, so its
+                // custom.css styling hangs off this class instead.
+                dropdownCssClass: 'programme-dt-filter-dropdown'
+            });
+            $sel.on('select2:open', window.gmFocusSelect2Search);
+        });
+    }
+
     function reloadFacultyFilterOptions(done) {
         $.get('{{ route('group.mapping.filter.faculties') }}', {
             status_filter: window.groupMappingCurrentFilter || 'active',
@@ -571,6 +609,7 @@ $(document).ready(function() {
             } else {
                 $sel.val('');
             }
+            $sel.trigger('change.select2');
             if (typeof done === 'function') {
                 done();
             }
@@ -592,6 +631,7 @@ $(document).ready(function() {
             } else {
                 $sel.val('');
             }
+            $sel.trigger('change.select2');
             if (typeof done === 'function') {
                 done();
             }
@@ -743,9 +783,7 @@ $(document).ready(function() {
 
         $('#resetFilters').on('click', function() {
             // Clear only the filters/search — keep the current Active/Archived tab.
-            $('#courseFilter').val('');
-            $('#groupTypeFilter').val('');
-            $('#facultyFilter').val('');
+            $(GM_FILTER_SELECTS).val('').trigger('change.select2');
             $('#gmCustomSearch').val('');
             if ($.fn.DataTable.isDataTable('#group-mapping-table')) {
                 $('#group-mapping-table').DataTable().search('');
@@ -1081,82 +1119,41 @@ $(document).ready(function() {
         ? bootstrap.Modal.getOrCreateInstance(gmAddGroupMappingModalEl)
         : null;
     let gmGroupMappingModalIsEdit = false;
-    let gmFacilityChoices = null;
-
-    const gmFacilityChoiceOpts = {
-        searchEnabled: true,
-        shouldSort: false,
-        itemSelectText: '',
-        allowHTML: false,
-        placeholder: true,
-        placeholderValue: 'Select',
-        searchPlaceholderValue: 'Search…',
-        position: 'bottom',
-        classNames: {
-            containerOuter: ['choices', 'w-100', 'gm-faculty-choices'],
-            containerInner: ['choices__inner'],
-            input: ['choices__input'],
-            inputCloned: ['choices__input--cloned'],
-            list: ['choices__list'],
-            listItems: ['choices__list--multiple'],
-            listSingle: ['choices__list--single'],
-            listDropdown: ['choices__list--dropdown', 'dropdown-menu', 'shadow-sm', 'w-100'],
-            item: ['choices__item'],
-            itemSelectable: ['choices__item--selectable'],
-            itemDisabled: ['choices__item--disabled'],
-            itemChoice: ['choices__item--choice'],
-            placeholder: ['choices__placeholder'],
-            button: ['choices__button'],
-            activeState: ['is-active'],
-            focusState: ['is-focused'],
-            openState: ['is-open'],
-            disabledState: ['is-disabled'],
-            highlightedState: ['is-highlighted'],
-            selectedState: ['is-selected']
-        }
-    };
-
-    function destroyGmFacilityChoices() {
-        const el = document.getElementById('gmFacilityId');
-        if (!el) {
+    /* Course Name, Group Type and Faculty — searchable Select2 dropdowns,
+       initialised once at page load. Their panels live in the modal
+       (.modal-content): Bootstrap's focus trap would otherwise keep the search
+       box from taking focus. Select2 reads the <option>s on every open, so adding
+       one needs no re-init; after setting a value from JS, trigger
+       'change.select2' so the widget shows it (see GM_MODAL_SELECTS below). */
+    const GM_MODAL_SELECTS = '#gmCourseId, #gmTypeId, #gmFacilityId';
+    function initGmModalSelect2() {
+        if (!$.fn.select2) {
             return;
         }
-        if (gmFacilityChoices) {
-            try {
-                gmFacilityChoices.destroy();
-            } catch (e) { /* noop */ }
-            gmFacilityChoices = null;
-        }
-        if (el._choicesInstance) {
-            try {
-                el._choicesInstance.destroy();
-            } catch (e) { /* noop */ }
-            el._choicesInstance = null;
-        }
-        el.dataset.choicesInitialized = 'false';
+        $(GM_MODAL_SELECTS).each(function() {
+            const $el = $(this);
+            if ($el.hasClass('select2-hidden-accessible')) {
+                $el.select2('destroy');
+            }
+            // Faculty is optional, so it can be cleared; the two required
+            // fields cannot. The placeholder is each field's "Select …" option.
+            const optional = !$el.prop('required');
+            $el.select2({
+                placeholder: $.trim($el.find('option[value=""]').first().text()) || 'Select',
+                allowClear: optional,
+                width: '100%',
+                dropdownParent: $('#gmAddGroupMappingModal .modal-content'),
+                dropdownCssClass: 'gm-modal-dropdown'
+            });
+            // Same search-box focus fix as the filters (defined with them above).
+            $el.on('select2:open', function() {
+                if (typeof window.gmFocusSelect2Search === 'function') {
+                    window.gmFocusSelect2Search();
+                }
+            });
+        });
     }
-
-    function initGmFacilityChoices() {
-        const el = document.getElementById('gmFacilityId');
-        if (!el || typeof Choices === 'undefined') {
-            return;
-        }
-
-        destroyGmFacilityChoices();
-
-        const pendingValue = el.getAttribute('data-gm-pending-value');
-        gmFacilityChoices = new Choices(el, gmFacilityChoiceOpts);
-        el._choicesInstance = gmFacilityChoices;
-        el.dataset.choicesInitialized = 'true';
-
-        if (pendingValue !== null && pendingValue !== '') {
-            gmFacilityChoices.setChoiceByValue(String(pendingValue));
-        } else {
-            gmFacilityChoices.setChoiceByValue(el.value ? String(el.value) : '');
-        }
-
-        el.removeAttribute('data-gm-pending-value');
-    }
+    initGmModalSelect2();
 
     function gmEnsureFacilityOption(value, label) {
         const el = document.getElementById('gmFacilityId');
@@ -1172,27 +1169,10 @@ $(document).ready(function() {
             option.className = 'gm-extra-option';
             el.add(option);
         }
-        if (gmFacilityChoices) {
-            gmFacilityChoices.setChoices(
-                [{ value: val, label: label || val, selected: false }],
-                'value',
-                'label',
-                false
-            );
-        }
     }
 
     function gmSetFacilityValue(value) {
-        const el = document.getElementById('gmFacilityId');
-        if (!el) {
-            return;
-        }
-        const val = value ? String(value) : '';
-        el.value = val;
-        el.setAttribute('data-gm-pending-value', val);
-        if (gmFacilityChoices) {
-            gmFacilityChoices.setChoiceByValue(val);
-        }
+        $('#gmFacilityId').val(value ? String(value) : '').trigger('change.select2');
     }
 
     function gmEnsureSelectOption($select, value, label) {
@@ -1211,19 +1191,16 @@ $(document).ready(function() {
     }
 
     function resetGmGroupMappingForm() {
-        destroyGmFacilityChoices();
         const form = document.getElementById('classSessionForm');
         if (form) {
             form.reset();
-        }
-        const facilityEl = document.getElementById('gmFacilityId');
-        if (facilityEl) {
-            facilityEl.removeAttribute('data-gm-pending-value');
         }
         $('#gmMappingPk').val('');
         $('#gmAddGroupMappingModalLabel').text('Add Group Mapping');
         $('#saveClassSessionForm').text('Create Group Mapping');
         $('#gmCourseId option.gm-extra-option, #gmTypeId option.gm-extra-option, #gmFacilityId option.gm-extra-option').remove();
+        // form.reset() moved the native selects; bring the Select2 widgets along.
+        $(GM_MODAL_SELECTS).trigger('change.select2');
         $('#gmAddGroupMappingAlert').addClass('d-none').removeClass('alert-success alert-danger').empty();
         $('#saveClassSessionForm').prop('disabled', false);
     }
@@ -1253,8 +1230,8 @@ $(document).ready(function() {
 
         gmEnsureSelectOption($('#gmCourseId'), editData.courseId, editData.courseName);
         gmEnsureSelectOption($('#gmTypeId'), editData.typeId, editData.typeName);
-        $('#gmCourseId').val(editData.courseId);
-        $('#gmTypeId').val(editData.typeId);
+        $('#gmCourseId').val(editData.courseId).trigger('change.select2');
+        $('#gmTypeId').val(editData.typeId).trigger('change.select2');
         $('#gmGroupName').val(editData.groupName);
         if (editData.facilityId) {
             gmEnsureFacilityOption(editData.facilityId, editData.facultyName);
@@ -1275,10 +1252,6 @@ $(document).ready(function() {
                 resetGmGroupMappingForm();
             }
             gmGroupMappingModalIsEdit = false;
-        });
-
-        gmAddGroupMappingModalEl.addEventListener('shown.bs.modal', function() {
-            initGmFacilityChoices();
         });
 
         gmAddGroupMappingModalEl.addEventListener('hidden.bs.modal', function() {

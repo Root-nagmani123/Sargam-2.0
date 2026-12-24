@@ -49,6 +49,8 @@
     .ot-list-page .programme-dt-table { width: 100% !important; }
     .ot-list-page .programme-dt-table th,
     .ot-list-page .programme-dt-table td { white-space: nowrap; }
+    /* Headers dark so they read clearly (bold comes from sargam-app.css). */
+    .ot-list-page .programme-dt-table thead th { color: #1d2939 !important; }
     .ot-list-page .programme-dt-table th:nth-child(1), .ot-list-page .programme-dt-table td:nth-child(1) { min-width: 70px; }
     .ot-list-page .programme-dt-table th:nth-child(2), .ot-list-page .programme-dt-table td:nth-child(2) { min-width: 120px; }
     .ot-list-page .programme-dt-table th:nth-child(3), .ot-list-page .programme-dt-table td:nth-child(3) { min-width: 200px; }
@@ -113,10 +115,14 @@
     $typeScope = $typeScope ?? ['cadre' => true, 'house' => true];
     // Both view buttons are always offered. Opening the one this viewer's role
     // does not reach shows a "not available" notice in place of the list.
-    // A course coordinator with no group of either type still gets their roster (rosterOnly).
+    // A course coordinator with no group of either type still gets their roster on the Cadre tab (rosterOnly); the House tab is "not available".
     // ... and so does a coordinator on the All course participants tab (scopeTabs).
-    $viewAvailable = ! empty($typeScope[$activeView]) || ($rosterOnly ?? false) || (($scopeTabs['active'] ?? '') === 'course');
-    $activeViewLabel = $activeView === 'house' ? 'House' : 'Cadre';
+    // ... and My Counsellees / Tutor: its rows ARE the viewer's Counsellor / Tutor groups,
+    // whatever $typeScope says (a Tutor Group sets $typeScope['cadre'] as well, through
+    // counsellorGroupTypePks(), so this is a guard rather than a live case).
+    $viewAvailable = ! empty($typeScope[$activeView]) || ($rosterOnly ?? false) || (($scopeTabs['active'] ?? '') === 'course')
+        || ($isCounselleeView ?? false);
+    $activeViewLabel = $activeView === 'house' ? 'House' : 'My Counsellees / Tutor';
 @endphp
 <div class="container-fluid ot-list-page">
     <x-breadcrum title="OT/ Participants List" :showBack="true" :items="[
@@ -132,7 +138,7 @@
          be a control that changes nothing — it shows a heading instead. --}}
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
         @if(($isCounselleeView ?? false) || ($isHouseView ?? false))
-        <h2 class="h6 fw-semibold mb-0">{{ ($isHouseView ?? false) ? 'House Wise Details' : 'My Counsellees' }}</h2>
+        <h2 class="h6 fw-semibold mb-0">{{ ($isHouseView ?? false) ? 'House Wise Details' : 'My Counsellees / Tutor' }}</h2>
         @else
         <ul class="nav nav-pills gap-2 p-1 rounded-1 programme-status-tabs bg-white" role="group" aria-label="Course status">
             <li class="nav-item" role="presentation">
@@ -204,7 +210,7 @@
     <div class="d-flex flex-wrap align-items-center gap-2 mb-3 ot-view-toggle" role="group" aria-label="Group view">
         <button type="button" class="btn ot-view-btn {{ $activeView === 'cadre' ? 'active' : '' }}"
             data-view="cadre" aria-pressed="{{ $activeView === 'cadre' ? 'true' : 'false' }}">
-            <i class="bi bi-geo-alt-fill" aria-hidden="true"></i><span>Cadre</span>
+            <i class="bi bi-geo-alt-fill" aria-hidden="true"></i><span>Cadre / Group</span>
         </button>
         <button type="button" class="btn ot-view-btn {{ $activeView === 'house' ? 'active' : '' }}"
             data-view="house_group" aria-pressed="{{ $activeView === 'house' ? 'true' : 'false' }}">
@@ -220,7 +226,7 @@
             <i class="bi bi-info-circle text-secondary d-block mb-2" style="font-size: 2rem;" aria-hidden="true"></i>
             <h2 class="h5 fw-semibold mb-1">{{ $activeViewLabel }} not available</h2>
             <p class="text-muted mb-0">
-                You are not mapped to any {{ $activeView === 'house' ? 'House Group' : 'Counsellor Group' }} in Course Group Mapping.
+                You are not mapped to any {{ $activeView === 'house' ? 'House Group' : 'Counsellor or Tutor Group' }} in Course Group Mapping.
             </p>
         </div>
     </div>
@@ -256,8 +262,8 @@
                          opens on the whole set. --}}
                     @if(! ($isHouseView ?? false) && ($cadreOptions ?? collect())->isNotEmpty())
                     <div class="sl-filter-item">
-                        <select id="cadreFilter" class="form-select sl-filter-select" aria-label="Filter by cadre">
-                            <option value="">Cadre: All</option>
+                        <select id="cadreFilter" class="form-select sl-filter-select" aria-label="Filter by Cadre / Group">
+                            <option value="">Cadre / Group: All</option>
                             @foreach($cadreOptions as $cadre)
                                 <option value="{{ $cadre }}" {{ (string)($filters['cadre'] ?? '') === (string)$cadre ? 'selected' : '' }}>{{ $cadre }}</option>
                             @endforeach
@@ -268,8 +274,8 @@
                          picked, then filled from COUNSELLORS_BY_CADRE with the faculty
                          who actually counsel that cadre's participants. --}}
                     <div class="sl-filter-item" id="otItemCounsellor" style="display:none;">
-                        <select id="counsellorFacultyFilter" class="form-select sl-filter-select" aria-label="Filter by cadre counsellor">
-                            <option value="">Cadre Counsellor</option>
+                        <select id="counsellorFacultyFilter" class="form-select sl-filter-select" aria-label="Filter by Counsellor / Tutor">
+                            <option value="">Counsellor / Tutor</option>
                         </select>
                     </div>
                     @endif
@@ -348,6 +354,7 @@
                                     <th>S. No.</th>
                                     <th>OT Code</th>
                                     <th>Name</th>
+                                    <th>Pending Feedback</th>
                                     <th>Email</th>
                                     <th>Mobile No</th>
                                     <th>User Name</th>
@@ -514,16 +521,16 @@
         const VIEW_PARAM = @json($viewParam);
         // The dashboard card views, decided server-side.
         const IS_COUNSELLEE_VIEW = @json((bool) ($isCounselleeView ?? false));
-        // The four Course Group Mapping columns (thead indexes 6–9), in this view's
+        // The four Course Group Mapping columns (thead indexes 7–10), in this view's
         // order — the active view's pair first. Each entry is [data key, title, width].
         const GROUP_COLUMNS = @json($groupColumns);
-        // The table index of a group column in this view (6–9).
+        // The table index of a group column in this view (7–10).
         function groupColumnIndex(key) {
             const i = GROUP_COLUMNS.findIndex(c => c[0] === key);
-            return 6 + Math.max(i, 0);
+            return 7 + Math.max(i, 0);
         }
         // Index tracks the <thead> order above — bump it when a column is inserted before it.
-        const DUTY_TYPE_COL = 11; // "Duty Type" — only meaningful for a single-day filter
+        const DUTY_TYPE_COL = 12; // "Duty Type" — only meaningful for a single-day filter
         let dt = null;
 
         // Duty Type is per-day, so it only makes sense when the Time Period is a single
@@ -633,6 +640,7 @@
                 { data: 's_no', name: 's_no', orderable: false },
                 { data: 'ot_code', name: 'ot_code' },
                 { data: 'name', name: 'name' },
+                { data: 'pending_feedback', name: 'pending_feedback', orderable: false, searchable: false },
                 { data: 'email', name: 'email' },
                 { data: 'mobile', name: 'mobile' },
                 { data: 'user_name', name: 'user_name' },
@@ -731,7 +739,7 @@
         function refreshCounsellorOptions(keep, autoSelectSingle) {
             return refreshDependentFaculty({
                 parent: '#cadreFilter', item: '#otItemCounsellor', select: '#counsellorFacultyFilter',
-                map: COUNSELLORS_BY_CADRE, placeholder: 'Cadre Counsellor',
+                map: COUNSELLORS_BY_CADRE, placeholder: 'Counsellor / Tutor',
                 emptyText: 'No counsellor mapped', keep: keep,
                 autoSelectSingle: autoSelectSingle === true,
             });
@@ -768,7 +776,7 @@
             if (!opts) { return; }
             if (opts.counsellorsByCadre) { COUNSELLORS_BY_CADRE = opts.counsellorsByCadre; }
             if (opts.facultyByHouseGroup) { FACULTY_BY_HOUSE_GROUP = opts.facultyByHouseGroup; }
-            rebuildValueSelect($('#cadreFilter'), opts.cadre, 'Cadre');
+            rebuildValueSelect($('#cadreFilter'), opts.cadre, 'Cadre / Group: All');
             rebuildValueSelect($('#houseGroupFilter'), opts.houseGroup, 'House Group');
             // The parents may have been rebuilt, so the dependent lists follow them.
             refreshCounsellorOptions($('#counsellorFacultyFilter').val() || '');
@@ -841,6 +849,7 @@
             { title: 'S. No.', data: 's_no', w: 3 },
             { title: 'OT Code', data: 'ot_code', w: 6 },
             { title: 'Name', data: 'name', w: 12 },
+            { title: 'Pending Feedback', data: 'pending_feedback', w: 6 },
             { title: 'Email', data: 'email', w: 14 },
             { title: 'Mobile No', data: 'mobile', w: 8 },
             { title: 'User Name', data: 'user_name', w: 10 },
@@ -901,9 +910,9 @@
             const course = $('#courseFilter option:selected').text().trim();
             if ($('#courseFilter').val()) { parts.push('Course: ' + course); }
             const cadre = $('#cadreFilter').val();
-            if (cadre) { parts.push('Cadre: ' + cadre); }
+            if (cadre) { parts.push('Cadre / Group: ' + cadre); }
             if ($('#counsellorFacultyFilter').val()) {
-                parts.push('Cadre Counsellor: ' + $('#counsellorFacultyFilter option:selected').text().trim());
+                parts.push('Counsellor / Tutor: ' + $('#counsellorFacultyFilter option:selected').text().trim());
             }
             const houseGroup = $('#houseGroupFilter').val();
             if (houseGroup) { parts.push('House Group: ' + houseGroup); }
@@ -916,13 +925,19 @@
             return parts.join(' &nbsp;|&nbsp; ');
         }
 
+        // The columns switched on in Column Visibility, in table order — shared by
+        // Print and the Excel / PDF downloads so all three carry the same columns.
+        function visiblePrintColumns() {
+            return PRINT_COLUMNS.filter(function(col, idx) {
+                try { return dt.column(idx).visible(); } catch (e) { return true; }
+            });
+        }
+
         function renderPrint(win, rows) {
             if (!win) { return; }
 
             // Respect on-screen column visibility.
-            const visibleCols = PRINT_COLUMNS.filter(function(col, idx) {
-                try { return dt.column(idx).visible(); } catch (e) { return true; }
-            });
+            const visibleCols = visiblePrintColumns();
 
             const totalWeight = visibleCols.reduce(function(sum, c) { return sum + (c.w || 6); }, 0) || 1;
             const colGroupHtml = '<colgroup>' + visibleCols.map(function(c) {
@@ -1065,6 +1080,9 @@
             });
             const search = dt ? dt.search() : '';
             if (search) { params.set('search', search); }
+            // Same columns as Print: only those switched on in Column Visibility.
+            const visibleKeys = visiblePrintColumns().map(function(c) { return c.data; });
+            if (visibleKeys.length) { params.set('visible_columns', visibleKeys.join(',')); }
             const base = format === 'csv'
                 ? "{{ route('admin.dashboard.ot-participants.export', ['format' => 'csv']) }}"
                 : "{{ route('admin.dashboard.ot-participants.export', ['format' => 'pdf']) }}";
@@ -1089,17 +1107,22 @@
         // 6–9 means a different column in each view — the preference is kept per view.
         // v9: the four mapping columns joined the default-hidden set below, so v8
         // lists (which showed them) must not survive as a saved preference.
-        const otColStorageKey = 'otParticipantsGrid:hiddenColumns:v9:' + GROUP_VIEW;
+        // v10: Pending Feedback inserted before Comments/ Feedbacks, shifting Comments
+        // and Action — a v9 list would hide the wrong column.
+        // v11: Pending Feedback moved to just after Name (index 3), shifting every
+        // column after it — a v10 list would hide the wrong columns.
+        const otColStorageKey = 'otParticipantsGrid:hiddenColumns:v11:' + GROUP_VIEW;
         // What the page opens with: the frozen identity columns plus the counts
         // the list exists for. The contact / mapping columns are one click away in
         // Column Visibility, so a viewer who wants them turns them on — and that
         // choice is then saved and wins over this default for good.
-        //   3 Email · 4 Mobile No · 5 User Name
-        //   6–9 Cadre · Cadre Counsellor · House Group · House Group Faculty
+        //   (3 Pending Feedback stays visible)
+        //   4 Email · 5 Mobile No · 6 User Name
+        //   7–10 Cadre · Cadre Counsellor · House Group · House Group Faculty
         //       (in this view's order — see GROUP_COLUMNS)
-        const DEFAULT_HIDDEN_COLUMNS = [3, 4, 5, 6, 7, 8, 9];
+        const DEFAULT_HIDDEN_COLUMNS = [4, 5, 6, 7, 8, 9, 10];
         // Cadre is always shown on the My Counsellees card view — it is what that
-        // list opens sorted by (index 6, the first group column; see GROUP_COLUMNS).
+        // list opens sorted by (index 7, the first group column; see GROUP_COLUMNS).
         // Not saved, so the general preference is left alone. The House view forces
         // nothing: House Group starts unticked like the other mapping columns.
         const VIEW_FORCED_COLUMNS = IS_COUNSELLEE_VIEW ? [groupColumnIndex('cadre')] : [];

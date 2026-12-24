@@ -75,6 +75,7 @@
         .col-speciality { width: 6%; }
         .col-duration { width: 9%; }
         .col-days { width: 3%; }
+        .col-gender { width: 4%; }
         .col-category { width: 7%; }
         .col-opd { width: 6%; }
         .col-pt-advise { width: 14%; }
@@ -122,6 +123,7 @@
             'S.No.' => 'col-sno',
             'Date' => 'col-date',
             'Officer Trainee' => 'col-ot',
+            'Gender' => 'col-gender',
             'Course' => 'col-course',
             'Doctor Name' => 'col-doctor',
             'Created By' => 'col-doctor',
@@ -139,7 +141,7 @@
             'PT/ Outdoor Advise',
             'Diagnosis / Remarks',
         ];
-        $centerHeadings = ['S.No.', 'Days'];
+        $centerHeadings = ['S.No.', 'Gender', 'Days'];
     @endphp
     <table class="data-table">
         <thead>

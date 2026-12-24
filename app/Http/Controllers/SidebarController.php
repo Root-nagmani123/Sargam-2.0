@@ -166,7 +166,7 @@ class SidebarController extends Controller
                         aria-expanded="'.$ariaExpanded.'" aria-controls="'.$collapseId.'">
                         <i class="material-icons material-symbols-rounded" aria-hidden="true">'.e($this->menuIcon($menu)).'</i>
                         <span class="hide-menu fw-bold">'.e($menu->name).'</span>
-                        <i class="material-icons" aria-hidden="true">chevron_right</i>
+                        <i class="material-icons sidebar-panel-menu__chevron" aria-hidden="true">chevron_right</i>
                     </a>
                 <ul class="'.$collapseClass.' list-unstyled ps-3" id="'.$collapseId.'">';
 

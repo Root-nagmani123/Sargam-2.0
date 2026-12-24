@@ -25,6 +25,7 @@
 @section('setup_content')
 <div class="container-fluid oto-page">
     <x-breadcrum title="Office Bearers" />
+    @include('club_society._your_house', ['yourHouseCourse' => $coursePk ?? null])
 
     @if ($coursePk === null)
         <div class="oto-card p-4 text-center">
@@ -55,12 +56,6 @@
                     </select>
                 @endif
                 <span class="oto-chip"><i class="bi bi-eye" aria-hidden="true"></i> View only</span>
-                @include('admin.master.partials.download_menu', [
-                    'excelHref'   => route('club.society.office.bearers.download', ['course' => $coursePk, 'format' => 'xlsx']),
-                    'pdfHref'     => route('club.society.office.bearers.download', ['course' => $coursePk, 'format' => 'pdf']),
-                    'buttonClass' => 'btn btn-outline-primary',
-                ])
-                <a class="btn btn-outline-primary" href="{{ route('club.society.office.bearers.print', ['course' => $coursePk]) }}" target="_blank" rel="noopener"><i class="bi bi-printer" aria-hidden="true"></i> Print</a>
             </div>
         </div>
 

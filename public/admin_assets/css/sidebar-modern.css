@@ -453,7 +453,7 @@ body[data-sidebartype="mini-sidebar"] .sidebar-mini-toggle-text-open {
     color: inherit !important;
 }
 
-/* Chevron: right when closed, up when open (reference) */
+/* Chevron: right when closed, down when its sub-menu is open */
 .side-mini-panel.sidebar-google-style .sidebar-panel-menu__chevron,
 .side-mini-panel.sidebar-google-style .sidebar-menu .menu-icon.sidebar-panel-menu__chevron {
     font-size: 1.35rem !important;
@@ -463,9 +463,8 @@ body[data-sidebartype="mini-sidebar"] .sidebar-mini-toggle-text-open {
     transform: none !important;
 }
 
-.side-mini-panel.sidebar-google-style .sidebar-link-collapse[aria-expanded="true"] .sidebar-panel-menu__chevron,
-.side-mini-panel.sidebar-google-style .sidebar-link-collapse[aria-expanded="true"] .menu-icon {
-    transform: rotate(-90deg) !important;
+.side-mini-panel.sidebar-google-style .sidebar-link[aria-expanded="true"] .sidebar-panel-menu__chevron {
+    transform: rotate(90deg) !important;
     color: #6b7280 !important;
 }
 

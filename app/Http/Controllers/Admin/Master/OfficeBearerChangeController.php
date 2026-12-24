@@ -94,6 +94,7 @@ class OfficeBearerChangeController extends Controller
         $data['revised_order'] = $request->boolean('revised_order');
 
         $changePks = Changes::apply($assignmentPk, $data, Auth::id());
+        \App\Services\ClubSociety\SocietyActivityService::syncOfficeBearerAccess();
 
         $rows = DB::table('office_bearer_change')->whereIn('pk', $changePks)->get();
         $first = $rows->first();
@@ -127,6 +128,7 @@ class OfficeBearerChangeController extends Controller
     {
         $coursePk = $this->courseOrFail($course, Changes::courses());
         $order = Changes::publishRevised($coursePk, $request->only(['order_date', 'signed_by', 'signer_designation']), Auth::id());
+        \App\Services\ClubSociety\SocietyActivityService::syncOfficeBearerAccess();
 
         $this->auditClubSociety('appointment_order.corrigendum_published', [
             'order_pk' => (int) $order->pk, 'course_master_pk' => $coursePk,
@@ -184,6 +186,7 @@ class OfficeBearerChangeController extends Controller
         $result = CarryForward::copy($coursePk, $targetPk, $request->only([
             'ot', 'staff', 'publish', 'choice', 'order_no', 'order_date', 'signed_by', 'signer_designation', 'intro',
         ]), Auth::id());
+        \App\Services\ClubSociety\SocietyActivityService::syncOfficeBearerAccess();
 
         $this->auditClubSociety('office_bearer.copied', [
             'source_course_pk' => $coursePk, 'target_course_pk' => $targetPk,

@@ -395,7 +395,43 @@ Route::prefix('master')->name('master.')->middleware('auth')->group(function () 
                 Route::post('/choices/{choice}/pass', 'passOpenSeat')->name('open_seat.pass');
                 Route::post('/{course}/{house}/chief', 'runChief')->name('chief');
                 Route::post('/{course}/bodies/{body}/stage2', 'runStage2')->name('stage2');
+                // House meeting schedule: save the draft, publish it, cancel a House's published meeting
+                Route::post('/{course}/schedule', 'saveSchedule')->name('schedule.save');
+                Route::post('/{course}/schedule/publish', 'publishSchedule')->name('schedule.publish');
+                Route::post('/{course}/schedule/{house}/cancel', 'cancelSchedule')->name('schedule.cancel');
             });
+        });
+
+    // Reports (BRD Addendum v1.1 Feature H): Nomination Summary and its drill-down lists,
+    // Super Admin only (addendum §2). Read-only.
+    Route::prefix('club-society-reports')->name('club.society.reports.')
+        ->middleware([EnsureMenuPermission::class.':club_society_reports', EnsureClubSocietySuperAdmin::class])
+        ->controller(\App\Http\Controllers\Admin\Master\ClubSocietyReportController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/nominations', 'nominations')->name('nominations');
+            Route::get('/export/{format}', 'export')->name('export');
+            // BRD v1.2 Feature M: Activity Participation (RP3) and one OT's activities (RP4)
+            Route::get('/activity-participation', 'activity')->name('activity');
+            Route::get('/activity-participation/export/{format}', 'activityExport')->name('activity.export');
+            Route::get('/activity-participation/ot/{student}', 'activityOt')->name('activity.ot');
+        });
+
+    // Society Activities (BRD Addendum v1.1 E-20 to E-22): every published activity of a
+    // course with its goal, set-up and participants, and Hide from Explore. Super Admin only.
+    Route::prefix('society-activities')->name('society.activities.')
+        ->middleware([EnsureMenuPermission::class.':society_activities', EnsureClubSocietySuperAdmin::class])
+        ->controller(\App\Http\Controllers\Admin\Master\SocietyActivityController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/export', 'export')->name('export');
+            Route::get('/upload-format', 'uploadFormat')->name('upload_format');
+            Route::get('/{activity}', 'show')->name('show');
+            Route::get('/{activity}/participants', 'participants')->name('participants');
+            Route::post('/{activity}/visibility', 'visibility')->name('visibility');
+            // I-02: edits after the creator's window
+            Route::get('/{activity}/edit', 'edit')->name('edit');
+            Route::put('/{activity}', 'update')->name('update');
+            Route::get('/{activity}/students', 'students')->name('students');
+            Route::post('/{activity}/upload', 'upload')->name('upload');
         });
 
     // Appointment order (Phase 3): preview and PDF for holders of `nomination_randomisation`;
@@ -504,13 +540,59 @@ Route::prefix('club-society/nominations')->name('club.society.nominations.')
         });
     });
 
-// OT panel -> Club/ Society -> Office Bearers (BRD §3: OTs see the list read-only). The
-// controller takes the OT from the session and shows only the courses the OT belongs to.
+// OT panel -> Club/ Society -> Other Nominations (BRD v1.2 Feature K): the OT's own House's
+// submitted nominations, read-only.
+Route::prefix('club-society/other-nominations')->name('club.society.other_nominations.')
+    ->middleware(['auth', EnsureMenuPermission::class.':ot_club_society_other_nominations'])
+    ->controller(OtNominationController::class)->group(function () {
+        Route::get('/', 'others')->name('index');
+    });
+
+// OT panel -> Club/ Society -> Office Bearers (BRD §3: OTs see the list read-only; BRD v1.2
+// L-05: no download or print of the list for OTs). The controller takes the OT from the
+// session and shows only the courses the OT belongs to. L-05 decision record:
+// docs/deploy-notes-club-society.md, §0 Recorded #6.
 Route::prefix('club-society/office-bearers')->name('club.society.office.bearers.')
     ->middleware(['auth', EnsureMenuPermission::class.':ot_club_society_office_bearers'])
     ->controller(OtOfficeBearerController::class)->group(function () {
         Route::get('/', 'index')->name('index');
-        Route::get('/{course}/print', 'print')->name('print');
-        Route::get('/{course}/download/{format}', 'download')->name('download');
         Route::get('/{course}/orders/{order}/pdf', 'orderPdf')->name('order.pdf');
+    });
+
+// OT panel -> Club/ Society -> Explore Activities (every OT) and My Society Activities
+// (society office bearers now, BR-E0), BRD Addendum v1.1 Feature E. The controller takes
+// the OT from the session and checks the appointment on every request.
+Route::prefix('club-society/activities')->name('club.society.activities.')
+    ->middleware(['auth', EnsureMenuPermission::class.':ot_club_society_activities'])
+    ->controller(\App\Http\Controllers\ClubSociety\OtSocietyActivityController::class)->group(function () {
+        Route::get('/', 'explore')->name('index');
+        Route::get('/{activity}', 'show')->name('show');
+        // Feature F: Join, Request to Join, Cancel, Leave
+        Route::middleware('throttle:30,1')->group(function () {
+            Route::post('/{activity}/join', 'join')->name('join');
+            Route::post('/{activity}/leave', 'leave')->name('leave');
+            Route::post('/requests/{joinRequest}/cancel', 'cancelRequest')->name('request.cancel');
+        });
+    });
+
+Route::prefix('club-society/my-activities')->name('club.society.my_activities.')
+    ->middleware(['auth', EnsureMenuPermission::class.':ot_club_society_my_activities'])
+    ->controller(\App\Http\Controllers\ClubSociety\OtSocietyActivityController::class)->group(function () {
+        Route::get('/', 'mine')->name('index');
+        Route::get('/create', 'create')->name('create');
+        Route::get('/students', 'students')->name('students')->middleware('throttle:60,1');
+        Route::get('/upload-format', 'uploadFormat')->name('upload_format');
+        Route::get('/{activity}', 'view')->name('show');
+        Route::get('/{activity}/edit', 'edit')->name('edit');
+        Route::get('/{activity}/requests', 'requests')->name('requests');
+        Route::middleware('throttle:30,1')->group(function () {
+            Route::post('/', 'store')->name('store');
+            Route::post('/upload', 'upload')->name('upload');
+            Route::put('/{activity}', 'update')->name('update');
+            // Feature F: the creator's Join Requests
+            Route::post('/{activity}/requests/approve-all', 'approveAll')->name('requests.approve_all');
+            Route::post('/{activity}/requests/{joinRequest}/approve', 'approve')->name('requests.approve');
+            Route::post('/{activity}/requests/{joinRequest}/decline', 'decline')->name('requests.decline');
+            Route::post('/{activity}/auto-approve', 'autoApprove')->name('auto_approve');
+        });
     });
