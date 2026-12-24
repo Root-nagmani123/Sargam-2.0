@@ -2696,8 +2696,9 @@ class UserController extends Controller
         // A viewer whose role reaches only the OTHER group type (a house faculty on
         // the default Cadre view) is moved to the view they actually have data for.
         $other = $view === 'house' ? 'cadre' : 'house';
-        // Never the dashboard card views: their scope is the card's own groups. (A tutor who
-        // also has a House Group was steered off My Counsellees / Tutor onto House.)
+        // Never the dashboard card views: their scope is the card's own groups, whatever
+        // $typeScope says. (A Tutor Group sets $typeScope['cadre'] too, through
+        // counsellorGroupTypePks(), so this is a guard rather than a live case.)
         $isCardView = in_array($request->input('view'), ['counsellees', 'house'], true);
         if ($typeScope !== null && ! $isCardView && empty($typeScope[$view]) && ! empty($typeScope[$other])) {
             return $other;
@@ -2750,7 +2751,7 @@ class UserController extends Controller
      */
     private function otParticipantsGroupColumns(string $view): array
     {
-        $cadre = [['cadre', 'My Counsellees / Tutor', 8], ['counsellor', 'Counsellor / Tutor', 10]];
+        $cadre = [['cadre', 'Cadre / Group', 8], ['counsellor', 'Counsellor / Tutor', 10]];
         $house = [['house', 'House Group', 9], ['house_faculty', 'House Group Faculty', 11]];
 
         return $view === 'house' ? [...$house, ...$cadre] : [...$cadre, ...$house];
@@ -4618,7 +4619,7 @@ class UserController extends Controller
             $parts[] = 'Course: ' . ($course->course_name ?? $in('course_id'));
         }
         if ($in('cadre') !== '') {
-            $parts[] = 'My Counsellees / Tutor: ' . $in('cadre');
+            $parts[] = 'Cadre / Group: ' . $in('cadre');
         }
         if ($in('counsellor_faculty') !== '') {
             $name = DB::table('faculty_master')->where('pk', (int) $in('counsellor_faculty'))->value('full_name');
