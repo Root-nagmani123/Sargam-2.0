@@ -164,7 +164,7 @@
             </div>
 
             <div class="programme-dt-panel">
-                <div class="table-responsive">
+                <div class="table-responsive coe-table-scroll">
                     <table id="edcTable" class="table table-hover align-middle mb-0 w-100 programme-dt-table">
                         <thead>
                             <tr>
