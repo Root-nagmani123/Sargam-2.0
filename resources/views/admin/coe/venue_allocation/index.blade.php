@@ -52,7 +52,7 @@
 .va-inv-dd.select2-dropdown { min-width:340px;max-width:min(440px, calc(100vw - 32px)); }
 .va-inv-dd .select2-results__options { overflow-x:hidden;max-height:240px; }
 .va-inv-dd .select2-results__option { white-space:normal;overflow-wrap:break-word;line-height:1.35;padding:7px 10px;font-size:14px; }
-/* Chief / Invigilator / Assistant: several people per room (2026-12-18). Picked names are chips,
+/* Chief / Assistant: several people per room (2026-12-18). Picked names are chips,
    one per line; the open list has a checkbox per name (ticked = in this room). */
 .va-inv-table .select2-container--default .select2-selection--multiple { min-height:38px;height:auto;padding:3px 6px;cursor:pointer; }
 .va-inv-table .select2-container--default .select2-selection--multiple .select2-selection__rendered { display:flex;flex-direction:column;align-items:stretch;margin:0;padding:0; }
@@ -360,7 +360,7 @@ body .select2-container--default .va-inv-dd--multi .select2-results__option--hig
     </div>
 </div>
 
-{{-- ── Add Invigilators modal: every room of the drive, by subject; several Chief / Invigilator / Assistant, one MTS ── --}}
+{{-- ── Add Invigilators modal: every room of the drive, by subject; several Chief / Assistant, one MTS ── --}}
 <div class="modal fade" id="vaInvModal" tabindex="-1" aria-labelledby="vaInvModalLabel" aria-hidden="true" data-bs-backdrop="static">
     <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable va-inv-dialog">
         <div class="modal-content coe-modal border-0 shadow">
@@ -490,14 +490,15 @@ $(function () {
 
     /* ── Add Invigilators ─────────────────────────────────────────────── */
     var $invModal = $('#vaInvModal'), $invBody = $('#vaInvBody');
+    // Each role lists only its own employees (2026-12-23): Chief = employee group 1 / 1004441159 (A / B-Gazetted),
+    // Assistant = LDC / UDC / Assistant, MTS = Multi Tasking Staff (server: INVIGILATOR_ROLES).
     var ROLES = [
-        { key: 'chief', label: 'Chief Invigilator', list: 'faculty', multi: true },
-        { key: 'invigilator', label: 'Invigilator', list: 'faculty', multi: true },
-        { key: 'assistant', label: 'Assistant Invigilator', list: 'faculty', multi: true },
-        { key: 'mts', label: 'MTS', list: 'mts', multi: false }
+        { key: 'chief', label: 'Chief Invigilator', multi: true },
+        { key: 'assistant', label: 'Assistant Invigilator', multi: true },
+        { key: 'mts', label: 'MTS', multi: false }
     ];
-    var invPeople = { faculty: [], mts: [] };
-    var invBusy = {};   // day -> { f: [ids], m: [ids] } held in rooms outside this dialog
+    var invPeople = { chief: [], assistant: [], mts: [] };
+    var invBusy = {};   // day -> [employee ids] held in rooms outside this dialog
 
     function invClear() {
         $invBody.find('select').each(function () { if ($(this).data('select2')) { $(this).select2('destroy'); } });
@@ -505,7 +506,7 @@ $(function () {
     }
     $invModal.on('hidden.bs.modal', invClear);
 
-    // Chief / Invigilator / Assistant take several people (a dropdown with a checkbox per name,
+    // Chief / Assistant take several people (a dropdown with a checkbox per name,
     // 2026-12-18); MTS takes one, and its first option "Select" clears it. In a header the
     // first option / placeholder is the role's name. `locked` = people a frozen plan keeps.
     function invSelect(role, values, first, locked) {
@@ -513,7 +514,7 @@ $(function () {
         var $s = $('<select class="form-select coe-control"></select>').attr('data-role', role.key).attr('aria-label', role.label)
             .prop('multiple', multi).attr('data-placeholder', first).attr('data-locked', keep.join(','));
         if (!multi) { $s.append(new Option(first, '', false, false)); }
-        invPeople[role.list].forEach(function (p) {
+        (invPeople[role.key] || []).forEach(function (p) {
             var on = vals.indexOf(String(p.id)) !== -1;
             $s.append(new Option(p.text, p.id, on, on));
         });
@@ -590,21 +591,21 @@ $(function () {
     /*
      * One person, one role, one room a day: a person picked for any room of an exam date —
      * here, or in another drive's room that day (invBusy) — is taken out of every other list
-     * of that date. Faculty (Chief / Invigilator / Assistant) and MTS are separate lists.
+     * of that date. Every role holds employees, so the rule spans all three roles.
      * A room's key (data-paper) is its exam date. The server checks the same rule.
      */
     function invSync() {
-        var held = {};   // paper -> 'f' | 'm' -> person id -> [select elements holding them]
+        var held = {};   // paper -> person id -> [select elements holding them]
         var $selects = $invBody.find('tbody .va-inv-one');
         $selects.each(function () {
-            var el = this, p = $(el).closest('tr').attr('data-paper'), list = $(el).attr('data-role') === 'mts' ? 'm' : 'f';
-            held[p] = held[p] || { f: {}, m: {} };
-            invVals(el).forEach(function (v) { (held[p][list][v] = held[p][list][v] || []).push(el); });
+            var el = this, p = $(el).closest('tr').attr('data-paper');
+            held[p] = held[p] || {};
+            invVals(el).forEach(function (v) { (held[p][v] = held[p][v] || []).push(el); });
         });
         $selects.each(function () {
-            var sel = this, p = $(sel).closest('tr').attr('data-paper'), list = $(sel).attr('data-role') === 'mts' ? 'm' : 'f';
-            var taken = (held[p] || { f: {}, m: {} })[list], mine = invVals(sel);
-            var outside = ((invBusy[p] || {})[list] || []).map(String);
+            var sel = this, p = $(sel).closest('tr').attr('data-paper');
+            var taken = held[p] || {}, mine = invVals(sel);
+            var outside = (invBusy[p] || []).map(String);
             for (var i = 0; i < sel.options.length; i++) {
                 var o = sel.options[i];
                 if (!o.value) { continue; }
@@ -678,13 +679,13 @@ $(function () {
     function invFlagClashes() {
         var seen = {};
         $invBody.find('tbody .va-inv-one').each(function () {
-            var $s = $(this), p = $s.closest('tr').attr('data-paper'), list = $s.attr('data-role') === 'mts' ? 'm' : 'f';
+            var $s = $(this), p = $s.closest('tr').attr('data-paper');
             var kept = $s.prop('disabled') ? invVals(this) : invLocked($s);
             invVals(this).forEach(function (v) {
-                var key = p + '|' + list + '|' + v;
+                var key = p + '|' + v;
                 // A frozen room keeps its people; only what can still change is flagged.
                 if (kept.indexOf(v) !== -1) { seen[key] = true; return; }
-                var outside = ((invBusy[p] || {})[list] || []).map(String).indexOf(v) !== -1;
+                var outside = (invBusy[p] || []).map(String).indexOf(v) !== -1;
                 if (seen[key] || outside) {
                     var name = $s.find('option').filter(function () { return this.value === v; }).text();
                     invError($s, name + (outside ? ': already invigilating another exam on this date — choose someone else.'
@@ -745,7 +746,7 @@ $(function () {
         bootstrap.Modal.getOrCreateInstance($invModal[0]).show();
         $.getJSON(url)
             .done(function (r) {
-                invPeople = { faculty: r.faculty || [], mts: r.mts || [] };
+                invPeople = r.people || { chief: [], assistant: [], mts: [] };
                 invBusy = r.busy || {};
                 invRender(r.subjects || []);
             })

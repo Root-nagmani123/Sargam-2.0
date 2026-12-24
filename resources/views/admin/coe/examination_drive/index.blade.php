@@ -21,6 +21,24 @@
 .edc-map-row-add:hover{ background:#003070; }
 /* "+" only on the last mapping row; earlier rows keep just "−" (space kept so they line up). */
 .edc-map-row:not(:last-child) .edc-map-row-add { visibility:hidden; }
+/* The <form> between .modal-content and .modal-body broke Bootstrap's scrollable dialog:
+   the body grew past the screen and Save was cut off. display:contents lets the body scroll. */
+#edcFormModal .modal-content > form,
+#edcReexamModal .modal-content > form,
+#edcRxEditModal .modal-content > form { display:contents; }
+.edc-map-table td:last-child { white-space:nowrap; }
+/* Phones: each mapping row = Subject over Faculty (full width, labelled), − / + beside them. */
+@media (max-width: 575.98px) {
+    .edc-map-table thead { display:none; }
+    .edc-map-table, .edc-map-table tbody { display:block; }
+    .edc-map-table tr.edc-map-row { display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:10px;row-gap:6px;
+                                    padding:10px 0;border-bottom:1px solid var(--ds-line); }
+    .edc-map-table tr.edc-map-row > td { display:block;padding:0;border:0; }
+    .edc-map-table tr.edc-map-row > td:nth-child(3) { grid-column:2;grid-row:1 / span 2;align-self:center; }
+    .edc-map-table tr.edc-map-row > td:nth-child(1)::before { content:"Subject"; }
+    .edc-map-table tr.edc-map-row > td:nth-child(2)::before { content:"Faculty"; }
+    .edc-map-table tr.edc-map-row > td:nth-child(-n+2)::before { display:block;margin-bottom:3px;font-size:12px;font-weight:600;color:var(--ds-ink-muted); }
+}
 /* Re-exam (ReexamController) */
 .coe-page .coe-act--reexam   { color:#dc8a00; }
 .edc-reexam-tag              { margin-left:4px;font-size:11px;white-space:nowrap; }
@@ -29,7 +47,7 @@
 #edcReexamModal .modal-title { font-size:1.375rem;font-weight:500;color:var(--ds-ink); }
 .edc-rx-intro                { color:#475467;font-size:15px;line-height:1.6;margin:0 0 16px;padding-bottom:16px;border-bottom:1px solid var(--ds-line); }
 .edc-rx-bar                  { display:flex;flex-wrap:wrap;align-items:center;gap:16px;margin-bottom:14px; }
-.edc-rx-tabs                 { display:inline-flex;gap:8px;padding:6px;border-radius:var(--ds-radius-2);background:#e4e7ec; }
+.edc-rx-tabs                 { display:inline-flex;flex-wrap:wrap;max-width:100%;gap:8px;padding:6px;border-radius:var(--ds-radius-2);background:#e4e7ec; }
 .edc-rx-tab                  { min-width:96px;padding:.55rem 1.25rem;border:0;border-radius:var(--ds-radius-2);background:#fff;
                                color:var(--ds-ink);font-size:.9375rem;font-weight:500;white-space:nowrap;cursor:pointer; }
 .edc-rx-tab:hover            { color:var(--coe-brand); }
@@ -53,7 +71,11 @@
 .coe-page .coe-act--rxresult { color:#067647; }
 #edcRxResultModal .modal-title,
 #edcRxEditModal .modal-title { font-size:1.375rem;font-weight:500;color:var(--ds-ink); }
-.edc-rx-result               { display:inline-block;padding:3px 10px;border-radius:var(--ds-radius-1);font-size:13px;font-weight:500;line-height:1.4; }
+/* The OT list fills the dialog (up to the screen) instead of a fixed 340px box that
+   scrolled inside an also-scrolling body; the body scrolls only on a very short screen. */
+#edcRxResultModal .modal-body { display:flex;flex-direction:column; }
+#edcRxResultModal .edc-rx-wrap { max-height:none;flex:1 1 auto;min-height:200px; }
+.edc-rx-result             { display:inline-block;padding:3px 10px;border-radius:var(--ds-radius-1);font-size:13px;font-weight:500;line-height:1.4; }
 .edc-rx-result--pass         { background:#dcfae6;color:#067647; }
 .edc-rx-result--fail         { background:#fde2e4;color:#d92d20; }
 .edc-rx-result--pending      { background:#eef0f3;color:#475467; }
@@ -164,7 +186,7 @@
             </div>
 
             <div class="programme-dt-panel">
-                <div class="table-responsive">
+                <div class="table-responsive coe-table-scroll">
                     <table id="edcTable" class="table table-hover align-middle mb-0 w-100 programme-dt-table">
                         <thead>
                             <tr>
@@ -198,7 +220,7 @@
 
 {{-- ── Create / Edit Drive modal ─────────────────────────────────────────── --}}
 <div class="modal fade" id="edcFormModal" tabindex="-1" aria-labelledby="edcFormModalLabel" aria-hidden="true" data-bs-backdrop="static">
-    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down">
         <div class="modal-content coe-modal border-0 shadow">
             <form id="edcForm" novalidate>
                 <div class="modal-header coe-modal-header coe-modal-header--rule">
@@ -407,7 +429,7 @@
 
 {{-- ── Edit Re-exam modal (ReexamController::update): name + dates only ─────── --}}
 <div class="modal fade" id="edcRxEditModal" tabindex="-1" aria-labelledby="edcRxEditTitle" aria-hidden="true" data-bs-backdrop="static">
-    <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content coe-modal border-0 shadow">
             <form id="edcRxEditForm" novalidate>
                 <div class="modal-header coe-modal-header coe-modal-header--rule">
