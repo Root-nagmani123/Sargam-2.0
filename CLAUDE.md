@@ -14,6 +14,11 @@ Each COE change gets a line here; the details live in its section below.
   now scroll both ways in a box at most the screen's height (`max(320px, 100vh − 240px)`), header row
   sticky. CSS in `coe-admin.css` (`.coe-table-scroll`: undoes the theme's `.table { overflow: hidden }`
   and DataTables' `th.sorting { position: relative }` there). View only.
+  Same day: **Create / Edit Examination Drive dialog scrolls and is responsive.** The `<form>` between
+  `.modal-content` and `.modal-body` broke Bootstrap's scrollable dialog (body grew past the screen, Save
+  cut off once a few mapping rows were added); `#edcFormModal .modal-content > form { display:contents }`,
+  as Venue Allocation. Full screen on phones (`modal-fullscreen-sm-down`); below 576px each Subject /
+  Faculty mapping row stacks Subject over Faculty (labelled) with − / + beside them. View only.
 
 - **2026-12-24: Medal & Prize Management: Award Master (Settings) design page.** **No Figma frame**: built in
   the style of the other Medal & Prize screens from what they say about it (FC 18 · Phase-I 6 · Phase-II 8

@@ -21,6 +21,22 @@
 .edc-map-row-add:hover{ background:#003070; }
 /* "+" only on the last mapping row; earlier rows keep just "−" (space kept so they line up). */
 .edc-map-row:not(:last-child) .edc-map-row-add { visibility:hidden; }
+/* The <form> between .modal-content and .modal-body broke Bootstrap's scrollable dialog:
+   the body grew past the screen and Save was cut off. display:contents lets the body scroll. */
+#edcFormModal .modal-content > form { display:contents; }
+.edc-map-table td:last-child { white-space:nowrap; }
+/* Phones: each mapping row = Subject over Faculty (full width, labelled), − / + beside them. */
+@media (max-width: 575.98px) {
+    .edc-map-table thead { display:none; }
+    .edc-map-table, .edc-map-table tbody { display:block; }
+    .edc-map-table tr.edc-map-row { display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:10px;row-gap:6px;
+                                    padding:10px 0;border-bottom:1px solid var(--ds-line); }
+    .edc-map-table tr.edc-map-row > td { display:block;padding:0;border:0; }
+    .edc-map-table tr.edc-map-row > td:nth-child(3) { grid-column:2;grid-row:1 / span 2;align-self:center; }
+    .edc-map-table tr.edc-map-row > td:nth-child(1)::before { content:"Subject"; }
+    .edc-map-table tr.edc-map-row > td:nth-child(2)::before { content:"Faculty"; }
+    .edc-map-table tr.edc-map-row > td:nth-child(-n+2)::before { display:block;margin-bottom:3px;font-size:12px;font-weight:600;color:var(--ds-ink-muted); }
+}
 /* Re-exam (ReexamController) */
 .coe-page .coe-act--reexam   { color:#dc8a00; }
 .edc-reexam-tag              { margin-left:4px;font-size:11px;white-space:nowrap; }
@@ -198,7 +214,7 @@
 
 {{-- ── Create / Edit Drive modal ─────────────────────────────────────────── --}}
 <div class="modal fade" id="edcFormModal" tabindex="-1" aria-labelledby="edcFormModalLabel" aria-hidden="true" data-bs-backdrop="static">
-    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down">
         <div class="modal-content coe-modal border-0 shadow">
             <form id="edcForm" novalidate>
                 <div class="modal-header coe-modal-header coe-modal-header--rule">
