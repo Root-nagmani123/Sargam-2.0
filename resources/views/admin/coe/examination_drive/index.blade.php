@@ -23,7 +23,8 @@
 .edc-map-row:not(:last-child) .edc-map-row-add { visibility:hidden; }
 /* The <form> between .modal-content and .modal-body broke Bootstrap's scrollable dialog:
    the body grew past the screen and Save was cut off. display:contents lets the body scroll. */
-#edcFormModal .modal-content > form { display:contents; }
+#edcFormModal .modal-content > form,
+#edcReexamModal .modal-content > form { display:contents; }
 .edc-map-table td:last-child { white-space:nowrap; }
 /* Phones: each mapping row = Subject over Faculty (full width, labelled), − / + beside them. */
 @media (max-width: 575.98px) {
