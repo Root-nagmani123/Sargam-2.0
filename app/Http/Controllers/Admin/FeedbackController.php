@@ -3891,6 +3891,7 @@ class FeedbackController extends Controller
             $activeCourse = $this->resolvePendingStudentsDefaultCourseId();
 
             return view('admin.feedback.pending_students', [
+                'prefill' => $this->pendingStudentsPrefill(request()),
                 'courses' => $courses,
                 'activeCourses' => $activeCourses,
                 'archiveCourses' => $archiveCourses,
@@ -3906,6 +3907,63 @@ class FeedbackController extends Controller
             \Log::error('Pending Students View Error: ' . $e->getMessage());
             return back()->with('error', 'Error loading page: ' . $e->getMessage());
         }
+    }
+
+    /**
+     * Filters carried in the URL (the OT/ Participants List's Pending Feedback link), to
+     * pre-fill the page's filters; null when the URL carries none. The OT is labelled
+     * only when this viewer may see them, else generically: the list is scoped anyway.
+     *
+     * @return array{course_type: string, course_pk: string, from_date: string, to_date: string, filter_feedback_state: string, student_pk: string, student_label: string}|null
+     */
+    private function pendingStudentsPrefill(Request $request): ?array
+    {
+        if (! $request->hasAny(['course_type', 'course_pk', 'from_date', 'to_date', 'filter_feedback_state', 'student_pk'])) {
+            return null;
+        }
+        $scalar = fn (string $key) => is_scalar($v = $request->input($key)) ? trim((string) $v) : '';
+        $date = fn (string $key) => preg_match('/^\d{4}-\d{2}-\d{2}$/', $scalar($key)) ? $scalar($key) : '';
+
+        $studentPk = $this->pendingStudentsStudentFilter($request)[0] ?? null;
+        $label = '';
+        if ($studentPk !== null) {
+            $student = $this->pendingStudentsCanSeeStudent($studentPk)
+                ? DB::table('student_master')->where('pk', $studentPk)->first(['first_name', 'middle_name', 'last_name', 'generated_OT_code'])
+                : null;
+            $name = $student ? trim(preg_replace('/\s+/', ' ', ($student->first_name ?? '').' '.($student->middle_name ?? '').' '.($student->last_name ?? ''))) : '';
+            $label = $student
+                ? $name.($student->generated_OT_code ? ' ('.$student->generated_OT_code.')' : '')
+                : 'Selected OT';
+        }
+
+        return [
+            'course_type' => $scalar('course_type') === 'archive' ? 'archive' : 'active',
+            'course_pk' => ctype_digit($scalar('course_pk')) ? $scalar('course_pk') : '',
+            'from_date' => $date('from_date'),
+            'to_date' => $date('to_date'),
+            'filter_feedback_state' => $scalar('filter_feedback_state') === 'given' ? 'given' : 'not_given',
+            'student_pk' => $studentPk !== null ? (string) $studentPk : '',
+            'student_label' => $label,
+        ];
+    }
+
+    /** Whether this viewer's Pending Feedback scope reaches the student (see buildPendingStudentsGroupedBaseQuery()). */
+    private function pendingStudentsCanSeeStudent(int $studentPk): bool
+    {
+        $roster = $this->pendingStudentsFacultyRoster();
+        if ($roster !== null) {
+            return in_array($studentPk, $roster, true);
+        }
+        $courses = $this->facultyReportCourseIds() ?? get_Role_by_course();
+        if ($courses === []) {
+            // [] is "every course" for an admin, but "none" on the faculty-portal report.
+            return ! $this->isFacultySessionFeedbackReport();
+        }
+
+        return DB::table('student_master_course__map')
+            ->where('student_master_pk', $studentPk)
+            ->whereIn('course_master_pk', $courses)
+            ->exists();
     }
 
     /**
@@ -4139,7 +4197,21 @@ class FeedbackController extends Controller
                 ) <= CONVERT_TZ(NOW(), '+00:00', '+05:30')
             ");
 
-        $this->applyFeedbackReportCourseScope($query, 'c.pk');
+        // A faculty whose roles map no course sees their OT / Participants roster
+        // (pendingStudentsFacultyRoster()); everyone else keeps the role course scope.
+        $roster = $this->pendingStudentsFacultyRoster();
+        if ($roster !== null) {
+            $roster === [] ? $query->whereRaw('1 = 0') : $query->whereIn('sm.pk', $roster);
+        } else {
+            $this->applyFeedbackReportCourseScope($query, 'c.pk');
+        }
+
+        // One OT (the OT/ Participants List link) or several (its per-row counts).
+        // Narrows only: the scope above still decides who may be listed.
+        $studentFilter = $this->pendingStudentsStudentFilter($request);
+        if ($studentFilter !== []) {
+            $query->whereIn('sm.pk', $studentFilter);
+        }
 
         // Course scope alone still spans every faculty teaching those courses, so the
         // faculty portal narrows to the viewer's own sessions as well. Same predicate
@@ -4172,6 +4244,69 @@ class FeedbackController extends Controller
         }
 
         return $query;
+    }
+
+    /** pendingStudentsFacultyRoster() memo; false = not resolved yet. */
+    private array|null|false $pendingFacultyRoster = false;
+
+    /**
+     * The students a faculty login may see on Pending Feedback – Students: their
+     * OT / Participants roster (UserController::otParticipantRosterStudentPks(), the
+     * OTs that list shows them), when their roles map no course at all
+     * (get_Role_by_course() = [-1], which left the page empty for every faculty).
+     * Null = the usual role course scope applies. Never on the faculty-portal
+     * report, which is scoped to the viewer's own sessions instead.
+     *
+     * @return array<int, int>|null student_master pks
+     */
+    private function pendingStudentsFacultyRoster(): ?array
+    {
+        if ($this->pendingFacultyRoster !== false) {
+            return $this->pendingFacultyRoster;
+        }
+        if ($this->isFacultySessionFeedbackReport() || get_Role_by_course() !== [-1] || ! get_auth_faculty_master_pk()) {
+            return $this->pendingFacultyRoster = null;
+        }
+        $roster = app(UserController::class)->otParticipantRosterStudentPks();
+
+        return $this->pendingFacultyRoster = $roster === null ? null : array_keys($roster);
+    }
+
+    /**
+     * ?student_pk= (one pk, or several as an array), digits only.
+     *
+     * @return array<int, int>
+     */
+    private function pendingStudentsStudentFilter(Request $request): array
+    {
+        return collect((array) $request->input('student_pk', []))
+            ->filter(fn ($v) => is_scalar($v) && ctype_digit((string) $v) && (int) $v > 0)
+            ->map(fn ($v) => (int) $v)
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Feedback Not Given per student, exactly as Pending Feedback – Students counts
+     * it for this viewer under $params (course_pk, course_type, from_date, to_date):
+     * the OT/ Participants List shows it per OT and links here with the same filters.
+     *
+     * @param  array<int, int>  $studentPks
+     * @return array<int, int>  student pk => feedback not given (students with none omitted)
+     */
+    public function pendingFeedbackNotGivenCounts(array $studentPks, array $params): array
+    {
+        $studentPks = array_values(array_filter(array_map('intval', $studentPks)));
+        if ($studentPks === []) {
+            return [];
+        }
+        $request = Request::create('/', 'GET', ['student_pk' => $studentPks, 'filter_feedback_state' => 'not_given'] + $params);
+
+        return $this->buildPendingStudentsAggregateSubquery($request)
+            ->get()
+            ->mapWithKeys(fn ($r) => [(int) $r->student_pk => (int) $r->feedback_not_given])
+            ->all();
     }
 
     /**
@@ -4589,7 +4724,14 @@ class FeedbackController extends Controller
                 ->where('feedback_checkbox', 1)
                 ->orderBy('START_DATE', 'desc');
 
-            $this->applyFeedbackReportCourseScope($sessionsQuery, 'course_master_pk');
+            $roster = $this->pendingStudentsFacultyRoster();
+            if ($roster !== null) {
+                // The courses the faculty's roster is enrolled on (see the base query).
+                $sessionsQuery->whereIn('course_master_pk', $roster === [] ? [-1] : DB::table('student_master_course__map')
+                    ->whereIn('student_master_pk', $roster)->where('active_inactive', 1)->distinct()->pluck('course_master_pk'));
+            } else {
+                $this->applyFeedbackReportCourseScope($sessionsQuery, 'course_master_pk');
+            }
 
             $sessions = $sessionsQuery->get()
                 ->map(function ($item) {

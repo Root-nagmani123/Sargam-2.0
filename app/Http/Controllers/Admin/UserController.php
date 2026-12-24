@@ -3847,6 +3847,17 @@ class UserController extends Controller
             || ($facultyPk && ! hasRole('Student-OT'));
     }
 
+    /**
+     * otParticipantRosterPks() for Pending Feedback – Students (FeedbackController), so a
+     * faculty sees the pending feedback of the same OTs this list shows them.
+     *
+     * @return array<int, true>|null
+     */
+    public function otParticipantRosterStudentPks(): ?array
+    {
+        return $this->otParticipantRosterPks();
+    }
+
     /** Memoised otParticipantRosterPks() result; null is a meaningful value here. */
     private ?array $otParticipantRoster = null;
 
@@ -4395,7 +4406,8 @@ class UserController extends Controller
         // The search box narrows the export exactly as it narrows the table.
         $rows = $this->otParticipantsApplySearch($viewRequest, $rows, $rowMeta);
 
-        $exportData = $this->otParticipantsExportData($rows, $rowMeta, $groupView, $this->otParticipantsHouseRoomFallback($viewRequest));
+        $exportData = $this->otParticipantsExportData($rows, $rowMeta, $groupView, $this->otParticipantsHouseRoomFallback($viewRequest),
+            array_map(fn ($c) => $c['count'], $this->otParticipantPendingFeedback($viewRequest, $rows)));
 
         $timestamp = now()->format('Ymd_His');
         $fileBase = "ot_participants_{$timestamp}";
@@ -4474,7 +4486,7 @@ class UserController extends Controller
      *
      * @return array{headings: array<int, string>, rows: array<int, array<int, string>>, widths: array<int, int>}
      */
-    private function otParticipantsExportData($rows, array $rowMeta, string $groupView = 'cadre', bool $roomFallback = false): array
+    private function otParticipantsExportData($rows, array $rowMeta, string $groupView = 'cadre', bool $roomFallback = false, array $pendingFeedback = []): array
     {
         // All four group columns, the active view's pair first — headings and
         // row cells both come from this list, so they cannot drift apart.
@@ -4497,6 +4509,7 @@ class UserController extends Controller
             ['Stationed Leave', 5],
             ['Notice/Memo', 5],
             ['Discipline Memo', 5],
+            ['Pending Feedback', 5],
             ['Comments/ Feedbacks', 5],
         ];
         $headings = array_column($columns, 0);
@@ -4543,6 +4556,7 @@ class UserController extends Controller
                 $count($meta['stationed'] ?? 0),
                 $count($meta['notice_memo'] ?? 0),
                 $count($meta['discipline_memo'] ?? 0),
+                $count($pendingFeedback[(int) $p->student_master_pk] ?? 0),
                 $count($commentCounts[(int) $p->student_master_pk] ?? 0),
             ];
         }
@@ -4721,6 +4735,8 @@ class UserController extends Controller
         $commentCounts = $this->otParticipantCommentCounts(
             $paged->pluck('student_master_pk')->filter()->map(fn ($v) => (int) $v)->unique()->values()->all()
         );
+        // Likewise Pending Feedback, for this page only.
+        $pendingFeedback = $this->otParticipantPendingFeedback($request, $paged);
 
         $data = [];
         foreach ($paged as $idx => $p) {
@@ -4760,6 +4776,11 @@ class UserController extends Controller
                 'stationed' => $this->otCountCell($meta['stationed'], $detailUrl.'?section=stationedLeavesSection'.$linkDateQs),
                 'notice_memo' => $this->otCountCell($meta['notice_memo'], $detailUrl.'?section=noticesSection'.$linkDateQs),
                 'discipline_memo' => $this->otCountCell($meta['discipline_memo'], $detailUrl.'?section=memosSection'.$linkDateQs),
+                // Opens Pending Feedback – Students filtered to this OT.
+                'pending_feedback' => $this->otCountCell(
+                    $pendingFeedback[(int) $p->student_master_pk]['count'] ?? 0,
+                    $pendingFeedback[(int) $p->student_master_pk]['url'] ?? null
+                ),
                 // Count links to this participant's own comment history page.
                 'comments' => $this->otCountCell(
                     (int) ($commentCounts[(int) $p->student_master_pk] ?? 0),
@@ -4799,6 +4820,60 @@ class UserController extends Controller
      * as a muted dash; non-zero counts render as a blue badge-style number that,
      * when $url is given, links to the relevant section of the student detail page.
      */
+    /**
+     * Pending feedback per OT on the OT/ Participants List: Feedback Not Given exactly as
+     * Pending Feedback – Students counts it for this viewer, and the link that opens
+     * that page with the same filters — the list's Course (else the OT's one course in
+     * view), its tab, its Time Period, "Not given", and the OT.
+     *
+     * @return array<int, array{count: int, url: string}>  student pk => count and link
+     */
+    private function otParticipantPendingFeedback(Request $request, $rows): array
+    {
+        $in = fn (string $key) => is_scalar($v = $request->input($key)) ? trim((string) $v) : '';
+        $filterCourse = ctype_digit($in('course_id')) ? $in('course_id') : '';
+        $dates = array_filter(['from_date' => $in('from_date'), 'to_date' => $in('to_date')]);
+
+        $byCourse = [];
+        foreach ($rows as $p) {
+            $spk = (int) ($p->student_master_pk ?? 0);
+            if ($spk <= 0) {
+                continue;
+            }
+            $coursePks = array_values(array_unique(array_map('strval', (array) ($p->course_pks ?? []))));
+            $byCourse[$filterCourse !== '' ? $filterCourse : (count($coursePks) === 1 ? $coursePks[0] : '')][] = $spk;
+        }
+        if ($byCourse === []) {
+            return [];
+        }
+
+        // The page's Active / Archive tab must hold the course, or it cannot select it.
+        $today = now()->toDateString();
+        $running = CourseMaster::whereIn('pk', array_filter(array_keys($byCourse)))
+            ->get(['pk', 'active_inactive', 'end_date'])
+            ->mapWithKeys(fn ($c) => [(string) $c->pk => (int) $c->active_inactive === 1 && (! $c->end_date || substr((string) $c->end_date, 0, 10) >= $today)]);
+        $listTab = $request->input('status') === 'archive' ? 'archive' : 'active';
+
+        $feedback = app(FeedbackController::class);
+        $out = [];
+        foreach ($byCourse as $coursePk => $spks) {
+            $coursePk = (string) $coursePk;
+            $params = $dates + ['course_type' => $coursePk === '' ? $listTab : (($running[$coursePk] ?? false) ? 'active' : 'archive')];
+            if ($coursePk !== '') {
+                $params['course_pk'] = $coursePk;
+            }
+            $counts = $feedback->pendingFeedbackNotGivenCounts($spks, $params);
+            foreach (array_unique($spks) as $spk) {
+                $out[$spk] = [
+                    'count' => (int) ($counts[$spk] ?? 0),
+                    'url' => route('admin.feedback.pending.students', $params + ['filter_feedback_state' => 'not_given', 'student_pk' => $spk]),
+                ];
+            }
+        }
+
+        return $out;
+    }
+
     private function otCountCell(int $n, ?string $url = null): string
     {
         if ($n <= 0) {

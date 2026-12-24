@@ -366,6 +366,7 @@
                                     <th>Stationed Leave</th>
                                     <th>Notice/Memo</th>
                                     <th>Discipline Memo</th>
+                                    <th>Pending Feedback</th>
                                     <th>Comments/ Feedbacks</th>
                                     <th>Action</th>
                                 </tr>
@@ -649,6 +650,7 @@
                 { data: 'stationed', name: 'stationed', orderable: false, searchable: false },
                 { data: 'notice_memo', name: 'notice_memo', orderable: false, searchable: false },
                 { data: 'discipline_memo', name: 'discipline_memo', orderable: false, searchable: false },
+                { data: 'pending_feedback', name: 'pending_feedback', orderable: false, searchable: false },
                 { data: 'comments', name: 'comments', orderable: false, searchable: false },
                 { data: 'action', name: 'action', orderable: false, searchable: false },
             ]
@@ -859,6 +861,7 @@
             { title: 'Stationed Leave', data: 'stationed', w: 7 },
             { title: 'Notice/Memo', data: 'notice_memo', w: 6 },
             { title: 'Discipline Memo', data: 'discipline_memo', w: 6 },
+            { title: 'Pending Feedback', data: 'pending_feedback', w: 6 },
             // Action is a control, not data — it is never printed or exported.
             { title: 'Comments/ Feedbacks', data: 'comments', w: 6 },
         ];
@@ -1094,7 +1097,9 @@
         // 6–9 means a different column in each view — the preference is kept per view.
         // v9: the four mapping columns joined the default-hidden set below, so v8
         // lists (which showed them) must not survive as a saved preference.
-        const otColStorageKey = 'otParticipantsGrid:hiddenColumns:v9:' + GROUP_VIEW;
+        // v10: Pending Feedback inserted before Comments/ Feedbacks, shifting Comments
+        // and Action — a v9 list would hide the wrong column.
+        const otColStorageKey = 'otParticipantsGrid:hiddenColumns:v10:' + GROUP_VIEW;
         // What the page opens with: the frozen identity columns plus the counts
         // the list exists for. The contact / mapping columns are one click away in
         // Column Visibility, so a viewer who wants them turns them on — and that
