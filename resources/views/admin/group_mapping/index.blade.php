@@ -335,7 +335,7 @@
                             <i class="bi bi-info-circle-fill flex-shrink-0 mt-1" aria-hidden="true"></i>
                             <span id="importBulkInfoText">Your file is ready. Select a course to complete the import.</span>
                         </div>
-                        <div class="prog-field-card">
+                        <div>
                             <label for="course_master_pk_model" class="prog-field-label">Course Name <span class="prog-req">*</span></label>
                             <select name="course_master_pk" id="course_master_pk_model" class="prog-control" required>
                                 <option value="">Select</option>
@@ -502,7 +502,7 @@
                 <div class="prog-modal-body">
                     <div id="editStudentAlert" class="alert d-none" role="alert"></div>
                     <input type="hidden" name="student_id" id="editStudentId">
-                    <div class="prog-field-card">
+                    <div>
                         <div class="prog-field">
                             <label for="editStudentName" class="prog-field-label">Display Name <span class="prog-req">*</span></label>
                             <input type="text" class="prog-control" id="editStudentName"
