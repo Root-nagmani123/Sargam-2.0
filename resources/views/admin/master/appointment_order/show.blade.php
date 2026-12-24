@@ -40,7 +40,7 @@
             </div>
         </div>
         <div class="d-flex flex-wrap gap-2">
-            <a class="btn btn-outline-secondary" href="{{ route('master.election.draw.index', ['course' => $coursePk]) }}">Back to Randomisation</a>
+            <a class="btn btn-outline-secondary" href="{{ route('master.election.draw.index', ['course' => $coursePk]) }}">Back to Result Drive</a>
             @if ($order)
                 <a class="btn btn-outline-primary" href="{{ route('master.election.draw.order.pdf', ['course' => $coursePk]) }}" target="_blank" rel="noopener">
                     <i class="bi bi-file-earmark-pdf" aria-hidden="true"></i> {{ $published ? 'Download PDF' : 'Download draft PDF' }}

@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\ClubSociety;
 
-use App\Exports\OfficeBearerListExport;
 use App\Http\Controllers\Controller;
 use App\Services\ClubSociety\AppointmentOrderService as Orders;
 use App\Services\ClubSociety\NominationService as Nominations;
@@ -12,7 +11,6 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
-use Maatwebsite\Excel\Facades\Excel;
 
 /**
  * OT panel -> Club/ Society -> Office Bearers (BRD §3: "View Office Bearers list – OT Yes
@@ -21,7 +19,9 @@ use Maatwebsite\Excel\Facades\Excel;
  * The OT is taken from the session, never the request, and sees only the courses they
  * belong to (active enrolment or an active House) whose office bearers are live: a
  * published order or a copy from another course. There is no edit, copy or history here:
- * the change history carries reasons and remarks meant for administrators.
+ * the change history carries reasons and remarks meant for administrators. L-05 (BRD v1.2):
+ * no download or print of the list, which carries contacts; the published orders stay.
+ * Decision record: docs/deploy-notes-club-society.md, §0 Recorded #6.
  */
 class OtOfficeBearerController extends Controller
 {
@@ -43,38 +43,11 @@ class OtOfficeBearerController extends Controller
             'coursePk'   => $coursePk,
             'course'     => Orders::course($coursePk),
             'bodies'     => $bodies,
-            'body'       => $bodies->firstWhere('pk', $bodyPk) ?? $bodies->first(),
+            // L-01: the OT's own House opens unless they picked a tab.
+            'body'       => $bodies->firstWhere('pk', $bodyPk) ?? $this->ownHouse($bodies, $coursePk) ?? $bodies->first(),
             'base'       => $base,
             'original'   => $base->order ?? null,
             'corrigenda' => Changes::corrigenda($coursePk),
-        ]);
-    }
-
-    /** The same list as a file: PDF (with photos) or Excel. */
-    public function download($course, string $format)
-    {
-        abort_unless(in_array($format, ['pdf', 'xlsx'], true), 404);
-        $coursePk = $this->courseOrFail($course);
-        $name     = Changes::listFileName($coursePk);
-
-        if ($format === 'xlsx') {
-            return Excel::download(new OfficeBearerListExport(Changes::current($coursePk), Orders::course($coursePk)), $name . '.xlsx');
-        }
-
-        return response(Changes::listPdf($coursePk), 200, [
-            'Content-Type'        => 'application/pdf',
-            'Content-Disposition' => 'attachment; filename="' . $name . '.pdf"',
-        ]);
-    }
-
-    /** B-05 for OTs: the current list with photos and contacts, as an inline PDF. */
-    public function print($course)
-    {
-        $coursePk = $this->courseOrFail($course);
-
-        return response(Changes::listPdf($coursePk), 200, [
-            'Content-Type'        => 'application/pdf',
-            'Content-Disposition' => 'inline; filename="' . Changes::listFileName($coursePk) . '.pdf"',
         ]);
     }
 
@@ -107,6 +80,20 @@ class OtOfficeBearerController extends Controller
         $mine = $mine->map(fn ($p) => (int) $p)->unique()->all();
 
         return Changes::courses()->filter(fn ($c) => in_array($c->pk, $mine, true))->values();
+    }
+
+    /** The tab of the OT's House in the course, by its House Group, else by name; null when none. */
+    private function ownHouse(Collection $bodies, int $coursePk): ?object
+    {
+        $house = Nominations::coursesFor($this->studentPk())->firstWhere('course_master_pk', $coursePk);
+        if (! $house) {
+            return null;
+        }
+        $houses = $bodies->where('kind', 'HOUSE');
+        $name   = fn (string $n) => preg_replace('/\s+house$/', '', strtolower(trim($n)));
+
+        return $houses->firstWhere('house_group_pk', $house->house_group_pk)
+            ?? $houses->first(fn ($b) => $name($b->name) === $name($house->house_name));
     }
 
     private function chosen(Collection $courses, $requested): ?int
