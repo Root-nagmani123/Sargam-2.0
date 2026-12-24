@@ -47,7 +47,7 @@
 #edcReexamModal .modal-title { font-size:1.375rem;font-weight:500;color:var(--ds-ink); }
 .edc-rx-intro                { color:#475467;font-size:15px;line-height:1.6;margin:0 0 16px;padding-bottom:16px;border-bottom:1px solid var(--ds-line); }
 .edc-rx-bar                  { display:flex;flex-wrap:wrap;align-items:center;gap:16px;margin-bottom:14px; }
-.edc-rx-tabs                 { display:inline-flex;gap:8px;padding:6px;border-radius:var(--ds-radius-2);background:#e4e7ec; }
+.edc-rx-tabs                 { display:inline-flex;flex-wrap:wrap;max-width:100%;gap:8px;padding:6px;border-radius:var(--ds-radius-2);background:#e4e7ec; }
 .edc-rx-tab                  { min-width:96px;padding:.55rem 1.25rem;border:0;border-radius:var(--ds-radius-2);background:#fff;
                                color:var(--ds-ink);font-size:.9375rem;font-weight:500;white-space:nowrap;cursor:pointer; }
 .edc-rx-tab:hover            { color:var(--coe-brand); }
@@ -71,7 +71,11 @@
 .coe-page .coe-act--rxresult { color:#067647; }
 #edcRxResultModal .modal-title,
 #edcRxEditModal .modal-title { font-size:1.375rem;font-weight:500;color:var(--ds-ink); }
-.edc-rx-result               { display:inline-block;padding:3px 10px;border-radius:var(--ds-radius-1);font-size:13px;font-weight:500;line-height:1.4; }
+/* The OT list fills the dialog (up to the screen) instead of a fixed 340px box that
+   scrolled inside an also-scrolling body; the body scrolls only on a very short screen. */
+#edcRxResultModal .modal-body { display:flex;flex-direction:column; }
+#edcRxResultModal .edc-rx-wrap { max-height:none;flex:1 1 auto;min-height:200px; }
+.edc-rx-result             { display:inline-block;padding:3px 10px;border-radius:var(--ds-radius-1);font-size:13px;font-weight:500;line-height:1.4; }
 .edc-rx-result--pass         { background:#dcfae6;color:#067647; }
 .edc-rx-result--fail         { background:#fde2e4;color:#d92d20; }
 .edc-rx-result--pending      { background:#eef0f3;color:#475467; }
