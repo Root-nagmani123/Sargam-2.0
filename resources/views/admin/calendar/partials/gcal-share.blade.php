@@ -2,6 +2,9 @@
     My Timetable → "Share to Google Calendar" (GoogleCalendarShareController).
     Include with ['gcalMode' => 'student'] on the OT page or ['gcalMode' => 'faculty']
     on the faculty page; renders nothing unless that side of the feature is on.
+    ['gcalTrigger' => false] leaves out the button (the page opens #gcalShareModal itself);
+    ['gcalAutoload' => true] fetches the status on page load too. Each fetch is announced
+    as a "gcal:status" event on document, so a page can show the same figures (the dashboard card).
     All text from the server goes in through textContent, never innerHTML.
 --}}
 @php
@@ -10,12 +13,14 @@
         : (bool) config('gcal.enabled') && is_faculty_portal_user() && ! isTraineeLogin();
 @endphp
 @if ($gcalOn)
+@if ($gcalTrigger ?? true)
 <button type="button" id="gcalShareBtn"
     class="btn btn-outline-primary d-inline-flex align-items-center gap-2 rounded-2 px-3 py-2 text-nowrap"
     data-bs-toggle="modal" data-bs-target="#gcalShareModal" title="See your timetable in Google Calendar">
     <i class="bi bi-calendar-plus" aria-hidden="true"></i>
     <span class="fw-medium">Share to Google Calendar</span>
 </button>
+@endif
 
 <div class="modal fade" id="gcalShareModal" tabindex="-1" aria-labelledby="gcalShareTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-lg">
@@ -182,6 +187,8 @@
             });
             $('.gcal-recent-wrap').classList.toggle('d-none', !(data.recent || []).length);
         }
+
+        document.dispatchEvent(new CustomEvent('gcal:status', { detail: data }));
     }
 
     async function load() {
@@ -190,6 +197,7 @@
         } catch (e) {
             $('.gcal-loading').classList.add('d-none');
             say(e.message, 'danger');
+            document.dispatchEvent(new CustomEvent('gcal:status', { detail: { error: e.message } }));
         }
     }
 
@@ -197,6 +205,9 @@
         say('');
         load();
     });
+    @if ($gcalAutoload ?? false)
+    load();
+    @endif
 
     $('.gcal-form').addEventListener('submit', async function (event) {
         event.preventDefault();

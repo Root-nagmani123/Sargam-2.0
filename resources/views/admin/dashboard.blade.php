@@ -281,6 +281,9 @@ $greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good
         @endif
 
         
+        {{-- Faculty and Officer Trainees: where their sessions go in Google Calendar, and adding a Gmail ID. --}}
+        @include('admin.dashboard.partials.gcal-sync-card')
+
         @if($hasCountedCards || ($dashboardModule && $dashboardModule->slug === 'home'))
         {{-- Figures, grouping, the hero's action line and Home's module strip come from
              admin.dashboard.cards; until then the tiles show placeholders. --}}
