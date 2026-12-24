@@ -20,7 +20,8 @@ Each COE change gets a line here; the details live in its section below.
   as Venue Allocation. Full screen on phones (`modal-fullscreen-sm-down`); below 576px each Subject /
   Faculty mapping row stacks Subject over Faculty (labelled) with − / + beside them. View only.
   **Create Re-exam** had the same `<form>` wrapper: same rule on `#edcReexamModal` (body scrolls, Create
-  Re-exam button stays on screen).
+  Re-exam button stays on screen). **Edit Re-exam** too: now `modal-dialog-scrollable` + the same rule
+  (on a short screen the whole dialog used to scroll, title off the top; now only the body does).
 
 - **2026-12-24: Medal & Prize Management: Award Master (Settings) design page.** **No Figma frame**: built in
   the style of the other Medal & Prize screens from what they say about it (FC 18 · Phase-I 6 · Phase-II 8

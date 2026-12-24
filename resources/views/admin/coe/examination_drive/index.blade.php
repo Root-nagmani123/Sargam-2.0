@@ -24,7 +24,8 @@
 /* The <form> between .modal-content and .modal-body broke Bootstrap's scrollable dialog:
    the body grew past the screen and Save was cut off. display:contents lets the body scroll. */
 #edcFormModal .modal-content > form,
-#edcReexamModal .modal-content > form { display:contents; }
+#edcReexamModal .modal-content > form,
+#edcRxEditModal .modal-content > form { display:contents; }
 .edc-map-table td:last-child { white-space:nowrap; }
 /* Phones: each mapping row = Subject over Faculty (full width, labelled), − / + beside them. */
 @media (max-width: 575.98px) {
@@ -424,7 +425,7 @@
 
 {{-- ── Edit Re-exam modal (ReexamController::update): name + dates only ─────── --}}
 <div class="modal fade" id="edcRxEditModal" tabindex="-1" aria-labelledby="edcRxEditTitle" aria-hidden="true" data-bs-backdrop="static">
-    <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content coe-modal border-0 shadow">
             <form id="edcRxEditForm" novalidate>
                 <div class="modal-header coe-modal-header coe-modal-header--rule">
