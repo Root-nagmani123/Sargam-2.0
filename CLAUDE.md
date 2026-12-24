@@ -8,6 +8,18 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-24: Faculty setup: Examination Type and Term columns before Exam Mode.** Tester. The
+  component table of Map Faculty to Examination Drive (`facultySetup`) has an **Examination Type** and a
+  **Term** dropdown on every row, before Exam Mode: they are the **drive's own** (as the Examination Drive
+  list shows them), the same on every row (changing one row changes them all; a new row takes them).
+  Offered: active rows + the drive's own (`setupExamTypes()` / `setupTerms()`), "Select" = none. A
+  Director drive is offered only Director types and has no "Select" (required), any other drive no
+  Director type, so the page never changes a drive's kind. Save sends `drive_exam_type` / `drive_term`
+  (`saveComponents`, `sometimes`), written to `examination_drives.examination_type_master_pk` /
+  `term_master_pk` when changed; the admin Map Faculty page sends none, a re-exam has the columns
+  disabled (kept). No migration. "Select" for Term (no term) needs
+  `2026_12_23_000001_make_term_optional_on_examination_drives` to have run (dev: not yet).
+
 - **2026-12-24: Medal & Prize Management: Award Master (Settings) design page.** **No Figma frame**: built in
   the style of the other Medal & Prize screens from what they say about it (FC 18 · Phase-I 6 · Phase-II 8
   awards; nominated by COE result-based / Training Induction / CRS). `medal-prize/award-master`

@@ -25,7 +25,7 @@
 .fedc-info-value    { font-size:17px;font-weight:600;color:var(--ds-ink);overflow-wrap:anywhere; }
 @media (max-width: 991.98px) { .fedc-info-bar { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 /* Component mapping table */
-.fedc-map-table     { width:100%;border-collapse:separate;border-spacing:0;min-width:1700px;table-layout:fixed; }
+.fedc-map-table     { width:100%;border-collapse:separate;border-spacing:0;min-width:2050px;table-layout:fixed; }
 .fedc-map-table .fedc-exam-at { padding:6px 8px;background:#fff;font-size:13px; }
 /* Tentative Exam Range: start and end on one line. */
 .fedc-exam-pair { display:flex;align-items:center;gap:6px; }
@@ -286,6 +286,8 @@
                             <th style="width:12%">Faculty</th>
                             <th style="width:7%"  data-sort="weightage">Weightage %<i class="bi bi-chevron-expand"></i></th>
                             <th style="width:20%">Tentative Exam Range</th>
+                            <th style="width:10%">Examination Type</th>
+                            <th style="width:8%">Term</th>
                             <th style="width:9%">Exam Mode</th>
                             <th style="width:10%">Exam Type</th>
                             <th style="width:7%" class="text-end">Action</th>
@@ -352,6 +354,23 @@
                                 <input type="text" class="form-control fedc-exam-at fedc-exam-end" readonly placeholder="End: dd/mm/yyyy hh:mm"
                                        data-value="{{ $reexam && ! $row['dated'] ? '' : ($row['exam_end_at'] ?: \Carbon\Carbon::createFromFormat('d/m/Y', $row['exam_end_date'])->format('Y-m-d') . ' 23:59') }}">
                             </div></td>
+                            {{-- The drive's own Examination Type and Term, the same on every row; saved on the drive. --}}
+                            <td>
+                                <select class="form-select fedc-sel-examtype" @disabled($reexam)>
+                                    @unless ($directorDrive)<option value="">Select</option>@endunless
+                                    @foreach ($setupExamTypes as $t)
+                                    <option value="{{ $t }}" @selected($t === $driveExamTypeName)>{{ $t }}</option>
+                                    @endforeach
+                                </select>
+                            </td>
+                            <td>
+                                <select class="form-select fedc-sel-term" @disabled($reexam)>
+                                    <option value="">Select</option>
+                                    @foreach ($setupTerms as $t)
+                                    <option value="{{ $t }}" @selected($t === $driveTermName)>{{ $t }}</option>
+                                    @endforeach
+                                </select>
+                            </td>
                             <td>
                                 <select class="form-select fedc-sel-mode" @disabled($reexam)>
                                     @foreach ($examModes as $m)
@@ -392,7 +411,7 @@
                             <td class="ps-2"><span id="fedcTotalMax">{{ $num(array_sum(array_column($drive['component_rows'], 'max_marks'))) }}</span>@if ($limits['subject_max'] !== null) / {{ $num($limits['subject_max']) }}@endif</td>
                             <td colspan="3" class="text-end pe-4">Total Weightage:</td>
                             <td class="ps-3"><span id="fedcTotalWeightage">{{ $num(array_sum(array_column($drive['component_rows'], 'weightage'))) }}</span> / 100</td>
-                            <td colspan="4"></td>
+                            <td colspan="6"></td>
                         </tr>
                     </tfoot>
                 </table>
@@ -539,6 +558,11 @@ $(function () {
     var UNIQUE_DETAILS = @json((object) $uniqueDetails);
     var EXAM_MODES = @json($examModes);
     var EXAM_TYPES = @json($componentExamTypes);
+    // Term column: the drive's own Term, the same on every row (saved on the drive).
+    var SETUP_TERMS = @json($setupTerms);
+    // Examination Type column, the same way; a Director drive has no "Select" (it keeps a Director type).
+    var SETUP_EXAM_TYPES = @json($setupExamTypes);
+    var DIRECTOR_DRIVE = @json((bool) $directorDrive);
     // null = no limit / not set; see the warnings above the table.
     var SUBJECT_MAX  = @json($limits['subject_max']);
     var SUBJECT_PK   = @json($subjectPk);
@@ -607,6 +631,27 @@ $(function () {
             var v = $('<div>').text(t).html();
             return '<option value="' + v + '"' + (t === sel ? ' selected' : '') + '>' + v + '</option>';
         }).join('');
+    }
+    // Term: "Select" (none) + the offered terms; a new row takes the Term the rows show now.
+    function termOptions(sel) {
+        return '<option value="">Select</option>' + SETUP_TERMS.map(function (t) {
+            var v = $('<div>').text(t).html();
+            return '<option value="' + v + '"' + (t === sel ? ' selected' : '') + '>' + v + '</option>';
+        }).join('');
+    }
+    function currentTerm() {
+        var $t = $('#fedcMapBody .fedc-sel-term').first();
+        return $t.length ? ($t.val() || '') : @json($driveTermName);
+    }
+    function examTypeOptions(sel) {
+        return (DIRECTOR_DRIVE ? '' : '<option value="">Select</option>') + SETUP_EXAM_TYPES.map(function (t) {
+            var v = $('<div>').text(t).html();
+            return '<option value="' + v + '"' + (t === sel ? ' selected' : '') + '>' + v + '</option>';
+        }).join('');
+    }
+    function currentExamType() {
+        var $t = $('#fedcMapBody .fedc-sel-examtype').first();
+        return $t.length ? ($t.val() || '') : @json($driveExamTypeName);
     }
 
     /* ── Exam Range: one flatpickr range per row; start/end kept as Y-m-d ── */
@@ -677,6 +722,8 @@ $(function () {
             '<td><div class="fedc-exam-pair"><input type="text" class="form-control fedc-exam-at fedc-exam-start" readonly placeholder="Start: dd/mm/yyyy hh:mm" data-value="' + (DRIVE_RANGE[0] ? DRIVE_RANGE[0] + ' 00:00' : '') + '">' +
                 '<span class="fedc-exam-to">to</span>' +
                 '<input type="text" class="form-control fedc-exam-at fedc-exam-end" readonly placeholder="End: dd/mm/yyyy hh:mm" data-value="' + (DRIVE_RANGE[1] ? DRIVE_RANGE[1] + ' 23:59' : '') + '"></div></td>' +
+            '<td><select class="form-select fedc-sel-examtype">' + examTypeOptions(currentExamType()) + '</select></td>' +
+            '<td><select class="form-select fedc-sel-term">' + termOptions(currentTerm()) + '</select></td>' +
             '<td><select class="form-select fedc-sel-mode">' + modeOptions(EXAM_MODES[0]) + '</select></td>' +
             '<td><select class="form-select fedc-sel-type">' + typeOptions('') + '</select></td>' +
             '<td><div class="fedc-actions">' +
@@ -689,6 +736,14 @@ $(function () {
 
     /* A system-sourced component (Sargam / Sargam 2.0 / Gyan) has no faculty: grey the picker out.
        Gyan marks are entered by the subject's mapped faculty (ResultMarksService::entryColumns). */
+    // Examination Type and Term are the drive's: picking one on a row sets it on every row.
+    $body.on('change', '.fedc-sel-term', function () {
+        $('#fedcMapBody .fedc-sel-term').not(this).val($(this).val());
+    });
+    $body.on('change', '.fedc-sel-examtype', function () {
+        $('#fedcMapBody .fedc-sel-examtype').not(this).val($(this).val());
+    });
+
     var SYSTEM_SOURCES = ['Sargam', 'Sargam 2.0', 'Gyan'];
     $body.on('change', '.fedc-source', function () {
         var source = $(this).val();
@@ -889,7 +944,10 @@ $(function () {
             url: '{{ url("admin/coe/examination-drive") }}/{{ (int) $drive["id"] }}/components',
             method: 'PUT',
             headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' },
-            data: { subject_master_pk: SUBJECT_PK, rows: rows }
+            // The drive's Examination Type and Term from their columns; not sent on a re-exam (disabled, kept).
+            data: $.extend({ subject_master_pk: SUBJECT_PK, rows: rows },
+                $('#fedcMapBody .fedc-sel-term:enabled').length ? { drive_term: currentTerm() } : {},
+                $('#fedcMapBody .fedc-sel-examtype:enabled').length ? { drive_exam_type: currentExamType() } : {})
         }).done(function (res) {
             // Saved: nothing unsaved is left to restore for this subject.
             try { sessionStorage.removeItem(RANGE_KEY); } catch (e) { /* storage off */ }

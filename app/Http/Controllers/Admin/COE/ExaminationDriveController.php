@@ -659,7 +659,16 @@ class ExaminationDriveController extends Controller
             'rows.*.codes'          => ['nullable', 'string', 'json'],
             // {"Faculty Name": ["UPC0001", ...]} Unique Participant Codes (Multi Faculty tab).
             'rows.*.unique_codes'   => ['nullable', 'string', 'json'],
+            // The drive's Term, from the Term column (faculty setup only; empty = none). A page that
+            // does not send it (admin Map Faculty, re-exam) keeps the drive's.
+            'drive_term'            => ['sometimes', 'nullable', 'string', Rule::in($this->setupTerms($drive))],
+            // The drive's Examination Type, from the Examination Type column, the same way.
+            // A Director drive must keep a (Director) type: none would make it an ordinary drive.
+            'drive_exam_type'       => ['sometimes', self::isDirectorDrive($drive) ? 'required' : 'nullable', 'string', Rule::in($this->setupExamTypes($drive))],
         ], [
+            'drive_term.in' => 'Select a Term from the list.',
+            'drive_exam_type.in' => 'Select an Examination Type from the list.',
+            'drive_exam_type.required' => 'Select the Examination Type (a Director Assessment type).',
             'rows.*.exam_end_date.after_or_equal' => 'An exam range cannot end before it starts.',
             'rows.*.faculty.required_if' => 'Assign the faculty for every component evaluated through Faculty.',
             'rows.*.exam_date.required' => 'Select the Tentative Exam Range for every component.',
@@ -788,7 +797,27 @@ class ExaminationDriveController extends Controller
         $rollNumbers = array_column($this->courseRollNumbers($drive), 'code');
         $uniqueCodes = $this->courseUniqueCodes($drive);
 
-        DB::transaction(function () use ($drive, $rows, $rollNumbers, $uniqueCodes, $limits, $subjectPk) {
+        // The drive's Term / Examination Type from their columns. A re-exam keeps its own (disabled there).
+        $driveValues = [];
+        if (! ReexamService::isReexamDrive((int) $drive->id)) {
+            if (array_key_exists('drive_term', $data)) {
+                $driveValues['term_master_pk'] = filled($data['drive_term'])
+                    ? TermMaster::whereRaw('TRIM(term_name) = ?', [$data['drive_term']])->value('pk')
+                    : null;
+            }
+            if (array_key_exists('drive_exam_type', $data)) {
+                $driveValues['examination_type_master_pk'] = filled($data['drive_exam_type'])
+                    ? ExaminationTypeMaster::whereRaw('TRIM(exam_type_name) = ?', [$data['drive_exam_type']])->value('pk')
+                    : null;
+            }
+            // Only what changed.
+            $driveValues = array_filter($driveValues, fn ($pk, $column) => (int) $pk !== (int) $drive->{$column}, ARRAY_FILTER_USE_BOTH);
+        }
+
+        DB::transaction(function () use ($drive, $rows, $rollNumbers, $uniqueCodes, $limits, $subjectPk, $driveValues) {
+            if ($driveValues !== []) {
+                $drive->update($driveValues + ['modified_date' => now()]);
+            }
             // Only this subject's rows: other faculty's subjects are left alone.
             $subjectRows = fn () => ExaminationDriveComponentMap::where('examination_drive_id', $drive->id)
                 ->where('subject_master_pk', $subjectPk);
@@ -1830,7 +1859,41 @@ class ExaminationDriveController extends Controller
             'gyanComponents' => $this->gyanComponents($drive, $subjectPk),
             // Component name -> pk, so choosing Gyan on a row can open its Gyan Setup straight away.
             'gyanComponentPks' => ComponentMaster::pluck('pk', 'component_name')->mapWithKeys(fn ($pk, $name) => [trim((string) $name) => (int) $pk])->all(),
+            // Term column of the component table: the drive's own Term (same on every row), saved on the drive.
+            'setupTerms'  => $this->setupTerms($drive),
+            'driveTermName' => trim((string) ($drive->term->term_name ?? '')),
+            // Examination Type column: the drive's own type, the same way.
+            'setupExamTypes' => $this->setupExamTypes($drive),
+            'driveExamTypeName' => trim((string) ($drive->examinationType->exam_type_name ?? '')),
         ]);
+    }
+
+    /**
+     * Examination types the faculty setup's Examination Type column offers: the active ones plus the
+     * drive's own. A Director drive is offered only Director types, any other drive none, so the
+     * setup page never turns a drive into (or out of) a Director Assessment drive.
+     *
+     * @return list<string>
+     */
+    private function setupExamTypes(ExaminationDrive $drive): array
+    {
+        $director = self::isDirectorDrive($drive);
+
+        return ExaminationTypeMaster::where(fn ($q) => $q->where('active_inactive', 1)
+                ->when($drive->examination_type_master_pk, fn ($q) => $q->orWhere('pk', $drive->examination_type_master_pk)))
+            ->orderBy('exam_type_name')->pluck('exam_type_name')
+            ->map(fn ($n) => trim((string) $n))->filter()
+            ->filter(fn ($n) => self::isDirectorType($n) === $director)
+            ->unique()->values()->all();
+    }
+
+    /** Terms the faculty setup's Term column offers: the active ones plus the drive's own. @return list<string> */
+    private function setupTerms(ExaminationDrive $drive): array
+    {
+        return TermMaster::where(fn ($q) => $q->where('active_inactive', 1)
+                ->when($drive->term_master_pk, fn ($q) => $q->orWhere('pk', $drive->term_master_pk)))
+            ->orderBy('term_name')->pluck('term_name')
+            ->map(fn ($n) => trim((string) $n))->filter()->unique()->values()->all();
     }
 
     /**
