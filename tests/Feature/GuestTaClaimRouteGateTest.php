@@ -3,7 +3,10 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use DomainException;
 use Illuminate\Support\Facades\DB;
+use Modules\GuestTaClaim\Models\Claim;
+use Modules\GuestTaClaim\Services\ClaimWorkflowService;
 use Tests\Feature\Concerns\RollsBackAgainstAppDatabase;
 use Tests\TestCase;
 
@@ -78,6 +81,21 @@ class GuestTaClaimRouteGateTest extends TestCase
 
         $this->assertSame('paid', DB::table('gtc_claims')->where('id', $a1)->value('status'));
         $this->assertSame('returned', DB::table('gtc_claims')->where('id', $a2)->value('status'));
+    }
+
+    public function test_mark_paid_service_refuses_without_acc_pay_even_past_the_route(): void
+    {
+        [$a1] = $this->makeClaims();
+        $claim = Claim::findOrFail($a1);
+
+        try {
+            app(ClaimWorkflowService::class)->markPaid($claim, $this->login('acc.view'), 1.0, null);
+            $this->fail('markPaid() accepted a login without acc.pay.');
+        } catch (DomainException $e) {
+            $this->assertSame('You do not have permission to mark claims as paid.', $e->getMessage());
+        }
+
+        $this->assertSame('pending_accounts', DB::table('gtc_claims')->where('id', $a1)->value('status'));
     }
 
     /** A real login holding no Guest TA Claim permission and not a module super admin, granted $permission. */
