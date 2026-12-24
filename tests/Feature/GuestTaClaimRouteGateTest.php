@@ -1,0 +1,127 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Tests\Feature\Concerns\RollsBackAgainstAppDatabase;
+use Tests\TestCase;
+
+/**
+ * Route gates of the Guest TA Claim TA Bill and Accounts routes, through the HTTP kernel:
+ * the TA Bill is claim.create only; Mark paid and Accounts return are acc.pay only.
+ */
+class GuestTaClaimRouteGateTest extends TestCase
+{
+    use RollsBackAgainstAppDatabase;
+
+    public function test_ta_bill_is_refused_without_any_guest_ta_claim_permission(): void
+    {
+        [$a1, $a2] = $this->makeClaims();
+
+        $this->actingAs($this->login())
+            ->post(route('guest-ta-claim.claims.ta-bill'), ['claim_ids' => [$a1, $a2]])
+            ->assertForbidden();
+    }
+
+    public function test_ta_bill_is_refused_for_a_permission_other_than_claim_create(): void
+    {
+        [$a1, $a2] = $this->makeClaims();
+
+        // cc.approve can view these claims (no coordinator, not draft), but may not bill them.
+        $this->actingAs($this->login('cc.approve'))
+            ->post(route('guest-ta-claim.claims.ta-bill'), ['claim_ids' => [$a1, $a2]])
+            ->assertForbidden();
+    }
+
+    public function test_ta_bill_refuses_claims_from_two_courses(): void
+    {
+        [$a1, , $b1] = $this->makeClaims();
+
+        $this->actingAs($this->login('claim.create'))
+            ->post(route('guest-ta-claim.claims.ta-bill'), ['claim_ids' => [$a1, $b1]])
+            ->assertSessionHasErrors(['claim_ids' => 'Select claims from the same course to generate a TA Bill.']);
+    }
+
+    public function test_ta_bill_downloads_a_pdf_for_claim_create(): void
+    {
+        [$a1, $a2] = $this->makeClaims();
+
+        $response = $this->actingAs($this->login('claim.create'))
+            ->post(route('guest-ta-claim.claims.ta-bill'), ['claim_ids' => [$a1, $a2]]);
+
+        $response->assertOk();
+        $this->assertStringStartsWith('%PDF-', $response->getContent());
+        $this->assertStringContainsString('attachment', (string) $response->headers->get('Content-Disposition'));
+    }
+
+    public function test_pay_and_accounts_return_are_refused_without_acc_pay(): void
+    {
+        [$a1] = $this->makeClaims();
+
+        // acc.view sees the payments list and this claim, but must not change it.
+        $this->actingAs($this->login('acc.view'));
+        $this->post(route('guest-ta-claim.claims.pay', $a1), ['remark' => 'test'])->assertForbidden();
+        $this->post(route('guest-ta-claim.claims.accounts-return', $a1), ['remark' => 'test'])->assertForbidden();
+
+        $this->assertSame('pending_accounts', DB::table('gtc_claims')->where('id', $a1)->value('status'));
+        $this->assertNull(DB::table('gtc_claims')->where('id', $a1)->value('paid_at'));
+    }
+
+    public function test_acc_pay_can_mark_paid_and_return(): void
+    {
+        [$a1, $a2] = $this->makeClaims();
+
+        $this->actingAs($this->login('acc.pay'));
+        $this->post(route('guest-ta-claim.claims.pay', $a1), ['remark' => 'test'])->assertRedirect();
+        $this->post(route('guest-ta-claim.claims.accounts-return', $a2), ['remark' => 'test'])->assertRedirect();
+
+        $this->assertSame('paid', DB::table('gtc_claims')->where('id', $a1)->value('status'));
+        $this->assertSame('returned', DB::table('gtc_claims')->where('id', $a2)->value('status'));
+    }
+
+    /** A real login holding no Guest TA Claim permission and not a module super admin, granted $permission. */
+    private function login(?string $permission = null): User
+    {
+        $pk = DB::table('user_credentials')
+            ->whereNotIn('pk', DB::table('gtc_user_permissions')->select('user_id'))
+            ->whereNotIn('pk', config('guest-ta-claim.super_admin_ids', []))
+            ->orderBy('pk')
+            ->value('pk');
+        if (! $pk || ! ($user = User::find($pk))) {
+            $this->markTestSkipped('no login without a Guest TA Claim permission on this database');
+        }
+
+        if ($permission) {
+            DB::table('gtc_user_permissions')->insert(['user_id' => $pk, 'permission' => $permission, 'granted_by' => null]);
+        }
+
+        return $user;
+    }
+
+    /** @return array{int, int, int} two pending-accounts claims of course A, one of course B */
+    private function makeClaims(): array
+    {
+        $ids = [];
+        foreach (['A', 'A', 'B'] as $i => $course) {
+            $ids[] = (int) DB::table('gtc_claims')->insertGetId([
+                'claim_no' => 'TEST/GATE/'.uniqid().$i,
+                'status' => 'pending_accounts',
+                'course_id' => 'test-gate-course-'.$course,
+                'course_name' => 'Gate Test Course '.$course,
+                'created_by' => 1,
+                'faculty_category' => 'Academician',
+                'faculty_id' => 'test-gate-faculty-'.$i,
+                'faculty_name' => 'Gate Test Faculty '.$i,
+                'period_from' => '2026-12-01',
+                'period_to' => '2026-12-02',
+                'travel_mode' => 'Not applicable',
+                'total_amount' => 1000,
+                'honorarium_amount' => 1000,
+                'coordinator_user_id' => null,
+            ]);
+        }
+
+        return $ids;
+    }
+}
