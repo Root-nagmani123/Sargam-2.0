@@ -56,11 +56,30 @@ abstract class AthleticsController extends Controller
     {
         return DB::table('student_master_course__map as m')
             ->join('student_master as sm', 'sm.pk', '=', 'm.student_master_pk')
+            // The OT's login name lives in user_credentials (category 'S', keyed by the
+            // student pk) — student_master has no user_name column, so selecting sm.user_name 500s.
+            ->leftJoin('user_credentials as uc', function ($join) {
+                $join->on('uc.user_id', '=', 'sm.pk')->where('uc.user_category', '=', 'S');
+            })
             ->where('m.course_master_pk', $coursePk)
             ->where('m.active_inactive', 1)
             ->orderBy('sm.display_name')
             ->distinct()
-            ->get(['sm.pk', 'sm.display_name', 'sm.generated_OT_code', 'sm.gender', 'sm.user_name']);
+            ->get(['sm.pk', 'sm.display_name', 'sm.generated_OT_code', 'sm.gender', 'uc.user_name']);
+    }
+
+    /** student_master_pk => login user_name, from user_credentials (category 'S'). */
+    protected function otUserNames(iterable $studentPks): Collection
+    {
+        $pks = collect($studentPks)->filter()->unique()->values();
+        if ($pks->isEmpty()) {
+            return collect();
+        }
+
+        return DB::table('user_credentials')
+            ->where('user_category', 'S')
+            ->whereIn('user_id', $pks)
+            ->pluck('user_name', 'user_id');
     }
 
     /** Running courses for pickers, labelled the way the grids show them. */

@@ -110,7 +110,10 @@ class NominationController extends AthleticsController
         $query = AthleticsNomination::whereIn('id', $data['ids'])->where('status', '!=', 'approved');
 
         $count = match ($data['action']) {
-            'approve' => $query->update(['status' => 'approved']),
+            // Approve and reject both act only on PENDING rows. A rejected nomination
+            // stays rejected until explicitly changed — bulk approve must not silently
+            // resurrect it (the 'status != approved' base filter alone let it through).
+            'approve' => $query->where('status', 'pending')->update(['status' => 'approved']),
             'reject' => $query->where('status', 'pending')->update(['status' => 'rejected']),
             'delete' => $query->delete(),
         };

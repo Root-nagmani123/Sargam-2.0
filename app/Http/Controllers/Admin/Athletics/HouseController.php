@@ -63,9 +63,14 @@ class HouseController extends AthleticsController
 
     public function members(AthleticsHouse $house)
     {
+        $members = $house->members()
+            ->with(['student:pk,display_name,generated_OT_code', 'course:pk,course_name,couse_short_name'])
+            ->get();
+        $this->attachUserNames($members);
+
         return view('admin.athletics.houses.members', [
             'house' => $house,
-            'members' => $house->members()->with(['student:pk,display_name,generated_OT_code,user_name', 'course:pk,course_name,couse_short_name'])->get(),
+            'members' => $members,
         ]);
     }
 
@@ -89,7 +94,10 @@ class HouseController extends AthleticsController
 
     public function exportMembers(Request $request, AthleticsHouse $house, string $format = 'csv')
     {
-        $members = $house->members()->with(['student', 'course'])->get();
+        $members = $house->members()
+            ->with(['student:pk,display_name,generated_OT_code', 'course:pk,course_name,couse_short_name'])
+            ->get();
+        $this->attachUserNames($members);
 
         return $this->exportGrid($request, $format, $members, [
             'sno' => $this->snoColumn(),
@@ -97,6 +105,17 @@ class HouseController extends AthleticsController
             'ot' => ['heading' => 'OT Name', 'width' => '35%', 'value' => fn ($m) => static::otLabel($m->student)],
             'user_name' => ['heading' => 'User Name', 'width' => '35%', 'value' => fn ($m) => $m->student->user_name ?? '—'],
         ], $house->name.' House OTs', 'AthleticsHouseOTs');
+    }
+
+    /** Hydrate each member's student with its OT login user_name (from user_credentials). */
+    private function attachUserNames($members): void
+    {
+        $names = $this->otUserNames($members->pluck('student_master_pk'));
+        $members->each(function ($m) use ($names) {
+            if ($m->student) {
+                $m->student->user_name = $names->get($m->student_master_pk);
+            }
+        });
     }
 
     private function validated(Request $request): array
