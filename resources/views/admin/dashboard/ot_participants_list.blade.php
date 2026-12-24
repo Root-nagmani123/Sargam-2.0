@@ -924,13 +924,19 @@
             return parts.join(' &nbsp;|&nbsp; ');
         }
 
+        // The columns switched on in Column Visibility, in table order — shared by
+        // Print and the Excel / PDF downloads so all three carry the same columns.
+        function visiblePrintColumns() {
+            return PRINT_COLUMNS.filter(function(col, idx) {
+                try { return dt.column(idx).visible(); } catch (e) { return true; }
+            });
+        }
+
         function renderPrint(win, rows) {
             if (!win) { return; }
 
             // Respect on-screen column visibility.
-            const visibleCols = PRINT_COLUMNS.filter(function(col, idx) {
-                try { return dt.column(idx).visible(); } catch (e) { return true; }
-            });
+            const visibleCols = visiblePrintColumns();
 
             const totalWeight = visibleCols.reduce(function(sum, c) { return sum + (c.w || 6); }, 0) || 1;
             const colGroupHtml = '<colgroup>' + visibleCols.map(function(c) {
@@ -1073,6 +1079,9 @@
             });
             const search = dt ? dt.search() : '';
             if (search) { params.set('search', search); }
+            // Same columns as Print: only those switched on in Column Visibility.
+            const visibleKeys = visiblePrintColumns().map(function(c) { return c.data; });
+            if (visibleKeys.length) { params.set('visible_columns', visibleKeys.join(',')); }
             const base = format === 'csv'
                 ? "{{ route('admin.dashboard.ot-participants.export', ['format' => 'csv']) }}"
                 : "{{ route('admin.dashboard.ot-participants.export', ['format' => 'pdf']) }}";

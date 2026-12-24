@@ -4408,6 +4408,8 @@ class UserController extends Controller
 
         $exportData = $this->otParticipantsExportData($rows, $rowMeta, $groupView, $this->otParticipantsHouseRoomFallback($viewRequest),
             array_map(fn ($c) => $c['count'], $this->otParticipantPendingFeedback($viewRequest, $rows)));
+        // Only the columns switched on in the page's Column Visibility.
+        $exportData = $this->otParticipantsPickColumns($exportData, $request);
 
         $timestamp = now()->format('Ymd_His');
         $fileBase = "ot_participants_{$timestamp}";
@@ -4492,28 +4494,30 @@ class UserController extends Controller
         // row cells both come from this list, so they cannot drift apart.
         $groupColumns = $this->otParticipantsGroupColumns($groupView);
 
-        // Heading, then the relative width it gets in the PDF. Text columns need
-        // the room; the count columns hold two characters and stay narrow.
+        // Heading, then the relative width it gets in the PDF, then the grid's
+        // data key (what the page's Column Visibility sends back). Text columns
+        // need the room; the count columns hold two characters and stay narrow.
         $columns = [
-            ['S. No.', 3],
-            ['OT Code', 5],
-            ['Name', 13],
-            ['Pending Feedback', 5],
-            ['Email', 17],
-            ['Mobile No', 8],
-            ['User Name', 10],
-            ...array_map(fn ($c) => [$c[1], $c[2]], $groupColumns),
-            ['MDO Duty', 5],
-            ['Duty Type', 7],
-            ['Medical Exemption', 6],
-            ['PT Exemption', 5],
-            ['Stationed Leave', 5],
-            ['Notice/Memo', 5],
-            ['Discipline Memo', 5],
-            ['Comments/ Feedbacks', 5],
+            ['S. No.', 3, 's_no'],
+            ['OT Code', 5, 'ot_code'],
+            ['Name', 13, 'name'],
+            ['Pending Feedback', 5, 'pending_feedback'],
+            ['Email', 17, 'email'],
+            ['Mobile No', 8, 'mobile'],
+            ['User Name', 10, 'user_name'],
+            ...array_map(fn ($c) => [$c[1], $c[2], $c[0]], $groupColumns),
+            ['MDO Duty', 5, 'duty_count'],
+            ['Duty Type', 7, 'duty_type'],
+            ['Medical Exemption', 6, 'medical'],
+            ['PT Exemption', 5, 'pt'],
+            ['Stationed Leave', 5, 'stationed'],
+            ['Notice/Memo', 5, 'notice_memo'],
+            ['Discipline Memo', 5, 'discipline_memo'],
+            ['Comments/ Feedbacks', 5, 'comments'],
         ];
         $headings = array_column($columns, 0);
         $widths = array_column($columns, 1);
+        $keys = array_column($columns, 2);
 
         // Counts for the whole exported set, in one query.
         $commentCounts = $this->otParticipantCommentCounts(
@@ -4561,7 +4565,40 @@ class UserController extends Controller
             ];
         }
 
-        return ['headings' => $headings, 'rows' => $out, 'widths' => $widths];
+        return ['headings' => $headings, 'rows' => $out, 'widths' => $widths, 'keys' => $keys];
+    }
+
+    /**
+     * Narrow the export to the columns the viewer has switched on in Column
+     * Visibility. The page sends their data keys as `visible_columns`
+     * (comma-separated); unknown keys are ignored and the file keeps its own
+     * column order. Absent, malformed or matching nothing → every column, so a
+     * bookmarked or hand-built export URL still downloads the full list.
+     *
+     * @param  array{headings: array<int, string>, rows: array<int, array<int, mixed>>, widths: array<int, int>, keys: array<int, string>}  $exportData
+     * @return array{headings: array<int, string>, rows: array<int, array<int, mixed>>, widths: array<int, int>, keys: array<int, string>}
+     */
+    private function otParticipantsPickColumns(array $exportData, Request $request): array
+    {
+        $raw = $request->input('visible_columns');
+        if (! is_string($raw) || trim($raw) === '') {
+            return $exportData;
+        }
+
+        $wanted = array_flip(array_filter(array_map('trim', explode(',', $raw))));
+        $idx = array_keys(array_filter($exportData['keys'], fn ($k) => isset($wanted[$k])));
+        if ($idx === []) {
+            return $exportData;
+        }
+
+        $pick = fn (array $list) => array_values(array_map(fn ($i) => $list[$i], $idx));
+
+        return [
+            'headings' => $pick($exportData['headings']),
+            'widths' => $pick($exportData['widths']),
+            'keys' => $pick($exportData['keys']),
+            'rows' => array_map($pick, $exportData['rows']),
+        ];
     }
 
     /**
