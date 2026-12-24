@@ -49,12 +49,13 @@ class QuestionPaperStorage
         }
     }
 
-    /** The stored file's contents, or null when it is missing. */
+    /**
+     * The stored file's contents, or null when it is missing. One read, no exists() first:
+     * the disk has no 'throw' option, so get() already gives null for a missing file.
+     */
     public function contents(?string $path): ?string
     {
-        $disk = Storage::disk(QuestionPaper::DISK);
-
-        return $path && $disk->exists($path) ? $disk->get($path) : null;
+        return $path ? Storage::disk(QuestionPaper::DISK)->get($path) : null;
     }
 
     /**

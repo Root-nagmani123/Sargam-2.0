@@ -8,6 +8,12 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-24: A question paper is read from the disk once.** Optimization report #8.
+  `QuestionPaperStorage::contents()` calls only `get()` (no `exists()` first): the `local` disk has
+  no `throw` option, so a missing file still gives null. Same for every caller (viewer, editors,
+  Rajbhasha's Translate, the evaluator's Answer Key); paper HTML is still cleaned on every read and
+  never cached. No screen change.
+
 - **2026-12-24: Faculty setup: Examination Type and Term columns before Exam Mode.** Tester. The
   component table of Map Faculty to Examination Drive (`facultySetup`) has an **Examination Type** and a
   **Term** dropdown on every row, before Exam Mode: they are the **drive's own** (as the Examination Drive
