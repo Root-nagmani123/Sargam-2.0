@@ -25,6 +25,8 @@ Each COE change gets a line here; the details live in its section below.
   **Re-exam Result**: the OT list fills the dialog up to the screen (was a fixed 340px box scrolling inside
   a scrolling body; `#edcRxResultModal .edc-rx-wrap` flex, min 200px), and the filter buttons
   (`.edc-rx-tabs`, Create Re-exam's too) wrap instead of running past the dialog on phones.
+  **Map Faculty** (`show.blade.php`, component table min 1080px): same `.coe-table-scroll` box, header row
+  sticky; the box opens up in `@media print` (the page prints with `window.print()`).
 
 - **2026-12-24: Medal & Prize Management: Award Master (Settings) design page.** **No Figma frame**: built in
   the style of the other Medal & Prize screens from what they say about it (FC 18 · Phase-I 6 · Phase-II 8

@@ -22,6 +22,8 @@
 .edc-comp-table     { width:100%;border-collapse:separate;border-spacing:0;min-width:1080px;table-layout:fixed; }
 /* Auto-filled, not editable: shaded so they read as read-only. */
 .edc-comp-table .edc-weightage[readonly] { background:var(--ds-surface-2); padding-left:8px; padding-right:8px; cursor:default; }
+/* In the .coe-table-scroll box (coe-admin.css) the header row stays put while the rows scroll. */
+.coe-table-scroll .edc-comp-table thead th { position:sticky;top:0;z-index:2; }
 .edc-comp-table thead th { padding:10px 8px;background:var(--ds-surface-2);font-size:14px;font-weight:500;line-height:1.2;
                       color:var(--ds-ink);white-space:normal;vertical-align:middle; }
 .edc-comp-table thead th:first-child { padding-left:14px;border-radius:10px 0 0 0; }
@@ -117,7 +119,7 @@
 
     <div class="card overflow-hidden rounded-3">
         <div class="card-body p-3 p-md-4">
-            <div class="table-responsive">
+            <div class="table-responsive coe-table-scroll">
                 <table class="edc-comp-table" id="edcCompTable">
                     <thead>
                         <tr>

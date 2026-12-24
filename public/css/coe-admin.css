@@ -113,6 +113,13 @@
     max-height: max(320px, calc(100vh - 240px));
     overflow: auto;
 }
+@media print {
+    /* window.print() (Map Faculty) must print every row, not the box's first screenful. */
+    .coe-page .coe-table-scroll {
+        max-height: none;
+        overflow: visible;
+    }
+}
 /* The theme's .table { overflow: hidden } would make the table the sticky scroller. */
 .coe-page .coe-table-scroll .table {
     overflow: visible;
