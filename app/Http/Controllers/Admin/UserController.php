@@ -6355,16 +6355,13 @@ class UserController extends Controller
         $coordinated = collect($students)->filter(fn ($m) => ($m->is_participant ?? false) === true);
         $rosterRows = $this->applyDashboardStudentListFilters($coordinated, $request, false);
 
-        // Cadre / House coverage of that same roster, for the card's two small
-        // lines: how many of those OTs have a cadre, and how many sit in a House
-        // Group. Resolved with the SAME helpers the OT participants page uses for
-        // its Cadre and House Group columns, so the card and the page it opens can
-        // never report a different number.
-        //
-        // "Has a cadre" is a counsellor-group name OR student_master.cadre_master_pk
-        // (resolveParticipantCadres() keys a student only when one of the two
-        // resolves). "In a House" is at least one House Group row. Both are
-        // headcounts over the roster, so neither can exceed 'total'.
+        // Counsellor / Tutor and House coverage of that same roster, for the card's
+        // two small lines ("In Counsellor / Tutor", "In House"): how many of those OTs
+        // sit in a Counsellor or Tutor Group, and how many in a House Group. Resolved
+        // with the SAME helpers the OT participants page uses for its Counsellor /
+        // Tutor and House Group Faculty columns, so the card and the page it opens can
+        // never report a different number. Each is at least one group row of that
+        // type; both are headcounts over the roster, so neither can exceed 'total'.
         $rosterStudentPks = collect($rosterRows)
             ->pluck('student_master_pk')
             ->filter()
@@ -6372,11 +6369,11 @@ class UserController extends Controller
             ->values()
             ->all();
 
-        $rosterCadres = $this->resolveParticipantCadres($rosterStudentPks);
+        $rosterCounsellorRows = $this->resolveParticipantGroupRows($rosterStudentPks, $this->counsellorGroupTypePks());
         $rosterHouseRows = $this->resolveParticipantGroupRows($rosterStudentPks, $this->houseGroupTypePks());
 
-        // Counted through participantCadreFor() / participantGroupEntriesFor() —
-        // the same per-ROW resolvers the page's columns call — not the raw
+        // Counted through participantGroupEntriesFor() — the same per-ROW
+        // resolver the page's columns call — not the raw
         // byStudent maps. Those maps also carry a student's groups from OTHER
         // courses, which the columns deliberately ignore; reading them here made
         // the card claim 1901 OTs "in cadre" where the page showed 1857 filled
@@ -6405,7 +6402,7 @@ class UserController extends Controller
                 ? count($ownCounselled)
                 : $distinct(
                     collect($rosterRows)->filter(
-                        fn ($m) => trim((string) $this->participantCadreFor($m, $rosterCadres)) !== ''
+                        fn ($m) => ! empty($this->participantGroupEntriesFor($m, $rosterCounsellorRows))
                     )
                 ),
             'house_students' => $ownHoused !== null

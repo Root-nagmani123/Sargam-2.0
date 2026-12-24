@@ -362,7 +362,7 @@
                                  small print. Both carry sl-card-count + data-card so the
                                  live DataTable refresh updates them with the big number. --}}
                             <p class="stat-meta mt-1 d-flex flex-wrap column-gap-3 row-gap-1">
-                                <span>In Cadre:
+                                <span>In Counsellor / Tutor:
                                     <span class="sl-card-count fw-semibold" data-card="cadre_students">{{ $pad($cardCadre) }}</span>
                                 </span>
                                 <span>In House:
