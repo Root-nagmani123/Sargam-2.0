@@ -860,6 +860,10 @@ class UserController extends Controller
             if ($labelProperty === 'counsellor_group_name') {
                 $row->cadre_name = $row->counsellor_group_name;
             }
+            // The group's own faculty (this viewer) for the Counsellor / Tutor or House
+            // Group Faculty column, which otherwise read N/A on these card views.
+            $groupFaculty = $membership->groupTypeMasterCourseMasterMap->Faculty->full_name ?? null;
+            $row->{$labelProperty === 'counsellor_group_name' ? 'counsellor_name' : 'house_faculty_name'} = $groupFaculty;
             $uid = $student->user_id ?? null;
             $row->house_name = ($uid && isset($houseByUser[$uid])) ? $houseByUser[$uid] : null;
             $row->source = 'faculty_group';
@@ -2746,7 +2750,7 @@ class UserController extends Controller
      */
     private function otParticipantsGroupColumns(string $view): array
     {
-        $cadre = [['cadre', 'My Counsellees / Tutor', 8], ['counsellor', 'Cadre Counsellor', 10]];
+        $cadre = [['cadre', 'My Counsellees / Tutor', 8], ['counsellor', 'Counsellor / Tutor', 10]];
         $house = [['house', 'House Group', 9], ['house_faculty', 'House Group Faculty', 11]];
 
         return $view === 'house' ? [...$house, ...$cadre] : [...$cadre, ...$house];
@@ -3034,15 +3038,26 @@ class UserController extends Controller
      * Matched by NAME, not a hard-coded pk, so a rename to e.g. "Cadre
      * Counsellor Group" keeps working.
      *
+     * With $includeTutor (the default) the Tutor Group types follow, AFTER the counsellor
+     * ones: the page's "Counsellor / Tutor" pair, its filter and a faculty's own-group
+     * scope cover tutors too (running courses carry Tutor Groups, not Counsellor Groups).
+     * The order is the tie-break in resolveParticipantGroupRows(): counsellor first.
+     * Without it, counsellor types only: the cadre resolution, where a tutor group
+     * name ("O") is no cadre.
+     *
      * @return array<int, int|string>  course_group_type_master pks (empty = don't restrict)
      */
-    private function counsellorGroupTypePks(): array
+    private function counsellorGroupTypePks(bool $includeTutor = true): array
     {
-        return DB::table('course_group_type_master')
+        $pks = fn (string $like) => DB::table('course_group_type_master')
             ->where('active_inactive', 1)
-            ->where('type_name', 'like', '%counsellor%')
+            ->where('type_name', 'like', $like)
             ->pluck('pk')
             ->all();
+
+        return $includeTutor
+            ? array_values(array_unique([...$pks('%counsellor%'), ...$pks('%tutor%')]))
+            : $pks('%counsellor%');
     }
 
     /**
@@ -3106,8 +3121,13 @@ class UserController extends Controller
             ->where('gmap.group_name', '<>', '')
             ->where('scg.active_inactive', 1)
             ->where('gmap.active_inactive', 1)
-            // Faculty-bearing groups first, then the earliest mapping — see above.
+            // Faculty-bearing groups first, then the earlier type in $typePks (a
+            // Counsellor Group before a Tutor Group), then the earliest mapping.
             ->orderByRaw('CASE WHEN fm.pk IS NULL THEN 1 ELSE 0 END')
+            ->when(count($typePks) > 1, fn ($q) => $q->orderByRaw(
+                'FIELD(gmap.type_name, ' . implode(',', array_fill(0, count($typePks), '?')) . ')',
+                array_values(array_map('strval', $typePks))
+            ))
             ->orderBy('gmap.pk')
             ->get([
                 'scg.student_master_pk as spk',
@@ -3298,7 +3318,7 @@ class UserController extends Controller
             ->whereIn('sm.pk', $studentPks)
             ->pluck('cad.cadre_name', 'sm.pk');
 
-        $groups = $this->resolveParticipantGroupRows($studentPks, $this->counsellorGroupTypePks());
+        $groups = $this->resolveParticipantGroupRows($studentPks, $this->counsellorGroupTypePks(false));
 
         // Normalise each raw counsellor group_name to its cadre_master spelling.
         $normalise = $this->cadreNameNormaliser($studentPks);
@@ -4547,11 +4567,11 @@ class UserController extends Controller
             $parts[] = 'Course: ' . ($course->course_name ?? $in('course_id'));
         }
         if ($in('cadre') !== '') {
-            $parts[] = 'Cadre: ' . $in('cadre');
+            $parts[] = 'My Counsellees / Tutor: ' . $in('cadre');
         }
         if ($in('counsellor_faculty') !== '') {
             $name = DB::table('faculty_master')->where('pk', (int) $in('counsellor_faculty'))->value('full_name');
-            $parts[] = 'Cadre Counsellor: ' . trim((string) ($name ?: $in('counsellor_faculty')));
+            $parts[] = 'Counsellor / Tutor: ' . trim((string) ($name ?: $in('counsellor_faculty')));
         }
         if ($in('house_group') !== '') {
             $parts[] = 'House Group: ' . $in('house_group');

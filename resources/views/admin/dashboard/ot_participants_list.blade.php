@@ -49,6 +49,8 @@
     .ot-list-page .programme-dt-table { width: 100% !important; }
     .ot-list-page .programme-dt-table th,
     .ot-list-page .programme-dt-table td { white-space: nowrap; }
+    /* Headers bold and dark so they read clearly (the shared rule is 600 in light grey). */
+    .ot-list-page .programme-dt-table thead th { font-weight: 700; color: #1d2939 !important; }
     .ot-list-page .programme-dt-table th:nth-child(1), .ot-list-page .programme-dt-table td:nth-child(1) { min-width: 70px; }
     .ot-list-page .programme-dt-table th:nth-child(2), .ot-list-page .programme-dt-table td:nth-child(2) { min-width: 120px; }
     .ot-list-page .programme-dt-table th:nth-child(3), .ot-list-page .programme-dt-table td:nth-child(3) { min-width: 200px; }
@@ -223,7 +225,7 @@
             <i class="bi bi-info-circle text-secondary d-block mb-2" style="font-size: 2rem;" aria-hidden="true"></i>
             <h2 class="h5 fw-semibold mb-1">{{ $activeViewLabel }} not available</h2>
             <p class="text-muted mb-0">
-                You are not mapped to any {{ $activeView === 'house' ? 'House Group' : 'Counsellor Group' }} in Course Group Mapping.
+                You are not mapped to any {{ $activeView === 'house' ? 'House Group' : 'Counsellor or Tutor Group' }} in Course Group Mapping.
             </p>
         </div>
     </div>
@@ -271,8 +273,8 @@
                          picked, then filled from COUNSELLORS_BY_CADRE with the faculty
                          who actually counsel that cadre's participants. --}}
                     <div class="sl-filter-item" id="otItemCounsellor" style="display:none;">
-                        <select id="counsellorFacultyFilter" class="form-select sl-filter-select" aria-label="Filter by cadre counsellor">
-                            <option value="">Cadre Counsellor</option>
+                        <select id="counsellorFacultyFilter" class="form-select sl-filter-select" aria-label="Filter by Counsellor / Tutor">
+                            <option value="">Counsellor / Tutor</option>
                         </select>
                     </div>
                     @endif
@@ -734,7 +736,7 @@
         function refreshCounsellorOptions(keep, autoSelectSingle) {
             return refreshDependentFaculty({
                 parent: '#cadreFilter', item: '#otItemCounsellor', select: '#counsellorFacultyFilter',
-                map: COUNSELLORS_BY_CADRE, placeholder: 'Cadre Counsellor',
+                map: COUNSELLORS_BY_CADRE, placeholder: 'Counsellor / Tutor',
                 emptyText: 'No counsellor mapped', keep: keep,
                 autoSelectSingle: autoSelectSingle === true,
             });
@@ -906,7 +908,7 @@
             const cadre = $('#cadreFilter').val();
             if (cadre) { parts.push('My Counsellees / Tutor: ' + cadre); }
             if ($('#counsellorFacultyFilter').val()) {
-                parts.push('Cadre Counsellor: ' + $('#counsellorFacultyFilter option:selected').text().trim());
+                parts.push('Counsellor / Tutor: ' + $('#counsellorFacultyFilter option:selected').text().trim());
             }
             const houseGroup = $('#houseGroupFilter').val();
             if (houseGroup) { parts.push('House Group: ' + houseGroup); }
