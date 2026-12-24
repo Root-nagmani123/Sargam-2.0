@@ -1546,11 +1546,225 @@ class MemberController extends Controller
 
         $this->logMemberPii('show', ['member_pk' => $member->pk]);
 
+        // The page shows the latest five; one more is loaded only to know whether
+        // "View All History" has anything beyond them.
+        $historyEntries = $this->memberHistoryEntries(
+            $member,
+            $this->memberHistory($member, self::HISTORY_PREVIEW + 1)
+        );
+        $historyHasMore = $historyEntries->count() > self::HISTORY_PREVIEW;
+        $historyEntries = $historyEntries->take(self::HISTORY_PREVIEW)->values();
+
         return view('admin.member.show', [
             'member' => $member,
             'sections' => $this->memberProfileSections($member),
-            'history' => $this->memberHistory($member),
+            'historyEntries' => $historyEntries,
+            'historyHasMore' => $historyHasMore,
         ]);
+    }
+
+    /** Change History entries shown on the Member View page. */
+    private const HISTORY_PREVIEW = 5;
+
+    /** Entries per page on the View All History page. */
+    private const HISTORY_PER_PAGE = 10;
+
+    /**
+     * The member for the history pages. 404 for an id that does not decrypt or a member that
+     * does not exist.
+     */
+    private function memberForHistory(string $id): EmployeeMaster
+    {
+        try {
+            $memberPk = decrypt($id);
+        } catch (DecryptException $e) {
+            abort(404);
+        }
+
+        return EmployeeMaster::with(['appellationMaster', 'designation', 'department'])->findOrFail($memberPk);
+    }
+
+    /** View All History: every Change History entry of one member, newest first, paginated. */
+    public function history(Request $request, string $id)
+    {
+        $member = $this->memberForHistory($id);
+
+        $this->logMemberPii('history', ['member_pk' => $member->pk]);
+
+        // All entries are built first and the page is cut afterwards: an entry's values depend on
+        // its neighbours, so a database-level page would get the entries at its edges wrong.
+        $entries = $this->memberHistoryEntries($member, $this->memberHistory($member, null));
+
+        $page = \Illuminate\Pagination\Paginator::resolveCurrentPage();
+        $historyEntries = new \Illuminate\Pagination\LengthAwarePaginator(
+            $entries->forPage($page, self::HISTORY_PER_PAGE)->values(),
+            $entries->count(),
+            self::HISTORY_PER_PAGE,
+            $page,
+            ['path' => $request->url(), 'pageName' => 'page']
+        );
+
+        return view('admin.member.history', compact('member', 'historyEntries'));
+    }
+
+    /** Print History: the whole Change History as an A4 report, opened in its own tab. */
+    public function historyPrint(string $id)
+    {
+        $member = $this->memberForHistory($id);
+        $entries = $this->memberHistoryEntries($member, $this->memberHistory($member, null));
+
+        $this->logMemberPii('history_print', ['member_pk' => $member->pk]);
+
+        return view('admin.member.history-print', [
+            'member' => $member,
+            'entries' => $entries,
+            'generatedAt' => now(),
+            'forPdf' => false,
+        ]);
+    }
+
+    /** Download PDF: the same report as Print History, rendered by DomPDF. */
+    public function historyPdf(string $id)
+    {
+        $member = $this->memberForHistory($id);
+        $entries = $this->memberHistoryEntries($member, $this->memberHistory($member, null));
+
+        $this->logMemberPii('history_pdf', ['member_pk' => $member->pk]);
+
+        // Same guards as the grid PDF export; silenced because a hardened php.ini may refuse them.
+        @ini_set('memory_limit', '512M');
+        @set_time_limit(300);
+
+        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('admin.member.history-print', [
+            'member' => $member,
+            'entries' => $entries,
+            'generatedAt' => now(),
+            'forPdf' => true,
+        ])
+            ->setPaper('a4', 'portrait')
+            ->setOptions([
+                'defaultFont' => 'DejaVu Sans',
+                'isHtml5ParserEnabled' => true,
+                // Page numbers are stamped through the canvas API below, so the document never
+                // needs to run PHP.
+                'isPhpEnabled' => false,
+            ]);
+
+        $pdf->render();
+
+        $dompdf = $pdf->getDomPDF();
+        $canvas = $dompdf->getCanvas();
+        $metrics = $dompdf->getFontMetrics();
+        $text = 'Page {PAGE_NUM} of {PAGE_COUNT}';
+        $font = $metrics->getFont('DejaVu Sans', 'normal');
+        $width = $metrics->getTextWidth($text, $font, 7);
+        $canvas->page_text($canvas->get_width() - $width - 28, $canvas->get_height() - 24, $text, $font, 7, [0.42, 0.45, 0.5]);
+
+        $code = preg_replace('/[^A-Za-z0-9_-]+/', '', (string) $member->emp_id) ?: (string) $member->pk;
+
+        return $pdf->download('Employee_Change_History_'.$code.'_'.date('YmdHis').'.pdf');
+    }
+
+    /**
+     * The Change History entries as the history views show them: newest first, each with the
+     * changed fields only, as previous value => updated value. Same shape as
+     * FacultyController::facultyHistoryEntries(), so both modules share the timeline partial.
+     *
+     * $history must be memberHistory()'s output, starting at the NEWEST entry (the newest entry's
+     * updated values come from the current record, every other entry's from the entry above it).
+     *
+     *  - previous value: beforeValues (fillBeforeValues);
+     *  - updated value: rows with snapshot = 'after' (before 2026-12-16) store it — the row's own
+     *    values; rows with snapshot = 'before' do not — it is the state before the next newer
+     *    change, or the current record for the newest change.
+     *
+     * @return Collection<int, array{pk: int, changed_at: ?\Carbon\CarbonInterface, changed_by: ?string, fields: list<array{label: string, old: mixed, new: mixed, old_unknown: bool, derived: bool, list: bool, file: bool}>}>
+     */
+    private function memberHistoryEntries(EmployeeMaster $member, Collection $history): Collection
+    {
+        if ($history->isEmpty()) {
+            return collect();
+        }
+
+        $newerState = $this->memberCurrentHistoryValues($member);
+        $entries = [];
+
+        foreach ($history->values() as $row) {
+            $storesAfter = ($row->snapshot ?? 'after') !== 'before';
+            $afterState = $storesAfter ? $row->displayValues() : $newerState;
+            $changed = $row->changedFieldList();
+            $fields = [];
+
+            foreach (EmployeeMasterHistory::FIELD_LABELS as $key => $label) {
+                if (! in_array($key, $changed, true)) {
+                    continue;
+                }
+
+                $fields[] = [
+                    'label' => $label,
+                    'old' => $row->beforeValues[$key] ?? null,
+                    'new' => $afterState[$key] ?? null,
+                    'old_unknown' => in_array($key, $row->unknownFields, true),
+                    'derived' => ! $storesAfter,
+                    'list' => false,
+                    'file' => false,
+                ];
+            }
+
+            $entries[] = [
+                'pk' => (int) $row->pk,
+                'changed_at' => $row->changed_at,
+                'changed_by' => $row->changedByName(),
+                'fields' => $fields,
+            ];
+
+            // The state before this change is the state after the next older one.
+            $newerState = $row->beforeValues;
+        }
+
+        return collect($entries);
+    }
+
+    /**
+     * The member's CURRENT values of the tracked fields, keyed and formatted like
+     * EmployeeMasterHistory::displayValues(), so the newest entry can show what its change led
+     * to. The pay fields come from payroll_salary_master, keyed through payrollEmployeeKey() as
+     * the history triggers key it. Read only.
+     *
+     * @return array<string, string|null>
+     */
+    private function memberCurrentHistoryValues(EmployeeMaster $member): array
+    {
+        $pay = null;
+
+        if (Schema::hasTable('payroll_salary_master')) {
+            $select = ['sg.salary_grade as grade_pay'];
+            $query = DB::table('payroll_salary_master as p')
+                ->leftJoin('salary_grade_master as sg', 'sg.pk', '=', 'p.salary_grade_pk')
+                ->where('p.employee_master_pk', $this->payrollEmployeeKey((int) $member->pk));
+
+            if ($this->step6SchemaIsReady()) {
+                $query->leftJoin('employee_category_master as ec', 'ec.pk', '=', 'p.employee_category_master_pk');
+                $select[] = 'ec.category as employee_category';
+                $select[] = 'p.basic_pay';
+            }
+
+            $pay = $query->select($select)->first();
+        }
+
+        $basicPay = $pay->basic_pay ?? null;
+
+        return [
+            'emp_id' => $member->emp_id,
+            'designation' => optional($member->designation)->designation_name,
+            'department' => optional($member->department)->department_name,
+            'current_address' => $member->current_address,
+            'grade_pay' => $pay->grade_pay ?? null,
+            'employee_category' => $pay->employee_category ?? null,
+            // Formatted as the history model's decimal:2 cast formats it.
+            'basic_pay' => $basicPay === null ? null : number_format((float) $basicPay, 2, '.', ''),
+            'status' => $member->status === null ? null : ((int) $member->status === 1 ? 'Active' : 'Inactive'),
+        ];
     }
 
     /**
@@ -1576,10 +1790,11 @@ class MemberController extends Controller
     }
 
     /**
-     * Latest versions of the member's service record (employee_master_history, written by DB
-     * triggers). Empty when the table has not been migrated on this environment.
+     * Latest $limit versions of the member's service record (all of them when $limit is null),
+     * newest first (employee_master_history, written by DB triggers). Empty when the table has
+     * not been migrated on this environment.
      */
-    private function memberHistory(EmployeeMaster $member): Collection
+    private function memberHistory(EmployeeMaster $member, ?int $limit = 50): Collection
     {
         if (! Schema::hasTable('employee_master_history')) {
             return collect();
@@ -1587,15 +1802,21 @@ class MemberController extends Controller
 
         // A few more rows than are shown, so the oldest shown save still has an older row to work
         // out its values from (a save is at most two rows).
-        $rows = EmployeeMasterHistory::with('changedBy:pk,user_name,first_name,last_name')
+        $query = EmployeeMasterHistory::with('changedBy:pk,user_name,first_name,last_name')
             ->where('employee_master_pk', $member->pk)
-            ->orderByDesc('pk')
-            ->limit(102)
-            ->get();
+            ->orderByDesc('pk');
+
+        if ($limit !== null) {
+            $query->limit($limit * 2 + 2);
+        }
+
+        $rows = $query->get();
 
         $this->fillBeforeValues($rows);
 
-        return $this->mergeSameSaveHistory($rows)->take(50)->values();
+        $merged = $this->mergeSameSaveHistory($rows);
+
+        return ($limit !== null ? $merged->take($limit) : $merged)->values();
     }
 
     /**

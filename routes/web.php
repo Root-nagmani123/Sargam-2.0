@@ -553,6 +553,10 @@ Route::middleware(['auth'])->group(function () {
         // See App\Http\Middleware\EnsureMemberPiiAccess for the access decision.
         Route::middleware(['member.pii'])->group(function () {
             Route::get('show/{id}', 'show')->name('show');
+            // Change History of one member: all entries, print view, PDF (same gate as show).
+            Route::get('history/{id}', 'history')->name('history');
+            Route::get('history/{id}/print', 'historyPrint')->name('history.print');
+            Route::get('history/{id}/pdf', 'historyPdf')->name('history.pdf');
             // Row-level Print: one member's profile, as opposed to export/print
             // which prints the whole filtered listing.
             Route::get('print/{id}', 'printMember')->name('print');

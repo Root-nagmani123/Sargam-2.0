@@ -96,60 +96,6 @@
             </div>
         @endforeach
 
-        {{-- Rows come from employee_master_history (DB triggers). Each row is the record as it
-             was BEFORE the change made on that date; the cards above show the current values.
-             Highlighted cells are the fields that were changed. --}}
-        <div class="mbrw-card">
-            <div class="mbrw-section">
-                <h2 class="mbrw-section-title">Change History</h2>
-            </div>
-            @if (($history ?? collect())->isNotEmpty())
-                <p class="small text-muted mb-2">
-                    Each row shows the values before the change made on that date. Highlighted cells
-                    were changed. Current values are shown above.
-                </p>
-            @endif
-            @if (($history ?? collect())->isEmpty())
-                <div class="mbrw-fact__value is-empty">No changes recorded</div>
-            @else
-                <div class="table-responsive">
-                    <table class="table table-sm table-bordered align-middle mb-0">
-                        <thead class="table-light">
-                            <tr>
-                                <th>Changed On</th>
-                                <th>Changed By</th>
-                                @foreach (\App\Models\EmployeeMasterHistory::FIELD_LABELS as $label)
-                                    <th>{{ $label }}</th>
-                                @endforeach
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach ($history as $row)
-                                @php
-                                    $changed = $row->changedFieldList();
-                                    $values = $row->beforeValues;
-                                @endphp
-                                <tr>
-                                    <td class="text-nowrap">{{ optional($row->changed_at)->format('d-m-Y H:i') }}</td>
-                                    <td>{{ $row->changedByName() ?? '—' }}</td>
-                                    @foreach (array_keys(\App\Models\EmployeeMasterHistory::FIELD_LABELS) as $key)
-                                        @php $isChanged = in_array($key, $changed, true) && $row->action === 'UPDATE'; @endphp
-                                        <td class="{{ $isChanged ? 'table-warning fw-semibold' : '' }}">
-                                            @if (in_array($key, $row->unknownFields, true))
-                                                <span class="text-muted fw-normal fst-italic">Not recorded</span>
-                                            @else
-                                                {{ filled($values[$key] ?? null) ? $values[$key] : '—' }}
-                                            @endif
-                                        </td>
-                                    @endforeach
-                                </tr>
-                            @endforeach
-                        </tbody>
-                    </table>
-                </div>
-            @endif
-        </div>
-
         <div class="mbrw-card">
             <div class="mbrw-section">
                 <h2 class="mbrw-section-title">Assigned Roles</h2>
@@ -184,6 +130,49 @@
                 </div>
             @else
                 <div class="mbrw-fact__value is-empty">No documents uploaded</div>
+            @endif
+        </div>
+
+        {{-- Change History: the latest changes made through the Member edit form, as a timeline
+             (MemberController::memberHistoryEntries()). Each change lists only the fields it
+             modified, with the value before and after. View All History, Print History and
+             Download PDF cover every change. Same layout as the Faculty View page. --}}
+        <div class="mbrw-card">
+            <div class="mbrw-section align-items-start">
+                <div>
+                    <h2 class="mbrw-section-title mb-1">Change History</h2>
+                    @if ($historyEntries->isNotEmpty())
+                        <div class="small text-muted">
+                            {{ $historyHasMore ? 'Latest ' . $historyEntries->count() . ' changes' : 'All recorded changes' }}
+                        </div>
+                    @endif
+                </div>
+                @if ($historyEntries->isNotEmpty())
+                    <div class="d-flex flex-wrap gap-2 no-print">
+                        <a href="{{ route('member.history', ['id' => encrypt($member->pk)]) }}"
+                            class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1">
+                            <span>View All History</span>
+                            <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                        </a>
+                        <a href="{{ route('member.history.print', ['id' => encrypt($member->pk)]) }}"
+                            target="_blank" rel="noopener"
+                            class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1">
+                            <i class="bi bi-printer" aria-hidden="true"></i>
+                            <span>Print History</span>
+                        </a>
+                        <a href="{{ route('member.history.pdf', ['id' => encrypt($member->pk)]) }}"
+                            class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1">
+                            <i class="bi bi-file-earmark-pdf" aria-hidden="true"></i>
+                            <span>Download PDF</span>
+                        </a>
+                    </div>
+                @endif
+            </div>
+
+            @if ($historyEntries->isEmpty())
+                <div class="mbrw-fact__value is-empty">No changes recorded</div>
+            @else
+                @include('admin.faculty.partials.history-timeline', ['entries' => $historyEntries])
             @endif
         </div>
     </div>

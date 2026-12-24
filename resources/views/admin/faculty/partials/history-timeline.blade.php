@@ -1,9 +1,11 @@
 {{-- Change History timeline: one card per change, newest first, listing only the fields that
      change modified as Field | Previous Value | Updated Value.
 
-     $entries  FacultyController::facultyHistoryEntries() output (a collection or a paginator page)
+     $entries  FacultyController::facultyHistoryEntries() or MemberController::memberHistoryEntries()
+               output (a collection or a paginator page)
 
-     Shared by the Faculty View page (latest five) and View All History. Display only. --}}
+     Shared by the Faculty and Member View pages (latest five) and their View All History pages.
+     Display only. --}}
 @once
     @push('styles')
     <style>
