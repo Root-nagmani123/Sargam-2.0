@@ -49,8 +49,8 @@
     .ot-list-page .programme-dt-table { width: 100% !important; }
     .ot-list-page .programme-dt-table th,
     .ot-list-page .programme-dt-table td { white-space: nowrap; }
-    /* Headers bold and dark so they read clearly (the shared rule is 600 in light grey). */
-    .ot-list-page .programme-dt-table thead th { font-weight: 700; color: #1d2939 !important; }
+    /* Headers dark so they read clearly (bold comes from sargam-app.css). */
+    .ot-list-page .programme-dt-table thead th { color: #1d2939 !important; }
     .ot-list-page .programme-dt-table th:nth-child(1), .ot-list-page .programme-dt-table td:nth-child(1) { min-width: 70px; }
     .ot-list-page .programme-dt-table th:nth-child(2), .ot-list-page .programme-dt-table td:nth-child(2) { min-width: 120px; }
     .ot-list-page .programme-dt-table th:nth-child(3), .ot-list-page .programme-dt-table td:nth-child(3) { min-width: 200px; }
