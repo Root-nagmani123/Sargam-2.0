@@ -82,4 +82,34 @@ class PendingFeedbackFacultyRosterTest extends TestCase
         $this->assertSame(1, $page['total']);
         $this->assertSame($page['students'][0]['feedback_not_given'], $counts[$pk] ?? 0);
     }
+    /** A login holding no role at all keeps seeing nothing, even with a faculty record and a roster (PR #435 F-001). */
+    public function test_a_login_holding_no_role_sees_nothing(): void
+    {
+        $user = null;
+        $pks = DB::table('group_type_master_course_master_map')->where('active_inactive', 1)
+            ->whereNotNull('facility_id')->distinct()->pluck('facility_id')
+            ->merge(DB::table('course_coordinator_master')->pluck('Coordinator_name'))->filter()->unique();
+        foreach ($pks as $pk) {
+            $emp = DB::table('faculty_master')->where('pk', $pk)->value('employee_master_pk');
+            foreach ($emp ? User::where('user_id', $emp)->get() : [] as $candidate) {
+                if ($candidate->roles->isNotEmpty()) {
+                    continue;
+                }
+                $this->actingAs($candidate);
+                if (array_keys(app(\App\Http\Controllers\Admin\UserController::class)->otParticipantRosterStudentPks() ?? []) !== []) {
+                    $user = $candidate;
+                    break 2;
+                }
+            }
+        }
+        if (! $user) {
+            $this->markTestSkipped('no role-less login with a faculty record and a roster');
+        }
+
+        foreach (['active', 'archive'] as $tab) {
+            $this->assertSame(0, $this->as($user, [])
+                ->getJson(route('admin.feedback.pending.grouped', ['course_type' => $tab, 'per_page' => 1000]))
+                ->assertOk()->json('total'), "grouped feed, {$tab} tab");
+        }
+    }
 }

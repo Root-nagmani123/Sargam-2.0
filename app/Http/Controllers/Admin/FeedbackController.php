@@ -4255,7 +4255,9 @@ class FeedbackController extends Controller
      * OTs that list shows them), when their roles map no course at all
      * (get_Role_by_course() = [-1], which left the page empty for every faculty).
      * Null = the usual role course scope applies. Never on the faculty-portal
-     * report, which is scoped to the viewer's own sessions instead.
+     * report, which is scoped to the viewer's own sessions instead, and never for a
+     * login holding no role at all: get_Role_by_course() gives that one [-1] too,
+     * meaning "no course-scoped data", and it keeps seeing nothing here.
      *
      * @return array<int, int>|null student_master pks
      */
@@ -4264,7 +4266,8 @@ class FeedbackController extends Controller
         if ($this->pendingFacultyRoster !== false) {
             return $this->pendingFacultyRoster;
         }
-        if ($this->isFacultySessionFeedbackReport() || get_Role_by_course() !== [-1] || ! get_auth_faculty_master_pk()) {
+        if ($this->isFacultySessionFeedbackReport() || get_Role_by_course() !== [-1] || ! get_auth_faculty_master_pk()
+            || ! Auth::user()?->roles()->exists()) {
             return $this->pendingFacultyRoster = null;
         }
         $roster = app(UserController::class)->otParticipantRosterStudentPks();
