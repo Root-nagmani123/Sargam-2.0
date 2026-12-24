@@ -28,5 +28,5 @@
 @endsection
 
 @push('scripts')
-    <script>{!! \Modules\GuestTaClaim\Support\Format::js() !!}</script>
+    <script src="{{ route('guest-ta-claim.payments.script') }}"></script>
 @endpush

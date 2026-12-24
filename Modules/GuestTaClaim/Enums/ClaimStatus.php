@@ -37,6 +37,12 @@ enum ClaimStatus: string
         return in_array($this, [self::Draft, self::Returned], true);
     }
 
+    /** A TA Bill lists submitted claims only: never a draft or a claim returned for correction. */
+    public function canGoOnTaBill(): bool
+    {
+        return in_array($this, [self::PendingCc, self::PendingAccounts, self::Paid], true);
+    }
+
     public function canBeReverted(): bool
     {
         return in_array($this, [self::PendingCc, self::PendingAccounts], true);

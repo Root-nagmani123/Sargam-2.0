@@ -37,7 +37,7 @@ Route::group(['middleware' => ['web', 'auth'], 'prefix' => 'guest-ta-claim', 'as
             Route::post('claims/{claim}/revert', [ClaimController::class, 'revert'])->name('claims.revert');
         });
         Route::get('claims', [ClaimController::class, 'index'])->name('claims.index');
-        
+
         Route::middleware('gtc.can:claim.create')->group(function () {
             Route::post('claims/ta-bill', [ClaimController::class, 'generateTaBill'])->name('claims.ta-bill');
         });
@@ -54,6 +54,7 @@ Route::group(['middleware' => ['web', 'auth'], 'prefix' => 'guest-ta-claim', 'as
 
         // Accounts
         Route::get('payments', [PaymentController::class, 'index'])->middleware('gtc.can:acc.view|acc.pay')->name('payments.index');
+        Route::get('payments/gtc.js', [PaymentController::class, 'script'])->middleware('gtc.can:acc.view|acc.pay')->name('payments.script');
         Route::middleware('gtc.can:acc.pay')->group(function () {
             Route::post('claims/{claim}/pay', [PaymentController::class, 'pay'])->name('claims.pay');
             Route::post('claims/{claim}/accounts-return', [PaymentController::class, 'return'])->name('claims.accounts-return');

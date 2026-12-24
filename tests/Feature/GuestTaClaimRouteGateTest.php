@@ -115,7 +115,73 @@ class GuestTaClaimRouteGateTest extends TestCase
         $this->assertStringContainsString('data-gtc-action="gtcReturnModal"', $html);
         $this->assertSame(1, substr_count($html, 'id="gtcPayModal"'));
         $this->assertSame(1, substr_count($html, 'id="gtcReturnModal"'));
-        $this->assertStringContainsString("closest('[data-gtc-action]')", $html);
+
+        // The handler is loaded by URL, not inlined unescaped.
+        $scriptUrl = route('guest-ta-claim.payments.script');
+        $this->assertStringContainsString('<script src="'.e($scriptUrl).'"></script>', $html);
+        $this->assertStringNotContainsString("closest('[data-gtc-action]')", $html);
+        $script = $this->get($scriptUrl)->assertOk();
+        $this->assertStringStartsWith('application/javascript', (string) $script->headers->get('Content-Type'));
+        $this->assertStringContainsString("closest('[data-gtc-action]')", $script->getContent());
+    }
+
+    public function test_payments_script_is_refused_without_a_payments_permission(): void
+    {
+        $this->actingAs($this->login('claim.create'))
+            ->get(route('guest-ta-claim.payments.script'))
+            ->assertForbidden();
+    }
+
+    public function test_ta_bill_refuses_draft_and_returned_claims(): void
+    {
+        [$a1, $a2] = $this->makeClaims();
+        $this->actingAs($this->login('claim.create'));
+
+        foreach (['draft', 'returned'] as $status) {
+            DB::table('gtc_claims')->where('id', $a2)->update(['status' => $status]);
+
+            $this->post(route('guest-ta-claim.claims.ta-bill'), ['claim_ids' => [$a1, $a2]])
+                ->assertSessionHasErrors(['claim_ids' => 'Draft and returned claims cannot go on a TA Bill.']);
+        }
+    }
+
+    public function test_ta_bill_accepts_claims_still_with_the_course_coordinator(): void
+    {
+        [$a1, $a2] = $this->makeClaims();
+        DB::table('gtc_claims')->where('id', $a2)->update(['status' => 'pending_cc']);
+
+        $response = $this->actingAs($this->login('claim.create'))
+            ->post(route('guest-ta-claim.claims.ta-bill'), ['claim_ids' => [$a1, $a2]]);
+
+        $response->assertOk();
+        $this->assertStringStartsWith('%PDF-', $response->getContent());
+    }
+
+    public function test_ta_bill_refuses_more_than_the_maximum_number_of_claims(): void
+    {
+        [$a1] = $this->makeClaims();
+        $ids = array_merge([$a1], range(PHP_INT_MAX - 100, PHP_INT_MAX - 1));
+
+        $this->actingAs($this->login('claim.create'))
+            ->post(route('guest-ta-claim.claims.ta-bill'), ['claim_ids' => $ids])
+            ->assertSessionHasErrors(['claim_ids' => 'The claim ids must not have more than 100 items.']);
+    }
+
+    public function test_claims_list_course_filter_lists_one_course_without_checkboxes_on_drafts(): void
+    {
+        [$a1, $a2, $b1] = $this->makeClaims();
+        DB::table('gtc_claims')->where('id', $a2)->update(['status' => 'draft']);
+
+        $html = $this->actingAs($this->login('claim.create'))
+            ->get(route('guest-ta-claim.claims.index', ['course' => 'test-gate-course-A']))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringContainsString('value="'.$a1.'"', $html);
+        $this->assertStringNotContainsString('value="'.$a2.'"', $html);   // draft row: no checkbox
+        $this->assertStringContainsString('Gate Test Faculty 1', $html);   // ...but the row is listed
+        $this->assertStringNotContainsString('Gate Test Faculty 2', $html); // course B filtered out
+        $this->assertStringContainsString('<option value="test-gate-course-A" selected>', $html);
     }
 
     public function test_payments_list_shows_no_paid_button_without_acc_pay(): void

@@ -19,9 +19,11 @@
                 <tr class="gtc-click" data-href="{{ route('guest-ta-claim.claims.show', $claim) }}">
                     @if ($selectable ?? false)
                         <td class="text-center">
-                            <input type="checkbox" class="form-check-input gtc-claim-selector" name="claim_ids[]"
-                                value="{{ $claim->getKey() }}" data-course-id="{{ $claim->course_id }}"
-                                aria-label="Select claim {{ $claim->claim_no }}" aria-describedby="gtc-course-selection-message">
+                            @if ($claim->status->canGoOnTaBill())
+                                <input type="checkbox" class="form-check-input gtc-claim-selector" name="claim_ids[]"
+                                    value="{{ $claim->getKey() }}" data-course-id="{{ $claim->course_id }}"
+                                    aria-label="Select claim {{ $claim->claim_no }}" aria-describedby="gtc-course-selection-message">
+                            @endif
                         </td>
                     @endif
                     <td><a href="{{ route('guest-ta-claim.claims.show', $claim) }}" class="fw-semibold text-decoration-none">{{ $claim->claim_no }}</a></td>
