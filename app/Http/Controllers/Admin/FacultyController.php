@@ -971,17 +971,31 @@ class FacultyController extends Controller
             ? DB::table('service_master')->where('pk', $faculty->service_master_pk)->value('service_name')
             : null;
 
-        $history = $this->facultyHistory($faculty);
+        // The page shows the latest five; one more is loaded only to know whether
+        // "View All History" has anything beyond them.
+        $historyEntries = $this->facultyHistoryEntries(
+            $faculty,
+            $this->facultyHistory($faculty, self::HISTORY_PREVIEW + 1),
+            $sectorName
+        );
+        $historyHasMore = $historyEntries->count() > self::HISTORY_PREVIEW;
+        $historyEntries = $historyEntries->take(self::HISTORY_PREVIEW)->values();
 
-        return view('admin.faculty.show', compact('faculty', 'sectorName', 'serviceName', 'history'));
+        return view('admin.faculty.show', compact('faculty', 'sectorName', 'serviceName', 'historyEntries', 'historyHasMore'));
     }
 
+    /** Change History entries shown on the Faculty View page. */
+    private const HISTORY_PREVIEW = 5;
+
+    /** Entries per page on the View All History page. */
+    private const HISTORY_PER_PAGE = 10;
+
     /**
-     * Latest 50 Change History entries, newest first, each holding the record as it was BEFORE
-     * that change (the View page shows the current values). Empty when faculty_master_history
-     * is not migrated here.
+     * Latest $limit Change History entries (all of them when $limit is null), newest first, each
+     * holding the record as it was BEFORE that change (the View page shows the current values).
+     * Empty when faculty_master_history is not migrated here.
      */
-    private function facultyHistory(FacultyMaster $faculty): \Illuminate\Support\Collection
+    private function facultyHistory(FacultyMaster $faculty, ?int $limit = 50): \Illuminate\Support\Collection
     {
         if (! FacultyMasterHistory::tableExists()) {
             return collect();
@@ -989,15 +1003,21 @@ class FacultyController extends Controller
 
         // A few more rows than are shown, so the oldest shown save still has an older row to work
         // out its values from (a save is at most two rows).
-        $rows = FacultyMasterHistory::with('changedBy:pk,user_name,first_name,last_name')
+        $query = FacultyMasterHistory::with('changedBy:pk,user_name,first_name,last_name')
             ->where('faculty_master_pk', $faculty->pk)
-            ->orderByDesc('pk')
-            ->limit(102)
-            ->get();
+            ->orderByDesc('pk');
+
+        if ($limit !== null) {
+            $query->limit($limit * 2 + 2);
+        }
+
+        $rows = $query->get();
 
         $this->fillFacultyBeforeValues($rows);
 
-        return $this->mergeSameSaveFacultyHistory($rows)->take(50)->values();
+        $merged = $this->mergeSameSaveFacultyHistory($rows);
+
+        return ($limit !== null ? $merged->take($limit) : $merged)->values();
     }
 
     /**
@@ -1079,6 +1099,216 @@ class FacultyController extends Controller
         }
 
         return collect($merged);
+    }
+
+    /**
+     * The Change History entries as the history views show them: newest first, each with the
+     * changed fields only, as previous value => updated value. Display only; reads nothing new
+     * from the database and writes nothing.
+     *
+     * $history must be facultyHistory()'s output, starting at the NEWEST entry (the newest entry's
+     * updated values come from the current record, every other entry's from the entry above it).
+     *
+     * Where the values come from:
+     *  - fields kept in field_changes: both values are stored ({old, new}), used as they are;
+     *  - snapshot and experience fields, previous value: beforeValues (fillFacultyBeforeValues);
+     *  - snapshot and experience fields, updated value:
+     *      rows with snapshot = 'after' (before 2026-12-16) store it — the row's own values;
+     *      rows with snapshot = 'before' do not — it is the state before the next newer change,
+     *      or the current record for the newest change. Such values are flagged 'derived'.
+     *
+     * @return \Illuminate\Support\Collection<int, array{pk: int, changed_at: ?\Carbon\CarbonInterface, changed_by: ?string, fields: list<array{label: string, old: mixed, new: mixed, old_unknown: bool, derived: bool, list: bool, file: bool}>}>
+     */
+    private function facultyHistoryEntries(FacultyMaster $faculty, \Illuminate\Support\Collection $history, ?string $sectorName): \Illuminate\Support\Collection
+    {
+        if ($history->isEmpty()) {
+            return collect();
+        }
+
+        $newerState = FacultyMasterHistory::currentValuesOf($faculty, $sectorName);
+        $entries = [];
+
+        foreach ($history->values() as $row) {
+            $storesAfter = ($row->snapshot ?? 'after') !== 'before';
+            $afterState = $storesAfter ? $row->displayValues() : $newerState;
+            $changed = $row->changedFieldList();
+            $fields = [];
+
+            foreach (FacultyMasterHistory::FIELD_LABELS as $key => $label) {
+                if (! in_array($key, $changed, true)) {
+                    continue;
+                }
+
+                $fields[] = [
+                    'label' => $label,
+                    'old' => $row->beforeValues[$key] ?? null,
+                    'new' => $afterState[$key] ?? null,
+                    'old_unknown' => in_array($key, $row->unknownFields, true),
+                    'derived' => ! $storesAfter,
+                    'list' => isset(FacultyMasterHistory::EXPERIENCE_FIELDS[$key]),
+                    'file' => false,
+                ];
+            }
+
+            foreach ($row->extraChanges() as $change) {
+                if ($change['file']) {
+                    // A stored path means nothing to a reader: say what happened to the file.
+                    $old = $change['old'] === null ? 'No file' : 'File on record';
+                    $new = $change['new'] === null ? 'File removed' : ($change['old'] === null ? 'File uploaded' : 'File replaced');
+                } else {
+                    $old = $change['old'];
+                    $new = $change['new'];
+                }
+
+                $fields[] = [
+                    'label' => $change['label'],
+                    'old' => $old,
+                    'new' => $new,
+                    'old_unknown' => false,
+                    'derived' => false,
+                    'list' => false,
+                    'file' => $change['file'],
+                ];
+            }
+
+            $entries[] = [
+                'pk' => (int) $row->pk,
+                'changed_at' => $row->changed_at,
+                'changed_by' => $row->changedByName(),
+                'fields' => $fields,
+            ];
+
+            // The state before this change is the state after the next older one.
+            $newerState = $row->beforeValues;
+        }
+
+        return collect($entries);
+    }
+
+    /**
+     * The faculty for the history pages, with what currentValuesOf() needs, and the sector name.
+     * 404 for an id that does not decrypt or a faculty that does not exist.
+     *
+     * @return array{0: FacultyMaster, 1: ?string}
+     */
+    private function facultyForHistory(string $id): array
+    {
+        try {
+            $pk = decrypt($id);
+        } catch (\Illuminate\Contracts\Encryption\DecryptException $e) {
+            abort(404);
+        }
+
+        $faculty = FacultyMaster::with([
+            'cityMaster:pk,city_name',
+            'stateMaster:Pk,state_name',
+            'countryMaster:pk,country_name',
+            'districtMaster:pk,district_name',
+            'facultyExperienceMap:pk,Years_Of_Experience,Specialization,Position_hold,duration,Nature_of_Work,faculty_master_pk',
+        ])->find($pk);
+
+        abort_unless($faculty, 404);
+
+        $sectorName = $faculty->faculty_sector
+            ? DB::table('faculty_sector_master')->where('pk', $faculty->faculty_sector)->value('name')
+            : null;
+
+        return [$faculty, $sectorName];
+    }
+
+    /** View All History: every Change History entry of one faculty, newest first, paginated. */
+    public function history(Request $request, string $id)
+    {
+        [$faculty, $sectorName] = $this->facultyForHistory($id);
+
+        // All entries are built first and the page is cut afterwards: an entry's values depend on
+        // its neighbours, so a database-level page would get the entries at its edges wrong.
+        $entries = $this->facultyHistoryEntries($faculty, $this->facultyHistory($faculty, null), $sectorName);
+
+        $page = \Illuminate\Pagination\Paginator::resolveCurrentPage();
+        $historyEntries = new \Illuminate\Pagination\LengthAwarePaginator(
+            $entries->forPage($page, self::HISTORY_PER_PAGE)->values(),
+            $entries->count(),
+            self::HISTORY_PER_PAGE,
+            $page,
+            ['path' => $request->url(), 'pageName' => 'page']
+        );
+
+        return view('admin.faculty.history', compact('faculty', 'historyEntries'));
+    }
+
+    /** Print History: the whole Change History as an A4 report, opened in its own tab. */
+    public function historyPrint(string $id)
+    {
+        [$faculty, $sectorName] = $this->facultyForHistory($id);
+        $entries = $this->facultyHistoryEntries($faculty, $this->facultyHistory($faculty, null), $sectorName);
+
+        $this->logFacultyHistoryExport($faculty, 'print');
+
+        return view('admin.faculty.history-print', [
+            'faculty' => $faculty,
+            'entries' => $entries,
+            'generatedAt' => now(),
+            'forPdf' => false,
+        ]);
+    }
+
+    /** Download PDF: the same report as Print History, rendered by DomPDF (already a dependency). */
+    public function historyPdf(string $id)
+    {
+        [$faculty, $sectorName] = $this->facultyForHistory($id);
+        $entries = $this->facultyHistoryEntries($faculty, $this->facultyHistory($faculty, null), $sectorName);
+
+        $this->logFacultyHistoryExport($faculty, 'pdf');
+
+        // Same guards as the grid PDF export (ExportsMasterGrid); silenced because a hardened
+        // php.ini may refuse them.
+        @ini_set('memory_limit', '512M');
+        @set_time_limit(300);
+
+        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('admin.faculty.history-print', [
+            'faculty' => $faculty,
+            'entries' => $entries,
+            'generatedAt' => now(),
+            'forPdf' => true,
+        ])
+            ->setPaper('a4', 'portrait')
+            ->setOptions([
+                'defaultFont' => 'DejaVu Sans',
+                'isHtml5ParserEnabled' => true,
+                // Page numbers are stamped through the canvas API below, so the document never
+                // needs to run PHP.
+                'isPhpEnabled' => false,
+            ]);
+
+        $pdf->render();
+
+        $dompdf = $pdf->getDomPDF();
+        $canvas = $dompdf->getCanvas();
+        $metrics = $dompdf->getFontMetrics();
+        $text = 'Page {PAGE_NUM} of {PAGE_COUNT}';
+        $font = $metrics->getFont('DejaVu Sans', 'normal');
+        $width = $metrics->getTextWidth($text, $font, 7);
+        $canvas->page_text($canvas->get_width() - $width - 28, $canvas->get_height() - 24, $text, $font, 7, [0.42, 0.45, 0.5]);
+
+        $code = preg_replace('/[^A-Za-z0-9_-]+/', '', (string) $faculty->faculty_code) ?: (string) $faculty->pk;
+
+        return $pdf->download('Faculty_Change_History_'.$code.'_'.date('YmdHis').'.pdf');
+    }
+
+    /**
+     * The history carries earlier bank, PAN and contact values, so its print and PDF are logged
+     * like the module's other ways out (see excelExportFaculty()).
+     */
+    private function logFacultyHistoryExport(FacultyMaster $faculty, string $format): void
+    {
+        Log::info('Faculty change history export', \App\Support\LogSafe::context([
+            'actor' => optional(auth()->user())->getKey(),
+            'slug' => 'faculty_change_history',
+            'faculty' => $faculty->pk,
+            'format' => $format,
+            'ip' => request()->ip(),
+        ]));
     }
 
     /**

@@ -574,6 +574,10 @@ Route::middleware(['auth'])->group(function () {
         Route::get('edit/{id}', 'edit')->name('edit');
         Route::post('update', 'update')->name('update');
         Route::get('show/{id}', 'show')->name('show');
+        // Change History of one faculty: all entries, print view, PDF (same access as show).
+        Route::get('history/{id}', 'history')->name('history');
+        Route::get('history/{id}/print', 'historyPrint')->name('history.print');
+        Route::get('history/{id}/pdf', 'historyPdf')->name('history.pdf');
         Route::delete('delete/{id}', 'destroy')->name('destroy');
         // Full-detail workbook (34 columns) - kept, see the controller.
         Route::get('excel-export', 'excelExportFaculty')->name('excel.export');

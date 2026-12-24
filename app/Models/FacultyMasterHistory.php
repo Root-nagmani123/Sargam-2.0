@@ -177,6 +177,51 @@ class FacultyMasterHistory extends Model
     }
 
     /**
+     * The faculty's CURRENT values, keyed and formatted like displayValues(), so the newest
+     * history entry can show what its change led to. Expects $faculty with countryMaster,
+     * stateMaster, districtMaster, cityMaster and facultyExperienceMap loaded; experience rows are
+     * taken in pk order, the order the triggers store them in. $sectorName is
+     * faculty_sector_master.name, resolved by the caller. Read only — writes nothing.
+     *
+     * @return array<string, string|list<string|null>|null>
+     */
+    public static function currentValuesOf(FacultyMaster $faculty, ?string $sectorName): array
+    {
+        $experience = $faculty->facultyExperienceMap->sortBy('pk')->values();
+        $experienceColumns = [
+            'years_of_experience' => 'Years_Of_Experience',
+            'specialization' => 'Specialization',
+            'position_held' => 'Position_hold',
+            'duration' => 'duration',
+            'nature_of_work' => 'Nature_of_Work',
+        ];
+
+        $values = [];
+        foreach (array_keys(self::FIELD_LABELS) as $key) {
+            if (isset($experienceColumns[$key])) {
+                $column = $experienceColumns[$key];
+                $values[$key] = $experience->map(fn ($row) => self::clean($row->{$column}))->all();
+
+                continue;
+            }
+
+            $values[$key] = self::clean(match ($key) {
+                'current_designation' => $faculty->current_designation,
+                'organisation' => $faculty->current_department,
+                'country' => $faculty->countryMaster->country_name ?? null,
+                'state' => $faculty->stateMaster->state_name ?? null,
+                'district' => $faculty->districtMaster->district_name ?? null,
+                'city' => $faculty->cityMaster->city_name ?? null,
+                'permanent_address' => $faculty->Permanent_Address,
+                'current_sector' => $sectorName,
+                default => null,
+            });
+        }
+
+        return $values;
+    }
+
+    /**
      * The changes kept in `field_changes`, in EXTRA_FIELD_LABELS order, as
      * [['label' => ..., 'old' => ?string, 'new' => ?string, 'file' => bool], ...].
      *

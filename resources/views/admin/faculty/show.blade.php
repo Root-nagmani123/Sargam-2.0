@@ -3,15 +3,6 @@
 
 @push('styles')
 <link rel="stylesheet" href="{{ asset('css/master-admin.css') }}?v={{ @filemtime(public_path('css/master-admin.css')) ?: time() }}">
-<style>
-    /* Change History: a changed field's cell. custom.css paints every .programme-dt-table cell
-       white (`tbody td { background: #fff }`), which hides Bootstrap's .table-warning. */
-    .mst-page .programme-dt-table tbody td.fh-changed,
-    .mst-page .programme-dt-table tbody tr:hover td.fh-changed {
-        background: #fff3cd !important;
-        box-shadow: none;
-    }
-</style>
 @endpush
 
 @section('setup_content')
@@ -322,76 +313,46 @@
         </div>
     </section>
 
-    {{-- Change History: rows from faculty_master_history, written when the Faculty edit form
-         changes a tracked field. Each row is the record as it was BEFORE the change made on that
-         date; the cards above show the current values. Highlighted cells are the fields that
-         were changed. Experience cells list one value per experience row, numbered as in
-         Experience Details. --}}
+    {{-- Change History: the latest changes made through the Faculty edit form, as a timeline
+         (FacultyController::facultyHistoryEntries()). Each change lists only the fields it
+         modified, with the value before and after. View All History, Print History and
+         Download PDF cover every change. --}}
     <section class="mst-card">
-        <h3 class="mst-card__title">Change History</h3>
-        @if(($history ?? collect())->isEmpty())
+        <div class="d-flex flex-wrap align-items-start justify-content-between gap-2 mb-3">
+            <div>
+                <h3 class="mst-card__title mb-1">Change History</h3>
+                @if($historyEntries->isNotEmpty())
+                    <div class="small text-muted">
+                        {{ $historyHasMore ? 'Latest '.$historyEntries->count().' changes' : 'All recorded changes' }}
+                    </div>
+                @endif
+            </div>
+            @if($historyEntries->isNotEmpty())
+                <div class="d-flex flex-wrap gap-2 no-print">
+                    <a href="{{ route('faculty.history', ['id' => encrypt($faculty->pk)]) }}"
+                       class="btn btn-sm btn-outline-primary d-inline-flex align-items-center gap-1">
+                        <span>View All History</span>
+                        <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                    </a>
+                    <a href="{{ route('faculty.history.print', ['id' => encrypt($faculty->pk)]) }}"
+                       target="_blank" rel="noopener"
+                       class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1">
+                        <i class="bi bi-printer" aria-hidden="true"></i>
+                        <span>Print History</span>
+                    </a>
+                    <a href="{{ route('faculty.history.pdf', ['id' => encrypt($faculty->pk)]) }}"
+                       class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-1">
+                        <i class="bi bi-file-earmark-pdf" aria-hidden="true"></i>
+                        <span>Download PDF</span>
+                    </a>
+                </div>
+            @endif
+        </div>
+
+        @if($historyEntries->isEmpty())
             <div class="ds-empty-state">No changes recorded.</div>
         @else
-            <p class="small text-muted mb-2">
-                Each row shows the values before the change made on that date. Highlighted cells
-                were changed. Current values are shown above.
-            </p>
-            <div class="programme-dt-panel">
-                <div class="table-responsive">
-                    <table class="table table-bordered align-middle mb-0 w-100 programme-dt-table">
-                        <thead>
-                            <tr>
-                                <th scope="col" class="text-nowrap">Changed On</th>
-                                <th scope="col">Changed By</th>
-                                @foreach(\App\Models\FacultyMasterHistory::FIELD_LABELS as $label)
-                                    <th scope="col">{{ $label }}</th>
-                                @endforeach
-                                <th scope="col">Other Changes (previous value)</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach($history as $row)
-                                @php $changed = $row->changedFieldList(); @endphp
-                                <tr>
-                                    <td class="text-nowrap">{{ optional($row->changed_at)->format('d-m-Y H:i') }}</td>
-                                    <td>{{ $row->changedByName() ?? '-' }}</td>
-                                    @foreach(array_keys(\App\Models\FacultyMasterHistory::FIELD_LABELS) as $key)
-                                        @php $value = $row->beforeValues[$key] ?? null; @endphp
-                                        <td class="{{ in_array($key, $changed, true) ? 'fh-changed fw-semibold' : '' }}">
-                                            @if(in_array($key, $row->unknownFields, true))
-                                                <span class="text-muted fw-normal fst-italic">Not recorded</span>
-                                            @elseif(is_array($value))
-                                                @forelse($value as $i => $item)
-                                                    <div class="text-nowrap">{{ count($value) > 1 ? ($i + 1).'. ' : '' }}{{ filled($item) ? $item : '-' }}</div>
-                                                @empty
-                                                    -
-                                                @endforelse
-                                            @else
-                                                {{ filled($value) ? $value : '-' }}
-                                            @endif
-                                        </td>
-                                    @endforeach
-                                    @php $extra = $row->extraChanges(); @endphp
-                                    <td class="{{ $extra ? 'fh-changed' : '' }}">
-                                        @forelse($extra as $change)
-                                            <div class="text-nowrap">
-                                                <span class="fw-semibold">{{ $change['label'] }}:</span>
-                                                @if($change['file'])
-                                                    {{ $change['old'] === null ? 'none before' : ($change['new'] === null ? 'had a file (removed)' : 'had a file (replaced)') }}
-                                                @else
-                                                    {{ $change['old'] ?? '-' }}
-                                                @endif
-                                            </div>
-                                        @empty
-                                            -
-                                        @endforelse
-                                    </td>
-                                </tr>
-                            @endforeach
-                        </tbody>
-                    </table>
-                </div>
-            </div>
+            @include('admin.faculty.partials.history-timeline', ['entries' => $historyEntries])
         @endif
     </section>
 </div>
