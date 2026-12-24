@@ -13,7 +13,7 @@ use Modules\GuestTaClaim\Http\Controllers\ReportController;
 
 Route::group(['middleware' => ['web', 'auth'], 'prefix' => 'guest-ta-claim', 'as' => 'guest-ta-claim.'], function () {
 
-        Route::middleware('gtc.can:claim.create|claim.forward|cc.approve|acc.view|acc.pay')->group(function () {
+        Route::middleware('gtc.can:claim.create|claim.edit|claim.forward|claim.report|cc.approve|acc.view|acc.pay|export|perm.manage')->group(function () {
             Route::get('/', DashboardController::class)->name('dashboard');
         });
         // TA & Training
@@ -53,17 +53,16 @@ Route::group(['middleware' => ['web', 'auth'], 'prefix' => 'guest-ta-claim', 'as
         });
 
         // Accounts
-       
-        // Route::get('payments', [PaymentController::class, 'index'])->middleware('gtc.can:acc.view|acc.pay')->name('payments.index');
-        // Route::post('claims/{claim}/pay', [PaymentController::class, 'pay'])->middleware('gtc.can:acc.pay')->name('claims.pay');
+        Route::get('payments', [PaymentController::class, 'index'])->middleware('gtc.can:acc.view|acc.pay')->name('payments.index');
+        Route::middleware('gtc.can:acc.pay')->group(function () {
+            Route::post('claims/{claim}/pay', [PaymentController::class, 'pay'])->name('claims.pay');
+            Route::post('claims/{claim}/accounts-return', [PaymentController::class, 'return'])->name('claims.accounts-return');
+        });
 
         // Reports
         Route::middleware('gtc.can:claim.report|acc.view|acc.pay')->group(function () {
             Route::get('reports', [ReportController::class, 'index'])->name('reports.index');
             Route::get('claims/{claim}/report', [ReportController::class, 'show'])->name('claims.report');
-            Route::get('payments', [PaymentController::class, 'index'])->name('payments.index');
-            Route::post('claims/{claim}/pay', [PaymentController::class, 'pay'])->name('claims.pay');
-            Route::post('claims/{claim}/accounts-return', [PaymentController::class, 'return'])->name('claims.accounts-return');
         });
 
         Route::get('export/{type}', ExportController::class)

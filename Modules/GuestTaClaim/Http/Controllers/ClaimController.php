@@ -31,8 +31,8 @@ class ClaimController extends Controller
     public function index(Request $request)
     {
         $tab = $request->query('tab', 'all');
-        $base = Claim::query();
-   
+        $base = Claim::visibleTo(auth()->user());
+
         
         $counts = (clone $base)->selectRaw('status, count(*) as n')->groupBy('status')->pluck('n', 'status');
         $claims = (clone $base) 
