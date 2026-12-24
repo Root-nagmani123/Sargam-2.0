@@ -9,6 +9,7 @@ use Modules\GuestTaClaim\Http\Requests\DecisionRequest;
 use Modules\GuestTaClaim\Http\Requests\PayRequest;
 use Modules\GuestTaClaim\Models\Claim;
 use Modules\GuestTaClaim\Services\ClaimWorkflowService;
+use Modules\GuestTaClaim\Support\Format;
 
 class PaymentController extends Controller
 {
@@ -31,6 +32,12 @@ class PaymentController extends Controller
         ];
 
         return view('guesttaclaim::payments.index', compact('claims', 'tab', 'counts'));
+    }
+
+    /** The module script as a real JavaScript response, so the page loads it with <script src> instead of unescaped inline output. */
+    public function script()
+    {
+        return response(Format::js(), 200, ['Content-Type' => 'application/javascript; charset=UTF-8']);
     }
 
     public function pay(PayRequest $request, Claim $claim)

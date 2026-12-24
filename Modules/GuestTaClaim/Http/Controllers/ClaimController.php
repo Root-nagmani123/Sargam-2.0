@@ -3,6 +3,7 @@
 namespace Modules\GuestTaClaim\Http\Controllers;
 
 use DomainException;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use App\Models\FacultyMaster;
@@ -22,6 +23,9 @@ use Modules\GuestTaClaim\Services\ClaimWorkflowService;
 
 class ClaimController extends Controller
 {
+    /** Most claims one TA Bill takes; also the claims-list page size when filtered to one course. */
+    public const TA_BILL_MAX_CLAIMS = 100;
+
     public function __construct(
         protected TimetableProvider $timetable,
         protected ClaimWorkflowService $workflow,
@@ -29,17 +33,61 @@ class ClaimController extends Controller
 
     public function index(Request $request)
     {
-        $tab = $request->query('tab', 'all');
-        // $base = Claim::visibleTo(auth()->user());
-        $base = Claim::query();
-   
-        
-        $counts = (clone $base)->selectRaw('status, count(*) as n')->groupBy('status')->pluck('n', 'status');
-        $claims = (clone $base) 
-            ->when($tab !== 'all' && ClaimStatus::tryFrom($tab), fn ($q) => $q->where('status', $tab))
-            ->latest('id')->paginate(25)->withQueryString();
+        $tab = $request->query('tab');
+        $tab = is_string($tab) ? $tab : 'all';
+        $course = $request->query('course');
+        $course = is_string($course) && $course !== '' ? $course : null;
+        $base = Claim::visibleTo(auth()->user());
+        $courses = (clone $base)->select('course_id', 'course_name')->distinct()->orderBy('course_name')->get();
+        $base->when($course, fn ($q) => $q->where('course_id', $course));
 
-        return view('guesttaclaim::claims.index', compact('claims', 'counts', 'tab'));
+        $counts = (clone $base)->selectRaw('status, count(*) as n')->groupBy('status')->pluck('n', 'status');
+        // One course fits on one page (up to the TA Bill limit), so all its claims can be selected together.
+        $claims = (clone $base)
+            ->when($tab !== 'all' && ClaimStatus::tryFrom($tab), fn ($q) => $q->where('status', $tab))
+            ->latest('id')->paginate($course ? self::TA_BILL_MAX_CLAIMS : 25)->withQueryString();
+
+        return view('guesttaclaim::claims.index', compact('claims', 'counts', 'tab', 'courses', 'course'));
+    }
+
+    public function generateTaBill(Request $request)
+    {
+        $data = $request->validate([
+            'claim_ids' => ['required', 'array', 'min:1', 'max:'.self::TA_BILL_MAX_CLAIMS],
+            'claim_ids.*' => ['required', 'integer', 'distinct'],
+        ]);
+
+        // visibleTo() in the same query: a claim the user may not view is simply missing.
+        $claimsById = Claim::visibleTo(auth()->user())
+            ->whereIn('id', $data['claim_ids'])
+            ->with(['sessions' => fn ($query) => $query->where('status', 'taken')])
+            ->get()
+            ->keyBy('id');
+        if ($claimsById->count() !== count($data['claim_ids'])) {
+            throw ValidationException::withMessages([
+                'claim_ids' => 'One or more selected claims could not be found.',
+            ]);
+        }
+
+        $claims = collect($data['claim_ids'])->map(fn ($claimId) => $claimsById->get($claimId));
+
+        if ($claims->contains(fn (Claim $claim) => ! $claim->status->canGoOnTaBill())) {
+            throw ValidationException::withMessages([
+                'claim_ids' => 'Draft and returned claims cannot go on a TA Bill.',
+            ]);
+        }
+
+        if ($claims->pluck('course_id')->unique()->count() !== 1) {
+            throw ValidationException::withMessages([
+                'claim_ids' => 'Select claims from the same course to generate a TA Bill.',
+            ]);
+        }
+
+        $courseName = $claims->first()->course_name;
+
+        return Pdf::loadView('guesttaclaim::claims.bulk-ta-bill', compact('claims', 'courseName'))
+            ->setPaper('a4', 'portrait')
+            ->download('guest-ta-bill-'.now()->format('Ymd-His').'.pdf');
     }
 
     /** Step 1: course + dates, faculty-wise guest sessions. */
