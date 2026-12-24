@@ -82,13 +82,42 @@ class DashboardCard extends Model
             'pending_feedback' => $isOtUser,
             'total_sessions' => $faculty,
             'total_feedback' => $faculty,
-            'my_counsellees' => $faculty,
-            'house_wise_details' => $faculty,
+            // Only a faculty who actually has such a group on a running course.
+            'my_counsellees' => $faculty && self::facultyHasGroupOnRunningCourse(['%counsel%', '%tutor%']),
+            'house_wise_details' => $faculty && self::facultyHasGroupOnRunningCourse(['%house%']),
             'whos_who' => $faculty,
             // The academy scope refuses trainees (PR #334 F-047).
             'academic_timetable' => $faculty && ! $isOtUser,
             'my_timetable' => $faculty || $isOtUser,
         ];
+    }
+
+    /**
+     * Whether the logged-in faculty is mapped (Course Group Mapping) to a group whose
+     * type matches one of $typeNameLikes on a running course: the same groups
+     * UserController::facultyGroupMappings(..., true) counts for these cards.
+     */
+    public static function facultyHasGroupOnRunningCourse(array $typeNameLikes): bool
+    {
+        $facultyPk = get_auth_faculty_master_pk();
+        if (! $facultyPk) {
+            return false;
+        }
+
+        return DB::table('group_type_master_course_master_map as g')
+            ->join('course_group_type_master as t', 't.pk', '=', 'g.type_name')
+            ->join('course_master as c', 'c.pk', '=', 'g.course_name')
+            ->where('g.facility_id', $facultyPk)
+            ->where('g.active_inactive', 1)
+            ->where('t.active_inactive', 1)
+            ->where(function ($q) use ($typeNameLikes) {
+                foreach ($typeNameLikes as $like) {
+                    $q->orWhereRaw('LOWER(t.type_name) LIKE ?', [$like]);
+                }
+            })
+            ->where('c.active_inactive', 1)
+            ->where(fn ($q) => $q->whereNull('c.end_date')->orWhereDate('c.end_date', '>=', now()->toDateString()))
+            ->exists();
     }
 
     /** Ids of the modules where $roleIds have at least one card the logged-in user can see. */

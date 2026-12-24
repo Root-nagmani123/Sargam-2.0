@@ -116,6 +116,15 @@
                     </div>
                 </div>
 
+                {{-- One OT, when opened from the OT/ Participants List's Pending Feedback count. --}}
+                <div class="d-flex flex-wrap align-items-center gap-2 mt-3 {{ ($prefill['student_pk'] ?? '') !== '' ? '' : 'd-none' }}" id="studentFilterChip">
+                    <span class="small fw-semibold text-body-secondary text-uppercase letter-spacing-tight">OT</span>
+                    <span class="badge rounded-1 bg-primary-subtle text-primary border border-primary border-opacity-25 d-inline-flex align-items-center gap-2 px-2 py-1 fs-6 fw-semibold">
+                        <span id="studentFilterLabel">{{ $prefill['student_label'] ?? '' }}</span>
+                        <button type="button" class="btn-close btn-close-sm" id="clearStudentFilter" aria-label="Show all OTs" style="font-size: .6rem;"></button>
+                    </span>
+                </div>
+
                 <hr class="border-secondary border-opacity-25 my-4">
 
                 <!-- Summary + exports -->
@@ -579,6 +588,14 @@
             var sortBy = 'student_name';
             var sortDir = 'asc';
             var searchTerm = '';
+            // Filters carried in the URL (OT/ Participants List link); null otherwise.
+            var urlPrefill = @json($prefill ?? null);
+            var studentPk = (urlPrefill && urlPrefill.student_pk) || '';
+
+            function clearStudentFilter() {
+                studentPk = '';
+                $('#studentFilterChip').addClass('d-none');
+            }
 
             function loadGroupedData(page) {
                 page = page || 1;
@@ -595,7 +612,8 @@
                     per_page: perPage,
                     sort_by: sortBy,
                     sort_dir: sortDir,
-                    search: searchTerm
+                    search: searchTerm,
+                    student_pk: studentPk
                 };
 
                 $('#studentAccordionContainer').html(
@@ -885,8 +903,14 @@
 
                 $('#filter_from_date, #filter_to_date').val('');
                 $('#filter_feedback_state').val('not_given');
+                clearStudentFilter();
 
                 loadGroupedData();
+            });
+
+            $('#clearStudentFilter').on('click', function() {
+                clearStudentFilter();
+                loadGroupedData(1);
             });
 
             // Course change handler - Load sessions for selected course & reload data
@@ -978,7 +1002,8 @@
                     from_date: $('#filter_from_date').val(),
                     to_date: $('#filter_to_date').val(),
                     course_type: currentTab,
-                    filter_feedback_state: $('#filter_feedback_state').val()
+                    filter_feedback_state: $('#filter_feedback_state').val(),
+                    student_pk: studentPk
                 };
 
                 $.each(filters, function(key, value) {
@@ -1016,7 +1041,8 @@
                     from_date: $('#filter_from_date').val(),
                     to_date: $('#filter_to_date').val(),
                     course_type: currentTab,
-                    filter_feedback_state: $('#filter_feedback_state').val()
+                    filter_feedback_state: $('#filter_feedback_state').val(),
+                    student_pk: studentPk
                 });
                 window.open("{{ $pr['print'] }}?" + params, '_blank');
             });
@@ -1024,10 +1050,22 @@
             // ── Initial Load ──
             // Active tab + course list; pre-selected course triggers change → loads sessions + data
             var activeCourseId = '{{ $activeCourse ?? '' }}';
-            switchCourseList('active', activeCourseId);
+            if (urlPrefill) {
+                // Opened with filters (OT/ Participants List): show them, then load once —
+                // the course change below loads the data (and the course's sessions).
+                if (urlPrefill.course_type === 'archive') {
+                    $('#course_scope_archive').prop('checked', true);
+                }
+                $('#filter_from_date').val(urlPrefill.from_date || '');
+                $('#filter_to_date').val(urlPrefill.to_date || '');
+                $('#filter_feedback_state').val(urlPrefill.filter_feedback_state || 'not_given');
+                switchCourseList(urlPrefill.course_type === 'archive' ? 'archive' : 'active', urlPrefill.course_pk || '');
+            } else {
+                switchCourseList('active', activeCourseId);
 
-            if (!activeCourseId) {
-                loadGroupedData();
+                if (!activeCourseId) {
+                    loadGroupedData();
+                }
             }
 
             console.log('Ready - Pending Feedback with Accordion View');

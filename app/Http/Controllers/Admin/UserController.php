@@ -92,6 +92,9 @@ class UserController extends Controller
     /** Notices per page on the dashboard feed. */
     private const NOTICE_FEED_PER_PAGE = 10;
 
+    /** "My Counsellees / Tutor": a faculty's Counsellor Group AND Tutor Group students. */
+    private const COUNSELLEE_GROUP_TYPES = ['%counsel%', '%tutor%'];
+
     /**
      * The courses that are running right now — flagged active in the master AND
      * not past their end date. One definition for the faculty dashboard's three
@@ -608,6 +611,12 @@ class UserController extends Controller
         // showed a plain Faculty coordinator 0 while the page they opened listed their
         // full roster, because that helper returns [-1] for a role with no mapped courses.
         $totalStudents = $once(function () use ($facultyPk, $isStudentOT) {
+            // A training admin oversees every course whatever else they hold, and $studentsLink
+            // below opens that whole roster for them — so count it first. A Faculty +
+            // Training-Induction login read 0 (own ended course) against a page of 651.
+            if (! $isStudentOT && $this->isTrainingAdmin()) {
+                return $this->dashboardTotalStudentsCount([]);
+            }
             if (is_faculty_portal_user()) {
                 $pk = $facultyPk();
                 if (! $pk) {
@@ -699,7 +708,7 @@ class UserController extends Controller
             'my_timetable'            => ['link' => $isOtUser ? route('calendar.ot.index') : route('calendar.index')],
             // Both open the OT / Participants list — the second ordered by House so it
             // opens house-wise, with the page's House filter to narrow to one.
-            'my_counsellees'          => ['count' => fn () => ($pk = $facultyPk()) ? $this->facultyGroupStudentCount($pk, '%counsel%', true) : 0,                          'link' => route('admin.dashboard.ot-participants', ['view' => 'counsellees'])],
+            'my_counsellees'          => ['count' => fn () => ($pk = $facultyPk()) ? $this->facultyGroupStudentCount($pk, self::COUNSELLEE_GROUP_TYPES, true) : 0,                          'link' => route('admin.dashboard.ot-participants', ['view' => 'counsellees'])],
             'house_wise_details'      => ['count' => fn () => ($pk = $facultyPk()) ? $this->facultyGroupStudentCount($pk, '%house%', true) : 0,                               'link' => route('admin.dashboard.ot-participants', ['view' => 'house'])],
             // No count: Who's Who opens on a course picker, so there is no single
             // number the tile could honestly show — same as the timetable cards.
@@ -787,7 +796,7 @@ class UserController extends Controller
      */
     private function facultyGroupRows(
         int $facultyPk,
-        string $typeNameLike,
+        string|array $typeNameLike,
         string $labelProperty,
         bool $currentCoursesOnly = false
     ): \Illuminate\Support\Collection
@@ -851,6 +860,10 @@ class UserController extends Controller
             if ($labelProperty === 'counsellor_group_name') {
                 $row->cadre_name = $row->counsellor_group_name;
             }
+            // The group's own faculty (this viewer) for the Counsellor / Tutor or House
+            // Group Faculty column, which otherwise read N/A on these card views.
+            $groupFaculty = $membership->groupTypeMasterCourseMasterMap->Faculty->full_name ?? null;
+            $row->{$labelProperty === 'counsellor_group_name' ? 'counsellor_name' : 'house_faculty_name'} = $groupFaculty;
             $uid = $student->user_id ?? null;
             $row->house_name = ($uid && isset($houseByUser[$uid])) ? $houseByUser[$uid] : null;
             $row->source = 'faculty_group';
@@ -868,11 +881,15 @@ class UserController extends Controller
      *
      * @return \Illuminate\Support\Collection<int, \stdClass>  pk, group_name, course_pk
      */
-    private function facultyGroupMappings(int $facultyPk, string $typeNameLike, bool $currentCoursesOnly): \Illuminate\Support\Collection
+    private function facultyGroupMappings(int $facultyPk, string|array $typeNameLike, bool $currentCoursesOnly): \Illuminate\Support\Collection
     {
         $groupTypeIds = DB::table('course_group_type_master')
             ->where('active_inactive', 1)
-            ->whereRaw('LOWER(type_name) LIKE ?', [$typeNameLike])
+            ->where(function ($q) use ($typeNameLike) {
+                foreach ((array) $typeNameLike as $like) {
+                    $q->orWhereRaw('LOWER(type_name) LIKE ?', [$like]);
+                }
+            })
             ->pluck('pk');
 
         if ($groupTypeIds->isEmpty()) {
@@ -898,7 +915,7 @@ class UserController extends Controller
      * count it (PR #334 F-010). Same mappings, same active membership filter,
      * and the same "student row must exist" rule the rows apply.
      */
-    private function facultyGroupStudentCount(int $facultyPk, string $typeNameLike, bool $currentCoursesOnly = false): int
+    private function facultyGroupStudentCount(int $facultyPk, string|array $typeNameLike, bool $currentCoursesOnly = false): int
     {
         $mappingPks = $this->facultyGroupMappings($facultyPk, $typeNameLike, $currentCoursesOnly)->pluck('pk');
 
@@ -2213,7 +2230,20 @@ class UserController extends Controller
             'status' => $archive ? 'archive' : 'active',
         ];
 
-        return view('admin.dashboard.student_list', compact('students', 'presentStudents', 'absentStudents', 'availableCourses', 'courseOptions', 'counsellorTypes', 'counsellorFaculties', 'groupNames', 'dutyTypes', 'filters', 'cadreOptions', 'houseOptions', 'sessionOptions', 'topicOptions', 'participantOptions', 'tabCounts', 'cardCounts', 'snapshotDate', 'listTitle'));
+        // "My Counsellees / Tutor" card: the dashboard card's count and link (?view=counsellees),
+        // so both read the same number. null = no such group, card hidden.
+        // Shown on the same rule as the dashboard cards (DashboardCard::facultyHasGroupOnRunningCourse()).
+        $counsellorPk = (int) get_auth_faculty_master_pk();
+        $myCounselleesCount = DashboardCard::facultyHasGroupOnRunningCourse(self::COUNSELLEE_GROUP_TYPES)
+            ? $this->facultyGroupStudentCount($counsellorPk, self::COUNSELLEE_GROUP_TYPES, true)
+            : null;
+        // "House Wise Details" card (the dashboard card's count and link, ?view=house):
+        // only for a faculty mapped to a House Group on a running course; else null, hidden.
+        $houseWiseCount = DashboardCard::facultyHasGroupOnRunningCourse(['%house%'])
+            ? $this->facultyGroupStudentCount($counsellorPk, '%house%', true)
+            : null;
+
+        return view('admin.dashboard.student_list', compact('students', 'presentStudents', 'absentStudents', 'availableCourses', 'courseOptions', 'counsellorTypes', 'counsellorFaculties', 'groupNames', 'dutyTypes', 'filters', 'cadreOptions', 'houseOptions', 'sessionOptions', 'topicOptions', 'participantOptions', 'tabCounts', 'cardCounts', 'snapshotDate', 'listTitle', 'myCounselleesCount', 'houseWiseCount'));
     }
 
     /**
@@ -2268,7 +2298,7 @@ class UserController extends Controller
     private function otParticipantsScopedStudents(int $facultyPk, bool $isCounselleeView)
     {
         return $isCounselleeView
-            ? $this->facultyGroupRows($facultyPk, '%counsel%', 'counsellor_group_name', true)
+            ? $this->facultyGroupRows($facultyPk, self::COUNSELLEE_GROUP_TYPES, 'counsellor_group_name', true)
             : $this->facultyGroupRows($facultyPk, '%house%', 'house_group_name', true);
     }
 
@@ -2407,7 +2437,10 @@ class UserController extends Controller
                     $p->house_groups = [];
                 }
             }
-        } elseif ($ownFacultyPk && ($ownGroups['cadre'] || $ownGroups['house'])) {
+        } elseif ($ownFacultyPk && ($ownGroups['cadre'] || $ownGroups['house'])
+            // The card views' rows already ARE the faculty's own groups; re-narrowing by
+            // Counsellor Group alone dropped every Tutor Group counsellee.
+            && ! $isCounselleeView && ! $isHouseView) {
             $studentPks = $participants->pluck('student_master_pk')->filter()->map(fn ($v) => (int) $v)->unique()->values()->all();
             $own = $this->otParticipantsGroupView($request) === 'house'
                 ? $this->studentPksForHouseFaculty($ownFacultyPk, $studentPks, $coursePks)
@@ -2415,6 +2448,10 @@ class UserController extends Controller
             $participants = $participants
                 ->filter(fn ($p) => isset($own[(int) $p->student_master_pk]))
                 ->values();
+        } elseif ($ownFacultyPk && ! $isHouseView && $this->otParticipantsGroupView($request) === 'house') {
+            // No group of either type: the House tab shows "House not available", not
+            // the whole roster (that is the OT/ Participants Details card, ?scope=course).
+            $participants = collect();
         }
 
         // Cadre Counsellor filter (the dependent dropdown beside Cadre). Resolved
@@ -2595,11 +2632,13 @@ class UserController extends Controller
     }
 
     /**
-     * ?scope=course on the OT participants page: the courses the viewer coordinates, as
-     * strings, when they are a scoped faculty (see otParticipantsScopedFacultyPk()) who
-     * coordinates any; else null, and the param changes nothing. Their default view stays
-     * their own groups (7af832b28); this is the "All course participants" tab beside it,
-     * the set their Total Students card counts.
+     * ?scope=course on the OT participants page: the courses the viewer coordinates, plus
+     * the courses of the groups they own, as strings, when they are a scoped faculty (see
+     * otParticipantsScopedFacultyPk()); else null, and the param changes nothing. Their
+     * default view stays their own groups (7af832b28); this is the "All course
+     * participants" tab beside it, and where the Student List's "OT/ Participants
+     * Details" card opens, so the page lists the roster that card counts. The rows come
+     * from that roster, so these courses only select within it, never widen it.
      *
      * @return array<int, string>|null
      */
@@ -2608,7 +2647,13 @@ class UserController extends Controller
         if ($request->input('scope') !== 'course' || ! ($facultyPk = $this->otParticipantsScopedFacultyPk())) {
             return null;
         }
-        $courses = $this->getCoordinatorCourseIds($facultyPk);
+        $courses = $this->getCoordinatorCourseIds($facultyPk)
+            ->merge(DB::table('group_type_master_course_master_map')
+                ->where('facility_id', $facultyPk)
+                ->where('active_inactive', 1)
+                ->pluck('course_name'))
+            ->filter()
+            ->unique();
 
         return $courses->isEmpty() ? null : $courses->map(fn ($v) => (string) $v)->values()->all();
     }
@@ -2651,7 +2696,11 @@ class UserController extends Controller
         // A viewer whose role reaches only the OTHER group type (a house faculty on
         // the default Cadre view) is moved to the view they actually have data for.
         $other = $view === 'house' ? 'cadre' : 'house';
-        if ($typeScope !== null && empty($typeScope[$view]) && ! empty($typeScope[$other])) {
+        // Never the dashboard card views: their scope is the card's own groups, whatever
+        // $typeScope says. (A Tutor Group sets $typeScope['cadre'] too, through
+        // counsellorGroupTypePks(), so this is a guard rather than a live case.)
+        $isCardView = in_array($request->input('view'), ['counsellees', 'house'], true);
+        if ($typeScope !== null && ! $isCardView && empty($typeScope[$view]) && ! empty($typeScope[$other])) {
             return $other;
         }
 
@@ -2702,7 +2751,7 @@ class UserController extends Controller
      */
     private function otParticipantsGroupColumns(string $view): array
     {
-        $cadre = [['cadre', 'Cadre', 8], ['counsellor', 'Cadre Counsellor', 10]];
+        $cadre = [['cadre', 'Cadre / Group', 8], ['counsellor', 'Counsellor / Tutor', 10]];
         $house = [['house', 'House Group', 9], ['house_faculty', 'House Group Faculty', 11]];
 
         return $view === 'house' ? [...$house, ...$cadre] : [...$cadre, ...$house];
@@ -2739,9 +2788,11 @@ class UserController extends Controller
         // The House Wise Details card (?view=house) keeps its own value so its
         // scope survives; every other House view is the toggle's ?view=house_group,
         // which otParticipantsScopedView() does not treat as the card.
+        // Likewise the My Counsellees / Tutor card (?view=counsellees): pinning it to
+        // 'cadre' lost the card scope and listed nobody.
         $params['view'] = $view === 'house'
             ? ($request->input('view') === 'house' ? 'house' : 'house_group')
-            : 'cadre';
+            : ($request->input('view') === 'counsellees' ? 'counsellees' : 'cadre');
 
         return Request::create($request->url(), 'GET', $params);
     }
@@ -2988,15 +3039,26 @@ class UserController extends Controller
      * Matched by NAME, not a hard-coded pk, so a rename to e.g. "Cadre
      * Counsellor Group" keeps working.
      *
+     * With $includeTutor (the default) the Tutor Group types follow, AFTER the counsellor
+     * ones: the page's "Counsellor / Tutor" pair, its filter and a faculty's own-group
+     * scope cover tutors too (running courses carry Tutor Groups, not Counsellor Groups).
+     * The order is the tie-break in resolveParticipantGroupRows(): counsellor first.
+     * Without it, counsellor types only: the cadre resolution, where a tutor group
+     * name ("O") is no cadre.
+     *
      * @return array<int, int|string>  course_group_type_master pks (empty = don't restrict)
      */
-    private function counsellorGroupTypePks(): array
+    private function counsellorGroupTypePks(bool $includeTutor = true): array
     {
-        return DB::table('course_group_type_master')
+        $pks = fn (string $like) => DB::table('course_group_type_master')
             ->where('active_inactive', 1)
-            ->where('type_name', 'like', '%counsellor%')
+            ->where('type_name', 'like', $like)
             ->pluck('pk')
             ->all();
+
+        return $includeTutor
+            ? array_values(array_unique([...$pks('%counsellor%'), ...$pks('%tutor%')]))
+            : $pks('%counsellor%');
     }
 
     /**
@@ -3060,8 +3122,13 @@ class UserController extends Controller
             ->where('gmap.group_name', '<>', '')
             ->where('scg.active_inactive', 1)
             ->where('gmap.active_inactive', 1)
-            // Faculty-bearing groups first, then the earliest mapping — see above.
+            // Faculty-bearing groups first, then the earlier type in $typePks (a
+            // Counsellor Group before a Tutor Group), then the earliest mapping.
             ->orderByRaw('CASE WHEN fm.pk IS NULL THEN 1 ELSE 0 END')
+            ->when(count($typePks) > 1, fn ($q) => $q->orderByRaw(
+                'FIELD(gmap.type_name, ' . implode(',', array_fill(0, count($typePks), '?')) . ')',
+                array_values(array_map('strval', $typePks))
+            ))
             ->orderBy('gmap.pk')
             ->get([
                 'scg.student_master_pk as spk',
@@ -3252,7 +3319,7 @@ class UserController extends Controller
             ->whereIn('sm.pk', $studentPks)
             ->pluck('cad.cadre_name', 'sm.pk');
 
-        $groups = $this->resolveParticipantGroupRows($studentPks, $this->counsellorGroupTypePks());
+        $groups = $this->resolveParticipantGroupRows($studentPks, $this->counsellorGroupTypePks(false));
 
         // Normalise each raw counsellor group_name to its cadre_master spelling.
         $normalise = $this->cadreNameNormaliser($studentPks);
@@ -3779,6 +3846,17 @@ class UserController extends Controller
             || $this->isTrainingAdmin()
             || is_faculty_portal_user()
             || ($facultyPk && ! hasRole('Student-OT'));
+    }
+
+    /**
+     * otParticipantRosterPks() for Pending Feedback – Students (FeedbackController), so a
+     * faculty sees the pending feedback of the same OTs this list shows them.
+     *
+     * @return array<int, true>|null
+     */
+    public function otParticipantRosterStudentPks(): ?array
+    {
+        return $this->otParticipantRosterPks();
     }
 
     /** Memoised otParticipantRosterPks() result; null is a meaningful value here. */
@@ -4329,7 +4407,10 @@ class UserController extends Controller
         // The search box narrows the export exactly as it narrows the table.
         $rows = $this->otParticipantsApplySearch($viewRequest, $rows, $rowMeta);
 
-        $exportData = $this->otParticipantsExportData($rows, $rowMeta, $groupView, $this->otParticipantsHouseRoomFallback($viewRequest));
+        $exportData = $this->otParticipantsExportData($rows, $rowMeta, $groupView, $this->otParticipantsHouseRoomFallback($viewRequest),
+            array_map(fn ($c) => $c['count'], $this->otParticipantPendingFeedback($viewRequest, $rows)));
+        // Only the columns switched on in the page's Column Visibility.
+        $exportData = $this->otParticipantsPickColumns($exportData, $request);
 
         $timestamp = now()->format('Ymd_His');
         $fileBase = "ot_participants_{$timestamp}";
@@ -4408,33 +4489,36 @@ class UserController extends Controller
      *
      * @return array{headings: array<int, string>, rows: array<int, array<int, string>>, widths: array<int, int>}
      */
-    private function otParticipantsExportData($rows, array $rowMeta, string $groupView = 'cadre', bool $roomFallback = false): array
+    private function otParticipantsExportData($rows, array $rowMeta, string $groupView = 'cadre', bool $roomFallback = false, array $pendingFeedback = []): array
     {
         // All four group columns, the active view's pair first — headings and
         // row cells both come from this list, so they cannot drift apart.
         $groupColumns = $this->otParticipantsGroupColumns($groupView);
 
-        // Heading, then the relative width it gets in the PDF. Text columns need
-        // the room; the count columns hold two characters and stay narrow.
+        // Heading, then the relative width it gets in the PDF, then the grid's
+        // data key (what the page's Column Visibility sends back). Text columns
+        // need the room; the count columns hold two characters and stay narrow.
         $columns = [
-            ['S. No.', 3],
-            ['OT Code', 5],
-            ['Name', 13],
-            ['Email', 17],
-            ['Mobile No', 8],
-            ['User Name', 10],
-            ...array_map(fn ($c) => [$c[1], $c[2]], $groupColumns),
-            ['MDO Duty', 5],
-            ['Duty Type', 7],
-            ['Medical Exemption', 6],
-            ['PT Exemption', 5],
-            ['Stationed Leave', 5],
-            ['Notice/Memo', 5],
-            ['Discipline Memo', 5],
-            ['Comments/ Feedbacks', 5],
+            ['S. No.', 3, 's_no'],
+            ['OT Code', 5, 'ot_code'],
+            ['Name', 13, 'name'],
+            ['Pending Feedback', 5, 'pending_feedback'],
+            ['Email', 17, 'email'],
+            ['Mobile No', 8, 'mobile'],
+            ['User Name', 10, 'user_name'],
+            ...array_map(fn ($c) => [$c[1], $c[2], $c[0]], $groupColumns),
+            ['MDO Duty', 5, 'duty_count'],
+            ['Duty Type', 7, 'duty_type'],
+            ['Medical Exemption', 6, 'medical'],
+            ['PT Exemption', 5, 'pt'],
+            ['Stationed Leave', 5, 'stationed'],
+            ['Notice/Memo', 5, 'notice_memo'],
+            ['Discipline Memo', 5, 'discipline_memo'],
+            ['Comments/ Feedbacks', 5, 'comments'],
         ];
         $headings = array_column($columns, 0);
         $widths = array_column($columns, 1);
+        $keys = array_column($columns, 2);
 
         // Counts for the whole exported set, in one query.
         $commentCounts = $this->otParticipantCommentCounts(
@@ -4466,6 +4550,7 @@ class UserController extends Controller
                 $index + 1,
                 (string) ($s->generated_OT_code ?: 'N/A'),
                 (string) ($name ?: 'N/A'),
+                $count($pendingFeedback[(int) $p->student_master_pk] ?? 0),
                 (string) ($s->email ?: 'N/A'),
                 (string) ($s->contact_no ?: 'N/A'),
                 (string) ($s->user_id ?: 'N/A'),
@@ -4481,7 +4566,40 @@ class UserController extends Controller
             ];
         }
 
-        return ['headings' => $headings, 'rows' => $out, 'widths' => $widths];
+        return ['headings' => $headings, 'rows' => $out, 'widths' => $widths, 'keys' => $keys];
+    }
+
+    /**
+     * Narrow the export to the columns the viewer has switched on in Column
+     * Visibility. The page sends their data keys as `visible_columns`
+     * (comma-separated); unknown keys are ignored and the file keeps its own
+     * column order. Absent, malformed or matching nothing → every column, so a
+     * bookmarked or hand-built export URL still downloads the full list.
+     *
+     * @param  array{headings: array<int, string>, rows: array<int, array<int, mixed>>, widths: array<int, int>, keys: array<int, string>}  $exportData
+     * @return array{headings: array<int, string>, rows: array<int, array<int, mixed>>, widths: array<int, int>, keys: array<int, string>}
+     */
+    private function otParticipantsPickColumns(array $exportData, Request $request): array
+    {
+        $raw = $request->input('visible_columns');
+        if (! is_string($raw) || trim($raw) === '') {
+            return $exportData;
+        }
+
+        $wanted = array_flip(array_filter(array_map('trim', explode(',', $raw))));
+        $idx = array_keys(array_filter($exportData['keys'], fn ($k) => isset($wanted[$k])));
+        if ($idx === []) {
+            return $exportData;
+        }
+
+        $pick = fn (array $list) => array_values(array_map(fn ($i) => $list[$i], $idx));
+
+        return [
+            'headings' => $pick($exportData['headings']),
+            'widths' => $pick($exportData['widths']),
+            'keys' => $pick($exportData['keys']),
+            'rows' => array_map($pick, $exportData['rows']),
+        ];
     }
 
     /**
@@ -4501,11 +4619,11 @@ class UserController extends Controller
             $parts[] = 'Course: ' . ($course->course_name ?? $in('course_id'));
         }
         if ($in('cadre') !== '') {
-            $parts[] = 'Cadre: ' . $in('cadre');
+            $parts[] = 'Cadre / Group: ' . $in('cadre');
         }
         if ($in('counsellor_faculty') !== '') {
             $name = DB::table('faculty_master')->where('pk', (int) $in('counsellor_faculty'))->value('full_name');
-            $parts[] = 'Cadre Counsellor: ' . trim((string) ($name ?: $in('counsellor_faculty')));
+            $parts[] = 'Counsellor / Tutor: ' . trim((string) ($name ?: $in('counsellor_faculty')));
         }
         if ($in('house_group') !== '') {
             $parts[] = 'House Group: ' . $in('house_group');
@@ -4606,10 +4724,11 @@ class UserController extends Controller
 
         // Sorting (S.No / OT Code / Name / Email / the four group columns).
         // Column indexes must track the <thead> order in ot_participants_list.blade.php;
-        // indexes 6–9 are the group columns, whose order depends on the view.
-        $columnMap = [1 => 'ot_code', 2 => 'name', 3 => 'email', 4 => 'mobile', 5 => 'user_name'];
+        // indexes 7–10 are the group columns, whose order depends on the view.
+        // Index 3 is Pending Feedback (not sortable), so the rest start at 4.
+        $columnMap = [1 => 'ot_code', 2 => 'name', 4 => 'email', 5 => 'mobile', 6 => 'user_name'];
         foreach ($this->otParticipantsGroupColumns($this->otParticipantsGroupView($request)) as $i => $c) {
-            $columnMap[6 + $i] = $c[0];
+            $columnMap[7 + $i] = $c[0];
         }
         $orderCol = (int) $request->input('order.0.column', 0);
         $orderDir = strtolower((string) $request->input('order.0.dir', 'asc')) === 'desc' ? 'desc' : 'asc';
@@ -4655,6 +4774,8 @@ class UserController extends Controller
         $commentCounts = $this->otParticipantCommentCounts(
             $paged->pluck('student_master_pk')->filter()->map(fn ($v) => (int) $v)->unique()->values()->all()
         );
+        // Likewise Pending Feedback, for this page only.
+        $pendingFeedback = $this->otParticipantPendingFeedback($request, $paged);
 
         $data = [];
         foreach ($paged as $idx => $p) {
@@ -4694,6 +4815,11 @@ class UserController extends Controller
                 'stationed' => $this->otCountCell($meta['stationed'], $detailUrl.'?section=stationedLeavesSection'.$linkDateQs),
                 'notice_memo' => $this->otCountCell($meta['notice_memo'], $detailUrl.'?section=noticesSection'.$linkDateQs),
                 'discipline_memo' => $this->otCountCell($meta['discipline_memo'], $detailUrl.'?section=memosSection'.$linkDateQs),
+                // Opens Pending Feedback – Students filtered to this OT.
+                'pending_feedback' => $this->otCountCell(
+                    $pendingFeedback[(int) $p->student_master_pk]['count'] ?? 0,
+                    $pendingFeedback[(int) $p->student_master_pk]['url'] ?? null
+                ),
                 // Count links to this participant's own comment history page.
                 'comments' => $this->otCountCell(
                     (int) ($commentCounts[(int) $p->student_master_pk] ?? 0),
@@ -4733,6 +4859,60 @@ class UserController extends Controller
      * as a muted dash; non-zero counts render as a blue badge-style number that,
      * when $url is given, links to the relevant section of the student detail page.
      */
+    /**
+     * Pending feedback per OT on the OT/ Participants List: Feedback Not Given exactly as
+     * Pending Feedback – Students counts it for this viewer, and the link that opens
+     * that page with the same filters — the list's Course (else the OT's one course in
+     * view), its tab, its Time Period, "Not given", and the OT.
+     *
+     * @return array<int, array{count: int, url: string}>  student pk => count and link
+     */
+    private function otParticipantPendingFeedback(Request $request, $rows): array
+    {
+        $in = fn (string $key) => is_scalar($v = $request->input($key)) ? trim((string) $v) : '';
+        $filterCourse = ctype_digit($in('course_id')) ? $in('course_id') : '';
+        $dates = array_filter(['from_date' => $in('from_date'), 'to_date' => $in('to_date')]);
+
+        $byCourse = [];
+        foreach ($rows as $p) {
+            $spk = (int) ($p->student_master_pk ?? 0);
+            if ($spk <= 0) {
+                continue;
+            }
+            $coursePks = array_values(array_unique(array_map('strval', (array) ($p->course_pks ?? []))));
+            $byCourse[$filterCourse !== '' ? $filterCourse : (count($coursePks) === 1 ? $coursePks[0] : '')][] = $spk;
+        }
+        if ($byCourse === []) {
+            return [];
+        }
+
+        // The page's Active / Archive tab must hold the course, or it cannot select it.
+        $today = now()->toDateString();
+        $running = CourseMaster::whereIn('pk', array_filter(array_keys($byCourse)))
+            ->get(['pk', 'active_inactive', 'end_date'])
+            ->mapWithKeys(fn ($c) => [(string) $c->pk => (int) $c->active_inactive === 1 && (! $c->end_date || substr((string) $c->end_date, 0, 10) >= $today)]);
+        $listTab = $request->input('status') === 'archive' ? 'archive' : 'active';
+
+        $feedback = app(FeedbackController::class);
+        $out = [];
+        foreach ($byCourse as $coursePk => $spks) {
+            $coursePk = (string) $coursePk;
+            $params = $dates + ['course_type' => $coursePk === '' ? $listTab : (($running[$coursePk] ?? false) ? 'active' : 'archive')];
+            if ($coursePk !== '') {
+                $params['course_pk'] = $coursePk;
+            }
+            $counts = $feedback->pendingFeedbackNotGivenCounts($spks, $params);
+            foreach (array_unique($spks) as $spk) {
+                $out[$spk] = [
+                    'count' => (int) ($counts[$spk] ?? 0),
+                    'url' => route('admin.feedback.pending.students', $params + ['filter_feedback_state' => 'not_given', 'student_pk' => $spk]),
+                ];
+            }
+        }
+
+        return $out;
+    }
+
     private function otCountCell(int $n, ?string $url = null): string
     {
         if ($n <= 0) {
@@ -6289,16 +6469,13 @@ class UserController extends Controller
         $coordinated = collect($students)->filter(fn ($m) => ($m->is_participant ?? false) === true);
         $rosterRows = $this->applyDashboardStudentListFilters($coordinated, $request, false);
 
-        // Cadre / House coverage of that same roster, for the card's two small
-        // lines: how many of those OTs have a cadre, and how many sit in a House
-        // Group. Resolved with the SAME helpers the OT participants page uses for
-        // its Cadre and House Group columns, so the card and the page it opens can
-        // never report a different number.
-        //
-        // "Has a cadre" is a counsellor-group name OR student_master.cadre_master_pk
-        // (resolveParticipantCadres() keys a student only when one of the two
-        // resolves). "In a House" is at least one House Group row. Both are
-        // headcounts over the roster, so neither can exceed 'total'.
+        // Counsellor / Tutor and House coverage of that same roster, for the card's
+        // two small lines ("In Counsellor / Tutor", "In House"): how many of those OTs
+        // sit in a Counsellor or Tutor Group, and how many in a House Group. Resolved
+        // with the SAME helpers the OT participants page uses for its Counsellor /
+        // Tutor and House Group Faculty columns, so the card and the page it opens can
+        // never report a different number. Each is at least one group row of that
+        // type; both are headcounts over the roster, so neither can exceed 'total'.
         $rosterStudentPks = collect($rosterRows)
             ->pluck('student_master_pk')
             ->filter()
@@ -6306,11 +6483,11 @@ class UserController extends Controller
             ->values()
             ->all();
 
-        $rosterCadres = $this->resolveParticipantCadres($rosterStudentPks);
+        $rosterCounsellorRows = $this->resolveParticipantGroupRows($rosterStudentPks, $this->counsellorGroupTypePks());
         $rosterHouseRows = $this->resolveParticipantGroupRows($rosterStudentPks, $this->houseGroupTypePks());
 
-        // Counted through participantCadreFor() / participantGroupEntriesFor() —
-        // the same per-ROW resolvers the page's columns call — not the raw
+        // Counted through participantGroupEntriesFor() — the same per-ROW
+        // resolver the page's columns call — not the raw
         // byStudent maps. Those maps also carry a student's groups from OTHER
         // courses, which the columns deliberately ignore; reading them here made
         // the card claim 1901 OTs "in cadre" where the page showed 1857 filled
@@ -6339,7 +6516,7 @@ class UserController extends Controller
                 ? count($ownCounselled)
                 : $distinct(
                     collect($rosterRows)->filter(
-                        fn ($m) => trim((string) $this->participantCadreFor($m, $rosterCadres)) !== ''
+                        fn ($m) => ! empty($this->participantGroupEntriesFor($m, $rosterCounsellorRows))
                     )
                 ),
             'house_students' => $ownHoused !== null

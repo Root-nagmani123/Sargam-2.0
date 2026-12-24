@@ -84,6 +84,14 @@
         if (!global.document.body.classList.contains('has-dynamic-sidebar')) {
             return;
         }
+        // Non-persisting expands come from page-load/focus/restore code: never undo the user's saved "closed".
+        if (expanded && persist === false) {
+            try {
+                if (global.localStorage.getItem(STORAGE_KEY) === 'mini-sidebar') {
+                    expanded = false;
+                }
+            } catch (e) { /* ignore */ }
+        }
         var type = expanded ? 'full' : 'mini-sidebar';
         var body = global.document.body;
         var current = body.getAttribute('data-sidebartype');
