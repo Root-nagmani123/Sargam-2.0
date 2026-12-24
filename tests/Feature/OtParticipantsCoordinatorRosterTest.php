@@ -19,17 +19,25 @@ class OtParticipantsCoordinatorRosterTest extends TestCase
     use ReopensRunningCourse;
     use RollsBackAgainstAppDatabase;
 
+    /** Roles that oversee every course: such a login is not "coordinator-only" (its card opens the whole roster). */
+    private const OVERSIGHT_ROLES = ['Super Admin', 'Admin', 'PA', 'Training-Induction', 'Training Induction Admin', 'Training MCTP Admin', 'Training IST'];
+
     /** A Faculty login coordinating a running course that has participants, and mapped to no course group. */
     private function coordinatorOnly(): User
     {
         $noGroup = fn ($q) => $q->whereNotExists(fn ($g) => $g->from('group_type_master_course_master_map as g')
             ->whereColumn('g.facility_id', 'ccm.Coordinator_name')->where('g.active_inactive', 1));
+        $noOversight = fn ($q) => $q->whereNotExists(fn ($o) => $o->from('model_has_roles as om')
+            ->join('roles as orl', 'orl.id', '=', 'om.role_id')
+            ->whereColumn('om.model_id', 'u.pk')->where('om.model_type', User::class)
+            ->whereIn('orl.name', self::OVERSIGHT_ROLES));
         // PR #356 F-016: no dev course runs any more, so reopen one this kind of coordinator has (rolled back).
         $this->ensureRunningCourse(fn ($q) => $q->whereExists(fn ($e) => $noGroup($e->from('course_coordinator_master as ccm')
             ->join('faculty_master as f', 'f.pk', '=', 'ccm.Coordinator_name')
             ->join('user_credentials as u', 'u.user_id', '=', 'f.employee_master_pk')
             ->join('model_has_roles as m', fn ($j) => $j->on('m.model_id', '=', 'u.pk')->where('m.model_type', User::class))
             ->join('roles as r', fn ($j) => $j->on('r.id', '=', 'm.role_id')->where('r.name', 'Faculty'))
+            ->tap($noOversight)
             ->whereColumn('ccm.courses_master_pk', 'c.pk'))));
 
         $faculty = $noGroup(DB::table('course_coordinator_master as ccm')
@@ -41,7 +49,8 @@ class OtParticipantsCoordinatorRosterTest extends TestCase
         foreach ($faculty as $pk) {
             $emp = DB::table('faculty_master')->where('pk', $pk)->value('employee_master_pk');
             $user = $emp ? User::where('user_id', $emp)->first() : null;
-            if ($user && $user->roles->pluck('name')->contains('Faculty')) {
+            $roleNames = $user ? $user->roles->pluck('name') : collect();
+            if ($user && $roleNames->contains('Faculty') && $roleNames->intersect(self::OVERSIGHT_ROLES)->isEmpty()) {
                 return $user;
             }
         }

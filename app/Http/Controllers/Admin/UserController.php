@@ -611,6 +611,12 @@ class UserController extends Controller
         // showed a plain Faculty coordinator 0 while the page they opened listed their
         // full roster, because that helper returns [-1] for a role with no mapped courses.
         $totalStudents = $once(function () use ($facultyPk, $isStudentOT) {
+            // A training admin oversees every course whatever else they hold, and $studentsLink
+            // below opens that whole roster for them — so count it first. A Faculty +
+            // Training-Induction login read 0 (own ended course) against a page of 651.
+            if (! $isStudentOT && $this->isTrainingAdmin()) {
+                return $this->dashboardTotalStudentsCount([]);
+            }
             if (is_faculty_portal_user()) {
                 $pk = $facultyPk();
                 if (! $pk) {
