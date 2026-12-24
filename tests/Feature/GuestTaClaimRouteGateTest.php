@@ -13,6 +13,7 @@ use Tests\TestCase;
 /**
  * Route gates of the Guest TA Claim TA Bill and Accounts routes, through the HTTP kernel:
  * the TA Bill is claim.create only; Mark paid and Accounts return are acc.pay only.
+ * Also checks that the payments list loads the dialogs its Paid / Return buttons open.
  */
 class GuestTaClaimRouteGateTest extends TestCase
 {
@@ -96,6 +97,38 @@ class GuestTaClaimRouteGateTest extends TestCase
         }
 
         $this->assertSame('pending_accounts', DB::table('gtc_claims')->where('id', $a1)->value('status'));
+    }
+
+    public function test_payments_list_loads_the_dialogs_its_paid_and_return_buttons_open(): void
+    {
+        [$a1] = $this->makeClaims();
+        $payUrl = e(route('guest-ta-claim.claims.pay', $a1));
+
+        $html = $this->actingAs($this->login('acc.pay'))
+            ->get(route('guest-ta-claim.payments.index'))
+            ->assertOk()
+            ->getContent();
+
+        // The buttons only work through gtc.js, which opens the element whose id they name.
+        $this->assertStringContainsString('data-url="'.$payUrl.'"', $html);
+        $this->assertStringContainsString('data-gtc-action="gtcPayModal"', $html);
+        $this->assertStringContainsString('data-gtc-action="gtcReturnModal"', $html);
+        $this->assertSame(1, substr_count($html, 'id="gtcPayModal"'));
+        $this->assertSame(1, substr_count($html, 'id="gtcReturnModal"'));
+        $this->assertStringContainsString("closest('[data-gtc-action]')", $html);
+    }
+
+    public function test_payments_list_shows_no_paid_button_without_acc_pay(): void
+    {
+        [$a1] = $this->makeClaims();
+
+        $html = $this->actingAs($this->login('acc.view'))
+            ->get(route('guest-ta-claim.payments.index'))
+            ->assertOk()
+            ->getContent();
+
+        $this->assertStringNotContainsString(e(route('guest-ta-claim.claims.pay', $a1)), $html);
+        $this->assertStringNotContainsString('data-gtc-action="gtcPayModal"', $html);
     }
 
     /** A real login holding no Guest TA Claim permission and not a module super admin, granted $permission. */
