@@ -824,7 +824,15 @@
             pageLength: 10,
             lengthMenu: [[10, 25, 50, 100, 200], [10, 25, 50, 100, 200]],
             order: [[0, 'asc']],
-            language: { emptyTable: 'Data not found.' },
+            // The first ajax.data call runs before `dt` is assigned, so seed the
+            // first draw's message from the page-load filters.
+            language: {
+                emptyTable: (filters.from_date || filters.to_date)
+                    ? 'Attendance data not found for selected time period.'
+                    : ((currentAttendance === 'present' || currentAttendance === 'absent')
+                        ? 'Please select a date to view Present / Absent details.'
+                        : 'Data not found.'),
+            },
             responsive: false,
             autoWidth: false,
             ajax: {
@@ -836,12 +844,13 @@
                     d.attendance = currentAttendance;
                     // Present/Absent details require a date — show a hint instead of
                     // the generic "Data not found." when the date filter is empty.
+                    // With a date set, say the selected period has no attendance data.
                     try {
-                        const dateRequired = (currentAttendance === 'present' || currentAttendance === 'absent')
-                            && !(state.from_date || state.to_date);
+                        const hasDate = !!(state.from_date || state.to_date);
+                        const dateRequired = (currentAttendance === 'present' || currentAttendance === 'absent') && !hasDate;
                         dt.settings()[0].oLanguage.sEmptyTable = dateRequired
                             ? 'Please select a date to view Present / Absent details.'
-                            : 'Data not found.';
+                            : (hasDate ? 'Attendance data not found for selected time period.' : 'Data not found.');
                     } catch (e) {}
                 }
             },
