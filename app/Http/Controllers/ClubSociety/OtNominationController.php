@@ -7,6 +7,8 @@ use App\Http\Controllers\Controller;
 use App\Services\ClubSociety\NominationBoard;
 use App\Services\ClubSociety\NominationNotifier;
 use App\Services\ClubSociety\NominationService as Nominations;
+use App\Services\ClubSociety\OtherNominations;
+use Illuminate\Support\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -45,6 +47,46 @@ class OtNominationController extends Controller
             'tab'     => $tab,
             'updates' => $this->unreadUpdates($studentPk),
             'reasons' => Nominations::DECLINE_REASONS,
+        ]);
+    }
+
+    /** K-10 to K-14: the OT's own House's nominations, by post, read-only. */
+    public function others(Request $request)
+    {
+        $studentPk  = $this->studentPk();
+        $courses    = Nominations::coursesFor($studentPk);
+        $membership = $this->membership($courses, $request->query('course'));
+        if (! $membership) {
+            return view('club_society.nominations.others', ['board' => null, 'courses' => $courses]);
+        }
+
+        $coursePk = (int) $membership->course_master_pk;
+        $postPks  = DB::table('election_post')->where('course_master_pk', $coursePk)->pluck('pk')->map(fn ($p) => (int) $p);
+        $post     = $request->query('post');
+        $date     = function ($v) {
+            if (! is_string($v) || ! preg_match('/^\d{4}-\d{2}-\d{2}$/', $v)) {
+                return null;
+            }
+            try {
+                return Carbon::createFromFormat('Y-m-d', $v, 'Asia/Kolkata')->startOfDay();
+            } catch (\Throwable) {
+                return null;
+            }
+        };
+        $f = [
+            'post'   => is_scalar($post) && ctype_digit((string) $post) && $postPks->contains((int) $post) ? (int) $post : null,
+            'source' => array_key_exists((string) $request->query('source'), OtherNominations::SOURCES) ? (string) $request->query('source') : null,
+            'from'   => $date($request->query('from')),
+            'to'     => $date($request->query('to')),
+            'q'      => mb_substr(trim((string) $request->query('q', '')), 0, 100),
+        ];
+
+        return view('club_society.nominations.others', [
+            'board'    => OtherNominations::forHouse($coursePk, (int) $membership->house_group_pk, $f),
+            'courses'  => $courses,
+            'coursePk' => $coursePk,
+            'house'    => $membership->house_name,
+            'f'        => $f,
         ]);
     }
 

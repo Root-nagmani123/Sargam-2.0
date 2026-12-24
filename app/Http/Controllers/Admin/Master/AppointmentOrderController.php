@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Nomination Randomisation -> Appointment Order (Club/ Society Election, Phase 3;
+ * Club and Society Result Drive -> Appointment Order (Club/ Society Election, Phase 3;
  * BRD Feature A; Figma 11 to 13): preview, draft letterhead, PDF and publish.
  *
  * Holders of `nomination_randomisation` can preview and download; saving the draft
@@ -82,6 +82,7 @@ class AppointmentOrderController extends Controller
     {
         $coursePk = $this->courseOrFail($course);
         $order    = Orders::publish($coursePk, Auth::id());
+        \App\Services\ClubSociety\SocietyActivityService::syncOfficeBearerAccess();
 
         $this->auditClubSociety('appointment_order.published', [
             'order_pk' => (int) $order->pk, 'course_master_pk' => $coursePk,

@@ -1,7 +1,8 @@
 {{-- Figma 05 / 09: venue, date and time, who runs the draw and the DN/ADN present. --}}
 @php
     $venue  = old('venue', $board->stage1->venue ?? $board->venue);
-    $runAt  = old('run_at', \App\Services\ClubSociety\NominationService::now()->format('Y-m-d\TH:i'));
+    // From the published house meeting when there is one.
+    $runAt  = old('run_at', $board->scheduledAt ?? \App\Services\ClubSociety\NominationService::now()->format('Y-m-d\TH:i'));
     $runPk  = old('run_by', $board->stage1->run_by_employee_pk ?? ($runBy->pk ?? null));
     $runTxt = $runPk ? ($board->employees[(int) $runPk] ?? ($runBy && (int) $runBy->pk === (int) $runPk ? \App\Services\ClubSociety\NominationService::fullName($runBy) : 'Employee #' . $runPk)) : null;
     $chosen = old('witness', $board->stage1->witness_employee_pk ?? null);

@@ -30,7 +30,11 @@ class ClubSocietyNominationSweep extends Command
         $reminded = NominationService::remindDue();
         NominationNotifier::requestsReminded($reminded);
 
+        // Society Activities (BR-F4): join requests still pending when requests closed.
+        $joins = \App\Services\ClubSociety\SocietyActivityJoinService::expireDue();
+
         $this->info("Expired {$expired->count()} request(s); reminded {$reminded->count()}.");
+        $this->info("Declined {$joins} Society Activity join request(s) left pending at the close.");
 
         return self::SUCCESS;
     }

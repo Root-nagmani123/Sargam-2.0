@@ -222,6 +222,33 @@ return [
             'route'  => 'club.society.nominations.index',
             'params' => [],
         ],
+        // Society Activities (Feature F): the OT's answer opens the activity; a new request opens the creator's Join Requests
+        'SocietyActivity' => [
+            'route'  => 'club.society.activities.show',
+            'params' => ['activity' => 'reference_pk'],
+        ],
+        // A new activity published opens it; the daily digest of several opens Explore Activities
+        'SocietyActivityNew' => [
+            'route'  => 'club.society.activities.show',
+            'params' => ['activity' => 'reference_pk'],
+        ],
+        'SocietyActivities' => [
+            'route'  => 'club.society.activities.index',
+            'params' => [],
+        ],
+        'SocietyActivityRequests' => [
+            'route'  => 'club.society.my_activities.requests',
+            'params' => ['activity' => 'reference_pk'],
+        ],
+        // House meeting schedule published or cancelled: the OT's Nominations, the DN/ADN's House Nominations (reference_pk = course)
+        'ElectionSchedule' => [
+            'route'  => 'club.society.nominations.index',
+            'params' => [],
+        ],
+        'ElectionScheduleStaff' => [
+            'route'  => 'master.house.nominations.index',
+            'params' => ['course' => 'reference_pk'],
+        ],
     ],
 
     // Default fallback route
