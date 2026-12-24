@@ -113,10 +113,13 @@
     $typeScope = $typeScope ?? ['cadre' => true, 'house' => true];
     // Both view buttons are always offered. Opening the one this viewer's role
     // does not reach shows a "not available" notice in place of the list.
-    // A course coordinator with no group of either type still gets their roster (rosterOnly).
+    // A course coordinator with no group of either type still gets their roster on the Cadre tab (rosterOnly); the House tab is "not available".
     // ... and so does a coordinator on the All course participants tab (scopeTabs).
-    $viewAvailable = ! empty($typeScope[$activeView]) || ($rosterOnly ?? false) || (($scopeTabs['active'] ?? '') === 'course');
-    $activeViewLabel = $activeView === 'house' ? 'House' : 'Cadre';
+    // ... and My Counsellees / Tutor: its rows ARE the viewer's Counsellor / Tutor groups,
+    // and a Tutor Group alone does not set $typeScope['cadre'].
+    $viewAvailable = ! empty($typeScope[$activeView]) || ($rosterOnly ?? false) || (($scopeTabs['active'] ?? '') === 'course')
+        || ($isCounselleeView ?? false);
+    $activeViewLabel = $activeView === 'house' ? 'House' : 'My Counsellees / Tutor';
 @endphp
 <div class="container-fluid ot-list-page">
     <x-breadcrum title="OT/ Participants List" :showBack="true" :items="[
@@ -132,7 +135,7 @@
          be a control that changes nothing — it shows a heading instead. --}}
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
         @if(($isCounselleeView ?? false) || ($isHouseView ?? false))
-        <h2 class="h6 fw-semibold mb-0">{{ ($isHouseView ?? false) ? 'House Wise Details' : 'My Counsellees' }}</h2>
+        <h2 class="h6 fw-semibold mb-0">{{ ($isHouseView ?? false) ? 'House Wise Details' : 'My Counsellees / Tutor' }}</h2>
         @else
         <ul class="nav nav-pills gap-2 p-1 rounded-1 programme-status-tabs bg-white" role="group" aria-label="Course status">
             <li class="nav-item" role="presentation">
@@ -204,7 +207,7 @@
     <div class="d-flex flex-wrap align-items-center gap-2 mb-3 ot-view-toggle" role="group" aria-label="Group view">
         <button type="button" class="btn ot-view-btn {{ $activeView === 'cadre' ? 'active' : '' }}"
             data-view="cadre" aria-pressed="{{ $activeView === 'cadre' ? 'true' : 'false' }}">
-            <i class="bi bi-geo-alt-fill" aria-hidden="true"></i><span>Cadre</span>
+            <i class="bi bi-geo-alt-fill" aria-hidden="true"></i><span>My Counsellees / Tutor</span>
         </button>
         <button type="button" class="btn ot-view-btn {{ $activeView === 'house' ? 'active' : '' }}"
             data-view="house_group" aria-pressed="{{ $activeView === 'house' ? 'true' : 'false' }}">
@@ -256,8 +259,8 @@
                          opens on the whole set. --}}
                     @if(! ($isHouseView ?? false) && ($cadreOptions ?? collect())->isNotEmpty())
                     <div class="sl-filter-item">
-                        <select id="cadreFilter" class="form-select sl-filter-select" aria-label="Filter by cadre">
-                            <option value="">Cadre: All</option>
+                        <select id="cadreFilter" class="form-select sl-filter-select" aria-label="Filter by My Counsellees / Tutor">
+                            <option value="">My Counsellees / Tutor: All</option>
                             @foreach($cadreOptions as $cadre)
                                 <option value="{{ $cadre }}" {{ (string)($filters['cadre'] ?? '') === (string)$cadre ? 'selected' : '' }}>{{ $cadre }}</option>
                             @endforeach
@@ -768,7 +771,7 @@
             if (!opts) { return; }
             if (opts.counsellorsByCadre) { COUNSELLORS_BY_CADRE = opts.counsellorsByCadre; }
             if (opts.facultyByHouseGroup) { FACULTY_BY_HOUSE_GROUP = opts.facultyByHouseGroup; }
-            rebuildValueSelect($('#cadreFilter'), opts.cadre, 'Cadre');
+            rebuildValueSelect($('#cadreFilter'), opts.cadre, 'My Counsellees / Tutor: All');
             rebuildValueSelect($('#houseGroupFilter'), opts.houseGroup, 'House Group');
             // The parents may have been rebuilt, so the dependent lists follow them.
             refreshCounsellorOptions($('#counsellorFacultyFilter').val() || '');
@@ -901,7 +904,7 @@
             const course = $('#courseFilter option:selected').text().trim();
             if ($('#courseFilter').val()) { parts.push('Course: ' + course); }
             const cadre = $('#cadreFilter').val();
-            if (cadre) { parts.push('Cadre: ' + cadre); }
+            if (cadre) { parts.push('My Counsellees / Tutor: ' + cadre); }
             if ($('#counsellorFacultyFilter').val()) {
                 parts.push('Cadre Counsellor: ' + $('#counsellorFacultyFilter option:selected').text().trim());
             }

@@ -68,7 +68,14 @@ class OtParticipantsCoordinatorRosterTest extends TestCase
         $this->assertSame($count, $this->as($user->fresh(), $roles)
             ->getJson($link.'&draw=1&start=0&length=1', ['X-Requested-With' => 'XMLHttpRequest'])->assertOk()->json('recordsTotal'));
 
-        foreach (['cadre', 'house_group'] as $view) {
+        // House tab without a House Group: "House not available", not the whole roster.
+        $this->assertSame(0, $this->as($user->fresh(), $roles)
+            ->getJson(route('admin.dashboard.ot-participants', ['view' => 'house_group', 'draw' => 1, 'start' => 0, 'length' => 1]), ['X-Requested-With' => 'XMLHttpRequest'])
+            ->assertOk()->json('recordsTotal'), 'house_group view lists nobody');
+        $this->as($user->fresh(), $roles)->get(route('admin.dashboard.ot-participants', ['view' => 'house_group']))
+            ->assertOk()->assertSee('House not available');
+
+        foreach (['cadre'] as $view) {
             $json = $this->as($user->fresh(), $roles)
                 ->getJson(route('admin.dashboard.ot-participants', ['view' => $view, 'draw' => 1, 'start' => 0, 'length' => 100]), ['X-Requested-With' => 'XMLHttpRequest'])
                 ->assertOk()->json();

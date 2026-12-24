@@ -345,9 +345,11 @@
             ? ($snapshotFromC->isToday() ? 'Today' : $snapshotFromC->format('d M Y'))
             : $snapshotFromC->format('d M') . ' – ' . $snapshotToC->format('d M Y');
     @endphp
-    <div class="row row-cols-1 row-cols-sm-2 g-3 mb-3 sl-summary-cards">
+    @php $extraCards = (int) isset($myCounselleesCount) + (int) isset($houseWiseCount); @endphp
+    <div @class(['row row-cols-1 row-cols-sm-2 g-3 mb-3 sl-summary-cards', 'row-cols-lg-3' => $extraCards === 1, 'row-cols-lg-4' => $extraCards === 2])>
         <div class="col">
-            <a href="{{ route('admin.dashboard.ot-participants') }}" class="text-decoration-none d-block h-100">
+            {{-- scope=course: the whole roster this card counts, not just the viewer's own groups. --}}
+            <a href="{{ route('admin.dashboard.ot-participants', ['scope' => 'course']) }}" class="text-decoration-none d-block h-100">
                 <div class="card stat-card h-100 p-3">
                     <div class="d-flex align-items-center gap-3">
                         <div class="stat-icon-wrapper stat-icon-amber">
@@ -372,6 +374,43 @@
                 </div>
             </a>
         </div>
+        @isset($myCounselleesCount)
+        {{-- Faculty with a Counsellor / Tutor Group on a running course only. Not a data-card: it counts the faculty's own counsellor
+             groups, like the dashboard card, so the list filters don't change it. --}}
+        <div class="col">
+            <a href="{{ route('admin.dashboard.ot-participants', ['view' => 'counsellees']) }}" class="text-decoration-none d-block h-100">
+                <div class="card stat-card h-100 p-3">
+                    <div class="d-flex align-items-center gap-3">
+                        <div class="stat-icon-wrapper stat-icon-amber">
+                            <i class="material-symbols-rounded" aria-hidden="true">groups</i>
+                        </div>
+                        <div class="flex-grow-1 min-w-0">
+                            <p class="stat-title">My Counsellees / Tutor</p>
+                            <p class="stat-value">{{ $pad($myCounselleesCount) }}</p>
+                        </div>
+                    </div>
+                </div>
+            </a>
+        </div>
+        @endisset
+        @isset($houseWiseCount)
+        {{-- Faculty mapped to a House Group only; same count and link as the dashboard card. --}}
+        <div class="col">
+            <a href="{{ route('admin.dashboard.ot-participants', ['view' => 'house']) }}" class="text-decoration-none d-block h-100">
+                <div class="card stat-card h-100 p-3">
+                    <div class="d-flex align-items-center gap-3">
+                        <div class="stat-icon-wrapper stat-icon-rose">
+                            <i class="material-symbols-rounded" aria-hidden="true">home_work</i>
+                        </div>
+                        <div class="flex-grow-1 min-w-0">
+                            <p class="stat-title">House Wise Details</p>
+                            <p class="stat-value">{{ $pad($houseWiseCount) }}</p>
+                        </div>
+                    </div>
+                </div>
+            </a>
+        </div>
+        @endisset
         <div class="col">
             <a href="{{ route('admin.dashboard.students', ['attendance' => 'absent', 'from_date' => $snapshotFrom, 'to_date' => $snapshotTo, 'status' => ($filters['status'] ?? 'active')]) }}" class="text-decoration-none d-block h-100">
                 <div class="card stat-card h-100 p-3">

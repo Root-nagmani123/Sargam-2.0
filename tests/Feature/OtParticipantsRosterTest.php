@@ -107,7 +107,7 @@ class OtParticipantsRosterTest extends TestCase
 
         $this->assertSame('AGMUT', $grid['cadre']);
         $this->assertSame('Nanda Devi', $grid['house']);
-        $this->assertSame($export['Cadre'], $grid['cadre']);
+        $this->assertSame($export['My Counsellees / Tutor'], $grid['cadre']);
         $this->assertSame($export['House Group'], $grid['house']);
     }
 
@@ -132,7 +132,7 @@ class OtParticipantsRosterTest extends TestCase
 
         $this->assertSame('Nanda Devi', $grid['house']);
         $this->assertSame($grid['house'], $export['House Group']);
-        $this->assertSame($grid['cadre'], $export['Cadre']);
+        $this->assertSame($grid['cadre'], $export['My Counsellees / Tutor']);
         $this->assertSame($grid['counsellor'], $export['Cadre Counsellor']);
         $this->assertSame($grid['house_faculty'], $export['House Group Faculty']);
     }
