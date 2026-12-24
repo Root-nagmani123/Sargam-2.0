@@ -118,6 +118,8 @@ class GuestTaClaimRouteGateTest extends TestCase
 
         // The handler is loaded by URL, not inlined unescaped.
         $scriptUrl = route('guest-ta-claim.payments.script');
+        // Web servers often answer *.js URLs from disk, which would 404 this route.
+        $this->assertStringEndsNotWith('.js', $scriptUrl);
         $this->assertStringContainsString('<script src="'.e($scriptUrl).'"></script>', $html);
         $this->assertStringNotContainsString("closest('[data-gtc-action]')", $html);
         $script = $this->get($scriptUrl)->assertOk();
@@ -195,6 +197,24 @@ class GuestTaClaimRouteGateTest extends TestCase
 
         $this->assertStringNotContainsString(e(route('guest-ta-claim.claims.pay', $a1)), $html);
         $this->assertStringNotContainsString('data-gtc-action="gtcPayModal"', $html);
+    }
+
+    public function test_ta_bill_rejects_nested_claim_ids_without_a_server_error(): void
+    {
+        [$a1, $a2] = $this->makeClaims();
+
+        $this->actingAs($this->login('claim.create'))
+            ->post(route('guest-ta-claim.claims.ta-bill'), ['claim_ids' => [[$a1], [$a2]]])
+            ->assertSessionHasErrors('claim_ids.0');
+    }
+
+    public function test_ta_bill_refuses_an_unknown_claim_with_a_validation_error(): void
+    {
+        [$a1] = $this->makeClaims();
+
+        $this->actingAs($this->login('claim.create'))
+            ->post(route('guest-ta-claim.claims.ta-bill'), ['claim_ids' => [$a1, PHP_INT_MAX]])
+            ->assertSessionHasErrors(['claim_ids' => 'One or more selected claims could not be found.']);
     }
 
     /** A real login holding no Guest TA Claim permission and not a module super admin, granted $permission. */

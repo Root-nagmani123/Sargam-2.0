@@ -54,7 +54,7 @@ Route::group(['middleware' => ['web', 'auth'], 'prefix' => 'guest-ta-claim', 'as
 
         // Accounts
         Route::get('payments', [PaymentController::class, 'index'])->middleware('gtc.can:acc.view|acc.pay')->name('payments.index');
-        Route::get('payments/gtc.js', [PaymentController::class, 'script'])->middleware('gtc.can:acc.view|acc.pay')->name('payments.script');
+        Route::get('payments/script', [PaymentController::class, 'script'])->middleware('gtc.can:acc.view|acc.pay')->name('payments.script');
         Route::middleware('gtc.can:acc.pay')->group(function () {
             Route::post('claims/{claim}/pay', [PaymentController::class, 'pay'])->name('claims.pay');
             Route::post('claims/{claim}/accounts-return', [PaymentController::class, 'return'])->name('claims.accounts-return');

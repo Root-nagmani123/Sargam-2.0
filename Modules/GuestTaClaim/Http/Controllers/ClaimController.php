@@ -52,7 +52,7 @@ class ClaimController extends Controller
     public function generateTaBill(Request $request)
     {
         $data = $request->validate([
-            'claim_ids' => ['required', 'array', 'min:1', 'max:'.self::TA_BILL_MAX_CLAIMS, 'exists:gtc_claims,id'],
+            'claim_ids' => ['required', 'array', 'min:1', 'max:'.self::TA_BILL_MAX_CLAIMS],
             'claim_ids.*' => ['required', 'integer', 'distinct'],
         ]);
 
@@ -62,7 +62,11 @@ class ClaimController extends Controller
             ->with(['sessions' => fn ($query) => $query->where('status', 'taken')])
             ->get()
             ->keyBy('id');
-        abort_unless($claimsById->count() === count($data['claim_ids']), 403);
+        if ($claimsById->count() !== count($data['claim_ids'])) {
+            throw ValidationException::withMessages([
+                'claim_ids' => 'One or more selected claims could not be found.',
+            ]);
+        }
 
         $claims = collect($data['claim_ids'])->map(fn ($claimId) => $claimsById->get($claimId));
 
