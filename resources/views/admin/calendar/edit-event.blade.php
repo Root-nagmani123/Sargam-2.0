@@ -297,6 +297,22 @@
                     <label class="form-check-label visually-hidden" for="bio_attendanceCheckbox">Bio Attendance</label>
                 </div>
             </div>
+            @if (config('gcal.enabled'))
+                {{-- Google Calendar: on by default. Off = no invitation or email for this session;
+                     one already sent is cancelled for its guests. gcal_send_present tells the
+                     controller the switch was on the form, so an unticked box means "off". --}}
+                <input type="hidden" name="gcal_send_present" value="1">
+                <div class="cal-ce-option-row d-flex align-items-center justify-content-between border rounded-2 px-3 py-2 mt-2">
+                    <span>
+                        <span class="fw-medium d-block">Send to Google Calendar</span>
+                        <span class="small text-muted">Faculty get a Google Calendar invitation. Turn off to send no invitation or email for this session; if one was already sent, its guests get a cancellation.</span>
+                    </span>
+                    <div class="form-check form-switch mb-0 ms-3">
+                        <input class="form-check-input" type="checkbox" id="gcal_send" name="gcal_send" value="1" @checked(old('gcal_send_present') ? old('gcal_send') : \App\Models\GcalEventLink::sendsToGoogle((int) $event->pk))>
+                        <label class="form-check-label visually-hidden" for="gcal_send">Send to Google Calendar</label>
+                    </div>
+                </div>
+            @endif
         </section>
 
         {{-- ============ Footer actions ============ --}}

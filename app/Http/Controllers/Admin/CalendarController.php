@@ -738,11 +738,26 @@ class CalendarController extends Controller
 
         $this->syncSupportingFacultyFeedback($event, $facultyDetails);
 
+        // Google Calendar (faculty invitations); after the group mappings above,
+        // which decide who the guests are. No-op unless GCAL_ENABLED. The form's
+        // "Send to Google Calendar" switch rides along when the form showed it.
+        \App\Jobs\SyncTimetableEventJob::afterTimetableChange((int) $event->pk, $this->gcalSendChoice($request));
+
         if ($request->expectsJson()) {
             return response()->json(['status' => 'success', 'message' => 'Event created successfully']);
         }
 
         return redirect()->route('calendar.index')->with('success', 'Event created successfully.');
+    }
+
+    /**
+     * The Add / Edit Event form's "Send to Google Calendar" switch: true or false
+     * when the form showed it (gcal_send_present), null when it did not (the
+     * legacy modal, or the sync switched off) so the stored choice is kept.
+     */
+    private function gcalSendChoice(Request $request): ?bool
+    {
+        return $request->has('gcal_send_present') ? $request->boolean('gcal_send') : null;
     }
 
     /**
@@ -4855,6 +4870,9 @@ class CalendarController extends Controller
 
         $this->syncSupportingFacultyFeedback($event, $facultyDetails);
 
+        // Google Calendar: update (or cancel) the session's event for its guests.
+        \App\Jobs\SyncTimetableEventJob::afterTimetableChange((int) $event->pk, $this->gcalSendChoice($request));
+
         $returnFilters = $this->guestTaClaimReturnFilters($request->all());
         if ($returnFilters) {
             return redirect()->route('guest-ta-claim.claims.create', $returnFilters)
@@ -4868,6 +4886,8 @@ class CalendarController extends Controller
         abort_unless(hasRole('Training') || hasRole('Super Admin') || hasRole('Admin') || hasRole('Training MCTP Admin') || hasRole('Training IST') || hasRole('Training-Induction'), 403);
         $event = CalendarEvent::findOrFail($id);
         $event->delete();
+        // Google Calendar: the row is gone, so the job cancels the session's event.
+        \App\Jobs\SyncTimetableEventJob::afterTimetableChange((int) $id);
         return response()->json(['status' => 'success']);
     }
 
@@ -5791,92 +5811,15 @@ class CalendarController extends Controller
     }
 
     /**
-     * Build ISO start/end for FullCalendar (timed slots in week view).
+     * Build ISO start/end for FullCalendar (timed slots in week view). The rules
+     * live in SessionTiming, shared with the Google Calendar sync.
      */
     private function resolveFullCalendarEventTiming($event, $sessionMastersByShiftTime): array
     {
-        $dateStart = Carbon::parse($event->START_DATE)->toDateString();
-        $dateEnd = Carbon::parse($event->END_DATE ?: $event->START_DATE)->toDateString();
+        $timing = \App\Support\Timetable\SessionTiming::resolve($event, $sessionMastersByShiftTime);
+        unset($timing['source']);
 
-        if (!empty($event->full_day) && (int) $event->full_day === 1) {
-            return $this->allDayFullCalendarRange($dateStart, $dateEnd);
-        }
-
-        $timeRangeStr = trim((string) ($event->class_session ?? ''));
-
-        if ((int) ($event->session_type ?? 0) === 1 && $timeRangeStr !== '') {
-            $master = $sessionMastersByShiftTime->get($timeRangeStr)
-                ?? $sessionMastersByShiftTime->firstWhere('pk', $timeRangeStr);
-            if ($master) {
-                if (!empty($master->start_time) && !empty($master->end_time)) {
-                    $timeRangeStr = trim($master->start_time) . ' - ' . trim($master->end_time);
-                } elseif (!empty($master->shift_time)) {
-                    $timeRangeStr = trim($master->shift_time);
-                }
-            }
-        }
-
-        $times = $this->parseClassSessionTimeRange($timeRangeStr);
-        if ($times) {
-            $startDateTime = $dateStart . 'T' . $times['start'];
-            $endDateTime = $dateEnd . 'T' . $times['end'];
-
-            if ($times['end'] <= $times['start'] && $dateStart === $dateEnd) {
-                $endDateTime = Carbon::parse($dateEnd)->addDay()->format('Y-m-d') . 'T' . $times['end'];
-            }
-
-            return [
-                'start' => $startDateTime,
-                'end' => $endDateTime,
-                'allDay' => false,
-            ];
-        }
-
-        return $this->allDayFullCalendarRange($dateStart, $dateEnd);
-    }
-
-    private function allDayFullCalendarRange(string $dateStart, string $dateEnd): array
-    {
-        $end = Carbon::parse($dateEnd)->addDay()->format('Y-m-d');
-
-        return [
-            'start' => $dateStart,
-            'end' => $end,
-            'allDay' => true,
-        ];
-    }
-
-    /**
-     * @return array{start: string, end: string}|null 24h times as H:i:s
-     */
-    private function parseClassSessionTimeRange(string $timeRangeStr): ?array
-    {
-        if ($timeRangeStr === '' || !preg_match('/[-–—]/u', $timeRangeStr)) {
-            return null;
-        }
-
-        $parts = preg_split('/\s*[-–—]\s*/u', $timeRangeStr, 2);
-        if (count($parts) !== 2) {
-            return null;
-        }
-
-        $start = $this->parseTimeTo24Hour(trim($parts[0]));
-        $end = $this->parseTimeTo24Hour(trim($parts[1]));
-
-        if (!$start || !$end) {
-            return null;
-        }
-
-        return ['start' => $start, 'end' => $end];
-    }
-
-    private function parseTimeTo24Hour(string $timeStr): ?string
-    {
-        try {
-            return Carbon::parse($timeStr)->format('H:i:s');
-        } catch (\Exception $e) {
-            return null;
-        }
+        return $timing;
     }
 
     // =========================================================

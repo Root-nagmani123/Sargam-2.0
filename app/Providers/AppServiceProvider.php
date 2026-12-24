@@ -43,6 +43,16 @@ class AppServiceProvider extends ServiceProvider
     {
         Paginator::useBootstrap();
 
+        // MAIL_ALWAYS_TO (config/mail.php): off a live server, every email goes to
+        // the listed test addresses instead of the real recipients.
+        if ($alwaysTo = config('mail.always_to')) {
+            if ($this->app->environment('production')) {
+                \Illuminate\Support\Facades\Log::warning('MAIL_ALWAYS_TO is set in production and was ignored.');
+            } else {
+                \Illuminate\Support\Facades\Mail::alwaysTo($alwaysTo);
+            }
+        }
+
         /*
          * The session-feedback report lookups (topic list, faculty dropdown, typeahead) are
          * cached under a generation counter that only submitFeedback() used to bump. Those

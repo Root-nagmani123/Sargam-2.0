@@ -256,6 +256,14 @@
             <span>Add Event</span>
         </a>
         @endif
+        @if((config('gcal.enabled') || config('gcal.feed.enabled')) && hasMenuPermission('calendar_creation'))
+        <a href="{{ route('calendar.gcal-sync.index') }}"
+            class="btn btn-outline-primary d-inline-flex align-items-center justify-content-center gap-1 rounded-1 shadow-sm px-3 fw-semibold text-nowrap"
+            title="Whether each session reached Google Calendar, and the share log">
+            <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
+            <span>Google Calendar Sync</span>
+        </a>
+        @endif
     </x-breadcrum>
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
     {{-- Active / Archived courses (same split as Course Master) --}}
@@ -269,6 +277,8 @@
                 id="calFilterArchive" data-cal-status="archive" aria-pressed="false">Archived</button>
         </li>
     </ul>
+
+    @include('admin.calendar.partials.gcal-share', ['gcalMode' => 'faculty'])
 
     <a href="#" id="btnTimetablePdf" class="btn btn-outline-primary d-inline-flex align-items-center justify-content-center gap-1 rounded-1 shadow-sm px-3 fw-semibold text-nowrap" style="background-color: #fff; border:0;color:#004384;" title="Download the visible timetable as a PDF">
         <i class="material-icons material-symbols-rounded fs-6 lh-1" aria-hidden="true">download</i>

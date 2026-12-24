@@ -746,6 +746,28 @@ Route::middleware(['auth'])->group(function () {
 
         Route::get('/get-week', [CalendarController::class, 'weeklyTimetable'])->name('getWeek');
 
+        // My Timetable → "Share to Google Calendar" (own timetable only; see the controller).
+        Route::prefix('google-share')->name('gcal.')->controller(\App\Http\Controllers\GoogleCalendarShareController::class)->group(function () {
+            Route::get('/', 'status')->name('status');
+            Route::post('/', 'share')->middleware('throttle:10,60')->name('share');
+            Route::delete('/{target}', 'unshare')->whereNumber('target')->middleware('throttle:20,60')->name('unshare');
+            Route::post('/reset-link', 'resetLink')->middleware('throttle:5,60')->name('reset-link');
+        });
+
+        // Google Calendar sync status, retry and share log, for the people who build
+        // the timetable: the Calendar Creation screen's permission; Super Admin passes.
+        Route::prefix('google-sync')->name('gcal-sync.')
+            ->middleware([EnsureMenuPermission::class.':calendar_creation'])
+            ->controller(\App\Http\Controllers\Admin\GoogleCalendarSyncController::class)
+            ->group(function () {
+                Route::get('/', 'index')->name('index');
+                Route::get('/log/export', 'exportLog')->middleware('throttle:10,1')->name('log.export');
+                Route::post('/retry/{timetable}', 'retry')->whereNumber('timetable')->middleware('throttle:60,1')->name('retry');
+                Route::post('/retry-failed', 'retryFailed')->middleware('throttle:5,1')->name('retry-failed');
+                Route::post('/sync-upcoming', 'syncUpcoming')->middleware('throttle:3,10')->name('sync-upcoming');
+                Route::post('/check-connection', 'checkConnection')->middleware('throttle:6,1')->name('check-connection');
+            });
+
         // Dedicated OT (Officer Trainee / Student-OT) calendar with its own data flow
         Route::prefix('ot')->name('ot.')->group(function () {
             Route::get('/', [CalendarController::class, 'otIndex'])->name('index');

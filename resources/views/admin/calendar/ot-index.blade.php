@@ -2401,7 +2401,7 @@ body.compact-mode .timetable-grid td.has-scroll:not(.scrolled-bottom)::before {
 
             @media print {
                 .tt-title-card, .tt-info-card { box-shadow: none !important; }
-                #downloadTimetableBtn, .ot-hover-card { display: none !important; }
+                #downloadTimetableBtn, #gcalShareBtn, .ot-hover-card { display: none !important; }
             }
         </style>
 
@@ -2434,7 +2434,8 @@ body.compact-mode .timetable-grid td.has-scroll:not(.scrolled-bottom)::before {
             </div>
         </div>
 
-        <div class="d-flex justify-content-end mb-3">
+        <div class="d-flex flex-wrap justify-content-end gap-2 mb-3">
+            @include('admin.calendar.partials.gcal-share', ['gcalMode' => 'student'])
             <button type="button" id="downloadTimetableBtn"
                 class="btn d-inline-flex align-items-center gap-2 rounded-2 px-3 py-2">
                 <i class="bi bi-download" aria-hidden="true"></i>

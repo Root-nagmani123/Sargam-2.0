@@ -38,5 +38,8 @@
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
+        <!-- Tests decide Google Calendar test mode themselves; a developer .env may set it. -->
+        <env name="GCAL_ONLY_EMAILS" value="" force="true"/>
+        <env name="MAIL_ALWAYS_TO" value="" force="true"/>
     </php>
 </phpunit>

@@ -97,6 +97,14 @@ return [
     ],
 
     /*
+    | Local / test safety net. Comma-separated addresses: when set, EVERY email
+    | the application sends goes to these instead of its real recipients (CC
+    | and BCC dropped). For working on a copy of the real database, whose
+    | addresses are real people's. Ignored in production (AppServiceProvider).
+    */
+    'always_to' => array_values(array_filter(array_map('trim', explode(',', (string) env('MAIL_ALWAYS_TO', ''))))),
+
+    /*
     |--------------------------------------------------------------------------
     | Markdown Mail Settings
     |--------------------------------------------------------------------------
