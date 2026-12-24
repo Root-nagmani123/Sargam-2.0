@@ -42,7 +42,7 @@
         <table class="claims">
             <thead>
                 <tr>
-                    <th>Claim No.</th><th>Guest Faculty</th><th>Designation</th><th>category</th><th>Topics</th>
+                    <th>Claim No.</th><th>Guest Faculty</th><th>Designation</th><th>Category</th><th>Topics</th>
                     <th>Session date/time</th><th>TA &amp; DA (Rs.)</th><th>Honorarium (Rs.)</th><th>Total claimed (Rs.)</th>
                 </tr>
             </thead>

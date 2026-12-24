@@ -4,6 +4,7 @@
 @section('page_subtitle', 'Manage and track all TA claim requests submitted by guest faculty.')
 @php
     $tabs = ['all' => 'All'] + collect(\Modules\GuestTaClaim\Enums\ClaimStatus::cases())->mapWithKeys(fn ($s) => [$s->value => $s->label()])->all();
+    $canBill = $claims->isNotEmpty() && app(\Modules\GuestTaClaim\Services\PermissionService::class)->hasAny(auth()->user(), ['claim.create']);
 @endphp
 @section('content')
 @include('guesttaclaim::partials.style')
@@ -28,7 +29,7 @@
         </ul>
         <form method="POST" action="{{ route('guest-ta-claim.claims.ta-bill') }}">
             @csrf
-            @if ($claims->isNotEmpty() && app(\Modules\GuestTaClaim\Services\PermissionService::class)->hasAny(auth()->user(), ['claim.create']))
+            @if ($canBill)
                 <div class="d-flex justify-content-end mt-3">
                     <button type="submit" class="btn btn-primary">
                         <i class="bi bi-file-earmark-pdf me-1"></i>Generate TA Bill
@@ -41,7 +42,7 @@
             @include('guesttaclaim::partials.claim-table', [
                 'claims' => $claims,
                 'actions' => 'guesttaclaim::claims._actions',
-                'selectable' => $claims->isNotEmpty() && app(\Modules\GuestTaClaim\Services\PermissionService::class)->hasAny(auth()->user(), ['claim.create']),
+                'selectable' => $canBill,
             ])
         </form>
     </div>
