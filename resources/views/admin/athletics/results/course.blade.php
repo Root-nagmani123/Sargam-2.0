@@ -3,16 +3,17 @@
     use App\Http\Controllers\Admin\Athletics\AthleticsController;
     use App\Http\Controllers\Admin\Athletics\ResultController;
     $courseName = AthleticsController::courseLabel($course);
+    $pageTitle = $courseName.' '.$title;
 @endphp
 @extends('admin.layouts.master')
 
-@section('title', $courseName.' Result Entry')
+@section('title', $pageTitle)
 
 @include('admin.athletics.partials.assets')
 
 @section('setup_content')
 <div class="container-fluid am-page">
-    <x-breadcrum :title="$courseName.' Result Entry'" :showBack="true" />
+    <x-breadcrum :title="$pageTitle" :showBack="true" />
 
     <x-session_message />
 
@@ -69,7 +70,7 @@
                 $saved = $drive->results->sortBy('position')->groupBy('event_id');
                 $driveAthletes = $athletes->get($drive->id, collect());
             @endphp
-            <form method="POST" action="{{ route('admin.athletics.results.save', $drive) }}" id="amSheet-{{ $drive->id }}" class="am-sheet" novalidate>
+            <form method="POST" action="{{ route($base.'.save', $drive) }}" id="amSheet-{{ $drive->id }}" class="am-sheet" novalidate>
                 @csrf
                 @foreach ($drive->events as $event)
                     @php $eventAthletes = $driveAthletes->get($event->id, collect()); @endphp
@@ -79,27 +80,28 @@
                             <thead>
                                 <tr>
                                     <th scope="col">Position</th>
-                                    <th scope="col">Athlete</th>
+                                    <th scope="col">Medals</th>
+                                    <th scope="col">Points</th>
                                     <th scope="col">House</th>
+                                    <th scope="col">Athlete</th>
                                     @if ($perf)
                                         <th scope="col">{{ AthleticsDrive::PERFORMANCE_LABELS[$drive->result_recorded_as] }}</th>
                                     @endif
-                                    <th scope="col">Points</th>
                                     <th scope="col">Remarks</th>
                                     <th scope="col" class="text-end">Action</th>
                                 </tr>
                             </thead>
                             <tbody class="am-sheet-rows" data-template="#amTpl-{{ $drive->id }}-{{ $event->id }}">
                                 @forelse ($saved->get($event->id, collect()) as $result)
-                                    @include('admin.athletics.results._row', ['eventId' => $event->id, 'result' => $result, 'athletes' => $eventAthletes, 'houses' => $houses, 'perf' => $perf])
+                                    @include('admin.athletics.results._row', ['eventId' => $event->id, 'result' => $result, 'athletes' => $eventAthletes, 'houses' => $houses, 'medals' => $medals, 'perf' => $perf])
                                 @empty
-                                    @include('admin.athletics.results._row', ['eventId' => $event->id, 'result' => null, 'athletes' => $eventAthletes, 'houses' => $houses, 'perf' => $perf])
+                                    @include('admin.athletics.results._row', ['eventId' => $event->id, 'result' => null, 'athletes' => $eventAthletes, 'houses' => $houses, 'medals' => $medals, 'perf' => $perf])
                                 @endforelse
                             </tbody>
                         </table>
                     </div>
                     <template id="amTpl-{{ $drive->id }}-{{ $event->id }}">
-                        @include('admin.athletics.results._row', ['eventId' => $event->id, 'result' => null, 'athletes' => $eventAthletes, 'houses' => $houses, 'perf' => $perf])
+                        @include('admin.athletics.results._row', ['eventId' => $event->id, 'result' => null, 'athletes' => $eventAthletes, 'houses' => $houses, 'medals' => $medals, 'perf' => $perf])
                     </template>
                     @if ($eventAthletes->isEmpty())
                         <p class="am-fact__label px-3 pt-2 mb-0">No approved nominations for this event — record a house result instead.</p>
@@ -157,6 +159,12 @@ $(function () {
     }
 
     $('#amCourseResTable').on('click', '.am-expand', function () { toggle($(this).closest('tr')[0]); });
+
+    // A medal brings its marks as the line's points; they stay editable.
+    $(document).on('change', '.am-res-medal', function () {
+        var marks = $(this).find(':selected').data('marks');
+        if (marks !== undefined) { $(this).closest('tr').find('.am-res-points').val(marks); }
+    });
 
     // An athlete brings their own house; a house-only row is a team result.
     $(document).on('change', '.am-res-athlete', function () {

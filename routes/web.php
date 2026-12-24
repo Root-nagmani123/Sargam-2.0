@@ -2183,6 +2183,15 @@ Route::middleware(['auth'])->prefix('admin/athletics')->name('admin.athletics.')
             Route::delete('/{house}/ots/{member}', 'removeMember')->name('members.remove');
         });
 
+    Route::middleware([EnsureMenuPermission::class.':athletics_medal_master'])
+        ->prefix('medals')->name('medals.')->controller(Athletics\MedalController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/export/{format?}', 'export')->name('export');
+            Route::post('/', 'store')->name('store');
+            Route::put('/{medal}', 'update')->name('update');
+            Route::delete('/{medal}', 'destroy')->name('destroy');
+        });
+
     Route::middleware([EnsureMenuPermission::class.':athletics_drive'])
         ->prefix('drives')->name('drives.')->controller(Athletics\DriveController::class)->group(function () {
             Route::get('/', 'index')->name('index');
@@ -2211,10 +2220,48 @@ Route::middleware(['auth'])->prefix('admin/athletics')->name('admin.athletics.')
             Route::post('/drives/{drive}', 'save')->name('save');
         });
 
+    // Cross Country → Records Entry: the Result Entry screens, narrowed to Cross Country events.
+    Route::middleware([EnsureMenuPermission::class.':athletics_cross_country'])
+        ->prefix('cross-country')->name('cross-country.')->controller(Athletics\ResultController::class)->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/export/{format?}', 'export')->name('export');
+            Route::get('/course/{course}', 'course')->name('course');
+            Route::post('/drives/{drive}', 'save')->name('save');
+        });
+
     Route::middleware([EnsureMenuPermission::class.':athletics_overall_champion'])
         ->prefix('reports/overall-champion')->name('reports.champion.')->controller(Athletics\ReportController::class)->group(function () {
             Route::get('/', 'champion')->name('index');
             Route::get('/export/{format?}', 'championExport')->name('export');
+            Route::get('/{course}/{student}', 'championShow')->whereNumber(['course', 'student'])->name('show');
+        });
+
+    Route::middleware([EnsureMenuPermission::class.':athletics_nomination_report'])
+        ->prefix('reports/individual-nominations')->name('reports.nominations.')->controller(Athletics\ReportController::class)->group(function () {
+            Route::get('/', 'nominations')->name('index');
+            Route::get('/export/{format?}', 'nominationsExport')->name('export');
+        });
+
+    Route::middleware([EnsureMenuPermission::class.':athletics_fastest_participant'])
+        ->prefix('reports/fastest-participant')->name('reports.fastest.')->controller(Athletics\ReportController::class)->group(function () {
+            Route::get('/', 'fastest')->name('index');
+            Route::get('/export/{format?}', 'fastestExport')->name('export');
+        });
+
+    Route::middleware([EnsureMenuPermission::class.':athletics_course_medal'])
+        ->prefix('reports/course-medals')->name('reports.course-medals.')->controller(Athletics\ReportController::class)->group(function () {
+            Route::get('/', 'courseMedals')->name('index');
+            Route::get('/export/{format?}', 'courseMedalsExport')->name('export');
+        });
+
+    Route::middleware([EnsureMenuPermission::class.':athletics_house_champion'])
+        ->prefix('reports/house-champion')->name('reports.houses.')->controller(Athletics\ReportController::class)->group(function () {
+            Route::get('/', 'houses')->name('index');
+            Route::get('/export/{format?}', 'housesExport')->name('export');
+            Route::get('/{house}', 'house')->whereNumber('house')->name('show');
+            Route::get('/{house}/export/{format?}', 'houseExport')->whereNumber('house')->name('show.export');
+            Route::get('/{house}/{year}', 'houseList')->whereNumber(['house', 'year'])->name('list');
+            Route::get('/{house}/{year}/export/{format?}', 'houseListExport')->whereNumber(['house', 'year'])->name('list.export');
         });
 });
 

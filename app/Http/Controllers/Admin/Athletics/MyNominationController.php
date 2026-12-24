@@ -12,12 +12,12 @@ use Illuminate\Support\Facades\DB;
 /** The OT's own side: the drives open to them and their nomination form. */
 class MyNominationController extends AthleticsController
 {
-    public function index()
+    public function index(Request $request)
     {
         $student = $this->student();
         $gender = AthleticsDrive::normaliseGender($student->gender);
 
-        $drives = AthleticsDrive::with('course:pk,course_name,couse_short_name')
+        $drives = AthleticsDrive::with(['course:pk,course_name,couse_short_name', 'events:id,category'])
             ->where('status', 'active')
             ->whereIn('course_master_pk', $this->enrolledCourses($student->pk))
             ->orderByDesc('start_date')
@@ -28,7 +28,13 @@ class MyNominationController extends AthleticsController
         $mine = AthleticsNomination::where('student_master_pk', $student->pk)
             ->whereIn('drive_id', $drives->pluck('id'))->get()->keyBy('drive_id');
 
-        return view('admin.athletics.my_nominations.index', compact('drives', 'mine'));
+        // "Applied" lists only the drives the OT has already nominated for.
+        $tab = $request->query('tab') === 'applied' ? 'applied' : 'all';
+        if ($tab === 'applied') {
+            $drives = $drives->filter(fn (AthleticsDrive $d) => $mine->has($d->id))->values();
+        }
+
+        return view('admin.athletics.my_nominations.index', compact('drives', 'mine', 'tab'));
     }
 
     public function show(AthleticsDrive $drive)
