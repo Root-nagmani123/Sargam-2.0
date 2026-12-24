@@ -490,7 +490,7 @@ $(function () {
 
     /* ── Add Invigilators ─────────────────────────────────────────────── */
     var $invModal = $('#vaInvModal'), $invBody = $('#vaInvBody');
-    // Each role lists only its own employees (2026-12-23): Chief = employee group 1 / 2,
+    // Each role lists only its own employees (2026-12-23): Chief = employee group 1 / 1004441159 (A / B-Gazetted),
     // Assistant = LDC / UDC / Assistant, MTS = Multi Tasking Staff (server: INVIGILATOR_ROLES).
     var ROLES = [
         { key: 'chief', label: 'Chief Invigilator', multi: true },

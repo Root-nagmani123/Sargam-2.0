@@ -12,7 +12,8 @@ Each COE change gets a line here; the details live in its section below.
   (query supplied). Add / Edit Invigilators has **Chief Invigilator**, **Assistant Invigilator** and
   **MTS** only (the "Invigilator" role is gone; rows saved with it are no longer read, shown or counted).
   Every role holds an `employee_master` row (`employee_pk`), active only (plus whoever a room already
-  holds): Chief = `emp_group_pk` 1 / 2, Assistant = `designation_master_pk` LDC 1463984278 / UDC
+  holds): Chief = `emp_group_pk` 1 Group A-Gazetted / 1004441159 Group B-Gazetted (2026-12-24, decided
+  with Ali sir; was 1 / 2, Group B(NG) dropped), Assistant = `designation_master_pk` LDC 1463984278 / UDC
   1830666402 / Assistant 1581299329, MTS = 1053070059 (`INVIGILATOR_ROLES` `groups` / `designations`,
   `roleOptions()`; the dialog JSON sends `people` per role, `busy` = day => [employee pks]). Chief /
   Assistant rows saved before as a faculty (`faculty_pk`) read as that faculty's `employee_master_pk`
