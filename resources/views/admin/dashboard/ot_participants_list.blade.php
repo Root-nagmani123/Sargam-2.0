@@ -353,6 +353,7 @@
                                     <th>S. No.</th>
                                     <th>OT Code</th>
                                     <th>Name</th>
+                                    <th>Pending Feedback</th>
                                     <th>Email</th>
                                     <th>Mobile No</th>
                                     <th>User Name</th>
@@ -366,7 +367,6 @@
                                     <th>Stationed Leave</th>
                                     <th>Notice/Memo</th>
                                     <th>Discipline Memo</th>
-                                    <th>Pending Feedback</th>
                                     <th>Comments/ Feedbacks</th>
                                     <th>Action</th>
                                 </tr>
@@ -520,16 +520,16 @@
         const VIEW_PARAM = @json($viewParam);
         // The dashboard card views, decided server-side.
         const IS_COUNSELLEE_VIEW = @json((bool) ($isCounselleeView ?? false));
-        // The four Course Group Mapping columns (thead indexes 6–9), in this view's
+        // The four Course Group Mapping columns (thead indexes 7–10), in this view's
         // order — the active view's pair first. Each entry is [data key, title, width].
         const GROUP_COLUMNS = @json($groupColumns);
-        // The table index of a group column in this view (6–9).
+        // The table index of a group column in this view (7–10).
         function groupColumnIndex(key) {
             const i = GROUP_COLUMNS.findIndex(c => c[0] === key);
-            return 6 + Math.max(i, 0);
+            return 7 + Math.max(i, 0);
         }
         // Index tracks the <thead> order above — bump it when a column is inserted before it.
-        const DUTY_TYPE_COL = 11; // "Duty Type" — only meaningful for a single-day filter
+        const DUTY_TYPE_COL = 12; // "Duty Type" — only meaningful for a single-day filter
         let dt = null;
 
         // Duty Type is per-day, so it only makes sense when the Time Period is a single
@@ -639,6 +639,7 @@
                 { data: 's_no', name: 's_no', orderable: false },
                 { data: 'ot_code', name: 'ot_code' },
                 { data: 'name', name: 'name' },
+                { data: 'pending_feedback', name: 'pending_feedback', orderable: false, searchable: false },
                 { data: 'email', name: 'email' },
                 { data: 'mobile', name: 'mobile' },
                 { data: 'user_name', name: 'user_name' },
@@ -650,7 +651,6 @@
                 { data: 'stationed', name: 'stationed', orderable: false, searchable: false },
                 { data: 'notice_memo', name: 'notice_memo', orderable: false, searchable: false },
                 { data: 'discipline_memo', name: 'discipline_memo', orderable: false, searchable: false },
-                { data: 'pending_feedback', name: 'pending_feedback', orderable: false, searchable: false },
                 { data: 'comments', name: 'comments', orderable: false, searchable: false },
                 { data: 'action', name: 'action', orderable: false, searchable: false },
             ]
@@ -848,6 +848,7 @@
             { title: 'S. No.', data: 's_no', w: 3 },
             { title: 'OT Code', data: 'ot_code', w: 6 },
             { title: 'Name', data: 'name', w: 12 },
+            { title: 'Pending Feedback', data: 'pending_feedback', w: 6 },
             { title: 'Email', data: 'email', w: 14 },
             { title: 'Mobile No', data: 'mobile', w: 8 },
             { title: 'User Name', data: 'user_name', w: 10 },
@@ -861,7 +862,6 @@
             { title: 'Stationed Leave', data: 'stationed', w: 7 },
             { title: 'Notice/Memo', data: 'notice_memo', w: 6 },
             { title: 'Discipline Memo', data: 'discipline_memo', w: 6 },
-            { title: 'Pending Feedback', data: 'pending_feedback', w: 6 },
             // Action is a control, not data — it is never printed or exported.
             { title: 'Comments/ Feedbacks', data: 'comments', w: 6 },
         ];
@@ -1099,17 +1099,20 @@
         // lists (which showed them) must not survive as a saved preference.
         // v10: Pending Feedback inserted before Comments/ Feedbacks, shifting Comments
         // and Action — a v9 list would hide the wrong column.
-        const otColStorageKey = 'otParticipantsGrid:hiddenColumns:v10:' + GROUP_VIEW;
+        // v11: Pending Feedback moved to just after Name (index 3), shifting every
+        // column after it — a v10 list would hide the wrong columns.
+        const otColStorageKey = 'otParticipantsGrid:hiddenColumns:v11:' + GROUP_VIEW;
         // What the page opens with: the frozen identity columns plus the counts
         // the list exists for. The contact / mapping columns are one click away in
         // Column Visibility, so a viewer who wants them turns them on — and that
         // choice is then saved and wins over this default for good.
-        //   3 Email · 4 Mobile No · 5 User Name
-        //   6–9 Cadre · Cadre Counsellor · House Group · House Group Faculty
+        //   (3 Pending Feedback stays visible)
+        //   4 Email · 5 Mobile No · 6 User Name
+        //   7–10 Cadre · Cadre Counsellor · House Group · House Group Faculty
         //       (in this view's order — see GROUP_COLUMNS)
-        const DEFAULT_HIDDEN_COLUMNS = [3, 4, 5, 6, 7, 8, 9];
+        const DEFAULT_HIDDEN_COLUMNS = [4, 5, 6, 7, 8, 9, 10];
         // Cadre is always shown on the My Counsellees card view — it is what that
-        // list opens sorted by (index 6, the first group column; see GROUP_COLUMNS).
+        // list opens sorted by (index 7, the first group column; see GROUP_COLUMNS).
         // Not saved, so the general preference is left alone. The House view forces
         // nothing: House Group starts unticked like the other mapping columns.
         const VIEW_FORCED_COLUMNS = IS_COUNSELLEE_VIEW ? [groupColumnIndex('cadre')] : [];

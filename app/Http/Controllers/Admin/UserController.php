@@ -4498,6 +4498,7 @@ class UserController extends Controller
             ['S. No.', 3],
             ['OT Code', 5],
             ['Name', 13],
+            ['Pending Feedback', 5],
             ['Email', 17],
             ['Mobile No', 8],
             ['User Name', 10],
@@ -4509,7 +4510,6 @@ class UserController extends Controller
             ['Stationed Leave', 5],
             ['Notice/Memo', 5],
             ['Discipline Memo', 5],
-            ['Pending Feedback', 5],
             ['Comments/ Feedbacks', 5],
         ];
         $headings = array_column($columns, 0);
@@ -4545,6 +4545,7 @@ class UserController extends Controller
                 $index + 1,
                 (string) ($s->generated_OT_code ?: 'N/A'),
                 (string) ($name ?: 'N/A'),
+                $count($pendingFeedback[(int) $p->student_master_pk] ?? 0),
                 (string) ($s->email ?: 'N/A'),
                 (string) ($s->contact_no ?: 'N/A'),
                 (string) ($s->user_id ?: 'N/A'),
@@ -4556,7 +4557,6 @@ class UserController extends Controller
                 $count($meta['stationed'] ?? 0),
                 $count($meta['notice_memo'] ?? 0),
                 $count($meta['discipline_memo'] ?? 0),
-                $count($pendingFeedback[(int) $p->student_master_pk] ?? 0),
                 $count($commentCounts[(int) $p->student_master_pk] ?? 0),
             ];
         }
@@ -4686,10 +4686,11 @@ class UserController extends Controller
 
         // Sorting (S.No / OT Code / Name / Email / the four group columns).
         // Column indexes must track the <thead> order in ot_participants_list.blade.php;
-        // indexes 6–9 are the group columns, whose order depends on the view.
-        $columnMap = [1 => 'ot_code', 2 => 'name', 3 => 'email', 4 => 'mobile', 5 => 'user_name'];
+        // indexes 7–10 are the group columns, whose order depends on the view.
+        // Index 3 is Pending Feedback (not sortable), so the rest start at 4.
+        $columnMap = [1 => 'ot_code', 2 => 'name', 4 => 'email', 5 => 'mobile', 6 => 'user_name'];
         foreach ($this->otParticipantsGroupColumns($this->otParticipantsGroupView($request)) as $i => $c) {
-            $columnMap[6 + $i] = $c[0];
+            $columnMap[7 + $i] = $c[0];
         }
         $orderCol = (int) $request->input('order.0.column', 0);
         $orderDir = strtolower((string) $request->input('order.0.dir', 'asc')) === 'desc' ? 'desc' : 'asc';
