@@ -12,7 +12,7 @@
         @forelse ($exams as $exam)
             <tr>
                 <td><a href="{{ route('admin.coe.omr.exams.show', $exam) }}"><strong>{{ $exam->name }}</strong></a>
-                    @if ($exam->subject_name || $exam->component_name)<div class="small muted">{{ collect([$exam->examination_drive_id ? 'Drive '.$exam->examination_drive_id : null, $exam->subject_name, $exam->component_name])->filter()->implode(' · ') }}</div>@endif</td>
+                    @if ($exam->subject_name || $exam->component_name)<div class="small muted">{{ collect([$exam->examination_drive_id ? 'Drive '.$exam->examination_drive_id : null, $exam->subject_name, $exam->component_name, $exam->topic() !== '' ? 'Topic: '.$exam->topic() : null])->filter()->implode(' · ') }}</div>@endif</td>
                 <td>{{ $exam->course ?: '—' }}</td>
                 <td>{{ $exam->exam_date?->format('d M Y') ?? '—' }}</td>
                 <td class="num">{{ $exam->total_questions }}</td>

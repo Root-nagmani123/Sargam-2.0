@@ -708,6 +708,32 @@ class CoeResultManagementFlowTest extends TestCase
         ]))->assertOk()->assertSee('Completed: 3')->assertSee('Evaluation &amp; Marks Entry', false);
     }
 
+    /** 2026-12-28: the component's Topic (typed at drive setup) shows wherever its marks do. */
+    public function test_the_components_topic_shows_on_the_result_screens(): void
+    {
+        DB::table('examination_drive_component_maps')->where('examination_drive_id', $this->drive->id)
+            ->where('subject_master_pk', $this->subjectA)->update(['topic' => 'ZZ Land & Reforms']);
+        $course = $this->drive->course_master_pk;
+        $html = 'ZZ Land &amp; Reforms';
+        $this->coeRole();
+        $x = $this->key($this->subjectA, 'X');
+
+        $this->actingAs($this->faculty[1])->get(route('admin.coe.faculty-result-entry.index', ['course' => $course, 'component' => $x]))
+            ->assertOk()->assertSee('<td>'.$html.'</td>', false);
+        $this->actingAs($this->admin)->get(route('admin.coe.attendance-records.index', ['tab' => $this->tab(), 'course' => $course, 'component' => $x]))
+            ->assertOk()->assertSee('<td>'.$html.'</td>', false);
+        // Moderation lists a component once it has marks.
+        $this->attendFor([$x => [$this->ots[0]['pk'] => '10']]);
+        $this->save(1, [$x => [$this->ots[0]['pk'] => '10']])->assertOk();
+        $this->actingAs($this->admin)->get(route('admin.coe.marks-moderation.index'))->assertOk()->assertSee($html, false);
+        $this->assertContains('ZZ Land & Reforms', array_map(fn ($t) => last(explode(': ', $t)), $this->compilationRow($this->subjectA)['topics']));
+        $this->get(route('admin.coe.result-compilation.index'))->assertOk()->assertSee($html, false);
+        $this->get(route('admin.coe.result-compilation.participants', ['course' => $course, 'subject' => $this->subjectA, 'status' => 'pending']))
+            ->assertOk()->assertSee('Topic: '.$html, false);
+        $this->get(route('admin.coe.merit-ranking.index', ['course' => $course, 'drive' => $this->drive->id]))
+            ->assertOk()->assertSee('Topic: '.$html, false);
+    }
+
     public function test_result_entry_has_an_examination_drive_filter(): void
     {
         $id = (int) $this->drive->id;
@@ -828,7 +854,7 @@ class CoeResultManagementFlowTest extends TestCase
         $download = $this->actingAs($this->faculty[2])
             ->get(route('admin.coe.faculty-result-entry.template', $course))->assertOk()->assertDownload();
         $sheet = \Maatwebsite\Excel\Facades\Excel::toArray(new class {}, $download->baseResponse->getFile()->getPathname(), null, \Maatwebsite\Excel\Excel::XLSX)[0];
-        $this->assertSame(['OT Unique Code', 'Course', 'Subject / Component', 'Attendance', 'Marks / 30'], array_slice($sheet[0], 0, 5));
+        $this->assertSame(['OT Unique Code', 'Course', 'Subject / Component', 'Topic', 'Attendance', 'Marks / 30'], array_slice($sheet[0], 0, 6));
         $this->assertSame(array_column($entries, 'code'), array_column(array_slice($sheet, 1), 0));
 
         // A row that is not on the sheet: the whole file is refused.

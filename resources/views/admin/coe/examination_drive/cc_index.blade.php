@@ -270,11 +270,11 @@ $(function () {
             html += '<div class="ccdc-sec-title">Subject &amp; Faculty</div><div class="table-responsive"><table class="ccdc-mini"><thead><tr><th>#</th><th>Subject</th><th>Faculty</th></tr></thead><tbody>' +
                 (d.mapping.length ? d.mapping.map(function (m, i) { return '<tr><td>' + (i + 1) + '</td><td>' + esc(m.subject) + '</td><td>' + esc(m.faculty) + '</td></tr>'; }).join('')
                                   : '<tr><td colspan="3" class="text-muted">No subject mapped.</td></tr>') + '</tbody></table></div>';
-            html += '<div class="ccdc-sec-title">Components</div><div class="table-responsive"><table class="ccdc-mini"><thead><tr><th>#</th><th>Subject</th><th>Component</th><th>Max Marks</th><th>Passing Marks</th><th>Weightage</th><th>Tentative Exam Range</th><th class="ccdc-slot-col">' + (readOnly ? 'Exam Date &amp; Time' : 'Proposed Exam Date &amp; Time<span class="coe-req">*</span>') + '</th><th>Mode</th><th>Exam Type</th><th>Faculty</th></tr></thead><tbody>' +
+            html += '<div class="ccdc-sec-title">Components</div><div class="table-responsive"><table class="ccdc-mini"><thead><tr><th>#</th><th>Subject</th><th>Component</th><th>Topic</th><th>Max Marks</th><th>Passing Marks</th><th>Weightage</th><th>Tentative Exam Range</th><th class="ccdc-slot-col">' + (readOnly ? 'Exam Date &amp; Time' : 'Proposed Exam Date &amp; Time<span class="coe-req">*</span>') + '</th><th>Mode</th><th>Exam Type</th><th>Faculty</th></tr></thead><tbody>' +
                 (d.components.length ? d.components.map(function (c, i) {
-                    return '<tr><td>' + (i + 1) + '</td><td>' + esc(c.subject) + '</td><td>' + esc(c.component) + '</td><td>' + esc(c.max_marks) + '</td><td>' + esc(c.passing_marks) +
+                    return '<tr><td>' + (i + 1) + '</td><td>' + esc(c.subject) + '</td><td>' + esc(c.component) + '</td><td>' + esc(c.topic) + '</td><td>' + esc(c.max_marks) + '</td><td>' + esc(c.passing_marks) +
                         '</td><td>' + esc(c.weightage) + '</td><td class="text-nowrap">' + esc(c.exam_date) + '</td><td class="ccdc-slot-col">' + (readOnly ? slotText(c) : slotInputs(c)) + '</td><td>' + esc(c.exam_mode) + '</td><td>' + esc(c.exam_type) + '</td><td>' + esc(c.faculty) + '</td></tr>';
-                }).join('') : '<tr><td colspan="11" class="text-muted">No components set up.</td></tr>') + '</tbody></table></div>';
+                }).join('') : '<tr><td colspan="12" class="text-muted">No components set up.</td></tr>') + '</tbody></table></div>';
             $box.html(html);
         }).fail(function (xhr) {
             $box.html('<div class="text-danger small">' + esc((xhr.responseJSON && xhr.responseJSON.message) || 'Could not load the drive details.') + '</div>');

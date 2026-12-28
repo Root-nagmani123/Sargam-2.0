@@ -687,6 +687,7 @@ class QuestionPaperService
             ),
             'name' => trim($map->subject->subject_name ?? '-'),
             'component' => self::componentLabel($component),
+            'topic' => trim((string) $component?->topic),
             'has_component' => $component !== null,
             'drive' => $drive->drive_name ?? '-',
             // "Mid Term Drive" is sat as the "Mid Term Examination".

@@ -309,7 +309,7 @@ class VenueAllocationController extends Controller
             ->orderBy('sub.subject_name')
             ->orderBy('dcm.exam_date')
             ->orderBy('comp.component_name')
-            ->get(['dcm.id', 'dcm.exam_date', 'dcm.subject_master_pk', 'sub.subject_name', 'comp.component_name',
+            ->get(['dcm.id', 'dcm.topic', 'dcm.exam_date', 'dcm.subject_master_pk', 'sub.subject_name', 'comp.component_name',
                 // Exam time: the CC's confirmed slot, else the Tentative Exam Range's times.
                 DB::raw('COALESCE(dcm.proposed_start_at, dcm.exam_start_at) as starts_at'),
                 DB::raw('COALESCE(dcm.proposed_end_at, dcm.exam_end_at) as ends_at')])
@@ -322,6 +322,7 @@ class VenueAllocationController extends Controller
                     'id' => (int) $c->id,
                     'subject' => CourseParticipants::plainName($c->subject_name) ?: 'General',
                     'component' => CourseParticipants::plainName($c->component_name),
+                    'topic' => trim((string) $c->topic),   // typed at drive setup, optional
                     // "01/11/2026 03:00 – 04:00 PM" (Exam Date & Time); the date alone when no time is set.
                     'exam_date' => trim($this->examDateLabel($c->exam_date) . ' '
                         . ($c->starts_at ? $this->examTimeLabel($c->starts_at, $c->ends_at) : '')),
@@ -1073,7 +1074,7 @@ class VenueAllocationController extends Controller
             ->orderBy('sp.pk')
             ->orderBy('spv.display_order')
             ->get(['spv.pk', 'spv.seat_plan_pk', 'spv.venue_id', 'sp.examination_drive_component_map_id as map_id', 'sp.subject_name', 'sp.exam_name', 'sp.exam_date as plan_date', 'sp.status as plan_status',
-                'dcm.exam_date', 'dcm.exam_type', 'vm.venue_name',
+                'dcm.topic', 'dcm.exam_date', 'dcm.exam_type', 'vm.venue_name',
                 // Exam time: the CC's confirmed slot, else the Tentative Exam Range's times.
                 DB::raw('COALESCE(dcm.proposed_start_at, dcm.exam_start_at) as starts_at'),
                 DB::raw('COALESCE(dcm.proposed_end_at, dcm.exam_end_at) as ends_at'),
@@ -1102,6 +1103,7 @@ class VenueAllocationController extends Controller
             'paper' => $this->invigilationDay($r->exam_date ?? $r->plan_date, (int) $r->seat_plan_pk),
             'subject' => CourseParticipants::plainName($r->subject_name) ?: 'General',
             'component' => CourseParticipants::plainName($r->exam_name) ?: '—',
+            'topic' => trim((string) $r->topic),
             'exam_date' => $this->examDateLabel($r->exam_date ?? $r->plan_date),
             'exam_time' => $this->examTimeLabel($r->starts_at, $r->ends_at),
             'building' => $r->building_name ?: '—',
@@ -1653,6 +1655,7 @@ class VenueAllocationController extends Controller
             $drive ? 'Drive: ' . $text($drive) : null,
             'Course: ' . $text($allocation['course']) . ' (' . $allocation['batch'] . ')',
             'Subject: ' . $text($allocation['subject']) . ' / ' . $text($allocation['component']),
+            $allocation['topic'] !== '' ? 'Topic: ' . $allocation['topic'] : null,
             $allocation['exam_date'] ? 'Exam Date: ' . $allocation['exam_date'] : null,
             'Room: ' . $allocation['room'] . ' (' . collect([$allocation['building'], $allocation['floor']])->filter()->implode(' / ') . ')',
             'Candidates: ' . $allocation['category'],
@@ -1698,6 +1701,8 @@ class VenueAllocationController extends Controller
             'batch' => $plan->batch,
             'subject' => $text($plan->subject_name) ?: 'General',
             'component' => $text($plan->exam_name),
+            'topic' => $plan->examination_drive_component_map_id === null ? '' : trim((string) DB::table('examination_drive_component_maps')
+                ->where('id', $plan->examination_drive_component_map_id)->value('topic')),
             'category' => SeatPlan::categoryLabel((int) $plan->candidate_category),
             'exam_date' => $plan->exam_date?->format('d M Y'),
             'frozen' => $plan->isPublished(),
@@ -2326,7 +2331,7 @@ class VenueAllocationController extends Controller
             ->orderByRaw('COALESCE(dcm.exam_date, sp.exam_date) IS NULL, COALESCE(dcm.exam_date, sp.exam_date)')
             ->orderBy('vm.venue_name')
             ->get(['spv.pk', 'spv.seat_plan_pk', 'spv.venue_id', 'sp.status as plan_status', 'sp.subject_name', 'sp.exam_name', 'sp.batch', 'cm.course_name',
-                'ed.drive_name', 'dcm.exam_mode', DB::raw('DATE(COALESCE(dcm.exam_date, sp.exam_date)) as day'), 'vm.venue_name',
+                'ed.drive_name', 'dcm.topic', 'dcm.exam_mode', DB::raw('DATE(COALESCE(dcm.exam_date, sp.exam_date)) as day'), 'vm.venue_name',
                 DB::raw('COALESCE(rp.building_name, eb.building_name) as building_name'),
                 DB::raw('COALESCE(rp.floor_name, ef.floor_name) as floor_name')]);
         $held = $this->invigilatorsOf($rows->pluck('pk')->all());
@@ -2358,6 +2363,7 @@ class VenueAllocationController extends Controller
                 'drive' => $text($r->drive_name) ?: '—',
                 'course' => $text($r->course_name) . ' (' . $r->batch . ')',
                 'paper' => trim($text($r->subject_name) . ' / ' . $text($r->exam_name), ' /') ?: '—',
+                'topic' => trim((string) $r->topic),
                 'mode' => $r->exam_mode ?: '—',
                 'building' => $r->building_name ?: '—',
                 'floor' => $r->floor_name ?: '—',
@@ -2404,7 +2410,7 @@ class VenueAllocationController extends Controller
             ->where('sp.status', SeatPlan::STATUS_PUBLISHED)
             ->orderByRaw('COALESCE(dcm.exam_date, sp.exam_date) IS NULL, COALESCE(dcm.exam_date, sp.exam_date)')
             ->get(['sa.seat_plan_pk', 'sa.seat_number', 'sa.venue_id', 'sa.requires_laptop', 'sa.requires_scriber', 'sp.subject_name', 'sp.exam_name',
-                'cm.course_name', 'ed.drive_name', 'dcm.exam_mode', DB::raw('DATE(COALESCE(dcm.exam_date, sp.exam_date)) as day'),
+                'cm.course_name', 'ed.drive_name', 'dcm.topic', 'dcm.exam_mode', DB::raw('DATE(COALESCE(dcm.exam_date, sp.exam_date)) as day'),
                 'vm.venue_name', DB::raw('COALESCE(rp.room_capacity, vm.capacity) as capacity'),
                 DB::raw('COALESCE(rp.building_name, eb.building_name) as building_name'),
                 DB::raw('COALESCE(rp.floor_name, ef.floor_name) as floor_name'),
@@ -2424,6 +2430,7 @@ class VenueAllocationController extends Controller
                 'course' => $text($r->course_name),
                 'subject' => $text($r->subject_name) ?: 'General',
                 'component' => $text($r->exam_name) ?: '—',
+                'topic' => trim((string) $r->topic),
                 'mode' => $r->exam_mode ?: '—',
                 'building' => $r->building_name ?: '—',
                 'floor' => $r->floor_name ?: '—',
@@ -2538,7 +2545,7 @@ class VenueAllocationController extends Controller
                 'rp.room_scribers as scriber_capacity',
                 DB::raw('COALESCE(rp.building_name, eb.building_name) as building_name'),
                 DB::raw('COALESCE(rp.floor_name, ef.floor_name) as floor_name'),
-                'vsl.laptop_seats', 'vsl.scriber_seats', 'dcm.exam_type', 'ed.drive_name', 'dcm.examination_drive_id',
+                'vsl.laptop_seats', 'vsl.scriber_seats', 'dcm.topic', 'dcm.exam_type', 'ed.drive_name', 'dcm.examination_drive_id',
                 DB::raw('EXISTS (SELECT 1 FROM ' . self::INVIGILATORS . " inv WHERE inv.seat_plan_venue_pk = spv.pk AND inv.role IN ('"
                     . implode("','", array_keys(self::INVIGILATOR_ROLES)) . "')) as has_invigilators")]);
 
@@ -2573,6 +2580,7 @@ class VenueAllocationController extends Controller
                 'category' => SeatPlan::categoryLabel((int) $r->candidate_category),
                 'subject' => CourseParticipants::plainName($r->subject_name) ?: 'General',
                 'component' => CourseParticipants::plainName($r->exam_name) ?: '—',
+                'topic' => trim((string) $r->topic),
                 'ot_count' => (int) ($c->seated ?? 0),
                 'laptop_req' => $laptopReq,
                 'scriber_req' => (int) ($c->scriber ?? 0),

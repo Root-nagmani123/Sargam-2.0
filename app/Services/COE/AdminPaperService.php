@@ -81,7 +81,7 @@ class AdminPaperService
                 return [$this->toRow(
                     null, $map->drive, $map->faculty->full_name ?? '-',
                     QuestionPaperService::paperCode((int) $map->examination_drive_id, (int) $map->subject_master_pk, null),
-                    $subject, '-', $map->drive?->start_date
+                    $subject, '-', '', $map->drive?->start_date
                 )];
             }
 
@@ -97,6 +97,7 @@ class AdminPaperService
                     ),
                     $subject,
                     QuestionPaperService::componentLabel($c),
+                    trim((string) $c->topic),
                     $c->slotStart() ?? $c->exam_date ?? $map->drive?->start_date
                 );
             })->all();
@@ -108,7 +109,7 @@ class AdminPaperService
             ->load(['drive:'.implode(',', self::DRIVE_COLUMNS), 'component.component'])
             ->map(fn (QuestionPaper $p) => $this->toRow(
                 $p, $p->drive, $p->faculty->full_name ?? '-', $p->paper_code, $p->paper_name,
-                $p->componentName() ?? '-', null
+                $p->componentName() ?? '-', trim((string) $p->component?->topic), null
             ));
 
         return $rows->concat($orphans)
@@ -193,7 +194,7 @@ class AdminPaperService
     }
 
     /** $examDate: the component's exam (else the drive's start), when the paper has no deadline of its own. */
-    private function toRow(?QuestionPaper $paper, $drive, string $faculty, string $code, string $name, string $component, $examDate): array
+    private function toRow(?QuestionPaper $paper, $drive, string $faculty, string $code, string $name, string $component, string $topic, $examDate): array
     {
         $status = $paper->status ?? null;
         $showsOriginal = $paper && $paper->original_file_path && in_array($status, self::SHOWS_ORIGINAL, true);
@@ -205,6 +206,7 @@ class AdminPaperService
             'code' => $code,
             'name' => $name,
             'component' => $component,
+            'topic' => $topic,
             'drive' => $drive->drive_name ?? '-',
             'faculty' => trim($faculty),
             'batch' => (string) ($drive->academic_session ?? '-'),

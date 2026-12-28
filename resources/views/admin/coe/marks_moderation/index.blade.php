@@ -106,6 +106,7 @@
                                 <th scope="col">Course</th>
                                 <th scope="col">Subject</th>
                                 <th scope="col">Component</th>
+                                <th scope="col">Topic</th>
                                 <th scope="col">Marks</th>
                                 <th scope="col">Faculty Name</th>
                                 <th scope="col">Marks Moderation</th>
@@ -130,6 +131,7 @@
                                     <td>{{ $row['course'] }}</td>
                                     <td>{{ $row['subject'] }}</td>
                                     <td>{{ $row['component'] }}</td>
+                                    <td class="coe-col-wrap">{!! ($row['topic'] ?? '') !== '' ? e($row['topic']) : '<span class="coe-muted">-</span>' !!}</td>
                                     <td class="coe-nowrap" data-order="{{ is_numeric($row['marks']) ? $row['marks'] : -1 }}">
                                         {{ is_numeric($row['marks']) ? $out($row['marks']) : ($row['marks'] ?? '-') }}<span class="mm-out"> / {{ $out($row['max']) }}</span>
                                     </td>
@@ -185,7 +187,7 @@ $(function () {
         searchSlot: '#mmDtSearch',
         colvisGrid: '#mmColumnToggleGrid',
         // v3: the Action column (per-row Moderate Marks) was removed.
-        colvisKey: 'coeMarksModeration:hiddenColumns:v3',
+        colvisKey: 'coeMarksModeration:hiddenColumns:v4',
         empty: { title: 'No Marks', zeroTitle: 'No Marks Found',
                  text: 'Marks show here once faculty enter them for a component whose exam is over.' }
     });

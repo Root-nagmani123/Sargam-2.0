@@ -123,6 +123,7 @@ class RajbhashaPaperService
                 'name' => $p->paper_name,
                 // One paper per component (since 2026-12-07); "-" on an older paper without one.
                 'component' => $p->componentName() ?? '-',
+                'topic' => trim((string) $p->component?->topic),
                 'drive' => $p->drive->drive_name ?? '-',
                 'batch' => (string) ($p->drive->academic_session ?? '-'),
                 'deadline' => $p->deadline ?? $p->drive->start_date ?? Carbon::parse($p->created_date),
@@ -166,6 +167,7 @@ class RajbhashaPaperService
             'code' => $paper->paper_code,
             'name' => $paper->paper_name,
             'component' => $paper->componentName() ?? '-',
+            'topic' => trim((string) $component?->topic),
             // "Mid Term Drive" is sat as the "Mid Term Examination".
             'examination' => preg_replace('/\s*Drive$/i', '', (string) ($drive->drive_name ?? '')).' Examination',
             'course' => $drive->course->course_name ?? '-',

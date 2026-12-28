@@ -117,6 +117,7 @@
                                 <th scope="col">Question paper Code</th>
                                 <th scope="col">Question Paper Name</th>
                                 <th scope="col">Component</th>
+                                <th scope="col">Topic</th>
                                 <th scope="col">Drive</th>
                                 <th scope="col">Faculty</th>
                                 <th scope="col">Batch</th>
@@ -144,6 +145,7 @@
                                     <td>{{ $paper['code'] }}</td>
                                     <td>{{ $paper['name'] }}</td>
                                     <td class="coe-col-wrap">{!! $paper['component'] !== '-' ? e($paper['component']) : '<span class="coe-muted">-</span>' !!}</td>
+                                    <td class="coe-col-wrap">{!! ($paper['topic'] ?? '') !== '' ? e($paper['topic']) : '<span class="coe-muted">-</span>' !!}</td>
                                     <td class="coe-col-wrap">{{ $paper['drive'] }}</td>
                                     <td class="coe-col-wrap">{{ $paper['faculty'] }}</td>
                                     <td>{{ $paper['batch'] }}</td>
@@ -256,7 +258,7 @@ $(function () {
     'use strict';
 
     /* Column indexes — keep in step with the <thead>. */
-    var COL = { sno: 0, drive: 4, faculty: 5, batch: 6, deadline: 7, status: 11, action: 12 };
+    var COL = { sno: 0, drive: 5, faculty: 6, batch: 7, deadline: 8, status: 12, action: 13 };
 
     var dt = CoeGrid.init({
         table: '#qplTable',
@@ -277,7 +279,7 @@ $(function () {
         searchSlot: '#qplDtSearch',
         colvisGrid: '#qplColumnToggleGrid',
         // v2: the Component column (2026-12-07) moved the indexes.
-        colvisKey: 'coeQuestionPaperList:hiddenColumns:v2',
+        colvisKey: 'coeQuestionPaperList:hiddenColumns:v3',
         empty: @json($emptyState)
     });
 

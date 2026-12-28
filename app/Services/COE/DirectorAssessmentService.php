@@ -368,6 +368,7 @@ class DirectorAssessmentService
             $m = $marks[$key][$pk] ?? null;
             $out[] = [
                 'component' => CourseParticipants::plainName($map->component->component_name ?? ''),
+                'topic' => trim((string) $map->topic),
                 'max' => (float) $map->max_marks,
                 'value' => $m?->isLocked() ? ($m->is_absent ? 'AB' : $m->marks) : null,
                 'state' => $m === null ? 'missing' : ($m->isLocked() ? 'approved' : 'draft'),

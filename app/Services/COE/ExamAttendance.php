@@ -183,6 +183,7 @@ class ExamAttendance
                     'course' => $col['course_short'],
                     'subject' => $col['subject'],
                     'component' => $col['component'],
+                    'topic' => $col['topic'],
                     'drive' => $col['drive'],
                     'day' => $attendance['day'][$col['key']] ?? null,
                     'time' => $attendance['time'][$col['key']] ?? null,

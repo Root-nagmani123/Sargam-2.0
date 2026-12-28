@@ -112,7 +112,7 @@
         </tr>
         <tr>
             <td class="k">Subject</td><td class="v">{{ $text($allocation['subject']) }}</td>
-            <td class="k">Component</td><td class="v">{{ $text($allocation['component']) ?: '—' }}</td>
+            <td class="k">Component</td><td class="v">{{ $text($allocation['component']) ?: '—' }}@if ($allocation['topic'])<br>Topic: {{ $allocation['topic'] }}@endif</td>
             <td class="k">Candidates</td><td class="v">{{ $allocation['category'] }}</td>
         </tr>
         <tr>

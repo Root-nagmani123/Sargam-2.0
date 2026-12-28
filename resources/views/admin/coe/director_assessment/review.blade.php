@@ -177,12 +177,13 @@
                     @if ($r['faculty'])
                         <div class="table-responsive">
                             <table class="dar-table">
-                                <thead><tr><th scope="col">Component</th><th scope="col">Source / faculty</th><th scope="col">Marks</th><th scope="col">Faculty remarks</th><th scope="col">Status</th></tr></thead>
+                                <thead><tr><th scope="col">Component</th><th scope="col">Topic</th><th scope="col">Source / faculty</th><th scope="col">Marks</th><th scope="col">Faculty remarks</th><th scope="col">Status</th></tr></thead>
                                 <tbody>
                                     @foreach ($r['faculty'] as $f)
                                         @php [$label, $chip] = $facultyState($f); @endphp
                                         <tr>
                                             <td>{{ $f['component'] }}</td>
+                                            <td>{{ ($f['topic'] ?? '') ?: '—' }}</td>
                                             <td>{{ $f['source'] }}<div class="dar-rec__meta">{{ $f['by'] ? implode(', ', $f['by']) : '-' }}</div></td>
                                             <td class="is-marks">{{ $f['state'] === 'approved' ? ($f['absent'] ? 'Absent' : $num($f['value']).' / '.$num($f['max'])) : '—' }}</td>
                                             <td>{{ $f['remarks'] !== '' ? $f['remarks'] : '—' }}</td>

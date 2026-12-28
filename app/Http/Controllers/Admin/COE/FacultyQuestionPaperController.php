@@ -108,19 +108,20 @@ class FacultyQuestionPaperController extends Controller
 
         $columns = [
             'sno' => ['heading' => 'S. No.', 'width' => '4%', 'align' => 'center', 'value' => fn ($p, int $i) => $i + 1],
-            'code' => ['heading' => 'Question Paper Code', 'width' => '8%', 'value' => fn ($p) => $p['code']],
-            'name' => ['heading' => 'Question Paper Name', 'width' => '10%', 'value' => fn ($p) => $p['name']],
-            'component' => ['heading' => 'Component', 'width' => '8%', 'value' => fn ($p) => $p['component']],
-            'drive' => ['heading' => 'Drive', 'width' => '9%', 'value' => fn ($p) => $p['drive']],
+            'code' => ['heading' => 'Question Paper Code', 'width' => '7%', 'value' => fn ($p) => $p['code']],
+            'name' => ['heading' => 'Question Paper Name', 'width' => '8%', 'value' => fn ($p) => $p['name']],
+            'component' => ['heading' => 'Component', 'width' => '7%', 'value' => fn ($p) => $p['component']],
+            'topic' => ['heading' => 'Topic', 'width' => '8%', 'value' => fn ($p) => $p['topic'] !== '' ? $p['topic'] : '-'],
+            'drive' => ['heading' => 'Drive', 'width' => '8%', 'value' => fn ($p) => $p['drive']],
             'batch' => ['heading' => 'Batch', 'width' => '5%', 'align' => 'center', 'value' => fn ($p) => $p['batch']],
             'max' => ['heading' => 'Max Marks', 'width' => '5%', 'align' => 'center', 'value' => fn ($p) => $p['max_marks']],
             'exam_date' => ['heading' => 'Exam Date', 'width' => '7%', 'align' => 'center', 'value' => fn ($p) => $p['exam_date']->format('d/m/Y')],
             'original' => ['heading' => 'Original Exam Paper', 'width' => '7%', 'align' => 'center', 'value' => fn ($p) => $p['original_file'] ? 'Available' : '-'],
             'translated' => ['heading' => 'Translated Exam Paper', 'width' => '7%', 'align' => 'center', 'value' => fn ($p) => $p['translated_file'] ? 'Available' : '-'],
             'translated_by' => ['heading' => 'Translated By (Rajbhasha)', 'width' => '7%', 'value' => fn ($p) => $p['translated_by'] ?: '-'],
-            'comments' => ['heading' => 'Comments', 'width' => '9%', 'value' => fn ($p) => $p['comments'] ?: '-'],
+            'comments' => ['heading' => 'Comments', 'width' => '7%', 'value' => fn ($p) => $p['comments'] ?: '-'],
             'version' => ['heading' => 'Version', 'width' => '5%', 'align' => 'center', 'value' => fn ($p) => 'V'.$p['version']],
-            'status' => ['heading' => 'Status', 'width' => '9%', 'align' => 'center', 'value' => fn ($p) => $labels[$p['status']] ?? ucfirst($p['status'])],
+            'status' => ['heading' => 'Status', 'width' => '8%', 'align' => 'center', 'value' => fn ($p) => $labels[$p['status']] ?? ucfirst($p['status'])],
         ];
 
         return $this->renderMasterExport(

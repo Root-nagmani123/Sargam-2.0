@@ -22,7 +22,7 @@ class ExamController extends Controller
 
     public function index()
     {
-        $exams = Exam::withCount('sheets')->latest()->paginate(20);
+        $exams = Exam::withCount('sheets')->with('driveComponent')->latest()->paginate(20);
 
         return view('omr::exams.index', compact('exams'));
     }

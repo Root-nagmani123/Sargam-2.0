@@ -22,7 +22,7 @@
 .fedc-info-value    { font-size:17px;font-weight:600;color:var(--ds-ink);overflow-wrap:anywhere; }
 @media (max-width: 991.98px) { .fedc-info-bar { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 /* Component mapping table */
-.fedc-map-table     { width:100%;border-collapse:separate;border-spacing:0;min-width:1700px;table-layout:fixed; }
+.fedc-map-table     { width:100%;border-collapse:separate;border-spacing:0;min-width:1880px;table-layout:fixed; }
 .fedc-map-table .fedc-exam-at { padding:6px 8px;background:#fff;font-size:13px; }
 /* Tentative Exam Range: start and end on one line. */
 .fedc-exam-pair { display:flex;align-items:center;gap:6px; }
@@ -265,7 +265,7 @@
     {{-- Re-exam: copied from the main drive; Faculty & Sub coordinates (re-exam OTs only) and the
          Tentative Exam Range are set here (ReexamService::setupRows). --}}
     @if ($reexam && ! $readOnly)
-        <div class="alert alert-warning"><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i><strong>Re-exam {{ $reexam['no'] }}</strong> of {{ $reexam['main'] }}. Components, marks and exam mode stay as in the main drive. Set the <strong>Faculty</strong> (and sub-coordinators with their OTs; only this subject's re-exam OTs are listed) and the <strong>Tentative Exam Range</strong> (date and time) of each component.</div>
+        <div class="alert alert-warning"><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i><strong>Re-exam {{ $reexam['no'] }}</strong> of {{ $reexam['main'] }}. Components, topics, marks and exam mode stay as in the main drive. Set the <strong>Faculty</strong> (and sub-coordinators with their OTs; only this subject's re-exam OTs are listed) and the <strong>Tentative Exam Range</strong> (date and time) of each component.</div>
     @endif
 
     <div class="card overflow-hidden rounded-3">
@@ -276,16 +276,17 @@
                 <table class="fedc-map-table" id="fedcMapTable">
                     <thead>
                         <tr>
-                            <th style="width:8%">Subject</th>
-                            <th style="width:12%" data-sort="component">Components<i class="bi bi-chevron-expand"></i></th>
-                            <th style="width:7%"  data-sort="max">Max Marks<i class="bi bi-chevron-expand"></i></th>
+                            <th style="width:7%">Subject</th>
+                            <th style="width:11%" data-sort="component">Components<i class="bi bi-chevron-expand"></i></th>
+                            <th style="width:11%">Topic</th>
+                            <th style="width:6%"  data-sort="max">Max Marks<i class="bi bi-chevron-expand"></i></th>
                             <th style="width:8%">Evaluation Through</th>
-                            <th style="width:12%">Faculty</th>
-                            <th style="width:7%"  data-sort="weightage">Weightage %<i class="bi bi-chevron-expand"></i></th>
-                            <th style="width:20%">Tentative Exam Range</th>
-                            <th style="width:9%">Exam Mode</th>
-                            <th style="width:10%">Exam Type</th>
-                            <th style="width:7%" class="text-end">Action</th>
+                            <th style="width:11%">Faculty</th>
+                            <th style="width:6%"  data-sort="weightage">Weightage %<i class="bi bi-chevron-expand"></i></th>
+                            <th style="width:19%">Tentative Exam Range</th>
+                            <th style="width:7%">Exam Mode</th>
+                            <th style="width:8%">Exam Type</th>
+                            <th style="width:6%" class="text-end">Action</th>
                         </tr>
                     </thead>
                     <tbody id="fedcMapBody">
@@ -300,6 +301,9 @@
                                     @unless ($readOnly || $reexam)<option value="__add__" class="fedc-add-opt">+ Add Component</option>@endunless
                                 </select>
                             </td>
+                            {{-- Free text, optional; a re-exam keeps its main drive's. --}}
+                            <td><input type="text" class="form-control fedc-topic" maxlength="255" placeholder="Enter topic"
+                                       aria-label="Topic" title="{{ $row['topic'] }}" value="{{ $row['topic'] }}" @disabled($reexam)></td>
                             <td>
                                 <input type="number" class="form-control fedc-max-marks"
                                        min="0" max="1000" step="0.01" value="{{ $row['max_marks'] }}" @disabled($reexam)>
@@ -385,11 +389,11 @@
                     <tfoot>
                         <tr class="fedc-total-row">
                             <td></td>
-                            <td class="text-end pe-2">Total Max Marks:</td>
+                            <td colspan="2" class="text-end pe-2">Total Max Marks:</td>
                             <td class="ps-2"><span id="fedcTotalMax">{{ $num(array_sum(array_column($drive['component_rows'], 'max_marks'))) }}</span>@if ($limits['subject_max'] !== null) / {{ $num($limits['subject_max']) }}@endif</td>
                             <td colspan="3" class="text-end pe-4">Total Weightage:</td>
                             <td class="ps-3"><span id="fedcTotalWeightage">{{ $num(array_sum(array_column($drive['component_rows'], 'weightage'))) }}</span> / 100</td>
-                            <td colspan="4"></td>
+                            <td colspan="3"></td>
                         </tr>
                     </tfoot>
                 </table>
@@ -662,6 +666,7 @@ $(function () {
         return '<tr class="fedc-map-row">' +
             '<td class="fedc-subject">' + $('<div>').text(SUBJECT_NAME).html() + '</td>' +
             '<td><select class="form-select fedc-sel-component"><option value="">Component</option>' + componentOptions('') + '</select></td>' +
+            '<td><input type="text" class="form-control fedc-topic" maxlength="255" placeholder="Enter topic" aria-label="Topic"></td>' +
             '<td><input type="number" class="form-control fedc-max-marks" min="0" step="0.01" value=""></td>' +
             '<td><select class="form-select fedc-source">' + sourceOptions(SOURCES[0]) + '</select></td>' +
             '<td><button type="button" class="fedc-fac-open-btn" data-faculty="" data-sub="[]" data-codes="{}" data-uniq="{}">' +
@@ -864,6 +869,7 @@ $(function () {
             var $r = $(this);
             rows.push({
                 component: $r.find('.fedc-sel-component').val(),
+                topic: $.trim($r.find('.fedc-topic').val()),
                 max_marks: $r.find('.fedc-max-marks').val(),
                 // Not sent: the server fixes passing marks from Max Marks.
                 source: $r.find('.fedc-source').val(),

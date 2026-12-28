@@ -16,9 +16,9 @@
     // Name), one column each after OT Unique Code; '—' on a row whose subject doesn't show it.
     $displayColumns = $displayColumns ?? [];
     $extra = count($displayColumns);
-    // OT Unique Code, the display columns, Course, Subject / Component, Exam Date, then Attendance,
+    // OT Unique Code, the display columns, Course, Subject / Component, Topic, Exam Date, then Attendance,
     // Attendance Remarks (COE's, read-only), Marks (and Remarks) are fields.
-    $fieldCols = array_map(fn ($i) => $i + $extra, $withRemarks ? [4, 6, 7] : [4, 6]);
+    $fieldCols = array_map(fn ($i) => $i + $extra, $withRemarks ? [5, 7, 8] : [5, 7]);
     // Exam Date filter (on screen): the exam days of the rows on this tab, oldest first.
     $examDays = collect($shown)->pluck('exam_day')->filter()->unique()->sort()->values()->all();
     // What the page's script needs for this sheet; it is re-read after each in-place reload.
@@ -27,7 +27,7 @@
         'filters' => (object) $filters,
         'title' => 'Evaluation & Marks Entry'.($coursePk ? ' - '.\App\Services\COE\CourseParticipants::plainName($courses[$coursePk]) : ''),
         'noSort' => $isCompleted ? [] : $fieldCols,
-        'colvisKey' => 'coeFacultyResultEntry:hiddenColumns:v5:'.implode('+', array_keys($displayColumns)),
+        'colvisKey' => 'coeFacultyResultEntry:hiddenColumns:v6:'.implode('+', array_keys($displayColumns)),
         'approveText' => $approveText,
         'withRemarks' => $withRemarks,
         'editable' => $editable,
@@ -197,6 +197,7 @@
                                 @endforeach
                                 <th scope="col">Course</th>
                                 <th scope="col">Subject / Component</th>
+                                <th scope="col">Topic</th>
                                 <th scope="col">Exam Date</th>
                                 <th scope="col">Attendance</th>
                                 <th scope="col">Attendance Remarks</th>
@@ -233,6 +234,7 @@
                                     @endforeach
                                     <td>{{ $e['course'] }}</td>
                                     <td>{{ $label }}</td>
+                                    <td>{{ $e['topic'] !== '' ? $e['topic'] : '—' }}</td>
                                     <td data-order="{{ $e['exam_day'] ?? '' }}">{{ ($e['exam_day'] ?? null) ? \Carbon\Carbon::parse($e['exam_day'])->format('d/m/Y') : '—' }}</td>
                                     @if ($isCompleted)
                                         <td>{{ $absent ? 'Absent' : 'Present' }}</td>

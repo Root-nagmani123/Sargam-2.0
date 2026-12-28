@@ -164,6 +164,7 @@
                         <tr>
                             <th>Subject</th>
                             <th>Components</th>
+                            <th>Topic</th>
                             <th>Max Marks</th>
                             <th>Passing Marks</th>
                             <th>Source</th>
@@ -180,6 +181,7 @@
                             <tr class="edc-main" data-row="{{ $i }}">
                                 <td>{{ $row['subject'] }}</td>
                                 <td>{{ $row['component'] }}</td>
+                                <td>{{ $row['topic'] ?: '-' }}</td>
                                 <td>{{ $row['max_marks'] }}</td>
                                 <td>{{ $row['passing_marks'] }}</td>
                                 <td>{{ $row['source'] }}</td>
@@ -209,7 +211,7 @@
                             </tr>
                             @if ($canOpen($row, $people))
                                 <tr class="edc-detail d-none" id="edcDetail{{ $i }}">
-                                    <td colspan="10">
+                                    <td colspan="11">
                                         <table class="edc-sub-table">
                                             <thead>
                                                 <tr>
@@ -240,7 +242,7 @@
                             @endif
                         @empty
                             <tr class="edc-main">
-                                <td colspan="10" class="text-center coe-muted py-4">No components mapped to this drive yet.</td>
+                                <td colspan="11" class="text-center coe-muted py-4">No components mapped to this drive yet.</td>
                             </tr>
                         @endforelse
                     </tbody>
@@ -270,6 +272,7 @@
                                 <tr>
                                     <th>Subject</th>
                                     <th>Components</th>
+                                    <th>Topic</th>
                                     <th>Max Marks</th>
                                     <th>Passing Marks</th>
                                     <th>Exam Date</th>
@@ -281,13 +284,14 @@
                                     <tr class="edc-main">
                                         <td>{{ $c['subject'] }}</td>
                                         <td>{{ $c['component'] }}</td>
+                                        <td>{{ $c['topic'] }}</td>
                                         <td>{{ $c['max_marks'] }}</td>
                                         <td>{{ $c['passing_marks'] }}</td>
                                         <td>{{ $c['exam_range'] }}</td>
                                         <td>{{ $c['exam_mode'] }}</td>
                                     </tr>
                                 @empty
-                                    <tr class="edc-main"><td colspan="6" class="text-center coe-muted py-4">No components on the main drive.</td></tr>
+                                    <tr class="edc-main"><td colspan="7" class="text-center coe-muted py-4">No components on the main drive.</td></tr>
                                 @endforelse
                             </tbody>
                         </table>

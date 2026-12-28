@@ -8,6 +8,19 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-28: Examination Drive: a Topic per component.** Free text next to Components on the faculty
+  setup page and the admin's Map Faculty (optional, max 255; not sent = kept, blank = cleared), stored in
+  `examination_drive_component_maps.topic` (**migration
+  `2026_12_28_000001_add_topic_to_examination_drive_component_maps_table`**). Shown on Coordinates &
+  Components (and the re-exam's Main Exam table), the CC's Approve / View window and every Download / Print
+  of those pages. A re-exam copies the main drive's topic, locked. Venue Allocation shows it too, read-only (list
+  column, Map Seating Plan, Add / Edit Invigilators, View / Edit / Print / Download). Also on every
+  COE screen that lists a component: My Invigilation Duty, My Exam Seat (the OT sees it once frozen), the three
+  question paper lists + editor card, Attendance Records, Result Entry (+ Excel template; import ignores it),
+  Moderation, Compilation (`topicLines()`), Participants List and Merit (under the component's header), Evaluation &
+  Marks, OMR exams. Not on: marksheets (client's printed formats), subject-only screens (UPC, Mapping, Subject Max
+  Marks), bells, Question Paper Logs. Column-visibility keys bumped. Tests: `CoeDirectorDriveSetupFlowTest::test_a_component_takes_a_topic_and_every_setup_view_shows_it`.
+
 - **2026-12-28: Seating plans draw the podium and entrance where the room's Excel puts them.** Tester
   (Ambedkar Hall: SPEAKER is on top, was always drawn at the bottom). `SeatLayout::readExcel()` `marks`,
   stored in `layout_grid` (`entrance` / `podium` = top | bottom); older uploads read theirs from the saved

@@ -112,7 +112,7 @@
                                 @foreach ($columns as $s)
                                     @foreach ($s['columns'] as $col)
                                         {{-- The subject prefix is for exports, which only read this row. --}}
-                                        <th scope="col">@if ($grouped)<span class="visually-hidden">{{ $s['name'] }} - </span>@endif{{ $col['label'] }} ({{ $num($col['max']) }})<div class="coe-muted small fw-normal">by {{ $col['director'] ? 'Training Section' : (! empty($col['reviewed']) ? 'Faculty, reviewed by Training Section' : 'Faculty') }}</div></th>
+                                        <th scope="col">@if ($grouped)<span class="visually-hidden">{{ $s['name'] }} - </span>@endif{{ $col['label'] }} ({{ $num($col['max']) }})@if ($col['topic'] !== '') <div class="small fw-normal">Topic: {{ $col['topic'] }}</div> @endif<div class="coe-muted small fw-normal">by {{ $col['director'] ? 'Training Section' : (! empty($col['reviewed']) ? 'Faculty, reviewed by Training Section' : 'Faculty') }}</div></th>
                                         @if ($remarksCol($col))
                                             <th scope="col">@if ($grouped)<span class="visually-hidden">{{ $s['name'] }} - </span>@endif Director Remarks</th>
                                         @endif

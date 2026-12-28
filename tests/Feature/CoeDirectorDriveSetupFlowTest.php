@@ -149,6 +149,39 @@ class CoeDirectorDriveSetupFlowTest extends TestCase
         $this->assertSame(0, DB::table('examination_drive_faculty_maps')->where('examination_drive_id', $id2)->count());
     }
 
+    /** 2026-12-28: a free-text Topic per component, optional, shown wherever the setup is. */
+    public function test_a_component_takes_a_topic_and_every_setup_view_shows_it(): void
+    {
+        $id = $this->create()->assertOk()->json('id');
+        $save = fn (array $extra) => $this->actingAs($this->admin)->putJson(route('admin.coe.examination-drive.components.save', $id), [
+            'subject_master_pk' => $this->subject,
+            'rows' => [$extra + ['component' => $this->components[0], 'max_marks' => 40, 'source' => 'Faculty', 'faculty' => $this->names[0],
+                'exam_date' => now()->addDays(401)->toDateString(), 'exam_mode' => 'Online']],
+        ]);
+        $topic = fn () => DB::table('examination_drive_component_maps')->where('examination_drive_id', $id)->value('topic');
+
+        $save(['topic' => '  ZZ Land & Reforms '])->assertOk();
+        $this->assertSame('ZZ Land & Reforms', $topic());
+
+        foreach (['admin.coe.faculty-examination-drive.setup', 'admin.coe.examination-drive.show'] as $page) {
+            $this->get(route($page, ['id' => $id, 'subject' => $this->subject]))->assertOk()
+                ->assertSee('Topic</th>', false)->assertSee('value="ZZ Land &amp; Reforms"', false);
+        }
+        $this->get(route('admin.coe.examination-drive.coordinates', $id))->assertOk()->assertSee('<td>ZZ Land &amp; Reforms</td>', false);
+        $this->getJson(route('admin.coe.cc-examination-drive.details', $id))->assertOk()->assertJsonPath('components.0.topic', 'ZZ Land & Reforms');
+        foreach (['admin.coe.faculty-examination-drive.setup.export', 'admin.coe.examination-drive.coordinates.export'] as $export) {
+            $this->get(route($export, ['id' => $id, 'format' => 'print', 'subject' => $this->subject]))->assertOk()
+                ->assertSee('Topic')->assertSee('ZZ Land &amp; Reforms', false);
+        }
+
+        // Not sent: kept. Too long: refused. Blank: cleared (it is optional).
+        $save([])->assertOk();
+        $this->assertSame('ZZ Land & Reforms', $topic());
+        $save(['topic' => str_repeat('x', 256)])->assertStatus(422);
+        $save(['topic' => ''])->assertOk();
+        $this->assertNull($topic());
+    }
+
     public function test_a_draft_tells_the_training_section_when_released(): void
     {
         $id = $this->create(['status' => 'Draft'])->assertOk()->json('id');

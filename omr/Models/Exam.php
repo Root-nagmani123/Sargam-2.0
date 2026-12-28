@@ -23,6 +23,18 @@ class Exam extends Model
             'passing_marks' => 'float',
         ];
 
+    /** The Sargam drive component this exam is linked to (null for a mock test). */
+    public function driveComponent(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(Master\DriveComponentMap::class, 'drive_component_map_id', 'id');
+    }
+
+    /** The component's topic, typed at drive setup; '' when none. */
+    public function topic(): string
+    {
+        return $this->drive_component_map_id ? trim((string) $this->driveComponent?->topic) : '';
+    }
+
     /** Bubble template for this exam: the custom design, or the standard LBSNAA sheet. */
     public function omrTemplate(): array
     {

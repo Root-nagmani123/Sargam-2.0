@@ -96,7 +96,7 @@
                     </div>
                     <div class="esp-hall-sub" style="font-size:13px">
                         {{ $allocation['course'] }} ({{ $allocation['batch'] }}) ·
-                        {{ $allocation['subject'] }} / {{ $allocation['component'] }} ·
+                        {{ $allocation['subject'] }} / {{ $allocation['component'] }}@if ($allocation['topic']) · Topic: {{ $allocation['topic'] }}@endif ·
                         {{ $allocation['category'] }}@if ($allocation['exam_date']) · {{ $allocation['exam_date'] }}@endif ·
                         {{ $allocation['source'] }}
                     </div>

@@ -50,6 +50,12 @@
                 {{-- One paper per component (2026-12-07): "Agriculture — Written". --}}
                 <dd>{{ $paper['name'] }}{{ ($paper['component'] ?? '-') !== '-' ? ' — '.$paper['component'] : '' }}</dd>
             </div>
+            @if (($paper['topic'] ?? '') !== '')
+                <div>
+                    <dt>Topic</dt>
+                    <dd>{{ $paper['topic'] }}</dd>
+                </div>
+            @endif
             <div>
                 <dt>Term Name</dt>
                 <dd>{{ $paper['term'] }}</dd>

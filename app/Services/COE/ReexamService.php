@@ -637,6 +637,7 @@ class ReexamService
                         ->map(fn (ExaminationDriveComponentMap $map) => [
                             'subject' => trim((string) ($map->subject->subject_name ?? '')) ?: '-',
                             'component' => $map->component->component_name ?? '-',
+                            'topic' => trim((string) $map->topic) ?: '-',
                             'max_marks' => $map->max_marks,
                             'passing_marks' => ResultMarksService::passingMarksLabel($map->max_marks === null ? null : (float) $map->max_marks),
                             'exam_range' => self::examRange($map),
@@ -706,6 +707,7 @@ class ReexamService
             }
             $row = [
                 'component' => $name,
+                'topic' => $map->topic,
                 'max_marks' => $map->max_marks,
                 'source' => $map->source,
                 'faculty' => trim((string) ($map->faculty->full_name ?? '')),

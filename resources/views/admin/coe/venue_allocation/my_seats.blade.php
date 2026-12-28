@@ -87,6 +87,7 @@
                                 <div>
                                     <div class="mes-date"><i class="bi bi-calendar-event me-1" aria-hidden="true"></i>{{ $s['date'] }}</div>
                                     <div class="mes-paper">{{ $s['subject'] }} — {{ $s['component'] }}</div>
+                                    @if ($s['topic'])<div class="mes-sub">Topic: {{ $s['topic'] }}</div>@endif
                                     <div class="mes-sub">{{ $s['drive'] }} · {{ $s['course'] }}</div>
                                 </div>
                                 <span class="mes-when is-{{ $s['when'] }}">{{ $whenLabel[$s['when']] }}</span>

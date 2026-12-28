@@ -581,6 +581,7 @@ class ResultMarksService
                     'subject_pk' => $col['subject_pk'],
                     'subject' => $col['subject'],
                     'component' => $subjects[$col['subject_pk']]['columns'][$col['key']]['label'] ?? $col['component'],
+                    'topic' => $col['topic'],
                     'max' => $col['max'],
                     'mark' => $mark = $marks[$col['key']][$pk] ?? null,
                     'omr' => $mark === null && isset($omr[$col['key']][$pk]) && $omr[$col['key']][$pk] <= $col['max']
@@ -728,6 +729,7 @@ class ResultMarksService
             'subject_code' => CourseParticipants::plainName($map->subject->sub_short_name ?? ''),
             'component_pk' => (int) $map->component_master_pk,
             'component' => trim((string) ($map->component->component_name ?? '')),
+            'topic' => trim((string) $map->topic),   // typed at drive setup, optional
             // Evaluation Through; an OMR column's marks come from the OMR app's sheets
             // (sheets.exam_id = exams.id, exams.drive_component_map_id = map_id), see OmrMarks.
             'map_id' => (int) $map->id,
@@ -746,6 +748,22 @@ class ResultMarksService
             // Kept (always false) for older status-3 marks and the screens that read it.
             'reviewed' => false,
         ];
+    }
+
+    /**
+     * The topics of a subject's components, for a cell that covers all of them: "Written: Land
+     * Reforms", or the topic alone when the subject has one component. No topic = left out.
+     *
+     * @param  iterable<array{component:string, topic?:string}>  $components
+     * @return list<string>
+     */
+    public static function topicLines(iterable $components): array
+    {
+        $components = collect($components)->unique('component')->values();
+
+        return $components->filter(fn ($c) => ($c['topic'] ?? '') !== '')
+            ->map(fn ($c) => $components->count() > 1 ? $c['component'].': '.$c['topic'] : $c['topic'])
+            ->values()->all();
     }
 
     /**
@@ -1500,7 +1518,7 @@ class ResultMarksService
         $components = ['a' => [], 'b' => []];
         if (count($sheets) === 1) {
             $only = reset($sheets);
-            $label = fn (array $col) => ['name' => $col['component'], 'max' => (float) $col['max']];
+            $label = fn (array $col) => ['name' => $col['component'], 'topic' => $col['topic'], 'max' => (float) $col['max']];
             foreach ($only['subjects'] as $key => $s) {
                 $components['a'][$key] = array_map($label, $s['columns']);
             }
@@ -1636,6 +1654,7 @@ class ResultMarksService
                     $missing[] = [
                         'subject' => $col['subject'],
                         'component' => $col['component'],
+                        'topic' => $col['topic'],
                         'drive' => $col['drive'],
                         // Approved is final: moderation is never waited for (2026-11-30).
                         'reason' => $m === null ? 'no mark' : 'not approved',
@@ -2017,6 +2036,7 @@ class ResultMarksService
                     'director_remarks' => collect($s['columns'])->contains(fn ($c) => self::showsDirectorRemarks($c)),
                     // The subject's components (Result Compilation's Component filter, 2026-12-02).
                     'components' => array_values(array_unique(array_column($s['columns'], 'component'))),
+                    'topics' => self::topicLines($s['columns']),
                     'blocker' => match (true) {
                         ! collect($s['columns'])->contains('open', true) => 'Waiting for Course Coordinator approval',
                         ! collect($s['columns'])->contains('held', true) => 'Exam not held yet',
@@ -2209,6 +2229,7 @@ class ResultMarksService
                     'given_by' => $this->givenBy($drive, $spk, $s['columns']),
                     'director_remarks' => collect($s['columns'])->contains(fn ($c) => self::showsDirectorRemarks($c)),
                     'components' => array_values(array_unique(array_column($s['columns'], 'component'))),
+                    'topics' => self::topicLines($s['columns']),
                     'blocker' => match (true) {
                         ! collect($s['columns'])->contains('open', true) => 'Waiting for Course Coordinator approval',
                         ! collect($s['columns'])->every(fn ($c) => $c['held']) => 'Re-exam not held yet',
@@ -2305,6 +2326,7 @@ class ResultMarksService
                         'course' => $col['course'],
                         'subject' => $col['subject'],
                         'component' => $col['component'],
+                        'topic' => $col['topic'],
                         'max' => $col['max'],
                         'marks' => $m === null ? null : ($m->is_absent ? 'AB' : $m->resultSource()),
                         'evaluator' => $evaluator,
