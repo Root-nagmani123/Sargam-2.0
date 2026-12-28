@@ -59,6 +59,18 @@ class EstateController extends Controller
     }
 
     /**
+     * SQL for the employee_master id that payroll_salary_master.employee_master_pk points at.
+     * Migrated employees are keyed by pk_old; employees added after the migration have no pk_old
+     * and payroll references their pk, so fall back to pk when pk_old is NULL.
+     */
+    private function estatePayrollEmployeeKeySql(string $alias): string
+    {
+        return $this->estateEmployeePkColumn() === 'pk_old'
+            ? "COALESCE({$alias}.pk_old, {$alias}.pk)"
+            : "{$alias}.pk";
+    }
+
+    /**
      * Estate Master sub-pages, meter admin screens, and Estate Reports: Estate role only (aligned with sidebar).
      */
     private function authorizeEstateMasterMeterAndReports(): void
@@ -936,8 +948,7 @@ class EstateController extends Controller
     public function getRequestForEstateEmployees(Request $request)
     {
         // IMPORTANT: UI + estate_home_request_details.employee_pk should use employee_master.pk (canonical).
-        // payroll_salary_master may still reference employee_master.pk_old, so we keep a separate column for joins.
-        $empPkColForPayrollJoin = $this->estateEmployeePkColumn();
+        // payroll_salary_master may still reference employee_master.pk_old (see estatePayrollEmployeeKeySql()).
         $hasEmpId = \Illuminate\Support\Facades\Schema::hasColumn('employee_master', 'emp_id');
         $hasEmployeeId = \Illuminate\Support\Facades\Schema::hasColumn('employee_master', 'employee_id');
         $salaryGradeCol = \Illuminate\Support\Facades\Schema::hasColumn('payroll_salary_master', 'salary_grade_pk')
@@ -1056,8 +1067,8 @@ class EstateController extends Controller
             ->join('estate_eligibility_mapping as e', 'h.estate_unit_sub_type_master_pk', '=', 'e.estate_unit_sub_type_master_pk')
             ->join('salary_grade_master as sg', 'e.salary_grade_master_pk', '=', 'sg.pk')
             ->join('payroll_salary_master as ps', "sg.pk", '=', "ps.$salaryGradeCol")
-            // payroll_salary_master.employee_master_pk may point to employee_master.pk_old in this system
-            ->join('employee_master as em', 'ps.employee_master_pk', '=', 'em.' . $empPkColForPayrollJoin)
+            // payroll_salary_master.employee_master_pk points to employee_master.pk_old, or to pk for employees without pk_old
+            ->join('employee_master as em', DB::raw($this->estatePayrollEmployeeKeySql('em')), '=', 'ps.employee_master_pk')
             ->leftJoin('designation_master as d', 'em.designation_master_pk', '=', 'd.pk')
             ->select(
                 'em.pk as pk',
@@ -2425,14 +2436,14 @@ class EstateController extends Controller
             return $housePks;
         }
         $employeePk = $canonical;
-        $empPkCol = $this->estateEmployeePkColumn();
+        $payrollEmpKey = $this->estatePayrollEmployeeKeySql('a');
 
         // Source 1 (requested): salary grades using payroll_salary_master.salary_grade_pk
         if (\Illuminate\Support\Facades\Schema::hasColumn('payroll_salary_master', 'salary_grade_pk')) {
             $gradeSql = "
                 SELECT DISTINCT c.pk
                 FROM employee_master a
-                INNER JOIN payroll_salary_master b ON a.{$empPkCol} = b.employee_master_pk
+                INNER JOIN payroll_salary_master b ON {$payrollEmpKey} = b.employee_master_pk
                 INNER JOIN salary_grade_master c ON b.salary_grade_pk = c.pk
                 WHERE a.pk = ?
             ";
@@ -2463,7 +2474,7 @@ class EstateController extends Controller
         $sql = "
             SELECT DISTINCT f.pk
             FROM employee_master a
-            INNER JOIN payroll_salary_master b ON a.{$empPkCol} = b.employee_master_pk
+            INNER JOIN payroll_salary_master b ON {$payrollEmpKey} = b.employee_master_pk
             INNER JOIN salary_grade_master c ON b.{$salaryGradeCol} = c.pk
             INNER JOIN estate_eligibility_mapping d ON c.pk = d.salary_grade_master_pk
             INNER JOIN estate_unit_sub_type_master e ON d.estate_unit_sub_type_master_pk = e.pk
