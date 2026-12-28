@@ -93,9 +93,14 @@ class EstateSharedBillSplit
      * reading. Rows with no units are ignored; after a meter replacement readings are not comparable
      * and the largest row counts.
      *
+     * $lastClosing is the reading the room was last billed up to. The window never starts below it: an
+     * occupant entered late, or whose own bill stopped early, still carries an older reading, and
+     * starting there would charge the room twice. A closing reading above this month's is another
+     * meter's (or a data error) and is ignored.
+     *
      * @param  array<int, array{previous: int, current: int, replaced: bool}>  $rows
      */
-    public static function roomUnitsFromRows(array $rows): int
+    public static function roomUnitsFromRows(array $rows, ?int $lastClosing = null): int
     {
         $units = [];
         $previous = [];
@@ -114,7 +119,13 @@ class EstateSharedBillSplit
             return self::roomUnits($units);
         }
 
-        return max($current) - min($previous);
+        $start = min($previous);
+        $end = max($current);
+        if ($lastClosing !== null && $lastClosing <= $end) {
+            $start = max($start, $lastClosing);
+        }
+
+        return $end - $start;
     }
 
     /**

@@ -75,5 +75,8 @@ class EstateSharedBillSplitTest extends TestCase
         $this->assertSame(300, EstateSharedBillSplit::roomUnitsFromRows([$row(5000, 5300), $row(100, 100)]), 'a row without units is ignored');
         $this->assertSame(40, EstateSharedBillSplit::roomUnitsFromRows([$row(5000, 40, true), $row(5000, 40, true)]), 'replaced meter');
         $this->assertSame(0, EstateSharedBillSplit::roomUnitsFromRows([]));
+        $this->assertSame(100, EstateSharedBillSplit::roomUnitsFromRows([$row(1300, 1400), $row(1200, 1400)], 1300), 'never below the last billed reading');
+        $this->assertSame(200, EstateSharedBillSplit::roomUnitsFromRows([$row(1200, 1400)], 1000), 'units used while the room was empty are not billed');
+        $this->assertSame(40, EstateSharedBillSplit::roomUnitsFromRows([$row(10, 50)], 9000), 'an earlier meter is ignored');
     }
 }

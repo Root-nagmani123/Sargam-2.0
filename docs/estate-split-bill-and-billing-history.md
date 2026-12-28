@@ -18,7 +18,7 @@ Requirement:
 | Electricity slab | Slab is applied to the **room's total units**, then the amount is divided. (Pricing each person's share of units would put everyone in a lower slab and under-recover.) |
 | Which rooms can be shared, and by how many? | A per-room capacity on **Define House**: `estate_house_master.max_occupants`. Column is DBA-owned (see §2). |
 | Part B scope | Both chains: Others and LBSNAA. |
-| Occupant leaves in a month that is already billed | They still pay an **equal share for the leaving month** (decided 2026-12-28). From the next month the people who stay carry the room. |
+| Who pays for a month? | **Everyone who lived in the room on any day of it**, in equal shares (decided 2026-12-28). Someone who leaves on the 3rd pays a full share for that month, whether they leave before or after its reading is saved. From the next month the people who stay carry the room. |
 | A bill is already **verified** and a room-mate joins, leaves, or a reading is saved again | The verified bill is **locked: nothing on it changes** (decided 2026-12-28). The room's electricity less what verified bills already carry is split among the unverified bills. To change a verified bill, save it as draft first. |
 | Paise left over after dividing | Go to the first occupant (lowest possession pk), so the shares add up to the room total exactly. |
 
@@ -96,8 +96,8 @@ Generate Estate Bill for Other / My Estate Bill / Print
 
 For room *R* and bill month *M*:
 
-1. **Occupants** are the possessions on *R* with possession date ≤ last day of *M* that are still active, returned **after** *M*, or returned **during** *M* and have a bill row for *M*. Call the count *n*.
-2. **Room units** for each meter = the largest units on any occupant's row for *M*. Someone who moved in mid-month starts from their possession reading, so the longest window is the room's. If one row stopped early (its occupant left, or its bill was verified before a later reading), the window runs from the lowest previous to the highest current reading.
+1. **Occupants** are the possessions on *R* with possession date ≤ last day of *M* that are still active or returned on or after the first day of *M*. Call the count *n*. The same people are used for electricity, licence fee and `sharing_count`. Once the reading of *M* is saved, an occupant without a bill for *M* (left before the reading, or entered after it) gets one.
+2. **Room units** for each meter = the month's closing reading less its opening reading. The opening reading is the one the room was **last billed up to**: the highest closing reading of its latest earlier month with a saved reading, people who have left included. In the room's first month, or when the room stood empty in between, it is the lowest previous reading on the occupants' rows. After a meter replacement in *M* it is the new meter's reading. An unverified row that starts lower is moved up to the opening reading.
 3. **Electricity** = slab(room units) for each meter, less what **verified** bills of *M* already carry, divided equally among the **unverified** bills of *M*. With nothing verified this is a plain equal split. The bills add up to the room's charge.
 4. **Licence fee** = the current Define House amount *L*: *L* when *n* = 1, else *L* ÷ 2 for **each** occupant, however many (`EstateSharedBillSplit::licenceShares()`, decided 2026-12-17; half of odd paise rounds up). **Water** = the current Define House amount, **not divided**: for a shared room, Define House `water_charge` is the per-occupant amount.
 5. `sharing_count = n` on each unverified row, once that column exists.
@@ -105,8 +105,15 @@ For room *R* and bill month *M*:
 A **verified** row (`notify_employee_status = 1`) of a shared room is never written: not by a re-split, a
 meter reading, or an edit of the possession. If every bill of the room for *M* is verified, saving a
 reading for *M* is refused; if only some are, the reading goes to the others and the message names the
-verified ones. A new meter number is refused for a month with a verified bill. The next month starts from
-the room's latest reading, so no units are charged twice.
+verified ones. A new meter number is refused for a month with a verified bill.
+
+**Correcting a reading:** save the month's reading again (verified bills: save as draft first). In a shared
+room the month keeps its opening reading and only the closing one changes; later billed months are
+re-split from the new closing reading. In a room that is not shared, a second save for the same month
+still bills only the difference since the first save, as before.
+
+**Locking:** the reading save, allotment, return, Mark Return and delete lock the room, and a re-split locks
+the month's bills, so a bill cannot be verified halfway through and then overwritten.
 
 The function always recomputes from readings, so running it twice gives the same result. It runs after:
 an allotment into the room, a room change, a return (Return House or Mark Return), a delete, and every
@@ -196,7 +203,8 @@ Possession for Others → Add. Pick the room first (Campus → … → House No.
 
 ### Access
 
-Allot / edit / Return House (`storePossession`), Mark Return, Verify Selected and Save As Draft need
+Allot / edit / Return House (`storePossession`), Mark Return, Verify Selected, Save As Draft and the Generate
+Estate Bill for Other page and its data need
 `isEstateAuthority()` (Estate Admin or Super Admin), like delete, meter reading and water charge.
 Adding or moving someone locks the room's `estate_house_master` row, so two admins cannot overfill it.
 
@@ -219,5 +227,5 @@ Adding or moving someone locks the room's `estate_house_master` row, so two admi
 
 - The 3 orphaned Others bills (`estate_month_reading_details_other` rows whose possession was deleted) need a manual decision. They can only be re-linked if Estate knows whose they were.
 - Equal split is by head count, not by days. Someone who joins on the 25th pays a full equal share for that month. This is the agreed rule.
-- An occupant who returns **without a final reading** is not billed for the part-month. Their room-mates' shares for that month are split among the people still there.
+- Someone who moves between rooms in the middle of a month pays a full share in both rooms for that month.
 - `estate_month_reading_details_other` has no consume-unit columns, so a shared bill shows the room's readings. The amount on each bill is the occupant's share.

@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\EstateController;
 use App\Models\User;
 use App\Services\Estate\EstateSharedRoomService;
 use Carbon\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
@@ -803,5 +804,204 @@ class EstateSharedRoomBillingTest extends TestCase
             $this->markTestSkipped('needs sharing_count');
         }
         $this->assertStringContainsString('(shared room, 2 occupants)', $rows[$rowA->pk]['house_no']);
+    }
+
+    // ---- PR #436 review, round 2: opening readings, missing bills, corrections, access ----
+
+    /** @return array{0: object, 1: object, 2: Carbon, 3: int} house, A's bill row, first month, a free requester */
+    private function sharedRoomWithOneOccupant(int $monthsBack, int $reading): array
+    {
+        $house = $this->vacantRoom();
+        $this->shareRoom((int) $house->pk, 3);
+        [$a, $c] = $this->freeRequesters(2);
+        $month = now()->subMonthsNoOverflow($monthsBack)->startOfMonth();
+        $this->allot($a, $house, $month->toDateString(), $reading)->assertSessionHas('success');
+
+        return [$house, $this->billsOf((int) $this->activePossession($a)->pk)->first(), $month, $c];
+    }
+
+    private function billsOf(int $possessionPk): Collection
+    {
+        return DB::table('estate_month_reading_details_other')->where('estate_possession_other_pk', $possessionPk)->orderBy('pk')->get();
+    }
+
+    /** Every bill of the room for one month. */
+    private function roomBills(object $house, Carbon $month): Collection
+    {
+        return DB::table('estate_month_reading_details_other as r')
+            ->join('estate_possession_other as p', 'p.pk', '=', 'r.estate_possession_other_pk')
+            ->where('p.estate_house_master_pk', $house->pk)
+            ->where('r.bill_month', $month->format('F'))->where('r.bill_year', $month->format('Y'))
+            ->orderBy('p.pk')->get(['r.*']);
+    }
+
+    /** The month's bills: one per occupant, electricity adding up to the slab charge on $units, same licence for all. */
+    private function assertRoomMonth(object $house, Carbon $month, int $occupants, int $units, string $message = ''): void
+    {
+        $bills = $this->roomBills($house, $month);
+        $this->assertCount($occupants, $bills, $message);
+        $this->assertEqualsWithDelta($this->roomCharge($bills[0], $units), $bills->sum(fn ($b) => (float) $b->electricty_charges), 0.001, $message);
+        $licence = round((float) $house->licence_fee / ($occupants > 1 ? 2 : 1), 2);
+        foreach ($bills as $bill) {
+            $this->assertEqualsWithDelta($licence, (float) $bill->licence_fees, 0.001, $message);
+            if (Schema::hasColumn('estate_month_reading_details_other', EstateSharedRoomService::SHARE_COLUMN)) {
+                $this->assertSame($occupants, (int) $bill->sharing_count, $message);
+            }
+        }
+    }
+
+    public function test_an_occupant_entered_after_the_reading_does_not_reopen_billed_units(): void
+    {
+        $this->actAsEstateAdmin();
+        [$house, $rowA, $first, $c] = $this->sharedRoomWithOneOccupant(2, 1000);
+        $second = $first->copy()->addMonth();
+        $this->saveReading($rowA, 1300)->assertSessionHasNoErrors();
+
+        $this->allot($c, $house, $first->copy()->addDays(19)->toDateString(), 1200)->assertSessionHas('success');
+        $this->saveReading($rowA, 1400, $second)->assertSessionHasNoErrors();
+
+        $this->assertRoomMonth($house, $first, 2, 300);
+        $this->assertRoomMonth($house, $second, 2, 100);
+        $this->assertSame([1300, 1300], $this->roomBills($house, $second)->map(fn ($b) => (int) $b->last_month_elec_red)->all());
+    }
+
+    public function test_an_occupant_backdated_over_billed_months_gets_a_bill_for_each(): void
+    {
+        $this->actAsEstateAdmin();
+        [$house, $rowA, $first, $c] = $this->sharedRoomWithOneOccupant(3, 1000);
+        $second = $first->copy()->addMonth();
+        $third = $first->copy()->addMonths(2);
+        $this->saveReading($rowA, 1300)->assertSessionHasNoErrors();
+        $this->saveReading($rowA, 1400, $second)->assertSessionHasNoErrors();
+
+        $this->allot($c, $house, $first->copy()->addDays(19)->toDateString(), 1200)->assertSessionHas('success');
+        $this->assertRoomMonth($house, $first, 2, 300, 'joining month');
+        $this->assertRoomMonth($house, $second, 2, 100, 'month already billed');
+
+        $this->saveReading($rowA, 1500, $third)->assertSessionHasNoErrors();
+        $this->assertRoomMonth($house, $third, 2, 100, 'next month');
+    }
+
+    public function test_someone_who_leaves_before_the_reading_is_saved_is_still_billed(): void
+    {
+        $this->actAsEstateAdmin();
+        [$house, $rowA, $rowB] = $this->sharedRoomWithTwoBillsStarting(3);
+        $first = $this->monthOf($rowA);
+        $second = $first->copy()->addMonth();
+        $third = $first->copy()->addMonths(2);
+        $fourth = $first->copy()->addMonths(3);
+        $this->saveReading($rowA, 5100)->assertSessionHasNoErrors();
+
+        // B lives there all of the second month and three days of the third; both readings come later.
+        $this->returnHouse($rowB, $third->copy()->addDays(2)->toDateString());
+        $this->saveReading($rowA, 5400, $second)->assertSessionHasNoErrors();
+        $this->saveReading($rowA, 5500, $third)->assertSessionHasNoErrors();
+        $this->saveReading($rowA, 5600, $fourth)->assertSessionHasNoErrors();
+
+        $this->assertRoomMonth($house, $first, 2, 100);
+        $this->assertRoomMonth($house, $second, 2, 300, 'full month');
+        $this->assertRoomMonth($house, $third, 2, 100, 'part month');
+        $this->assertRoomMonth($house, $fourth, 1, 100, 'after leaving');
+    }
+
+    public function test_units_paid_by_someone_who_left_are_not_charged_again(): void
+    {
+        $this->actAsEstateAdmin();
+        [$house, $rowA, $rowB] = $this->sharedRoomWithTwoBillsStarting(1);
+        $first = $this->monthOf($rowA);
+        $this->saveReading($rowA, 5300)->assertSessionHasNoErrors();
+        $this->verify($rowA);
+        $this->saveReading($rowA, 5400)->assertSessionHasNoErrors(); // goes to B
+        $this->returnHouse($rowB, $first->copy()->endOfMonth()->toDateString());
+
+        $this->saveReading($rowA, 5600, $first->copy()->addMonth())->assertSessionHasNoErrors();
+
+        $this->assertRoomMonth($house, $first->copy()->addMonth(), 1, 200);
+    }
+
+    /** {@see sharedRoomWithTwoBills()} with the first month this many months back. */
+    private function sharedRoomWithTwoBillsStarting(int $monthsBack): array
+    {
+        [$house, $rowA, $month, $b] = $this->sharedRoomWithOneOccupant($monthsBack, 5000);
+        $this->allot($b, $house, $month->toDateString(), 5000)->assertSessionHas('success');
+
+        return [$house, $rowA, $this->billsOf((int) $this->activePossession($b)->pk)->first()];
+    }
+
+    public function test_correcting_a_verified_month_through_draft_keeps_its_opening_reading(): void
+    {
+        $this->actAsEstateAdmin();
+        [$house, $rowA, $rowB] = $this->sharedRoomWithTwoBillsStarting(2);
+        $first = $this->monthOf($rowA);
+        $second = $first->copy()->addMonth();
+        $this->saveReading($rowA, 5300)->assertSessionHasNoErrors();
+        $this->verify($rowA, $rowB);
+        $this->saveReading($rowA, 5400)->assertSessionHasErrors('readings');
+
+        $this->postJson(route('admin.estate.generate-estate-bill-for-other.save-as-draft'), ['pks' => [$rowA->pk, $rowB->pk]])->assertOk();
+        $this->saveReading($rowA, 5400)->assertSessionHasNoErrors();
+
+        $this->assertRoomMonth($house, $first, 2, 400);
+        $this->assertSame([5000, 5000], $this->roomBills($house, $first)->map(fn ($b) => (int) $b->last_month_elec_red)->all());
+
+        // Correcting it again after the next month is billed moves that month's opening reading too.
+        $this->saveReading($rowA, 5600, $second)->assertSessionHasNoErrors();
+        $this->saveReading($rowA, 5450)->assertSessionHasNoErrors();
+        $this->assertRoomMonth($house, $first, 2, 450);
+        $this->assertRoomMonth($house, $second, 2, 150);
+    }
+
+    public function test_correcting_the_joining_reading_moves_the_opening_reading(): void
+    {
+        $this->actAsEstateAdmin();
+        [$house, $rowA, $month] = $this->sharedRoomWithOneOccupant(1, 100);
+        $p = DB::table('estate_possession_other')->where('pk', $rowA->estate_possession_other_pk)->first();
+        $this->post(route('admin.estate.possession-view.store'), [
+            'id' => $p->pk,
+            'estate_other_req_pk' => $p->estate_other_req_pk,
+            'estate_campus_master_pk' => $house->estate_campus_master_pk,
+            'estate_block_master_pk' => $house->estate_block_master_pk,
+            'estate_unit_sub_type_master_pk' => $house->estate_unit_sub_type_master_pk,
+            'estate_house_master_pk' => $house->pk,
+            'possession_date_oth' => $month->toDateString(),
+            'allotment_date' => $month->toDateString(),
+            'meter_reading_oth' => 5000,
+        ])->assertSessionHas('success');
+
+        $this->saveReading($rowA, 5300)->assertSessionHasNoErrors();
+
+        $this->assertRoomMonth($house, $month, 1, 300);
+    }
+
+    public function test_a_bill_verified_during_a_resplit_is_not_overwritten(): void
+    {
+        $this->actAsEstateAdmin();
+        [$house, $rowA, $rowB] = $this->sharedRoomWithTwoBills();
+        $this->saveReading($rowA, 5300)->assertSessionHasNoErrors();
+        $verified = null;
+
+        // The slab lookup runs between the read of the bills and their update.
+        app(EstateSharedRoomService::class)->resplitMonth((int) $house->pk, $rowB->bill_month, $rowB->bill_year, function () use ($rowB, &$verified) {
+            DB::table('estate_month_reading_details_other')->where('pk', $rowB->pk)->update(['notify_employee_status' => 1]);
+            $verified ??= $this->bill((int) $rowB->pk);
+
+            return 9999.0;
+        });
+
+        $this->assertEquals($verified, $this->bill((int) $rowB->pk));
+    }
+
+    public function test_bill_list_for_others_needs_estate_authority(): void
+    {
+        $this->actAsEstateAdmin();
+        $url = route('admin.estate.generate-estate-bill-for-other.data', ['bill_month' => now()->subMonth()->format('Y-m')]);
+        $this->getJson($url)->assertOk();
+        $this->get(route('admin.estate.generate-estate-bill-for-other'))->assertOk();
+
+        $outsider = User::query()->whereDoesntHave('roles', fn ($q) => $q->whereIn('name', ['Super Admin', 'Estate Admin']))->firstOrFail();
+        $this->actingAs($outsider)->withSession(['user_roles' => ['Student-OT']]);
+        session(['user_roles' => ['Student-OT']]);
+        $this->getJson($url)->assertForbidden();
+        $this->get(route('admin.estate.generate-estate-bill-for-other'))->assertForbidden();
     }
 }
