@@ -5,6 +5,7 @@ namespace App\Services\Estate;
 use App\Support\EstateBillCharges;
 use App\Support\EstateSharedBillSplit;
 use Carbon\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
@@ -119,7 +120,9 @@ class EstateSharedRoomService
 
     /**
      * Occupants who count for a bill month: in the room by the last day of that month, and either
-     * still there or returned only after it. Lowest possession pk first.
+     * still there, or returned after it, or returned DURING it with a bill for that month — a leaver
+     * pays an equal share for the leaving month (Estate, 2026-12-28). A leaver with no bill row for the
+     * month is not billed for the part-month, so is not counted. Lowest possession pk first.
      *
      * @return array<int, int>
      */
@@ -130,25 +133,114 @@ class EstateSharedRoomService
             return [];
         }
         $monthEndDate = $monthEnd->toDateString();
+        $monthStartDate = $monthEnd->copy()->startOfMonth()->toDateString();
 
-        return DB::table('estate_possession_other')
-            ->where('estate_house_master_pk', $housePk)
+        return DB::table('estate_possession_other as epo')
+            ->where('epo.estate_house_master_pk', $housePk)
             ->where(function ($q) use ($monthEndDate) {
-                $q->whereNull('possession_date_oth')
-                    ->orWhereDate('possession_date_oth', '<=', $monthEndDate);
+                $q->whereNull('epo.possession_date_oth')
+                    ->orWhereDate('epo.possession_date_oth', '<=', $monthEndDate);
             })
-            ->where(function ($q) use ($monthEndDate) {
-                $q->whereNull('return_home_status')
-                    ->orWhere('return_home_status', 0)
-                    ->orWhere(function ($q2) use ($monthEndDate) {
-                        $q2->whereNotNull('current_meter_reading_date')
-                            ->whereDate('current_meter_reading_date', '>', $monthEndDate);
+            ->where(function ($q) use ($monthStartDate, $monthEndDate, $billMonth, $billYear) {
+                $q->whereNull('epo.return_home_status')
+                    ->orWhere('epo.return_home_status', 0)
+                    ->orWhereDate('epo.current_meter_reading_date', '>', $monthEndDate)
+                    ->orWhere(function ($q2) use ($monthStartDate, $billMonth, $billYear) {
+                        $q2->where(function ($q3) use ($monthStartDate) {
+                            $q3->whereNull('epo.current_meter_reading_date')
+                                ->orWhereDate('epo.current_meter_reading_date', '>=', $monthStartDate);
+                        })->whereExists(function ($bill) use ($billMonth, $billYear) {
+                            $bill->select(DB::raw(1))
+                                ->from('estate_month_reading_details_other as emro')
+                                ->whereColumn('emro.estate_possession_other_pk', 'epo.pk')
+                                ->where('emro.bill_month', $billMonth)
+                                ->where('emro.bill_year', $billYear);
+                        });
                     });
             })
-            ->orderBy('pk')
-            ->pluck('pk')
+            ->orderBy('epo.pk')
+            ->pluck('epo.pk')
             ->map(fn ($pk) => (int) $pk)
             ->all();
+    }
+
+    /**
+     * Bill months (from the month of $from onward) for which anyone in this room has a bill row,
+     * oldest first. The month of $from itself is always included.
+     *
+     * @return array<int, array{0: string, 1: string}> [bill_month, bill_year]
+     */
+    public function billedMonthsFrom(int $housePk, Carbon $from): array
+    {
+        $start = $from->copy()->startOfMonth();
+        $months = [$start->format('Y-m') => [$start->format('F'), $start->format('Y')]];
+
+        $periods = DB::table('estate_month_reading_details_other as emro')
+            ->join('estate_possession_other as epo', 'emro.estate_possession_other_pk', '=', 'epo.pk')
+            ->where('epo.estate_house_master_pk', $housePk)
+            ->distinct()
+            ->get(['emro.bill_month', 'emro.bill_year']);
+        foreach ($periods as $period) {
+            $end = $this->monthEnd((string) $period->bill_month, (string) $period->bill_year);
+            if ($end && $end->gte($start)) {
+                $months[$end->format('Y-m')] = [(string) $period->bill_month, (string) $period->bill_year];
+            }
+        }
+        ksort($months);
+
+        return array_values($months);
+    }
+
+    /**
+     * Possessions (of those given) whose bill for this month is verified, so nothing on it may change.
+     *
+     * @param  array<int, int>  $possessionPks
+     * @return array<int, int>
+     */
+    public function possessionPksWithIssuedBill(array $possessionPks, string $billMonth, string $billYear): array
+    {
+        if ($possessionPks === []) {
+            return [];
+        }
+
+        return DB::table('estate_month_reading_details_other')
+            ->whereIn('estate_possession_other_pk', $possessionPks)
+            ->where('bill_month', $billMonth)
+            ->where('bill_year', $billYear)
+            ->where('notify_employee_status', 1)
+            ->pluck('estate_possession_other_pk')
+            ->map(fn ($pk) => (int) $pk)
+            ->unique()
+            ->values()
+            ->all();
+    }
+
+    /**
+     * The room's closing reading for the month of a VERIFIED row, or null when it is the row's own.
+     *
+     * A verified row does not take a later reading of the same month, so it can end below the reading
+     * its room-mates were billed up to. The next month must start from the room's reading, or those
+     * units would be charged twice.
+     *
+     * @param  object  $row  estate_month_reading_details_other row
+     * @param  string  $column  curr_month_elec_red | curr_month_elec_red2
+     */
+    public function laterRoomReading(object $row, string $column): ?int
+    {
+        if (! EstateBillCharges::isIssuedBill($row->notify_employee_status ?? 0)) {
+            return null;
+        }
+        $mates = $this->sharedSiblingPossessionPks((int) $row->estate_possession_other_pk);
+        if ($mates === []) {
+            return null;
+        }
+        $reading = (int) DB::table('estate_month_reading_details_other')
+            ->whereIn('estate_possession_other_pk', $mates)
+            ->where('bill_month', $row->bill_month)
+            ->where('bill_year', $row->bill_year)
+            ->max($column);
+
+        return $reading > (int) ($row->{$column} ?? 0) ? $reading : null;
     }
 
     /**
@@ -218,12 +310,14 @@ class EstateSharedRoomService
     }
 
     /**
-     * Re-price every occupant's bill row of a shared room for one bill month.
+     * Re-price the unverified bill rows of a shared room for one bill month.
      *
-     * Electricity: room units (largest per-row units, per meter) priced with $slabCharge, then split.
-     * Licence fee: today's Define House amount split. Water: today's Define House amount, NOT split — it is
-     * the per-occupant amount for a shared room. An issued (verified) row keeps
-     * its amounts, the same rule {@see EstateBillCharges} applies to single-occupant bills.
+     * Electricity: the room's units (per meter) priced with $slabCharge. A verified bill is final —
+     * no column of it is written — so what verified bills already carry is taken off, and the rest is
+     * split equally among the unverified bills (Estate, 2026-12-28). With nothing verified this is a
+     * plain equal split. Shares therefore add up to the room's charge.
+     * Licence fee: today's Define House amount, {@see EstateSharedBillSplit::licenceShares()}. Water:
+     * today's Define House amount, NOT split — it is the per-occupant amount for a shared room.
      * Rows are recomputed from their readings every time, so calling this twice gives the same result.
      *
      * @param  callable(?int, int): float  $slabCharge  (unit type pk, units) → amount
@@ -241,80 +335,102 @@ class EstateSharedRoomService
             return 0;
         }
 
-        // One bill row per occupant for the month — the latest if a month somehow has two.
-        $rows = DB::table('estate_month_reading_details_other')
-            ->whereIn('estate_possession_other_pk', $occupants)
-            ->where('bill_month', $billMonth)
-            ->where('bill_year', $billYear)
-            ->orderBy('pk')
-            ->get()
+        // Everyone billed on this room for the month — the latest row if a month somehow has two, but a
+        // verified row always wins. An occupant with no row yet gets one from the next reading save.
+        $allRows = DB::table('estate_month_reading_details_other as emro')
+            ->join('estate_possession_other as epo', 'emro.estate_possession_other_pk', '=', 'epo.pk')
+            ->where('epo.estate_house_master_pk', $housePk)
+            ->where('emro.bill_month', $billMonth)
+            ->where('emro.bill_year', $billYear)
+            ->orderBy('emro.notify_employee_status')
+            ->orderBy('emro.pk')
+            ->get(['emro.*'])
             ->keyBy('estate_possession_other_pk');
-        if ($rows->isEmpty()) {
+
+        // A verified bill counts even when its occupant has since been marked as gone before the month:
+        // the money on it is already charged for this room.
+        $issued = $allRows->filter(fn ($row) => EstateBillCharges::isIssuedBill($row->notify_employee_status ?? 0));
+        $open = [];
+        foreach ($occupants as $possPk) {
+            if ($allRows->has($possPk) && ! $issued->has($possPk)) {
+                $open[] = $possPk;
+            }
+        }
+        if ($open === []) {
             return 0;
         }
 
         $house = DB::table('estate_house_master')->where('pk', $housePk)->first();
         $unitTypePk = $this->unitTypePkForPossession($occupants[0]);
-        $replaced = $this->meterReplacedMap($occupants, trim($billMonth.' '.$billYear));
+        $counted = $allRows->only(array_merge($open, $issued->keys()->all()));
+        $replaced = $this->meterReplacedMap(
+            $counted->keys()->map(fn ($pk) => (int) $pk)->values()->all(),
+            trim($billMonth.' '.$billYear)
+        );
 
-        $units1 = [];
-        $units2 = [];
-        foreach ($rows as $possPk => $row) {
-            $units1[] = EstateSharedBillSplit::rowUnits(
-                (int) ($row->last_month_elec_red ?? 0),
-                (int) ($row->curr_month_elec_red ?? 0),
-                $replaced[(int) $possPk]['m1'] ?? false
-            );
-            $units2[] = EstateSharedBillSplit::rowUnits(
-                (int) ($row->last_month_elec_red2 ?? 0),
-                (int) ($row->curr_month_elec_red2 ?? 0),
-                $replaced[(int) $possPk]['m2'] ?? false
-            );
-        }
-        $room1 = EstateSharedBillSplit::roomUnits($units1);
-        $room2 = EstateSharedBillSplit::roomUnits($units2);
-        $elec1 = $room1 > 0 ? (float) $slabCharge($unitTypePk, $room1) : 0.0;
-        $elec2 = $room2 > 0 ? (float) $slabCharge($unitTypePk, $room2) : 0.0;
-
-        $shares1 = EstateSharedBillSplit::splitEqually($elec1, $n);
-        $shares2 = EstateSharedBillSplit::splitEqually($elec2, $n);
+        $shares1 = $this->openShares($counted, $issued, count($open), $replaced, 'm1', 'last_month_elec_red', 'curr_month_elec_red', 'meter_one_elec_charge', $unitTypePk, $slabCharge);
+        $shares2 = $this->openShares($counted, $issued, count($open), $replaced, 'm2', 'last_month_elec_red2', 'curr_month_elec_red2', 'meter_two_elec_charge', $unitTypePk, $slabCharge);
 
         $master = $house ? EstateBillCharges::fromHouseMaster($house->water_charge ?? null, $house->licence_fee ?? null) : [];
         // Water is NOT split: in a shared room Define House water_charge is the per-occupant amount, and
         // the Estate admin sets it from Generate Estate Bill for Other (updateSharedRoomWaterChargeForOther).
         $waterEach = $master['water_charges'] ?? null;
         // Licence fee is not divided: one occupant pays it all, two or more pay half each (2026-12-17).
-        $licenceShares = isset($master['licence_fees']) ? EstateSharedBillSplit::licenceShares((float) $master['licence_fees'], $n) : null;
+        $licenceEach = isset($master['licence_fees']) ? EstateSharedBillSplit::licenceShares((float) $master['licence_fees'], $n)[0] : null;
 
-        $updated = 0;
-        foreach ($occupants as $i => $possPk) {
-            $row = $rows->get($possPk);
-            if (! $row) {
-                continue; // this occupant's row for the month is created by the next meter-reading save
-            }
-
+        foreach ($open as $i => $possPk) {
             $update = [
                 'meter_one_elec_charge' => $shares1[$i],
                 'meter_two_elec_charge' => $shares2[$i],
                 'electricty_charges' => round($shares1[$i] + $shares2[$i], 2),
             ];
-            if (! EstateBillCharges::isIssuedBill($row->notify_employee_status ?? 0)) {
-                if ($waterEach !== null) {
-                    $update['water_charges'] = $waterEach;
-                }
-                if ($licenceShares !== null) {
-                    $update['licence_fees'] = $licenceShares[$i];
-                }
+            if ($waterEach !== null) {
+                $update['water_charges'] = $waterEach;
+            }
+            if ($licenceEach !== null) {
+                $update['licence_fees'] = $licenceEach;
             }
             if ($this->shareCountSupported()) {
                 $update[self::SHARE_COLUMN] = $n;
             }
 
-            DB::table('estate_month_reading_details_other')->where('pk', (int) $row->pk)->update($update);
-            $updated++;
+            DB::table('estate_month_reading_details_other')->where('pk', (int) $allRows->get($possPk)->pk)->update($update);
         }
 
-        return $updated;
+        return count($open);
+    }
+
+    /**
+     * One meter's charge for the room, less what verified bills already carry, split among the
+     * unverified bills.
+     *
+     * @return array<int, float>
+     */
+    private function openShares(
+        Collection $rows,
+        Collection $issued,
+        int $openCount,
+        array $replaced,
+        string $meter,
+        string $previousColumn,
+        string $currentColumn,
+        string $chargeColumn,
+        ?int $unitTypePk,
+        callable $slabCharge
+    ): array {
+        $readings = [];
+        foreach ($rows as $possPk => $row) {
+            $readings[] = [
+                'previous' => (int) ($row->{$previousColumn} ?? 0),
+                'current' => (int) ($row->{$currentColumn} ?? 0),
+                'replaced' => $replaced[(int) $possPk][$meter] ?? false,
+            ];
+        }
+        $units = EstateSharedBillSplit::roomUnitsFromRows($readings);
+        $charge = $units > 0 ? (float) $slabCharge($unitTypePk, $units) : 0.0;
+        $alreadyCharged = (float) $issued->sum(fn ($row) => (float) ($row->{$chargeColumn} ?? 0));
+
+        return EstateSharedBillSplit::splitEqually(max(0.0, $charge - $alreadyCharged), $openCount);
     }
 
     /** Same unit-type resolution the Others meter-reading save uses for slab pricing. */

@@ -65,4 +65,15 @@ class EstateSharedBillSplitTest extends TestCase
         $this->assertSame(0, EstateSharedBillSplit::rowUnits(1000, 900, false), 'lower reading without replacement is a data error');
         $this->assertSame(40, EstateSharedBillSplit::rowUnits(1000, 40, true), 'replaced meter starts from 0');
     }
+
+    public function test_room_units_from_rows_cover_the_whole_month(): void
+    {
+        $row = fn (int $previous, int $current, bool $replaced = false) => compact('previous', 'current', 'replaced');
+
+        $this->assertSame(300, EstateSharedBillSplit::roomUnitsFromRows([$row(5000, 5300), $row(5180, 5300)]), 'same as the longest window');
+        $this->assertSame(400, EstateSharedBillSplit::roomUnitsFromRows([$row(5000, 5300), $row(5300, 5400)]), 'one row stopped early');
+        $this->assertSame(300, EstateSharedBillSplit::roomUnitsFromRows([$row(5000, 5300), $row(100, 100)]), 'a row without units is ignored');
+        $this->assertSame(40, EstateSharedBillSplit::roomUnitsFromRows([$row(5000, 40, true), $row(5000, 40, true)]), 'replaced meter');
+        $this->assertSame(0, EstateSharedBillSplit::roomUnitsFromRows([]));
+    }
 }

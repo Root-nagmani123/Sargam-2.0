@@ -18,6 +18,8 @@ Requirement:
 | Electricity slab | Slab is applied to the **room's total units**, then the amount is divided. (Pricing each person's share of units would put everyone in a lower slab and under-recover.) |
 | Which rooms can be shared, and by how many? | A per-room capacity on **Define House**: `estate_house_master.max_occupants`. Column is DBA-owned (see §2). |
 | Part B scope | Both chains: Others and LBSNAA. |
+| Occupant leaves in a month that is already billed | They still pay an **equal share for the leaving month** (decided 2026-12-28). From the next month the people who stay carry the room. |
+| A bill is already **verified** and a room-mate joins, leaves, or a reading is saved again | The verified bill is **locked: nothing on it changes** (decided 2026-12-28). The room's electricity less what verified bills already carry is split among the unverified bills. To change a verified bill, save it as draft first. |
 | Paise left over after dividing | Go to the first occupant (lowest possession pk), so the shares add up to the room total exactly. |
 
 ---
@@ -85,7 +87,7 @@ Update Meter Reading of Other        ← the room shows as ONE row: "A, B (share
       │
       ▼
 Generate Estate Bill for Other / My Estate Bill / Print
-  • one bill per occupant, house shows "HA-01 (shared room, 1/3 share)"
+  • one bill per occupant, house shows "HA-01 (shared room, 3 occupants)"
   • Verify / Draft / Print work per occupant exactly as before
   • Water Charge is an input on shared-room rows (§4.1)
 ```
@@ -94,15 +96,26 @@ Generate Estate Bill for Other / My Estate Bill / Print
 
 For room *R* and bill month *M*:
 
-1. **Occupants** are the possessions on *R* with possession date ≤ last day of *M*, and either still active or returned **after** *M*. Call the count *n*.
-2. **Room units** for each meter = the largest units on any occupant's row for *M*. Someone who moved in mid-month starts from their possession reading, so the longest window is the room's.
-3. **Electricity** = slab(room units) for each meter, divided into *n* equal shares.
-4. **Licence fee** = the current Define House amount *L*: *L* when *n* = 1, else *L* ÷ 2 for **each** occupant, however many (`EstateSharedBillSplit::licenceShares()`, decided 2026-12-17; half of odd paise rounds up). **Water** = the current Define House amount, **not divided**: for a shared room, Define House `water_charge` is the per-occupant amount. A row that is already **verified** (`notify_employee_status = 1`) keeps its licence and water amounts. This is the same rule `EstateBillCharges` applies to single bills.
-5. `sharing_count = n` on each row, once that column exists.
+1. **Occupants** are the possessions on *R* with possession date ≤ last day of *M* that are still active, returned **after** *M*, or returned **during** *M* and have a bill row for *M*. Call the count *n*.
+2. **Room units** for each meter = the largest units on any occupant's row for *M*. Someone who moved in mid-month starts from their possession reading, so the longest window is the room's. If one row stopped early (its occupant left, or its bill was verified before a later reading), the window runs from the lowest previous to the highest current reading.
+3. **Electricity** = slab(room units) for each meter, less what **verified** bills of *M* already carry, divided equally among the **unverified** bills of *M*. With nothing verified this is a plain equal split. The bills add up to the room's charge.
+4. **Licence fee** = the current Define House amount *L*: *L* when *n* = 1, else *L* ÷ 2 for **each** occupant, however many (`EstateSharedBillSplit::licenceShares()`, decided 2026-12-17; half of odd paise rounds up). **Water** = the current Define House amount, **not divided**: for a shared room, Define House `water_charge` is the per-occupant amount.
+5. `sharing_count = n` on each unverified row, once that column exists.
+
+A **verified** row (`notify_employee_status = 1`) of a shared room is never written: not by a re-split, a
+meter reading, or an edit of the possession. If every bill of the room for *M* is verified, saving a
+reading for *M* is refused; if only some are, the reading goes to the others and the message names the
+verified ones. A new meter number is refused for a month with a verified bill. The next month starts from
+the room's latest reading, so no units are charged twice.
 
 The function always recomputes from readings, so running it twice gives the same result. It runs after:
-an allotment into the room, a room change, a return (Return House or Mark Return), and every
-meter-reading save that touches the room.
+an allotment into the room, a room change, a return (Return House or Mark Return), a delete, and every
+meter-reading save that touches the room. Except for the reading save, it runs for the month of the date
+entered **and every later month already billed**, so a backdated entry corrects all of them.
+
+**Backdated return or room change:** the leaver's *unverified* bills for months after the leaving month are
+removed, because they did not live there; each removed row is written in full to the application log.
+Their verified bills are kept.
 
 Example: HA-01 has licence 11760, water 20 and 300 units in November, and A and B live there all month.
 Each pays 5880 + 20 + slab(300)/2. If C also lives there, each of the three pays 5880 + 20 + slab(300)/3.
@@ -166,11 +179,11 @@ Possession for Others → Add. Pick the room first (Campus → … → House No.
 ### What happens now
 
 - **Room change, Others** (Possession for Others → Edit → pick a new room):
-  - If billing has started on the possession (more than the initial row, or any verified bill), the old possession is **closed**. That means `return_home_status = 1` and the move date goes into `current_meter_reading_date`. A **new possession** is then created for the new room. Old bills stay on the old possession with the old room.
-  - If no bill exists yet (one unverified initial row), the edit is treated as a correction and updates in place, as before.
+  - If billing has started on the possession (more than the initial row, any verified bill, or a meter reading saved on the initial row), the old possession is **closed**. That means `return_home_status = 1` and the move date goes into `current_meter_reading_date`. A **new possession** is then created for the new room. Old bills stay on the old possession with the old room.
+  - If no bill exists yet (one unverified initial row with no reading saved), the edit is treated as a correction and updates in place, as before.
   - *Operational rule:* save the old room's final meter reading **before** changing the room.
 - **Room change, LBSNAA** (change request → Allot → Add Possession): the old room's last bill row is no longer overwritten. The new room gets its own reading row. When a reading is saved, it is never moved onto the other room's row for the same month.
-- **Delete possession (Others):** refused once bills exist (same as LBSNAA). A possession with only the unverified initial row can still be deleted, and that row is deleted with it.
+- **Delete possession (Others):** refused once bills exist (same as LBSNAA). A possession with only the unverified initial row and no reading saved can still be deleted; that row is deleted with it and a shared room is re-split.
 - **Re-allotment:** a requester whose possession was returned can be allotted again. Only an **active** possession blocks a new one.
 - **History screens** now include returned and room-changed possessions:
   - My Estate Bill (Others part)
@@ -178,6 +191,14 @@ Possession for Others → Add. Pick the room first (Campus → … → House No.
   - List Meter Reading (both chains)
   - Bill Report Grid (both chains)
 - **Unchanged:** operational screens still show active possessions only. These are Update Meter Reading, Pending Meter Reading and House Status. Readings cannot be entered for a returned possession.
+
+---
+
+### Access
+
+Allot / edit / Return House (`storePossession`), Mark Return, Verify Selected and Save As Draft need
+`isEstateAuthority()` (Estate Admin or Super Admin), like delete, meter reading and water charge.
+Adding or moving someone locks the room's `estate_house_master` row, so two admins cannot overfill it.
 
 ---
 

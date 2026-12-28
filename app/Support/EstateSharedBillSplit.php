@@ -85,6 +85,39 @@ class EstateSharedBillSplit
     }
 
     /**
+     * Units the room's meter recorded in a month, from every occupant's row of that month.
+     *
+     * Normally all rows end on the same reading and this is {@see roomUnits()}. When one row stopped
+     * early — its occupant left, or its bill was verified before a later reading — no single row covers
+     * the whole month, so the room's window runs from the lowest previous to the highest current
+     * reading. Rows with no units are ignored; after a meter replacement readings are not comparable
+     * and the largest row counts.
+     *
+     * @param  array<int, array{previous: int, current: int, replaced: bool}>  $rows
+     */
+    public static function roomUnitsFromRows(array $rows): int
+    {
+        $units = [];
+        $previous = [];
+        $current = [];
+        $anyReplaced = false;
+        foreach ($rows as $row) {
+            $n = self::rowUnits($row['previous'], $row['current'], $row['replaced']);
+            $units[] = $n;
+            $anyReplaced = $anyReplaced || $row['replaced'];
+            if ($n > 0) {
+                $previous[] = $row['previous'];
+                $current[] = $row['current'];
+            }
+        }
+        if ($units === [] || $previous === [] || $anyReplaced) {
+            return self::roomUnits($units);
+        }
+
+        return max($current) - min($previous);
+    }
+
+    /**
      * Units on one bill row for one meter: current minus previous, or the current reading alone
      * when the meter was replaced in that bill month (a new meter starts from 0). A reading lower
      * than the previous one without a replacement is a data error and counts as 0 — the same rule
