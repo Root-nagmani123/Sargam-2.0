@@ -1171,7 +1171,7 @@
         var columns = [{ data: 'DT_RowIndex', orderable: false, searchable: false, className: 'coe-col-sno' }];
         gridCols.forEach(function (f) {
             // A computed column (a count from another table) is not searchable server-side.
-            columns.push({ data: f.name, name: f.name, searchable: !f.computed,
+            columns.push({ data: f.name, name: f.name, searchable: !f.computed, orderable: f.orderable !== false,
                 className: 'coe-cell-' + f.key + (f.align === 'center' ? ' coe-col-center' : '') });
         });
         columns.push({ data: 'status', orderable: false, searchable: false, className: 'coe-col-center coe-cell-status' });
@@ -1293,7 +1293,39 @@
             return !msg;
         }
 
-        function clearErrors() { fields.forEach(function (f) { fieldError(f, ''); }); }
+        /* Optional uploads (cfg.uploads): sent as multipart; Edit shows the row's current
+           file (data-coe-file-<key> = its URL) and the remove checkbox when there is one. */
+        var uploads = cfg.uploads || [];
+        var uploadByName = {};
+        uploads.forEach(function (u) { uploadByName[u.name] = u; if (u.removeName) { uploadByName[u.removeName] = u; } });
+        // An error on one file of a multiple upload comes as name.0, name.1 …
+        function uploadFor(name) { return uploadByName[name] || uploadByName[name.replace(/\.\d+$/, '')]; }
+        function uploadInput(u) { return $(P + 'Upload_' + u.key); }
+        function uploadError(u, msg) {
+            var $in = uploadInput(u), $wrap = $in.closest('.coe-upload');
+            $wrap.find('.coe-field-error').remove();
+            $in.toggleClass('is-invalid', !!msg);
+            if (msg) { $('<div class="coe-field-error"></div>').text(msg).insertAfter($in); }
+        }
+        function resetUploads($row) {
+            var any = false;
+            uploads.forEach(function (u) {
+                uploadInput(u).val('');
+                uploadError(u, '');
+                var $cur = uploadInput(u).closest('.coe-upload').find('.coe-upload-current'), has = false;
+                $cur.find('.coe-upload-link').each(function () {
+                    var url = $row ? ($row.attr('data-coe-file-' + $(this).attr('data-coe-current')) || '') : '';
+                    $(this).toggleClass('d-none', !url).attr('href', url || '#');
+                    has = has || !!url;
+                });
+                $cur.toggleClass('d-none', !has);
+                any = any || has;
+            });
+            $(P + 'FormModal .coe-upload-remove').toggleClass('d-none', !any)
+                .find('input[type=checkbox]').prop('checked', false);
+        }
+
+        function clearErrors() { fields.forEach(function (f) { fieldError(f, ''); }); uploads.forEach(function (u) { uploadError(u, ''); }); }
 
         function readValue(f) { return $.trim(input(f).val() || '').replace(/\s+/g, ' '); }
 
@@ -1321,6 +1353,7 @@
                 }
             });
             $status.val(isEdit ? $row.attr('data-coe-active') : '1').trigger('change.select2');
+            resetUploads($row);
             clearErrors();
             formModal.show();
         }
@@ -1351,7 +1384,19 @@
             if (wasEdit) { payload.pk = $editing.attr('data-coe-id'); }
 
             $(P + 'Submit').prop('disabled', true);
-            ajax({ url: endpoints.store, method: 'POST', data: payload })
+            var request = { url: endpoints.store, method: 'POST', data: payload };
+            if (uploads.length) {
+                var fd = new FormData();
+                Object.keys(payload).forEach(function (k) { fd.append(k, payload[k] === null || payload[k] === undefined ? '' : payload[k]); });
+                uploads.forEach(function (u) {
+                    Array.prototype.forEach.call(uploadInput(u)[0].files, function (file, i) {
+                        if (u.multiple) { fd.append(u.name + '[]', file); } else if (i === 0) { fd.append(u.name, file); }
+                    });
+                });
+                $(P + 'FormModal .coe-upload-remove input[type=checkbox]:checked').each(function () { fd.append(this.name, '1'); });
+                request = { url: endpoints.store, method: 'POST', data: fd, processData: false, contentType: false };
+            }
+            ajax(request)
                 .done(function (res) {
                     reload();
                     formModal.hide();
@@ -1360,14 +1405,17 @@
                 .fail(function (xhr) {
                     if (xhr.status === 422 && xhr.responseJSON && xhr.responseJSON.errors) {
                         var errors = xhr.responseJSON.errors;
-                        var firstBad = null;
+                        var firstBad = null, loose = [];
                         Object.keys(errors).forEach(function (name) {
+                            if (uploadFor(name)) { uploadError(uploadFor(name), errors[name][0]); return; }
                             var f = byName[name];
-                            if (!f) { return; }
+                            if (!f) { loose.push(errors[name][0]); return; }
                             fieldError(f, errors[name][0]);
                             firstBad = firstBad || f;
                         });
                         if (firstBad) { input(firstBad).trigger('focus'); }
+                        // An error on no field of the form (eg. the room's seating plans) is shown as a message.
+                        if (loose.length) { Swal.fire({ icon: 'error', title: 'Error', text: loose.join(' ') }); }
                         return;
                     }
                     Swal.fire({ icon: 'error', title: 'Error',

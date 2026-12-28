@@ -8,11 +8,18 @@ use App\Http\Controllers\Admin\COE\Concerns\CachesIndexPage;
 use App\Http\Controllers\Controller;
 use App\Models\BuildingFloorRoomMapping;
 use App\Models\BuildingMaster;
+use App\Models\COE\VenueSeatLayout;
 use App\Models\FloorMaster;
+use App\Services\COE\SeatLayout;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 /**
  * COE → Master Data → Room Master.
@@ -25,6 +32,16 @@ use Illuminate\Validation\Rule;
  * each at most the capacity. Once the DBA adds faulty_laptop_count (faultyEnabled()),
  * a room also records its faulty laptops (at most its laptop count) and the grid shows
  * Available = laptop count − faulty. Status is stored as the table does: 1 active, 2 inactive.
+ *
+ * Seating layout (2026-12-24): Add / Edit Room take the room's own desk layout as an Excel
+ * (layout_file; SeatLayout::readExcel: a desk = D or its label, L laptop desk, S scriber
+ * desk, empty = no desk) that the seat maps follow. Excel only (decided: no image upload).
+ * Kept on the room's venue in coe_venue_seat_layouts (layout_grid, layout_file; the file on
+ * the private `local` disk under coe/room-layouts/; layout_image is left unused).
+ * The desks must number the Total Capacity; L / S at most the laptop / scriber count, and
+ * when the sheet has any they become the room's laptop / scriber desks. A layout is used
+ * by the seating plans the room joins after the upload; plans made before keep the hall
+ * they were made on (SeatLayout::gridOf()).
  */
 class RoomController extends Controller
 {
@@ -75,6 +92,21 @@ class RoomController extends Controller
                     'type' => 'number', 'placeholder' => 'eg. 5', 'maxValue' => 9999, 'step' => 1, 'align' => 'center'],
                 ['key' => 'scribers', 'name' => 'scriber_count', 'label' => 'Scriber Count', 'column' => 'Scriber Count',
                     'type' => 'number', 'placeholder' => 'eg. 2', 'maxValue' => 9999, 'step' => 1, 'align' => 'center'],
+            ],
+            // Grid only: whether the room has its own seating layout.
+            'extraColumns' => [
+                ['key' => 'layout', 'name' => 'seating_layout', 'column' => 'Seating Layout', 'after' => 'scribers',
+                    'computed' => true, 'orderable' => false, 'align' => 'center'],
+            ],
+            // Form only: the room's own desk layout, an Excel drawn like the template.
+            'uploads' => [
+                ['key' => 'layout_file', 'name' => 'layout_file', 'label' => 'Seating Layout (Excel)',
+                    'accept' => '.xlsx,.xls',
+                    'hint' => 'Each desk = D or its label (A01); L = laptop desk, S = scriber desk; desks = Total Capacity. Max 2 MB.',
+                    'template' => ['url' => route('admin.coe.room.layout-template'), 'text' => 'Download Excel template'],
+                    // Edit: the row's current file (data-coe-file-layout_file).
+                    'current' => [['key' => 'layout_file', 'text' => 'Excel']],
+                    'removeName' => 'remove_layout', 'removeLabel' => 'Remove the seating layout (the room is drawn with the standard hall again)'],
             ],
             'endpoints' => [
                 'list' => route('admin.coe.room.index'),
@@ -134,7 +166,11 @@ class RoomController extends Controller
                 }
             }],
             'active_inactive' => ['required', 'in:0,1'],
+            'layout_file' => ['nullable', 'file', 'mimes:xlsx,xls', 'max:2048'],
+            'remove_layout' => ['nullable', 'boolean'],
         ], [
+            'layout_file.mimes' => 'Upload the seating layout as an Excel file (.xlsx or .xls).',
+            'layout_file.max' => 'The seating layout file can be at most 2 MB.',
             'room_name.unique' => 'This room is already mapped.',
             'room_name.exists' => 'Select a room from Venue Master.',
             'laptop_count.lte' => 'Laptop count cannot be more than the total capacity.',
@@ -152,6 +188,7 @@ class RoomController extends Controller
         ]);
 
         $model = $id ? $this->classroomRoom($id) : new BuildingFloorRoomMapping();
+        $layoutPlan = $this->layoutPlan($request, $validated);
         $model->room_name = trim($validated['room_name']);
         $model->building_master_pk = (int) $validated['building_master_pk'];
         $model->floor_master_pk = (int) $validated['floor_master_pk'];
@@ -167,11 +204,171 @@ class RoomController extends Controller
             $model->created_date = now();
         }
         $model->updated_date = now();
-        $model->save();
+
+        $stale = DB::transaction(function () use ($model, $layoutPlan) {
+            $model->save();
+
+            return $this->saveLayout($layoutPlan);
+        });
+        // Replaced / removed layout files go once the save is committed.
+        foreach ($stale as $path) {
+            Storage::disk('local')->delete($path);
+        }
 
         return response()->json([
             'status' => 'success',
             'message' => 'Room ' . ($id ? 'updated' : 'created') . ' successfully.',
+        ]);
+    }
+
+    /**
+     * What this save does to the room's seating layout, checked before anything is written.
+     * Null when the layout is untouched and still fits.
+     *
+     * @return array{venue_id:int, layout:?VenueSeatLayout, remove:bool, grid:?array, laptop:?array,
+     *     scriber:?array, file:?UploadedFile, capacity:int}|null
+     */
+    private function layoutPlan(Request $request, array $validated): ?array
+    {
+        $file = $request->file('layout_file');
+        $remove = $request->boolean('remove_layout');
+        $capacity = (int) $validated['capacity'];
+
+        $venueId = $this->venueIdFor($validated['room_name']);
+        $layout = $venueId ? VenueSeatLayout::where('venue_id', $venueId)->first() : null;
+        $grid = SeatLayout::decode($layout?->layout_grid);
+
+        if (! $file && ! $remove) {
+            // Untouched; the saved layout must still number the capacity.
+            if ($grid && SeatLayout::deskCount($grid) !== $capacity) {
+                throw ValidationException::withMessages(['capacity' => 'The room\'s seating layout has ' . SeatLayout::deskCount($grid)
+                    . ' desks. Upload a seating layout with ' . $capacity . ' desks, or keep the capacity at ' . SeatLayout::deskCount($grid) . '.']);
+            }
+
+            return null;
+        }
+        if ($venueId === null) {
+            throw ValidationException::withMessages(['layout_file' => 'This room is not in Venue Master, so no layout can be kept for it.']);
+        }
+
+        $plan = ['venue_id' => $venueId, 'layout' => $layout, 'remove' => ! $file,
+            'grid' => null, 'laptop' => null, 'scriber' => null, 'file' => $file, 'capacity' => $capacity];
+        if (! $file) {
+            return $plan;
+        }
+
+        $read = SeatLayout::readExcel($file->getRealPath(), 'layout_file');
+        $desks = SeatLayout::deskCount($read['grid']);
+        $errors = [];
+        if ($desks !== $capacity) {
+            $errors[] = "The layout has {$desks} desks but the Total Capacity is {$capacity}. They must be the same.";
+        }
+        $laptops = (int) ($validated['laptop_count'] ?? 0);
+        if (count($read['laptop']) > $laptops) {
+            $errors[] = 'The layout marks ' . count($read['laptop']) . " laptop desks (L) but the Laptop Count is {$laptops}.";
+        }
+        $scribers = (int) ($validated['scriber_count'] ?? 0);
+        if (count($read['scriber']) > $scribers) {
+            $errors[] = 'The layout marks ' . count($read['scriber']) . " scriber desks (S) but the Scriber Count is {$scribers}.";
+        }
+        if ($errors) {
+            throw ValidationException::withMessages(['layout_file' => implode(' ', $errors)]);
+        }
+        $plan['grid'] = $read['grid'];
+        if ($read['laptop'] || $read['scriber']) {
+            $plan['laptop'] = $read['laptop'];
+            $plan['scriber'] = $read['scriber'];
+        }
+
+        return $plan;
+    }
+
+    /**
+     * Write what layoutPlan() decided: the file on the disk, the row in coe_venue_seat_layouts.
+     *
+     * @return list<string> files no longer used, to delete after the commit
+     */
+    private function saveLayout(?array $plan): array
+    {
+        if ($plan === null) {
+            return [];
+        }
+        $disk = Storage::disk('local');
+        $layout = $plan['layout'] ?? VenueSeatLayout::where('venue_id', $plan['venue_id'])->lockForUpdate()->first();
+        // A hall image kept from before Excel-only goes with the layout it belonged to.
+        $old = array_values(array_filter([$layout?->layout_file, $layout?->layout_image]));
+        $userId = auth()->id();
+
+        if ($plan['remove']) {
+            if ($layout) {
+                $layout->forceFill(['layout_grid' => null, 'layout_file' => null, 'layout_image' => null,
+                    'modified_by' => $userId, 'modified_date' => now()])->save();
+            }
+            SeatLayout::forget();
+
+            return $old;
+        }
+
+        $stamp = now()->format('YmdHis') . '-' . \Illuminate\Support\Str::lower(\Illuminate\Support\Str::random(6));
+        $path = $plan['file']->storeAs('coe/room-layouts/' . $plan['venue_id'],
+            "layout-{$stamp}." . strtolower($plan['file']->getClientOriginalExtension() ?: 'xlsx'), 'local');
+
+        // Laptop / scriber desks: the sheet's L / S when it has any, else the saved ones that still fit.
+        $laptop = $plan['laptop'] ?? array_values(array_filter($layout?->laptopSeatNumbers() ?? [], fn ($n) => $n <= $plan['capacity']));
+        $scriber = $plan['scriber'] ?? array_values(array_filter($layout?->scriberSeatNumbers() ?? [], fn ($n) => $n <= $plan['capacity']));
+        $values = ['layout_grid' => SeatLayout::encode($plan['grid']), 'layout_file' => $path, 'layout_image' => null,
+            'laptop_seats' => VenueSeatLayout::normalise($laptop), 'scriber_seats' => VenueSeatLayout::normalise($scriber),
+            'modified_by' => $userId, 'modified_date' => now()];
+
+        try {
+            if ($layout) {
+                $layout->forceFill($values)->save();
+            } else {
+                VenueSeatLayout::forceCreate($values + ['venue_id' => $plan['venue_id'], 'created_by' => $userId, 'created_date' => now()]);
+            }
+            DB::table('venue_master')->where('venue_id', $plan['venue_id'])->update(['laptop_capacity' => count($values['laptop_seats'])]);
+        } catch (\Throwable $e) {
+            $disk->delete($path);
+            throw $e;
+        }
+
+        SeatLayout::forget();
+        Log::info('COE Room Master seating layout saved', ['venue_id' => $plan['venue_id'], 'by' => $userId, 'desks' => SeatLayout::deskCount($plan['grid'])]);
+
+        return $old;
+    }
+
+    /** The Venue Master venue a room's short name stands for (an active one first). */
+    private function venueIdFor(string $roomName): ?int
+    {
+        $id = DB::table('venue_master')
+            ->whereRaw('TRIM(venue_short_name) = ?', [trim($roomName)])
+            ->orderByRaw('active_inactive = 1 DESC')->orderBy('venue_id')
+            ->value('venue_id');
+
+        return $id === null ? null : (int) $id;
+    }
+
+
+    /** The room's seating layout Excel, from the private disk. */
+    public function layoutFile(string $id)
+    {
+        $room = $this->classroomRoom(decrypt($id));
+        $venueId = $this->venueIdFor((string) $room->room_name);
+        $path = $venueId ? VenueSeatLayout::where('venue_id', $venueId)->value('layout_file') : null;
+        $disk = Storage::disk('local');
+        abort_if(! $path || ! $disk->exists($path), 404);
+
+        return $disk->download($path, trim((string) $room->room_name) . ' seating layout.' . pathinfo($path, PATHINFO_EXTENSION));
+    }
+
+    /** The blank Excel to draw a room's seating layout in. */
+    public function layoutTemplate()
+    {
+        $book = SeatLayout::template();
+
+        return response()->streamDownload(fn () => (new Xlsx($book))->save('php://output'), 'Room_Seating_Layout_Template.xlsx', [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         ]);
     }
 
@@ -292,6 +489,7 @@ class RoomController extends Controller
                 'capacity' => ['heading' => 'Total Capacity', 'width' => '10%', 'align' => 'center', 'value' => fn ($row) => (string) ($row->capacity ?? '')],
                 'laptops' => ['heading' => 'Laptop Count', 'width' => '8%', 'align' => 'center', 'value' => fn ($row) => (string) ($row->laptop_count ?? '')],
                 'scribers' => ['heading' => 'Scriber Count', 'width' => '8%', 'align' => 'center', 'value' => fn ($row) => (string) ($row->scriber_count ?? '')],
+                'layout' => ['heading' => 'Seating Layout', 'width' => '8%', 'align' => 'center', 'value' => fn ($row) => $row->layout_file ? 'Uploaded' : 'Standard'],
             ] + (self::faultyEnabled() ? [
                 'faulty' => ['heading' => 'Faulty Laptops', 'width' => '8%', 'align' => 'center', 'value' => fn ($row) => (string) ($row->faulty_laptop_count ?? '')],
                 'available' => ['heading' => 'Available Laptops', 'width' => '8%', 'align' => 'center', 'value' => fn ($row) => (string) (self::availableLaptops($row) ?? '')],

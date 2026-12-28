@@ -8,6 +8,23 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-26: Scriber's Master: Scriber Name comes from `employee_master`.** Add / Edit Scriber's name
+  is a searchable dropdown of the Active employees ("Name (Designation)", posted as `employee_pk`);
+  picking one fills Phone Number (`mobile`, only if 10 digits) and Email ID (`email`, else
+  `officalemail`), both still editable and asked for when the record has none. The name is copied,
+  no employee link is stored (no new column). An edit whose name matches no single Active employee keeps its saved
+  name (`KEEP_NAME`). Tests: `CoeScriberMasterFlowTest`.
+
+- **2026-12-24: Room Master: a room's own seating layout (Excel).** Tester point
+  "seating plan as per the layout of each hall". Add / Edit Room upload an Excel only (decided: no image; a
+  desk = D or its label, L / S = laptop / scriber desk, desks = Total Capacity; template = Vivekanand Hall
+  as on the hall plan; labels row + number across the row from the right, e.g. F29); kept on `coe_venue_seat_layouts` (`layout_grid`, `layout_file`;
+  `layout_image` unused; **migration `2026_12_24_000001_add_layout_columns_to_coe_venue_seat_layouts_table`**).
+  Seat maps (View / Edit / Print / My Exam Seat, Laptop & Scriber Seats) and seat labels follow it
+  (`SeatLayout`, `seatLabel($n, $venueId, $planPk)`): only plans the room joins after the upload; plans
+  made before keep their hall (`SeatLayout::forPlan()`).
+  Details: `docs/coe-room-seat-layout.md`. Tests: `CoeRoomSeatLayoutTest`.
+
 - **2026-12-24: A question paper is read from the disk once.** Optimization report #8.
   `QuestionPaperStorage::contents()` calls only `get()` (no `exists()` first): the `local` disk has
   no `throw` option, so a missing file still gives null. Same for every caller (viewer, editors,
@@ -1731,7 +1748,7 @@ store with `pk` = edit. Delete is allowed only for **inactive** rows that nothin
 | Subject Max Marks                   | `subject_max_marks_master`                                   | one active row per subject; caps component max totals                                                                                                                       |
 | Service Passing Marks               | `service_passing_marks_master`                               | one per service; **labelled "Passing Percentage" but compared as raw marks**                                                                                                |
 | Grade                               | `coe_grade_master`                                           | active ranges may not overlap; **not used by any result calculation yet**                                                                                                   |
-| Scriber's Master                    | `coe_scriber_master`                                         | phone 10 digits, unique email, role 1 Primary / 2 Secondary; can't change role / delete while assigned                                                                      |
+| Scriber's Master                    | `coe_scriber_master`                                         | name picked from Active `employee_master` (phone / email pre-filled, editable); phone 10 digits, unique email, role 1 Primary / 2 Secondary; can't change role / delete while assigned                                                                      |
 | Signature Master                    | `coe_signature_master`                                       | designation from `designation_master`, person from active `employee_master`; jpg/png ≤ 2 MB on `local` disk `coe/signatures`; served via `signature-master/{id}/file`       |
 
 Exports: `Concerns/ExportsCoeMaster` → `ExportsMasterGrid::renderMasterExport`
@@ -1906,8 +1923,9 @@ system row excluded); the subject's faculty writes them all.
   only. Renaming either side breaks the join.
 - `SeatAllocator` is pure and deterministic: manual seats kept, manual rooms seat only
   their listed OTs, laptop OTs first, spread service/cadre/gender, honour seat gap.
-  Seat labels: blocks A=4, B=13, C=6 per row (`B-A05`). **`VenueAllocationController::SEAT_BLOCKS`
-  and `public/js/coe-seat-map.js` must match.**
+  Seat labels: blocks A=4, B=13, C=6 per row (`B-A05`), or the room's own layout (Room Master upload,
+  2026-12-24). **`SeatLayout::FIXED_BLOCKS` and `public/js/coe-seat-map.js` must match**; every hall
+  drawing / label goes through `App\Services\COE\SeatLayout` (see `docs/coe-room-seat-layout.md`).
 - Only drives that are not Closed **and** `cc_status = approved` (and whose course has roll
   numbers) can be seated; pending / rejected drives are neither listed nor accepted. **Re-exam
   drives are never seated** (2026-12-07: the course keeps its venue).

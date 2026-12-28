@@ -5,8 +5,10 @@ namespace App\Http\Controllers\Admin\COE;
 use App\Http\Controllers\Controller;
 use App\Models\COE\LaptopResponse;
 use App\Models\COE\ScriberMaster;
+use App\Models\EmployeeMaster;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 
@@ -19,6 +21,10 @@ use Illuminate\Validation\Rule;
  * for the scope and the browser filters, sorts and pages them. Add / Edit / Delete are
  * AJAX calls answered in JSON; the page reloads only after the server says it worked.
  *
+ * Scriber Name is picked from the Active employees (employee_master); phone and email are
+ * pre-filled from the employee and stay editable, as many employee records have no usable
+ * number. The name is copied onto the scriber: no link to the employee is stored.
+ *
  * Two scopes, each its own URL, split on the scriber's status:
  *   ?scope=active    Active scribers (default)
  *   ?scope=archived  Inactive scribers
@@ -26,6 +32,9 @@ use Illuminate\Validation\Rule;
 class ScriberMasterController extends Controller
 {
     public const SCOPES = ['active', 'archived'];
+
+    /** Posted as employee_pk by an edit that keeps the scriber's saved name. */
+    public const KEEP_NAME = 'saved';
 
     public function index(Request $request)
     {
@@ -50,6 +59,7 @@ class ScriberMasterController extends Controller
             'scope' => $scope,
             'rows' => $rows,
             'roles' => ScriberMaster::roles(),
+            'employees' => $this->employees(),
         ]);
     }
 
@@ -68,15 +78,23 @@ class ScriberMasterController extends Controller
             return response()->json(['message' => 'That scriber no longer exists.'], 404);
         }
 
+        // An edit may keep its saved name: scribers added before the dropdown, or an
+        // employee who is no longer Active.
+        $names = $this->employees()->pluck('name', 'pk')->all();
+        if ($existing) {
+            $names[self::KEEP_NAME] = $existing->scriber_name;
+        }
+
         $validated = $request->validate([
-            'scriber_name' => ['required', 'string', 'max:150'],
+            'employee_pk' => ['required', Rule::in(array_map('strval', array_keys($names)))],
             'phone_number' => ['required', 'regex:/^[0-9]{10}$/'],
             'email' => ['required', 'email', 'max:150', Rule::unique('coe_scriber_master', 'email')->ignore($id, 'pk')],
             'scriber_role' => ['required', Rule::in(array_map('strval', array_keys(ScriberMaster::roles())))],
             'remarks' => ['nullable', 'string', 'max:500'],
             'active_inactive' => ['required', Rule::in(['0', '1'])],
         ], [
-            'scriber_name.required' => 'Please enter the scriber name.',
+            'employee_pk.required' => 'Please select the scriber name.',
+            'employee_pk.in' => 'Select a scriber name from the list.',
             'phone_number.required' => 'Please enter the phone number.',
             'phone_number.regex' => 'The phone number must be 10 digits.',
             'email.required' => 'Please enter the email ID.',
@@ -101,7 +119,7 @@ class ScriberMasterController extends Controller
         $remarks = trim((string) ($validated['remarks'] ?? ''));
 
         $scriber->fill([
-            'scriber_name' => trim($validated['scriber_name']),
+            'scriber_name' => $names[$validated['employee_pk']],
             'phone_number' => $validated['phone_number'],
             'email' => strtolower(trim($validated['email'])),
             'scriber_role' => (int) $validated['scriber_role'],
@@ -140,6 +158,42 @@ class ScriberMasterController extends Controller
         $record->delete();
 
         return response()->json(['message' => 'Scriber deleted.']);
+    }
+
+    /**
+     * Active employees for the Scriber Name dropdown, A–Z. A phone that is not 10 digits
+     * or an email that is not valid is sent blank, so the dialog asks for it.
+     *
+     * @return Collection<int, array{pk: int, name: string, designation: string, phone: string, email: string}>
+     */
+    private function employees(): Collection
+    {
+        return EmployeeMaster::query()
+            ->from('employee_master as e')
+            ->leftJoin('designation_master as d', 'd.pk', '=', 'e.designation_master_pk')
+            ->where('e.status', 1)
+            ->toBase()
+            ->get(['e.pk', 'e.first_name', 'e.middle_name', 'e.last_name', 'e.mobile', 'e.email', 'e.officalemail', 'd.designation_name'])
+            ->map(function ($e) {
+                $emails = array_filter(
+                    array_map(fn ($email) => strtolower(trim((string) $email)), [$e->email, $e->officalemail]),
+                    fn ($email) => filter_var($email, FILTER_VALIDATE_EMAIL) !== false
+                );
+                $phone = trim((string) $e->mobile);
+
+                return [
+                    'pk' => (int) $e->pk,
+                    'name' => implode(' ', array_filter(array_map(
+                        fn ($part) => trim((string) $part), [$e->first_name, $e->middle_name, $e->last_name]
+                    ), 'strlen')),
+                    'designation' => trim((string) $e->designation_name),
+                    'phone' => preg_match('/^[0-9]{10}$/', $phone) ? $phone : '',
+                    'email' => (string) (reset($emails) ?: ''),
+                ];
+            })
+            ->filter(fn (array $e) => $e['name'] !== '')
+            ->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)
+            ->values();
     }
 
     private function assignmentCount(int $scriberPk): int

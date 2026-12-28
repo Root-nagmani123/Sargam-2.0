@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin\COE;
 use App\Http\Controllers\Admin\COE\Concerns\CachesIndexPage;
 use App\Http\Controllers\Controller;
 use App\Models\COE\VenueSeatLayout;
+use App\Services\COE\SeatLayout;
 use App\Models\VenueMaster;
 use App\Services\COE\ExamRooms;
 use Illuminate\Http\JsonResponse;
@@ -139,7 +140,11 @@ class LaptopScriberSeatsController extends Controller
     {
         $deleted = DB::transaction(function () use ($venue) {
             $room = VenueMaster::whereKey($venue)->lockForUpdate()->first();
-            $count = VenueSeatLayout::where('venue_id', $venue)->delete();
+            // A room with its own desk layout (Room Master) keeps the row: only its marked desks go.
+            $count = VenueSeatLayout::where('venue_id', $venue)->whereNotNull('layout_grid')
+                ->update(['laptop_seats' => json_encode([]), 'scriber_seats' => json_encode([]),
+                    'modified_by' => auth()->id(), 'modified_date' => now()]);
+            $count += VenueSeatLayout::where('venue_id', $venue)->whereNull('layout_grid')->delete();
 
             if ($count && $room) {
                 $room->laptop_capacity = null;
@@ -222,10 +227,14 @@ class LaptopScriberSeatsController extends Controller
         $rooms = ExamRooms::active()->get()->keyBy('venue_id')
             ->union($withLayout->filter(fn ($p) => (int) $p->room_capacity > 0));
         $names = VenueMaster::whereIn('venue_id', $rooms->keys()->all())->pluck('venue_name', 'venue_id');
+        // A room's own desk layout (Room Master upload), drawn instead of the fixed hall.
+        $grids = VenueSeatLayout::whereIn('venue_id', $rooms->keys()->all())->whereNotNull('layout_grid')
+            ->pluck('layout_grid', 'venue_id')->map(fn ($g) => SeatLayout::decode($g))->filter();
 
         return $rooms->values()
             ->filter(fn ($r) => $names->has($r->venue_id))
             ->map(fn ($r) => [
+                'layout'      => isset($grids[$r->venue_id]) ? SeatLayout::build((int) $r->room_capacity, $grids[$r->venue_id]) : null,
                 'id'          => (int) $r->venue_id,
                 'name'        => (string) $names[$r->venue_id],
                 'building_pk' => (int) $r->building_pk,

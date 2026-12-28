@@ -60,7 +60,6 @@
 @section('setup_content')
 @php
     $assigned = $allocation['seats']->count();
-    $blockNames = ['A' => 'Block A', 'B' => 'Centre', 'C' => 'Block C'];
 @endphp
 <div class="container-fluid coe-page">
     <x-breadcrum title="Edit Seating Plan" :showBack="true"
@@ -173,7 +172,6 @@
                             </thead>
                             <tbody id="espAssignBody">
                                 @forelse ($allocation['seats'] as $a)
-                                    @php $parts = explode('-', $a['label'], 2); @endphp
                                     <tr data-seat="{{ $a['seat'] }}">
                                         @unless ($allocation['frozen'])
                                             <td class="esp-pick"><input type="checkbox" class="form-check-input esp-pick-one" value="{{ $a['seat'] }}"
@@ -181,8 +179,8 @@
                                         @endunless
                                         <td>{{ $a['roll'] }}</td>
                                         <td>{{ $a['name'] }}</td>
-                                        <td>{{ $parts[1] ?? $a['label'] }}</td>
-                                        <td>{{ $blockNames[$parts[0]] ?? $parts[0] }}</td>
+                                        <td>{{ $a['desk'] }}</td>
+                                        <td>{{ $a['block'] }}</td>
                                         <td class="esp-assign-status"
                                             data-status="{{ collect([$a['laptop'] ? 'Laptop' : null, $a['scriber'] ? 'Scriber' : null, $a['manual'] ? 'Moved' : null])->filter()->implode(' · ') ?: 'Seated' }}">
                                             {{ collect([$a['laptop'] ? 'Laptop' : null, $a['scriber'] ? 'Scriber' : null, $a['manual'] ? 'Moved' : null])->filter()->implode(' · ') ?: 'Seated' }}
@@ -264,7 +262,7 @@ $(function () {
     var bySeat = CoeSeatMap.render($map, ROOM);
 
     // "B-A08" → "Seat A08" — the block is its own column.
-    function seatName(n) { var l = CoeSeatMap.label(n); return 'Seat ' + (l.split('-')[1] || l); }
+    function seatName(n) { var l = CoeSeatMap.labelOf(ROOM, n); return 'Seat ' + (l.split('-')[1] || l); }
 
     if (ROOM.frozen) { return; }
 

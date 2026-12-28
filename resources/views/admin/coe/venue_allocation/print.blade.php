@@ -1,8 +1,9 @@
 {{-- Venue Allocation · printable Seating Plan of one room (VenueAllocationController::printSheet).
      A standalone page, no app layout: LBSNAA header (the masters' print chrome), exam details,
      the hall with each desk's roll number, the seat list, invigilators and signatures.
-     It prints itself once the logos have loaded. Seat numbering = seatLabel() /
-     public/js/coe-seat-map.js: blocks A | B (centre) | C, row A by the podium. --}}
+     It prints itself once the logos have loaded. The hall is $allocation['layout']
+     (App\Services\COE\SeatLayout: the room's own layout, else blocks A | B (centre) | C),
+     row A by the podium. --}}
 @php
     // Some course names are stored HTML-encoded ("&#039;"); show them as text.
     $text = fn ($v) => html_entity_decode((string) $v, ENT_QUOTES | ENT_HTML5, 'UTF-8');
@@ -10,17 +11,7 @@
     $laptopDesks = array_flip($allocation['laptop_seats']);
     $scriberDesks = array_flip($allocation['scriber_seats']);
     $capacity = (int) $allocation['capacity'];
-    $perRow = array_sum($blocks);
-    $rowCount = (int) ceil($capacity / max(1, $perRow));
-    $rowLetter = function (int $i): string {
-        $s = '';
-        for ($i++; $i > 0; $i = intdiv($i - 1, 26)) {
-            $s = chr(65 + ($i - 1) % 26) . $s;
-        }
-
-        return $s;
-    };
-    $blockNames = ['A' => 'Block A', 'B' => 'Block B (Centre)', 'C' => 'Block C'];
+    $layout = $allocation['layout'];
     $seated = $allocation['seats']->count();
     $laptopOts = $allocation['seats']->where('laptop', true)->count();
     $scriberOts = $allocation['seats']->where('scriber', true)->count();
@@ -148,35 +139,29 @@
     <div class="sp-hall">
         <div class="sp-marker">&darr; ENTRANCE &darr;</div>
         <div class="sp-blocks">
-            @php $offset = 0; @endphp
-            @foreach ($blocks as $letter => $cols)
+            @foreach ($layout['blocks'] as $block)
                 <div>
-                    <div class="sp-block-label">{{ strtoupper($blockNames[$letter] ?? 'Block ' . $letter) }}</div>
+                    <div class="sp-block-label">{{ strtoupper($block['label']) }}</div>
                     <table class="sp-grid">
                         {{-- Back row on top, row A by the podium at the bottom, as on screen. --}}
-                        @for ($r = $rowCount - 1; $r >= 0; $r--)
-                            @php $row = $rowLetter($r); @endphp
+                        @foreach (array_reverse($layout['rows']) as $row)
                             <tr>
                                 <th>{{ $row }}</th>
-                                @for ($c = 1; $c <= $cols; $c++)
-                                    @php
-                                        $n = $r * $perRow + $offset + $c;
-                                        $who = $n <= $capacity ? $seats->get($n) : null;
-                                    @endphp
-                                    @if ($n > $capacity)
+                                @foreach ($block['seats'][$row] as $desk)
+                                    @if (! $desk)
                                         <td class="sp-desk is-none"></td>
                                     @else
+                                        @php $n = $desk['number']; $who = $seats->get($n); @endphp
                                         <td class="sp-desk {{ $who ? 'is-taken' : 'is-empty' }} {{ isset($laptopDesks[$n]) ? 'is-laptop' : '' }} {{ isset($scriberDesks[$n]) ? 'is-scriber' : '' }}">
-                                            <span class="n">{{ $row }}{{ str_pad((string) $c, 2, '0', STR_PAD_LEFT) }}</span>
+                                            <span class="n">{{ $row }}{{ str_pad((string) $desk['col'], 2, '0', STR_PAD_LEFT) }}</span>
                                             <span class="r">{{ $who['roll'] ?? '' }}</span>
                                         </td>
                                     @endif
-                                @endfor
+                                @endforeach
                             </tr>
-                        @endfor
+                        @endforeach
                     </table>
                 </div>
-                @php $offset += $cols; @endphp
             @endforeach
         </div>
         <div class="sp-marker is-podium">SPEAKER / PODIUM</div>
@@ -204,13 +189,12 @@
                 </thead>
                 <tbody>
                     @forelse ($allocation['seats'] as $i => $s)
-                        @php $parts = explode('-', $s['label'], 2); @endphp
                         <tr>
                             <td class="c">{{ $i + 1 }}</td>
                             <td><strong>{{ $s['roll'] }}</strong></td>
                             <td>{{ $s['name'] }}</td>
-                            <td class="c">{{ $parts[1] ?? $s['label'] }}</td>
-                            <td>{{ $blockNames[$parts[0]] ?? $parts[0] }}</td>
+                            <td class="c">{{ $s['desk'] }}</td>
+                            <td>{{ $s['block'] }}</td>
                             <td>
                                 @if ($s['laptop'])<span class="sp-tag is-laptop">Laptop</span>@endif
                                 @if ($s['scriber'])<span class="sp-tag is-scriber">Scriber</span>@endif
