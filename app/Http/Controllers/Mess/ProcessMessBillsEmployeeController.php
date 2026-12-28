@@ -76,6 +76,9 @@ class ProcessMessBillsEmployeeController extends Controller
     /** Per-request memoization for FIFO / allocation (avoids duplicate heavy loads per buyer). */
     private array $combinedBillFinancialsCache = [];
 
+    /** @var array<string, bool> "notified id|current id" => same buyer (messCombinedIdsSameBuyer) */
+    private array $messCombinedIdsSameBuyerCache = [];
+
     private array $buyerBillsForAllocationCache = [];
 
     private array $messCombinedNotificationsByReceiver = [];
@@ -3029,7 +3032,7 @@ class ProcessMessBillsEmployeeController extends Controller
 
         foreach ($this->messCombinedNotificationsForReceiver($receiverUserId) as $n) {
             $parsed = NotificationService::parseMessCombinedReceiptPayload($n->message);
-            if ($parsed === null || $parsed['i'] !== $combinedId) {
+            if ($parsed === null || ! $this->messCombinedIdsSameBuyer($parsed['i'], $combinedId)) {
                 continue;
             }
             $nf = (string) ($parsed['f'] ?? '');
@@ -3124,7 +3127,7 @@ class ProcessMessBillsEmployeeController extends Controller
 
         foreach ($this->messCombinedNotificationsForReceiver($receiverUserId) as $n) {
             $parsed = NotificationService::parseMessCombinedReceiptPayload($n->message);
-            if ($parsed === null || $parsed['i'] !== $combinedId) {
+            if ($parsed === null || ! $this->messCombinedIdsSameBuyer($parsed['i'], $combinedId)) {
                 continue;
             }
             $nf = (string) ($parsed['f'] ?? '');
@@ -3141,12 +3144,46 @@ class ProcessMessBillsEmployeeController extends Controller
     {
         foreach ($this->messCombinedNotificationsForReceiver($receiverUserId) as $n) {
             $parsed = NotificationService::parseMessCombinedReceiptPayload($n->message);
-            if ($parsed !== null && $parsed['i'] === $combinedId) {
+            if ($parsed !== null && $this->messCombinedIdsSameBuyer($parsed['i'], $combinedId)) {
                 return (int) $n->is_read === 1;
             }
         }
 
         return false;
+    }
+
+    /**
+     * Whether a combined id stored on a sent-invoice notification and the combined id of the bill
+     * being shown belong to the same buyer.
+     *
+     * The combined id is built from the buyer's display name ("combined-<urlencoded name>-<slug>"),
+     * so when the name on the bills changes (e.g. "Premkumar  VR" became "Mr Premkumar VR", same
+     * client id) the invoices sent under the old name stopped matching: their items counted as not
+     * sent, vanished from My Mess Bills, and the period showed only the latest invoice.
+     * Same id, or same client type and both names resolving to the same client id, is a match.
+     * Callers only pass notifications of one receiver, so this never pairs two different people.
+     */
+    private function messCombinedIdsSameBuyer(string $notifiedCombinedId, string $combinedId): bool
+    {
+        if ($notifiedCombinedId === $combinedId) {
+            return true;
+        }
+
+        $cacheKey = $notifiedCombinedId . '|' . $combinedId;
+        if (array_key_exists($cacheKey, $this->messCombinedIdsSameBuyerCache)) {
+            return $this->messCombinedIdsSameBuyerCache[$cacheKey];
+        }
+
+        $notified = $this->parseProcessMessCombinedBillId($notifiedCombinedId);
+        $current = $this->parseProcessMessCombinedBillId($combinedId);
+        $same = false;
+        if ($notified !== null && $current !== null && $notified['slug'] === $current['slug']) {
+            $notifiedClientId = (int) (MessBuyerClientFilter::resolveClientId($notified['name'], [$notified['slug']]) ?? 0);
+            $currentClientId = (int) (MessBuyerClientFilter::resolveClientId($current['name'], [$current['slug']]) ?? 0);
+            $same = $notifiedClientId > 0 && $notifiedClientId === $currentClientId;
+        }
+
+        return $this->messCombinedIdsSameBuyerCache[$cacheKey] = $same;
     }
 
     /**
