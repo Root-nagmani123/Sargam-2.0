@@ -44,6 +44,8 @@ class CoeRoomMasterDataTable extends DataTable
             ->editColumn('scriber_count', fn ($row) => $row->scriber_count === null ? '' : (int) $row->scriber_count)
             ->addColumn('status', fn ($row) => $this->statusCell((int) $row->active_inactive === 1))
             ->addColumn('actions', fn ($row) => $this->actionsCell((int) $row->active_inactive === 1))
+            // The room's own seating layout (Room Master upload): its Excel, else "Standard" (the fixed hall).
+            ->addColumn('seating_layout', fn ($row) => self::layoutCell($row))
             ->setRowAttr([
                 'data-coe-id' => fn ($row) => encrypt($row->pk),
                 'data-coe-active' => fn ($row) => (int) $row->active_inactive === 1 ? '1' : '0',
@@ -52,6 +54,8 @@ class CoeRoomMasterDataTable extends DataTable
                 'data-coe-val-building' => fn ($row) => (string) $row->building_master_pk,
                 'data-coe-val-floor' => fn ($row) => (string) $row->floor_master_pk,
                 'data-coe-val-type' => fn ($row) => (string) $row->room_type,
+                // Edit dialog: the current layout Excel, if any.
+                'data-coe-file-layout_file' => fn ($row) => $row->layout_file ? route('admin.coe.room.layout-file', ['id' => encrypt($row->pk)]) : '',
             ])
             ->filterColumn('room_name', fn ($q, $kw) => $q->where(fn ($w) => $w
                 ->where('building_floor_room_mapping.room_name', 'like', '%'.$kw.'%')
@@ -62,7 +66,7 @@ class CoeRoomMasterDataTable extends DataTable
             ->filterColumn('room_type', fn ($q, $kw) => $q->where('building_floor_room_mapping.room_type', 'like', '%'.$kw.'%'))
             ->orderColumn('building_master_pk', 'b.building_name $1')
             ->orderColumn('floor_master_pk', 'f.floor_name $1')
-            ->rawColumns(['status', 'actions']);
+            ->rawColumns(['status', 'actions', 'seating_layout']);
     }
 
     public function query(BuildingFloorRoomMapping $model): Builder
@@ -79,7 +83,29 @@ class CoeRoomMasterDataTable extends DataTable
             ->leftJoin('floor_master as f', 'f.pk', '=', 'building_floor_room_mapping.floor_master_pk')
             ->where('b.building_type', BuildingMaster::TYPE_CLASSROOM)
             ->select('building_floor_room_mapping.*', 'b.building_name', 'f.floor_name')
-            ->selectRaw('('.self::venueNameSql().') as room_full_name');
+            ->selectRaw('('.self::venueNameSql().') as room_full_name')
+            ->selectRaw('('.self::layoutSql('layout_file').') as layout_file');
+    }
+
+    /** A column of the seating layout kept for the room's venue (the venue venueNameSql() names). */
+    private static function layoutSql(string $column): string
+    {
+        return 'SELECT vsl.' . $column . ' FROM coe_venue_seat_layouts vsl WHERE vsl.venue_id = ('
+            . 'SELECT vm.venue_id FROM venue_master vm'
+            . ' WHERE TRIM(vm.venue_short_name) COLLATE utf8mb4_general_ci'
+            . ' = TRIM(building_floor_room_mapping.room_name) COLLATE utf8mb4_general_ci'
+            . ' ORDER BY vm.active_inactive = 1 DESC, vm.venue_id LIMIT 1)';
+    }
+
+    /** Seating Layout cell: the Excel's link when uploaded, else "Standard" (the fixed hall). */
+    public static function layoutCell(object $row): string
+    {
+        if (! $row->layout_file) {
+            return '<span class="text-muted">Standard</span>';
+        }
+
+        return '<a href="' . e(route('admin.coe.room.layout-file', ['id' => encrypt($row->pk)])) . '" class="text-nowrap" title="Download the seating layout Excel">'
+            . '<i class="bi bi-file-earmark-spreadsheet" aria-hidden="true"></i> Excel</a>';
     }
 
     /**

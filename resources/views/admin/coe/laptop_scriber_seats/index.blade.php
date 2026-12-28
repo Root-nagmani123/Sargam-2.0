@@ -364,7 +364,7 @@ $(function () {
 
         function count() { return Object.keys(selected).length; }
 
-        function render(capacity) {
+        function render(capacity, roomLayout) {
             selected = {};
             blocked = {};
             $wrap.empty();
@@ -376,7 +376,8 @@ $(function () {
                 return;
             }
 
-            var layout = CoeSeatMap.layout(capacity);
+            // A room's own layout (Room Master upload) when it has one, else the fixed hall.
+            var layout = roomLayout || CoeSeatMap.layout(capacity);
             var rows = layout.rows.slice().reverse();
 
             $map = $('<div class="lss-map"></div>');
@@ -542,8 +543,8 @@ $(function () {
     /* Draw both maps for the chosen room and select its saved seats, if any. */
     function showRoom() {
         var room = roomById($room.val());
-        laptopMap.render(room ? room.capacity : 0);
-        scriberMap.render(room ? room.capacity : 0);
+        laptopMap.render(room ? room.capacity : 0, room && room.layout);
+        scriberMap.render(room ? room.capacity : 0, room && room.layout);
         var saved = room ? SAVED[room.id] : null;
         if (saved) {
             laptopMap.setSelected(saved.laptop);

@@ -14,8 +14,13 @@
  *   CoeSeatMap.label(number)    → 'B-A07'
  *   CoeSeatMap.render($map, room) draws the room into $map (jQuery) with the .esp-*
  *                                 classes in coe-admin.css; room = { capacity, seats:
- *                                 [{seat, roll, name}], laptop_seats, scriber_seats }.
- *                                 Returns { seat number → person }.
+ *                                 [{seat, roll, name}], laptop_seats, scriber_seats,
+ *                                 layout? }. Returns { seat number → person }.
+ *   CoeSeatMap.labelOf(room, n)   → the desk's label in that room.
+ *
+ * A room with its own layout (uploaded on Room Master, App\Services\COE\SeatLayout)
+ * carries it as room.layout, in the same shape layout() returns; it is drawn as given.
+ * Without one the fixed hall below is drawn (SeatLayout::FIXED_BLOCKS is the same).
  */
 (function (window) {
     'use strict';
@@ -93,7 +98,7 @@
         (room.laptop_seats || []).forEach(function (n) { laptop[n] = true; });
         (room.scriber_seats || []).forEach(function (n) { scriber[n] = true; });
 
-        var lay = layout(room.capacity);
+        var lay = room.layout || layout(room.capacity);
         $map.empty();
         lay.blocks.forEach(function (blk, bi) {
             var $block = $('<div class="esp-block"></div>');
@@ -122,5 +127,17 @@
         return bySeat;
     }
 
-    window.CoeSeatMap = { layout: layout, label: label, render: render, perRow: PER_ROW };
+    /** The label of desk n in a room: from its own layout when it has one. */
+    function labelOf(room, number) {
+        if (!room || !room.layout) { return label(number); }
+        var found = null;
+        room.layout.blocks.forEach(function (blk) {
+            Object.keys(blk.seats).forEach(function (row) {
+                blk.seats[row].forEach(function (seat) { if (seat && seat.number === number) { found = seat.label; } });
+            });
+        });
+        return found || String(number);
+    }
+
+    window.CoeSeatMap = { layout: layout, label: label, labelOf: labelOf, render: render, perRow: PER_ROW };
 })(window);

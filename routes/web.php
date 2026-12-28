@@ -2178,6 +2178,11 @@ Route::middleware(['auth'])->prefix('admin/coe')->name('admin.coe.')->group(func
         ->whereIn('format', ['csv', 'excel', 'pdf', 'print'])->name('room.export');
     Route::post('room', [\App\Http\Controllers\Admin\COE\RoomController::class, 'store'])
         ->name('room.store');
+    // Room's own seating layout (Excel), uploaded with Add / Edit Room.
+    Route::get('room/layout-template', [\App\Http\Controllers\Admin\COE\RoomController::class, 'layoutTemplate'])
+        ->name('room.layout-template');
+    Route::get('room/{id}/layout', [\App\Http\Controllers\Admin\COE\RoomController::class, 'layoutFile'])
+        ->name('room.layout-file');
     Route::patch('room/{id}/toggle-status', [\App\Http\Controllers\Admin\COE\RoomController::class, 'toggleStatus'])
         ->name('room.toggle-status');
     Route::delete('room/{id}', [\App\Http\Controllers\Admin\COE\RoomController::class, 'destroy'])

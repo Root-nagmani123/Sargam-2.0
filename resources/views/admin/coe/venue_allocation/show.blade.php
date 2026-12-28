@@ -82,7 +82,6 @@
         <div class="card-body p-3 p-md-4">
 @php
     $seated = $allocation['seats']->count();
-    $blockNames = ['A' => 'Block A', 'B' => 'Centre', 'C' => 'Block C'];
 @endphp
             <div class="esp-hall-label mb-2" style="font-size:16px">{{ $allocation['room'] }} — Seating Plan</div>
 
@@ -141,13 +140,12 @@
                         </thead>
                         <tbody id="vspSeatBody">
                             @forelse ($allocation['seats'] as $i => $a)
-                                @php $parts = explode('-', $a['label'], 2); @endphp
                                 <tr data-seat="{{ $a['seat'] }}">
                                     <td>{{ $i + 1 }}</td>
                                     <td class="fw-semibold">{{ $a['roll'] }}</td>
                                     <td>{{ $a['name'] }}</td>
-                                    <td>{{ $parts[1] ?? $a['label'] }}</td>
-                                    <td>{{ $blockNames[$parts[0]] ?? $parts[0] }}</td>
+                                    <td>{{ $a['desk'] }}</td>
+                                    <td>{{ $a['block'] }}</td>
                                     <td>
                                         @if ($a['laptop'])<span class="vsp-tag is-laptop">Laptop</span>@endif
                                         @if ($a['scriber'])<span class="vsp-tag is-scriber">Scriber</span>@endif

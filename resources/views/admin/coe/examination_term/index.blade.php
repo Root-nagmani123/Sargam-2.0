@@ -142,7 +142,8 @@
                     <h5 class="modal-title" id="{{ $p }}FormModalLabel">{{ $l['createTitle'] }}</h5>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
-                <div class="modal-body coe-modal-body">
+                {{-- With uploads the form is taller than the screen: the body scrolls, header and buttons stay. --}}
+                <div class="modal-body coe-modal-body" @if (! empty($master['uploads'])) style="max-height: calc(100vh - 210px); overflow-y: auto;" @endif>
                     <div class="row g-3">
                         {{-- A computed field (eg. a count from another table) is a grid column only. --}}
                         @foreach (collect($master['fields'])->reject(fn ($f) => ! empty($f['computed'])) as $f)
@@ -175,6 +176,39 @@
                                        @if (isset($f['fixed'])) value="{{ $f['fixed'] }}" readonly tabindex="-1" style="background-color: var(--bs-secondary-bg); pointer-events: none;" @endif
                                        @if (! empty($f['required'])) required @endif>
                                 @endif
+                            </div>
+                        @endforeach
+                        {{-- Optional file uploads ($master['uploads']: key, name, label, accept, hint, multiple,
+                             template [url, text], current [[key, text]], removeName / removeLabel). Edit shows
+                             the row's current files from data-coe-file-<key> (their URLs); the form is then
+                             sent as multipart (a multiple upload as name[]). --}}
+                        @foreach ($master['uploads'] ?? [] as $u)
+                            <div class="col-12 coe-upload" data-coe-upload="{{ $u['key'] }}">
+                                <label class="coe-form-label" for="{{ $p }}Upload_{{ $u['key'] }}">{{ $u['label'] }}</label>
+                                <input type="file" id="{{ $p }}Upload_{{ $u['key'] }}" name="{{ $u['name'] }}{{ ! empty($u['multiple']) ? '[]' : '' }}"
+                                       class="form-control coe-control" accept="{{ $u['accept'] ?? '' }}" @if (! empty($u['multiple'])) multiple @endif>
+                                <div class="d-flex flex-wrap align-items-center gap-2 mt-1 small text-muted">
+                                    @if (! empty($u['hint']))<span>{{ $u['hint'] }}</span>@endif
+                                    @if (! empty($u['template']))
+                                        <a href="{{ $u['template']['url'] }}" class="fw-semibold">
+                                            <i class="bi bi-download" aria-hidden="true"></i> {{ $u['template']['text'] }}</a>
+                                    @endif
+                                </div>
+                                <div class="coe-upload-current small mt-1 d-none">
+                                    Current:
+                                    @foreach ($u['current'] ?? [['key' => $u['key'], 'text' => 'View / Download']] as $c)
+                                        <a href="#" target="_blank" rel="noopener" class="coe-upload-link fw-semibold ms-1 d-none"
+                                           data-coe-current="{{ $c['key'] }}">{{ $c['text'] }}</a>
+                                    @endforeach
+                                </div>
+                            </div>
+                        @endforeach
+                        @foreach (collect($master['uploads'] ?? [])->pluck('removeName', 'removeLabel')->filter() as $removeLabel => $removeName)
+                            <div class="col-12 coe-upload-remove d-none">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" value="1" id="{{ $p }}Remove_{{ $removeName }}" name="{{ $removeName }}">
+                                    <label class="form-check-label" for="{{ $p }}Remove_{{ $removeName }}">{{ $removeLabel }}</label>
+                                </div>
                             </div>
                         @endforeach
                         <div class="col-12">

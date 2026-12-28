@@ -16,6 +16,7 @@ use App\Services\COE\ExamRooms;
 use App\Services\COE\ReexamService;
 use App\Services\COE\ResultMarksService;
 use App\Services\COE\SeatAllocator;
+use App\Services\COE\SeatLayout;
 use App\Services\NotificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -55,8 +56,6 @@ class VenueAllocationController extends Controller
     /** Map Seating Plan's seating_mode => coe_seat_plan_venues.seating_mode. */
     private const SEATING_MODES = ['system' => SeatPlanVenue::MODE_SYSTEM, 'manual' => SeatPlanVenue::MODE_MANUAL];
 
-    /** Must match public/js/coe-seat-map.js — desks per row, per block. */
-    private const SEAT_BLOCKS = ['A' => 4, 'B' => 13, 'C' => 6];
 
     /** examination_drive_component_maps.exam_type that takes no invigilators. */
     private const OFFLINE_OBJECTIVE = 'Offline Objective';
@@ -1624,7 +1623,6 @@ class VenueAllocationController extends Controller
         return view('admin.coe.venue_allocation.print', [
             'allocation' => $allocation,
             'drive' => $allocation['drive'],
-            'blocks' => self::SEAT_BLOCKS,
             'printedAt' => now()->format('d-m-Y h:i A'),
         ]);
     }
@@ -1639,15 +1637,13 @@ class VenueAllocationController extends Controller
         $allocation = $this->allocationDetail($id);
         $drive = $allocation['drive'];
         $text = fn ($v) => CourseParticipants::plainName($v);
-        $blockNames = ['A' => 'Block A', 'B' => 'Block B (Centre)', 'C' => 'Block C'];
-        $part = fn (array $s, int $i) => explode('-', $s['label'], 2)[$i] ?? $s['label'];
 
         $columns = [
             'sno' => ['heading' => 'S. No.', 'width' => '6%', 'align' => 'center', 'value' => fn ($s, int $i) => $i + 1],
             'roll' => ['heading' => 'Roll No.', 'width' => '14%', 'value' => fn ($s) => $s['roll']],
             'name' => ['heading' => 'Name', 'width' => '32%', 'value' => fn ($s) => $s['name']],
-            'seat' => ['heading' => 'Seat', 'width' => '9%', 'align' => 'center', 'value' => fn ($s) => $part($s, 1)],
-            'block' => ['heading' => 'Block', 'width' => '17%', 'value' => fn ($s) => $blockNames[$part($s, 0)] ?? $part($s, 0)],
+            'seat' => ['heading' => 'Seat', 'width' => '9%', 'align' => 'center', 'value' => fn ($s) => $s['desk']],
+            'block' => ['heading' => 'Block', 'width' => '17%', 'value' => fn ($s) => $s['block']],
             'remarks' => ['heading' => 'Seat Type', 'width' => '22%', 'value' => fn ($s) => collect([
                 $s['laptop'] ? 'Laptop' : null, $s['scriber'] ? 'Scriber' : null, $s['manual'] ? 'Moved' : null,
             ])->filter()->implode(', ') ?: '-'],
@@ -1709,6 +1705,8 @@ class VenueAllocationController extends Controller
             'source' => $planVenue->isManual() ? 'Manual Seating'
                 : ($seats->contains('manual', true) ? 'Manually Adjusted' : 'System Generated'),
             'capacity' => (int) $room->capacity,
+            // The hall to draw: the room's own layout (Room Master upload) or the fixed one.
+            'layout' => SeatLayout::build((int) $room->capacity, self::planGrid((int) $plan->pk, (int) $planVenue->venue_id)),
             'laptop_seats' => $room->laptop_seats,
             'scriber_seats' => $room->scriber_seats,
             'seats' => $seats->values(),
@@ -1779,15 +1777,15 @@ class VenueAllocationController extends Controller
                 $b = $inRoom()->where('seat_number', $to)->lockForUpdate()->first();
 
                 if ($a === null) {
-                    throw ValidationException::withMessages(['from_seat' => 'Nobody sits at seat ' . self::seatLabel($from) . '.']);
+                    throw ValidationException::withMessages(['from_seat' => 'Nobody sits at seat ' . self::seatLabel($from, (int) $planVenue->venue_id, (int) $plan->pk) . '.']);
                 }
                 // The seat map says where the laptops are; a laptop candidate cannot leave one.
                 if ($laptopSeats !== []) {
                     if ($a->requires_laptop && ! isset($laptopSeats[$to])) {
-                        throw ValidationException::withMessages(['to_seat' => 'Seat ' . self::seatLabel($to) . ' is not a laptop desk.']);
+                        throw ValidationException::withMessages(['to_seat' => 'Seat ' . self::seatLabel($to, (int) $planVenue->venue_id, (int) $plan->pk) . ' is not a laptop desk.']);
                     }
                     if ($b && $b->requires_laptop && ! isset($laptopSeats[$from])) {
-                        throw ValidationException::withMessages(['to_seat' => 'Seat ' . self::seatLabel($from) . ' is not a laptop desk.']);
+                        throw ValidationException::withMessages(['to_seat' => 'Seat ' . self::seatLabel($from, (int) $planVenue->venue_id, (int) $plan->pk) . ' is not a laptop desk.']);
                     }
                 }
 
@@ -1806,8 +1804,8 @@ class VenueAllocationController extends Controller
             return response()->json(['status' => 'error', 'message' => 'The swap could not be saved. Nothing was changed.'], 500);
         }
 
-        return response()->json(['status' => 'success', 'message' => 'Seat ' . self::seatLabel($from) . ' and seat '
-            . self::seatLabel($to) . ' swapped.']);
+        return response()->json(['status' => 'success', 'message' => 'Seat ' . self::seatLabel($from, (int) $planVenue->venue_id, (int) $plan->pk) . ' and seat '
+            . self::seatLabel($to, (int) $planVenue->venue_id, (int) $plan->pk) . ' swapped.']);
     }
 
     /**
@@ -2000,6 +1998,8 @@ class VenueAllocationController extends Controller
      */
     private function roomSeats(int $planPk, int $venueId): Collection
     {
+        $grid = self::planGrid($planPk, $venueId);
+
         return DB::table('coe_seat_allocations as sa')
             ->join('student_master as sm', 'sm.pk', '=', 'sa.student_master_pk')
             ->leftJoin('coe_roll_numbers as rn', 'rn.pk', '=', 'sa.roll_number_pk')
@@ -2010,7 +2010,8 @@ class VenueAllocationController extends Controller
                 'sm.display_name', 'sm.first_name', 'sm.middle_name', 'sm.last_name'])
             ->map(fn ($s) => [
                 'seat' => (int) $s->seat_number,
-                'label' => self::seatLabel((int) $s->seat_number),
+                // label as shown, desk = what is written on the desk, block = its block's name.
+                ...SeatLayout::describe((int) $s->seat_number, $grid),
                 'roll' => $s->roll_number ?: '—',
                 'name' => $this->studentName($s),
                 'laptop' => (bool) $s->requires_laptop,
@@ -2019,29 +2020,23 @@ class VenueAllocationController extends Controller
             ]);
     }
 
-    /** Desk label shared with public/js/coe-seat-map.js: block letter, row letter, desk in block. */
-    public static function seatLabel(int $number): string
+    /**
+     * Desk label: block letter, row letter, desk in block ("B-A05"). From the room's own
+     * layout (Room Master upload) when $venueId has one, else the fixed hall shared with
+     * public/js/coe-seat-map.js (SeatLayout).
+     */
+    public static function seatLabel(int $number, ?int $venueId = null, ?int $planPk = null): string
     {
-        $perRow = array_sum(self::SEAT_BLOCKS);
-        $index = $number - 1;
-        if ($index < 0) {
-            return (string) $number;
-        }
-        $within = $index % $perRow;
-        $row = intdiv($index, $perRow) + 1;
-        $rowLetter = '';
-        while ($row > 0) {
-            $rowLetter = chr(65 + ($row - 1) % 26) . $rowLetter;
-            $row = intdiv($row - 1, 26);
-        }
-        foreach (self::SEAT_BLOCKS as $block => $cols) {
-            if ($within < $cols) {
-                return $block . '-' . $rowLetter . str_pad((string) ($within + 1), 2, '0', STR_PAD_LEFT);
-            }
-            $within -= $cols;
-        }
+        $grid = $venueId === null ? null
+            : ($planPk === null ? SeatLayout::gridOf($venueId) : self::planGrid($planPk, $venueId));
 
-        return (string) $number;
+        return SeatLayout::label($number, $grid);
+    }
+
+    /** The hall a plan's room is drawn and labelled with (SeatLayout::forPlan()). */
+    public static function planGrid(int $planPk, int $venueId): ?array
+    {
+        return SeatLayout::forPlan($planPk, $venueId);
     }
 
     // ── Allocation ──────────────────────────────────────────────────────────
@@ -2407,7 +2402,7 @@ class VenueAllocationController extends Controller
             ->where('sa.student_master_pk', $student->pk)
             ->where('sp.status', SeatPlan::STATUS_PUBLISHED)
             ->orderByRaw('COALESCE(dcm.exam_date, sp.exam_date) IS NULL, COALESCE(dcm.exam_date, sp.exam_date)')
-            ->get(['sa.seat_plan_pk', 'sa.seat_number', 'sa.requires_laptop', 'sa.requires_scriber', 'sp.subject_name', 'sp.exam_name',
+            ->get(['sa.seat_plan_pk', 'sa.seat_number', 'sa.venue_id', 'sa.requires_laptop', 'sa.requires_scriber', 'sp.subject_name', 'sp.exam_name',
                 'cm.course_name', 'ed.drive_name', 'dcm.exam_mode', DB::raw('DATE(COALESCE(dcm.exam_date, sp.exam_date)) as day'),
                 'vm.venue_name', DB::raw('COALESCE(rp.room_capacity, vm.capacity) as capacity'),
                 DB::raw('COALESCE(rp.building_name, eb.building_name) as building_name'),
@@ -2416,10 +2411,9 @@ class VenueAllocationController extends Controller
 
         $today = now()->toDateString();
         $text = fn ($v) => CourseParticipants::plainName($v);
-        $blockNames = ['A' => 'Block A', 'B' => 'Block B (Centre)', 'C' => 'Block C'];
-        $seats = $rows->map(function ($r) use ($today, $text, $blockNames) {
-            $label = self::seatLabel((int) $r->seat_number);
-            [$block, $desk] = array_pad(explode('-', $label, 2), 2, $label);
+        $seats = $rows->map(function ($r) use ($today, $text) {
+            $grid = self::planGrid((int) $r->seat_plan_pk, (int) $r->venue_id);
+            $where = SeatLayout::describe((int) $r->seat_number, $grid);
 
             return [
                 'key' => $r->seat_plan_pk . '-' . $r->seat_number,
@@ -2434,12 +2428,13 @@ class VenueAllocationController extends Controller
                 'floor' => $r->floor_name ?: '—',
                 'room' => $r->venue_name,
                 'seat' => (int) $r->seat_number,
-                'desk' => $desk,
-                'block' => $blockNames[$block] ?? $block,
+                'desk' => $where['desk'],
+                'block' => $where['block'],
                 'laptop' => (bool) $r->requires_laptop,
                 'scriber' => (bool) $r->requires_scriber,
                 // For the hall map: the room's shape and its marked desks; only this OT is placed.
                 'capacity' => (int) $r->capacity,
+                'layout' => SeatLayout::build((int) $r->capacity, $grid),
                 'laptop_seats' => VenueSeatLayout::normalise(json_decode((string) $r->laptop_seats, true)),
                 'scriber_seats' => VenueSeatLayout::normalise(json_decode((string) $r->scriber_seats, true)),
             ];
@@ -2460,7 +2455,7 @@ class VenueAllocationController extends Controller
             ->leftJoin('exam_building_master as eb', 'eb.pk', '=', 'vm.building_master_pk')
             ->leftJoin('exam_floor_master as ef', 'ef.pk', '=', 'vm.floor_master_pk')
             ->where('sa.seat_plan_pk', $plan->pk)
-            ->get(['sa.student_master_pk', 'sa.seat_number', 'vm.venue_name',
+            ->get(['sa.student_master_pk', 'sa.seat_number', 'sa.venue_id', 'vm.venue_name',
                 DB::raw('COALESCE(rp.building_name, eb.building_name) as building_name'),
                 DB::raw('COALESCE(rp.floor_name, ef.floor_name) as floor_name')]);
 
@@ -2489,8 +2484,8 @@ class VenueAllocationController extends Controller
                     $reopened ? 'Examination seat reopened' : 'Examination seat allotted',
                     $reopened
                         ? "The seating plan for {$paper}{$date} has been reopened by COE and your seat ({$where}, Seat "
-                            . self::seatLabel((int) $seat->seat_number) . ') may change. You will be told again once it is frozen.'
-                        : "Your seat for {$paper}{$date}: {$where}, Seat " . self::seatLabel((int) $seat->seat_number) . '.'
+                            . self::seatLabel((int) $seat->seat_number, (int) $seat->venue_id, (int) $plan->pk) . ') may change. You will be told again once it is frozen.'
+                        : "Your seat for {$paper}{$date}: {$where}, Seat " . self::seatLabel((int) $seat->seat_number, (int) $seat->venue_id, (int) $plan->pk) . '.'
                 );
                 $sent++;
             } catch (\Throwable $e) {

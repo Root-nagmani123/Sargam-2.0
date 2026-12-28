@@ -160,7 +160,7 @@ $(function () {
         if (open && !$map.data('drawn')) {
             var s = SEATS[$card.attr('data-key')];
             CoeSeatMap.render($map.find('.vsp-map'), {
-                capacity: s.capacity, laptop_seats: s.laptop_seats, scriber_seats: s.scriber_seats,
+                capacity: s.capacity, layout: s.layout, laptop_seats: s.laptop_seats, scriber_seats: s.scriber_seats,
                 seats: [{ seat: s.seat, roll: 'You', name: '' }]
             });
             $map.find('[data-seat="' + s.seat + '"]').addClass('is-picked').attr('title', 'Your seat — ' + s.desk);
