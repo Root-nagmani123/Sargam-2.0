@@ -853,6 +853,14 @@ $(function () {
         // On the modal itself, not the scrolling body, so a list near the bottom is never clipped.
         $s.select2($.extend({ width: '100%', dropdownParent: $mapModal, placeholder: $s.data('placeholder') || '' }, extra || {}));
     }
+    /*
+     * While a list is open Select2 holds its scrolling parents still. On close it lets go only of
+     * those that still overflow, compared to a fraction of a pixel, so after the form changed size
+     * (a drive picked) the dialog could stay locked at the top for good. Let go of them all.
+     */
+    $mapModal.add($invModal).on('select2:close', 'select', function () {
+        $(this).parents().off('scroll.select2');
+    });
     // Re-exam drives are not offered: a re-exam keeps the course's venue (2026-12-07).
     select2On($drive);
 

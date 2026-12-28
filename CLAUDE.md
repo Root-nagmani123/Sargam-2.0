@@ -8,6 +8,12 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-28: Map Seating Plan: the dialog no longer gets stuck unscrollable.** Select2 locks its
+  scrolling parents while a list is open and on close unlocks only those that still overflow (sub-pixel
+  compare, so it depended on browser zoom); picking a drive could leave the lock on. The dialog (and
+  Add / Edit Invigilators) now drops every `scroll.select2` lock on `select2:close`. View only. Checked
+  in headless Chrome.
+
 - **2026-12-26: Scriber's Master: Scriber Name comes from `employee_master`.** Add / Edit Scriber's name
   is a searchable dropdown of the Active employees ("Name (Designation)", posted as `employee_pk`);
   picking one fills Phone Number (`mobile`, only if 10 digits) and Email ID (`email`, else
