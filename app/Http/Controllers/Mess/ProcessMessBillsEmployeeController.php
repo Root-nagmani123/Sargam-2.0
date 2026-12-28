@@ -1654,7 +1654,15 @@ class ProcessMessBillsEmployeeController extends Controller
                     return null;
                 }
 
+                // Paid over the sent items only, so total and paid cover the same items.
                 $cb->total = $sentTotal;
+                $cb->paid = $this->computeCombinedBillNotifiedItemsPaid(
+                    $cb->buyer_name,
+                    $cb->client_type_slug,
+                    $dateFrom,
+                    $dateTo,
+                    $notifiedKeySet
+                );
                 $cb->due = $this->billDueAmount($sentTotal, $cb->paid);
                 $cb->status = $this->isBillFullyPaid($cb->paid, $sentTotal) ? 2 : ($cb->paid > 0 ? 1 : 0);
 
@@ -5115,7 +5123,11 @@ class ProcessMessBillsEmployeeController extends Controller
     }
 
     /**
-     * @return list<array{issue_date_ymd: string, amount: float}>
+     * item_key is the same key collectMessBillLineItemKeys() gives the line (dr-<item id>,
+     * ki-<item pk>, or ki-bill-<master pk> for a kitchen issue without items), so a caller can
+     * tell which FIFO lines have been sent on an invoice.
+     *
+     * @return list<array{issue_date_ymd: string, amount: float, item_key: string}>
      */
     private function extractLineItemsFromBill($bill): array
     {
@@ -5130,7 +5142,7 @@ class ProcessMessBillsEmployeeController extends Controller
                 if ($ymd === null) {
                     continue;
                 }
-                $lines[] = ['issue_date_ymd' => $ymd, 'amount' => $amount];
+                $lines[] = ['issue_date_ymd' => $ymd, 'amount' => $amount, 'item_key' => 'dr-' . (int) ($item->id ?? 0)];
             }
 
             return $lines;
@@ -5150,12 +5162,12 @@ class ProcessMessBillsEmployeeController extends Controller
                 if ($ymd === null) {
                     continue;
                 }
-                $lines[] = ['issue_date_ymd' => $ymd, 'amount' => $amount];
+                $lines[] = ['issue_date_ymd' => $ymd, 'amount' => $amount, 'item_key' => 'ki-' . (int) ($item->pk ?? 0)];
             }
             if ($lines === [] && $fallbackYmd !== null) {
                 $net = $this->roundMoney((float) $bill->net_total);
                 if ($net > 0) {
-                    $lines[] = ['issue_date_ymd' => $fallbackYmd, 'amount' => $net];
+                    $lines[] = ['issue_date_ymd' => $fallbackYmd, 'amount' => $net, 'item_key' => 'ki-bill-' . (int) ($bill->pk ?? 0)];
                 }
             }
         }
@@ -5331,6 +5343,36 @@ class ProcessMessBillsEmployeeController extends Controller
         $this->combinedBillFinancialsCache[$cacheKey] = $result;
 
         return $result;
+    }
+
+    /**
+     * Paid share of the sent (invoiced) line items in the period, after the same FIFO allocation
+     * computeCombinedBillFinancials() uses. My Mess Bills shows only sent items once some items
+     * in the period are still unsent, so its paid figure must cover the same items as its total:
+     * taking paid over all items meant payment that FIFO had put on unsent items counted against
+     * the sent total, and a period whose last month was unpaid could show Paid.
+     *
+     * @param  array<string, bool>  $notifiedKeySet
+     */
+    private function computeCombinedBillNotifiedItemsPaid(
+        string $buyerName,
+        string $clientTypeSlug,
+        ?string $dateFromYmd,
+        ?string $dateToYmd,
+        array $notifiedKeySet
+    ): float {
+        $paid = 0.0;
+        foreach ($this->buildCombinedFifoAllocatedLines($buyerName, $clientTypeSlug, $dateToYmd) as $line) {
+            if (! $this->lineItemInDateRange($line['issue_date_ymd'], $dateFromYmd, $dateToYmd)) {
+                continue;
+            }
+            if (! isset($notifiedKeySet[$line['item_key'] ?? ''])) {
+                continue;
+            }
+            $paid += (float) ($line['allocated_paid'] ?? 0);
+        }
+
+        return $this->roundMoney($paid);
     }
 
     /**
