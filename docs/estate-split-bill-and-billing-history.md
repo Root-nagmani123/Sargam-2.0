@@ -20,6 +20,7 @@ Requirement:
 | Part B scope | Both chains: Others and LBSNAA. |
 | Who pays for a month? | **Everyone who lived in the room on any day of it**, in equal shares (decided 2026-12-28). Someone who leaves on the 3rd pays a full share for that month, whether they leave before or after its reading is saved. From the next month the people who stay carry the room. |
 | A bill is already **verified** and a room-mate joins, leaves, or a reading is saved again | The verified bill is **locked: nothing on it changes** (decided 2026-12-28). The room's electricity less what verified bills already carry is split among the unverified bills. To change a verified bill, save it as draft first. |
+| An earlier month is split again after its water or licence amount changed | The earlier month **keeps the amounts already on its bills** (decided 2026-12-28). Only the room's latest billed month follows Define House. |
 | Paise left over after dividing | Go to the first occupant (lowest possession pk), so the shares add up to the room total exactly. |
 
 ---
@@ -99,7 +100,7 @@ For room *R* and bill month *M*:
 1. **Occupants** are the possessions on *R* with possession date ≤ last day of *M* that are still active or returned on or after the first day of *M*. Call the count *n*. The same people are used for electricity, licence fee and `sharing_count`. Once the reading of *M* is saved, an occupant without a bill for *M* (left before the reading, or entered after it) gets one.
 2. **Room units** for each meter = the month's closing reading less its opening reading. The opening reading is the one the room was **last billed up to**: the highest closing reading of its latest earlier month with a saved reading, people who have left included. In the room's first month, or when the room stood empty in between, it is the lowest previous reading on the occupants' rows. After a meter replacement in *M* it is the new meter's reading. An unverified row that starts lower is moved up to the opening reading.
 3. **Electricity** = slab(room units) for each meter, less what **verified** bills of *M* already carry, divided equally among the **unverified** bills of *M*. With nothing verified this is a plain equal split. The bills add up to the room's charge.
-4. **Licence fee** = the current Define House amount *L*: *L* when *n* = 1, else *L* ÷ 2 for **each** occupant, however many (`EstateSharedBillSplit::licenceShares()`, decided 2026-12-17; half of odd paise rounds up). **Water** = the current Define House amount, **not divided**: for a shared room, Define House `water_charge` is the per-occupant amount.
+4. **Licence fee** = the current Define House amount *L*: *L* when *n* = 1, else *L* ÷ 2 for **each** occupant, however many (`EstateSharedBillSplit::licenceShares()`, decided 2026-12-17; half of odd paise rounds up). **Water** = the current Define House amount, **not divided**: for a shared room, Define House `water_charge` is the per-occupant amount. "Current Define House amount" applies to the room's **latest** billed month. A month before it keeps the amounts on its bills when it is split again; only whole / half licence follows the head count, and a bill added to it later takes the same amounts as its room-mates.
 5. `sharing_count = n` on each unverified row, once that column exists.
 
 A **verified** row (`notify_employee_status = 1`) of a shared room is never written: not by a re-split, a
@@ -120,9 +121,19 @@ an allotment into the room, a room change, a return (Return House or Mark Return
 meter-reading save that touches the room. Except for the reading save, it runs for the month of the date
 entered **and every later month already billed**, so a backdated entry corrects all of them.
 
-**Backdated return or room change:** the leaver's *unverified* bills for months after the leaving month are
-removed, because they did not live there; each removed row is written in full to the application log.
-Their verified bills are kept.
+**Backdated return:** the leaver's *unverified* bills for months after the leaving month are
+removed, because they did not live there. The success message names the months, and each removed row is
+written in full to the application log. Their verified bills are kept.
+
+**Possession date corrected to a later month (shared room):** the occupant's unverified bills for the months
+before the new date are removed in the same way. If one of them is verified, the change is refused: save that
+bill as draft first.
+
+**Saving a possession without changing its reading (shared room)** does not touch the closing reading of a bill
+that already has a saved one.
+
+**Two meters:** allotting to, or editing a possession in, a shared room with a second meter needs both readings.
+A blank would be stored as 0 and the room's first bill would start from zero.
 
 Example: HA-01 has licence 11760, water 20 and 300 units in November, and A and B live there all month.
 Each pays 5880 + 20 + slab(300)/2. If C also lives there, each of the three pays 5880 + 20 + slab(300)/3.
@@ -139,13 +150,14 @@ Decided with the Estate section: water in a shared room is **per occupant, not s
   admin enters 10 on one bill.
   - Every room-mate's bill for the **same bill month** gets 10, as long as it is not yet verified. Other months are not touched.
   - A room-mate's bill that is already **verified** keeps its amount, and the message names it.
-  - **Define House** `water_charge` for the room becomes 10. Later bills and re-splits use it, so a
-    meter-reading save after this does not undo the admin's amount.
+  - **Define House** `water_charge` for the room becomes 10, so later bills use it. If a later month of the
+    room already has a saved reading, Define House is left alone and the message says so: the correction is
+    for that month only.
   - The bill on which Save was pressed must itself be unverified. If it is verified, the request is refused (422).
 - **Audit:** each changed bill row and the Define House change are written to the application log.
   This is the same channel as `logEstateBillChargeChange`.
-- **Side effect to know:** Define House is shared by all months. If a later bill month has unverified
-  bills, they pick up the new amount the next time that month is re-split or its meter reading is saved.
+- **Side effect to know:** a later month that has only a new occupant's joining entry (no reading yet) picks up
+  the new Define House amount when it is next split or read.
 
 
 ### 4.2 Allot several occupants to a shared room in one save (2026-12-15)
@@ -188,6 +200,7 @@ Possession for Others → Add. Pick the room first (Campus → … → House No.
 - **Room change, Others** (Possession for Others → Edit → pick a new room):
   - If billing has started on the possession (more than the initial row, any verified bill, or a meter reading saved on the initial row), the old possession is **closed**. That means `return_home_status = 1` and the move date goes into `current_meter_reading_date`. A **new possession** is then created for the new room. Old bills stay on the old possession with the old room.
   - If no bill exists yet (one unverified initial row with no reading saved), the edit is treated as a correction and updates in place, as before.
+  - **The move date must be real.** It is the form's Possession Date. The edit form clears the old room's date and readings when another room is picked. The save is refused if the date is on or before the previous possession date, or (shared room) before a month already billed to this employee; the message names those months. To record an earlier move, use Return House with the real date, then allot the new room.
   - *Operational rule:* save the old room's final meter reading **before** changing the room.
 - **Room change, LBSNAA** (change request → Allot → Add Possession): the old room's last bill row is no longer overwritten. The new room gets its own reading row. When a reading is saved, it is never moved onto the other room's row for the same month.
 - **Delete possession (Others):** refused once bills exist (same as LBSNAA). A possession with only the unverified initial row and no reading saved can still be deleted; that row is deleted with it and a shared room is re-split.

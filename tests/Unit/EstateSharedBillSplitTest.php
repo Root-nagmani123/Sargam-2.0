@@ -79,4 +79,11 @@ class EstateSharedBillSplitTest extends TestCase
         $this->assertSame(200, EstateSharedBillSplit::roomUnitsFromRows([$row(1200, 1400)], 1000), 'units used while the room was empty are not billed');
         $this->assertSame(40, EstateSharedBillSplit::roomUnitsFromRows([$row(10, 50)], 9000), 'an earlier meter is ignored');
     }
+
+    public function test_full_licence_fee_is_the_reverse_of_the_share(): void
+    {
+        $this->assertSame(880.0, EstateSharedBillSplit::fullLicenceFee(880.0, 1, 990.0), 'one occupant carries it all');
+        $this->assertSame(880.0, EstateSharedBillSplit::fullLicenceFee(440.0, 3, 990.0), 'half each, however many');
+        $this->assertSame(11760.25, EstateSharedBillSplit::fullLicenceFee(5880.13, 2, 11760.25), 'odd paisa comes back');
+    }
 }

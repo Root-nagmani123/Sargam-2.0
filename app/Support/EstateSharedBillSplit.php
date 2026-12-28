@@ -66,6 +66,23 @@ class EstateSharedBillSplit
     }
 
     /**
+     * The whole licence fee behind the amount on a bill divided among $sharedBy occupants: the reverse of
+     * licenceShares(). When the bill carries half of $masterLicence that exact amount is returned, so an
+     * odd paisa lost in halving comes back.
+     */
+    public static function fullLicenceFee(float $onBill, int $sharedBy, float $masterLicence): float
+    {
+        if ($sharedBy <= 1) {
+            return round($onBill, 2);
+        }
+        if ($masterLicence > 0 && abs(self::licenceShares($masterLicence, 2)[0] - $onBill) < 0.005) {
+            return round($masterLicence, 2);
+        }
+
+        return round($onBill * 2, 2);
+    }
+
+    /**
      * Units the room's meter recorded for the bill period.
      *
      * Every occupant's bill row carries the same meter's readings, but an occupant who moved in

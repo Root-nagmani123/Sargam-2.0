@@ -93,6 +93,7 @@
                             <div class="form-text text-warning-emphasis">
                                 Room change: save the previous room's final meter reading first. Once its bills exist, changing the room
                                 closes this possession and creates a new one, so earlier bills stay in the employee's history with the old room.
+                                Enter the date they moved to the new room as Possession Date, and the new room's meter reading.
                             </div>
                         @endif
                     </div>
@@ -122,7 +123,7 @@
                                 value="{{ old('possession_date_oth', isset($record) && $record->possession_date_oth ? $record->possession_date_oth->format('Y-m-d') : '') }}"
                             >
                         </div>
-                        <div class="form-text">Possession Date</div>
+                        <div class="form-text" id="possession_date_help">Possession Date</div>
                     </div>
                     <div class="col-12 col-md-6">
                         <div class="row g-3 align-items-end">
@@ -163,7 +164,7 @@
                                 >
                             </div>
                             <div class="col-12 col-md-6">
-                                <label for="meter_reading_oth_secondary" class="form-label">Electric Meter Reading (II)</label>
+                                <label for="meter_reading_oth_secondary" class="form-label">Electric Meter Reading (II) <span class="text-danger d-none" id="secondary_reading_required">*</span></label>
                                 <input
                                     type="number"
                                     class="form-control"
@@ -595,6 +596,26 @@ $(document).ready(function() {
 
     $(document).on('change', '#estate_house_master_pk', updateHouseNoDisplay);
 
+    // Billed possession moved to another room: the prefilled date and readings are the OLD room's. Clear them so
+    // the moving date and the new room's readings are typed; picking the old room again puts them back.
+    const hasBillHistory = @json($hasBillHistory ?? false);
+    var roomChangeSaved = null;
+    $(document).on('change', '#estate_house_master_pk', function() {
+        if (!hasBillHistory || isInitializing) return;
+        var picked = String(getSelectVal(this) || '');
+        if (!picked) return;
+        var $fields = $('#possession_date_oth, #meter_reading_oth_primary, #meter_reading_oth_secondary');
+        var moved = picked !== String(includeHousePk || '');
+        if (moved && !roomChangeSaved) {
+            roomChangeSaved = $fields.map(function() { return this.value; }).get();
+            $fields.val('');
+        } else if (!moved && roomChangeSaved) {
+            $fields.each(function(i) { this.value = roomChangeSaved[i]; });
+            roomChangeSaved = null;
+        }
+        $('#possession_date_help').text(moved ? 'Date the employee moved to the new room' : 'Possession Date');
+    });
+
     function updateHouseNoDisplay() {
         var el = document.getElementById('estate_house_master_pk');
         var val = el ? getSelectVal(el) : '';
@@ -619,6 +640,7 @@ $(document).ready(function() {
         $('#meter_two_display_oth').val(meterTwo);
 
         var hasValidMeterTwo = meterTwo && String(meterTwo).trim() !== '' && parseInt(meterTwo, 10) !== 0;
+        $('#secondary_reading_required').toggleClass('d-none', !(hasValidMeterTwo && info && info.capacity > 1));
         if (hasValidMeterTwo) {
             $('#secondary-meter-wrapper-oth').show();
         } else if (hasSecondaryMeterReadingPrefill) {

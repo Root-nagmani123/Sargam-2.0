@@ -199,6 +199,66 @@ class EstateSharedRoomService
         return array_values($months);
     }
 
+    /** The room already has a bill for a later month, so this month's water and licence amounts are settled. */
+    public function isEarlierBillMonth(int $housePk, string $billMonth, string $billYear): bool
+    {
+        $end = $this->monthEnd($billMonth, $billYear);
+
+        return $end !== null && count($this->billedMonthsFrom($housePk, $end)) > 1;
+    }
+
+    /** A later month of the room has a saved reading (not just the row a new occupant starts with). */
+    public function hasLaterReadMonth(int $housePk, string $billMonth, string $billYear): bool
+    {
+        $end = $this->monthEnd($billMonth, $billYear);
+        if (! $end) {
+            return false;
+        }
+        $rows = DB::table('estate_month_reading_details_other as emro')
+            ->join('estate_possession_other as epo', 'emro.estate_possession_other_pk', '=', 'epo.pk')
+            ->where('epo.estate_house_master_pk', $housePk)
+            ->get(['emro.*']);
+
+        return $this->readRows($rows)
+            ->contains(fn ($row) => $this->monthEnd((string) $row->bill_month, (string) $row->bill_year)?->gt($end) ?? false);
+    }
+
+    /**
+     * Water and full licence fee the room's bills of an EARLIER month carry, for a bill added to that
+     * month later. Unverified bills first (the admin may have set their water after one was verified).
+     * An amount is left out when no bill has it; empty for the room's latest month, which follows
+     * Define House.
+     *
+     * @return array{water_charges?: float, licence_fees?: float}
+     */
+    public function settledMonthCharges(int $housePk, string $billMonth, string $billYear): array
+    {
+        if (! $this->isShared($housePk) || ! $this->isEarlierBillMonth($housePk, $billMonth, $billYear)) {
+            return [];
+        }
+
+        return $this->chargesOnBills(
+            $this->lockedRowsForMonth($housePk, $billMonth, $billYear),
+            (float) DB::table('estate_house_master')->where('pk', $housePk)->value('licence_fee')
+        );
+    }
+
+    /** @return array{water_charges?: float, licence_fees?: float} */
+    private function chargesOnBills(Collection $rows, float $masterLicence): array
+    {
+        $charges = [];
+        $ordered = $rows->sortBy(fn ($row) => [EstateBillCharges::isIssuedBill($row->notify_employee_status ?? 0) ? 1 : 0, (int) $row->pk]);
+        foreach ($ordered as $row) {
+            $onBill = EstateBillCharges::fromHouseMaster($row->water_charges ?? null, $row->licence_fees ?? null);
+            if (isset($onBill['licence_fees'])) {
+                $onBill['licence_fees'] = EstateSharedBillSplit::fullLicenceFee($onBill['licence_fees'], (int) ($row->{self::SHARE_COLUMN} ?? 1), $masterLicence);
+            }
+            $charges += $onBill;
+        }
+
+        return $charges;
+    }
+
     /**
      * Possessions (of those given) whose bill for this month is verified, so nothing on it may change.
      *
@@ -309,8 +369,9 @@ class EstateSharedRoomService
      * bills already carry is taken off, and the rest is split equally among the unverified bills
      * (Estate, 2026-12-28). With nothing verified this is a plain equal split. Shares therefore add up
      * to the room's charge.
-     * Licence fee: today's Define House amount, {@see EstateSharedBillSplit::licenceShares()}. Water:
-     * today's Define House amount, NOT split — it is the per-occupant amount for a shared room.
+     * Licence fee: {@see EstateSharedBillSplit::licenceShares()}. Water: NOT split, it is the per-occupant
+     * amount. In the room's latest billed month both are today's Define House amounts. An earlier month
+     * keeps the amounts already on its bills (2026-12-28); only whole / half licence follows the head count.
      * Rows are recomputed from their readings every time, so calling this twice gives the same result.
      *
      * The room and its rows for the month are locked, so a bill cannot be verified between the read and
@@ -402,12 +463,14 @@ class EstateSharedRoomService
             }
         }
 
+        $masterLicence = (float) ($house->licence_fee ?? 0);
+        $settled = $this->isEarlierBillMonth($housePk, $billMonth, $billYear);
+        $settledCharges = $settled ? $this->chargesOnBills($allRows, $masterLicence) : [];
         $master = $house ? EstateBillCharges::fromHouseMaster($house->water_charge ?? null, $house->licence_fee ?? null) : [];
         // Water is NOT split: in a shared room Define House water_charge is the per-occupant amount, and
         // the Estate admin sets it from Generate Estate Bill for Other (updateSharedRoomWaterChargeForOther).
-        $waterEach = $master['water_charges'] ?? null;
         // Licence fee is not divided: one occupant pays it all, two or more pay half each (2026-12-17).
-        $licenceEach = isset($master['licence_fees']) ? EstateSharedBillSplit::licenceShares((float) $master['licence_fees'], $n)[0] : null;
+        $charges = $settledCharges + $master;
 
         $updated = 0;
         foreach ($open as $i => $possPk) {
@@ -416,11 +479,14 @@ class EstateSharedRoomService
                 'meter_two_elec_charge' => $shares['m2'][$i],
                 'electricty_charges' => round($shares['m1'][$i] + $shares['m2'][$i], 2),
             ];
-            if ($waterEach !== null) {
-                $update['water_charges'] = $waterEach;
+            // An earlier month's bill keeps its own amounts; one without them takes its room-mates'.
+            $own = $settled ? $this->chargesOnBills(collect([$allRows->get($possPk)]), $masterLicence) : [];
+            $own += $charges;
+            if (isset($own['water_charges'])) {
+                $update['water_charges'] = $own['water_charges'];
             }
-            if ($licenceEach !== null) {
-                $update['licence_fees'] = $licenceEach;
+            if (isset($own['licence_fees'])) {
+                $update['licence_fees'] = EstateSharedBillSplit::licenceShares($own['licence_fees'], $n)[0];
             }
             if ($this->shareCountSupported()) {
                 $update[self::SHARE_COLUMN] = $n;
@@ -579,6 +645,13 @@ class EstateSharedRoomService
 
         foreach ($possessionPks as $possPk) {
             DB::table('estate_month_reading_details_other')->insert(['estate_possession_other_pk' => $possPk] + $new);
+            // As a reading save does: the edit form is filled from this value. Only for the latest bill.
+            if (! $this->hasLaterBill((int) $possPk, $billMonth, $billYear)) {
+                DB::table('estate_possession_other')->where('pk', $possPk)->update([
+                    'meter_reading_oth' => $new[self::METER_COLUMNS['m1'][1]],
+                    'meter_reading_oth1' => $new[self::METER_COLUMNS['m2'][1]],
+                ]);
+            }
             Log::info('Estate shared room: bill created for an occupant without one', [
                 'possession_pk' => $possPk,
                 'bill_month' => $billMonth,
@@ -587,6 +660,16 @@ class EstateSharedRoomService
         }
 
         return true;
+    }
+
+    private function hasLaterBill(int $possessionPk, string $billMonth, string $billYear): bool
+    {
+        $end = $this->monthEnd($billMonth, $billYear);
+
+        return DB::table('estate_month_reading_details_other')
+            ->where('estate_possession_other_pk', $possessionPk)
+            ->get(['bill_month', 'bill_year'])
+            ->contains(fn ($row) => $this->monthEnd((string) $row->bill_month, (string) $row->bill_year)?->gt($end) ?? false);
     }
 
     /** Same unit-type resolution the Others meter-reading save uses for slab pricing. */
