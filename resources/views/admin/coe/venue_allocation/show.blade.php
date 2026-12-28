@@ -107,11 +107,9 @@
 
             <div class="vsp-hall">
                 <div class="vsp-hall-inner">
-                    <div class="vsp-entrance">
-                        <i class="bi bi-arrow-down" aria-hidden="true"></i>ENTRANCE<i class="bi bi-arrow-down" aria-hidden="true"></i>
-                    </div>
+                    @include('admin.coe.partials.hall_marks', ['at' => 'top', 'layout' => $allocation['layout']])
                     <div class="esp-blocks-row vsp-map" id="vspSeatMap"></div>
-                    <div class="vsp-podium"><i class="bi bi-volume-up-fill" aria-hidden="true"></i>SPEAKER / PODIUM</div>
+                    @include('admin.coe.partials.hall_marks', ['at' => 'bottom', 'layout' => $allocation['layout']])
                 </div>
             </div>
 

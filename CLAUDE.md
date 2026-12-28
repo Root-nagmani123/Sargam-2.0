@@ -8,6 +8,12 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-28: Seating plans draw the podium and entrance where the room's Excel puts them.** Tester
+  (Ambedkar Hall: SPEAKER is on top, was always drawn at the bottom). `SeatLayout::readExcel()` `marks`,
+  stored in `layout_grid` (`entrance` / `podium` = top | bottom); older uploads read theirs from the saved
+  Excel (`marksOf()`), no re-upload. View / Edit / Print / My Exam Seat / Laptop & Scriber Seats. Row letters
+  unchanged (bottom = A). Details: `docs/coe-room-seat-layout.md`. Tests: `CoeRoomSeatLayoutTest`.
+
 - **2026-12-28: Map Seating Plan: the dialog no longer gets stuck unscrollable.** Select2 locks its
   scrolling parents while a list is open and on close unlocks only those that still overflow (sub-pixel
   compare, so it depended on browser zoom); picking a drive could leave the lock on. The dialog (and

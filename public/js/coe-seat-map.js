@@ -103,7 +103,7 @@
         lay.blocks.forEach(function (blk, bi) {
             var $block = $('<div class="esp-block"></div>');
             $('<div class="esp-block-label"></div>').text(blk.label).appendTo($block);
-            // Back row on top, row A by the podium at the bottom.
+            // Row A at the bottom; the page draws entrance / podium around the map.
             lay.rows.slice().reverse().forEach(function (letter) {
                 var $row = $('<div class="esp-row"></div>');
                 $('<span class="esp-row-label"></span>').text(letter).appendTo($row);

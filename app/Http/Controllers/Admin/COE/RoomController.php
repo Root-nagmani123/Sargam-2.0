@@ -225,7 +225,7 @@ class RoomController extends Controller
      * What this save does to the room's seating layout, checked before anything is written.
      * Null when the layout is untouched and still fits.
      *
-     * @return array{venue_id:int, layout:?VenueSeatLayout, remove:bool, grid:?array, laptop:?array,
+     * @return array{venue_id:int, layout:?VenueSeatLayout, remove:bool, grid:?array, marks:array, laptop:?array,
      *     scriber:?array, file:?UploadedFile, capacity:int}|null
      */
     private function layoutPlan(Request $request, array $validated): ?array
@@ -252,7 +252,7 @@ class RoomController extends Controller
         }
 
         $plan = ['venue_id' => $venueId, 'layout' => $layout, 'remove' => ! $file,
-            'grid' => null, 'laptop' => null, 'scriber' => null, 'file' => $file, 'capacity' => $capacity];
+            'grid' => null, 'marks' => [], 'laptop' => null, 'scriber' => null, 'file' => $file, 'capacity' => $capacity];
         if (! $file) {
             return $plan;
         }
@@ -275,6 +275,7 @@ class RoomController extends Controller
             throw ValidationException::withMessages(['layout_file' => implode(' ', $errors)]);
         }
         $plan['grid'] = $read['grid'];
+        $plan['marks'] = $read['marks'];
         if ($read['laptop'] || $read['scriber']) {
             $plan['laptop'] = $read['laptop'];
             $plan['scriber'] = $read['scriber'];
@@ -316,7 +317,7 @@ class RoomController extends Controller
         // Laptop / scriber desks: the sheet's L / S when it has any, else the saved ones that still fit.
         $laptop = $plan['laptop'] ?? array_values(array_filter($layout?->laptopSeatNumbers() ?? [], fn ($n) => $n <= $plan['capacity']));
         $scriber = $plan['scriber'] ?? array_values(array_filter($layout?->scriberSeatNumbers() ?? [], fn ($n) => $n <= $plan['capacity']));
-        $values = ['layout_grid' => SeatLayout::encode($plan['grid']), 'layout_file' => $path, 'layout_image' => null,
+        $values = ['layout_grid' => SeatLayout::encode($plan['grid'], $plan['marks']), 'layout_file' => $path, 'layout_image' => null,
             'laptop_seats' => VenueSeatLayout::normalise($laptop), 'scriber_seats' => VenueSeatLayout::normalise($scriber),
             'modified_by' => $userId, 'modified_date' => now()];
 

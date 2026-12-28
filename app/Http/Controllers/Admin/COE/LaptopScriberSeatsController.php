@@ -234,7 +234,7 @@ class LaptopScriberSeatsController extends Controller
         return $rooms->values()
             ->filter(fn ($r) => $names->has($r->venue_id))
             ->map(fn ($r) => [
-                'layout'      => isset($grids[$r->venue_id]) ? SeatLayout::build((int) $r->room_capacity, $grids[$r->venue_id]) : null,
+                'layout'      => isset($grids[$r->venue_id]) ? SeatLayout::build((int) $r->room_capacity, $grids[$r->venue_id], SeatLayout::marksOf((int) $r->venue_id)) : null,
                 'id'          => (int) $r->venue_id,
                 'name'        => (string) $names[$r->venue_id],
                 'building_pk' => (int) $r->building_pk,

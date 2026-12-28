@@ -3,7 +3,7 @@
      the hall with each desk's roll number, the seat list, invigilators and signatures.
      It prints itself once the logos have loaded. The hall is $allocation['layout']
      (App\Services\COE\SeatLayout: the room's own layout, else blocks A | B (centre) | C),
-     row A by the podium. --}}
+     row A at the bottom. --}}
 @php
     // Some course names are stored HTML-encoded ("&#039;"); show them as text.
     $text = fn ($v) => html_entity_decode((string) $v, ENT_QUOTES | ENT_HTML5, 'UTF-8');
@@ -137,13 +137,19 @@
 
     <div class="sp-h">Seating Layout</div>
     <div class="sp-hall">
-        <div class="sp-marker">&darr; ENTRANCE &darr;</div>
+        {{-- Entrance and podium at the end the room's Excel draws them (SeatLayout). --}}
+        @if ($layout['entrance'] === 'top')
+            <div class="sp-marker">&darr; ENTRANCE &darr;</div>
+        @endif
+        @if ($layout['podium'] === 'top')
+            <div class="sp-marker">SPEAKER / PODIUM</div>
+        @endif
         <div class="sp-blocks">
             @foreach ($layout['blocks'] as $block)
                 <div>
                     <div class="sp-block-label">{{ strtoupper($block['label']) }}</div>
                     <table class="sp-grid">
-                        {{-- Back row on top, row A by the podium at the bottom, as on screen. --}}
+                        {{-- Row A at the bottom, as on screen. --}}
                         @foreach (array_reverse($layout['rows']) as $row)
                             <tr>
                                 <th>{{ $row }}</th>
@@ -164,7 +170,12 @@
                 </div>
             @endforeach
         </div>
-        <div class="sp-marker is-podium">SPEAKER / PODIUM</div>
+        @if ($layout['podium'] === 'bottom')
+            <div class="sp-marker is-podium">SPEAKER / PODIUM</div>
+        @endif
+        @if ($layout['entrance'] === 'bottom')
+            <div class="sp-marker is-podium">&uarr; ENTRANCE &uarr;</div>
+        @endif
         <div class="sp-legend">
             <span><i style="background:#eef4ff;border-color:#003366"></i>Occupied (roll no.)</span>
             <span><i style="border-style:dashed;border-color:#d0d5dd"></i>Empty</span>

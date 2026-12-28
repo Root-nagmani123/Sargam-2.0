@@ -2782,6 +2782,10 @@
     font-weight: 600;
     letter-spacing: 0.3px;
 }
+/* The podium at the entrance end (as the room's Excel draws it). */
+.coe-page .vsp-podium--top {
+    margin: 0 auto 14px;
+}
 .coe-page .vsp-dot {
     width: 14px;
     height: 14px;
