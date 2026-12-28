@@ -1279,13 +1279,14 @@ class ReportController extends Controller
      */
     public function stockPurchaseDetailsPdf(Request $request)
     {
+        // Rendering time grows with the number of lines (about 1 s per 100 lines);
+        // memory does not, because the table goes to mPDF in chunks (see below).
         @ini_set('memory_limit', '512M');
-        @set_time_limit(120);
+        @set_time_limit(600);
 
         $queryData = $this->buildStockPurchaseDetailsQuery($request);
 
         $data = [
-            'purchaseOrdersByVendor' => $queryData['purchaseOrdersByVendor'],
             'fromDate'               => $queryData['fromDate'],
             'toDate'                 => $queryData['toDate'],
             'selectedVendors'        => $queryData['selectedVendors'],
@@ -1294,18 +1295,145 @@ class ReportController extends Controller
             'lbsnaaLogoSrc'          => $this->messPdfLbsnaaLogoForDompdf(),
         ];
 
-        $pdf = Pdf::loadView('admin.mess.reports.pdf.stock-purchase-details-pdf', $data)
-            ->setPaper('a4', 'portrait')
-            ->setOptions([
-                'defaultFont'           => 'DejaVu Sans',
-                'isHtml5ParserEnabled'  => true,
-                'isRemoteEnabled'       => false,
-                'dpi'                   => 96,
-            ]);
+        // This used to be one Dompdf render of one <table> holding every line in the range.
+        // Dompdf lays a table out as a single cell map in memory, so one month (~2,000 lines)
+        // already died at 512M with a 500 page. mPDF lays out and writes each WriteHTML()
+        // chunk before reading the next, so peak memory depends on the chunk size, not on
+        // the date range.
+        $tempDir = storage_path('app/mpdf-temp');
+        if (! is_dir($tempDir)) {
+            @mkdir($tempDir, 0775, true);
+        }
+        // mPDF refuses HTML longer than pcre.backtrack_limit; the intro carries the two
+        // base64 logos, and a chunk is ~100 KB, so this only needs to clear the intro.
+        if ((int) ini_get('pcre.backtrack_limit') < 10000000) {
+            @ini_set('pcre.backtrack_limit', '10000000');
+        }
 
-        $fileName = 'stock-purchase-details-' . $queryData['fromDate'] . '-to-' . $queryData['toDate'] . '-' . now()->format('Y-m-d_His') . '.pdf';
+        $mpdf = new \Mpdf\Mpdf([
+            'mode'          => 'utf-8',
+            'format'        => 'A4',
+            'orientation'   => 'P',
+            'tempDir'       => $tempDir,
+            'default_font'  => 'dejavusans',
+            'margin_top'    => 12,
+            'margin_bottom' => 16,
+            'margin_left'   => 10,
+            'margin_right'  => 10,
+            'margin_footer' => 6,
+        ]);
+        $mpdf->SetHTMLFooter(
+            '<div style="text-align:right; font-family:dejavusans; font-size:7pt; color:#6b7280;">'
+            . 'Page {PAGENO} of {nbpg}</div>'
+        );
 
-        return $pdf->download($fileName);
+        // Header, title and filter block (with the <style> every chunk below relies on).
+        $mpdf->WriteHTML(view('admin.mess.reports.pdf.stock-purchase-details-pdf', $data)->render());
+
+        $rows = $this->stockPurchaseDetailsPdfRows($queryData['purchaseOrdersByVendor']);
+        unset($queryData);
+
+        foreach ($this->chunkStockPurchaseDetailsPdfRows($rows, 150) as $chunk) {
+            $mpdf->WriteHTML(
+                view('admin.mess.reports.pdf.stock-purchase-details-pdf-rows', ['rows' => $chunk])->render(),
+                \Mpdf\HTMLParserMode::HTML_BODY
+            );
+        }
+        unset($rows);
+
+        $fileName = 'stock-purchase-details-' . $data['fromDate'] . '-to-' . $data['toDate'] . '-' . now()->format('Y-m-d_His') . '.pdf';
+
+        return response($mpdf->Output('', \Mpdf\Output\Destination::STRING_RETURN), 200, [
+            'Content-Type'        => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="' . $fileName . '"',
+        ]);
+    }
+
+    /**
+     * Flat row list for the Stock Purchase Details PDF: vendor header, then per bill a header,
+     * its item lines and the bill total, then the vendor total; grand total at the end.
+     * Amounts are worked out exactly as the PDF view did before (line tax rounded to 2 places).
+     *
+     * @param  \Illuminate\Support\Collection<int, array{vendor_name: string, orders: \Illuminate\Support\Collection}>  $purchaseOrdersByVendor
+     * @return list<array<string, mixed>>
+     */
+    private function stockPurchaseDetailsPdfRows(Collection $purchaseOrdersByVendor): array
+    {
+        $rows = [];
+        $grandTotal = 0.0;
+        $lineIndex = 0;
+
+        foreach ($purchaseOrdersByVendor as $vendorGroup) {
+            $rows[] = ['type' => 'vendor', 'vendor_name' => $vendorGroup['vendor_name']];
+            $vendorTotal = 0.0;
+
+            foreach ($vendorGroup['orders'] as $order) {
+                $rows[] = ['type' => 'bill', 'label' => $order->stockPurchaseReportBillLabel()];
+                $billTotal = 0.0;
+
+                foreach ($order->items as $item) {
+                    $sub = $item->itemSubcategory;
+                    $qty = (float) ($item->quantity ?? 0);
+                    $rate = (float) ($item->unit_price ?? 0);
+                    $taxPercent = (float) ($item->tax_percent ?? 0);
+                    $subtotal = $qty * $rate;
+                    $taxAmount = round($subtotal * ($taxPercent / 100), 2);
+                    $total = $subtotal + $taxAmount;
+                    $billTotal += $total;
+                    $lineIndex++;
+
+                    $rows[] = [
+                        'type'        => 'item',
+                        'alt'         => $lineIndex % 2 === 0,
+                        'item_name'   => $sub->item_name ?? $sub->subcategory_name ?? $sub->name ?? 'N/A',
+                        'item_code'   => $sub->item_code ?? '—',
+                        'unit'        => $item->unit ?? '—',
+                        'qty'         => $qty,
+                        'rate'        => $rate,
+                        'tax_percent' => $taxPercent,
+                        'tax_amount'  => $taxAmount,
+                        'total'       => $total,
+                    ];
+                }
+
+                $rows[] = ['type' => 'bill_total', 'amount' => $billTotal];
+                $vendorTotal += $billTotal;
+            }
+
+            $rows[] = ['type' => 'vendor_total', 'vendor_name' => $vendorGroup['vendor_name'], 'amount' => $vendorTotal];
+            $grandTotal += $vendorTotal;
+        }
+
+        if ($rows === []) {
+            $rows[] = ['type' => 'empty'];
+        }
+        if ($grandTotal > 0) {
+            $rows[] = ['type' => 'grand_total', 'amount' => $grandTotal];
+        }
+
+        return $rows;
+    }
+
+    /**
+     * Split the PDF rows into chunks of about $size rows, cutting only after a bill total
+     * or vendor total so a bill is never split across two tables.
+     *
+     * @param  list<array<string, mixed>>  $rows
+     * @return \Generator<int, list<array<string, mixed>>>
+     */
+    private function chunkStockPurchaseDetailsPdfRows(array $rows, int $size): \Generator
+    {
+        $chunk = [];
+        foreach ($rows as $row) {
+            $chunk[] = $row;
+            if (count($chunk) >= $size && in_array($row['type'], ['bill_total', 'vendor_total'], true)) {
+                yield $chunk;
+                $chunk = [];
+            }
+        }
+        if ($chunk !== []) {
+            yield $chunk;
+        }
     }
     /**
      * Stock Balance Till Date Report - Excel Export
@@ -1651,10 +1779,11 @@ class ReportController extends Controller
                     : ($item->standard_cost ?? 0),
                 'purchase_amount' => $ledger['purchase_value'],
                 'sale_qty' => $ledger['sale_qty'],
+                // Sale is shown at the selling price on the vouchers, not at cost.
                 'sale_rate' => $ledger['sale_qty'] != 0
-                    ? $ledger['sale_value'] / $ledger['sale_qty']
-                    : $ledger['closing_rate'],
-                'sale_amount' => $ledger['sale_value'],
+                    ? $ledger['sale_price_value'] / $ledger['sale_qty']
+                    : 0,
+                'sale_amount' => $ledger['sale_price_value'],
                 'closing_qty' => $ledger['closing_qty'],
                 'closing_rate' => $ledger['closing_rate'],
                 'closing_amount' => $ledger['closing_value'],
@@ -1722,7 +1851,8 @@ class ReportController extends Controller
             ->where('kim.store_type', $kimStoreType)
             ->where('kim.issue_date', '<=', $toDate)
             ->when($storeIds !== [], fn ($q) => $q->whereIn('kim.store_id', $storeIds))
-            ->selectRaw('kii.item_subcategory_id as item_id, kim.issue_date as txn_date, SUM(kii.quantity - COALESCE(kii.return_quantity, 0)) as qty')
+            ->selectRaw('kii.item_subcategory_id as item_id, kim.issue_date as txn_date, SUM(kii.quantity - COALESCE(kii.return_quantity, 0)) as qty,
+                SUM((kii.quantity - COALESCE(kii.return_quantity, 0)) * COALESCE(kii.rate, 0)) as amount')
             ->groupBy('kii.item_subcategory_id', 'kim.issue_date')
             ->get();
 
@@ -1732,12 +1862,13 @@ class ReportController extends Controller
             ->where('svr.store_type', $kimStoreType)
             ->where('svi.issue_date', '<=', $toDate)
             ->when($storeIds !== [], fn ($q) => $q->whereIn('svr.store_id', $storeIds))
-            ->selectRaw('svi.item_subcategory_id as item_id, svi.issue_date as txn_date, SUM(svi.quantity - COALESCE(svi.return_quantity, 0)) as qty')
+            ->selectRaw('svi.item_subcategory_id as item_id, svi.issue_date as txn_date, SUM(svi.quantity - COALESCE(svi.return_quantity, 0)) as qty,
+                SUM((svi.quantity - COALESCE(svi.return_quantity, 0)) * COALESCE(svi.rate, 0)) as amount')
             ->groupBy('svi.item_subcategory_id', 'svi.issue_date')
             ->get();
 
         $days = [];
-        $empty = ['in_qty' => 0.0, 'in_value' => 0.0, 'sale_qty' => 0.0];
+        $empty = ['in_qty' => 0.0, 'in_value' => 0.0, 'sale_qty' => 0.0, 'sale_amount' => 0.0];
         foreach ($incoming as $row) {
             $day = &$days[(int) $row->item_id][(string) $row->txn_date];
             $day ??= $empty;
@@ -1750,6 +1881,7 @@ class ReportController extends Controller
                 $day = &$days[(int) $row->item_id][(string) $row->txn_date];
                 $day ??= $empty;
                 $day['sale_qty'] += (float) $row->qty;
+                $day['sale_amount'] += (float) $row->amount;
                 unset($day);
             }
         }
@@ -1780,6 +1912,8 @@ class ReportController extends Controller
             'opening_qty' => 0.0, 'opening_value' => 0.0, 'opening_rate' => $fallbackRate,
             'purchase_qty' => 0.0, 'purchase_value' => 0.0,
             'sale_qty' => 0.0, 'sale_value' => 0.0,
+            // Sales at the rate on the voucher (selling price); sale_value stays at cost so closing is right.
+            'sale_price_value' => 0.0,
         ];
         $rateOf = function () use (&$qty, &$value, &$rate, $fallbackRate) {
             return $qty != 0 ? $value / $qty : ($rate ?? $fallbackRate);
@@ -1827,6 +1961,9 @@ class ReportController extends Controller
                     $result['sale_qty'] = round($result['sale_qty'] + $day['sale_qty'], 4);
                     $result['sale_value'] += $saleValue;
                 }
+            }
+            if ($inPeriod) {
+                $result['sale_price_value'] += (float) ($day['sale_amount'] ?? 0);
             }
 
             if ($qty == 0) {
