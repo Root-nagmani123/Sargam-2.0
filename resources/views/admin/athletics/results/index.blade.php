@@ -1,12 +1,12 @@
 @extends('admin.layouts.master')
 
-@section('title', 'Result Entry')
+@section('title', $title)
 
 @include('admin.athletics.partials.assets')
 
 @section('setup_content')
 <div class="container-fluid am-page">
-    <x-breadcrum title="Result Entry" :showBack="false" />
+    <x-breadcrum :title="$title" :showBack="false" />
 
     <x-session_message />
 
@@ -14,14 +14,14 @@
         <ul class="nav nav-pills gap-2 p-1 rounded-1 programme-status-tabs bg-white mb-0" aria-label="Course lifecycle">
             @foreach (['active' => 'Active', 'archived' => 'Archived'] as $key => $label)
                 <li class="nav-item">
-                    <a href="{{ route('admin.athletics.results.index', ['tab' => $key]) }}"
+                    <a href="{{ route($base.'.index', ['tab' => $key]) }}"
                        class="nav-link rounded-1 px-4 py-2 fw-semibold programme-status-pill {{ $tab === $key ? 'active' : '' }}"
                        @if ($tab === $key) aria-current="page" @endif>{{ $label }}</a>
                 </li>
             @endforeach
         </ul>
         <div class="d-flex flex-wrap gap-2">
-            @include('admin.athletics.partials.export_actions', ['route' => 'admin.athletics.results.export', 'params' => ['tab' => $tab], 'prefix' => 'amRes'])
+            @include('admin.athletics.partials.export_actions', ['route' => $base.'.export', 'params' => ['tab' => $tab], 'prefix' => 'amRes'])
         </div>
     </div>
 
@@ -45,7 +45,7 @@
                         </thead>
                         <tbody>
                             @foreach ($courses as $course)
-                                @php $url = route('admin.athletics.results.course', $course->pk); @endphp
+                                @php $url = route($base.'.course', $course->pk); @endphp
                                 <tr>
                                     <td>{{ $loop->iteration }}</td>
                                     <td>{{ \App\Http\Controllers\Admin\Athletics\AthleticsController::courseLabel($course) }}</td>

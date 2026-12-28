@@ -118,3 +118,19 @@
 .am-page .am-pick:has(:disabled) { cursor: not-allowed; opacity: .6; }
 .am-page .am-note { background: var(--ux4g-bg-primary); color: var(--ux4g-text-brand-primary-default); border-radius: var(--ux4g-radius-md); padding: .75rem 1rem; font-size: .8125rem; }
 .am-page .am-summary li { display: flex; justify-content: space-between; gap: .75rem; padding: .625rem 0; border-bottom: 1px solid var(--ux4g-border-color-neutral-subtle); }
+
+/* ── Reports (Overall Champion detail, House wise Champion, totals rows) ── */
+.am-page .am-report-band {
+    background: var(--ux4g-bg-neutral-subtle); color: var(--ux4g-text-neutral-secondary);
+    font-size: .75rem; font-weight: 500; text-transform: uppercase; letter-spacing: .02em;
+    padding: .625rem 1rem; border-radius: var(--ux4g-radius-md) var(--ux4g-radius-md) 0 0;
+}
+.am-page .am-report-table thead th {
+    background: var(--ux4g-bg-neutral-subtle); color: var(--ux4g-text-neutral-secondary);
+    font-size: .75rem; font-weight: 500; text-transform: uppercase; white-space: nowrap;
+}
+.am-page .am-total-table tfoot th { background: var(--ux4g-bg-neutral-subtle); font-weight: 500; border-bottom: 0; }
+.am-page .am-row-highlight > td { background: var(--ux4g-bg-primary); }
+@media print {
+    .am-page .am-report-band, .am-page .am-report-table thead th, .am-page .am-total-table tfoot th { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

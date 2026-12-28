@@ -10,7 +10,7 @@ class AthleticsEvent extends Model
 
     protected $fillable = ['name', 'category', 'gender', 'participation', 'status', 'created_by'];
 
-    public const CATEGORIES = ['track' => 'Track Events', 'field' => 'Field Events', 'group' => 'Group Events'];
+    public const CATEGORIES = ['track' => 'Track Events', 'field' => 'Field Events', 'group' => 'Group Events', 'cross_country' => 'Cross Country'];
 
     public const GENDERS = ['male' => 'Male', 'female' => 'Female'];
 

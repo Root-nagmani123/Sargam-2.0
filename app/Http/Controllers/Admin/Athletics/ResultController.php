@@ -3,8 +3,10 @@
 namespace App\Http\Controllers\Admin\Athletics;
 
 use App\Models\Athletics\AthleticsDrive;
+use App\Models\Athletics\AthleticsEvent;
 use App\Models\Athletics\AthleticsHouse;
 use App\Models\Athletics\AthleticsHouseMember;
+use App\Models\Athletics\AthleticsMedal;
 use App\Models\Athletics\AthleticsResult;
 use App\Models\CourseMaster;
 use Illuminate\Http\Request;
@@ -16,6 +18,10 @@ use Illuminate\Support\Facades\DB;
  * Course list → a course's drives → the result sheet of a drive (one block per
  * event). A drive is Complete once every one of its events has a result row;
  * nothing is stored for that, so it can't drift from the sheet.
+ *
+ * Served twice: Result Entry covers every event but Cross Country ones, and
+ * Cross Country → Records Entry (routes admin.athletics.cross-country.*) covers
+ * only those, so one drive can hold both without either sheet erasing the other.
  */
 class ResultController extends AthleticsController
 {
@@ -24,7 +30,7 @@ class ResultController extends AthleticsController
         $tab = $request->query('tab') === 'archived' ? 'archived' : 'active';
         $courses = $this->courses($tab);
 
-        return view('admin.athletics.results.index', compact('courses', 'tab'));
+        return view('admin.athletics.results.index', compact('courses', 'tab') + $this->screen());
     }
 
     public function course(CourseMaster $course)
@@ -32,7 +38,7 @@ class ResultController extends AthleticsController
         $drives = $this->drives()->where('course_master_pk', $course->pk)->get();
         abort_if($drives->isEmpty(), 404);
 
-        $drives->load(['events', 'results']);
+        $drives->load(['events' => fn ($q) => $this->inScope($q), 'results']);
         $houses = AthleticsHouse::active()->orderBy('name')->get(['id', 'name']);
         $houseMap = AthleticsHouseMember::houseMapForCourse((int) $course->pk);
 
@@ -41,7 +47,8 @@ class ResultController extends AthleticsController
             'drives' => $drives,
             'houses' => $houses,
             'athletes' => $drives->mapWithKeys(fn ($d) => [$d->id => $this->athletes($d, $houseMap)]),
-        ]);
+            'medals' => AthleticsMedal::active()->orderByDesc('marks')->get(['id', 'name', 'marks']),
+        ] + $this->screen());
     }
 
     /** Replaces the drive's whole result sheet with what was submitted. */
@@ -53,12 +60,14 @@ class ResultController extends AthleticsController
             'results.*.*.position' => 'nullable|integer|min:1|max:999', // required below, once a row is not blank
             'results.*.*.student_master_pk' => 'nullable|integer',
             'results.*.*.house_id' => 'nullable|integer',
+            'results.*.*.medal_id' => 'nullable|integer',
             'results.*.*.performance' => 'nullable|string|max:30',
             'results.*.*.points' => 'nullable|numeric|min:0|max:9999',
             'results.*.*.remarks' => 'nullable|string|max:255',
         ]);
 
-        $eventIds = $drive->events()->pluck('athletics_events.id')->map(fn ($id) => (int) $id)->flip();
+        $eventIds = $this->inScope($drive->events())->pluck('athletics_events.id')->map(fn ($id) => (int) $id)->flip();
+        $medalIds = AthleticsMedal::active()->pluck('id')->map(fn ($id) => (int) $id)->flip();
         $athletes = $this->athletes($drive, AthleticsHouseMember::houseMapForCourse((int) $drive->course_master_pk));
         $houseIds = AthleticsHouse::pluck('id')->map(fn ($id) => (int) $id)->flip();
         $rows = [];
@@ -72,6 +81,7 @@ class ResultController extends AthleticsController
             foreach ($list as $r) {
                 $student = (int) ($r['student_master_pk'] ?? 0) ?: null;
                 $house = (int) ($r['house_id'] ?? 0) ?: null;
+                $medal = (int) ($r['medal_id'] ?? 0) ?: null;
 
                 if (! $student && ! $house) {
                     continue; // an untouched blank row
@@ -95,6 +105,7 @@ class ResultController extends AthleticsController
                     'position' => (int) $r['position'],
                     'student_master_pk' => $student,
                     'house_id' => $house && $houseIds->has($house) ? $house : null,
+                    'medal_id' => $medal && $medalIds->has($medal) ? $medal : null,
                     'performance' => $drive->result_recorded_as === 'rank' ? null : (filled($r['performance'] ?? null) ? trim($r['performance']) : null),
                     'points' => (float) ($r['points'] ?? 0),
                     'remarks' => filled($r['remarks'] ?? null) ? trim($r['remarks']) : null,
@@ -105,13 +116,14 @@ class ResultController extends AthleticsController
             }
         }
 
-        DB::transaction(function () use ($drive, $rows) {
-            $drive->results()->delete();
+        DB::transaction(function () use ($drive, $rows, $eventIds) {
+            // Only this screen's events: the other screen's lines on the same drive stay.
+            $drive->results()->whereIn('event_id', $eventIds->keys())->delete();
             AthleticsResult::insert($rows);
         });
 
         return redirect()
-            ->route('admin.athletics.results.course', ['course' => $drive->course_master_pk, 'open' => $drive->id])
+            ->route($this->screen()['base'].'.course', ['course' => $drive->course_master_pk, 'open' => $drive->id])
             ->with('success', 'Results saved for '.$drive->form_title.'.');
     }
 
@@ -124,15 +136,39 @@ class ResultController extends AthleticsController
             'course' => ['heading' => 'Course', 'width' => '40%', 'value' => fn ($c) => static::courseLabel($c)],
             'drives' => ['heading' => 'Drives', 'width' => '20%', 'align' => 'center', 'value' => fn ($c) => $c->drive_count],
             'status' => ['heading' => 'Result Entry Status', 'width' => '32%', 'align' => 'center', 'value' => fn ($c) => $c->complete ? 'Complete' : 'Pending'],
-        ], 'Result Entry', 'AthleticsResultEntry');
+        ], $this->screen()['title'], 'Athletics'.str_replace(' ', '', $this->screen()['title']));
     }
 
-    /** Active drives with the counts that decide Complete / Pending. */
+    private function crossCountry(): bool
+    {
+        return request()->routeIs('admin.athletics.cross-country.*');
+    }
+
+    /** Route-name stem and page title of the screen being served. */
+    private function screen(): array
+    {
+        return $this->crossCountry()
+            ? ['base' => 'admin.athletics.cross-country', 'title' => 'Records Entry']
+            : ['base' => 'admin.athletics.results', 'title' => 'Result Entry'];
+    }
+
+    /** Narrows an athletics_events query (or relation) to this screen's events. */
+    private function inScope($query)
+    {
+        return $query->where('athletics_events.category', $this->crossCountry() ? '=' : '<>', 'cross_country');
+    }
+
+    /** Active drives holding at least one of this screen's events, with the counts that decide Complete / Pending. */
     private function drives()
     {
+        $scope = fn ($q) => $this->inScope($q);
+
         return AthleticsDrive::where('status', 'active')
-            ->withCount('events')
-            ->withCount(['results as resulted_events' => fn ($q) => $q->select(DB::raw('count(distinct event_id)'))])
+            ->whereHas('events', $scope)
+            ->withCount(['events' => $scope])
+            ->withCount(['results as resulted_events' => fn ($q) => $q
+                ->whereIn('event_id', $this->inScope(AthleticsEvent::query())->select('athletics_events.id'))
+                ->select(DB::raw('count(distinct event_id)'))])
             ->orderBy('start_date');
     }
 
