@@ -1336,6 +1336,9 @@ $greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good
                         ev.preventDefault();
                         cell.click();
                     }
+                    if (ev.key === 'Escape') {
+                        window.bootstrap?.Tooltip?.getInstance(cell)?.hide();
+                    }
                     const selectable = comp.querySelectorAll(
                         '.calendar-cell:not(.calendar-day-other)');
                     const idx = Array.prototype.indexOf.call(selectable, cell);
