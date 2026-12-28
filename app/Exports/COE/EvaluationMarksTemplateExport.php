@@ -41,6 +41,7 @@ class EvaluationMarksTemplateExport implements FromArray, WithHeadings, ShouldAu
                 $e['code'],
                 $e['course'],
                 self::label($e),
+                (string) ($e['topic'] ?? ''),
                 self::attendanceLabel($e),
                 $mark === null || $mark->is_absent || $mark->marks === null ? '' : $mark->marks,
             ];
@@ -74,7 +75,7 @@ class EvaluationMarksTemplateExport implements FromArray, WithHeadings, ShouldAu
     public function headings(): array
     {
         return array_merge(
-            ['OT Unique Code', 'Course', 'Subject / Component', 'Attendance', $this->marksHead],
+            ['OT Unique Code', 'Course', 'Subject / Component', 'Topic', 'Attendance', $this->marksHead],
             ResultMarksService::remarksEnabled() ? ['Remarks'] : [],
         );
     }
@@ -93,7 +94,7 @@ class EvaluationMarksTemplateExport implements FromArray, WithHeadings, ShouldAu
             AfterSheet::class => function (AfterSheet $event) {
                 $sheet = $event->sheet->getDelegate();
                 $head = self::HEADING_ROW;
-                $last = ResultMarksService::remarksEnabled() ? 'F' : 'E';
+                $last = ResultMarksService::remarksEnabled() ? 'G' : 'F';
                 $lastRow = count($this->entries) + $head;
 
                 $sheet->getStyle("A{$head}:{$last}{$head}")->getFont()->setBold(true);
@@ -103,21 +104,21 @@ class EvaluationMarksTemplateExport implements FromArray, WithHeadings, ShouldAu
                 if ($lastRow > $head) {
                     $first = $head + 1;
                     // Grey: do not touch (Attendance comes from Attendance Records). Yellow: fill in.
-                    $sheet->getStyle("A{$first}:D{$lastRow}")
+                    $sheet->getStyle("A{$first}:E{$lastRow}")
                         ->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('F9FAFB');
-                    $sheet->getStyle("E{$first}:{$last}{$lastRow}")
+                    $sheet->getStyle("F{$first}:{$last}{$lastRow}")
                         ->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('FFFBEB');
                 }
 
                 // OT codes as text, so 0012 does not arrive as 12.
                 $sheet->getStyle('A:A')->getNumberFormat()->setFormatCode('@');
-                $sheet->getStyle('E:E')->getNumberFormat()->setFormatCode('0.00');
+                $sheet->getStyle('F:F')->getNumberFormat()->setFormatCode('0.00');
 
                 $sheet->getComment("A{$head}")
                     ->getText()->createTextRun('Do not edit OT Unique Code, Course or Subject / Component — the import finds each row by them.');
-                $sheet->getComment("D{$head}")
-                    ->getText()->createTextRun('From Attendance Records (COE); not read on import. An Absent OT is saved as AB, and a Not marked OT takes no marks until COE marks the attendance.');
                 $sheet->getComment("E{$head}")
+                    ->getText()->createTextRun('From Attendance Records (COE); not read on import. An Absent OT is saved as AB, and a Not marked OT takes no marks until COE marks the attendance.');
+                $sheet->getComment("F{$head}")
                     ->getText()->createTextRun('Up to the maximum marks, 2 decimals at most. Leave blank to skip the row.');
             },
         ];

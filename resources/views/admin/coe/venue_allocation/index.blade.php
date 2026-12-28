@@ -104,6 +104,11 @@ body .select2-container--default .va-inv-dd--multi .select2-results__option--hig
 .va-subject__title { color:#004384;font-weight:600;font-size:18px;margin:0 0 12px; }
 .va-comp + .va-comp { margin-top:14px;padding-top:14px;border-top:1px dashed var(--ds-line); }
 .va-comp-row + .va-comp-row { margin-top:4px; }
+/* Seven fields on one line; another room's label spans Component, Topic and Exam Date. */
+@media (min-width: 992px) {
+    .va-comp-row > .col-lg-2 { flex:0 0 auto;width:14.2857%; }
+    .va-comp-row > .va-room-extra { flex:0 0 auto;width:42.8571%; }
+}
 .va-comp--frozen   { opacity:.7; }
 .va-add-room       { padding:0;margin-top:8px;font-size:13px;text-decoration:none; }
 .va-room-extra__inner { display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:38px; }
@@ -215,6 +220,7 @@ body .select2-container--default .va-inv-dd--multi .select2-results__option--hig
                                 <th>Candidate Category</th>
                                 <th>Subject</th>
                                 <th>Component</th>
+                                <th>Topic</th>
                                 <th>OT Count</th>
                                 <th>Laptop Required</th>
                                 <th>Scriber Required</th>
@@ -248,6 +254,8 @@ body .select2-container--default .va-inv-dd--multi .select2-results__option--hig
                                 <td>{{ $row['category'] }}</td>
                                 <td>{{ $row['subject'] }}</td>
                                 <td>{{ $row['component'] }}</td>
+                                {{-- ?? '' : a list cached before the column existed has no topic. --}}
+                                <td>{{ ($row['topic'] ?? '') ?: '—' }}</td>
                                 <td>{{ $row['ot_count'] }}</td>
                                 <td>{{ $row['laptop_req'] }}</td>
                                 <td>{{ $row['scriber_req'] }}</td>
@@ -406,7 +414,7 @@ body .select2-container--default .va-inv-dd--multi .select2-results__option--hig
 $(function () {
     'use strict';
 
-    var COL = { sno:0,drive:1,course:2,cat:3,subj:4,comp:5,ot:6,lap:7,scr:8,bld:9,flr:10,room:11,cap:12,avail:13,scrAvail:14,empty:15,status:16,action:17 };
+    var COL = { sno:0,drive:1,course:2,cat:3,subj:4,comp:5,topic:6,ot:7,lap:8,scr:9,bld:10,flr:11,room:12,cap:13,avail:14,scrAvail:15,empty:16,status:17,action:18 };
 
     var ROOMS = @json($roomsByBuildingFloor);
     var BUILDINGS = @json($buildings);
@@ -468,7 +476,7 @@ $(function () {
         searchToggle: '#vaSearchToggle',
         searchSlot: '#vaDtSearch',
         colvisGrid: '#vaColumnToggleGrid',
-        colvisKey: 'coeVenueAllocation:hiddenColumns:v2',
+        colvisKey: 'coeVenueAllocation:hiddenColumns:v3',
         empty: { title: 'No Venue Allocations', text: 'Map a seating plan to get started.' }
     });
 
@@ -644,6 +652,7 @@ $(function () {
                 [r.component, r.exam_date, r.exam_time, r.building, r.floor, r.room, r.ot].forEach(function (v) {
                     $('<td></td>').text(v).appendTo($tr);
                 });
+                if (r.topic) { $('<div class="small text-muted"></div>').text('Topic: ' + r.topic).appendTo($tr.children().first()); }
                 // Frozen seating plan: whoever is assigned stays (no ×); more people can be added
                 // (e.g. to replace a cancelled duty); MTS only when it has none.
                 if (r.frozen) { $tr.children().first().append(' <span class="va-inv-frozen">Frozen</span>'); }
@@ -983,9 +992,13 @@ $(function () {
 
         if (first) {
             $row.append(field('Component Name', readonly(c.component).addClass('va-row-component')));
+            // Read-only: typed at drive setup, so no * (it is optional there).
+            var $topic = field('Topic', readonly(c.topic || '—'));
+            $topic.find('.coe-req').remove();
+            $row.append($topic);
             $row.append(field('Exam Date & Time', readonly(c.exam_date)));
         } else {
-            // Same width as Component Name + Exam Date, so the room fields line up under the first row's.
+            // Same width as Component Name + Topic + Exam Date, so the room fields line up under the first row's.
             $row.append($('<div class="col-12 col-lg-4 va-room-extra"></div>').append(
                 '<span class="coe-form-label d-none d-lg-block" aria-hidden="true">&nbsp;</span>',
                 $('<div class="va-room-extra__inner"></div>').append(

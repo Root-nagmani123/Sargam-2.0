@@ -532,21 +532,24 @@ class CoeReexamFlowTest extends TestCase
     public function test_faculty_sets_only_the_exam_range_on_a_reexam(): void
     {
         $this->needsFacultyLogin();
+        // The topic comes over from the main drive and stays (2026-12-28).
+        DB::table('examination_drive_component_maps')->where('examination_drive_id', $this->drive->id)->update(['topic' => 'ZZ Main topic']);
         $reexam = $this->reexamDrive();
         $component = DB::table('component_master')->where('pk', $this->compX)->value('component_name');
         $day = now()->addDays(402)->toDateString();
 
         $facultyName = trim((string) FacultyMaster::where('pk', $this->facultyPk)->value('full_name'));
 
-        // Tries to change marks and mode too: only the range is taken.
+        // Tries to change topic, marks and mode too: only the range is taken.
         $this->setupRequest($reexam, [
-            'component' => $component, 'max_marks' => 5, 'source' => 'Faculty', 'faculty' => $facultyName,
+            'component' => $component, 'topic' => 'Other', 'max_marks' => 5, 'source' => 'Faculty', 'faculty' => $facultyName,
             'exam_start_at' => $day.' 10:00', 'exam_end_at' => $day.' 13:00',
             'exam_mode' => 'Online', 'exam_type' => 'MCQs',
         ])->assertOk()->assertJsonFragment(['message' => 'Component mapping saved. Sent to the Course Coordinator for approval.']);
 
         $map = DB::table('examination_drive_component_maps')->where('examination_drive_id', $reexam->id)->first();
         $this->assertEquals(50, $map->max_marks);
+        $this->assertSame('ZZ Main topic', $map->topic);
         $this->assertSame('Offline', $map->exam_mode);
         $this->assertSame($this->facultyPk, (int) $map->faculty_master_pk);
         $this->assertSame($day.' 10:00:00', $map->exam_start_at);

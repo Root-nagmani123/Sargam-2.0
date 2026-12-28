@@ -632,6 +632,8 @@ class ExaminationDriveController extends Controller
             'subject_master_pk'     => ['required', 'integer'],
             'rows'                  => ['array'],
             'rows.*.component'      => ['required', 'string', Rule::exists('component_master', 'component_name')],
+            // Free text, optional; a row that does not send it keeps the stored one.
+            'rows.*.topic'          => ['nullable', 'string', 'max:255'],
             'rows.*.max_marks'      => ['required', 'numeric', 'min:0'],
             // Ignored: passing marks are fixed — 50% of max marks, 25% for Bhutan services
             // (ResultMarksService::passingPercent), judged per OT at result time.
@@ -670,6 +672,7 @@ class ExaminationDriveController extends Controller
             'drive_exam_type.in' => 'Select an Examination Type from the list.',
             'drive_exam_type.required' => 'Select the Examination Type (a Director Assessment type).',
             'rows.*.exam_end_date.after_or_equal' => 'An exam range cannot end before it starts.',
+            'rows.*.topic.max' => 'A topic can be at most 255 characters.',
             'rows.*.faculty.required_if' => 'Assign the faculty for every component evaluated through Faculty.',
             'rows.*.exam_date.required' => 'Select the Tentative Exam Range for every component.',
             'rows.*.exam_end_date.required' => 'Select the Tentative Exam Range for every component.',
@@ -843,6 +846,9 @@ class ExaminationDriveController extends Controller
                     'examination_drive_id' => $drive->id,
                     'subject_master_pk'    => $subjectPk,
                     'component_master_pk'  => $componentPk,
+                    'topic'                => array_key_exists('topic', $row)
+                        ? (trim((string) $row['topic']) ?: null)
+                        : ($previous[$componentPk]->topic ?? null),
                     'faculty_master_pk'    => $facultyPk,
                     'max_marks'            => $row['max_marks'],
                     // The standard (50%) value, for reference only: the result applies the
@@ -1685,6 +1691,7 @@ class ExaminationDriveController extends Controller
                 'approved'      => $row['cc_approved'] || $drive->cc_status === ExaminationDrive::CC_APPROVED,
                 'subject'       => $row['subject'],
                 'component'     => $row['component'],
+                'topic'         => $row['topic'] ?: '-',
                 'max_marks'     => $row['max_marks'],
                 'passing_marks' => $row['passing_marks'],
                 'weightage'     => $row['weightage'],
@@ -2000,16 +2007,17 @@ class ExaminationDriveController extends Controller
         $num = fn ($v) => $v === null || $v === '' ? '-' : rtrim(rtrim(number_format((float) $v, 2, '.', ''), '0'), '.');
         $columns = [
             'sno'        => ['heading' => 'S. No.', 'width' => '4%', 'align' => 'center', 'value' => fn ($row, int $i) => $i + 1],
-            'subject'    => ['heading' => 'Subject', 'width' => '11%', 'value' => fn ($row) => $row['subject']],
-            'component'  => ['heading' => 'Component', 'width' => '11%', 'value' => fn ($row) => $row['component']],
+            'subject'    => ['heading' => 'Subject', 'width' => '8%', 'value' => fn ($row) => $row['subject']],
+            'component'  => ['heading' => 'Component', 'width' => '9%', 'value' => fn ($row) => $row['component']],
+            'topic'      => ['heading' => 'Topic', 'width' => '10%', 'value' => fn ($row) => $row['topic'] ?: '-'],
             'max'        => ['heading' => 'Max Marks', 'width' => '6%', 'align' => 'center', 'value' => fn ($row) => $num($row['max_marks'])],
             'pass'       => ['heading' => 'Passing Marks', 'width' => '6%', 'align' => 'center', 'value' => fn ($row) => $row['passing_marks']],
             'source'     => ['heading' => 'Evaluation Through', 'width' => '8%', 'value' => fn ($row) => $row['source']],
-            'faculty'    => ['heading' => 'Faculty', 'width' => '15%', 'value' => fn ($row) => implode(', ', $row['sub_coordinators']) ?: $row['faculty']],
+            'faculty'    => ['heading' => 'Faculty', 'width' => '13%', 'value' => fn ($row) => implode(', ', $row['sub_coordinators']) ?: $row['faculty']],
             'weightage'  => ['heading' => 'Weightage %', 'width' => '6%', 'align' => 'center', 'value' => fn ($row) => $num($row['weightage'])],
-            'range'      => ['heading' => 'Tentative Exam Range', 'width' => '11%', 'align' => 'center', 'value' => fn ($row) => $row['exam_range']],
-            'mode'       => ['heading' => 'Exam Mode', 'width' => '7%', 'value' => fn ($row) => $row['exam_mode']],
-            'type'       => ['heading' => 'Exam Type', 'width' => '8%', 'value' => fn ($row) => $row['exam_type'] ?: '-'],
+            'range'      => ['heading' => 'Tentative Exam Range', 'width' => '10%', 'align' => 'center', 'value' => fn ($row) => $row['exam_range']],
+            'mode'       => ['heading' => 'Exam Mode', 'width' => '6%', 'value' => fn ($row) => $row['exam_mode']],
+            'type'       => ['heading' => 'Exam Type', 'width' => '7%', 'value' => fn ($row) => $row['exam_type'] ?: '-'],
             'rolls'      => ['heading' => 'Roll Numbers Assigned', 'width' => '7%', 'align' => 'center', 'value' => fn ($row) => $codes($row['faculty_codes']) ?: '-'],
         ];
 
@@ -2060,18 +2068,19 @@ class ExaminationDriveController extends Controller
 
         $columns = [
             'sno'       => ['heading' => 'S. No.', 'width' => '4%', 'align' => 'center', 'value' => fn ($row, int $i) => $i + 1],
-            'subject'   => ['heading' => 'Subject', 'width' => '9%', 'value' => fn ($row) => $row['subject']],
-            'component' => ['heading' => 'Component', 'width' => '9%', 'value' => fn ($row) => $row['component']],
+            'subject'   => ['heading' => 'Subject', 'width' => '8%', 'value' => fn ($row) => $row['subject']],
+            'component' => ['heading' => 'Component', 'width' => '8%', 'value' => fn ($row) => $row['component']],
+            'topic'     => ['heading' => 'Topic', 'width' => '8%', 'value' => fn ($row) => $row['topic'] ?: '-'],
             'max'       => ['heading' => 'Max Marks', 'width' => '5%', 'align' => 'center', 'value' => fn ($row) => $num($row['max_marks'])],
             'pass'      => ['heading' => 'Passing Marks', 'width' => '5%', 'align' => 'center', 'value' => fn ($row) => $row['passing_marks']],
             'source'    => ['heading' => 'Source', 'width' => '6%', 'value' => fn ($row) => $row['source']],
-            'faculty'   => ['heading' => 'Faculty / Subcoordinator', 'width' => '11%', 'value' => fn ($row) => $row['person']],
-            'rolls'     => ['heading' => "OT's Roll Number", 'width' => '12%', 'value' => fn ($row) => $row['rolls']],
-            'uniq'      => ['heading' => 'Unique Participant Codes', 'width' => '11%', 'value' => fn ($row) => $row['uniq']],
+            'faculty'   => ['heading' => 'Faculty / Subcoordinator', 'width' => '10%', 'value' => fn ($row) => $row['person']],
+            'rolls'     => ['heading' => "OT's Roll Number", 'width' => '10%', 'value' => fn ($row) => $row['rolls']],
+            'uniq'      => ['heading' => 'Unique Participant Codes', 'width' => '10%', 'value' => fn ($row) => $row['uniq']],
             'weightage' => ['heading' => 'Weightage %', 'width' => '6%', 'align' => 'center', 'value' => fn ($row) => $num($row['weightage'])],
-            'range'     => ['heading' => 'Tentative Exam Range', 'width' => '9%', 'align' => 'center', 'value' => fn ($row) => $row['exam_range']],
+            'range'     => ['heading' => 'Tentative Exam Range', 'width' => '8%', 'align' => 'center', 'value' => fn ($row) => $row['exam_range']],
             'mode'      => ['heading' => 'Exam Mode', 'width' => '6%', 'value' => fn ($row) => $row['exam_mode']],
-            'type'      => ['heading' => 'Exam Type', 'width' => '7%', 'value' => fn ($row) => $row['exam_type'] ?: '-'],
+            'type'      => ['heading' => 'Exam Type', 'width' => '6%', 'value' => fn ($row) => $row['exam_type'] ?: '-'],
         ];
 
         $filters = implode('  |  ', [
@@ -2485,6 +2494,7 @@ class ExaminationDriveController extends Controller
                 // Stays the same on every save; an OMR component's sheets carry it as exam_id.
                 'id'             => (int) $map->id,
                 'component'      => $map->component->component_name ?? '-',
+                'topic'          => trim((string) $map->topic),
                 // CC approval pickers ("Y-m-d\TH:i"): the CC's slot if set, else the tentative
                 // one, else its dates as whole days.
                 'cc_start'       => optional($map->proposed_start_at ?? $map->exam_start_at)->format('Y-m-d\TH:i')

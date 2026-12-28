@@ -278,16 +278,16 @@ $(function () {
                                   : '<tr><td colspan="3" class="text-muted">No subject mapped.</td></tr>') + '</tbody></table></div>';
             var open = d.components.filter(function (c) { return !c.approved; }).length;
             var first = readOnly ? '<th>#</th>' : '<th class="ccdc-check"><input type="checkbox" class="form-check-input" id="ccdcTickAll" aria-label="Select all"' + (open ? '' : ' disabled') + '></th>';
-            html += '<div class="ccdc-sec-title">Components</div><div class="table-responsive"><table class="ccdc-mini"><thead><tr>' + first + '<th>Subject</th><th>Component</th><th>Max Marks</th><th>Passing Marks</th><th>Weightage</th><th>Tentative Exam Range</th><th class="ccdc-slot-col">' + (readOnly ? 'Exam Date &amp; Time' : 'Proposed Exam Date &amp; Time<span class="coe-req">*</span>') + '</th><th>Mode</th><th>Exam Type</th><th>Faculty</th></tr></thead><tbody>' +
+            html += '<div class="ccdc-sec-title">Components</div><div class="table-responsive"><table class="ccdc-mini"><thead><tr>' + first + '<th>Subject</th><th>Component</th><th>Topic</th><th>Max Marks</th><th>Passing Marks</th><th>Weightage</th><th>Tentative Exam Range</th><th class="ccdc-slot-col">' + (readOnly ? 'Exam Date &amp; Time' : 'Proposed Exam Date &amp; Time<span class="coe-req">*</span>') + '</th><th>Mode</th><th>Exam Type</th><th>Faculty</th></tr></thead><tbody>' +
                 (d.components.length ? d.components.map(function (c, i) {
                     // an approved component is locked: its slot as text, a badge instead of the tick
                     var lead = readOnly ? '<td>' + (i + 1) + '</td>'
                         : '<td class="ccdc-check">' + (c.approved ? '<span class="ccdc-approved" title="Approved">&#10003;</span>'
                             : '<input type="checkbox" class="form-check-input ccdc-tick" value="' + c.id + '" aria-label="Approve ' + esc(c.subject + ' – ' + c.component) + '">') + '</td>';
                     var slot = readOnly || c.approved ? slotText(c) + (c.approved && !readOnly ? '<div class="mt-1"><span class="ccdc-approved">Approved</span></div>' : '') : slotInputs(c);
-                    return '<tr' + (c.approved && !readOnly ? ' class="is-approved"' : '') + '>' + lead + '<td>' + esc(c.subject) + '</td><td>' + esc(c.component) + '</td><td>' + esc(c.max_marks) + '</td><td>' + esc(c.passing_marks) +
+                    return '<tr' + (c.approved && !readOnly ? ' class="is-approved"' : '') + '>' + lead + '<td>' + esc(c.subject) + '</td><td>' + esc(c.component) + '</td><td>' + esc(c.topic) + '</td><td>' + esc(c.max_marks) + '</td><td>' + esc(c.passing_marks) +
                         '</td><td>' + esc(c.weightage) + '</td><td>' + esc(c.exam_date) + '</td><td class="ccdc-slot-col">' + slot + '</td><td>' + esc(c.exam_mode) + '</td><td>' + esc(c.exam_type) + '</td><td>' + esc(c.faculty) + '</td></tr>';
-                }).join('') : '<tr><td colspan="11" class="text-muted">No components set up.</td></tr>') + '</tbody></table></div>';
+                }).join('') : '<tr><td colspan="12" class="text-muted">No components set up.</td></tr>') + '</tbody></table></div>';
             details = d;
             $box.html(html);
         }).fail(function (xhr) {

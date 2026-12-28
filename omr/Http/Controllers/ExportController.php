@@ -34,7 +34,7 @@ class ExportController extends Controller
             // Marks (component scale) and Pass / Fail: hidden for now (config omr.show_marks_and_result).
             $showResult = (bool) config('omr.show_marks_and_result');
             $head = array_merge(self::SUMMARY, $showResult ? ['Marks (component scale)', 'Max marks (component)', 'Passing marks', 'Result'] : [],
-                ['Course', 'Examination drive', 'Subject', 'Component']);
+                ['Course', 'Examination drive', 'Subject', 'Component', 'Topic']);
             $fixed = count($head);
             if ($withAnswers) {
                 for ($q = 1; $q <= $exam->total_questions; $q++) {
@@ -64,7 +64,7 @@ class ExportController extends Controller
                     $s->statusLabel(), $s->correct, $s->wrong, $s->multiple, $s->blank,
                     $s->score, $max, $s->percentage,
                     ...($showResult ? [$exam->scaledMarks($s), $exam->max_marks, $exam->passingLabel(), $exam->resultFor($s)] : []),
-                    $exam->course, $exam->examination_drive_id, $exam->subject_name, $exam->component_name,
+                    $exam->course, $exam->examination_drive_id, $exam->subject_name, $exam->component_name, $exam->topic(),
                 ];
                 if ($withAnswers) {
                     for ($q = 1; $q <= $exam->total_questions; $q++) {

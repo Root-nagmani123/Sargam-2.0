@@ -96,6 +96,7 @@
                             <tr>
                                 <th scope="col">Course</th>
                                 <th scope="col">Subject</th>
+                                <th scope="col">Topic</th>
                                 <th scope="col">Marks Given By</th>
                                 <th scope="col">Marks Entry</th>
                                 <th scope="col">Pending</th>
@@ -125,6 +126,14 @@
                                         {{ $row['subject'] }}
                                         <div class="coe-muted small">{{ $row['code'] !== '' ? $row['code'].' · ' : '' }}Maximum {{ \App\Services\COE\ResultMarksService::number($row['max']) }}@if ($row['reexam']) <span class="rcp-reexam-tag">(Re-exam)</span>@endif</div>
                                         @if (! empty($row['components']))<div class="coe-muted small">{{ implode(', ', $row['components']) }}</div>@endif
+                                    </td>
+                                    {{-- One line per component that has a topic. --}}
+                                    <td class="coe-col-wrap">
+                                        @forelse ($row['topics'] ?? [] as $topic)
+                                            <div>{{ $topic }}</div>
+                                        @empty
+                                            —
+                                        @endforelse
                                     </td>
                                     {{-- Faculty, or the Training Section for a Director Assessment paper. --}}
                                     <td class="coe-col-wrap">
@@ -183,8 +192,8 @@ $(function () {
         title: @json($isArchived ? 'Result Compilation - Archived' : 'Result Compilation'),
         snoCol: false,
         order: [],
-        noSort: [6],
-        exclude: [6],
+        noSort: [7],
+        exclude: [7],
         filters: { '#rcpFilterCourse': 0 },
         rowFilters: { '#rcpFilterSubject': 'subject' },
         reset: '#rcpResetFilters',
@@ -194,7 +203,7 @@ $(function () {
         searchToggle: '#rcpSearchToggle',
         searchSlot: '#rcpDtSearch',
         colvisGrid: '#rcpColumnToggleGrid',
-        colvisKey: 'coeResultCompilation:hiddenColumns:v2',
+        colvisKey: 'coeResultCompilation:hiddenColumns:v3',
         empty: { title: 'No Results', zeroTitle: 'No Results Found', text: 'Results appear here once faculty approve marks in Result Entry, or the Training Section sends the Director assessment.' }
     });
 

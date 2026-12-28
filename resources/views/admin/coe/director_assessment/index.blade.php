@@ -30,7 +30,7 @@
     $directorPapers = array_map(fn ($maxes) => count(array_unique($maxes)) === 1 ? $maxes[0] : null, $directorPapers);
     $nDir = count($directorPapers);
     $directorHead = fn ($component, $max) => 'Director'.($nDir > 1 ? ' · '.$component : '').($max !== null ? ' /'.$num($max) : '');
-    // Figma "Director assessment · Reviewer": Checkbox, Officer trainee, Course / subject, Examination,
+    // Figma "Director assessment · Reviewer": Checkbox, Officer trainee, Course / subject, Topic (2026-12-28), Examination,
     // Source / faculty, one column per faculty component (read-only, e.g. "Journaling /50"),
     // Director /max (the TI's), Director remarks, Faculty remarks, Notices, Review status.
     // Send to COE waits for the faculty marks (2026-12-01).
@@ -46,10 +46,10 @@
     }
     $facultyComponents = array_map(fn ($maxes) => count(array_unique($maxes)) === 1 ? (float) $maxes[0] : null, $facultyComponents);
     $nFac = count($facultyComponents);
-    $directorCol = 5 + $nFac;
+    $directorCol = 6 + $nFac;
     $noteCol = $directorCol + $nDir;
     $statusCol = $noteCol + 3;
-    $noSortCols = array_merge([0, 4], range(5, 4 + $nFac + $nDir), [$noteCol, $noteCol + 1, $statusCol]);
+    $noSortCols = array_merge([0, 5], range(6, 5 + $nFac + $nDir), [$noteCol, $noteCol + 1, $statusCol]);
     // A component's cell; absent shows there, on that component (tester, 2026-12-02). With no
     // common max in the header, the cell carries its own ("10.00 / 40").
     $facultyCell = function (?array $f, ?float $headerMax = null) use ($two, $num) {
@@ -234,6 +234,7 @@
                                 </th>
                                 <th scope="col">Officer trainee</th>
                                 <th scope="col">Course /<br>subject</th>
+                                <th scope="col">Topic</th>
                                 <th scope="col">Examination</th>
                                 <th scope="col">Source /<br>faculty</th>
                                 @foreach ($facultyComponents as $component => $componentMax)
@@ -292,6 +293,8 @@
                                             <span class="da-att">{{ $r['subject'] }}</span>
                                         </div>
                                     </td>
+                                    {{-- The faculty components' topics (the Director row has none). --}}
+                                    <td><div class="da-course">{{ implode(' · ', \App\Services\COE\ResultMarksService::topicLines($faculty)) ?: '—' }}</div></td>
                                     <td><div class="da-course">{{ $r['drive'] }}</div></td>
                                     <td>
                                         <div class="da-src">
@@ -422,7 +425,7 @@ $(function () {
         print: '#daPrintBtn',
         colvisGrid: '#daColumnToggleGrid',
         // The faculty component columns vary with the filter: the key carries their names.
-        colvisKey: @json('coeDirectorAssessment:hiddenColumns:v6:'.md5(implode('|', array_keys($facultyComponents)).'#'.implode('|', array_keys($directorPapers)))),
+        colvisKey: @json('coeDirectorAssessment:hiddenColumns:v7:'.md5(implode('|', array_keys($facultyComponents)).'#'.implode('|', array_keys($directorPapers)))),
         empty: @json($emptyState)
     });
 

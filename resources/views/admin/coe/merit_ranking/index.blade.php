@@ -164,13 +164,14 @@
                         <div class="table-responsive mt-2">
                             <table class="table table-sm align-middle mb-0">
                                 <thead>
-                                    <tr><th>Drive · Subject — Component</th><th>Still to do</th><th>OTs</th></tr>
+                                    <tr><th>Drive · Subject — Component</th><th>Topic</th><th>Still to do</th><th>OTs</th></tr>
                                 </thead>
                                 <tbody>
                                     @foreach ($byComponent as $group => $items)
                                         @php [$label, $reason] = explode('|', $group); @endphp
                                         <tr>
                                             <td>{{ $label }}</td>
+                                            <td>{{ ($items->first()['topic'] ?? '') ?: '—' }}</td>
                                             <td>{{ $why[$reason] ?? $reason }}</td>
                                             <td>{{ $items->count() }}: {{ $items->pluck('ot')->unique()->take(12)->implode(', ') }}{{ $items->count() > 12 ? '…' : '' }}</td>
                                         </tr>
@@ -200,7 +201,7 @@
                                 <th scope="col">Service</th>
                                 @foreach ($subjects as $skey => $s)
                                     @foreach ($components['a'][$skey] ?? [] as $c)
-                                        <th scope="col">{{ $c['name'] }}<span class="mr-out">{{ $s['name'] }} / {{ $outMax($c['max']) }}</span></th>
+                                        <th scope="col">{{ $c['name'] }}<span class="mr-out">{{ $s['name'] }} / {{ $outMax($c['max']) }}</span>@if (($c['topic'] ?? '') !== '') <span class="mr-out">Topic: {{ $c['topic'] }}</span>@endif</th>
                                     @endforeach
                                     <th scope="col">{{ $s['name'] }}{!! $head($s['max']) !!}</th>
                                 @endforeach
@@ -211,7 +212,7 @@
                                 @endif
                                 @if ($hasDirector ?? true)
                                     @foreach ($components['b'] as $c)
-                                        <th scope="col">{{ $c['name'] }}<span class="mr-out">/ {{ $outMax($c['max']) }}</span></th>
+                                        <th scope="col">{{ $c['name'] }}<span class="mr-out">/ {{ $outMax($c['max']) }}</span>@if (($c['topic'] ?? '') !== '') <span class="mr-out">Topic: {{ $c['topic'] }}</span>@endif</th>
                                     @endforeach
                                     <th scope="col">Director Assessment{!! $head($maxB) !!}</th>
                                 @endif

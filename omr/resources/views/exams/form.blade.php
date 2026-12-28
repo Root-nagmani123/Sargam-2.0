@@ -65,6 +65,7 @@
                     'drive' => $m->examination_drive_id,
                     'subject' => $m->subject_master_pk,
                     'component' => $m->component_master_pk,
+                    'topic' => trim((string) $m->topic),
                     'max' => $m->max_marks,
                     'pass' => $m->passing_marks,
                     'date' => $m->exam_date?->format('Y-m-d'),
@@ -333,7 +334,7 @@
             if (r.max !== null) $('max_marks').value = r.max;
             if (r.pass !== null) $('passing_marks').value = r.pass;
             if (r.date) $('exam_date').value = r.date;
-            info.textContent = 'Linked to ' + ((M.drives || {})[r.drive] || ('drive ' + r.drive)) + ' · ' + (r.type || 'type not set') + ' · max ' + r.max + ' · pass ' + r.pass
+            info.textContent = 'Linked to ' + ((M.drives || {})[r.drive] || ('drive ' + r.drive)) + (r.topic ? ' · Topic: ' + r.topic : '') + ' · ' + (r.type || 'type not set') + ' · max ' + r.max + ' · pass ' + r.pass
                 + (r.date ? ' · ' + r.date.split('-').reverse().join('/') + (r.end && r.end !== r.date ? '–' + r.end.split('-').reverse().join('/') : '') : '');
         } else {
             info.textContent = drive.value ? 'Select the subject and component of this drive.' : 'Select the drive, subject and component of this OMR paper.';

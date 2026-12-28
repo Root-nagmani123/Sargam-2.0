@@ -90,6 +90,7 @@
                                 <th>Examination Drive</th>
                                 <th>Course</th>
                                 <th>Subject / Component</th>
+                                <th>Topic</th>
                                 <th>Exam Mode</th>
                                 <th>Venue</th>
                                 <th>OTs</th>
@@ -110,6 +111,7 @@
                                     <td>{{ $d['drive'] }}</td>
                                     <td>{{ $d['course'] }}</td>
                                     <td>{{ $d['paper'] }}</td>
+                                    <td>{{ $d['topic'] ?: '—' }}</td>
                                     <td>{{ $d['mode'] }}</td>
                                     {{-- Room, with Building · Floor under it (were three columns; the table ran off the screen). --}}
                                     <td><span class="fw-semibold">{{ $d['room'] }}</span>
@@ -155,8 +157,8 @@ $(function () {
         title: 'My Invigilation Duty',
         snoCol: 0,
         order: [],
-        noSort: [0, 10],
-        exclude: [10],
+        noSort: [0, 11],
+        exclude: [11],
         filters: { '#midFilterWhen': 2 },
         reset: '#midResetFilters',
         download: '#midDownloadBtn',

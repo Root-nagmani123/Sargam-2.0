@@ -19,7 +19,7 @@
 @media (max-width: 1199.98px) { .edc-info-bar { grid-template-columns:repeat(3,minmax(0,1fr)); } }
 @media (max-width: 767.98px)  { .edc-info-bar { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 /* Component table */
-.edc-comp-table     { width:100%;border-collapse:separate;border-spacing:0;min-width:1080px;table-layout:fixed; }
+.edc-comp-table     { width:100%;border-collapse:separate;border-spacing:0;min-width:1240px;table-layout:fixed; }
 /* Auto-filled, not editable: shaded so they read as read-only. */
 .edc-comp-table .edc-weightage[readonly] { background:var(--ds-surface-2); padding-left:8px; padding-right:8px; cursor:default; }
 /* In the .coe-table-scroll box (coe-admin.css) the header row stays put while the rows scroll. */
@@ -123,14 +123,15 @@
                 <table class="edc-comp-table" id="edcCompTable">
                     <thead>
                         <tr>
-                            <th style="width:17%">Components<i class="bi bi-chevron-expand"></i></th>
+                            <th style="width:15%">Components<i class="bi bi-chevron-expand"></i></th>
+                            <th style="width:14%">Topic</th>
                             <th style="width:8%">Max Marks<i class="bi bi-chevron-expand"></i></th>
-                            <th style="width:12%">Source</th>
-                            <th style="width:20%">Faculty</th>
+                            <th style="width:10%">Source</th>
+                            <th style="width:16%">Faculty</th>
                             <th style="width:8%">Weightage %<i class="bi bi-chevron-expand"></i></th>
-                            <th style="width:15%">Exam Date</th>
-                            <th style="width:11%">Exam Mode</th>
-                            <th style="width:9%" class="text-end">Action</th>
+                            <th style="width:12%">Exam Date</th>
+                            <th style="width:9%">Exam Mode</th>
+                            <th style="width:8%" class="text-end">Action</th>
                         </tr>
                     </thead>
                     <tbody id="edcCompBody">
@@ -145,6 +146,7 @@
                                     @endforeach
                                 </select>
                             </td>
+                            <td><input type="text" class="form-control edc-topic" maxlength="255" placeholder="Enter topic" aria-label="Topic" title="{{ $row['topic'] }}" value="{{ $row['topic'] }}"></td>
                             <td><input type="number" class="form-control edc-max" min="0" max="1000" step="0.01" value="{{ $row['max_marks'] }}"></td>
                             <td>
                                 <select class="form-select edc-sel-source">
@@ -227,6 +229,7 @@ $(function () {
     function buildRow() {
         return '<tr class="edc-comp-row">' +
             '<td><select class="form-select edc-sel-component"><option value="">Component</option>' + options(COMPONENTS, '') + '</select></td>' +
+            '<td><input type="text" class="form-control edc-topic" maxlength="255" placeholder="Enter topic" aria-label="Topic"></td>' +
             '<td><input type="number" class="form-control edc-max" min="0" max="1000" step="0.01" value="100"></td>' +
             '<td><select class="form-select edc-sel-source">' + options(SOURCES, SOURCES[0]) + '</select></td>' +
             '<td><select class="form-select edc-sel-faculty">' + facultyOptions('') + '</select></td>' +
@@ -295,6 +298,7 @@ $(function () {
             var $r = $(this);
             rows.push({
                 component: $r.find('.edc-sel-component').val(),
+                topic: $.trim($r.find('.edc-topic').val()),
                 max_marks: $r.find('.edc-max').val(),
                 // Not sent: passing marks are fixed from Max Marks on the server.
                 source: $r.find('.edc-sel-source').val(),
@@ -327,9 +331,9 @@ $(function () {
     /* Download: CSV of the table as currently shown. */
     $('#edcDownload').on('click', function () {
         var cell = function (v) { return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"'; };
-        var lines = [['Component', 'Max Marks', 'Source', 'Faculty', 'Weightage %', 'Exam Date', 'Exam Mode'].map(cell).join(',')];
+        var lines = [['Component', 'Topic', 'Max Marks', 'Source', 'Faculty', 'Weightage %', 'Exam Date', 'Exam Mode'].map(cell).join(',')];
         collectRows().forEach(function (r) {
-            lines.push([r.component, r.max_marks, r.source, r.faculty, r.weightage, r.exam_date, r.exam_mode].map(cell).join(','));
+            lines.push([r.component, r.topic, r.max_marks, r.source, r.faculty, r.weightage, r.exam_date, r.exam_mode].map(cell).join(','));
         });
         var blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
         var a = document.createElement('a');

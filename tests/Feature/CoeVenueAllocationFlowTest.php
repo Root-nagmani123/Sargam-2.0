@@ -49,6 +49,14 @@ class CoeVenueAllocationFlowTest extends TestCase
         $admin = User::where('user_category', '!=', 'S')->first();
         $map = DB::table('examination_drive_component_maps as m')
             ->join('examination_drives as d', 'd.id', '=', 'm.examination_drive_id')
+            // A course with an unnumbered batch (the cohort below); without it MySQL picked any row
+            // first and the whole class skipped by chance.
+            ->whereExists(fn ($q) => $q->selectRaw('1')->from('student_master as sm')
+                ->leftJoin('coe_roll_number_allocations as rna', fn ($j) => $j
+                    ->on('rna.course_master_pk', '=', 'sm.course_master_pk')->on('rna.batch', '=', 'sm.batch'))
+                ->whereNull('rna.pk')->whereColumn('sm.course_master_pk', 'd.course_master_pk')
+                ->where('sm.batch', '>', 0)->groupBy('sm.batch')->havingRaw('count(*) between 3 and 500'))
+            ->orderBy('m.id')
             ->first(['m.id', 'd.course_master_pk']);
         // Rooms come from COE Room Master: an active Classroom building and an active floor.
         // None on record is fine: a throwaway one, rolled back with the rest.
@@ -505,6 +513,27 @@ class CoeVenueAllocationFlowTest extends TestCase
         $this->assertContains(trim((string) $name) ?: '—', $rows->pluck('drive')->all());
     }
 
+    /** 2026-12-28: the component's Topic (typed at drive setup) shows on every Venue Allocation view. */
+    public function test_the_components_topic_is_shown(): void
+    {
+        DB::table('examination_drive_component_maps')->where('id', $this->componentMapId)->update(['topic' => 'ZZ Land & Reforms']);
+        $data = $this->driveData();
+        $this->assertSame('ZZ Land & Reforms', collect($data['subjects'])->flatMap(fn ($s) => $s['components'])
+            ->firstWhere('id', $this->componentMapId)['topic']);
+
+        $this->mapDrive([['component_map_id' => $this->componentMapId, 'venue_id' => $this->venueId,
+            'ots' => collect($data['ots'])->pluck('pk')->all()]])->assertOk();
+        $room = $this->planVenue()->pk;
+
+        $this->actingAs($this->admin)->get(route('admin.coe.venue-allocation.index'))->assertOk()
+            ->assertSee('<td>ZZ Land &amp; Reforms</td>', false);
+        foreach (['show', 'edit', 'print'] as $page) {
+            $this->get(route('admin.coe.venue-allocation.' . $page, $room))->assertOk()->assertSee('ZZ Land &amp; Reforms', false);
+        }
+        $this->assertStringContainsString('ZZ Land & Reforms',
+            $this->get(route('admin.coe.venue-allocation.export', ['id' => $room, 'format' => 'csv']))->assertOk()->streamedContent());
+    }
+
     public function test_a_drive_pending_at_cc_is_not_offered_or_accepted(): void
     {
         $id = $this->driveId();
@@ -913,8 +942,10 @@ class CoeVenueAllocationFlowTest extends TestCase
 
         $this->assertTrue(DB::table('notifications')->where('receiver_user_id', $faculty->user_id)
             ->where('type', 'coe_invigilation')->where('reference_pk', $room)->exists());
+        DB::table('examination_drive_component_maps')->where('id', $this->componentMapId)->update(['topic' => 'ZZ Topic']);
         $this->actingAs($me)->get(route('admin.coe.my-invigilation.index'))->assertOk()
             ->assertSee('PHPUnit Exam Hall PHPUNIT')
+            ->assertSee('<td>ZZ Topic</td>', false)
             ->assertSee(route('admin.coe.venue-allocation.show', $room), false)
             ->assertSee(route('admin.coe.venue-allocation.print', $room), false);
     }
@@ -939,8 +970,9 @@ class CoeVenueAllocationFlowTest extends TestCase
 
         $this->actingAs($this->admin)->postJson(route('admin.coe.venue-allocation.freeze', $room->pk))->assertOk();
 
+        DB::table('examination_drive_component_maps')->where('id', $this->componentMapId)->update(['topic' => 'ZZ Topic']);
         $this->actingAs($ot)->get(route('admin.coe.my-exam-seat.index'))->assertOk()
-            ->assertSee('PHPUnit Exam Hall PHPUNIT')->assertSee($desk);
+            ->assertSee('PHPUnit Exam Hall PHPUNIT')->assertSee($desk)->assertSee('Topic: ZZ Topic');
         // Not an OT: sent back.
         $this->actingAs($this->admin)->get(route('admin.coe.my-exam-seat.index'))->assertRedirect(route('admin.dashboard'));
     }

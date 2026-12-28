@@ -5,7 +5,7 @@
     <div>
         <h1>{{ $exam->name }}</h1>
         @if ($exam->subject_name || $exam->component_name || $exam->examination_drive_id)
-            <p class="muted" style="margin:2px 0 0">@if ($exam->examination_drive_id)Drive {{ $exam->examination_drive_id }} · @endif{{ collect([$exam->subject_name, $exam->component_name, $exam->exam_type])->filter()->implode(' · ') }}
+            <p class="muted" style="margin:2px 0 0">@if ($exam->examination_drive_id)Drive {{ $exam->examination_drive_id }} · @endif{{ collect([$exam->subject_name, $exam->component_name, $exam->topic() !== '' ? 'Topic: '.$exam->topic() : null, $exam->exam_type])->filter()->implode(' · ') }}
                 @if ($exam->max_marks) · max {{ $exam->max_marks + 0 }} @endif @if (config('omr.show_marks_and_result') && $exam->passingLabel()) · pass {{ $exam->passingLabel() }} @endif</p>
         @endif
         <p class="muted">@if ($exam->course){{ $exam->course }} · @endif{{ $exam->exam_date?->format('d M Y') ?? 'No date' }} · {{ $exam->total_questions }} questions · +{{ $exam->marks_correct + 0 }} / −{{ $exam->marks_wrong + 0 }}

@@ -139,6 +139,7 @@ tr.is-invalid .arc-att { outline: 2px solid #d92d20; outline-offset: 4px; border
                                 <th scope="col">OT Name - OT Code</th>
                                 <th scope="col">Course</th>
                                 <th scope="col">Subject / Component</th>
+                                <th scope="col">Topic</th>
                                 <th scope="col">Exam Date &amp; Time</th>
                                 <th scope="col">Attendance</th>
                                 <th scope="col">Remarks</th>
@@ -184,7 +185,7 @@ $(function () {
         snoCol: false,
         // Rows arrive in roll-number order (FC-101-2 before FC-101-10), which a text sort would break.
         order: [],
-        noSort: [5, 6],
+        noSort: [6, 7],
         searchToggle: '#arcSearchToggle',
         searchSlot: '#arcDtSearch',
         download: '#arcDownloadExcel',
@@ -192,7 +193,7 @@ $(function () {
         csv: '#arcDownloadCsv',
         print: '#arcPrintBtn',
         colvisGrid: '#arcColumnToggleGrid',
-        colvisKey: 'coeAttendanceRecords:hiddenColumns:v1',
+        colvisKey: 'coeAttendanceRecords:hiddenColumns:v2',
         rowFilters: { '#arcFilterAttendance': 'attendance' },
         empty: @json($emptyState)
     };

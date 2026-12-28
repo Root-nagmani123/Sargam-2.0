@@ -89,6 +89,7 @@
                 <div><dt>Examination Drive</dt><dd>{{ $allocation['drive'] ?: '—' }}</dd></div>
                 <div><dt>Course</dt><dd>{{ $allocation['course'] }} ({{ $allocation['batch'] }})</dd></div>
                 <div><dt>Subject / Component</dt><dd>{{ $allocation['subject'] }} / {{ $allocation['component'] ?: '—' }}</dd></div>
+                <div><dt>Topic</dt><dd>{{ $allocation['topic'] ?: '—' }}</dd></div>
                 <div><dt>Exam Date</dt><dd>{{ $allocation['exam_date'] ?: '—' }}</dd></div>
                 <div><dt>Room</dt><dd>{{ $allocation['room'] }}</dd></div>
                 <div><dt>Building / Floor</dt><dd>{{ collect([$allocation['building'], $allocation['floor']])->filter()->implode(' / ') ?: '—' }}</dd></div>

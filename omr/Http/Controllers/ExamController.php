@@ -33,7 +33,7 @@ class ExamController extends Controller
     public function index(Request $request)
     {
         $master = MasterModel::available();
-        $query = Exam::withCount('sheets');
+        $query = Exam::withCount('sheets')->with('driveComponent');
 
         if ($request->filled('q')) {
             $q = trim((string) $request->input('q'));
