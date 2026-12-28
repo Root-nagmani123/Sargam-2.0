@@ -1651,10 +1651,11 @@ class ReportController extends Controller
                     : ($item->standard_cost ?? 0),
                 'purchase_amount' => $ledger['purchase_value'],
                 'sale_qty' => $ledger['sale_qty'],
+                // Sale is shown at the selling price on the vouchers, not at cost.
                 'sale_rate' => $ledger['sale_qty'] != 0
-                    ? $ledger['sale_value'] / $ledger['sale_qty']
-                    : $ledger['closing_rate'],
-                'sale_amount' => $ledger['sale_value'],
+                    ? $ledger['sale_price_value'] / $ledger['sale_qty']
+                    : 0,
+                'sale_amount' => $ledger['sale_price_value'],
                 'closing_qty' => $ledger['closing_qty'],
                 'closing_rate' => $ledger['closing_rate'],
                 'closing_amount' => $ledger['closing_value'],
@@ -1722,7 +1723,8 @@ class ReportController extends Controller
             ->where('kim.store_type', $kimStoreType)
             ->where('kim.issue_date', '<=', $toDate)
             ->when($storeIds !== [], fn ($q) => $q->whereIn('kim.store_id', $storeIds))
-            ->selectRaw('kii.item_subcategory_id as item_id, kim.issue_date as txn_date, SUM(kii.quantity - COALESCE(kii.return_quantity, 0)) as qty')
+            ->selectRaw('kii.item_subcategory_id as item_id, kim.issue_date as txn_date, SUM(kii.quantity - COALESCE(kii.return_quantity, 0)) as qty,
+                SUM((kii.quantity - COALESCE(kii.return_quantity, 0)) * COALESCE(kii.rate, 0)) as amount')
             ->groupBy('kii.item_subcategory_id', 'kim.issue_date')
             ->get();
 
@@ -1732,12 +1734,13 @@ class ReportController extends Controller
             ->where('svr.store_type', $kimStoreType)
             ->where('svi.issue_date', '<=', $toDate)
             ->when($storeIds !== [], fn ($q) => $q->whereIn('svr.store_id', $storeIds))
-            ->selectRaw('svi.item_subcategory_id as item_id, svi.issue_date as txn_date, SUM(svi.quantity - COALESCE(svi.return_quantity, 0)) as qty')
+            ->selectRaw('svi.item_subcategory_id as item_id, svi.issue_date as txn_date, SUM(svi.quantity - COALESCE(svi.return_quantity, 0)) as qty,
+                SUM((svi.quantity - COALESCE(svi.return_quantity, 0)) * COALESCE(svi.rate, 0)) as amount')
             ->groupBy('svi.item_subcategory_id', 'svi.issue_date')
             ->get();
 
         $days = [];
-        $empty = ['in_qty' => 0.0, 'in_value' => 0.0, 'sale_qty' => 0.0];
+        $empty = ['in_qty' => 0.0, 'in_value' => 0.0, 'sale_qty' => 0.0, 'sale_amount' => 0.0];
         foreach ($incoming as $row) {
             $day = &$days[(int) $row->item_id][(string) $row->txn_date];
             $day ??= $empty;
@@ -1750,6 +1753,7 @@ class ReportController extends Controller
                 $day = &$days[(int) $row->item_id][(string) $row->txn_date];
                 $day ??= $empty;
                 $day['sale_qty'] += (float) $row->qty;
+                $day['sale_amount'] += (float) $row->amount;
                 unset($day);
             }
         }
@@ -1780,6 +1784,8 @@ class ReportController extends Controller
             'opening_qty' => 0.0, 'opening_value' => 0.0, 'opening_rate' => $fallbackRate,
             'purchase_qty' => 0.0, 'purchase_value' => 0.0,
             'sale_qty' => 0.0, 'sale_value' => 0.0,
+            // Sales at the rate on the voucher (selling price); sale_value stays at cost so closing is right.
+            'sale_price_value' => 0.0,
         ];
         $rateOf = function () use (&$qty, &$value, &$rate, $fallbackRate) {
             return $qty != 0 ? $value / $qty : ($rate ?? $fallbackRate);
@@ -1827,6 +1833,9 @@ class ReportController extends Controller
                     $result['sale_qty'] = round($result['sale_qty'] + $day['sale_qty'], 4);
                     $result['sale_value'] += $saleValue;
                 }
+            }
+            if ($inPeriod) {
+                $result['sale_price_value'] += (float) ($day['sale_amount'] ?? 0);
             }
 
             if ($qty == 0) {
