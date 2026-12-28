@@ -161,8 +161,13 @@
                     <div class="row g-3">
                         <div class="col-12">
                             <label class="coe-form-label" for="smName">Scriber Name<span class="coe-req">*</span></label>
-                            <input type="text" id="smName" name="scriber_name" class="form-control coe-control"
-                                   maxlength="150" placeholder="eg. Atul Kumar" autocomplete="off" required>
+                            <select id="smName" name="employee_pk" class="form-select coe-control" required>
+                                <option value="">Select Scriber</option>
+                                @foreach ($employees as $employee)
+                                    <option value="{{ $employee['pk'] }}" data-name="{{ $employee['name'] }}"
+                                            data-phone="{{ $employee['phone'] }}" data-email="{{ $employee['email'] }}">{{ $employee['name'] }}{{ $employee['designation'] !== '' ? ' (' . $employee['designation'] . ')' : '' }}</option>
+                                @endforeach
+                            </select>
                         </div>
                         <div class="col-sm-6">
                             <label class="coe-form-label" for="smPhone">Phone Number<span class="coe-req">*</span></label>
@@ -292,10 +297,11 @@ $(function () {
     /* ── Add / Edit ──────────────────────────────────────────────────────── */
     var formModal = bootstrap.Modal.getOrCreateInstance(document.getElementById('smFormModal'));
     var $form = $('#smForm'), $submit = $('#smSubmit');
-    var $role = $('#smRole'), $status = $('#smStatus');
+    var $name = $('#smName'), $role = $('#smRole'), $status = $('#smStatus');
     var $modalBody = $('#smFormModal .modal-body');
     var busy = false;
 
+    $name.select2({ width: '100%', dropdownParent: $modalBody });
     [$role, $status].forEach(function ($s) {
         $s.select2({ width: '100%', dropdownParent: $modalBody, minimumResultsForSearch: Infinity });
     });
@@ -313,10 +319,43 @@ $(function () {
         $form.find('.is-invalid').removeClass('is-invalid');
     }
 
+    /* An edit shows the employee the saved name belongs to. When none (or more than one)
+       matches, the saved name itself is offered and kept. */
+    function setName(row) {
+        $name.find('option[value="saved"]').remove();
+        var value = '';
+        if (row) {
+            var $same = $name.find('option').filter(function () { return $(this).attr('data-name') === row.name; });
+            if ($same.length > 1) {
+                $same = $same.filter(function () { return $(this).attr('data-email') === row.email; });
+            }
+            if ($same.length === 1) {
+                value = $same.val();
+            } else {
+                $('<option value="saved"></option>').text(row.name)
+                    .attr({ 'data-name': row.name, 'data-phone': row.phone, 'data-email': row.email })
+                    .insertAfter($name.find('option').first());
+                value = 'saved';
+            }
+        }
+        $name.val(value).trigger('change.select2');
+    }
+
+    // Picking a name fills the phone and email from the employee record; both stay editable.
+    $name.on('select2:select', function () {
+        var $opt = $name.find('option:selected');
+        var picked = !!$name.val();
+        [['#smPhone', 'data-phone', 'phone number'], ['#smEmail', 'data-email', 'email ID']].forEach(function (f) {
+            var value = $opt.attr(f[1]) || '';
+            $(f[0]).val(value);
+            fieldError($(f[0]), picked && !value ? 'No valid ' + f[2] + ' in the employee record. Enter it here.' : '');
+        });
+    });
+
     function openForm(row) {
         clearErrors();
         $('#smPk').val(row ? row.id : '');
-        $('#smName').val(row ? row.name : '');
+        setName(row);
         $('#smPhone').val(row ? row.phone : '');
         $('#smEmail').val(row ? row.email : '');
         $role.val(row ? String(row.role) : '').trigger('change.select2');
@@ -339,7 +378,7 @@ $(function () {
     function validate() {
         var ok = true;
         var email = $.trim($('#smEmail').val());
-        ok = fieldError($('#smName'), $.trim($('#smName').val()) ? '' : 'Enter the scriber name.') && ok;
+        ok = fieldError($name, $name.val() ? '' : 'Select the scriber name.') && ok;
         ok = fieldError($('#smPhone'), /^[0-9]{10}$/.test($('#smPhone').val()) ? '' : 'Enter a 10-digit phone number.') && ok;
         ok = fieldError($('#smEmail'), !email ? 'Enter the email ID.' : (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? '' : 'Enter a valid email ID.')) && ok;
         ok = fieldError($role, $role.val() ? '' : 'Select the scriber role.') && ok;
@@ -348,7 +387,7 @@ $(function () {
 
     // Server field name => the control its 422 message belongs under.
     var FIELD_FOR = {
-        scriber_name: '#smName', phone_number: '#smPhone', email: '#smEmail',
+        employee_pk: '#smName', phone_number: '#smPhone', email: '#smEmail',
         scriber_role: '#smRole', remarks: '#smRemarks', active_inactive: '#smStatus'
     };
 
