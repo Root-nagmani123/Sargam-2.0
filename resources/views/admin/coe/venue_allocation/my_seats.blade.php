@@ -116,12 +116,12 @@
                             <div class="mes-map d-none">
                                 <div class="vsp-hall">
                                     <div class="vsp-hall-inner">
-                                        <div class="vsp-entrance"><i class="bi bi-arrow-down" aria-hidden="true"></i>ENTRANCE<i class="bi bi-arrow-down" aria-hidden="true"></i></div>
+                                        @include('admin.coe.partials.hall_marks', ['at' => 'top', 'layout' => $s['layout']])
                                         <div class="esp-blocks-row vsp-map"></div>
-                                        <div class="vsp-podium"><i class="bi bi-volume-up-fill" aria-hidden="true"></i>SPEAKER / PODIUM</div>
+                                        @include('admin.coe.partials.hall_marks', ['at' => 'bottom', 'layout' => $s['layout']])
                                     </div>
                                 </div>
-                                <div class="mes-map-note">Your desk is highlighted. Row A is nearest the podium.</div>
+                                <div class="mes-map-note">Your desk is highlighted.{{ $s['layout']['podium'] === 'bottom' ? ' Row A is nearest the podium.' : '' }}</div>
                             </div>
                         </article>
                     @endforeach

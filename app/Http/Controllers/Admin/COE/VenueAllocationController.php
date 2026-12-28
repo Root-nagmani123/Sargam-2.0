@@ -1712,7 +1712,8 @@ class VenueAllocationController extends Controller
                 : ($seats->contains('manual', true) ? 'Manually Adjusted' : 'System Generated'),
             'capacity' => (int) $room->capacity,
             // The hall to draw: the room's own layout (Room Master upload) or the fixed one.
-            'layout' => SeatLayout::build((int) $room->capacity, self::planGrid((int) $plan->pk, (int) $planVenue->venue_id)),
+            'layout' => SeatLayout::build((int) $room->capacity, self::planGrid((int) $plan->pk, (int) $planVenue->venue_id),
+                SeatLayout::marksOf((int) $planVenue->venue_id)),
             'laptop_seats' => $room->laptop_seats,
             'scriber_seats' => $room->scriber_seats,
             'seats' => $seats->values(),
@@ -2441,7 +2442,7 @@ class VenueAllocationController extends Controller
                 'scriber' => (bool) $r->requires_scriber,
                 // For the hall map: the room's shape and its marked desks; only this OT is placed.
                 'capacity' => (int) $r->capacity,
-                'layout' => SeatLayout::build((int) $r->capacity, $grid),
+                'layout' => SeatLayout::build((int) $r->capacity, $grid, SeatLayout::marksOf((int) $r->venue_id)),
                 'laptop_seats' => VenueSeatLayout::normalise(json_decode((string) $r->laptop_seats, true)),
                 'scriber_seats' => VenueSeatLayout::normalise(json_decode((string) $r->scriber_seats, true)),
             ];

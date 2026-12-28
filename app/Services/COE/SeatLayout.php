@@ -2,7 +2,9 @@
 
 namespace App\Services\COE;
 
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\IOFactory;
@@ -34,8 +36,9 @@ use PhpOffice\PhpSpreadsheet\Style\Fill;
  * ── The Excel ──
  * First sheet, drawn as the hall is seen in the plan (entrance on top, speaker at the
  * bottom). A desk is "D" or its label ("A01"); "L" / "A01 L" = laptop desk, "S" /
- * "A01 S" = scriber desk; an empty cell = no desk. Words (ENTRANCE, SPEAKER, a title) are
- * notes and are skipped; anything else is refused with its cell. Labels typed in the sheet
+ * "A01 S" = scriber desk; an empty cell = no desk. Words are notes and are skipped, except
+ * that ENTRANCE and SPEAKER / PODIUM say at which end of the hall each is drawn (above or
+ * below the desks; stored as "entrance" / "podium" = top | bottom, see marksOf()); anything else is refused with its cell. Labels typed in the sheet
  * are only for reading it: the labels used are worked out as above.
  */
 final class SeatLayout
@@ -65,19 +68,80 @@ final class SeatLayout
         'E' => [10, 7, 10], 'F' => [11, 7, 11], 'G' => [9, 7, 9], 'H' => [8, 7, 8],
     ];
 
+    /** Where the entrance and the podium are drawn when the sheet does not say. */
+    private const DEFAULT_MARKS = ['entrance' => 'top', 'podium' => 'bottom'];
+
+    /** The notes that place them: the cell starts with the word (a title may mention either). */
+    private const MARK_WORDS = ['entrance' => '/^\W*(ENTRANCE|ENTRY)\b/', 'podium' => '/^\W*(SPEAKER|PODIUM|DAIS|STAGE)\b/'];
+
     /** @var array<int, array{rows: ?array, at: ?string}> venue_id => stored layout, for one request */
     private static array $grids = [];
 
     /**
      * The layout to draw: {rows: [front first letters], blocks: [{letter, label, cols,
-     * seats: {row letter: [{number, label, row, col} | null, …]}}], custom} — the shape
+     * seats: {row letter: [{number, label, row, col} | null, …]}}], custom, entrance, podium} — the shape
      * CoeSeatMap.layout() returns. A desk's `row` + `col` is what the map writes on it.
+     *
+     * entrance / podium = 'top' | 'bottom', the end of the drawing each is at: $marks (the
+     * room's marksOf()) for a room's own layout, always top / bottom for the fixed hall.
      *
      * @param  list<string>|null  $grid
      */
-    public static function build(int $capacity, ?array $grid = null): array
+    public static function build(int $capacity, ?array $grid = null, array $marks = []): array
     {
-        return $grid ? self::fromGrid($grid) : self::fixed($capacity);
+        return $grid
+            ? self::fromGrid($grid) + self::cleanMarks($marks)
+            : self::fixed($capacity) + self::DEFAULT_MARKS;
+    }
+
+    /**
+     * Where a room's Excel draws the entrance and the podium. A layout uploaded before
+     * 2026-12-28 has no marks stored: they are read from its Excel, once (cached by file,
+     * whose name changes with every upload).
+     *
+     * @return array{entrance:string, podium:string}
+     */
+    public static function marksOf(int $venueId): array
+    {
+        if (isset(self::$marks[$venueId])) {
+            return self::$marks[$venueId];
+        }
+        $row = DB::table('coe_venue_seat_layouts')->where('venue_id', $venueId)->first(['layout_grid', 'layout_file']);
+        $stored = json_decode((string) $row?->layout_grid, true);
+        $marks = is_array($stored) ? $stored : [];
+
+        if ($marks && ! isset($marks['podium']) && $row->layout_file) {
+            $key = 'coe:seat_layout_marks:' . $row->layout_file;
+            $marks = Cache::get($key);
+            if (! is_array($marks)) {
+                $marks = [];
+                try {
+                    if (Storage::disk('local')->exists($row->layout_file)) {
+                        $marks = self::readExcel(Storage::disk('local')->path($row->layout_file))['marks'];
+                        Cache::put($key, $marks, now()->addDays(30));
+                    }
+                } catch (\Throwable $e) {
+                    report($e);   // the hall is still drawn, with the default ends
+                }
+            }
+        }
+
+        return self::$marks[$venueId] = self::cleanMarks($marks);
+    }
+
+    /** @var array<int, array{entrance:string, podium:string}> venue_id => marks, for one request */
+    private static array $marks = [];
+
+    private static function cleanMarks(array $marks): array
+    {
+        $clean = self::DEFAULT_MARKS;
+        foreach ($clean as $what => $default) {
+            if (in_array($marks[$what] ?? null, ['top', 'bottom'], true)) {
+                $clean[$what] = $marks[$what];
+            }
+        }
+
+        return $clean;
     }
 
     /** Seat number => label of a layout. @return array<int, string> */
@@ -152,10 +216,10 @@ final class SeatLayout
         return $rows;
     }
 
-    /** What layout_grid stores for $rows uploaded now. */
-    public static function encode(array $rows): string
+    /** What layout_grid stores for $rows (and readExcel()'s marks) uploaded now. */
+    public static function encode(array $rows, array $marks = []): string
     {
-        return json_encode(['at' => now()->format('Y-m-d H:i:s'), 'rows' => array_values($rows)]);
+        return json_encode(['at' => now()->format('Y-m-d H:i:s'), 'rows' => array_values($rows)] + self::cleanMarks($marks));
     }
 
     /** When the stored layout was uploaded (null for none, or one stored without a time). */
@@ -191,6 +255,7 @@ final class SeatLayout
     {
         self::$grids = [];
         self::$joined = [];
+        self::$marks = [];
     }
 
     /** layout_grid as stored (JSON {at, rows}, or a bare list) → a grid, or null. @return list<string>|null */
@@ -215,11 +280,11 @@ final class SeatLayout
     }
 
     /**
-     * Read an uploaded Excel: the grid (desks only) and the seat numbers of its laptop and
-     * scriber desks. Refuses (ValidationException on $field) a sheet that is empty, too big,
+     * Read an uploaded Excel: the grid (desks only), the seat numbers of its laptop and
+     * scriber desks, and which end of the hall the entrance and the podium are at. Refuses (ValidationException on $field) a sheet that is empty, too big,
      * or holds a cell that is neither a desk nor a note.
      *
-     * @return array{grid: list<string>, laptop: list<int>, scriber: list<int>}
+     * @return array{grid: list<string>, laptop: list<int>, scriber: list<int>, marks: array{entrance:string, podium:string}}
      */
     public static function readExcel(string $path, string $field = 'layout_file'): array
     {
@@ -234,11 +299,19 @@ final class SeatLayout
 
         $cells = [];
         $bad = [];
+        $words = [];   // entrance | podium => sheet row
         for ($r = 1; $r <= $lastRow; $r++) {
             for ($c = 1; $c <= $lastCol; $c++) {
                 $value = strtoupper(trim((string) $sheet->getCell(Coordinate::stringFromColumnIndex($c) . $r)->getCalculatedValue()));
                 if ($value === '') {
                     continue;
+                }
+                foreach (self::MARK_WORDS as $what => $pattern) {
+                    if (! isset($words[$what]) && preg_match($pattern, $value)) {
+                        $words[$what] = $r;
+
+                        continue 2;
+                    }
                 }
                 if (preg_match(self::DESK, $value, $m)) {
                     $mark = ($m[1] ?? '') !== '' ? $m[1] : (($m[3] ?? '') !== '' ? $m[3] : 'D');
@@ -264,6 +337,9 @@ final class SeatLayout
         if ($bottom - $top + 1 > self::MAX_ROWS * 2 || $right - $left + 1 > self::MAX_COLS) {
             throw ValidationException::withMessages([$field => 'The seating layout can be at most ' . self::MAX_ROWS . ' rows of desks by ' . self::MAX_COLS . ' columns.']);
         }
+
+        // Above the desks = top, below = bottom; beside them says nothing (the default end).
+        $ends = array_map(fn ($r) => $r < $top ? 'top' : ($r > $bottom ? 'bottom' : null), $words);
 
         // Lines with a desk, top to bottom (blank spacer lines between rows are dropped).
         $grid = [];
@@ -297,7 +373,7 @@ final class SeatLayout
             }
         }
 
-        return ['grid' => $grid, 'laptop' => $laptop, 'scriber' => $scriber];
+        return ['grid' => $grid, 'laptop' => $laptop, 'scriber' => $scriber, 'marks' => self::cleanMarks($ends)];
     }
 
     /**
@@ -362,10 +438,11 @@ final class SeatLayout
             'How to fill the seating layout (only the first sheet, "Layout", is read)',
             '',
             'The sample is Vivekanand Hall (188 desks). Draw your hall the same way, or change the sample:',
-            '- Entrance / back of the hall on top, the speaker / podium at the bottom. The bottom row of desks is row A.',
+            '- The bottom row of desks is row A. Write ENTRANCE and SPEAKER above or below the desks, where they are in',
+            '  the hall: the seating plan shows them at that end (left out: entrance on top, speaker at the bottom).',
             '- One cell = one desk: write its label (A01, F29 …) or just D. Leave a cell empty where there is no desk.',
             '- An empty column between desks is an aisle and splits the blocks (Left / Centre / Right).',
-            '- Blank lines between rows are fine. Words such as ENTRANCE or SPEAKER are notes and are skipped.',
+            '- Blank lines between rows are fine. Other words (a title) are notes and are skipped.',
             '- Laptop desk: write L, or the label with L (A01 L). Scriber desk: S, or the label with S (A01 S).',
             '',
             'Checked on upload:',

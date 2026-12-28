@@ -189,6 +189,46 @@ class CoeRoomSeatLayoutTest extends TestCase
         $this->assertSame('B-A01', VenueAllocationController::seatLabel(5, $this->venueId));
     }
 
+    public function test_the_entrance_and_podium_are_drawn_where_the_excel_puts_them(): void
+    {
+        $desks = [['D', 'D', 'D', 'D', 'D'], [], ['D', 'D', 'D', 'D', 'D']];
+        // Speaker above the desks (Ambedkar Hall); a title naming neither end; entrance below.
+        $top = array_merge([['Hall - SEATING PLAN (SPEAKER ON TOP)'], [null, null, 'SPEAKER'], []], $desks, [[], ['ENTRANCE']]);
+        $this->save(['layout_file' => $this->cells($top)])->assertOk();
+        SeatLayout::forget();
+        $this->assertSame(['entrance' => 'bottom', 'podium' => 'top'], SeatLayout::marksOf($this->venueId));
+
+        // An upload from before the ends were stored gets them from its saved Excel.
+        $layout = $this->layout();
+        $layout->forceFill(['layout_grid' => json_encode(['at' => now()->subHour()->format('Y-m-d H:i:s'), 'rows' => ['DDDDD', 'DDDDD']])])->save();
+        SeatLayout::forget();
+        $this->assertSame(['entrance' => 'bottom', 'podium' => 'top'], SeatLayout::marksOf($this->venueId));
+
+        // View, Edit and Print draw them at those ends.
+        $student = DB::table('student_master')->value('pk');
+        $course = DB::table('course_master')->value('pk');
+        if ($student === null || $course === null) {
+            $this->markTestSkipped('Needs a student and a course.');
+        }
+        $plan = DB::table('coe_seat_plans')->insertGetId(['course_master_pk' => $course, 'batch' => 2026,
+            'plan_name' => 'ZZ podium test ' . uniqid(), 'exam_date' => now()->addDays(3)->toDateString()]);
+        $room = DB::table('coe_seat_plan_venues')->insertGetId(['seat_plan_pk' => $plan, 'venue_id' => $this->venueId,
+            'seating_mode' => 1, 'display_order' => 1, 'created_date' => now()->addMinute()]);
+        DB::table('coe_seat_allocations')->insert(['seat_plan_pk' => $plan, 'student_master_pk' => $student,
+            'venue_id' => $this->venueId, 'seat_number' => 3]);
+        foreach (['show' => 'id="vspSeatMap"', 'edit' => 'id="espSeatMap"', 'print' => 'class="sp-blocks"'] as $page => $map) {
+            $this->actingAs($this->admin)->get(route('admin.coe.venue-allocation.' . $page, ['id' => $room]))->assertOk()
+                ->assertSeeInOrder(['SPEAKER / PODIUM', $map, 'ENTRANCE'], false);
+        }
+
+        // A sheet that names neither, and the fixed hall: entrance on top, podium at the bottom.
+        $pk = encrypt(BuildingFloorRoomMapping::where('room_name', $this->room['room_name'])->value('pk'));
+        $this->save(['pk' => $pk, 'layout_file' => $this->cells($desks)])->assertOk();
+        SeatLayout::forget();
+        $this->assertSame(['entrance' => 'top', 'podium' => 'bottom'], SeatLayout::marksOf($this->venueId));
+        $this->assertSame(['top', 'bottom'], [SeatLayout::build(10)['entrance'], SeatLayout::build(10)['podium']]);
+    }
+
     public function test_plans_made_before_the_upload_keep_their_hall_and_new_plans_follow_the_layout(): void
     {
         $student = DB::table('student_master')->value('pk');

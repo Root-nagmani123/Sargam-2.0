@@ -31,6 +31,7 @@
 .lss-map-empty       { font-size: 12px; color: var(--ds-ink-muted); padding: 1rem 0; }
 .lss-podium          { text-align: center; font-size: 10px; color: var(--ds-ink-muted);
                         margin-top: 4px; border-top: 1px solid #d0d9e8; padding-top: 3px; }
+.lss-podium--top     { margin: 0 0 6px; border-top: 0; padding: 0 0 3px; border-bottom: 1px solid #d0d9e8; }
 .lss-sep             { width: 6px; }
 .lss-count-badge     { display: inline-flex; align-items: center; gap: 4px; font-size: 12px;
                         background: var(--ds-surface-2); border: 1px solid var(--ds-line);
@@ -353,8 +354,8 @@ $(function () {
     /*
      * Drawn from CoeSeatMap.layout(capacity) (public/js/coe-seat-map.js) — the
      * numbering the seat allocator and Venue Allocation use, so data-seat is the
-     * real seat number. Row A is the front row by the podium, so rows are drawn
-     * back-to-front (podium at the bottom).
+     * real seat number. Row A is the bottom row. Entrance and podium go at the end
+     * the room's Excel draws them (layout.entrance / .podium), else top / bottom.
      */
     function buildSeatMap(container, onChange) {
         var $wrap = $(container);
@@ -381,11 +382,14 @@ $(function () {
             var rows = layout.rows.slice().reverse();
 
             $map = $('<div class="lss-map"></div>');
-            $map.append(
-                '<div class="lss-map-header">' +
-                '<i class="bi bi-arrow-down-short" aria-hidden="true"></i> ENTRANCE ' +
-                '<i class="bi bi-arrow-down-short" aria-hidden="true"></i></div>'
-            );
+            var entranceAt = layout.entrance || 'top', podiumAt = layout.podium || 'bottom';
+            var arrow = '<i class="bi bi-arrow-' + (entranceAt === 'top' ? 'down' : 'up') + '-short" aria-hidden="true"></i>';
+            var entrance = '<div class="lss-map-header">' + arrow + ' ENTRANCE ' + arrow + '</div>';
+            var podium = '<div class="lss-podium' + (podiumAt === 'top' ? ' lss-podium--top' : '') +
+                '"><i class="bi bi-speaker" aria-hidden="true"></i> SPEAKER / PODIUM</div>';
+            // The entrance is always the outer of the two.
+            if (entranceAt === 'top') { $map.append(entrance); }
+            if (podiumAt === 'top') { $map.append(podium); }
 
             var $blocks = $('<div class="lss-blocks"></div>').appendTo($map);
 
@@ -417,7 +421,8 @@ $(function () {
                 });
             });
 
-            $map.append('<div class="lss-podium"><i class="bi bi-speaker" aria-hidden="true"></i> SPEAKER / PODIUM</div>');
+            if (podiumAt === 'bottom') { $map.append(podium); }
+            if (entranceAt === 'bottom') { $map.append(entrance); }
             $wrap.append($map);
             onChange();
         }

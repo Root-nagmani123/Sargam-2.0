@@ -15,7 +15,7 @@ holds the laptop / scriber desks), three columns added by migration
 
 | Column | What |
 |---|---|
-| `layout_grid` | JSON `{"at": upload time, "rows": [...]}`; rows = strings, top = back of the hall, bottom = front row by the podium; `D` = desk, `.` = no desk |
+| `layout_grid` | JSON `{"at": upload time, "rows": [...], "entrance": "top"/"bottom", "podium": "top"/"bottom"}`; rows = strings as drawn in the sheet, bottom = row A; `D` = desk, `.` = no desk |
 | `layout_file` | the uploaded Excel, private `local` disk, `coe/room-layouts/{venue_id}/layout-<time>.xlsx` |
 | `layout_image` | unused (from the dropped image upload); cleared when a layout is uploaded or removed |
 
@@ -34,6 +34,13 @@ First sheet only (the template has a second sheet with the instructions):
   `SeatLayout::TEMPLATE_HALL` holds its desks per row.
 - Drawn as the plan is: entrance / back on top, speaker / podium at the bottom; the bottom
   row of desks is row A.
+- **ENTRANCE / SPEAKER (PODIUM, DAIS, STAGE)** above or below the desks say at which end of the
+  hall each is drawn (since 2026-12-28; e.g. Ambedkar Hall has its speaker on top, by row H).
+  Not in the sheet, or beside the desks: entrance on top, podium at the bottom, as the fixed
+  hall. The row letters do not move: the bottom row is always row A. Read through
+  `SeatLayout::marksOf($venueId)`; a layout uploaded before that date gets them from its saved
+  Excel (cached). Drawn by `partials/hall_marks` (View / Edit / My Exam Seat), the Print sheet
+  and the Laptop & Scriber Seats picker.
 - A desk = `D` or its label (`A01`); laptop desk = `L` or the label with L (`A01 L`,
   `A01-L`); scriber desk = `S` / `A01 S`; empty = no desk. Words (ENTRANCE, SPEAKER, a
   title, anything with a space) are notes and skipped; any other value is refused, naming
