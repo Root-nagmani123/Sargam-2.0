@@ -31,8 +31,9 @@
     <meta charset="utf-8">
     <title>Stock Purchase Details - OFFICER'S MESS LBSNAA MUSSOORIE</title>
     <style>
+        /* No "size: A4 portrait" here: mPDF misreads it and lays out ~1 row per page.
+           The paper size is set in ReportController::stockPurchaseDetailsPdf(). */
         @page {
-            size: A4 portrait;
             margin: 12mm 10mm 12mm 10mm;
         }
         * { box-sizing: border-box; }
@@ -219,7 +220,6 @@
     </style>
 </head>
 <body>
-    @php $grandTotalAmount = 0; $globalRowIndex = 0; @endphp
 
     {{-- Header --}}
     <div class="pdf-header">
@@ -277,84 +277,9 @@
         <span class="meta-label">Printed on:</span> {{ now()->format('d-m-Y H:i') }}
     </div>
 
-    {{-- Data table --}}
-    <table class="data-table">
-        <thead>
-            <tr>
-                <th class="col-item">Item</th>
-                <th class="col-code">Item Code</th>
-                <th class="col-unit text-end">Unit</th>
-                <th class="col-qty text-end">Quantity</th>
-                <th class="col-rate text-end">Rate</th>
-                <th class="col-tax text-end">Tax %</th>
-                <th class="col-tamt text-end">Tax Amt</th>
-                <th class="col-total text-end">Total</th>
-            </tr>
-        </thead>
-        <tbody>
-            @forelse($purchaseOrdersByVendor as $vendorGroup)
-                <tr class="vendor-hdr">
-                    <td colspan="8">VENDOR : {{ $vendorGroup['vendor_name'] }}</td>
-                </tr>
-                @php $vendorSectionTotal = 0; @endphp
-                @foreach($vendorGroup['orders'] as $order)
-                    @php
-                        $billSubtotal = 0;
-                        $billTaxTotal = 0;
-                    @endphp
-                    <tr class="bill-hdr">
-                        <td colspan="8">{{ $order->stockPurchaseReportBillLabel() }}</td>
-                    </tr>
-                    @foreach($order->items as $item)
-                        @php
-                            $qty = $item->quantity ?? 0;
-                            $rate = $item->unit_price ?? 0;
-                            $taxPercent = $item->tax_percent ?? 0;
-                            $subtotal = $qty * $rate;
-                            $taxAmount = round($subtotal * ($taxPercent / 100), 2);
-                            $total = $subtotal + $taxAmount;
-                            $billSubtotal += $subtotal;
-                            $billTaxTotal += $taxAmount;
-                            $grandTotalAmount += $total;
-                            $globalRowIndex++;
-                        @endphp
-                        <tr class="{{ $globalRowIndex % 2 === 0 ? 'item-row-alt' : 'item-row' }}">
-                            <td>{{ $item->itemSubcategory->item_name ?? $item->itemSubcategory->subcategory_name ?? $item->itemSubcategory->name ?? 'N/A' }}</td>
-                            <td>{{ $item->itemSubcategory->item_code ?? '—' }}</td>
-                            <td class="text-end">{{ $item->unit ?? '—' }}</td>
-                            <td class="text-end">{{ number_format($qty, 2) }}</td>
-                            <td class="text-end">₹{{ number_format($rate, 1) }}</td>
-                            <td class="text-end">{{ number_format($taxPercent, 2) }}%</td>
-                            <td class="text-end">₹{{ number_format($taxAmount, 2) }}</td>
-                            <td class="text-end">₹{{ number_format($total, 2) }}</td>
-                        </tr>
-                    @endforeach
-                    @php
-                        $billTotal = $billSubtotal + $billTaxTotal;
-                        $vendorSectionTotal += $billTotal;
-                    @endphp
-                    <tr class="bill-total">
-                        <td colspan="7" class="text-end">Bill Total:</td>
-                        <td class="text-end">₹{{ number_format($billTotal, 2) }}</td>
-                    </tr>
-                @endforeach
-                <tr class="vendor-total">
-                    <td colspan="7" class="text-end">Vendor Total ({{ $vendorGroup['vendor_name'] }}):</td>
-                    <td class="text-end">₹{{ number_format($vendorSectionTotal, 2) }}</td>
-                </tr>
-            @empty
-                <tr>
-                    <td colspan="8" class="text-center text-muted" style="padding:20px 6px;">No purchase details found</td>
-                </tr>
-            @endforelse
-
-            @if($grandTotalAmount > 0)
-                <tr class="grand-total">
-                    <td colspan="7" class="text-end">Grand Total:</td>
-                    <td class="text-end">₹{{ number_format($grandTotalAmount, 2) }}</td>
-                </tr>
-            @endif
-        </tbody>
-    </table>
+    {{-- The data table is not in this view. ReportController::stockPurchaseDetailsPdf()
+         writes it with mPDF in chunks (stock-purchase-details-pdf-rows), one WriteHTML()
+         call per chunk, so memory stays flat however many purchase lines the range has.
+         One table for the whole range ran Dompdf out of memory on a single month. --}}
 </body>
 </html>

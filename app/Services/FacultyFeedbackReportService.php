@@ -89,13 +89,7 @@ class FacultyFeedbackReportService
             ->where('tf.faculty_pk', $facultyPk)
             ->where('cm.active_inactive', 1)
             ->whereDate('cm.end_date', '>=', now()->toDateString())
-            ->where(function ($q) {
-                // Remark-only sessions store no ratings by design, so requiring a
-                // rating would silently drop them — facultyView() allows either.
-                $q->whereNotNull('tf.content')
-                    ->orWhereNotNull('tf.presentation')
-                    ->orWhereRaw("(tf.remark IS NOT NULL AND TRIM(tf.remark) <> '')");
-            })
+            ->where(fn ($q) => $this->ratedOrRemarked($q))
             ->groupBy(
                 'tf.topic_name',
                 'cm.pk',
@@ -207,6 +201,7 @@ class FacultyFeedbackReportService
              END SEPARATOR "|||") as remarks')
             )
             ->where('tf.is_submitted', 1)
+            ->where(fn ($q) => $this->ratedOrRemarked($q))
             ->whereIn('cm.pk', $accessibleIds);
 
         // Group on the determining keys only; the rest are functionally dependent on them
@@ -409,6 +404,20 @@ class FacultyFeedbackReportService
             'remarks' => $this->parseRemarks($item->remarks ?? ''),
             'raw_start_date' => $startDate ? $startDate->format('Y-m-d H:i:s') : null,
         ];
+    }
+
+    /**
+     * A submitted row counts as feedback only if it carries a rating or a remark. Remark-only
+     * sessions store no ratings by design, so requiring a rating would drop them. A row with
+     * neither is a session closed with no feedback (a faculty set to "none" on the session):
+     * it is not a feedback record. The dashboard card and the portal list share this rule so
+     * their counts agree.
+     */
+    private function ratedOrRemarked($query)
+    {
+        return $query->whereNotNull('tf.content')
+            ->orWhereNotNull('tf.presentation')
+            ->orWhereRaw("(tf.remark IS NOT NULL AND TRIM(tf.remark) <> '')");
     }
 
     private function percentageFromCounts(array $counts): float

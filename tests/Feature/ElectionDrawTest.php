@@ -75,6 +75,10 @@ class ElectionDrawTest extends TestCase
     {
         parent::setUp();
 
+        // These tests act on simulated dates days apart within one session; a real session
+        // would have idled out between them, which is not what they test.
+        $this->withoutMiddleware(\App\Http\Middleware\EnforceIdleLimit::class);
+
         config(['database.connections.election_probe' => ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '']]);
         $this->previousConnection = DB::getDefaultConnection();
         DB::setDefaultConnection('election_probe');
@@ -86,6 +90,7 @@ class ElectionDrawTest extends TestCase
             '2026_12_04_000017_create_election_nomination_tables.php',
             '2026_12_04_000020_create_election_draw_tables.php',
             '2026_12_04_000022_create_appointment_order_tables.php',
+            '2026_12_10_000031_create_election_meeting_schedule_table.php',
         ] as $file) {
             (include database_path('migrations/society/'.$file))->up();
         }
@@ -526,6 +531,49 @@ class ElectionDrawTest extends TestCase
         $this->assertSame(['Done', 'Kabir Singh'], [$kj->status, $kj->chief->name]);
     }
 
+    // ---- Reports: Nomination Summary (BRD Addendum v1.1 Feature H) ----------------------
+
+    public function test_the_nomination_summary_counts_each_house_and_post_and_shows_each_result(): void
+    {
+        $this->nominateAll();
+        $result = fn () => \App\Services\ClubSociety\NominationReport::list(self::FC, $this->kj, $this->postPk('Steward'))
+            ->items->mapWithKeys(fn ($r) => [explode(' ', $r->name)[0] => [$r->result, $r->note]]);
+
+        $summary = \App\Services\ClubSociety\NominationReport::summary(self::FC);
+        $cell = $summary->cells[$this->kj];
+        $this->assertSame([14, 4, 3, 1, 1], [
+            $cell->posts[$this->postPk('Steward')], $cell->posts[$this->postPk('Mess Representative')],
+            $cell->posts[$this->postPk('Society for Social Service Representative')],
+            $cell->posts[$this->postPk('House Journal Society Representative')], $cell->posts[$this->postPk('Alumni Association Representative')],
+        ]);
+        $this->assertSame([23, 21], [$cell->total, $cell->ots], 'Tanvi and Karan nominated for two posts each');
+        $this->assertSame([23, 21, 2, 0, 0], [$summary->cards->total, $summary->cards->ots, $summary->cards->twoPosts, $summary->cards->dnAdn, $summary->cards->peer]);
+        $this->assertSame(['Draw not run', null], $result()['Rohan']);
+
+        $run = $this->runStage1();
+        Draw::confirmChoice($run->pk, $this->pk('Tanvi'), $this->postPk('Mess Representative'), self::DN, null, 1);
+        Draw::runChief(self::FC, $this->kj, $this->meta(), 1);
+
+        $rows = $result();
+        $this->assertCount(14, $rows);
+        $this->assertSame(['Selected', 'Chief Steward'], $rows['Kabir']);
+        $this->assertSame(['Released', 'Selected, then kept Mess Representative'], $rows['Tanvi']);
+        $this->assertSame(['Selected', 'Next eligible woman (⅓ rule): takes the seat Tanvi Rao released'], $rows['Ishita']);
+        $this->assertSame('Not selected', $rows['Manav'][0]);
+
+        $list = \App\Services\ClubSociety\NominationReport::list(self::FC, $this->kj, $this->postPk('Steward'));
+        $this->assertSame([10, 14, 14, 5, 9, 14, 0, 0], [$list->cards->seats, $list->cards->nominations, $list->cards->ots,
+            $list->cards->women, $list->cards->men, $list->cards->self, $list->cards->peer, $list->cards->dnAdn]);
+        $this->assertSame('Mess Representative', $list->items->firstWhere('name', 'Tanvi Rao')->also);
+
+        $this->get(route('master.club.society.reports.index', ['course' => self::FC]))
+            ->assertOk()->assertSee('Nomination Summary')->assertSee('Kangchendjunga House')
+            ->assertSee(route('master.club.society.reports.nominations', ['course' => self::FC, 'house' => $this->kj, 'post' => $this->postPk('Steward')]));
+        $this->get(route('master.club.society.reports.nominations', ['course' => self::FC, 'house' => $this->kj, 'post' => $this->postPk('Steward')]))
+            ->assertOk()->assertSee('Kangchendjunga House · Steward')->assertSee('RND-FC101-KJ-01')->assertSee('Selected, then kept Mess Representative');
+        $this->get(route('master.club.society.reports.nominations', ['course' => self::FC, 'house' => 99999]))->assertNotFound();
+    }
+
     // ---- codes -----------------------------------------------------------------------
 
     public function test_run_codes_follow_course_and_house(): void
@@ -730,6 +778,74 @@ class ElectionDrawTest extends TestCase
             'order_date' => '2026-09-01', 'signed_by_employee_pk' => self::DN, 'signer_designation' => 'Director', 'intro' => '-',
         ]);
         $this->refused(fn () => Draw::runStage1(self::FC, $this->kj, $this->meta(), 1, true), 'appointment order of this course is published');
+    }
+
+    public function test_the_house_meeting_schedule_is_drafted_published_and_cancelled_and_each_house_is_told(): void
+    {
+        $admin = (new \App\Models\User())->forceFill(['pk' => 1, 'user_id' => 1, 'user_category' => 'E']);
+        $this->actingAs($admin)->withSession(['user_roles' => ['Super Admin']]);
+        $this->nominateAll(); // now 28/08/2026 10:00, nominations closed 27/08 22:30
+        $nd   = (int) DB::table('group_type_master_course_master_map')->where('group_name', 'Nanda Devi')->value('pk');
+        $save = fn (array $rows) => $this->post(route('master.election.draw.schedule.save', ['course' => self::FC]), ['schedule' => $rows]);
+        $bells = fn (string $title) => DB::table('notifications')->where('title', $title)->orderBy('receiver_user_id')->get();
+
+        // The meeting is after nominations close; a House filled in part is refused.
+        $save([$this->kj => ['venue' => 'Ambedkar Hall', 'date' => '2026-08-27', 'start' => '18:30', 'end' => '19:30']])
+            ->assertSessionHasErrors(["schedule.{$this->kj}.date" => 'Kangchendjunga: the meeting must be after nominations close (27/08/2026, 10:30 PM).']);
+        $save([$nd => ['venue' => 'Tagore Hall']])->assertSessionHasErrors(["schedule.{$nd}.date", "schedule.{$nd}.start", "schedule.{$nd}.end"]);
+        $save([$this->kj => ['venue' => 'Ambedkar Hall', 'date' => '2026-08-28', 'start' => '19:30', 'end' => '18:30']])
+            ->assertSessionHasErrors(["schedule.{$this->kj}.end" => 'Kangchendjunga: the end time must be after the start time.']);
+        $this->flushSession();
+        $this->withSession(['user_roles' => ['Super Admin']]);
+        $this->assertSame(0, DB::table('election_meeting_schedule')->count());
+
+        $save([$this->kj => ['venue' => 'Ambedkar Hall', 'date' => '2026-08-28', 'start' => '18:30', 'end' => '19:30'], $nd => ['venue' => '', 'date' => '', 'start' => '', 'end' => '']])
+            ->assertSessionHasNoErrors()->assertRedirect(route('master.election.draw.index', ['course' => self::FC]) . '#ndSchedule');
+        $this->assertSame(['DRAFT', 'Ambedkar Hall'], [DB::table('election_meeting_schedule')->value('status'), DB::table('election_meeting_schedule')->value('venue')]);
+        $this->assertSame(0, DB::table('notifications')->count(), 'a draft tells nobody');
+
+        $this->get(route('master.election.draw.index', ['course' => self::FC]))->assertOk()
+            ->assertSee('Stage 1 – House meetings')->assertSee('Publish Randomisation Schedule')
+            ->assertSee('This sends the schedule for Office Bearers – 101st FC to all OTs of the house and its DN/ADN through Sargam.')
+            ->assertSee('06:30 PM – 07:30 PM')->assertSee('No meeting is set yet for Nanda Devi, Namcha Barwa and Stok Kangri.')
+            ->assertSee('After publishing, the schedule can only be changed by cancelling and republishing.');
+
+        // Publish: every OT of the House and its DN and ADN get a bell.
+        $this->post(route('master.election.draw.schedule.publish', ['course' => self::FC]))->assertSessionHasNoErrors()
+            ->assertSessionHas('success', 'Schedule published for Kangchendjunga. The OTs of the House and the DN/ADN have been notified.');
+        $sent = $bells('House meeting scheduled');
+        $this->assertCount(count(self::OTS) + 2, $sent);
+        $this->assertSame([self::DN, self::ADN], $sent->where('module_name', 'ElectionScheduleStaff')->pluck('receiver_user_id')->map(fn ($p) => (int) $p)->values()->all());
+        $this->assertSame('Kangchendjunga House meeting to select office bearers, 101st FC: 28/08/2026, 06:30 PM – 07:30 PM at Ambedkar Hall. The randomisation is run at the meeting.', $sent->first()->message);
+        $this->assertSame(self::FC, (int) $sent->first()->reference_pk);
+
+        // Published is locked: a save leaves it as it is, and there is nothing left to publish.
+        $save([$this->kj => ['venue' => 'Tagore Hall', 'date' => '2026-08-29', 'start' => '10:00', 'end' => '11:00']])->assertSessionHasNoErrors();
+        $this->assertSame(['PUBLISHED', 'Ambedkar Hall'], [DB::table('election_meeting_schedule')->value('status'), DB::table('election_meeting_schedule')->value('venue')]);
+        $this->post(route('master.election.draw.schedule.publish', ['course' => self::FC]))->assertSessionHasErrors('schedule');
+        $this->flushSession();
+        $this->withSession(['user_roles' => ['Super Admin']]);
+
+        // Run Stage 1 starts from the published meeting.
+        $this->get(route('master.election.draw.index', ['course' => self::FC, 'house' => $this->kj]))->assertOk()
+            ->assertSee('value="2026-08-28T18:30"', false)->assertSee('Cancel Schedule');
+
+        // Cancel: back to draft, everyone told; then change and publish again.
+        $this->post(route('master.election.draw.schedule.cancel', ['course' => self::FC, 'house' => $this->kj]))->assertSessionHasNoErrors();
+        $this->assertSame('DRAFT', DB::table('election_meeting_schedule')->value('status'));
+        $this->assertCount(count(self::OTS) + 2, $bells('House meeting cancelled'));
+        $this->assertStringContainsString('on 28/08/2026, 06:30 PM – 07:30 PM at Ambedkar Hall is cancelled', $bells('House meeting cancelled')->first()->message);
+        $save([$this->kj => ['venue' => 'Tagore Hall', 'date' => '2026-08-28', 'start' => '17:00', 'end' => '18:00']])->assertSessionHasNoErrors();
+        $this->post(route('master.election.draw.schedule.publish', ['course' => self::FC]))->assertSessionHasNoErrors();
+        $this->assertCount(2 * (count(self::OTS) + 2), $bells('House meeting scheduled'));
+
+        // Once Stage 1 has run, the meeting is done: no cancelling.
+        $this->runStage1();
+        $this->post(route('master.election.draw.schedule.cancel', ['course' => self::FC, 'house' => $this->kj]))
+            ->assertSessionHasErrors(['schedule' => 'Kangchendjunga: Stage 1 has been run; its meeting cannot be cancelled.']);
+        $this->flushSession();
+        $this->withSession(['user_roles' => ['Super Admin']]);
+        $this->get(route('master.election.draw.index', ['course' => self::FC]))->assertOk()->assertSee('Stage 1 run')->assertDontSee('Cancel Schedule');
     }
 
     // ---- fixture ------------------------------------------------------------------------

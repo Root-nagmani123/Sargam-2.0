@@ -264,7 +264,7 @@ class DrawService
             ->where('n.course_master_pk', $coursePk)
             ->where('n.house_group_pk', $housePk)
             ->where('n.status', 'SUBMITTED')
-            ->get(['n.election_post_pk', 'n.nominee_student_pk', 's.first_name', 's.middle_name', 's.last_name', self::genderSql('s')]);
+            ->get(['n.election_post_pk', 'n.nominee_student_pk', 's.first_name', 's.middle_name', 's.last_name', 's.generated_OT_code', self::genderSql('s')]);
 
         $blocking = [];
         $warnings = [];
@@ -292,7 +292,7 @@ class DrawService
             }
 
             if ($min) {
-                $unknown = $rows->filter(fn ($r) => self::genderCode($r->gender) === '')->map(fn ($r) => NominationService::fullName($r));
+                $unknown = $rows->filter(fn ($r) => self::genderCode($r->gender) === '')->map(fn ($r) => NominationService::fullName($r) . ($r->generated_OT_code ? ' (' . $r->generated_OT_code . ')' : ''));
                 if ($unknown->isNotEmpty()) {
                     $warnings[] = "{$post->title}: gender is not recorded for " . $unknown->implode(', ') . '. The draw can still run; the ' . $label . ' cannot count them.';
                 }

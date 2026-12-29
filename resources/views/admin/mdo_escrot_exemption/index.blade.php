@@ -1351,7 +1351,7 @@ $(document).ready(function() {
                     $('#meeEditTimeTo').val(record.Time_to || '');
                     var facultyPks = (record.faculty_master_pks || []).map(String);
                     $('#meeEditFaculty').val(facultyPks).trigger('change');
-                    $('#meeEditStudentDisplay').text(record.student_name || '—');
+                    $('#meeEditStudentDisplay').text((record.student_name || '—') + (record.ot_code ? ' (' + record.ot_code + ')' : ''));
                     $('#meeEditCourseDisplay').text(record.course_name || '—');
                     toggleEditFaculty();
                     meeEditModal.show();

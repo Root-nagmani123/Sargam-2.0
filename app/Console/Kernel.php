@@ -28,6 +28,9 @@ class Kernel extends ConsoleKernel
         // Club/ Society nominations: expire requests left pending at the close, and
         // remind nominees 12 hours before it (BRD BR-D7).
         $schedule->command('club-society:nomination-sweep')->everyFifteenMinutes()->withoutOverlapping();
+
+        // Society Activities: the daily digest of new activities, when club_society.activity_digest is on.
+        $schedule->command('club-society:activity-digest')->dailyAt('18:00')->withoutOverlapping();
     }
 
     /**

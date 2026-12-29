@@ -84,10 +84,7 @@
             </form>
         @endif
 
-        <div class="d-flex justify-content-end mb-2">
-            <span class="on-sub me-2 align-self-center">Your house</span>
-            <span class="on-chip">{{ $b->house->house_name }}</span>
-        </div>
+        @include('club_society._your_house', ['yourHouseCourse' => $b->coursePk])
 
         {{-- D-11: updates for this OT since their last visit --}}
         @foreach ($updates as $update)

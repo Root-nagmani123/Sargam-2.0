@@ -1227,6 +1227,7 @@ $currentPath = $segments[1] ?? null;
                         $record['attendance_status'] = 'Present';
                         $record['exemption_type'] = 'Medical';
                         $record['exemption_document'] = $medicalExemption->Doc_upload;
+                        $record['exemption_pk'] = $medicalExemption->pk;
                         $record['exemption_comment'] = $medicalExemption->Description;
                     } else {
                         // Check MDO/Escort/Other duties
@@ -1329,6 +1330,7 @@ $currentPath = $segments[1] ?? null;
 
                                 if ($medicalExemption) {
                                     $record['exemption_document'] = $medicalExemption->Doc_upload;
+                                    $record['exemption_pk'] = $medicalExemption->pk;
                                     $record['exemption_comment'] = $medicalExemption->Description;
                                 }
                             }
@@ -1595,6 +1597,7 @@ $currentPath = $segments[1] ?? null;
                     $record['attendance_status'] = 'Present';
                     $record['exemption_type'] = 'Medical';
                     $record['exemption_document'] = $medicalExemption->Doc_upload;
+                    $record['exemption_pk'] = $medicalExemption->pk;
                     $record['exemption_comment'] = $medicalExemption->Description;
                 } else {
                     $timetableClassSession = optional($courseGroup->timetable)->class_session ?? null;
@@ -1663,6 +1666,7 @@ $currentPath = $segments[1] ?? null;
                         $medicalExemption = $findMedical($timetableDate, $currentCoursePk, optional($courseGroup->timetable)->class_session);
                         if ($medicalExemption) {
                             $record['exemption_document'] = $medicalExemption->Doc_upload;
+                            $record['exemption_pk'] = $medicalExemption->pk;
                             $record['exemption_comment'] = $medicalExemption->Description;
                         }
                         break;
@@ -1880,6 +1884,7 @@ $currentPath = $segments[1] ?? null;
                         $record['attendance_status'] = 'Present';
                         $record['exemption_type'] = 'Medical';
                         $record['exemption_document'] = $medicalExemption->Doc_upload;
+                        $record['exemption_pk'] = $medicalExemption->pk;
                         $record['exemption_comment'] = $medicalExemption->Description;
                     } else {
                         // Check MDO/Escort/Other duties
@@ -1997,6 +2002,7 @@ $currentPath = $segments[1] ?? null;
 
                                 if ($medicalExemption) {
                                     $record['exemption_document'] = $medicalExemption->Doc_upload;
+                                    $record['exemption_pk'] = $medicalExemption->pk;
                                     $record['exemption_comment'] = $medicalExemption->Description;
                                 }
                             }

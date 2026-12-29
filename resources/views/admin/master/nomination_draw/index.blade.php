@@ -1,6 +1,6 @@
 @extends('admin.layouts.master')
 
-@section('title', 'Nomination Randomisation')
+@section('title', 'Club and Society Result Drive')
 
 @push('styles')
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
@@ -43,7 +43,7 @@
 @endphp
 
 <div class="container-fluid nd-page">
-    <x-breadcrum title="Nomination Randomisation" />
+    <x-breadcrum title="Club and Society Result Drive" />
     <x-session_message />
 
     @if ($errors->any())
@@ -104,6 +104,8 @@
     @if (! $coursePk)
         <div class="nd-card p-4 text-center nd-sub">Set up Election Rules for a course first.</div>
     @else
+        @include('admin.master.nomination_draw._schedule')
+
         @php
             // A re-run is allowed until the appointment order is published; Stage 1 also stops once Stage 2 has run.
             $orderOpen  = ($order->status ?? null) !== 'PUBLISHED';

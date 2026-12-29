@@ -86,14 +86,20 @@ a.dropdown-item:focus-visible {
     box-shadow: var(--ds-focus-ring);
 }
 
-/* Table headers: quieter, more scannable enterprise look.
-   Intentionally gentle — only weight/colour/spacing, no size or
-   text-transform overrides, so existing table layouts are untouched. */
+/* Table headers: more scannable enterprise look.
+   Only weight/colour/spacing, no size or text-transform overrides,
+   so existing table layouts are untouched. */
 .table > thead > tr > th,
 .table > thead th {
-    font-weight: 600;
     letter-spacing: 0.01em;
     color: var(--ds-ink-muted);
+}
+
+/* Every table header in the ERP is bold, whatever weight a page's own CSS
+   gives it, so headers read clearly for everyone. Date pickers and calendars
+   keep their own weights: their <th> are weekday / month labels. */
+th:not(:is(.daterangepicker, .datepicker, .ui-datepicker, .fc, .dtp, .flatpickr-calendar, .bootstrap-datetimepicker-widget) th) {
+    font-weight: 700 !important;
 }
 
 /* Consistent control heights (kept gentle — min-height, not height) */

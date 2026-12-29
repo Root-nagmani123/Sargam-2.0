@@ -354,6 +354,10 @@ class ClaimWorkflowService
 
     public function markPaid(Claim $claim, $user, ?float $amount, ?string $remark): Claim
     {
+        if (! $this->permissions->has($user, Permission::MarkPaid)) {
+            throw new DomainException('You do not have permission to mark claims as paid.');
+        }
+
         return $this->guarded($claim, function (Claim $c) use ($user, $amount, $remark) {
             if ($c->status !== ClaimStatus::PendingAccounts) {
                 throw new DomainException('Only claims awaiting Accounts review can be marked paid.');

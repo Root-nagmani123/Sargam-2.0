@@ -53,9 +53,10 @@ class NoticeKnowledgeFeed
     /**
      * Notices created on $date (created_at) that carry a file and may be shared.
      *
-     * Display/expiry dates are deliberately not checked, so a past date still
-     * returns what was added that day even if it has since expired. Deactivated,
-     * personal and course-scoped notices stay out.
+     * The display date is deliberately not checked, so a past date still returns
+     * what was added that day. Notices that have expired (expiry_date before
+     * today) are left out, as are deactivated, personal and course-scoped ones;
+     * expiredBetween() lists the expired ones so ज्ञानकोश can withdraw them.
      *
      * @return \Illuminate\Support\Collection<int, object>
      */
@@ -68,11 +69,48 @@ class NoticeKnowledgeFeed
             ->where('n.created_at', '>=', $day)
             ->where('n.created_at', '<', $day->copy()->addDay())
             ->where('n.active_inactive', 1)
+            ->where(fn ($q) => $q->whereNull('n.expiry_date')->orWhere('n.expiry_date', '>=', Carbon::today()->toDateString()))
             ->whereNotNull('n.document')
             ->where('n.document', '<>', '')
             ->orderBy('n.pk')
             ->get()
             ->filter(fn ($notice) => $this->holdBackReason($notice, false) === null)
+            ->values();
+    }
+
+    /**
+     * Notices whose expiry_date (last day shown on Sargam) falls between $from
+     * and $to inclusive; $from null means no lower bound. The caller keeps $to
+     * before today, so every row returned has really expired.
+     *
+     * Active state and the file are not checked: a notice that expired and was
+     * later deactivated, or whose file was removed, must still be withdrawn.
+     * Personal and course-scoped notices were never served, so they stay out.
+     *
+     * @return \Illuminate\Support\Collection<int, array{external_id: string, title: string, expired_on: string}>
+     */
+    public function expiredBetween(?string $from, string $to)
+    {
+        $query = $this->noticeQuery()
+            ->whereNotNull('n.expiry_date')
+            ->where('n.expiry_date', '<=', $to)
+            ->whereNotNull('n.document')
+            ->where('n.document', '<>', '');
+        if ($from !== null) {
+            $query->where('n.expiry_date', '>=', $from);
+        }
+
+        $excludeTypes = config('knowledge.notices.exclude_types', []);
+        $includeCourse = (bool) config('knowledge.notices.include_course_notices');
+
+        return $query->orderBy('n.expiry_date')->orderBy('n.pk')->get()
+            ->reject(fn ($n) => in_array((string) $n->notice_type, $excludeTypes, true)
+                || (! empty($n->course_master_pk) && ! $includeCourse))
+            ->map(fn ($n) => [
+                'external_id' => $this->externalId((int) $n->pk),
+                'title' => trim((string) $n->notice_title),
+                'expired_on' => Carbon::parse($n->expiry_date)->toDateString(),
+            ])
             ->values();
     }
 

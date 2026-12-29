@@ -175,7 +175,7 @@
                                     <div class="mb-3" id="deduction_div" >
                                         <label class="form-label">Mark of Deduction</label>
                                         <input type="number" class="form-control" name="mark_of_deduction"
-                                            placeholder="Enter number of deduction" value="{{ $memo->mark_deduction_submit ?? '' }}">
+                                            placeholder="Enter number of deduction" value="{{ isOfficerTraineeUser() ? '' : ($memo->mark_deduction_submit ?? '') }}">
                                     </div>
                             </div>
                             

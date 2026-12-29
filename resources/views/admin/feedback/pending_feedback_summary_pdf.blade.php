@@ -217,6 +217,7 @@
         <thead>
          <tr>
             <th class="text-center" style="width: 40px;">S.No.</th>
+            <th class="text-center" style="width: 55px;">OT Code</th>
             <th class="text-start" style="min-width: 110px;">User Name</th>
             <th class="text-start" style="min-width: 130px;">Email</th>
             <th class="text-center" style="width: 70px;">Contact</th>
@@ -236,6 +237,7 @@
             @endphp
              <tr>
                 <td class="text-center">{{ $index + 1 }}</td>
+                <td class="text-center">{{ $student->ot_code ?? '—' }}</td>
                 <td class="text-start">{{ $student->user_name ?? '—' }}</td>
                 <td class="text-start">{{ $student->email ?? '—' }}</td>
                 <td class="text-center">{{ $student->contact_no ?? '—' }}</td>

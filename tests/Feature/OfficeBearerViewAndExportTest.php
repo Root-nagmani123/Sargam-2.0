@@ -70,15 +70,37 @@ class OfficeBearerViewAndExportTest extends TestCase
             ->assertDontSee('Copy to Next Course');
 
         $this->get(route('club.society.office.bearers.order.pdf', ['course' => self::FC, 'order' => $order->pk]))->assertOk()->assertHeader('Content-Type', 'application/pdf');
-        $this->get(route('club.society.office.bearers.print', ['course' => self::FC]))->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        // L-05: no download or print of the list for OTs.
+        $this->assertFalse(\Illuminate\Support\Facades\Route::has('club.society.office.bearers.print'));
+        $this->assertFalse(\Illuminate\Support\Facades\Route::has('club.society.office.bearers.download'));
+        $this->get('/club-society/office-bearers/' . self::FC . '/print')->assertNotFound();
+        $this->get('/club-society/office-bearers/' . self::FC . '/download/pdf')->assertNotFound();
+        $this->get('/club-society/office-bearers/' . self::FC . '/download/xlsx')->assertNotFound();
+        $this->get(route('club.society.office.bearers.index', ['course' => self::FC]))->assertOk()
+            ->assertDontSee('bi-printer', false)
+            ->assertDontSee('/club-society/office-bearers/' . self::FC . '/download', false);
+    }
 
-        // Download: the same list as a PDF file or as Excel.
-        $this->get(route('club.society.office.bearers.index', ['course' => self::FC]))
-            ->assertSee(route('club.society.office.bearers.download', ['course' => self::FC, 'format' => 'xlsx']), false);
-        $pdf = $this->get(route('club.society.office.bearers.download', ['course' => self::FC, 'format' => 'pdf']))->assertOk();
-        $this->assertStringStartsWith('attachment', $pdf->headers->get('content-disposition'));
-        $this->get(route('club.society.office.bearers.download', ['course' => self::FC, 'format' => 'xlsx']))->assertOk()->assertDownload();
-        $this->get(route('club.society.office.bearers.download', ['course' => self::FC, 'format' => 'csv']))->assertNotFound();
+    public function test_l01_the_ots_own_house_opens_by_default(): void
+    {
+        $this->publish();
+        $kj = $this->body('Kangchendjunga');
+        $nd = $this->body('Nanda Devi');
+        $this->assertNotSame($kj->pk, DB::table('election_body')->where('course_master_pk', self::FC)->orderBy('display_order')->orderBy('pk')->value('pk'));
+
+        // Dev is in Kangchendjunga: that tab opens, not the first one.
+        $this->actAsOt(self::DEV);
+        $this->get(route('club.society.office.bearers.index'))->assertOk()
+            ->assertSee('<h3 class="h6 fw-bold">Kangchendjunga</h3>', false);
+
+        // A tab the OT picks still opens.
+        $this->get(route('club.society.office.bearers.index', ['body' => $nd->pk]))->assertOk()
+            ->assertSee('<h3 class="h6 fw-bold">Nanda Devi</h3>', false);
+
+        // A body with no House Group is matched by name.
+        DB::table('election_body')->where('pk', $kj->pk)->update(['house_group_pk' => null]);
+        $this->get(route('club.society.office.bearers.index'))->assertOk()
+            ->assertSee('<h3 class="h6 fw-bold">Kangchendjunga</h3>', false);
     }
 
     public function test_an_ot_cannot_open_another_course_and_a_non_ot_is_refused(): void
@@ -91,8 +113,6 @@ class OfficeBearerViewAndExportTest extends TestCase
         $this->actAsOt(5001);
         $this->get(route('club.society.office.bearers.index'))->assertOk()->assertSee('not published yet')->assertDontSee('Yash Thakur');
         $this->get(route('club.society.office.bearers.index', ['course' => self::FC]))->assertOk()->assertDontSee('Yash Thakur');
-        $this->get(route('club.society.office.bearers.print', ['course' => self::FC]))->assertNotFound();
-        $this->get(route('club.society.office.bearers.download', ['course' => self::FC, 'format' => 'xlsx']))->assertNotFound();
         $this->get(route('club.society.office.bearers.order.pdf', ['course' => self::FC, 'order' => $order->pk]))->assertNotFound();
 
         $staff = (new User())->forceFill(['pk' => 1, 'user_id' => 1, 'user_category' => 'E']);

@@ -9,7 +9,7 @@
         </span>
         <div class="lh-sm overflow-hidden">
             <div class="fw-semibold text-dark text-truncate" style="font-size:0.9rem;">{{ trim((Auth::user()->first_name ?? '') . ' ' . (Auth::user()->last_name ?? '')) ?: (Auth::user()->name ?? 'User') }}</div>
-            <div class="header-profile-role text-truncate" style="font-size:0.78rem;">{{ Auth::user()->getRoleNames()->implode(', ') ?: 'Employee' }}</div>
+            <div class="header-profile-role text-truncate" style="font-size:0.78rem;">{{ auth_ot_code() ? 'OT Code: ' . auth_ot_code() : (Auth::user()->getRoleNames()->implode(', ') ?: 'Employee') }}</div>
         </div>
     </div>
 </li>

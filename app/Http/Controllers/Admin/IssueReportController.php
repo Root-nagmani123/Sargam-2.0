@@ -60,6 +60,11 @@ class IssueReportController extends Controller
         if ($reporterName === '') {
             $reporterName = $reporter->user_name ?? ('User #' . $report->reported_by);
         }
+        $otCode = DB::table('issue_reports')->where('id', $report->id)
+            ->value(DB::raw(IssueReport::reporterOtLabelSql()));
+        if ($otCode) {
+            $reporterName .= ' (' . $otCode . ')';
+        }
 
         return response()->json([
             'success' => true,
@@ -346,6 +351,7 @@ class IssueReportController extends Controller
                 'uc.first_name as reporter_first',
                 'uc.last_name  as reporter_last',
                 'uc.user_name  as reporter_username',
+                DB::raw(IssueReport::reporterOtCodeSql().' as reporter_ot_code'),
             ]);
 
         if ($statusFilter === 'active') {
@@ -386,6 +392,7 @@ class IssueReportController extends Controller
                 $i++;
                 $name  = trim(($r->reporter_first ?? '') . ' ' . ($r->reporter_last ?? ''));
                 if ($name === '') $name = $r->reporter_username ?? ('User #' . $r->reported_by);
+                if ($r->reporter_ot_code) $name .= ' (' . $r->reporter_ot_code . ')';
                 $label = in_array((int) $r->status, [IssueReport::STATUS_OPEN, IssueReport::STATUS_IN_PROGRESS])
                     ? 'Active' : 'Fixed Issue';
                 $row = [
@@ -478,13 +485,15 @@ class IssueReportController extends Controller
 
             try {
                 $senderId = (int) (Auth::user()->user_id ?? Auth::id() ?? 0);
-                $reporter = DB::table('user_credentials')->where('user_id', $senderId)
-                    ->first(['first_name', 'last_name', 'user_name']);
-                $reporterName = $reporter
-                    ? trim(($reporter->first_name ?? '') . ' ' . ($reporter->last_name ?? ''))
-                    : '';
+                // Name the signed-in login itself: its user_id can be shared with another login,
+                // and the OT code below belongs to this login, not to whichever one a lookup finds.
+                $sender = Auth::user();
+                $reporterName = trim(($sender->first_name ?? '') . ' ' . ($sender->last_name ?? ''));
                 if ($reporterName === '') {
-                    $reporterName = $reporter->user_name ?? ('User #' . $senderId);
+                    $reporterName = $sender->user_name ?? ('User #' . $senderId);
+                }
+                if ($otCode = auth_ot_code()) {
+                    $reporterName .= ' (' . $otCode . ')';
                 }
 
                 $adminUserIds = app(\App\Services\NotificationReceiverService::class)->getIssueReportAdminReceivers();

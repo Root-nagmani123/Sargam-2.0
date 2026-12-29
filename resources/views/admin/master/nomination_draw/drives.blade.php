@@ -1,6 +1,6 @@
 @extends('admin.layouts.master')
 
-@section('title', 'Nomination Randomisation')
+@section('title', 'Club and Society Result Drive')
 
 @push('styles')
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
@@ -28,7 +28,7 @@
 
 @section('setup_content')
 <div class="container-fluid nd-page">
-    <x-breadcrum title="Nomination Randomisation" />
+    <x-breadcrum title="Club and Society Result Drive" />
     <x-session_message />
 
     {{-- Figma 01: the workflow, Active / Archived, Download and Print. --}}

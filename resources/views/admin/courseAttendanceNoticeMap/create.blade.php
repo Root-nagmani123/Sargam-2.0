@@ -319,7 +319,8 @@
                 select.empty();
                 if (response.status && response.students && response.students.length > 0) {
                     $.each(response.students, function(i, student) {
-                        select.append('<option value="' + student.pk + '">' + student.display_name + '</option>');
+                        var label = $.trim(student.display_name || '') + (student.generated_OT_code ? ' (' + student.generated_OT_code + ')' : '');
+                        select.append($('<option>').val(student.pk).text(label));
                     });
                 } else {
                     select.append('<option value="" disabled>No defaulter students found</option>');

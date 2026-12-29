@@ -153,6 +153,28 @@
                         aria-pressed="{{ $isSelected ? 'true' : 'false' }}"
                         aria-current="{{ $isToday ? 'date' : 'false' }}">
                         <span class="day-number">{{ $d->day }}</span>
+                        @if($hasEvent)
+                        {{-- Hover card body; the title attribute above is only the fallback without Bootstrap. --}}
+                        <template class="calendar-peek-source">
+                            <div class="calendar-peek__date">{{ $d->format('D, d M Y') }}</div>
+                            @foreach($events[$iso] as $event)
+                            @php
+                            $peekType = ($event['type'] ?? '') === 'birthday' ? 'birthday' : ($event['holiday_type'] ?? 'gazetted');
+                            $peekTitle = trim($event['title'] ?? '');
+                            $peekDescription = trim($event['description'] ?? '');
+                            @endphp
+                            <div class="calendar-peek__item calendar-peek__item--{{ $peekType }}">
+                                <div class="calendar-peek__title">{{ $peekTitle }}</div>
+                                @if($peekDescription !== '' && $peekDescription !== $peekTitle)
+                                <div class="calendar-peek__description">{{ $peekDescription }}</div>
+                                @endif
+                                @if($peekType !== 'birthday')
+                                <span class="calendar-peek__tag">{{ ucfirst($peekType) }} Holiday</span>
+                                @endif
+                            </div>
+                            @endforeach
+                        </template>
+                        @endif
                         <span class="calendar-cell-events visually-hidden">
                             @if($hasEvent)
                                 @foreach($events[$iso] as $event)

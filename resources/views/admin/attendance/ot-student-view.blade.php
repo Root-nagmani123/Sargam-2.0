@@ -355,12 +355,15 @@
                         </td>
 
                         <td class="text-center text-nowrap px-4">
-                            @if($record['exemption_document'])
-                            <a href="{{ asset('storage/' . $record['exemption_document']) }}" target="_blank"
+                            {{-- Same rule as the document route (canOpenMedicalExemptionDocument). --}}
+                            @if($record['exemption_document'] && ! empty($record['exemption_pk']) && canOpenMedicalExemptionDocument($student_pk, $course_pk))
+                            <a href="{{ route('student.medical.exemption.document', encrypt($record['exemption_pk'])) }}" target="_blank" rel="noopener"
                                 class="btn btn-sm btn-outline-primary me-2" title="View Document"
                                 aria-label="View Exemption Document">
                                 <i class="bi bi-eye-fill"></i>
                             </a>
+                            @elseif($record['exemption_document'])
+                            <span class="text-muted small me-2">Attached</span>
                             @endif
 
                             @if($record['exemption_comment'])

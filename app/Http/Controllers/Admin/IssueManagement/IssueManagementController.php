@@ -1740,19 +1740,20 @@ class IssueManagementController extends Controller
                     'room' => $this->locationDisplayValue($row->room_name),
                 ];
             }
-        } elseif (!$issue->buildingMapping && !$issue->hostelMapping && ($issue->location === 'H' || $issue->location === 'R')) {
-            $row = DB::table('issue_log_hostel_map as m')
-                ->leftJoin('hostel_building_master as h', 'm.hostel_building_master_pk', '=', 'h.pk')
-                ->where('m.issue_log_management_pk', $issue->pk)
-                ->select('m.hostel_building_master_pk', 'm.floor_name', 'm.room_name', 'h.hostel_name', 'h.building_name')
+        } elseif ($issue->location === 'H' || $issue->location === 'R') {
+            // H and R both save into issue_log_hostel_map, but the ids in it point
+            // at different masters (see store()/getBuildings()/getFloors()):
+            //   H: building = hostel_building_master.pk, floor = hostel_building_floor_map.pk
+            //   R: building = estate_block_master.pk,    floor = estate_unit_sub_type_master.pk
+            // Resolve each against its own master so the names, not the ids, show.
+            $row = DB::table('issue_log_hostel_map')
+                ->where('issue_log_management_pk', $issue->pk)
+                ->select('hostel_building_master_pk', 'floor_name', 'room_name')
                 ->first();
             if ($row) {
-                $locationFallback = [
-                    'type' => $issue->location === 'H' ? 'hostel' : 'residential',
-                    'name' => trim($row->hostel_name ?? $row->building_name ?? '') ?: 'N/A',
-                    'floor' => $this->locationDisplayValue($row->floor_name),
-                    'room' => $this->locationDisplayValue($row->room_name),
-                ];
+                $locationFallback = $issue->location === 'H'
+                    ? $this->hostelLocationDisplay($row)
+                    : $this->residentialLocationDisplay($row);
             }
         }
 
@@ -2494,5 +2495,68 @@ class IssueManagementController extends Controller
             return 'N/A';
         }
         return (string) $value;
+    }
+
+    /**
+     * Hostel (H) location for the complaint view. The create form posts the
+     * hostel_building_floor_map pk as the floor, so a numeric floor that maps
+     * to a floor of the same building is shown by its name. Anything else
+     * (older rows that saved the floor label) is shown as saved.
+     */
+    private function hostelLocationDisplay(object $row): array
+    {
+        $buildingPk = $row->hostel_building_master_pk;
+        $building = $buildingPk !== null
+            ? DB::table('hostel_building_master')->where('pk', $buildingPk)->value('building_name')
+            : null;
+
+        $floor = $row->floor_name;
+        if ($buildingPk !== null && is_numeric($floor)) {
+            $floorName = DB::table('hostel_building_floor_map')
+                ->where('pk', (int) $floor)
+                ->where('hostel_building_master_pk', $buildingPk)
+                ->value('floor_name');
+            if (filled($floorName)) {
+                $floor = $floorName;
+            }
+        }
+
+        return [
+            'type' => 'hostel',
+            'name' => trim((string) ($building ?? '')) ?: 'N/A',
+            'floor' => $this->locationDisplayValue($floor),
+            'room' => $this->locationDisplayValue($row->room_name),
+        ];
+    }
+
+    /**
+     * Residential (R) location for the complaint view. The create form posts an
+     * estate_block_master pk as the building (saved in the column named
+     * hostel_building_master_pk) and an estate_unit_sub_type_master pk as the
+     * floor, so both are resolved against the estate masters.
+     */
+    private function residentialLocationDisplay(object $row): array
+    {
+        $blockPk = $row->hostel_building_master_pk;
+        $block = $blockPk !== null
+            ? DB::table('estate_block_master')->where('pk', $blockPk)->value('block_name')
+            : null;
+
+        $floor = $row->floor_name;
+        if (is_numeric($floor)) {
+            $unitSubType = DB::table('estate_unit_sub_type_master')
+                ->where('pk', (int) $floor)
+                ->value('unit_sub_type');
+            if (filled($unitSubType)) {
+                $floor = $unitSubType;
+            }
+        }
+
+        return [
+            'type' => 'residential',
+            'name' => trim((string) ($block ?? '')) ?: 'N/A',
+            'floor' => $this->locationDisplayValue($floor),
+            'room' => $this->locationDisplayValue($row->room_name),
+        ];
     }
 }

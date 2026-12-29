@@ -366,11 +366,12 @@
     <thead>
         <tr>
             <th class="text-center" width="3%">#</th>
-            <th width="15%">Student Name</th>
+            <th width="13%">Student Name</th>
+            <th class="text-center" width="6%">OT Code</th>
             <th width="13%">Course</th>
             <th class="text-center" width="6%">Given</th>
             <th class="text-center" width="6%">Not Given</th>
-            <th width="11%">Program</th>
+            <th width="7%">Program</th>
             <th width="12%">Session</th>
             <th width="11%">Faculty</th>
             <th class="text-center" width="7%">Date</th>
@@ -391,6 +392,7 @@
                         <br><span style="font-size:7px; color:#666; font-weight:normal;">{{ $student['email'] }}</span>
                     @endif
                 </td>
+                <td class="text-center">{{ $student['ot_code'] ?: '—' }}</td>
                 <td style="font-size:8px; font-weight:normal;">{{ $student['course_summary'] ?? '—' }}</td>
                 <td class="text-center"><span class="badge-given">{{ $student['feedback_given'] }}</span></td>
                 <td class="text-center"><span class="badge-not-given">{{ $student['feedback_not_given'] }}</span></td>
@@ -402,6 +404,7 @@
             {{-- Session detail rows --}}
             @foreach ($student['sessions'] as $session)
             <tr class="session-row">
+                <td></td>
                 <td></td>
                 <td></td>
                 <td></td>
