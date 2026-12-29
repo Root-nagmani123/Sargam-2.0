@@ -228,8 +228,9 @@ class StudentAttendanceListDataTable extends DataTable
 
     /**
      * Which status radio (Present=1 / Late=2 / Absent=3) shows as selected for
-     * this OT. Unlocked OTs with no record default to Present — unchanged from the
-     * original behaviour.
+     * this OT. Unlocked OTs with no record, or one saved as 0 (Not Marked), default
+     * to Present. A 0 row used to show nothing checked, so saving the sheet posted
+     * 0 again and the session could never become Marked.
      */
     protected function statusRadioSelected(int $studentId): int
     {
@@ -240,11 +241,10 @@ class StudentAttendanceListDataTable extends DataTable
         }
 
         $rec = $this->getSavedRecord($studentId);
-        if (!$rec) {
-            return 1; // No record yet → default Present.
+        $status = $rec ? (int) $rec->status : 0;
+        if ($status === 0) {
+            return 1; // Not marked yet → default Present.
         }
-
-        $status = (int) $rec->status;
 
         // Duty/exemption statuses (4=MDO, 5=Escort, 6=Medical, 7=Other) have no
         // radio of their own here, so show Present.
@@ -252,7 +252,7 @@ class StudentAttendanceListDataTable extends DataTable
             return 1;
         }
 
-        return $status; // 1/2/3, or 0 (nothing checked)
+        return $status; // 1/2/3
     }
 
     /**
