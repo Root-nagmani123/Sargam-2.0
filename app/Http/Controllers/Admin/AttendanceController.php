@@ -731,57 +731,21 @@ class AttendanceController extends Controller
         $cacheKey = ($row->group_pk ?? '') . '|' . ($row->Programme_pk ?? '') . '|' . ($row->timetable_pk ?? '');
 
         if (!array_key_exists($cacheKey, $markedCache)) {
-            $markedCache[$cacheKey] = $this->allGroupMembersMarked(
-                $row->group_pk,
-                $row->Programme_pk,
-                $row->timetable_pk,
-                $row->timetable?->START_DATE
-            );
+            $expectedCount = StudentCourseGroupMap::where(
+                'group_type_master_course_master_map_pk',
+                $row->group_pk
+            )->count();
+
+            $markedCount = CourseStudentAttendance::where([
+                'course_master_pk' => $row->Programme_pk,
+                'group_type_master_course_master_map_pk' => $row->group_pk,
+                'timetable_pk' => $row->timetable_pk,
+            ])->where('status', '!=', 0)->count();
+
+            $markedCache[$cacheKey] = $expectedCount > 0 && $markedCount === $expectedCount;
         }
 
         return (bool) ($markedCache[$cacheKey] ?? false);
-    }
-
-    /**
-     * True when every OT of the group who was due at the session has a saved status.
-     *
-     * Saved rows of OTs who have since left the group are ignored: they stay on
-     * record, so comparing plain row counts (651 saved vs 649 members) kept a fully
-     * marked session at "Not Marked" forever.
-     *
-     * OTs added to the group after the session day are not waited for, or adding one
-     * OT would turn every past session of the group back to "Not Marked". If the whole
-     * group was created after the session, all of its members count.
-     */
-    private function allGroupMembersMarked($groupPk, $coursePk, $timetablePk, $sessionDate): bool
-    {
-        $members = StudentCourseGroupMap::where('group_type_master_course_master_map_pk', $groupPk);
-
-        if ($sessionDate) {
-            $joinedInTime = (clone $members)
-                ->where('created_date', '<', Carbon::parse($sessionDate)->addDay()->startOfDay());
-            if ((clone $joinedInTime)->exists()) {
-                $members = $joinedInTime;
-            }
-        }
-
-        $memberCount = (clone $members)->distinct()->count('student_master_pk');
-        if ($memberCount === 0) {
-            return false;
-        }
-
-        // '0' as a STRING: status is an ENUM (see the note in save()).
-        $markedCount = CourseStudentAttendance::where([
-            'course_master_pk' => $coursePk,
-            'group_type_master_course_master_map_pk' => $groupPk,
-            'timetable_pk' => $timetablePk,
-        ])
-            ->where('status', '!=', '0')
-            ->whereIn('Student_master_pk', $members->select('student_master_pk'))
-            ->distinct()
-            ->count('Student_master_pk');
-
-        return $markedCount === $memberCount;
     }
 
     function markAttendanceView($group_pk, $course_pk, $timetable_pk)
@@ -806,7 +770,14 @@ $currentPath = $segments[1] ?? null;
             $dataTable = new StudentAttendanceListDataTable($group_pk, $course_pk, $timetable_pk);
 
             // Disable "Mark Attendance" when ALL students are already saved (status != 0)
-            $allMarked = $this->allGroupMembersMarked($group_pk, $course_pk, $timetable_pk, $courseGroup?->timetable?->START_DATE);
+            $expectedCount = StudentCourseGroupMap::where('group_type_master_course_master_map_pk', $group_pk)->count();
+            $markedCount = CourseStudentAttendance::where([
+                'course_master_pk' => $course_pk,
+                'group_type_master_course_master_map_pk' => $group_pk,
+                'timetable_pk' => $timetable_pk,
+            ])->where('status', '!=', 0)->count();
+
+            $allMarked = $expectedCount > 0 && $markedCount === $expectedCount;
 
             return $dataTable->render('admin.attendance.mark-attendance', [
                 'group_pk' => $group_pk,
