@@ -8,6 +8,14 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-29: Marksheets: View & Verify Selected opens any number of marksheets.** Tester (server): ticking a
+  whole course gave Apache's "Request-URI Too Long", as every ticked OT was in the address (about 500 OTs fit in
+  8190 characters). The ticked OTs are now posted as one comma-separated field `codes`
+  (`POST marksheet-generation/verify`, `marksheet-generation.verify-selected`, `MarksheetController::verifySelected()`;
+  opening signs nothing). Verify Document's Download / Print send `codes` too (one field per OT was cut off at
+  PHP's `max_input_vars`, 1000; `ots[]` still accepted). The GET page stays for a single marksheet (`?first=`). Signing
+  rules unchanged. Tests: `CoeMarksheetFlowTest::test_a_whole_course_is_opened_in_verify_document_by_post`.
+
 - **2026-12-29: Create & Self-Translate: the faculty writes and translates a new paper without Rajbhasha.**
   A second button beside Create Original Paper (which still goes to Rajbhasha, unchanged) on a paper not
   added yet (`faculty-question-paper/{paper}/self-create`, `selfCreate` / `storeSelfCreate`,

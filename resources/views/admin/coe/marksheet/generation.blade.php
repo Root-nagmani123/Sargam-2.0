@@ -185,7 +185,7 @@ $(function () {
     'use strict';
 
     var COL = { check: 0, sno: 1, roll: 3, course: 4, type: 7, result: 8, status: 11, action: 12 };
-    var VERIFY_URL = @json(route('admin.coe.marksheet-generation.verify'));
+    var VERIFY_URL = @json(route('admin.coe.marksheet-generation.verify-selected'));
 
     var dt = CoeGrid.init({
         table: '#mgTable',
@@ -288,8 +288,12 @@ $(function () {
             Swal.fire({ icon: 'warning', title: 'One drive at a time', text: 'Select marksheets of a single examination drive to verify together.' });
             return;
         }
-        var q = $.param({ sheet: sheets[0], ots: $rows.map(function () { return $(this).attr('data-code'); }).get() });
-        window.location.href = VERIFY_URL + '?' + q;
+        // Posted, not in the address: a whole course's OTs made it too long for Apache ("Request-URI Too Long").
+        $('<form method="POST" class="d-none">').attr('action', VERIFY_URL)
+            .append($('<input type="hidden" name="_token">').val('{{ csrf_token() }}'))
+            .append($('<input type="hidden" name="sheet">').val(sheets[0]))
+            .append($('<input type="hidden" name="codes">').val($rows.map(function () { return $(this).attr('data-code'); }).get().join(',')))
+            .appendTo(document.body).trigger('submit').remove();
     });
 });
 </script>

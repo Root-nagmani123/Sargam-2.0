@@ -70,8 +70,8 @@ $(function () {
         var $form = $('<form method="POST" class="d-none">').attr('action', EXPORT_URL.replace('__FORMAT__', format))
             .attr('target', format === 'print' ? '_blank' : '_self')
             .append($('<input type="hidden" name="_token">').val('{{ csrf_token() }}'))
-            .append($('<input type="hidden" name="sheet">').val(SHEET));
-        ALL.forEach(function (code) { $form.append($('<input type="hidden" name="ots[]">').val(code)); });
+            .append($('<input type="hidden" name="sheet">').val(SHEET))
+            .append($('<input type="hidden" name="codes">').val(ALL.join(',')));
         $form.appendTo(document.body).trigger('submit').remove();
     }
     $('#mvDownloadCsv').on('click', function () { exportAs('csv'); });

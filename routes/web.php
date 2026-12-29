@@ -2537,6 +2537,9 @@ Route::middleware(['auth'])->prefix('admin/coe')->name('admin.coe.')->group(func
             ->name('marksheet-generation.index');
         Route::get('marksheet-generation/verify', [\App\Http\Controllers\Admin\COE\MarksheetController::class, 'verify'])
             ->name('marksheet-generation.verify');
+        // View & Verify Selected: the ticked OTs in the body (`codes`); in the address a whole course is "Request-URI Too Long".
+        Route::post('marksheet-generation/verify', [\App\Http\Controllers\Admin\COE\MarksheetController::class, 'verifySelected'])
+            ->name('marksheet-generation.verify-selected');
         Route::post('marksheet-generation/publish', [\App\Http\Controllers\Admin\COE\MarksheetController::class, 'publish'])
             ->middleware('throttle:20,1')->name('marksheet-generation.publish');
         // Verify Document's Download (CSV / Excel / PDF) and Print: the marksheets on the page (POST sheet + ots[]).

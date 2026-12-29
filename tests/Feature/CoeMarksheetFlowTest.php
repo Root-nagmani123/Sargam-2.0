@@ -158,6 +158,30 @@ class CoeMarksheetFlowTest extends TestCase
         $this->assertSame([$row['code']], array_column($rows, 'code'));
     }
 
+    public function test_a_whole_course_is_opened_in_verify_document_by_post(): void
+    {
+        $row = $this->generated(true);
+        $this->verifiedByUdcAndAao($row);
+        $coe = $this->actingAs($this->coe());
+        // 3000 OTs: too long for an address, and more fields than PHP's max_input_vars if sent one by one.
+        $codes = implode(',', array_merge(range(900000001, 900002999), [$row['code']]));
+        $sent = ['sheet' => $row['sheet_key'], 'codes' => $codes];
+
+        $rows = $coe->post(route('admin.coe.marksheet-generation.verify-selected'), $sent)->assertOk()->viewData('rows');
+        $this->assertSame([$row['code']], array_column($rows, 'code'));
+        // Opening the page signs nothing.
+        $this->assertArrayNotHasKey('COE', Marksheet::where('marksheet_number', $row['number'])->first()->signed);
+
+        $csv = $coe->post(route('admin.coe.marksheet-generation.verify-export', ['format' => 'csv']), $sent)->assertOk()->streamedContent();
+        $this->assertStringContainsString('Total Records: 1', $csv);
+        $this->assertStringContainsString($row['number'], $csv);
+
+        $coe->post(route('admin.coe.marksheet-generation.verify-selected'), ['sheet' => $row['sheet_key'], 'codes' => '999999999'])->assertNotFound();
+        $coe->post(route('admin.coe.marksheet-generation.verify-selected'), ['sheet' => 'x', 'codes' => ''])->assertSessionHasErrors(['sheet', 'codes']);
+        // The list page posts its ticked rows there.
+        $coe->get(route('admin.coe.marksheet-generation.index'))->assertOk()->assertSee('name="codes"', false);
+    }
+
     public function test_export_gives_the_rows_the_page_sent_in_every_format(): void
     {
         $row = $this->generated();

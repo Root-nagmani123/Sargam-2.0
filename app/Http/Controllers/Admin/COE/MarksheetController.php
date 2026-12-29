@@ -44,18 +44,47 @@ class MarksheetController extends Controller
     {
         $sheetKey = (string) $request->query('sheet');
         $rows = $this->verifyRows($request, $sheetKey, $request->filled('first') ? null : (array) $request->query('ots', []), (string) $request->query('first'));
+
+        return $this->verifyPage($rows, $sheetKey);
+    }
+
+    /**
+     * Verify Document for View & Verify Selected (POST `sheet` + `codes`, comma-separated): any number
+     * of OTs, where the address of verify() is refused by Apache at about 500. Only opens the page.
+     */
+    public function verifySelected(Request $request)
+    {
+        $data = $request->validate([
+            'sheet' => ['required', 'string', 'regex:/^c?\d+$/'],
+            'codes' => ['required', 'string', 'max:300000'],
+        ]);
+
+        return $this->verifyPage($this->verifyRows($request, $data['sheet'], self::codes($data['codes'])), $data['sheet']);
+    }
+
+    private function verifyPage(array $rows, string $sheetKey)
+    {
         abort_if($rows === [], 404);
 
         return view('admin.coe.marksheet.verify', ['rows' => $rows, 'sheetKey' => $sheetKey]);
     }
 
+    /** OT codes sent as one comma-separated field: one field per OT is cut off at PHP's max_input_vars (1000). */
+    private static function codes(string $sent): array
+    {
+        return array_values(array_unique(array_filter(explode(',', $sent), fn ($c) => $c !== '')));
+    }
+
     /**
      * Verify Document's Download (CSV / Excel / PDF) and Print, in the Sargam master format (POST
-     * `sheet` + `ots[]`, the marksheets the page shows). Same rows as verify(): only those the user
+     * `sheet` + `codes`, comma-separated, or `ots[]`: the marksheets the page shows). Same rows as verify(): only those the user
      * may still sign (tester 2026-12-04: Download was the browser's print dialog, like Print).
      */
     public function exportVerify(Request $request, string $format)
     {
+        if (is_string($request->input('codes'))) {
+            $request->merge(['ots' => self::codes($request->input('codes'))]);
+        }
         $data = $request->validate([
             'sheet' => ['required', 'string', 'regex:/^c?\d+$/'],
             'ots' => ['required', 'array', 'min:1', 'max:5000'],
