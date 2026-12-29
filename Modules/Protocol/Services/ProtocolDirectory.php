@@ -15,8 +15,11 @@ class ProtocolDirectory
 {
     const APPROVER_ROLE = 'Protocol Approver';
 
+    /** Protocol is for employee logins only; user_id is unique only within a category */
+    const EMPLOYEE_CATEGORY = 'E';
+
     /**
-     * Non-student employees with the login (user_credentials pk) the module grants
+     * Employees with the login (user_credentials pk) the module grants
      * permissions to and recommends requests to. One row per employee.
      *
      * @return Collection { employee_pk, employee_name, mobile, designation_name, image_path, user_credentials_pk }
@@ -31,7 +34,7 @@ class ProtocolDirectory
                 }
             })
             ->leftJoin('designation_master as d', 'e.designation_master_pk', '=', 'd.pk')
-            ->where('uc.user_category', '!=', 'S')
+            ->where('uc.user_category', self::EMPLOYEE_CATEGORY)
             ->where('e.status', 1)
             ->select(
                 'e.pk as employee_pk',
@@ -61,6 +64,7 @@ class ProtocolDirectory
         // Keyed by the employee each login resolves to (pk, else a unique pk_old), so a
         // pk_old-keyed approver is listed under their own name; unresolvable logins are left out
         $approverPkByEmployee = User::whereHas('roles', fn ($q) => $q->where('name', self::APPROVER_ROLE))
+            ->where('user_category', self::EMPLOYEE_CATEGORY)
             ->orderBy('pk')
             ->get(['pk', 'user_id'])
             ->groupBy(fn (User $login) => (string) User::resolveEmployeePk($login->user_id))
@@ -97,10 +101,16 @@ class ProtocolDirectory
 
     /**
      * The employee_master pk a login acts as on the approval trail (staff, manager,
-     * requester): the same pk / unique pk_old rule. Null when it names nobody or is ambiguous.
+     * requester): the same pk / unique pk_old rule. Null when it names nobody or is ambiguous,
+     * and for every login that is not an employee's: its user_id can equal another person's
+     * employee number (PR #417 F-015).
      */
     public function employeePkFor(User $user): ?int
     {
+        if ($user->user_category !== self::EMPLOYEE_CATEGORY) {
+            return null;
+        }
+
         $employeePk = User::resolveEmployeePk($user->user_id);
 
         return $employeePk === null ? null : (int) $employeePk;

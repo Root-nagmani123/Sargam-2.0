@@ -447,6 +447,7 @@ function setMainGuest(selectedIndex) {
 }
 
 /* ---------- Vehicle legs ---------- */
+const ACADEMY_PLACES = @json($academyPlaces);
 function addVehicleLeg() {
   const i = vehicleLegIndex++;
   const tbody = document.getElementById('vehicleLegsTableBody');
@@ -465,9 +466,6 @@ function addVehicleLeg() {
     <td>
       <select name="vehicle[legs][${i}][academy_place]" class="form-select section-field" data-section="vehicle" required>
         <option value="">Select destination</option>
-        @foreach($academyPlaces as $academyPlace)
-        <option value="{{ $academyPlace }}">{{ $academyPlace }}</option>
-        @endforeach
       </select>
       <div class="invalid-feedback" data-err="vehicle.legs.${i}.academy_place"></div>
     </td>
@@ -513,6 +511,8 @@ function addVehicleLeg() {
     <td><textarea name="vehicle[legs][${i}][remarks]" class="form-control" rows="1"></textarea></td>
     <td class="text-center"><button type="button" class="remove-row-btn" onclick="this.closest('tr').remove()"><i class="bi bi-dash-circle"></i></button></td>
   `;
+  // Added as text: a place name must never be parsed as HTML or as part of the template literal
+  row.querySelector('select[name$="[academy_place]"]')?.append(...ACADEMY_PLACES.map(place => new Option(place, place)));
   tbody.appendChild(row);
   row.querySelectorAll('[data-point-select]').forEach(select => {
     select.addEventListener('change', () => updateOtherPointField(select));

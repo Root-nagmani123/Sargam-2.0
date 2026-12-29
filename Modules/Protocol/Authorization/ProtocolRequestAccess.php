@@ -5,6 +5,7 @@ namespace Modules\Protocol\Authorization;
 use App\Models\User;
 use Modules\Protocol\Entities\ProtocolRequest;
 use Modules\Protocol\Services\ApprovalService;
+use Modules\Protocol\Services\ProtocolDirectory;
 
 /**
  * Who may open or change a single ProtocolRequest reached by route-model binding.
@@ -24,9 +25,9 @@ final class ProtocolRequestAccess
      */
     public static function canView(User $user, ProtocolRequest $protocolRequest): bool
     {
-       if (self::owns($user, $protocolRequest)
-           || self::isAssignedEmployee($user, $protocolRequest)
-           || self::canManageDailyBooking($user, $protocolRequest)) {
+        if (self::owns($user, $protocolRequest)
+            || self::isAssignedEmployee($user, $protocolRequest)
+            || self::canManageDailyBooking($user, $protocolRequest)) {
             return true;
         }
 
@@ -36,7 +37,7 @@ final class ProtocolRequestAccess
         }
 
         return $user->can('protocol.protocol_requests')
-            && in_array($protocolRequest->request_type, app(ApprovalService::class)->allowedRequestTypes(), true);
+            && app(ApprovalService::class)->scopedQuery()->whereKey($protocolRequest->getKey())->exists();
     }
 
     /**
@@ -67,9 +68,9 @@ final class ProtocolRequestAccess
 
     private static function isAssignedEmployee(User $user, ProtocolRequest $protocolRequest): bool
     {
-        $employeeId = User::resolveEmployeePk($user->user_id);
+        $employeeId = app(ProtocolDirectory::class)->employeePkFor($user);
 
-        return $employeeId !== null && (int) $protocolRequest->employee_id === (int) $employeeId;
+        return $employeeId !== null && (int) $protocolRequest->employee_id === $employeeId;
     }
 
     private static function canManageDailyBooking(User $user, ProtocolRequest $protocolRequest): bool

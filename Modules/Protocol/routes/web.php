@@ -6,6 +6,7 @@ use Modules\Protocol\Http\Controllers\ManagerApprovalController;
 use Modules\Protocol\Http\Controllers\ProtocolRequestController;
 use Modules\Protocol\Http\Controllers\Admin\{AcademyFareMasterController,CaretakerMasterController,DailyVehicleBookingController,EmployeeBillReportController,PermissionController,VehicleMasterController,DriverMasterController,VehicleTypesController};
 use Modules\Protocol\Http\Controllers\CommonController;
+use Spatie\Permission\Middleware\RoleOrPermissionMiddleware;
 
 
 Route::group(['middleware' => ['web', 'auth'], 'prefix' => 'protocol', 'as' => 'protocol.'], function () {
@@ -41,8 +42,12 @@ Route::group(['middleware' => ['web', 'auth'], 'prefix' => 'protocol', 'as' => '
     */
 
     // Requests routes
+    // Approvers land here after deciding; ApprovalService limits them to requests recommended to them
+    Route::get('/all-requests', [ApprovalController::class, 'allRequests'])
+        ->middleware(RoleOrPermissionMiddleware::class . ':Protocol Approver|protocol.protocol_requests|protocol.recommended_booking')
+        ->name('requests.all');
+
     Route::middleware('can:protocol.protocol_requests')->group(function () {
-        Route::get('/all-requests', [ApprovalController::class, 'allRequests'])->name('requests.all');
         Route::post('/all-requests/{protocolRequest}/ticket-files', [ApprovalController::class, 'storeTicketFiles'])->name('requests.ticket-files.store');
         Route::post('/requests/{protocolRequest}/bill', [ApprovalController::class, 'saveBill'])->name('requests.bill.save');
         Route::group(['prefix' => 'approval','as' => 'approval.',], function () {

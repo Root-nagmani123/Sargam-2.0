@@ -58,7 +58,7 @@
           </div>
         </div>
 
-        {{-- Fetches from the route that rendered the page: recommended-booking holders cannot reach requests.all --}}
+        {{-- Fetches from the route that rendered the page, so Recommended Bookings stays locked to recommended --}}
         <div class="programme-dt-panel">
           <div class="table-responsive">
             <x-data-table.table

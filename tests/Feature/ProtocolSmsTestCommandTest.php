@@ -13,7 +13,7 @@ class ProtocolSmsTestCommandTest extends TestCase
         $sms->shouldReceive('isConfigured')->once()->andReturnTrue();
         $sms->shouldReceive('sendTemplate')
             ->once()
-            ->with('protocol_vehicle_assigned', '918057601819', \Mockery::on(function (array $replacements): bool {
+            ->with('protocol_vehicle_assigned', '919876543210', \Mockery::on(function (array $replacements): bool {
                 return $replacements['Recipient_Name'] === 'Protocol Test'
                     && $replacements['Request_Number'] === 'TEST-001'
                     && $replacements['Vehicle'] === 'Test Vehicle'
@@ -23,7 +23,7 @@ class ProtocolSmsTestCommandTest extends TestCase
             ->andReturnTrue();
         $sms->shouldReceive('sendTemplate')
             ->once()
-            ->with('protocol_request_rejected', '918057601819', \Mockery::on(function (array $replacements): bool {
+            ->with('protocol_request_rejected', '919876543210', \Mockery::on(function (array $replacements): bool {
                 return $replacements['Recipient_Name'] === 'Protocol Test'
                     && $replacements['Request_Number'] === 'TEST-001'
                     && ! array_key_exists('Purpose', $replacements);
@@ -31,7 +31,7 @@ class ProtocolSmsTestCommandTest extends TestCase
             ->andReturnTrue();
         $sms->shouldReceive('sendTemplate')
             ->once()
-            ->with('protocol_tickets_uploaded', '918057601819', \Mockery::on(function (array $replacements): bool {
+            ->with('protocol_tickets_uploaded', '919876543210', \Mockery::on(function (array $replacements): bool {
                 return $replacements['Recipient_Name'] === 'Protocol Test'
                     && $replacements['File_Count'] === 1
                     && $replacements['Request_Number'] === 'TEST-001';
@@ -39,7 +39,7 @@ class ProtocolSmsTestCommandTest extends TestCase
             ->andReturnTrue();
         $this->app->instance(GupshupSmsService::class, $sms);
 
-        $this->artisan('protocol:sms-test', ['--to' => '8057601819'])
+        $this->artisan('protocol:sms-test', ['--to' => '9876543210'])
             ->assertExitCode(0);
     }
 

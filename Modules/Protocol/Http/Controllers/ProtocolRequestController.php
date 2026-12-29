@@ -17,7 +17,7 @@ use Modules\Protocol\Entities\VehicleType;
 use Modules\Protocol\Entities\VehiclePassRequest;
 use Modules\Protocol\Http\Requests\{StoreCombinedRequest,UpdateCombinedRequest};
 use Modules\Protocol\Authorization\ProtocolRequestAccess;
-use App\Models\{CourseMaster,EmployeeMaster,User};
+use App\Models\{CourseMaster,EmployeeMaster};
 use Modules\Protocol\Entities\ProtocolRequestGuest;
 use Modules\Protocol\Services\{RequestService,ApprovalService,ProtocolDirectory};
 
@@ -36,7 +36,7 @@ class ProtocolRequestController extends Controller
         // Protocol Staff see the All Requests scope; employees see only their own requests
         $isStaff = Auth::user()->can('protocol.protocol_requests');
 
-        $employeeId = User::resolveEmployeePk(Auth::user()?->user_id);
+        $employeeId = $this->actingEmployeePk();
         $scoped = fn () => $isStaff
             ? $approvalService->scopedQuery()
             : ProtocolRequest::where(function ($query) use ($employeeId) {
@@ -224,6 +224,9 @@ class ProtocolRequestController extends Controller
 
             return redirect()->back()->withInput()->with('error', $message);
         }
+        // Staff book for someone else here, so the log needs the staff member's own employee record
+        abort_if($dailyBooking && $this->actingEmployeePk() === null, 403, 'Your login is not linked to a single employee record. Please contact the administrator.');
+
         $employeeID = $employee->pk;
         $employeeDept = $employee->department_master_pk;
 
@@ -418,16 +421,18 @@ class ProtocolRequestController extends Controller
             'current_stage' => 'Protocol Staff Review',
         ]);
 
-        $protocolRequest->logRaised();
+        $protocolRequest->logRaised($this->actingEmployeePk());
 
         return $protocolRequest;
     }
 
+    /** The employee behind the current login; null when it is not linked to a single one */
+    private function actingEmployeePk(): ?int
+    {
+        $employeePk = app(ProtocolDirectory::class)->employeePkFor(Auth::user());
 
-
-
-
-
+        return $employeePk === null ? null : (int) $employeePk;
+    }
 
     /**
      * Update a single ProtocolRequest (and its type-specific data).
@@ -453,10 +458,20 @@ class ProtocolRequestController extends Controller
             return $this->notPendingResponse($request);
         }
 
+        $actorEmployeePk = $this->actingEmployeePk();
+        abort_if(
+            $actorEmployeePk === null
+                && $protocolRequest->request_type === 'vehicle'
+                && (bool) $protocolRequest->requestable?->is_daily_booking
+                && Auth::user()->can('protocol.daily_vehicle_booking'),
+            403,
+            'Your login is not linked to a single employee record. Please contact the administrator.'
+        );
+
         $data = $request->validated();
 
         try {
-            $stillPending = DB::transaction(function () use ($data, $protocolRequest) {
+            $stillPending = DB::transaction(function () use ($data, $protocolRequest, $actorEmployeePk) {
                 // Re-read under a row lock: Protocol Staff may have decided it since the check above
                 $status = ProtocolRequest::whereKey($protocolRequest->getKey())->lockForUpdate()->value('status');
                 if ($status !== ProtocolRequest::STATUS_PENDING) {
@@ -538,7 +553,7 @@ class ProtocolRequestController extends Controller
                 $protocolRequest->touch();
                 $protocolRequest->logUpdated($decidedSiblings->isNotEmpty()
                     ? 'Guest and purpose details separated from ' . $decidedSiblings->implode(', ') . ', already processed.'
-                    : null);
+                    : null, $actorEmployeePk);
 
                 return true;
             });
@@ -665,6 +680,7 @@ class ProtocolRequestController extends Controller
             'book_if_waiting' => (bool) ($j['book_if_waiting'] ?? false),
             'payment_will_be_done_by' => $this->paymentValue($j, 'payment_will_be_done_by'),
             'remarks' => $j['remarks'] ?? null,
+            'meal_type' => $j['meal_type'] ?? null,
             'sort_order' => $index,
         ]);
     }

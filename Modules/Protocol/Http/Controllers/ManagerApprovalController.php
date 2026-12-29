@@ -74,7 +74,7 @@ class ManagerApprovalController extends Controller
         }
 
         return redirect()
-            ->route('protocol.manager.queue')
+            ->route('protocol.requests.all')
             ->with('success', $message);
     }
 }

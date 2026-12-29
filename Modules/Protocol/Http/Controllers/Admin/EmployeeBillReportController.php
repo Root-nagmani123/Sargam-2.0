@@ -123,7 +123,8 @@ class EmployeeBillReportController extends Controller
         $requests = ProtocolRequest::withFullRequestable()
             ->with(['employee.department', 'employeeDepartment', 'batch.guests', 'bill', 'vehicleDriver'])
             ->where('status', ProtocolRequest::STATUS_APPROVED)
-            ->whereIn('request_type', app(ApprovalService::class)->allowedRequestTypes())
+            // Same rows as this user's All Requests list
+            ->whereIn('id', app(ApprovalService::class)->scopedQuery()->select('id'))
             ->whereHas('bill', fn ($query) => $query->whereBetween('created_at', [$startDate, $endDate]))
             ->when(
                 ! empty($data['employee_id']),

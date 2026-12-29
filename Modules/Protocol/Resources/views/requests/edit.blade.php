@@ -190,7 +190,7 @@
       @endif
 
       <div class="invalid-feedback d-block mb-2" id="err_types" style="display:none !important;"></div>
-      @unless($dailyBooking)<div class="alert-hint mb-4" id="noTypeHint"><i class="bi bi-info-circle me-1"></i> Request type cannot be changed while editing. Purpose, escort, course team and guest details are shared with the other requests raised in the same submission.</div>@endunless
+      @unless($dailyBooking)<div class="alert-hint mb-4" id="noTypeHint"><i class="bi bi-info-circle me-1"></i> Request type cannot be changed while editing. Purpose, escort and guest details are shared with the other requests raised in the same submission.</div>@endunless
 
       <!-- ================= SHARED TOP FIELDS ================= -->
       <div class="row g-3 mb-4">
@@ -579,6 +579,7 @@ function setMainGuest(selectedIndex) {
 }
 
 /* ---------- Vehicle legs ---------- */
+const ACADEMY_PLACES = @json($academyPlaces);
 function addVehicleLeg(data = null) {
   const i = vehicleLegIndex++;
   const tbody = document.getElementById('vehicleLegsTableBody');
@@ -598,9 +599,6 @@ function addVehicleLeg(data = null) {
     <td>
       <select name="vehicle[legs][${i}][academy_place]" class="form-select section-field" data-section="vehicle">
         <option value="">Select Academy destination</option>
-        @foreach($academyPlaces as $academyPlace)
-        <option value="{{ $academyPlace }}">{{ $academyPlace }}</option>
-        @endforeach
       </select>
       <div class="invalid-feedback" data-err="vehicle.legs.${i}.academy_place"></div>
     </td>
@@ -644,6 +642,8 @@ function addVehicleLeg(data = null) {
     <td><textarea name="vehicle[legs][${i}][remarks]" class="form-control" rows="1"></textarea></td>
     <td class="text-center"><button type="button" class="remove-row-btn" onclick="this.closest('tr').remove()"><i class="bi bi-dash-circle"></i></button></td>
   `;
+  // Added as text: a place name must never be parsed as HTML or as part of the template literal
+  row.querySelector('select[name$="[academy_place]"]')?.append(...ACADEMY_PLACES.map(place => new Option(place, place)));
   tbody.appendChild(row);
   fillFields(row, `vehicle[legs][${i}]`, data);
   row.querySelectorAll('[data-point-select]').forEach(select => {

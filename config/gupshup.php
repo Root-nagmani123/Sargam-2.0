@@ -53,6 +53,7 @@ return [
     | (#alp#/#num# = 40 chars, #uro# = 120 chars) so a long name, step list, or
     | category can't push the rendered message past what the approved template
     | allows — GupshupSmsService::sendTemplate() truncates before sending.
+    | 'timeout' is the most seconds to wait for the gateway (30 when not set).
     */
     'templates' => [
 
@@ -146,6 +147,7 @@ return [
 
         'protocol_vehicle_assigned' => [
             'dlt_name' => 'protocol_vehicle_assigned',
+            'timeout' => 5,
             'dlt_template_id' => env('GUPSHUP_DLT_PROTOCOL_VEHICLE_ASSIGNED', '1477179688054803383'),
             'body' => 'Dear {Recipient_Name}, vehicle for protocol request {Request_Number} assigned. Vehicle: {Vehicle}, Driver: {Driver}, Mobile: {Driver_Mobile}. - LBSNAA',
             'max_lengths' => [
@@ -156,6 +158,7 @@ return [
 
         'protocol_request_rejected' => [
             'dlt_name' => 'protocol_request_rejected',
+            'timeout' => 5,
             'dlt_template_id' => env('GUPSHUP_DLT_PROTOCOL_REQUEST_REJECTED', '1477179688110856766'),
             'body' => 'Dear {Recipient_Name}, protocol request {Request_Number} has been rejected. Please contact Protocol Office for details. - LBSNAA',
             'max_lengths' => [
@@ -165,6 +168,7 @@ return [
 
         'protocol_tickets_uploaded' => [
             'dlt_name' => 'protocol_tickets_uploaded',
+            'timeout' => 5,
             'dlt_template_id' => env('GUPSHUP_DLT_PROTOCOL_TICKETS_UPLOADED', '1477179688124532826'),
             'body' => 'Dear {Recipient_Name}, {File_Count} ticket file(s) for protocol request {Request_Number} have been uploaded. Please log in to Sargam to view them. - LBSNAA',
             'max_lengths' => [

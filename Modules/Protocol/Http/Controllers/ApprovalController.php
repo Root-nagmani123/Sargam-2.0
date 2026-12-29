@@ -124,7 +124,11 @@ class ApprovalController extends Controller
             }
 
         $GuestHouse = BuildingMaster::orderBy('building_name', 'asc')->where('active_inactive', 1)->pluck('building_name', 'pk');
-        $caretakers = ProtocolCaretakerMaster::query()
+        // Keep the assigned caretaker available if they have since been deleted, so changing rooms does not clear them
+        $assignedCaretakerId = $protocolRequest->request_type === 'guesthouse' ? $protocolRequest->requestable?->caretaker_id : null;
+        $caretakers = ProtocolCaretakerMaster::withTrashed()
+            ->where(fn ($q) => $q->whereNull('deleted_at')
+                ->when($assignedCaretakerId, fn ($q) => $q->orWhere('id', $assignedCaretakerId)))
             ->orderBy('name')
             ->get(['id', 'name', 'mobile']);
        
@@ -141,7 +145,7 @@ class ApprovalController extends Controller
         $staffEmployeeId = app(ProtocolDirectory::class)->employeePkFor(Auth::user());
         abort_if($staffEmployeeId === null, 403, 'Your login is not linked to a single employee record. Please contact the administrator.');
 
-        DB::transaction(function () use ($data, $protocolRequest, $staffEmployeeId) {
+        $assignmentChanged = DB::transaction(function () use ($data, $protocolRequest, $staffEmployeeId) {
             $lockedRequest = ProtocolRequest::whereKey($protocolRequest->getKey())->lockForUpdate()->firstOrFail();
             abort_if(
                 $lockedRequest->status !== ProtocolRequest::STATUS_APPROVED
@@ -150,10 +154,11 @@ class ApprovalController extends Controller
                 'Only approved vehicle and guest house requests can be assigned.'
             );
 
-            $this->saveResourceAssignment($lockedRequest, $data, $staffEmployeeId);
+            return $this->saveResourceAssignment($lockedRequest, $data, $staffEmployeeId);
         });
 
-        if ($protocolRequest->request_type === 'vehicle') {
+        // Saving the same vehicle and driver again must not text the guest again
+        if ($protocolRequest->request_type === 'vehicle' && $assignmentChanged) {
             app(ProtocolSmsNotificationService::class)->vehicleAssigned($protocolRequest);
         }
 
@@ -293,14 +298,11 @@ class ApprovalController extends Controller
         if ($protocolRequest->request_type === 'vehicle' && $protocolRequest->requestable instanceof VehiclePassRequest) {
             $vehiclePass = $protocolRequest->requestable;
             $isDailyBooking = (bool) $vehiclePass->is_daily_booking;
-            $farePlace = $vehiclePass->legs->first()?->pickupLabel();
-            $fare = $isDailyBooking && $farePlace
-                ? DB::table('protocol_academy_fare_masters')->where('place', $farePlace)->first(['distance', 'one_way_price'])
-                : null;
+            $fare = $isDailyBooking ? $this->dailyBookingFare($vehiclePass) : null;
             $requestDetails += [
                 'is_daily_booking' => $isDailyBooking,
-                'fare_distance' => $fare?->distance,
-                'fare_amount' => $fare?->one_way_price,
+                'fare_distance' => $fare['distance'] ?? null,
+                'fare_amount' => $fare['amount'] ?? null,
             ];
         }
 
@@ -309,6 +311,28 @@ class ApprovalController extends Controller
             'request' => $requestDetails,
             'bill' => $billDetails,
         ]);
+    }
+
+    /**
+     * Fare master distance and price added up over every row of a daily booking; a place booked
+     * twice counts twice. Null when any place has no fare, so a partial total is never offered.
+     *
+     * @return array{distance: string, amount: string}|null
+     */
+    private function dailyBookingFare(VehiclePassRequest $vehiclePass): ?array
+    {
+        $fares = $vehiclePass->legs->map(fn ($leg) => DB::table('protocol_academy_fare_masters')
+            ->where('place', $leg->pickupLabel())
+            ->first(['distance', 'one_way_price']));
+
+        if ($fares->isEmpty() || $fares->contains(null)) {
+            return null;
+        }
+
+        return [
+            'distance' => number_format((float) $fares->sum('distance'), 2, '.', ''),
+            'amount' => number_format((float) $fares->sum('one_way_price'), 2, '.', ''),
+        ];
     }
 
     public function billPdf(ProtocolRequest $protocolRequest)
@@ -506,21 +530,24 @@ class ApprovalController extends Controller
                 ->with('success', $message . ' Assignment saved.');
         }
 
-        // Approvers cannot open All Requests
         return redirect()
-            ->route(Auth::user()->can('protocol.protocol_requests') ? 'protocol.requests.all' : 'protocol.manager.queue')
+            ->route('protocol.requests.all')
             ->with('success', $message);
     }
 
-    private function saveResourceAssignment(ProtocolRequest $protocolRequest, array $data, int $staffEmployeeId): void
+    /** @return bool whether a vehicle or driver detail was added or changed; always true for a guest house */
+    private function saveResourceAssignment(ProtocolRequest $protocolRequest, array $data, int $staffEmployeeId): bool
     {
+        $changed = true;
         if ($protocolRequest->request_type === 'vehicle') {
-            $protocolRequest->vehicleDriver()->updateOrCreate([], [
+            $assignment = $protocolRequest->vehicleDriver()->updateOrCreate([], [
                 'vehicle_no' => $data['vehicle_no'],
                 'vehicle_name' => trim((string) ($data['vehicle_name'] ?? '')) ?: 'NA',
                 'driver_name' => $data['driver_name'],
                 'driver_number' => trim((string) ($data['driver_number'] ?? '')) ?: 'NA',
             ]);
+            $changed = $assignment->wasRecentlyCreated
+                || $assignment->wasChanged(['vehicle_no', 'vehicle_name', 'driver_name', 'driver_number']);
         } else {
             $requestable = $protocolRequest->requestable;
             abort_if($requestable === null, 404, 'The guest house request details could not be found.');
@@ -557,6 +584,8 @@ class ApprovalController extends Controller
             'remarks' => null,
             'action_at' => now(),
         ]);
+
+        return $changed;
     }
 
     /**

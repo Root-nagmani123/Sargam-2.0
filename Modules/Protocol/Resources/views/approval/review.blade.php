@@ -15,9 +15,9 @@
     $directResourceApproval = $isPending
         && Auth::user()?->hasRole(config('protocol.roles.protocol_staff'))
         && in_array($protocolRequest->request_type, ['vehicle', 'guesthouse'], true);
-    // Approvers cannot open the staff lists
+    // The staff queue is closed to approvers
     $isStaffReviewer = Auth::user()->can('protocol.protocol_requests');
-    $backUrl = route($isStaffReviewer ? 'protocol.requests.all' : 'protocol.manager.queue');
+    $backUrl = route('protocol.requests.all');
   @endphp
   <div class="container-fluid protocol-page">
     <x-breadcrum
@@ -25,7 +25,7 @@
         :items="[
             'Home',
             ['label' => 'Protocol', 'url' => route('protocol.dashboard')],
-            ['label' => $isStaffReviewer ? 'Approval Queue' : 'Recommended to Me', 'url' => route($isStaffReviewer ? 'protocol.approval.queue' : 'protocol.manager.queue')],
+            ['label' => $isStaffReviewer ? 'Approval Queue' : 'All Requests', 'url' => route($isStaffReviewer ? 'protocol.approval.queue' : 'protocol.requests.all')],
             $protocolRequest->request_number,
         ]"
     />

@@ -18,6 +18,7 @@ class ProtocolRequestViewRuleTest extends TestCase
             $user = Mockery::mock(User::class);
             $user->shouldReceive('getKey')->andReturn($id);
             $user->shouldReceive('getAttribute')->with('user_id')->andReturn(null);
+            $user->shouldReceive('getAttribute')->with('user_category')->andReturn('E');
             $user->shouldReceive('can')->andReturn(false);
 
             $this->assertSame($expected, ProtocolRequestAccess::canView($user, $request));

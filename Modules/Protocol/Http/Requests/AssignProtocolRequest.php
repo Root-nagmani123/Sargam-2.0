@@ -47,6 +47,8 @@ class AssignProtocolRequest extends FormRequest
         $bookedRoomIds = $guestHouseRequest instanceof GuestHouseRequest
             ? $guestHouseRequest->bookedRoomIds()
             : [];
+        // A caretaker already on the request stays valid after being deleted from the master
+        $currentCaretakerId = $guestHouseRequest instanceof GuestHouseRequest ? $guestHouseRequest->caretaker_id : null;
 
         return [
             'assigned_guest_house' => [
@@ -68,7 +70,9 @@ class AssignProtocolRequest extends FormRequest
             'caretaker_id' => [
                 'nullable',
                 'integer',
-                Rule::exists('protocol_caretaker_masters', 'id')->whereNull('deleted_at'),
+                Rule::exists('protocol_caretaker_masters', 'id')->where(fn ($q) => $q->where(fn ($q) => $q
+                    ->whereNull('deleted_at')
+                    ->when($currentCaretakerId, fn ($q) => $q->orWhere('id', $currentCaretakerId)))),
             ],
         ];
     }

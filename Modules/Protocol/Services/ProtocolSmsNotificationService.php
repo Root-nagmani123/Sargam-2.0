@@ -26,7 +26,8 @@ class ProtocolSmsNotificationService
 
             $this->notifyRecipients($protocolRequest, 'protocol_vehicle_assigned', [
                 'Request_Number' => $protocolRequest->request_number,
-                'Vehicle' => trim($assignment->vehicle_name.' '.$assignment->vehicle_no),
+                // Number first: the template cuts this field at 40 characters
+                'Vehicle' => trim($assignment->vehicle_no.($assignment->vehicle_name === 'NA' ? '' : ' '.$assignment->vehicle_name)),
                 'Driver' => $assignment->driver_name,
                 'Driver_Mobile' => $driverNumber,
             ]);

@@ -77,7 +77,7 @@ class ProtocolRequestWorkflowTest extends TestCase
 
         $this->actingAs($manager)
             ->post(route('protocol.manager.decide', $request), ['decision' => 'approve', 'remarks' => 'test'])
-            ->assertRedirect(route('protocol.manager.queue'));
+            ->assertRedirect(route('protocol.requests.all'));
 
         $request->refresh();
         $this->assertSame(ProtocolRequest::STATUS_APPROVED, $request->status);
@@ -109,7 +109,7 @@ class ProtocolRequestWorkflowTest extends TestCase
 
         $this->actingAs($manager)
             ->post(route('protocol.manager.decide', $request), ['decision' => 'reject', 'remarks' => 'Dates clash with the convocation'])
-            ->assertRedirect(route('protocol.manager.queue'));
+            ->assertRedirect(route('protocol.requests.all'));
         $request->refresh();
         $this->assertSame(ProtocolRequest::STATUS_REJECTED, $request->status);
         $this->assertSame('Dates clash with the convocation', $this->lastLog($request)->remarks);
@@ -155,7 +155,7 @@ class ProtocolRequestWorkflowTest extends TestCase
 
         $this->actingAs($approver)
             ->post(route('protocol.manager.decide', $request), ['decision' => 'approve'])
-            ->assertRedirect(route('protocol.manager.queue'));
+            ->assertRedirect(route('protocol.requests.all'));
 
         $request->refresh();
         $this->assertSame($approverEmployeePk, (int) $request->decided_by_id);
@@ -184,6 +184,7 @@ class ProtocolRequestWorkflowTest extends TestCase
                 'guests' => [['salutation' => 'Mr.', 'guest_name' => 'Edited Guest', 'sex' => 'Male', 'mobile_no' => '9876543210']],
                 'ticket' => ['journeys' => [[
                     'id' => $journey->id,
+                    'meal_type' => $meal = array_key_first(\Modules\Protocol\Entities\TicketRequest::mealTypes()),
                     'origin' => 'Delhi',
                     'destination' => 'Dehradun',
                     'ticket_type' => 'Rail',
@@ -201,6 +202,7 @@ class ProtocolRequestWorkflowTest extends TestCase
         $this->assertNotSame((int) $sharedBatch->id, (int) $request->batch_id);
         $this->assertSame(['Edited Guest'], $request->batch->guests()->pluck('guest_name')->all());
         $this->assertSame('updated', $this->lastLog($request)->action);
+        $this->assertSame($meal, $journey->fresh()->meal_type);
     }
 
     public function test_a_request_cannot_be_recommended_to_someone_off_the_approver_list(): void
@@ -235,6 +237,7 @@ class ProtocolRequestWorkflowTest extends TestCase
 
         $login = new User();
         $login->user_id = $employee->pk_old;
+        $login->user_category = 'E';
 
         $this->assertSame((string) $employee->pk, (string) app(ProtocolDirectory::class)->employeeFor($login)?->pk);
     }

@@ -321,29 +321,41 @@ class ProtocolRequest extends Model
     /**
      * Called once, right after creation, to record the "Raised" log entry.
      */
-    public function logRaised(): void
+    public function logRaised(?int $actorEmployeeId = null): void
     {
         $this->logs()->create([
             'action' => 'raised',
-            'action_by_id' => $this->employee_id,
-            'action_by_role' => 'Employee',
+            ...$this->logActor($actorEmployeeId),
             'remarks' => null,
             'action_at' => $this->created_at ?? now(),
         ]);
     }
 
     /**
-     * Records an employee edit on the timeline.
+     * Records an edit on the timeline.
      */
-    public function logUpdated(?string $remarks = null): void
+    public function logUpdated(?string $remarks = null, ?int $actorEmployeeId = null): void
     {
         $this->logs()->create([
             'action' => 'updated',
-            'action_by_id' => $this->employee_id,
-            'action_by_role' => 'Employee',
+            ...$this->logActor($actorEmployeeId),
             'remarks' => $remarks,
             'action_at' => now(),
         ]);
+    }
+
+    /**
+     * Who a raise or edit is logged under: the acting employee, as Protocol Staff when they
+     * act for someone else (daily bookings). Without an actor it is the named employee.
+     */
+    private function logActor(?int $actorEmployeeId): array
+    {
+        $actsForAnother = $actorEmployeeId !== null && $actorEmployeeId !== (int) $this->employee_id;
+
+        return [
+            'action_by_id' => $actorEmployeeId ?? $this->employee_id,
+            'action_by_role' => $actsForAnother ? 'Protocol Staff' : 'Employee',
+        ];
     }
 
     /*
