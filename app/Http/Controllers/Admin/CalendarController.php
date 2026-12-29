@@ -4719,9 +4719,11 @@ class CalendarController extends Controller
 
         $sectors      = SectorMaster::query()->active()->get(['pk', 'sector_name']);
         $facultyRoles = ['Teaching', 'Sectional', 'Administration'];
+        $markedGroups = $this->groupsWithMarkedAttendance($event);
 
         return view('admin.calendar.edit-event', compact(
             'event',
+            'markedGroups',
             'courseMaster',
             'facultyMaster',
             'subjects',
@@ -4732,6 +4734,28 @@ class CalendarController extends Controller
             'returnFilters',
             'returnUrl'
         ));
+    }
+
+    /**
+     * Current groups of the session that already have attendance marked: group pk => OTs.
+     *
+     * Attendance is saved against the group, so removing one of these groups from the
+     * session hides its attendance. The edit page asks for confirmation first.
+     *
+     * @return array<int, int>
+     */
+    private function groupsWithMarkedAttendance(CalendarEvent $event): array
+    {
+        return DB::table('course_student_attendance')
+            ->where('timetable_pk', $event->pk)
+            ->where('course_master_pk', $event->course_master_pk)
+            ->where('status', '!=', '0') // a string: status is an ENUM
+            ->whereIn('group_type_master_course_master_map_pk', CourseGroupTimetableMapping::where('timetable_pk', $event->pk)->select('group_pk'))
+            ->groupBy('group_type_master_course_master_map_pk')
+            ->selectRaw('group_type_master_course_master_map_pk as group_pk, COUNT(DISTINCT Student_master_pk) as ots')
+            ->pluck('ots', 'group_pk')
+            ->map(fn ($n) => (int) $n)
+            ->all();
     }
 
     protected function guestTaClaimReturnFilters(array $input): ?array
@@ -4790,6 +4814,16 @@ class CalendarController extends Controller
         $facultyDetails = $this->buildFacultyDetails($request);
 
         $event = CalendarEvent::findOrFail($id);
+
+        // Attendance may have been marked after the edit page was opened, so the page's
+        // own warning is not enough. The reloaded page has the current counts and asks.
+        $removed = array_diff_key($this->groupsWithMarkedAttendance($event), array_flip($request->type_names));
+        if ($removed && ! $request->boolean('confirm_group_change')) {
+            throw ValidationException::withMessages([
+                'type_names' => 'Attendance of ' . array_sum($removed) . ' OT(s) is already marked for the group you are removing. Nothing was saved. Submit again to confirm the change.',
+            ]);
+        }
+
         $event->course_master_pk          = $request->Course_name;
         $event->subject_master_pk         = $request->subject_name;
         $event->subject_module_master_pk  = $request->subject_module;

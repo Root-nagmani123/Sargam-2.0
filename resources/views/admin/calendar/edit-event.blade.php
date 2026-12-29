@@ -26,6 +26,8 @@
 
     <form id="editEventForm" method="POST" action="{{ route('calendar.event.update', encrypt($event->pk)) }}" novalidate>
         @csrf
+        {{-- Set to 1 once the user confirms removing a group with marked attendance. --}}
+        <input type="hidden" name="confirm_group_change" id="confirm_group_change" value="0">
         @foreach (($returnFilters ?? []) as $key => $value)
             <input type="hidden" name="return_{{ $key }}" value="{{ $value }}">
         @endforeach
@@ -751,13 +753,47 @@
     }
 
     /* ---------------- Validation: at least one group name ---------------- */
+    // Current groups with attendance already marked: {group pk: number of OTs}.
+    const markedGroups = {!! \Illuminate\Support\Js::from((object) $markedGroups) !!};
+    let groupChangeConfirmed = false;
+
     document.getElementById('editEventForm').addEventListener('submit', function (e) {
+        const form = this;
         const anyName = typeNameContainer.querySelector('input[name="type_names[]"]:checked');
         if (!anyName) {
             e.preventDefault();
             typeNameContainer.classList.add('border-danger');
             typeNameContainer.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            return;
         }
+
+        // Attendance stays under the group it was marked for, so removing that group
+        // makes the session show Not Marked again. Ask before saving.
+        const kept = Array.from(typeNameContainer.querySelectorAll('input[name="type_names[]"]:checked'), c => c.value);
+        const removed = Object.keys(markedGroups).filter(pk => !kept.includes(pk));
+        if (groupChangeConfirmed || !removed.length) {
+            return;
+        }
+
+        e.preventDefault();
+        const ots = removed.reduce((sum, pk) => sum + markedGroups[pk], 0);
+        const title = 'Attendance is already marked';
+        const text = `Attendance of ${ots} OT(s) is saved for the group you are removing. After this change it will not show for this session, and the session will show Not Marked. Do you still want to change the group?`;
+        const saveAnyway = () => { groupChangeConfirmed = true; document.getElementById('confirm_group_change').value = '1'; form.requestSubmit(); };
+
+        if (typeof Swal === 'undefined') {
+            if (window.confirm(`${title}. ${text}`)) { saveAnyway(); }
+            return;
+        }
+        Swal.fire({
+            icon: 'warning',
+            title: title,
+            text: text,
+            showCancelButton: true,
+            confirmButtonText: 'Yes, change group',
+            cancelButtonText: 'Cancel',
+            focusCancel: true,
+        }).then(r => { if (r.isConfirmed) { saveAnyway(); } });
     });
 })();
 </script>
