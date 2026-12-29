@@ -394,12 +394,12 @@ class StudentMedicalExemptionController extends Controller
 }
 
     /**
-     * Active employees holding a medical-officer designation (Medical Officer /
-     * Senior Medical Officer) — the selectable list for Treating Doctor Name.
+     * Active employees holding a doctor designation (Medical Officer /
+     * Senior Medical Officer / Dentist) — the selectable list for Treating Doctor Name.
      */
     private function getDoctors()
     {
-        return EmployeeMaster::whereIn('designation_master_pk', [1347521458, 1986142397])
+        return EmployeeMaster::whereIn('designation_master_pk', [1347521458, 1986142397, 1080494618])
             ->where('status', 1)
             ->orderBy('first_name')
             ->get();
