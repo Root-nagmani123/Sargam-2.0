@@ -2130,6 +2130,9 @@ Route::middleware(['auth'])->prefix('admin/coe')->name('admin.coe.')->group(func
         // Send to Rajbhasha (again, any number of times): while Pending Verification; Rajbhasha gets a bell.
         Route::post('faculty-question-paper/{paper}/send-back', [\App\Http\Controllers\Admin\COE\FacultyQuestionPaperController::class, 'sendBack'])
             ->whereNumber('paper')->middleware('throttle:20,1')->name('faculty-question-paper.send-back');
+        // Self-Translate: a paper Pending at Rajbhasha, not started there, comes back to the faculty to translate.
+        Route::post('faculty-question-paper/{paper}/self-translate', [\App\Http\Controllers\Admin\COE\FacultyQuestionPaperController::class, 'selfTranslate'])
+            ->whereNumber('paper')->middleware('throttle:20,1')->name('faculty-question-paper.self.translate');
         // Update Access (2026-12-21): a published paper's viewers change and go to the CC again.
         Route::post('faculty-question-paper/{paper}/access', [\App\Http\Controllers\Admin\COE\FacultyQuestionPaperController::class, 'updateAccess'])
             ->whereNumber('paper')->middleware('throttle:20,1')->name('faculty-question-paper.access');

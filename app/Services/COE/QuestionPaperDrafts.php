@@ -149,6 +149,25 @@ class QuestionPaperDrafts
         ];
     }
 
+    /** A Rajbhasha translator has a draft of this paper as it is now (one on an older version does not count). */
+    public function hasTranslationDraft(QuestionPaper $paper): bool
+    {
+        $disk = Storage::disk(QuestionPaper::DISK);
+        foreach ($disk->directories(self::DIR) as $dir) {
+            $owner = basename($dir);
+            if (! str_starts_with($owner, 'rajbhasha-')) {
+                continue;
+            }
+            $path = $this->path($owner, (int) $paper->id, self::TRANSLATE);
+            if ($disk->exists($path)
+                && (json_decode((string) $disk->get($path), true)['basis'] ?? null) === self::basis($paper, true)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /** Removes the draft (after Upload Paper); a failure is logged, never in the way. */
     public function forget(string $owner, int $paperId, string $kind): void
     {

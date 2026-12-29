@@ -289,6 +289,22 @@ class FacultyQuestionPaperController extends Controller
     }
 
     /**
+     * Self-Translate — a paper Pending at Rajbhasha that Rajbhasha has not started on comes back to
+     * the faculty, who goes on to Translate Question Paper (as after Create & Self-Translate).
+     */
+    public function selfTranslate(int $paper): JsonResponse
+    {
+        $qp = $this->papers->takeBackToTranslate($this->facultyPk(), $paper);
+        $this->log->record(QuestionPaperLogger::ROLE_FACULTY, QuestionPaperLogger::MODULE_PAPER,
+            QuestionPaperLogger::UPDATED, $qp, 'V'.$qp->version.' · taken back from Rajbhasha to self-translate');
+
+        return response()->json([
+            'message' => 'The paper is with you now: translate it, then freeze it.',
+            'redirect' => route('admin.coe.faculty-question-paper.translation.edit', $paper),
+        ]);
+    }
+
+    /**
      * Update Access (2026-12-21): a published paper's "Who can see your answer Key" changes and goes
      * to the Course Coordinator again; nobody ticked sees it until the CC approves.
      */

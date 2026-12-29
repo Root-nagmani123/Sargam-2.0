@@ -17,6 +17,7 @@ use App\Models\TermMaster;
 use App\Models\User;
 use App\Services\COE\AdminPaperService;
 use App\Services\COE\QuestionPaperLogger;
+use App\Services\COE\QuestionPaperDrafts;
 use App\Services\COE\QuestionPaperNotifier;
 use App\Services\COE\RajbhashaPaperService;
 use App\Services\NotificationService;
@@ -1351,6 +1352,53 @@ class FacultyQuestionPaperUploadTest extends TestCase
         $this->assertTrue(app(RajbhashaPaperService::class)->papers()->contains('id', $this->paper()->id));
         $this->actingAs($rajbhasha)->get(route('admin.coe.my-question-paper.translate', $this->paper()->id))
             ->assertOk()->assertSee('Explain the Constitution');
+    }
+
+    public function test_faculty_takes_a_paper_pending_at_rajbhasha_back_to_translate_it_until_rajbhasha_starts(): void
+    {
+        $rajbhasha = $this->nonFaculty();
+        $rajbhasha->givePermissionTo(RajbhashaPaperService::PERMISSION);   // rolled back with the test
+        $list = route('admin.coe.faculty-question-paper.index');
+        $takeUrl = route('admin.coe.faculty-question-paper.self.translate', $this->paperId);
+        $translateUrl = route('admin.coe.faculty-question-paper.translation.edit', $this->paperId);
+        $offered = fn () => str_contains($this->actingAs($this->faculty)->get($list)->assertOk()->getContent(), 'data-coe-takeable="1"');
+        $refused = fn () => $this->actingAs($this->faculty)->postJson($takeUrl)->assertStatus(422)->assertJsonValidationErrors('paper');
+
+        $this->write()->assertOk();
+        $paper = $this->paper();
+        $this->assertTrue($offered());
+
+        // Rajbhasha has a draft of the translation: not offered, refused.
+        $this->actingAs($rajbhasha)->postJson(route('admin.coe.my-question-paper.translation.draft', $paper->id),
+            ['paper_html' => '<p>प्रश्न 1</p>'])->assertOk();
+        $this->assertFalse($offered());
+        $refused();
+        app(QuestionPaperDrafts::class)->forget(QuestionPaperDrafts::rajbhashaOwner((int) $rajbhasha->getKey()), $paper->id, QuestionPaperDrafts::TRANSLATE);
+
+        // Rajbhasha has a translation, not sent yet: the same.
+        $this->actingAs($rajbhasha)->postJson(route('admin.coe.my-question-paper.translation.store', $paper->id),
+            ['paper_html' => '<p>प्रश्न 1</p>'])->assertOk();
+        $this->assertFalse($offered());
+        $refused();
+        app(RajbhashaPaperService::class)->deleteTranslation($paper->id);
+
+        // Not started: the faculty takes it, same version; Rajbhasha no longer has it.
+        $this->actingAs($this->faculty)->postJson($takeUrl)->assertOk()->assertJsonPath('redirect', $translateUrl);
+        $this->assertTrue($this->paper()->awaitsSelfTranslation());
+        $this->assertSame((int) $paper->version, (int) $this->paper()->version);
+        $this->assertFalse(app(RajbhashaPaperService::class)->papers()->contains('id', $paper->id));
+        $this->actingAs($rajbhasha)->postJson(route('admin.coe.my-question-paper.translation.store', $paper->id),
+            ['paper_html' => '<p>late</p>'])->assertNotFound();
+        $this->assertTrue(QuestionPaperLog::where('question_paper_id', $paper->id)->where('detail', 'like', '%taken back from Rajbhasha%')->exists());
+        $refused();   // already with the faculty
+
+        $this->action('freeze-otp')->assertStatus(422);
+        $this->actingAs($this->faculty)->get($translateUrl)->assertOk()->assertSee('Translate Question Paper');
+        $this->actingAs($this->faculty)->postJson(route('admin.coe.faculty-question-paper.translation.store', $this->paperId),
+            ['paper_html' => '<p>प्रश्न 1</p>'])->assertOk();
+        $this->action('freeze', ['otp' => $this->sendOtp()])->assertOk();
+        $this->assertSame(QuestionPaper::STATUS_PUBLISHED, $this->paper()->status);
+        $refused();
     }
 
     public function test_edit_original_after_the_translation_still_goes_back_to_rajbhasha_with_a_bell(): void

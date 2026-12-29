@@ -88,6 +88,8 @@ class QuestionPaperService
 
     public const ALREADY_ADDED_MESSAGE = 'This question paper has already been added.';
 
+    public const TAKE_BACK_LOCKED_MESSAGE = 'You can translate this paper yourself only while it is Pending at Rajbhasha and Rajbhasha has not started the translation.';
+
     private const SELF_TRANSLATION_MISSING_MESSAGE = 'Translate the paper before freezing it.';
 
     private const DRIVE_NOT_APPROVED_MESSAGE = 'The Course Coordinator has not approved this examination drive yet. You can upload the question paper once it is approved.';
@@ -104,6 +106,7 @@ class QuestionPaperService
         private RajbhashaPaperService $translations,
         private PaperSets $sets,
         private AnswerKey $keys,
+        private QuestionPaperDrafts $drafts,
     ) {
     }
 
@@ -517,6 +520,45 @@ class QuestionPaperService
     }
 
     /**
+     * "Self-Translate" on a paper Pending at Rajbhasha (2026-12-29): the faculty takes it back to
+     * translate it themselves. Same version, original, sets and answer key; from here it is a
+     * self-translated paper (QuestionPaper::isSelfTranslated()), so it leaves Rajbhasha's list.
+     *
+     * @throws ModelNotFoundException when the paper is not this faculty's
+     * @throws ValidationException when it is not with Rajbhasha, or they have started on it
+     */
+    public function takeBackToTranslate(int $facultyPk, int $paperId): QuestionPaper
+    {
+        $paper = $this->ownPaper($facultyPk, $paperId);
+
+        return DB::transaction(function () use ($paper) {
+            $locked = QuestionPaper::lockForUpdate()->findOrFail($paper->id);
+            if (! $this->takeable($locked)) {
+                throw ValidationException::withMessages(['paper' => self::TAKE_BACK_LOCKED_MESSAGE]);
+            }
+            $locked->update([
+                'status' => QuestionPaper::STATUS_SENT_FOR_APPROVAL,
+                // Without a date: the mark of a self-translated paper.
+                'sent_for_approval_at' => null,
+                'sent_for_approval_by' => auth()->id(),
+                'comments' => null,   // remarks for Rajbhasha, if any
+            ]);
+
+            return $locked;
+        });
+    }
+
+    /** Self-Translate: with Rajbhasha, who has neither a translation nor a draft of one, and written in the editor. */
+    private function takeable(?QuestionPaper $paper): bool
+    {
+        return $paper !== null
+            && $paper->status === QuestionPaper::STATUS_PENDING_RAJBHASHA
+            && ! $paper->translated_file_path
+            && str_ends_with(strtolower((string) $paper->original_file_name), '.html')
+            && ! $this->drafts->hasTranslationDraft($paper);
+    }
+
+    /**
      * Update Access (Question Paper Approval (CC), 2026-12-21): on a published objective paper the
      * faculty changes "Who can see your answer Key" and it goes to the Course Coordinator again.
      * Until the CC approves, nobody ticked sees the paper or its key (cc_status pending). At least
@@ -873,6 +915,8 @@ class QuestionPaperService
             // Create & Self-Translate: a paper not added yet; then its translation is still to be written.
             'self_creatable' => $driveApproved && $component !== null && $paper === null,
             'self_pending' => (bool) $paper?->awaitsSelfTranslation(),
+            // Self-Translate: Pending at Rajbhasha, who has not started on it.
+            'takeable' => $driveApproved && $component !== null && $this->takeable($paper),
             // Send to Rajbhasha (again): while it is Pending Verification with the faculty.
             'resendable' => $paper?->status === QuestionPaper::STATUS_SENT_FOR_APPROVAL,
             // Update Access (2026-12-21): a published paper with an answer key; its current ticks.
