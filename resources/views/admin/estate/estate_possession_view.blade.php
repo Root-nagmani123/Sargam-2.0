@@ -124,6 +124,16 @@
                             >
                         </div>
                         <div class="form-text" id="possession_date_help">Possession Date</div>
+                        @if(session('confirm_remove_bills'))
+                            <div class="alert alert-warning py-2 mt-2 mb-0" role="alert">
+                                <div class="form-check mb-0">
+                                    <input type="checkbox" class="form-check-input" id="confirm_remove_bills" name="confirm_remove_bills" value="{{ session('confirm_remove_bills') }}">
+                                    <label class="form-check-label" for="confirm_remove_bills">
+                                        The employee did not live in this room in {{ session('confirm_remove_bills') }}. Remove their bills for that time and charge the room-mates.
+                                    </label>
+                                </div>
+                            </div>
+                        @endif
                     </div>
                     <div class="col-12 col-md-6">
                         <div class="row g-3 align-items-end">
@@ -599,7 +609,18 @@ $(document).ready(function() {
     // Billed possession moved to another room: the prefilled date and readings are the OLD room's. Clear them so
     // the moving date and the new room's readings are typed; picking the old room again puts them back.
     const hasBillHistory = @json($hasBillHistory ?? false);
-    var roomChangeSaved = null;
+    // Date and readings to put back. After a refused room change the form reloads with the MOVING date, so the
+    // stored values come from the record, not from what is in the fields.
+    @php
+        $storedRoomValues = isset($record) && $record ? [
+            $record->possession_date_oth ? $record->possession_date_oth->format('Y-m-d') : '',
+            (string) ($record->meter_reading_oth ?? ''),
+            (string) ($record->meter_reading_oth1 ?? ''),
+        ] : null;
+    @endphp
+    var roomChangeSaved = includeHousePk && initialSelections.house && String(initialSelections.house) !== String(includeHousePk)
+        ? @json($storedRoomValues)
+        : null;
     $(document).on('change', '#estate_house_master_pk', function() {
         if (!hasBillHistory || isInitializing) return;
         var picked = String(getSelectVal(this) || '');
@@ -640,7 +661,8 @@ $(document).ready(function() {
         $('#meter_two_display_oth').val(meterTwo);
 
         var hasValidMeterTwo = meterTwo && String(meterTwo).trim() !== '' && parseInt(meterTwo, 10) !== 0;
-        $('#secondary_reading_required').toggleClass('d-none', !(hasValidMeterTwo && info && info.capacity > 1));
+        $('#secondary_reading_required').toggleClass('d-none', !(hasValidMeterTwo && info && info.capacity > 1
+            && !(isEditingPossession && String(val) === String(includeHousePk || '') && !hasSecondaryMeterReadingPrefill)));
         if (hasValidMeterTwo) {
             $('#secondary-meter-wrapper-oth').show();
         } else if (hasSecondaryMeterReadingPrefill) {

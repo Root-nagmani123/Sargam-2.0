@@ -20,7 +20,8 @@ Requirement:
 | Part B scope | Both chains: Others and LBSNAA. |
 | Who pays for a month? | **Everyone who lived in the room on any day of it**, in equal shares (decided 2026-12-28). Someone who leaves on the 3rd pays a full share for that month, whether they leave before or after its reading is saved. From the next month the people who stay carry the room. |
 | A bill is already **verified** and a room-mate joins, leaves, or a reading is saved again | The verified bill is **locked: nothing on it changes** (decided 2026-12-28). The room's electricity less what verified bills already carry is split among the unverified bills. To change a verified bill, save it as draft first. |
-| An earlier month is split again after its water or licence amount changed | The earlier month **keeps the amounts already on its bills** (decided 2026-12-28). Only the room's latest billed month follows Define House. |
+| An earlier month is split again after its water or licence amount changed | The earlier month **keeps the amounts already on its bills** (decided 2026-12-28). Only the room's latest billed month follows Define House. A month is "earlier" once a **later month has a saved reading**; a new occupant's joining entry does not count. A water charge of 0 is an amount and is kept. |
+| A change would leave part of a month billed to nobody | The change is **refused** and nothing is saved (decided 2026-12-29). If a room-mate's bill for that month is verified, save it as draft first. |
 | Paise left over after dividing | Go to the first occupant (lowest possession pk), so the shares add up to the room total exactly. |
 
 ---
@@ -121,19 +122,31 @@ an allotment into the room, a room change, a return (Return House or Mark Return
 meter-reading save that touches the room. Except for the reading save, it runs for the month of the date
 entered **and every later month already billed**, so a backdated entry corrects all of them.
 
-**Backdated return:** the leaver's *unverified* bills for months after the leaving month are
-removed, because they did not live there. The success message names the months, and each removed row is
-written in full to the application log. Their verified bills are kept.
+**Backdated return (shared room):** the leaver's *unverified* bills for months after the leaving month are
+removed, because they did not live there and the room-mates carry those months. The success message names the
+months, and each removed row is written in full to the application log. Their verified bills are kept.
 
 **Possession date corrected to a later month (shared room):** the occupant's unverified bills for the months
-before the new date are removed in the same way. If one of them is verified, the change is refused: save that
-bill as draft first.
+before the new date are removed in the same way. When one of them has a saved reading, the first save changes
+nothing: the form comes back naming the months, and the admin has to tick a confirmation and save again.
+The Return House form cannot ask, so there the date has to be corrected in Possession for Others first.
+
+**Both are refused**, with nothing saved, when:
+- a room-mate's bill for a month that would be removed is verified (save it as draft first);
+- nobody else is billed in the room for that month, so its charges would be lost;
+- after the re-split a removed month carries less electricity or licence fee than before;
+- (date correction) one of the occupant's own bills to be removed is verified.
+
+Deleting an occupant, or moving an unbilled one to another room, is refused in the same way when a verified
+bill cannot take their share back (`EstateSharedRoomService::monthsWithLostCharges()`).
 
 **Saving a possession without changing its reading (shared room)** does not touch the closing reading of a bill
 that already has a saved one.
 
-**Two meters:** allotting to, or editing a possession in, a shared room with a second meter needs both readings.
-A blank would be stored as 0 and the room's first bill would start from zero.
+**Two meters:** allotting to a shared room with a second meter needs both readings. A blank would be stored as 0
+and the room's first bill would start from zero. An occupant entered before the room was shared may have a
+blank second reading: editing something else does not ask for it, and the first reading recorded for that
+meter (theirs, or a new room-mate's) becomes its opening reading, so nothing is billed for it until the next one.
 
 Example: HA-01 has licence 11760, water 20 and 300 units in November, and A and B live there all month.
 Each pays 5880 + 20 + slab(300)/2. If C also lives there, each of the three pays 5880 + 20 + slab(300)/3.
@@ -154,6 +167,8 @@ Decided with the Estate section: water in a shared room is **per occupant, not s
     room already has a saved reading, Define House is left alone and the message says so: the correction is
     for that month only.
   - The bill on which Save was pressed must itself be unverified. If it is verified, the request is refused (422).
+- **0 is allowed** and stays 0: a later re-split keeps it, and the bill lists of a shared room show 0 rather than
+  the Define House amount. (In a room that is not shared, 0 still means "use Define House".)
 - **Audit:** each changed bill row and the Define House change are written to the application log.
   This is the same channel as `logEstateBillChargeChange`.
 - **Side effect to know:** a later month that has only a new occupant's joining entry (no reading yet) picks up
@@ -238,6 +253,7 @@ Adding or moving someone locks the room's `estate_house_master` row, so two admi
 
 ## 7. Known limits / follow-ups
 
+- A second reading that was left blank and is then entered on **Update Meter Reading** (not on the possession form) is still billed from zero, as before.
 - The 3 orphaned Others bills (`estate_month_reading_details_other` rows whose possession was deleted) need a manual decision. They can only be re-linked if Estate knows whose they were.
 - Equal split is by head count, not by days. Someone who joins on the 25th pays a full equal share for that month. This is the agreed rule.
 - Someone who moves between rooms in the middle of a month pays a full share in both rooms for that month.

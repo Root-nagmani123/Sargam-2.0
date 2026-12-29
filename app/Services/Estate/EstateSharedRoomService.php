@@ -199,15 +199,10 @@ class EstateSharedRoomService
         return array_values($months);
     }
 
-    /** The room already has a bill for a later month, so this month's water and licence amounts are settled. */
-    public function isEarlierBillMonth(int $housePk, string $billMonth, string $billYear): bool
-    {
-        $end = $this->monthEnd($billMonth, $billYear);
-
-        return $end !== null && count($this->billedMonthsFrom($housePk, $end)) > 1;
-    }
-
-    /** A later month of the room has a saved reading (not just the row a new occupant starts with). */
+    /**
+     * A later month of the room has a saved reading, so this month's water and licence amounts are settled.
+     * The row a new occupant starts with does not count: nothing has been billed for that month yet.
+     */
     public function hasLaterReadMonth(int $housePk, string $billMonth, string $billYear): bool
     {
         $end = $this->monthEnd($billMonth, $billYear);
@@ -233,7 +228,7 @@ class EstateSharedRoomService
      */
     public function settledMonthCharges(int $housePk, string $billMonth, string $billYear): array
     {
-        if (! $this->isShared($housePk) || ! $this->isEarlierBillMonth($housePk, $billMonth, $billYear)) {
+        if (! $this->isShared($housePk) || ! $this->hasLaterReadMonth($housePk, $billMonth, $billYear)) {
             return [];
         }
 
@@ -249,7 +244,11 @@ class EstateSharedRoomService
         $charges = [];
         $ordered = $rows->sortBy(fn ($row) => [EstateBillCharges::isIssuedBill($row->notify_employee_status ?? 0) ? 1 : 0, (int) $row->pk]);
         foreach ($ordered as $row) {
-            $onBill = EstateBillCharges::fromHouseMaster($row->water_charges ?? null, $row->licence_fees ?? null);
+            $onBill = EstateBillCharges::fromHouseMaster(null, $row->licence_fees ?? null);
+            // 0 is an amount here: the admin can waive a month's water. Only null means "not set".
+            if (($row->water_charges ?? null) !== null) {
+                $onBill['water_charges'] = (float) $row->water_charges;
+            }
             if (isset($onBill['licence_fees'])) {
                 $onBill['licence_fees'] = EstateSharedBillSplit::fullLicenceFee($onBill['licence_fees'], (int) ($row->{self::SHARE_COLUMN} ?? 1), $masterLicence);
             }
@@ -257,6 +256,53 @@ class EstateSharedRoomService
         }
 
         return $charges;
+    }
+
+    /**
+     * What the room's bills carry per month, over everyone billed on it. Taken before and after a change
+     * that removes a bill, it shows whether a charge was left with nobody ({@see monthsWithLostCharges()}).
+     *
+     * @return array<string, array{month: string, electricity: float, licence: float, due: float, verified: bool}> by Y-m
+     */
+    public function monthCharges(int $housePk): array
+    {
+        $masterLicence = (float) DB::table('estate_house_master')->where('pk', $housePk)->value('licence_fee');
+
+        return DB::table('estate_month_reading_details_other as emro')
+            ->join('estate_possession_other as epo', 'emro.estate_possession_other_pk', '=', 'epo.pk')
+            ->where('epo.estate_house_master_pk', $housePk)
+            ->get(['emro.*'])
+            ->groupBy(fn ($row) => $this->monthEnd((string) $row->bill_month, (string) $row->bill_year)?->format('Y-m') ?? '')
+            ->forget('')
+            ->map(fn (Collection $rows) => [
+                'month' => trim($rows->first()->bill_month.' '.$rows->first()->bill_year),
+                'electricity' => (float) $rows->sum(fn ($row) => (float) ($row->electricty_charges ?? 0)),
+                'licence' => (float) $rows->sum(fn ($row) => (float) ($row->licence_fees ?? 0)),
+                'due' => (float) ($this->chargesOnBills($rows, $masterLicence)['licence_fees'] ?? 0),
+                'verified' => $rows->contains(fn ($row) => EstateBillCharges::isIssuedBill($row->notify_employee_status ?? 0)),
+            ])
+            ->all();
+    }
+
+    /**
+     * Months whose electricity, or licence fee up to the whole fee, is no longer billed in full.
+     *
+     * @param  array<string, array{month: string, electricity: float, licence: float, due: float, verified: bool}>  $before
+     * @return array<int, string> e.g. "October 2026"
+     */
+    public function monthsWithLostCharges(int $housePk, array $before): array
+    {
+        $after = $this->monthCharges($housePk);
+        $lost = [];
+        foreach ($before as $ym => $was) {
+            $electricity = $after[$ym]['electricity'] ?? 0.0;
+            $licence = $after[$ym]['licence'] ?? 0.0;
+            if ($was['electricity'] - $electricity > 0.01 || min($was['licence'], $was['due']) - $licence > 0.01) {
+                $lost[] = $was['month'];
+            }
+        }
+
+        return $lost;
     }
 
     /**
@@ -464,7 +510,7 @@ class EstateSharedRoomService
         }
 
         $masterLicence = (float) ($house->licence_fee ?? 0);
-        $settled = $this->isEarlierBillMonth($housePk, $billMonth, $billYear);
+        $settled = $this->hasLaterReadMonth($housePk, $billMonth, $billYear);
         $settledCharges = $settled ? $this->chargesOnBills($allRows, $masterLicence) : [];
         $master = $house ? EstateBillCharges::fromHouseMaster($house->water_charge ?? null, $house->licence_fee ?? null) : [];
         // Water is NOT split: in a shared room Define House water_charge is the per-occupant amount, and
@@ -621,6 +667,8 @@ class EstateSharedRoomService
             'house_no' => $template->house_no,
             'meter_one' => $template->meter_one,
             'meter_two' => $template->meter_two,
+            // Not set yet (the column default 0 would read as "no water charge").
+            'water_charges' => null,
             'notify_employee_status' => 0,
             'process_status' => 0,
             'created_date' => now(),

@@ -196,7 +196,7 @@ $(document).ready(function() {
             input.trigger('focus');
             return;
         }
-        if (!confirm('Set water charge ₹ ' + parseFloat(value).toFixed(2) + ' for every occupant of this room for this month (unverified bills) and in Define House?')) {
+        if (!confirm('Set water charge ₹ ' + parseFloat(value).toFixed(2) + ' for every occupant of this room for this month (unverified bills)? Define House is also changed, unless a later month already has a saved reading.')) {
             return;
         }
         btn.prop('disabled', true);
