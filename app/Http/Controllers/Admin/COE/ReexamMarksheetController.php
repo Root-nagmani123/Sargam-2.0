@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin\COE;
 
+use App\Http\Controllers\Admin\COE\Concerns\CachesIndexPage;
 use App\Http\Controllers\Concerns\ExportsMasterGrid;
 use App\Http\Controllers\Controller;
 use App\Services\COE\MarksheetService;
@@ -16,10 +17,13 @@ use Illuminate\Http\Request;
  */
 class ReexamMarksheetController extends Controller
 {
+    use CachesIndexPage;
     use ExportsMasterGrid;
 
+    /** The list is cached as MarksheetController's (page `marksheet`); everything else reads the database. */
     public function __construct(private ReexamMarksheetService $marksheets)
     {
+        $this->bumpIndexCacheOnWrite(['marksheet'], ['exportGeneration', 'exportVerified']);
     }
 
     public function generation(Request $request)
@@ -114,17 +118,23 @@ class ReexamMarksheetController extends Controller
         );
     }
 
-    /** The tab's rows, each with `can_verify` (and `reexam_key`, so MarksheetController::rowKey() reads them). */
+    /** The tab's rows from the database (exports), each with `can_verify`. */
     private function listRows(Request $request, bool $verifiedOnly): array
     {
-        $rows = array_values(array_filter($this->marksheets->rows(), fn ($m) => ! $verifiedOnly || $m['published']));
+        return $this->withCanVerify($request, $this->tabRows($verifiedOnly));
+    }
 
-        return $this->withCanVerify($request, $rows);
+    /** The tab's rows (with `reexam_key`, so MarksheetController::rowKey() reads them). */
+    private function tabRows(bool $verifiedOnly): array
+    {
+        return array_values(array_filter($this->marksheets->rows(), fn ($m) => ! $verifiedOnly || $m['published']));
     }
 
     private function listing(Request $request, bool $verifiedOnly)
     {
-        $rows = $this->listRows($request, $verifiedOnly);
+        $data = $this->cachedIndexData('marksheet', ['list' => 'reexam', 'verified' => $verifiedOnly, 'today' => now()->toDateString()],
+            MarksheetController::listSources(), fn () => ['rows' => MarksheetController::listOnly($this->tabRows($verifiedOnly))]);
+        $rows = $this->withCanVerify($request, $data['rows']);
 
         return view('admin.coe.marksheet.reexam_index', [
             'rows' => $rows,

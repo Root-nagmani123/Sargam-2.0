@@ -29,12 +29,13 @@ trait CachesIndexPage
      * After any write request of this controller, mark the given pages' cached lists stale.
      *
      * @param  array<int, string>  $pages  e.g. ['roll_number', 'ot_laptop_status']
+     * @param  array<int, string>  $except  methods whose POST changes no list (autosaved draft, OTP, export)
      */
-    protected function bumpIndexCacheOnWrite(array $pages): void
+    protected function bumpIndexCacheOnWrite(array $pages, array $except = []): void
     {
-        $this->middleware(function (Request $request, \Closure $next) use ($pages) {
+        $this->middleware(function (Request $request, \Closure $next) use ($pages, $except) {
             $response = $next($request);
-            if (! $request->isMethodSafe()) {
+            if (! $request->isMethodSafe() && ! in_array($request->route()?->getActionMethod(), $except, true)) {
                 foreach ($pages as $page) {
                     self::bumpIndexCache($page);
                 }

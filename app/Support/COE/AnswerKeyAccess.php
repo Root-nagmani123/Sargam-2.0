@@ -151,6 +151,21 @@ class AnswerKeyAccess
     }
 
     /**
+     * What paperOnCoeList() reads of $user, as a cache key part: users with the same value see the
+     * same files on COE's list ("all" = Super Admin, else the COE Section ticks they are now).
+     */
+    public static function coeListRights(?User $user): string
+    {
+        if ($user && self::isSuperAdmin($user)) {
+            return 'all';
+        }
+        $employee = $user ? MarksheetService::employeePkOf($user) : null;
+
+        return implode(',', $employee === null ? [] : array_keys(array_filter(self::people(),
+            fn (array $people) => in_array($employee, array_column($people, 'employee'), true))));
+    }
+
+    /**
      * COE's Question Paper list: the key after the paper. A gated paper as paperOnCoeList(); a paper
      * saved before the choice: everyone here, as before; Super Admin always.
      */

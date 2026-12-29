@@ -161,6 +161,44 @@ class AdminQuestionPaperTest extends TestCase
         $this->assertSame(trim($componentName) !== '' ? trim($componentName) : '-', $rows[$moved->paper_code]['component']);
     }
 
+    public function test_the_cached_list_follows_every_change(): void
+    {
+        config(['cache.redis_backed_unified_store' => 'array']);   // the cache really on, without a Redis server
+        $status = fn (int $i) => $this->statusOf($this->actingAs($this->admin)->get(route('admin.coe.question-paper.index'))->assertOk()->getContent(), $i);
+
+        $this->assertSame('published', $status(3));
+        // Served from the cache: a raw edit that moves neither a modified date nor the epoch does not show yet.
+        \DB::table('question_papers')->where('id', $this->paperFor(3)->id)->update(['status' => QuestionPaper::STATUS_PENDING_RAJBHASHA]);
+        $this->assertSame('published', $status(3));
+        // ... but the paper itself is checked in the database, never in the cache.
+        $this->actingAs($this->admin)->getJson(route('admin.coe.question-paper.translated', $this->paperFor(3)->id))->assertNotFound();
+        \DB::table('question_papers')->where('id', $this->paperFor(3)->id)->update(['status' => QuestionPaper::STATUS_PUBLISHED]);
+
+        // A write on this screen shows on the next load.
+        $this->actingAs($this->admin)->postJson(route('admin.coe.question-paper.unfreeze', $this->paperFor(3)->id), ['remarks' => 'Typo'])->assertOk();
+        $this->assertSame('pending-faculty', $status(3));
+        // So does a change made elsewhere (the source fingerprint).
+        $this->travel(5)->seconds();   // modified_date is to the second
+        QuestionPaper::whereKey($this->paperFor(1)->id)->delete();
+        $this->assertSame('pending-faculty', $status(1));
+    }
+
+    public function test_the_cached_list_never_gives_one_viewer_anothers_files(): void
+    {
+        config(['cache.redis_backed_unified_store' => 'array']);
+        $super = User::role('Super Admin')->first() ?? $this->markTestSkipped('Needs a Super Admin.');
+        // Gated: an objective paper whose faculty ticked nobody, so only Super Admin may open it here.
+        $this->paperFor(3)->update(['answer_key' => ['A' => ['A']], 'answer_key_viewers' => []]);
+        $locked = fn (User $u) => $this->actingAs($u)->get(route('admin.coe.question-paper.index'))->assertOk()
+            ->viewData('papers')->firstWhere('paper_id', $this->paperFor(3)->id);
+
+        foreach ([1, 2] as $load) {   // filled, then served from the cache
+            $this->assertNotNull($locked($super)['original_file']);
+            $this->assertNull($locked($this->admin)['original_file']);
+            $this->assertNotNull($locked($this->admin)['locked']);
+        }
+    }
+
     public function test_translated_tab_lists_only_papers_with_a_sent_translation(): void
     {
         $html = $this->actingAs($this->admin)

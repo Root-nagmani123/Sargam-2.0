@@ -90,13 +90,48 @@ class CoeMarksheetFlowTest extends TestCase
             ->where('student_master_pk', (int) $row['code'])->where('marksheet_number', $row['number'])->exists());
 
         $this->actingAs($this->admin())->get(route('admin.coe.marksheet-generation.index'))->assertOk();
-        $page = $this->actingAs($this->admin())->get(route('admin.coe.marksheet.show', ['course' => $row['course_key'], 'ot' => $row['code']]))
+        $page = $this->actingAs($this->admin())->get(route('admin.coe.marksheet.show', ['sheet' => $row['sheet_key'], 'ot' => $row['code']]))
             // The printed sheet carries a blank Remarks line, not the marksheet number (2026-11-19).
             ->assertOk()->assertSee($row['name'])->assertSee('Remarks')->assertDontSee($row['number']);
         // Nobody has signed it yet: no signatures on it.
         if (empty($row['signatures'])) {
             $page->assertDontSee('signature-master/', false);
         }
+    }
+
+    public function test_the_cached_list_follows_a_signature_and_holds_no_marks(): void
+    {
+        $row = $this->generated(true);
+        config(['cache.redis_backed_unified_store' => 'array']);   // the cache really on, without a Redis server
+        $scope = \App\Models\ExaminationDrive::whereKey((int) $row['sheet_key'])->value('status') === \App\Models\ExaminationDrive::STATUS_CLOSED ? 'archived' : 'active';
+        $udc = $this->signer('UDC', 1);
+        $listed = function (User $u) use ($row, $scope) {
+            // A test reuses the route's controller, and its service keeps the rows it read: start afresh, as a real request does.
+            app('router')->getRoutes()->getByName('admin.coe.marksheet-generation.index')->flushController();
+
+            return collect($this->actingAs($u)->get(route('admin.coe.marksheet-generation.index', ['scope' => $scope]))
+            ->assertOk()->viewData('rows'))->first(fn ($m) => $m['sheet_key'] === $row['sheet_key'] && $m['code'] === $row['code'] && ! $m['reexam_key']);
+        };
+
+        $first = $listed($udc);
+        $this->assertSame('Generated', $first['status']);
+        $this->assertTrue($first['can_verify']);
+        $this->assertSame([], array_diff(array_keys($first), [...\App\Http\Controllers\Admin\COE\MarksheetController::LIST_KEYS, 'can_verify']));
+
+        // Served from the cache: a raw edit that moves no modified date does not show ...
+        $record = \DB::table('coe_marksheets')->where('marksheet_number', $row['number']);
+        (clone $record)->update(['marksheet_number' => 'MS/RAW']);
+        $this->assertSame($row['number'], $listed($udc)['number']);
+        \DB::table('coe_marksheets')->where('marksheet_number', 'MS/RAW')->update(['marksheet_number' => $row['number']]);
+        // ... and who may verify is worked out per user, never cached.
+        $this->assertFalse($listed($this->signer('AAO', 2))['can_verify']);
+
+        // The UDC signs: the next load shows it, for the UDC and for the AAO.
+        $this->actingAs($udc)->postJson(route('admin.coe.marksheet-generation.publish'), ['sheet' => $row['sheet_key'], 'ots' => [$row['code']]])
+            ->assertOk()->assertJson(['signed' => 1]);
+        $after = $listed($udc);
+        $this->assertSame('Verified by UDC', $after['status']);
+        $this->assertFalse($after['can_verify']);
     }
 
     public function test_view_and_verify_shows_only_the_clicked_marksheet(): void

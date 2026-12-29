@@ -44,7 +44,7 @@ class UniqueParticipantCodeController extends Controller
     /** Its codes show on Evaluation & Marks (Director Assessment): mark that cached sheet stale. */
     public function __construct()
     {
-        $this->bumpIndexCacheOnWrite(['evaluation_marks']);
+        $this->bumpIndexCacheOnWrite(['evaluation_marks', 'marksheet']);
     }
 
     public const SCOPES = ['active', 'archived'];

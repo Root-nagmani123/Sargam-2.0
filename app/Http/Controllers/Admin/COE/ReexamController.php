@@ -22,7 +22,7 @@ class ReexamController extends Controller
     public function __construct(private ReexamService $reexams)
     {
         // Its writes change what Venue Allocation and Evaluation & Marks list: mark those caches stale.
-        $this->bumpIndexCacheOnWrite(['venue_allocation', 'evaluation_marks']);
+        $this->bumpIndexCacheOnWrite(['venue_allocation', 'evaluation_marks', 'question_paper', 'marksheet']);
     }
 
     /**

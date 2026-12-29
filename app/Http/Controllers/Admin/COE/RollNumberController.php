@@ -74,7 +74,7 @@ class RollNumberController extends Controller
      */
     public function __construct()
     {
-        $this->bumpIndexCacheOnWrite(['roll_number', 'ot_laptop_status', 'venue_allocation', 'evaluation_marks']);
+        $this->bumpIndexCacheOnWrite(['roll_number', 'ot_laptop_status', 'venue_allocation', 'evaluation_marks', 'marksheet']);
     }
 
     public function index(Request $request)

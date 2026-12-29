@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin\COE;
 
+use App\Http\Controllers\Admin\COE\Concerns\CachesIndexPage;
 use App\Http\Controllers\Concerns\ExportsMasterGrid;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\COE\FreezeQuestionPaperRequest;
@@ -33,6 +34,7 @@ use Illuminate\Validation\ValidationException;
  */
 class FacultyQuestionPaperController extends Controller
 {
+    use CachesIndexPage;
     use ExportsMasterGrid;
     use ShowsPaperInViewer;
 
@@ -75,6 +77,9 @@ class FacultyQuestionPaperController extends Controller
         private QuestionPaperNotifier $notify,
         private QuestionPaperDrafts $drafts,
     ) {
+        // This list is not cached (saving and freezing read the same rows); COE's and Rajbhasha's are.
+        // Drafts, the freeze OTP, exports and the Paper Hidden beacon change no list.
+        $this->bumpIndexCacheOnWrite(['question_paper'], ['saveDraft', 'saveSelfDraft', 'hidden', 'freezeOtp', 'export']);
     }
 
     public function index()

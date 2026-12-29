@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin\COE;
 
+use App\Http\Controllers\Admin\COE\Concerns\CachesIndexPage;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\COE\FreezeQuestionPaperRequest;
 use App\Http\Requests\Admin\COE\UploadTranslationRequest;
@@ -10,6 +11,7 @@ use App\Services\COE\QuestionPaperLogger;
 use App\Services\COE\QuestionPaperNotifier;
 use App\Services\COE\RajbhashaPaperService;
 use App\Support\COE\AnswerKeyAccess;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -26,6 +28,7 @@ use Illuminate\Validation\ValidationException;
  */
 class MyQuestionPaperController extends Controller
 {
+    use CachesIndexPage;
     use ShowsPaperInViewer;
 
     /** Badge keys the view knows how to show and act on (also its CSS classes). */
@@ -50,13 +53,19 @@ class MyQuestionPaperController extends Controller
         private QuestionPaperNotifier $notify,
         private QuestionPaperDrafts $drafts,
     ) {
+        // Drafts, OTPs and the Paper Hidden beacon change no list.
+        $this->bumpIndexCacheOnWrite(['question_paper'], ['saveDraft', 'hidden', 'originalOtp', 'verifyOriginalOtp']);
     }
 
     private const SENT_MESSAGE = 'This translation has already been sent for approval, so it can no longer be changed.';
 
     public function index()
     {
-        $papers = $this->papers->papers();
+        // Cached in Redis (CachesIndexPage); the same rows for everyone who may open this page.
+        $data = $this->cachedIndexData('question_paper', ['list' => 'rajbhasha'], QuestionPaperListController::INDEX_SOURCES,
+            fn () => ['rows' => $this->papers->papers()
+                ->map(fn (array $p) => ['deadline' => $p['deadline']->format('Y-m-d H:i:s')] + $p)->all()]);
+        $papers = collect($data['rows'])->map(fn (array $p) => ['deadline' => Carbon::parse($p['deadline'])] + $p);
 
         return view('admin.coe.my_question_paper.index', [
             'papers' => $papers,

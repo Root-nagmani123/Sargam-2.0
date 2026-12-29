@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin\COE;
 
+use App\Http\Controllers\Admin\COE\Concerns\CachesIndexPage;
 use App\Http\Controllers\Controller;
 use App\Services\COE\ResultMarksService;
 use Illuminate\Http\JsonResponse;
@@ -17,8 +18,11 @@ use Illuminate\Http\Request;
  */
 class MarksModerationController extends Controller
 {
+    use CachesIndexPage;
+
     public function __construct(private ResultMarksService $results)
     {
+        $this->bumpIndexCacheOnWrite(['marksheet']);   // a moderated mark can change a Result
     }
 
     /** ?scope=active|archived */

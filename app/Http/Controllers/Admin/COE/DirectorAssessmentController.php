@@ -49,7 +49,7 @@ class DirectorAssessmentController extends Controller
      */
     public function __construct(private DirectorAssessmentService $assessment)
     {
-        $this->bumpIndexCacheOnWrite(['evaluation_marks']);
+        $this->bumpIndexCacheOnWrite(['evaluation_marks', 'marksheet']);
     }
 
     /** ?course=<pk>&drive=<id>&subject=<pk>&tab=pending|completed (no course: every course) */

@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers\Admin\COE;
 
+use App\Http\Controllers\Admin\COE\Concerns\CachesIndexPage;
 use App\Http\Controllers\Concerns\ExportsMasterGrid;
 use App\Http\Controllers\Controller;
 use App\Services\COE\MarksheetDocument;
 use App\Services\COE\MarksheetService;
 use App\Services\COE\ReexamMarksheetService;
+use App\Services\COE\ReexamService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -19,10 +21,65 @@ use Illuminate\Http\Request;
  */
 class MarksheetController extends Controller
 {
+    use CachesIndexPage;
     use ExportsMasterGrid;
 
+    /** All a cached list row holds: what the lists show, never the marks. */
+    public const LIST_KEYS = [
+        'code', 'sheet_key', 'reexam_key', 'course_key', 'course', 'course_short', 'name', 'roll', 'service', 'batch',
+        'examination', 'main_examination', 'exam_term', 'exam_type', 'subjects', 'result', 'number', 'generated_on',
+        'published', 'status', 'state', 'signatures',
+    ];
+
+    /**
+     * Only the lists (Marksheet Generation, Verified Marksheet, Re-exam tab) are cached in Redis
+     * (CachesIndexPage, page `marksheet`). Verify, publish, view, PDF, exports and My Marksheet
+     * always read the database, so a marksheet is never signed or printed from the cache.
+     */
     public function __construct(private MarksheetService $marksheets)
     {
+        $this->bumpIndexCacheOnWrite(['marksheet'], ['exportVerify', 'exportGeneration', 'exportVerified']);
+    }
+
+    /**
+     * Tables the cached lists read: table => modified column, or [key column, modified column].
+     * An edited student name shows within the TTL.
+     */
+    public static function listSources(): array
+    {
+        $sources = [
+            'coe_evaluation_marks' => 'modified_date',
+            'examination_drives' => ['id', 'modified_date'],
+            'examination_drive_component_maps' => ['id', 'modified_date'],
+            'examination_drive_faculty_maps' => ['id', 'modified_date'],
+            'examination_type_master' => 'modified_date',
+            'term_master' => 'modified_date',
+            'subject_master' => 'modified_date',
+            'component_master' => 'modified_date',
+            'course_master' => 'modified_date',
+            'service_master' => 'modified_date',
+            'student_master' => null,
+            'coe_roll_numbers' => 'modified_date',
+            'coe_participant_codes' => 'modified_date',
+        ];
+        if (MarksheetService::enabled()) {
+            $sources['coe_marksheets'] = 'modified_date';
+        }
+        if (ReexamService::enabled()) {
+            $sources['coe_reexams'] = ['id', null];
+            $sources['coe_reexam_candidates'] = ['id', null];
+        }
+        if (ReexamMarksheetService::enabled()) {
+            $sources['coe_reexam_marksheets'] = 'modified_date';
+        }
+
+        return $sources;
+    }
+
+    /** Rows cut down to LIST_KEYS, for the cache. */
+    public static function listOnly(array $rows): array
+    {
+        return array_map(fn (array $m) => array_intersect_key($m, array_flip(self::LIST_KEYS)), $rows);
     }
 
     public function generation(Request $request)
@@ -159,7 +216,10 @@ class MarksheetController extends Controller
     private function listing(Request $request, string $view, callable $keep)
     {
         $scope = $request->query('scope') === 'archived' ? 'archived' : 'active';
-        $rows = $this->listRows($request, $scope, $keep);
+        // Exams open by date, so today is part of the key; `can_verify` is per user and never cached.
+        $data = $this->cachedIndexData('marksheet', ['list' => $view, 'scope' => $scope, 'today' => now()->toDateString()],
+            self::listSources(), fn () => ['rows' => self::listOnly($this->mergedRows($scope, $keep))]);
+        $rows = $this->withCanVerify($request, $data['rows']);
 
         return view($view, ['scope' => $scope, 'courses' => MarksheetService::courses($rows), 'rows' => $rows]);
     }
@@ -252,8 +312,14 @@ class MarksheetController extends Controller
         return $scope.($sent === '' ? '' : '  |  '.$sent);
     }
 
-    /** The listing's rows (main + re-exam, as listing()), each with `can_verify`. */
+    /** The listing's rows from the database (exports), each with `can_verify`. */
     private function listRows(Request $request, string $scope, callable $keep): array
+    {
+        return $this->withCanVerify($request, $this->mergedRows($scope, $keep));
+    }
+
+    /** Main and re-exam marksheets of $scope that $keep takes, a re-exam one right after its main one. */
+    private function mergedRows(string $scope, callable $keep): array
     {
         $rows = array_map(fn ($m) => $m + ['reexam_key' => null], array_values(array_filter($this->marksheets->rows($scope), $keep)));
         foreach (array_filter(app(ReexamMarksheetService::class)->scopeRows($scope), $keep) as $rx) {
@@ -266,7 +332,7 @@ class MarksheetController extends Controller
             array_splice($rows, $at === null ? count($rows) : $at + 1, 0, [$rx]);
         }
 
-        return $this->withCanVerify($request, $rows);
+        return $rows;
     }
 
     /**

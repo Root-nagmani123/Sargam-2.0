@@ -53,7 +53,7 @@ class ExaminationDriveController extends Controller
     /** Its writes change what Venue Allocation and Evaluation & Marks list: mark those caches stale. */
     public function __construct()
     {
-        $this->bumpIndexCacheOnWrite(['venue_allocation', 'evaluation_marks']);
+        $this->bumpIndexCacheOnWrite(['venue_allocation', 'evaluation_marks', 'question_paper', 'marksheet']);
     }
 
     public const SCOPES       = ['active', 'archived'];

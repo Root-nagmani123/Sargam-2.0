@@ -41,7 +41,7 @@ class FacultyResultEntryController extends Controller
     public function __construct(private ResultMarksService $results)
     {
         // Faculty marks show on Evaluation & Marks (Director Assessment): mark that cached sheet stale.
-        $this->bumpIndexCacheOnWrite(['evaluation_marks']);
+        $this->bumpIndexCacheOnWrite(['evaluation_marks', 'marksheet']);
     }
 
     /** ?course=<pk>&drive=<drive id>&subject=<pk>&component=<column key>&tab=pending|completed */

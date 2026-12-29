@@ -2,12 +2,14 @@
 
 namespace App\Http\Controllers\Admin\COE;
 
+use App\Http\Controllers\Admin\COE\Concerns\CachesIndexPage;
 use App\Http\Controllers\Controller;
 use App\Models\QuestionPaper;
 use App\Services\COE\AdminPaperService;
 use App\Services\COE\QuestionPaperLogger;
 use App\Services\COE\QuestionPaperNotifier;
 use App\Support\COE\AnswerKeyAccess;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -25,6 +27,7 @@ use Illuminate\Http\Request;
  */
 class QuestionPaperListController extends Controller
 {
+    use CachesIndexPage;
     use ShowsPaperInViewer;
 
     /** Badge keys the view shows (also its CSS classes). */
@@ -42,18 +45,44 @@ class QuestionPaperListController extends Controller
 
     public const SCOPES = ['all', 'translated'];
 
+    /**
+     * Tables the cached lists read (this one and Rajbhasha's): table => modified column, or
+     * [key column, modified column]. A renamed faculty / translator shows within the TTL.
+     */
+    public const INDEX_SOURCES = [
+        'question_papers' => ['id', 'modified_date'],
+        'examination_drives' => ['id', 'modified_date'],
+        'examination_drive_faculty_maps' => ['id', 'modified_date'],
+        'examination_drive_component_maps' => ['id', 'modified_date'],
+        'component_master' => 'modified_date',
+        'subject_master' => 'modified_date',
+        'faculty_master' => null,
+    ];
+
+    /**
+     * The list rows are cached in Redis (CachesIndexPage, page `question_paper`, shared with
+     * Rajbhasha's list). Bumped by every write here, of the faculty's, Rajbhasha's and the CC's
+     * screens, Examination Drive and Re-exam. Papers, answer keys and who may open them are never
+     * cached: view() / original() / translated() check the database each time.
+     */
     public function __construct(
         private AdminPaperService $papers,
         private QuestionPaperLogger $log,
         private QuestionPaperNotifier $notify,
     ) {
+        $this->bumpIndexCacheOnWrite(['question_paper']);
     }
 
     public function index(Request $request)
     {
         $scope = in_array($request->query('scope'), self::SCOPES, true) ? $request->query('scope') : 'all';
 
-        $papers = $this->papers->papers($request->user());
+        // Which files a row offers depends on the viewer, so their rights are part of the key.
+        $user = $request->user();
+        $data = $this->cachedIndexData('question_paper', ['list' => 'coe', 'rights' => AnswerKeyAccess::coeListRights($user)],
+            self::INDEX_SOURCES, fn () => ['rows' => $this->papers->papers($user)
+                ->map(fn (array $p) => ['deadline' => $p['deadline']->format('Y-m-d H:i:s')] + $p)->all()]);
+        $papers = collect($data['rows'])->map(fn (array $p) => ['deadline' => Carbon::parse($p['deadline'])] + $p);
         if ($scope === 'translated') {
             $papers = $papers->filter(fn (array $p) => $p['has_translation'])->values();
         }

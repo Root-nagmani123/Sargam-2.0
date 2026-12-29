@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin\COE;
 
+use App\Http\Controllers\Admin\COE\Concerns\CachesIndexPage;
 use App\Http\Controllers\Controller;
 use App\Services\COE\CcPaperService;
 use App\Services\COE\QuestionPaperLogger;
@@ -18,6 +19,7 @@ use Illuminate\Http\Request;
  */
 class CcQuestionPaperController extends Controller
 {
+    use CachesIndexPage;
     use ShowsPaperInViewer;
 
     public function __construct(
@@ -25,6 +27,7 @@ class CcQuestionPaperController extends Controller
         private QuestionPaperLogger $log,
         private QuestionPaperNotifier $notify,
     ) {
+        $this->bumpIndexCacheOnWrite(['question_paper']);   // approve / reject change COE's list
     }
 
     public function index(Request $request)

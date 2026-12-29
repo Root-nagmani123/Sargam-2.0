@@ -8,6 +8,22 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-29: Question paper and marksheet lists are cached in Redis** (`Concerns\CachesIndexPage`, see
+  2026-12-11 for the mechanism). Page `question_paper`: COE's Question Paper list and Rajbhasha's My Question
+  Paper. COE's key holds the viewer's rights (`AnswerKeyAccess::coeListRights()`: Super Admin, or their
+  Signature Master ticks now), as a row's files depend on them. Page `marksheet`: Marksheet Generation,
+  Verified Marksheet and the Re-exam tab; a cached row holds only `MarksheetController::LIST_KEYS` (never
+  marks), `can_verify` is worked out per user after the cache. **Never cached:** papers, answer keys and who may
+  open them, the faculty's list (save / freeze read it), CC approval, Answer Key View, Logs; marksheet verify /
+  publish / view / PDF / exports and My Marksheet. `question_paper` is bumped by the COE, faculty, Rajbhasha and CC
+  screens, Examination Drive and Re-exam; `marksheet` by both marksheet screens, Result Entry, Director Assessment,
+  Moderation, Examination Drive, Re-exam, Roll Numbers and Unique Participant Code. `bumpIndexCacheOnWrite()` takes a second
+  list of methods that change no list (autosaved drafts, OTPs, exports, Paper Hidden). A new screen that writes
+  `question_papers` or marks must bump too. A renamed faculty / translator / student, or an exam ending during the day,
+  shows within the TTL (300 s). Off: `COE_QUESTION_PAPER_CACHE_ENABLED=false`, `COE_MARKSHEET_CACHE_ENABLED=false`. Tests:
+  `AdminQuestionPaperTest::test_the_cached_list_follows_every_change`, `test_the_cached_list_never_gives_one_viewer_anothers_files`,
+  `CoeMarksheetFlowTest::test_the_cached_list_follows_a_signature_and_holds_no_marks`.
+
 - **2026-12-29: Create & Self-Translate: the faculty writes and translates a new paper without Rajbhasha.**
   A second button beside Create Original Paper (which still goes to Rajbhasha, unchanged) on a paper not
   added yet (`faculty-question-paper/{paper}/self-create`, `selfCreate` / `storeSelfCreate`,
