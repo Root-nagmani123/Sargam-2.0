@@ -16,7 +16,9 @@ use Tests\TestCase;
  */
 class DisciplineMemoNoTemplateTest extends TestCase
 {
-    use RollsBackAgainstAppDatabase;
+    use RollsBackAgainstAppDatabase {
+        setUp as openRollbackTransaction;
+    }
 
     private int $coursePk;
     private int $studentPk;
@@ -25,7 +27,7 @@ class DisciplineMemoNoTemplateTest extends TestCase
 
     protected function setUp(): void
     {
-        parent::setUp();
+        $this->openRollbackTransaction();
 
         // A course with no Discipline Memo template of its own, so every template the
         // course has is one this test created and can recognise.
