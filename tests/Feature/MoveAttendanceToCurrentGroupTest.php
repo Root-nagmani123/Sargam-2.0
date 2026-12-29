@@ -94,6 +94,31 @@ class MoveAttendanceToCurrentGroupTest extends TestCase
         $this->assertCount(1, Storage::disk('local')->allFiles());
     }
 
+    public function test_not_marked_row_in_the_current_group_gives_way_to_the_real_status(): void
+    {
+        $timetable = $this->probeSession();
+        DB::table('course_student_attendance')->insert([
+            'timetable_pk' => $timetable, 'Student_master_pk' => self::MEMBER, 'course_master_pk' => self::COURSE,
+            'group_type_master_course_master_map_pk' => self::NEW_GROUP, 'status' => '0',
+        ]);
+        $expected = [
+            self::MEMBER . ':' . self::OLD_GROUP . ':0',
+            self::MEMBER . ':' . self::NEW_GROUP . ':3',
+            self::OUTSIDER . ':' . self::OLD_GROUP . ':1',
+            self::RESAVED . ':' . self::OLD_GROUP . ':3',
+            self::RESAVED . ':' . self::NEW_GROUP . ':1',
+        ];
+
+        $this->artisan('attendance:move-to-current-group', ['timetable' => [$timetable], '--apply' => true])->assertExitCode(0);
+        $this->assertSame($expected, $this->rows($timetable));
+        $files = Storage::disk('local')->allFiles();
+        $this->assertCount(2, json_decode(Storage::disk('local')->get($files[0]), true));
+
+        // A second run must not swap them back.
+        $this->artisan('attendance:move-to-current-group', ['timetable' => [$timetable], '--apply' => true])->assertExitCode(0);
+        $this->assertSame($expected, $this->rows($timetable));
+    }
+
     public function test_skips_a_session_with_two_current_groups(): void
     {
         $timetable = $this->probeSession();

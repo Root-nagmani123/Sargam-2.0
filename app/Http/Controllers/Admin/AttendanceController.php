@@ -368,8 +368,12 @@ class AttendanceController extends Controller
                 })
                 ->addColumn('status', function ($row) {
                     // Marked once every student in the group+course has a saved row (status != 0).
+                    // OTs added to the group later without a status are named under the badge.
+                    $gap = $this->lateGapLabel($row);
+
                     return $this->isAttendanceMarked($row)
                         ? '<span class="badge bg-success-subtle text-success-emphasis border border-success-subtle rounded-1 px-3 py-1 fw-medium">Marked</span>'
+                            . ($gap !== '' ? '<div class="small text-warning-emphasis mt-1">' . e($gap) . '</div>' : '')
                         : '<span class="badge bg-danger-subtle text-danger-emphasis border border-danger-subtle rounded-1 px-3 py-1 fw-medium">Not Marked</span>';
                 })
                 ->addColumn('actions', function ($row) use ($currentPath) {
@@ -694,6 +698,8 @@ class AttendanceController extends Controller
                 $courseName = trim((string) ($row->attendance_course_full_name
                     ?? $row->attendance_course_short_name ?? ''));
 
+                $gap = $this->lateGapLabel($row);
+
                 $rows[] = [
                     $serial++,
                     $topic,
@@ -703,7 +709,7 @@ class AttendanceController extends Controller
                     $row->group->group_name ?? 'NO GROUP',
                     $courseName !== '' ? $courseName : 'N/A',
                     $this->resolveTimetableFacultyNames($timetable),
-                    $this->isAttendanceMarked($row) ? 'Marked' : 'Pending',
+                    $this->isAttendanceMarked($row) ? 'Marked' . ($gap !== '' ? " ({$gap})" : '') : 'Pending',
                 ];
             }
 
@@ -720,30 +726,54 @@ class AttendanceController extends Controller
         }
     }
 
-    /**
-     * True only when ALL students in this group+course have a saved attendance
-     * row (status != 0) for the given session. Cached per-request so the Status
-     * and Action columns share a single count query per row.
-     */
+    /** True when every OT due at the row's session has a saved status. */
     private function isAttendanceMarked($row): bool
     {
-        static $markedCache = [];
-        $cacheKey = ($row->group_pk ?? '') . '|' . ($row->Programme_pk ?? '') . '|' . ($row->timetable_pk ?? '');
-
-        if (!array_key_exists($cacheKey, $markedCache)) {
-            $markedCache[$cacheKey] = $this->allGroupMembersMarked(
-                $row->group_pk,
-                $row->Programme_pk,
-                $row->timetable_pk,
-                $row->timetable?->START_DATE
-            );
-        }
-
-        return (bool) ($markedCache[$cacheKey] ?? false);
+        return $this->attendanceCoverage($row)['marked'];
     }
 
     /**
-     * True when every OT of the group who was due at the session has a saved status.
+     * "2 added later, no status" for a Marked session, or '' when nothing is missing.
+     *
+     * An OT can be entered in the group days after a session they did attend, so a
+     * Marked session must still show that their attendance is missing.
+     */
+    private function lateGapLabel($row): string
+    {
+        $coverage = $this->attendanceCoverage($row);
+
+        return $coverage['marked'] && $coverage['late_missing'] > 0
+            ? $coverage['late_missing'] . ' added later, no status'
+            : '';
+    }
+
+    /**
+     * groupCoverage() of a list row, kept for the request: the Status and Action
+     * columns both need it.
+     *
+     * @return array{marked: bool, late_missing: int}
+     */
+    private function attendanceCoverage($row): array
+    {
+        static $cache = [];
+        $key = ($row->group_pk ?? '') . '|' . ($row->Programme_pk ?? '') . '|' . ($row->timetable_pk ?? '');
+
+        return $cache[$key] ??= $this->groupCoverage(
+            $row->group_pk,
+            $row->Programme_pk,
+            $row->timetable_pk,
+            $row->timetable?->START_DATE
+        );
+    }
+
+    private function allGroupMembersMarked($groupPk, $coursePk, $timetablePk, $sessionDate): bool
+    {
+        return $this->groupCoverage($groupPk, $coursePk, $timetablePk, $sessionDate)['marked'];
+    }
+
+    /**
+     * Whether every OT of the group who was due at the session has a saved status, and
+     * how many OTs added to the group after the session day have none.
      *
      * Saved rows of OTs who have since left the group are ignored: they stay on
      * record, so comparing plain row counts (651 saved vs 649 members) kept a fully
@@ -752,36 +782,40 @@ class AttendanceController extends Controller
      * OTs added to the group after the session day are not waited for, or adding one
      * OT would turn every past session of the group back to "Not Marked". If the whole
      * group was created after the session, all of its members count.
+     *
+     * @return array{marked: bool, late_missing: int}
      */
-    private function allGroupMembersMarked($groupPk, $coursePk, $timetablePk, $sessionDate): bool
+    private function groupCoverage($groupPk, $coursePk, $timetablePk, $sessionDate): array
     {
-        $members = StudentCourseGroupMap::where('group_type_master_course_master_map_pk', $groupPk);
+        // No session date: every member is due.
+        $dueBefore = Carbon::parse($sessionDate ?: '2037-12-31')->addDay()->startOfDay()->toDateTimeString();
 
-        if ($sessionDate) {
-            $joinedInTime = (clone $members)
-                ->where('created_date', '<', Carbon::parse($sessionDate)->addDay()->startOfDay());
-            if ((clone $joinedInTime)->exists()) {
-                $members = $joinedInTime;
-            }
+        $c = StudentCourseGroupMap::from('student_course_group_map as m')
+            ->leftJoin('course_student_attendance as a', function ($join) use ($groupPk, $coursePk, $timetablePk) {
+                $join->on('a.Student_master_pk', '=', 'm.student_master_pk')
+                    ->where('a.timetable_pk', $timetablePk)
+                    ->where('a.course_master_pk', $coursePk)
+                    ->where('a.group_type_master_course_master_map_pk', $groupPk)
+                    ->where('a.status', '!=', '0'); // a string: status is an ENUM (see save())
+            })
+            ->where('m.group_type_master_course_master_map_pk', $groupPk)
+            ->selectRaw(
+                'COUNT(DISTINCT m.student_master_pk) as members,
+                 COUNT(DISTINCT a.Student_master_pk) as saved,
+                 COUNT(DISTINCT CASE WHEN m.created_date < ? THEN m.student_master_pk END) as due,
+                 COUNT(DISTINCT CASE WHEN m.created_date < ? THEN a.Student_master_pk END) as due_saved',
+                [$dueBefore, $dueBefore]
+            )
+            ->toBase()
+            ->first();
+
+        [$members, $saved, $due, $dueSaved] = [(int) $c->members, (int) $c->saved, (int) $c->due, (int) $c->due_saved];
+
+        if ($due === 0) {
+            return ['marked' => $members > 0 && $saved === $members, 'late_missing' => 0];
         }
 
-        $memberCount = (clone $members)->distinct()->count('student_master_pk');
-        if ($memberCount === 0) {
-            return false;
-        }
-
-        // '0' as a STRING: status is an ENUM (see the note in save()).
-        $markedCount = CourseStudentAttendance::where([
-            'course_master_pk' => $coursePk,
-            'group_type_master_course_master_map_pk' => $groupPk,
-            'timetable_pk' => $timetablePk,
-        ])
-            ->where('status', '!=', '0')
-            ->whereIn('Student_master_pk', $members->select('student_master_pk'))
-            ->distinct()
-            ->count('Student_master_pk');
-
-        return $markedCount === $memberCount;
+        return ['marked' => $dueSaved === $due, 'late_missing' => ($members - $due) - ($saved - $dueSaved)];
     }
 
     function markAttendanceView($group_pk, $course_pk, $timetable_pk)

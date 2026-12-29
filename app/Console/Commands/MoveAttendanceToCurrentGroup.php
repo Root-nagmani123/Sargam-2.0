@@ -13,6 +13,8 @@ use RuntimeException;
  * Changing the group of a session after attendance was marked leaves the saved rows
  * under the old group, where the attendance pages no longer look. Only rows of OTs who
  * are in the current group move; the rest stay where they are. Statuses are not changed.
+ * A "Not Marked" row in the current group does not count as saved: it swaps places with
+ * the marked row under the old group, so no row is deleted.
  *
  * Reports only, unless --apply is given. Safe to re-run: moved rows are not found again.
  */
@@ -83,21 +85,29 @@ class MoveAttendanceToCurrentGroup extends Command
             ->get();
 
         [$current, $old] = $rows->partition(fn ($r) => (int) $r->group_type_master_course_master_map_pk === $group);
-        $alreadySaved = $current->pluck('Student_master_pk')->flip();
+        $isMarked = fn ($r) => ! in_array($r->status, [null, '0'], true);
+        [$saved, $notMarked] = $current->partition($isMarked);
+        $alreadySaved = $saved->pluck('Student_master_pk')->flip();
+        $notMarked = $notMarked->reject(fn ($r) => $alreadySaved->has($r->Student_master_pk))->groupBy('Student_master_pk');
 
         [$ofMembers, $staying] = $old->partition(fn ($r) => $members->has($r->Student_master_pk));
-        [$conflicts, $free] = $ofMembers->partition(fn ($r) => $alreadySaved->has($r->Student_master_pk));
+        [$conflicts, $free] = $ofMembers->partition(fn ($r) => $alreadySaved->has($r->Student_master_pk)
+            || ($notMarked->has($r->Student_master_pk) && ! $isMarked($r)));
 
         // Two old rows for one OT: which one is right is not for a script to decide.
         $repeated = $free->groupBy('Student_master_pk')->filter(fn ($g) => $g->count() > 1);
         $move = $free->reject(fn ($r) => $repeated->has($r->Student_master_pk));
 
-        $covered = $alreadySaved->union($move->pluck('Student_master_pk')->flip());
+        // Not Marked rows of the OTs who move: they take the old group in exchange.
+        $swap = $move->keyBy('Student_master_pk')->intersectByKeys($notMarked);
+
+        $covered = $current->pluck('Student_master_pk')->flip()->union($move->pluck('Student_master_pk')->flip());
         $withoutRow = $members->diffKeys($covered);
 
         $this->table(['', 'OTs'], [
             ["In the current group ({$group})", $members->count()],
             ['To move from group ' . ($move->pluck('group_type_master_course_master_map_pk')->unique()->implode(', ') ?: '-'), $move->count()],
+            ['  of these, replacing a Not Marked row', $swap->count()],
             ['Left alone: not in the current group', $staying->count()],
             ['Left alone: already saved in the current group', $conflicts->count()],
             ['Left alone: more than one old row', $repeated->count()],
@@ -118,7 +128,7 @@ class MoveAttendanceToCurrentGroup extends Command
 
         // The rows as they were, so the move can be undone.
         $backup = 'attendance-group-moves/' . $timetablePk . '-' . now()->format('Ymd-His-u') . '.json';
-        if (! Storage::disk('local')->put($backup, $move->values()->toJson(JSON_PRETTY_PRINT))) {
+        if (! Storage::disk('local')->put($backup, $move->concat($swap->keys()->flatMap(fn ($ot) => $notMarked[$ot]))->values()->toJson(JSON_PRETTY_PRINT))) {
             throw new RuntimeException("Could not write the backup {$backup}; nothing was moved.");
         }
 
@@ -127,6 +137,12 @@ class MoveAttendanceToCurrentGroup extends Command
             ->update(['group_type_master_course_master_map_pk' => $group]);
         if ($moved !== $move->count()) {
             throw new RuntimeException("Expected to move {$move->count()} rows, moved {$moved}; session {$timetablePk} rolled back.");
+        }
+
+        foreach ($swap as $ot => $oldRow) {
+            DB::table('course_student_attendance')
+                ->whereIn('pk', $notMarked[$ot]->pluck('pk'))
+                ->update(['group_type_master_course_master_map_pk' => $oldRow->group_type_master_course_master_map_pk]);
         }
 
         $this->info("Moved {$moved} rows. Previous rows: " . Storage::disk('local')->path($backup));

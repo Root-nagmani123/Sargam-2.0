@@ -4814,6 +4814,16 @@ class CalendarController extends Controller
         $facultyDetails = $this->buildFacultyDetails($request);
 
         $event = CalendarEvent::findOrFail($id);
+
+        // Attendance may have been marked after the edit page was opened, so the page's
+        // own warning is not enough. The reloaded page has the current counts and asks.
+        $removed = array_diff_key($this->groupsWithMarkedAttendance($event), array_flip($request->type_names));
+        if ($removed && ! $request->boolean('confirm_group_change')) {
+            throw ValidationException::withMessages([
+                'type_names' => 'Attendance of ' . array_sum($removed) . ' OT(s) is already marked for the group you are removing. Nothing was saved. Submit again to confirm the change.',
+            ]);
+        }
+
         $event->course_master_pk          = $request->Course_name;
         $event->subject_master_pk         = $request->subject_name;
         $event->subject_module_master_pk  = $request->subject_module;

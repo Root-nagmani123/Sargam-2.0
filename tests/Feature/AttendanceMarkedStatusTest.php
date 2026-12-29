@@ -102,6 +102,46 @@ class AttendanceMarkedStatusTest extends TestCase
         $this->assertTrue($this->isMarked());
     }
 
+    private function coverage(): string
+    {
+        $method = new \ReflectionMethod(AttendanceController::class, 'groupCoverage');
+        $method->setAccessible(true);
+        $coverage = $method->invoke(app(AttendanceController::class), self::GROUP, self::COURSE, self::SESSION, self::DAY);
+
+        return ($coverage['marked'] ? 'Marked' : 'Not Marked') . ':' . $coverage['late_missing'];
+    }
+
+    public function test_marked_session_counts_later_ots_without_a_status(): void
+    {
+        $this->addMember(self::OT_A);
+        $this->addMember(self::OT_B, '2026-12-10 09:00:00');
+        $this->addMember(self::OT_LEFT, '2026-12-10 09:00:00');
+        $this->saveStatus(self::OT_A, '1');
+        $this->saveStatus(self::OT_LEFT, '0'); // Not Marked is not a status
+        $this->assertSame('Marked:2', $this->coverage());
+
+        $this->saveStatus(self::OT_B, '3');
+        $this->assertSame('Marked:1', $this->coverage());
+    }
+
+    public function test_list_row_label_names_the_gap_only_when_there_is_one(): void
+    {
+        $this->addMember(self::OT_A);
+        $this->addMember(self::OT_B, '2026-12-10 09:00:00');
+        $this->saveStatus(self::OT_A, '1');
+
+        $method = new \ReflectionMethod(AttendanceController::class, 'lateGapLabel');
+        $method->setAccessible(true);
+        $row = fn (int $session) => (object) [
+            'group_pk' => self::GROUP, 'Programme_pk' => self::COURSE, 'timetable_pk' => $session,
+            'timetable' => (object) ['START_DATE' => self::DAY],
+        ];
+
+        $this->assertSame('1 added later, no status', $method->invoke(app(AttendanceController::class), $row(self::SESSION)));
+        // Nothing saved for this session: Not Marked already says so.
+        $this->assertSame('', $method->invoke(app(AttendanceController::class), $row(self::SESSION + 50)));
+    }
+
     public function test_ot_who_joined_on_the_session_day_is_waited_for(): void
     {
         $this->addMember(self::OT_A);

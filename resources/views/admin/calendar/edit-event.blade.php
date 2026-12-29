@@ -26,6 +26,8 @@
 
     <form id="editEventForm" method="POST" action="{{ route('calendar.event.update', encrypt($event->pk)) }}" novalidate>
         @csrf
+        {{-- Set to 1 once the user confirms removing a group with marked attendance. --}}
+        <input type="hidden" name="confirm_group_change" id="confirm_group_change" value="0">
         @foreach (($returnFilters ?? []) as $key => $value)
             <input type="hidden" name="return_{{ $key }}" value="{{ $value }}">
         @endforeach
@@ -777,7 +779,7 @@
         const ots = removed.reduce((sum, pk) => sum + markedGroups[pk], 0);
         const title = 'Attendance is already marked';
         const text = `Attendance of ${ots} OT(s) is saved for the group you are removing. After this change it will not show for this session, and the session will show Not Marked. Do you still want to change the group?`;
-        const saveAnyway = () => { groupChangeConfirmed = true; form.requestSubmit(); };
+        const saveAnyway = () => { groupChangeConfirmed = true; document.getElementById('confirm_group_change').value = '1'; form.requestSubmit(); };
 
         if (typeof Swal === 'undefined') {
             if (window.confirm(`${title}. ${text}`)) { saveAnyway(); }
