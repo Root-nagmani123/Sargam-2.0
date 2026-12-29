@@ -117,7 +117,9 @@ class QuestionPaperNotifier
         $message = 'The published question paper for '.$this->subject($paper).' has been reopened and is pending verification.'
             .' Remarks: '.$remarks;
         $this->send($paper, self::MODULE_FACULTY, $this->facultyUserIds($paper), $title, $message);
-        $this->send($paper, self::MODULE_RAJBHASHA, $this->rajbhashaUserIds(), $title, $message);
+        if (! $paper->isSelfTranslated()) {   // Rajbhasha never had a self-translated paper
+            $this->send($paper, self::MODULE_RAJBHASHA, $this->rajbhashaUserIds(), $title, $message);
+        }
     }
 
     /** N-038: COE deleted the paper (it stays soft-deleted) → the faculty and Rajbhasha. */
@@ -126,7 +128,9 @@ class QuestionPaperNotifier
         $title = 'Question Paper Deleted';
         $message = 'The question paper for '.$this->subject($paper).' has been deleted. Please contact COE if this was unexpected.';
         $this->send($paper, self::MODULE_FACULTY, $this->facultyUserIds($paper), $title, $message);
-        $this->send($paper, self::MODULE_RAJBHASHA, $this->rajbhashaUserIds(), $title, $message);
+        if (! $paper->isSelfTranslated()) {   // Rajbhasha never had a self-translated paper
+            $this->send($paper, self::MODULE_RAJBHASHA, $this->rajbhashaUserIds(), $title, $message);
+        }
     }
 
     /** @param  callable(): int[]  $receivers  resolved inside the guard, so a lookup failure is only logged */

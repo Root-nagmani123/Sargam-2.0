@@ -131,6 +131,27 @@ class QuestionPaper extends Model
         };
     }
 
+    /**
+     * Create & Self-Translate (2026-12-29): the faculty wrote the paper and translates it themselves,
+     * so it never went to Rajbhasha. Marked by `sent_for_approval_by` (the faculty) without
+     * `sent_for_approval_at`: Rajbhasha's Send for Approval always sets both, and a paper sent to
+     * Rajbhasha later has both cleared, so it is in the usual flow again.
+     */
+    public function isSelfTranslated(): bool
+    {
+        return $this->sent_for_approval_by !== null
+            && $this->sent_for_approval_at === null
+            && in_array($this->status, [self::STATUS_SENT_FOR_APPROVAL, self::STATUS_PUBLISHED], true);
+    }
+
+    /** Self-translated, and the faculty has not written the translation yet (it cannot be frozen). */
+    public function awaitsSelfTranslation(): bool
+    {
+        return $this->isSelfTranslated()
+            && $this->status === self::STATUS_SENT_FOR_APPROVAL
+            && ! $this->translated_file_path;
+    }
+
     public function drive(): BelongsTo
     {
         return $this->belongsTo(ExaminationDrive::class, 'examination_drive_id');

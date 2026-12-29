@@ -2140,6 +2140,11 @@ Route::middleware(['auth'])->prefix('admin/coe')->name('admin.coe.')->group(func
             ->whereNumber('paper')->name('faculty-question-paper.self.store');
         Route::post('faculty-question-paper/{paper}/self-edit/draft', [\App\Http\Controllers\Admin\COE\FacultyQuestionPaperController::class, 'saveSelfDraft'])
             ->whereNumber('paper')->middleware('throttle:30,1')->name('faculty-question-paper.self.draft');
+        // Create & Self-Translate: a new paper the faculty also translates; Rajbhasha not told.
+        Route::get('faculty-question-paper/{paper}/self-create', [\App\Http\Controllers\Admin\COE\FacultyQuestionPaperController::class, 'selfCreate'])
+            ->whereNumber('paper')->name('faculty-question-paper.self.create');
+        Route::post('faculty-question-paper/{paper}/self-create', [\App\Http\Controllers\Admin\COE\FacultyQuestionPaperController::class, 'storeSelfCreate'])
+            ->whereNumber('paper')->name('faculty-question-paper.self.create.store');
         // Throttled per user on top of FreezeOtpService's own per-paper limits.
         Route::post('faculty-question-paper/{paper}/freeze-otp', [\App\Http\Controllers\Admin\COE\FacultyQuestionPaperController::class, 'freezeOtp'])
             ->whereNumber('paper')->middleware('throttle:10,1')->name('faculty-question-paper.freeze-otp');
