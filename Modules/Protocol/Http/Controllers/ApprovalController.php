@@ -14,6 +14,7 @@ use Modules\Protocol\Authorization\ProtocolRequestAccess;
 use Modules\Protocol\Entities\ProtocolRequest;
 use Modules\Protocol\Entities\ProtocolTicketFile;
 use Modules\Protocol\Entities\TicketRequest;
+use Modules\Protocol\Entities\VehiclePassRequest;
 use Modules\Protocol\Http\Requests\AssignProtocolRequest;
 use Modules\Protocol\Http\Requests\ReviewProtocolRequest;
 use Modules\Protocol\Http\Requests\StoreProtocolTicketFilesRequest;
@@ -89,6 +90,8 @@ class ApprovalController extends Controller
      */
     public function review(Request $request, ProtocolRequest $protocolRequest)
     {
+        abort_unless(ProtocolRequestAccess::canReview(Auth::user(), $protocolRequest), 403);
+
         if ($protocolRequest->request_type === 'guesthouse') {
             $protocolRequest->load([
                 'requestable.assignedGuestHouse',
@@ -250,6 +253,7 @@ class ApprovalController extends Controller
             404
         );
 
+        // legs exists on vehicle passes only; a dotted requestable.legs load throws for guest houses
         $protocolRequest->loadMissing(['bill', 'requestable', 'batch.guests']);
         $requestDetails = ['type' => $protocolRequest->request_type];
         $bill = $protocolRequest->bill;
@@ -275,8 +279,6 @@ class ApprovalController extends Controller
         $billDetails = $bill
             ? $bill->only([
                 'request_type',
-                'meter_start',
-                'meter_end',
                 'total_km',
                 'rate_per_km',
                 'stay_date_from',
@@ -287,6 +289,20 @@ class ApprovalController extends Controller
                 'currency',
             ])
             : null;
+
+        if ($protocolRequest->request_type === 'vehicle' && $protocolRequest->requestable instanceof VehiclePassRequest) {
+            $vehiclePass = $protocolRequest->requestable;
+            $isDailyBooking = (bool) $vehiclePass->is_daily_booking;
+            $farePlace = $vehiclePass->legs->first()?->pickupLabel();
+            $fare = $isDailyBooking && $farePlace
+                ? DB::table('protocol_academy_fare_masters')->where('place', $farePlace)->first(['distance', 'one_way_price'])
+                : null;
+            $requestDetails += [
+                'is_daily_booking' => $isDailyBooking,
+                'fare_distance' => $fare?->distance,
+                'fare_amount' => $fare?->one_way_price,
+            ];
+        }
 
         return response()->json([
             'request_number' => $protocolRequest->request_number,
@@ -330,12 +346,21 @@ class ApprovalController extends Controller
             404
         );
 
+        $protocolRequest->loadMissing('requestable');
+        $isDailyVehicleBooking = $protocolRequest->request_type === 'vehicle'
+            && $protocolRequest->requestable instanceof VehiclePassRequest
+            && (bool) $protocolRequest->requestable->is_daily_booking;
+
         $rules = $protocolRequest->request_type === 'vehicle'
-            ? [
-                'meter_start' => ['required', 'numeric', 'decimal:0,2', 'min:0', 'max:999999999'],
-                'meter_end' => ['required', 'numeric', 'decimal:0,2', 'min:0', 'max:999999999'],
-                'rate_per_km' => ['required', 'numeric', 'decimal:0,2', 'gt:0', 'max:999999999'],
-            ]
+            ? ($isDailyVehicleBooking
+                ? [
+                    'total_km' => ['required', 'numeric', 'decimal:0,2', 'gt:0', 'max:999999999'],
+                    'total_amount' => ['required', 'numeric', 'decimal:0,2', 'min:0', 'max:999999999999999999'],
+                ]
+                : [
+                    'total_km' => ['required', 'numeric', 'decimal:0,2', 'gt:0', 'max:999999999'],
+                    'rate_per_km' => ['required', 'numeric', 'decimal:0,2', 'gt:0', 'max:999999999'],
+                ])
             : [
                 'stay_date_from' => ['required', 'date'],
                 'stay_date_to' => ['required', 'date', 'after_or_equal:stay_date_from'],
@@ -343,16 +368,7 @@ class ApprovalController extends Controller
             ];
         $data = $request->validate($rules);
 
-        if (
-            $protocolRequest->request_type === 'vehicle'
-            && (float) $data['meter_end'] < (float) $data['meter_start']
-        ) {
-            throw ValidationException::withMessages([
-                'meter_end' => 'The ending meter reading must be greater than or equal to the starting reading.',
-            ]);
-        }
-
-        DB::transaction(function () use ($data, $protocolRequest) {
+        DB::transaction(function () use ($data, $protocolRequest, $isDailyVehicleBooking) {
             $lockedRequest = ProtocolRequest::whereKey($protocolRequest->getKey())
                 ->lockForUpdate()
                 ->firstOrFail();
@@ -364,14 +380,13 @@ class ApprovalController extends Controller
             );
 
             if ($lockedRequest->request_type === 'vehicle') {
-                $meterStart = (float) $data['meter_start'];
-                $meterEnd = (float) $data['meter_end'];
-                $rate = (float) $data['rate_per_km'];
-                $calculation = $this->billCalculator->vehicle($meterStart, $meterEnd, $rate);
+                $totalKm = (float) $data['total_km'];
+                $rate = $isDailyVehicleBooking ? null : (float) $data['rate_per_km'];
+                $calculation = $isDailyVehicleBooking
+                    ? ['total_km' => number_format($totalKm, 2, '.', ''), 'total_amount' => number_format((float) $data['total_amount'], 2, '.', '')]
+                    : $this->billCalculator->vehicle($totalKm, $rate);
                 $attributes = [
                     'request_type' => 'vehicle',
-                    'meter_start' => $meterStart,
-                    'meter_end' => $meterEnd,
                     'rate_per_km' => $rate,
                     'stay_date_from' => null,
                     'stay_date_to' => null,
@@ -390,8 +405,6 @@ class ApprovalController extends Controller
                 $calculation = $this->billCalculator->guestHouse($dateFrom, $dateTo, $rate);
                 $attributes = [
                     'request_type' => 'guesthouse',
-                    'meter_start' => null,
-                    'meter_end' => null,
                     'total_km' => null,
                     'rate_per_km' => null,
                     'stay_date_from' => $dateFrom->toDateString(),
@@ -493,8 +506,9 @@ class ApprovalController extends Controller
                 ->with('success', $message . ' Assignment saved.');
         }
 
+        // Approvers cannot open All Requests
         return redirect()
-            ->route('protocol.requests.all')
+            ->route(Auth::user()->can('protocol.protocol_requests') ? 'protocol.requests.all' : 'protocol.manager.queue')
             ->with('success', $message);
     }
 

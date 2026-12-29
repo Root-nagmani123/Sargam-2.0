@@ -17,6 +17,7 @@ class ProtocolRequestViewRuleTest extends TestCase
         foreach ([1 => true, 2 => true, 3 => false] as $id => $expected) {
             $user = Mockery::mock(User::class);
             $user->shouldReceive('getKey')->andReturn($id);
+            $user->shouldReceive('getAttribute')->with('user_id')->andReturn(null);
             $user->shouldReceive('can')->andReturn(false);
 
             $this->assertSame($expected, ProtocolRequestAccess::canView($user, $request));

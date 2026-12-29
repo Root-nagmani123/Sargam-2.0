@@ -63,6 +63,7 @@
         </div>
         <form id="typeForm" action="{{ route('protocol.vehicle-types.store') }}" method="POST">
           @csrf
+          <input type="hidden" name="type_id" id="type_id" value="{{ old('type_id') }}">
           <div class="modal-body">
             <div class="">
               <label class="form-label" for="name">Name <span class="required-star">*</span></label>
@@ -94,6 +95,7 @@
             // An earlier Edit leaves _method=PATCH behind; drop it so Add posts to store.
             $('#typeForm input[name="_method"]').remove();
             if (data) {
+                $('#type_id').val(data.id);
                 $('#name').val(data.name);
                 $('#type_status').val(data.status ? '1' : '0');
                 $('#typeForm').attr('action', '{{ route('protocol.vehicle-types.update',':id') }}'.replace(':id', data.id));
@@ -101,6 +103,7 @@
                 $('#typeModalLabel').text('Edit Vehicle Type');
             } else {
                 $('#typeForm')[0].reset();
+                $('#type_id').val('');
                 $('#typeForm').attr('action', '{{ route('protocol.vehicle-types.store') }}');
                 $('#typeModalLabel').text('Add Vehicle Type');
             }
@@ -123,7 +126,12 @@
             `;
         });
         @if ($errors->any())
-          $('#typeModal').modal('show');
+          // A failed edit must reopen as an edit, or saving again would create a second type
+          @if (old('type_id'))
+            TypeModal({ id: @json(old('type_id')), name: @json(old('name')), status: @json(old('status') === '1') });
+          @else
+            $('#typeModal').modal('show');
+          @endif
         @endif
     </script>
 @endpush

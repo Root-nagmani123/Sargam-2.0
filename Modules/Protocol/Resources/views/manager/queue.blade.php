@@ -18,6 +18,9 @@
 
     <div class="card">
       <div class="card-body">
+        @if (session('success'))
+          <div class="alert alert-success" role="status">{{ session('success') }}</div>
+        @endif
         <div class="programme-dt-toolbar mb-4">
           <div class="section-sub">Requests that Protocol Staff has recommended to you for final approval</div>
         </div>

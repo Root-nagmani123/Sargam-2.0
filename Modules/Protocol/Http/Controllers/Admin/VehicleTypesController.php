@@ -65,7 +65,7 @@ class VehicleTypesController extends Controller
         $data = e(json_encode($type->only('id', 'name', 'status')));
 
         return '<div class="pr-act-group" role="group" aria-label="Row actions">'
-            . '<button type="badge bg-secondary" class="pr-act pr-act--edit" data-vehicle-type="' . $data . '">'
+            . '<button type="button" class="pr-act pr-act--edit" data-vehicle-type="' . $data . '">'
             . '<span class="pr-act__icon"><i class="bi bi-pencil" aria-hidden="true"></i></span>'
             . '</button></div>';
     }

@@ -38,12 +38,12 @@
                 @foreach ($employees as $employee)
                   @php
                     $employeeName = collect([$employee->first_name, $employee->middle_name, $employee->last_name])
-                      ->filter(fn ($part) => trim((string) $part) !== '')
-                      ->implode(' ');
+                    ->filter(fn ($part) => trim((string) $part) !== '')
+                    ->implode(' ');
                     $employeeId = trim((string) $employee->emp_id);
                   @endphp
                   <option value="{{ $employee->pk }}" @selected((string) old('employee_id') === (string) $employee->pk)>
-                    {{ trim($employeeName) }} ({{ $employeeId !== '' ? $employeeId : '—' }})
+                    {{ trim($employeeName) }} ({{ $employeeId !== '' ? $employeeId : '—' }}){{ $employee->department?->department_name ? ' (' . $employee->department->department_name . ')' : '' }}
                   </option>
                 @endforeach
               </select>

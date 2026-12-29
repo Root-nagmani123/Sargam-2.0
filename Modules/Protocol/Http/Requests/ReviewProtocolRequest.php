@@ -4,6 +4,7 @@ namespace Modules\Protocol\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Modules\Protocol\Authorization\ProtocolRequestAccess;
 use Modules\Protocol\Entities\ProtocolRequest;
 use Modules\Protocol\Services\ProtocolDirectory;
 
@@ -11,7 +12,10 @@ class ReviewProtocolRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return true;
+        $protocolRequest = $this->route('protocolRequest');
+
+        return $protocolRequest instanceof ProtocolRequest
+            && ProtocolRequestAccess::canDecide($this->user(), $protocolRequest);
     }
 
     public function rules(): array

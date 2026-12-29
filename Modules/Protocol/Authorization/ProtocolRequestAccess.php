@@ -39,6 +39,24 @@ final class ProtocolRequestAccess
             && in_array($protocolRequest->request_type, app(ApprovalService::class)->allowedRequestTypes(), true);
     }
 
+    /**
+     * The review screen: Protocol Staff, or an approver the request is or was recommended to
+     * (their Recommended list keeps requests they have since passed on).
+     */
+    public static function canReview(User $user, ProtocolRequest $protocolRequest): bool
+    {
+        return self::canDecide($user, $protocolRequest)
+            || $protocolRequest->logs()->where('recommended_to_id', $user->getKey())->exists();
+    }
+
+    /** Approve / reject / recommend: Protocol Staff, or the approver it is currently recommended to */
+    public static function canDecide(User $user, ProtocolRequest $protocolRequest): bool
+    {
+        return $user->can('protocol.protocol_requests')
+            || ($protocolRequest->status === ProtocolRequest::STATUS_RECOMMENDED
+                && (int) $protocolRequest->recommended_to_id === (int) $user->getKey());
+    }
+
     /** Edit / update: the submitting login or the employee named on the request */
     public static function canEdit(User $user, ProtocolRequest $protocolRequest): bool
     {

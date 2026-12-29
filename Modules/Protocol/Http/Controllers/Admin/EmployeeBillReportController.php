@@ -121,7 +121,7 @@ class EmployeeBillReportController extends Controller
         }
 
         $requests = ProtocolRequest::withFullRequestable()
-            ->with(['employee', 'employeeDepartment', 'batch.guests', 'bill', 'vehicleDriver'])
+            ->with(['employee.department', 'employeeDepartment', 'batch.guests', 'bill', 'vehicleDriver'])
             ->where('status', ProtocolRequest::STATUS_APPROVED)
             ->whereIn('request_type', app(ApprovalService::class)->allowedRequestTypes())
             ->whereHas('bill', fn ($query) => $query->whereBetween('created_at', [$startDate, $endDate]))
@@ -144,7 +144,8 @@ class EmployeeBillReportController extends Controller
         $employee = ! empty($data['employee_id'])
             ? EmployeeMaster::query()
                 ->where('status', 1)
-                ->find((int) $data['employee_id'], ['pk', 'emp_id', 'first_name', 'middle_name', 'last_name'])
+                ->with('department:pk,department_name')
+                ->find((int) $data['employee_id'], ['pk', 'emp_id', 'first_name', 'middle_name', 'last_name', 'department_master_pk'])
             : null;
         $employeeFilter = $employee ? $this->employeeDisplayName($employee) : 'All active and historical requesters';
         $requestTypeFilter = ! empty($data['request_type'])
@@ -173,10 +174,11 @@ class EmployeeBillReportController extends Controller
     {
         return EmployeeMaster::query()
             ->where('status', 1)
+            ->with('department:pk,department_name')
             ->orderBy('first_name')
             ->orderBy('middle_name')
             ->orderBy('last_name')
-            ->get(['pk', 'emp_id', 'first_name', 'middle_name', 'last_name']);
+            ->get(['pk', 'emp_id', 'first_name', 'middle_name', 'last_name', 'department_master_pk']);
     }
 
     private function employeeDisplayName(?EmployeeMaster $employee): string
@@ -192,6 +194,9 @@ class EmployeeBillReportController extends Controller
         ])->filter(fn ($part) => trim((string) $part) !== '')->implode(' ');
         $employeeId = trim((string) $employee->emp_id);
 
-        return trim($name) . ' (' . ($employeeId !== '' ? $employeeId : '—') . ')';
+        $displayName = trim($name) . ' (' . ($employeeId !== '' ? $employeeId : '—') . ')';
+        $department = trim((string) $employee->department?->department_name);
+
+        return $department !== '' ? $displayName . ' (' . $department . ')' : $displayName;
     }
 }

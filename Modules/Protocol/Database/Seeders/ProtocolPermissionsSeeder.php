@@ -26,6 +26,7 @@ class ProtocolPermissionsSeeder extends Seeder
         'protocol.academy_fare_master',
         'protocol.daily_vehicle_booking',
         'protocol.vehicle_master',
+        'protocol.vehicle_types',
         'protocol.permissions',
         'protocol.employee_bill_report',
         // Request-type scope (ApprovalService)

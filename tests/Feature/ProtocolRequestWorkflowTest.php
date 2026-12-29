@@ -181,7 +181,7 @@ class ProtocolRequestWorkflowTest extends TestCase
                 'types' => ['ticket'],
                 'purpose' => 'Official',
                 'escort_required' => 'no',
-                'guests' => [['guest_name' => 'Edited Guest', 'sex' => 'Male', 'mobile_no' => '9876543210']],
+                'guests' => [['salutation' => 'Mr.', 'guest_name' => 'Edited Guest', 'sex' => 'Male', 'mobile_no' => '9876543210']],
                 'ticket' => ['journeys' => [[
                     'id' => $journey->id,
                     'origin' => 'Delhi',
@@ -336,7 +336,7 @@ class ProtocolRequestWorkflowTest extends TestCase
             'types' => ['ticket'],
             'purpose' => 'Official',
             'escort_required' => 'no',
-            'guests' => [['guest_name' => 'Numbering Guest', 'sex' => 'Male', 'mobile_no' => '9876543210']],
+            'guests' => [['salutation' => 'Mr.', 'guest_name' => 'Numbering Guest', 'sex' => 'Male', 'mobile_no' => '9876543210']],
             'ticket' => ['journeys' => [[
                 'origin' => 'Delhi', 'destination' => 'Dehradun', 'ticket_type' => 'Rail',
                 'date_of_journey' => now()->addDay()->toDateString(),

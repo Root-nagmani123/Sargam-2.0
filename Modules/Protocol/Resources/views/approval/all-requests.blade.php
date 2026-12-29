@@ -22,7 +22,7 @@
 
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
       @include('protocol::partials.type-tabs', ['tabs' => $pageData['tabs']])
-      @if (request('status') === 'recommended')
+      @if (request('status') === 'recommended' && auth()->user()->can('protocol.protocol_requests'))
         {{-- status=all: without it a Protocol Approver would land back on recommended --}}
         <a href="{{ route('protocol.requests.all', ['status' => 'all']) }}" class="btn programme-dt-btn-columns border-0 text-primary">
           <i class="bi bi-collection" aria-hidden="true"></i><span>View all requests</span>

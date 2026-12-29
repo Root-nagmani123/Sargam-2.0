@@ -82,7 +82,7 @@
         </table>
       </div>
       <div class="bill-body">
-        <div class="employee-name">Requester: {{ $row['employee_name'] }}{{ $request->employeeDepartment?->department_name ? ' · '.$request->employeeDepartment->department_name : '' }}</div>
+        <div class="employee-name">Requester: {{ $row['employee_name'] }}</div>
         <div class="request-context">
           Request Date: {{ $request->created_at?->format('d M Y') ?? '—' }}
           &nbsp;|&nbsp; Purpose: {{ $request->batch?->purpose === 'Other' ? ($request->batch?->other_purpose ?: 'Other') : ($request->batch?->purpose ?? '—') }}
@@ -138,11 +138,10 @@
               <th>Driver</th><td>{{ $request->vehicleDriver?->driver_name ?? '—' }}{{ $request->vehicleDriver?->driver_number ? ' · '.$request->vehicleDriver->driver_number : '' }}</td>
             </tr>
             <tr>
-              <th>Meter Start / End</th><td>{{ number_format((float) $bill->meter_start, 2) }} / {{ number_format((float) $bill->meter_end, 2) }} km</td>
-              <th>Total Distance</th><td>{{ number_format((float) $bill->total_km, 2) }} km</td>
+              <th>Total Distance</th><td colspan="3">{{ number_format((float) $bill->total_km, 2) }} km</td>
             </tr>
             <tr>
-              <th>Rate per km</th><td>{{ $bill->currency ?? 'INR' }} {{ number_format((float) $bill->rate_per_km, 2) }}</td>
+              <th>{{ $vehiclePass?->is_daily_booking ? 'Total Price' : 'Rate per km' }}</th><td>{{ $bill->currency ?? 'INR' }} {{ number_format((float) ($vehiclePass?->is_daily_booking ? $bill->total_amount : $bill->rate_per_km), 2) }}</td>
               <th>Payment By</th><td>{{ $vehiclePass?->payment_will_be_done_by ?? '—' }}</td>
             </tr>
           </table>

@@ -297,15 +297,18 @@ class ProtocolRequestController extends Controller
             ? "{$count} requests submitted ({$labels}) and sent to Protocol Staff for review."
             : "Request {$labels} submitted and sent to Protocol Staff for review.";
 
+        // My Requests hides daily bookings from the users who manage them
+        $redirectRoute = $dailyBooking ? 'protocol.daily-vehicle-bookings.index' : 'protocol.requests.my';
+
         if ($request->expectsJson() || $request->ajax()) {
             return response()->json([
                 'message' => $successMessage,
-                'redirect' => route('protocol.requests.my'),
+                'redirect' => route($redirectRoute),
             ]);
         }
 
         return redirect()
-            ->route('protocol.requests.my')
+            ->route($redirectRoute)
             ->with('success', $successMessage);
     }
 
@@ -545,10 +548,10 @@ class ProtocolRequestController extends Controller
             $message = 'Something went wrong while updating your request. Please try again, or contact IT support if the problem continues.';
 
             if ($request->expectsJson() || $request->ajax()) {
-                return response()->json(['message' => $message .' '. $e->getMessage()], 500);
+                return response()->json(['message' => $message], 500);
             }
 
-            return redirect()->back()->withInput()->with('error', $message .' '. $e->getMessage());
+            return redirect()->back()->withInput()->with('error', $message);
         }
 
         if (! $stillPending) {

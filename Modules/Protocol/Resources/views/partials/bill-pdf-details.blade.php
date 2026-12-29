@@ -11,10 +11,12 @@
       <tr><th>Vehicle Name</th><td>{{ $protocolRequest->vehicleDriver?->vehicle_name ?? '—' }}</td></tr>
       <tr><th>Driver</th><td>{{ $protocolRequest->vehicleDriver?->driver_name ?? '—' }}</td></tr>
       <tr><th>Driver Number</th><td>{{ $protocolRequest->vehicleDriver?->driver_number ?? '—' }}</td></tr>
-      <tr><th>Start Meter Reading</th><td>{{ number_format((float) $bill->meter_start, 2) }} km</td></tr>
-      <tr><th>End Meter Reading</th><td>{{ number_format((float) $bill->meter_end, 2) }} km</td></tr>
       <tr><th>Total Distance</th><td>{{ number_format((float) $bill->total_km, 2) }} km</td></tr>
-      <tr><th>Price per km</th><td>{{ $bill->currency }} {{ number_format((float) $bill->rate_per_km, 2) }}</td></tr>
+      @if ($protocolRequest->requestable?->is_daily_booking)
+        <tr><th>Total Price</th><td>{{ $bill->currency }} {{ number_format((float) $bill->total_amount, 2) }}</td></tr>
+      @else
+        <tr><th>Price per km</th><td>{{ $bill->currency }} {{ number_format((float) $bill->rate_per_km, 2) }}</td></tr>
+      @endif
       <tr class="section-row"><td colspan="2">Bill Summary</td></tr>
     @else
       <tr class="section-row"><td colspan="2">Guest and Stay Details</td></tr>

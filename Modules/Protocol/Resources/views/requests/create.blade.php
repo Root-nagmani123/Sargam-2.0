@@ -284,7 +284,7 @@
       </div>
 
       <div class="pr-form-footer">
-        <a href="{{ route('protocol.requests.my') }}" class="btn pr-btn-cancel">Cancel</a>
+        <a href="{{ route($dailyBooking ? 'protocol.daily-vehicle-bookings.index' : 'protocol.requests.my') }}" class="btn pr-btn-cancel">Cancel</a>
         <button type="submit" class="btn pr-btn-submit" id="submitBtn" disabled>
           <i class="bi bi-send-check me-1"></i> <span id="submitBtnLabel">Submit Request</span>
         </button>

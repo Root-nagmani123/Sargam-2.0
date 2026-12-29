@@ -4,6 +4,7 @@ namespace Modules\Protocol\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Modules\Protocol\Entities\ProtocolAcademyFareMaster;
 use Modules\Protocol\Entities\ProtocolRequest;
 use Modules\Protocol\Entities\TicketRequest;
 use Modules\Protocol\Entities\VehicleLeg;
@@ -58,6 +59,21 @@ class StoreCombinedRequest extends FormRequest
     {
         return $this->isDailyBookingRequest()
             && $this->user()?->can('protocol.daily_vehicle_booking') === true;
+    }
+
+    /** A place in the fare master, or one already saved on this booking (the edit form still offers it) */
+    private function academyPlaceRule(): \Closure
+    {
+        return function (string $attribute, mixed $value, \Closure $fail): void {
+            $protocolRequest = $this->route('protocolRequest');
+            $isSaved = $this->isDailyBookingRequest()
+                && $protocolRequest instanceof ProtocolRequest
+                && $protocolRequest->requestable->legs()->where('pickup_value', $value)->exists();
+
+            if (! $isSaved && ! ProtocolAcademyFareMaster::where('place', $value)->exists()) {
+                $fail('Please select a valid pickup / drop point.');
+            }
+        };
     }
 
     public function authorize(): bool
@@ -140,7 +156,7 @@ class StoreCombinedRequest extends FormRequest
             'vehicle.legs.*.academy_place' => [
                 Rule::requiredIf($this->isDailyBookingRequest()),
                 'nullable',
-                Rule::exists('protocol_academy_fare_masters', 'place'),
+                $this->academyPlaceRule(),
             ],
 
             // ---------------- Ticket section ----------------
