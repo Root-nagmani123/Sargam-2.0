@@ -3761,12 +3761,13 @@ class EstateController extends Controller
             }
 
             // Fallback storage when DB has no columns for remarks/upload_document.
-            $this->persistReturnHouseMeta(
+            // After commit: the save can still be refused below, and a file is not rolled back.
+            DB::afterCommit(fn () => $this->persistReturnHouseMeta(
                 $targetPk,
                 $validated['remarks'] ?? null,
                 $uploadedDocumentPath,
                 'O'
-            );
+            ));
 
             foreach (array_unique(array_filter([$previousHousePk, (int) $validated['estate_house_master_pk']])) as $housePk) {
                 $this->refreshHouseUsedStatusFromPossession((int) $housePk);
@@ -4388,7 +4389,7 @@ class EstateController extends Controller
     }
 
     /**
-     * Delete the unverified ones of these bills, each written to the log in full first.
+     * Delete the unverified ones of these bills, each written to the log in full once the save is committed.
      *
      * @return array<int, string> months removed
      */
@@ -4399,12 +4400,14 @@ class EstateController extends Controller
             if (\App\Support\EstateBillCharges::isIssuedBill($row->notify_employee_status ?? 0)) {
                 continue;
             }
-            \Illuminate\Support\Facades\Log::warning("Estate shared room: unverified bill {$why} removed", [
+            // Only once the save is committed: a refused save removes nothing.
+            $context = [
                 'date' => (string) $date,
                 'house_pk' => $housePk,
                 'user_id' => Auth::id(),
                 'bill' => (array) $row,
-            ]);
+            ];
+            DB::afterCommit(fn () => \Illuminate\Support\Facades\Log::warning("Estate shared room: unverified bill {$why} removed", $context));
             \App\Services\Estate\EstateSharedRoomService::whereNotIssued(
                 DB::table('estate_month_reading_details_other')->where('pk', (int) $row->pk)
             )->delete();
@@ -4616,9 +4619,6 @@ class EstateController extends Controller
                 $this->applyElectricChargeToMonthReadingOther((int) $reading->pk, $update);
             }
             DB::table('estate_month_reading_details_other')->where('pk', (int) $reading->pk)->update($update);
-            if ($isSharedRoom) {
-                $this->openBlankRoomMateMeters($possessionPk, $housePk, $meterReadingPrimary, $meterReadingSecondary);
-            }
 
             return;
         }
@@ -4651,40 +4651,6 @@ class EstateController extends Controller
             'licence_fees' => ($licenceFee !== null && $licenceFee !== '') ? (float) $licenceFee : null,
             'created_date' => now(),
         ]);
-        if ($isSharedRoom) {
-            $this->openBlankRoomMateMeters($possessionPk, $housePk, $meterReadingPrimary, $meterReadingSecondary);
-        }
-    }
-
-    /**
-     * Shared room: a room-mate entered before the room was shared may have no reading for a meter (stored as
-     * 0). The first reading anyone records for it is where their unverified latest bill opens as well;
-     * otherwise the room's next reading would be billed from zero.
-     */
-    private function openBlankRoomMateMeters(int $possessionPk, int $housePk, $primary, $secondary): void
-    {
-        foreach ([
-            ['meter_reading_oth', $primary, 'last_month_elec_red', 'curr_month_elec_red'],
-            ['meter_reading_oth1', $secondary, 'last_month_elec_red2', 'curr_month_elec_red2'],
-        ] as [$field, $value, $previousColumn, $currentColumn]) {
-            if ((int) $value <= 0) {
-                continue;
-            }
-            $blank = DB::table('estate_possession_other')
-                ->whereIn('pk', $this->sharedRooms()->activeOtherPossessionPks($housePk, $possessionPk))
-                ->where(fn ($q) => $q->whereNull($field)->orWhere($field, ''))
-                ->pluck('pk');
-            foreach ($blank as $pk) {
-                $latest = DB::table('estate_month_reading_details_other')->where('estate_possession_other_pk', $pk)->get()
-                    ->sortBy(fn ($r) => [$this->meterReadingYmFromRowColumns($r->bill_month, $r->bill_year) ?? '', (int) $r->pk])
-                    ->last();
-                if ($latest && (int) $latest->{$previousColumn} === 0 && (int) $latest->{$currentColumn} === 0) {
-                    \App\Services\Estate\EstateSharedRoomService::whereNotIssued(
-                        DB::table('estate_month_reading_details_other')->where('pk', (int) $latest->pk)
-                    )->update([$previousColumn => (int) $value, $currentColumn => (int) $value]);
-                }
-            }
-        }
     }
 
     private function upsertMonthReadingOnPossession(
@@ -5494,7 +5460,11 @@ class EstateController extends Controller
         }
         $house->modify_date = now();
         $house->modify_by = Auth::id();
-        $house->save();
+        DB::transaction(function () use ($house) {
+            $this->sharedRooms()->lockRooms([(int) $house->pk]);
+            $this->keepWaterShownOnBillsBeforeSharing($house);
+            $house->save();
+        });
 
         // Licence fee / water charge jaisi edit turant listing me dikhe — cached DataTable payload chhod do.
         $this->bumpEstateCacheVersion();
@@ -5504,6 +5474,38 @@ class EstateController extends Controller
             return response()->json(['success' => true, 'message' => $message]);
         }
         return redirect()->route('admin.estate.define-house')->with('success', $message);
+    }
+
+    /**
+     * Room about to be made shared: from now on a water charge of 0 on its bills means 0, while until now it
+     * meant "use Define House". The amount those bills show today is written on them, verified ones included,
+     * so that what they show does not change.
+     */
+    private function keepWaterShownOnBillsBeforeSharing(EstateHouse $house): void
+    {
+        $column = \App\Services\Estate\EstateSharedRoomService::CAPACITY_COLUMN;
+        $water = (float) $house->getOriginal('water_charge');
+        if (! $this->sharedRooms()->capacitySupported() || $water <= 0
+            || (int) $house->getOriginal($column) > 1 || (int) $house->{$column} <= 1) {
+            return;
+        }
+        $pks = DB::table('estate_month_reading_details_other as emro')
+            ->join('estate_possession_other as epo', 'emro.estate_possession_other_pk', '=', 'epo.pk')
+            ->where('epo.estate_house_master_pk', (int) $house->pk)
+            ->where('emro.water_charges', 0)
+            ->lockForUpdate()
+            ->pluck('emro.pk')
+            ->all();
+        if ($pks === []) {
+            return;
+        }
+        DB::table('estate_month_reading_details_other')->whereIn('pk', $pks)->update(['water_charges' => $water]);
+        DB::afterCommit(fn () => \Illuminate\Support\Facades\Log::info('Estate room made shared: water charge its bills already showed written on them', [
+            'house_pk' => (int) $house->pk,
+            'reading_pks' => $pks,
+            'water_charges' => $water,
+            'user_id' => Auth::id(),
+        ]));
     }
 
     /**
@@ -5646,17 +5648,19 @@ class EstateController extends Controller
         $forOther = $request->boolean('for_other');
         $capacities = [];
         $otherCounts = [];
+        $sharedWithSpacePks = [];
         if ($forOther && $this->sharedRooms()->capacitySupported()) {
             $candidatePks = $otherOccupiedHousePks->unique()->values()->all();
             $capacities = $this->sharedRooms()->capacities($candidatePks);
             $otherCounts = $this->sharedRooms()->activeOtherCounts($candidatePks);
-            $occupiedHousePks = $occupiedHousePks->reject(function ($pk) use ($capacities, $otherCounts, $lbsnaaOccupiedHousePks) {
+            $sharedWithSpacePks = $occupiedHousePks->filter(function ($pk) use ($capacities, $otherCounts, $lbsnaaOccupiedHousePks) {
                 $cap = $capacities[(int) $pk] ?? 1;
 
                 return $cap > 1
                     && ! $lbsnaaOccupiedHousePks->contains((int) $pk)
                     && ($otherCounts[(int) $pk] ?? 0) < $cap;
-            })->values();
+            })->values()->all();
+            $occupiedHousePks = $occupiedHousePks->diff($sharedWithSpacePks)->values();
         }
 
         // If we are editing an existing possession, allow its house to appear even if currently occupied.
@@ -5679,7 +5683,9 @@ class EstateController extends Controller
             })
             ->where('h.estate_block_master_pk', $blockId)
             ->where('h.estate_unit_sub_type_master_pk', $unitSubTypeId)
-            ->where('h.vacant_renovation_status', 1)
+            // Define House saves an occupied room as 2 (Occupied): a shared one with space is still offered.
+            ->where(fn ($q) => $q->where('h.vacant_renovation_status', 1)
+                ->orWhere(fn ($q2) => $q2->where('h.vacant_renovation_status', 2)->whereIn('h.pk', $sharedWithSpacePks)))
             ->where(function ($q) {
                 $q->whereNotNull('h.house_no')
                     ->where('h.house_no', '!=', '')
@@ -9823,6 +9829,34 @@ class EstateController extends Controller
         return $response;
     }
 
+    /**
+     * Shared rooms: {@see EstateSharedRoomService::neverReadMeterOpenings()} for each occupant whose reading is
+     * being saved.
+     *
+     * @return array<int, array<string, ?int>> possession pk => meter (m1 / m2) => reading
+     */
+    private function neverReadMeterOpeningsOther(\Illuminate\Support\Collection $selected, ?string $billMonth, ?string $billYear): array
+    {
+        if (! $billMonth || ! $billYear) {
+            return [];
+        }
+        $housePks = DB::table('estate_month_reading_details_other as emro')
+            ->join('estate_possession_other as epo', 'emro.estate_possession_other_pk', '=', 'epo.pk')
+            ->whereIn('emro.pk', $selected->map(fn ($r) => (int) ($r['pk'] ?? 0))->all())
+            ->pluck('epo.estate_house_master_pk', 'epo.pk')
+            ->map(fn ($pk) => (int) $pk)
+            ->all();
+        $capacities = $this->sharedRooms()->capacities($housePks);
+        $openings = [];
+        foreach ($housePks as $possessionPk => $housePk) {
+            if (($capacities[$housePk] ?? 1) > 1) {
+                $openings[(int) $possessionPk] = $this->sharedRooms()->neverReadMeterOpenings((int) $possessionPk, $housePk, $billMonth, $billYear);
+            }
+        }
+
+        return $openings;
+    }
+
     /** {@see storeMeterReadingsOther()}, inside its transaction and with the rooms locked. */
     private function saveMeterReadingsOther(Request $request)
     {
@@ -10016,6 +10050,8 @@ class EstateController extends Controller
         // When a new bill-period row is inserted, map form pk → new pk so a second POST line (other meter slot) updates the same new row.
         $resolvedOtherReadingPkByFormPk = [];
         $pksCreatedInThisSave = [];
+        // Taken before anything is saved: saving a room-mate's line fills in their possession's reading.
+        $openingsOther = $this->neverReadMeterOpeningsOther($selected, $storeBillMonthNameOther, $storeBillYearStrOther);
         $emroHasWaterCharges = \Illuminate\Support\Facades\Schema::hasColumn('estate_month_reading_details_other', 'water_charges');
         $emroHasLicenceFees = \Illuminate\Support\Facades\Schema::hasColumn('estate_month_reading_details_other', 'licence_fees');
         $emroHasBillNo = \Illuminate\Support\Facades\Schema::hasColumn('estate_month_reading_details_other', 'bill_no');
@@ -10118,6 +10154,17 @@ class EstateController extends Controller
                     && $readingBillMonthOther !== ''
                     && $this->meterReadingYmFromRowColumns($row->bill_month, $row->bill_year) === $readingBillMonthOther
                     && $this->sharedRooms()->isShared((int) ($otherPossessionCtx->house_pk ?? 0));
+
+                // Shared room, meter not read on this bill yet: it opens at the first reading recorded for it.
+                [$previousColumn, $currentColumn] = $meterSlot === 2
+                    ? ['last_month_elec_red2', 'curr_month_elec_red2']
+                    : ['last_month_elec_red', 'curr_month_elec_red'];
+                $openingOther = $openingsOther[(int) $row->estate_possession_other_pk][$meterSlot === 2 ? 'm2' : 'm1'] ?? null;
+                if ($openingOther !== null && ! $meterReplacedForUnits
+                    && (int) $row->{$previousColumn} === 0 && (int) $row->{$currentColumn} === 0) {
+                    $row->{$previousColumn} = $row->{$currentColumn} = min($openingOther, $curr);
+                    $update[$previousColumn] = min($openingOther, $curr);
+                }
 
                 if ($meterSlot === 2) {
                     $oldCurr2 = $keepOpeningReading ? null : $row->curr_month_elec_red2;
@@ -13095,7 +13142,7 @@ class EstateController extends Controller
                 DB::raw('NULL as meter_one_consume_unit'),
                 DB::raw('NULL as meter_two_consume_unit'),
                 'emro.electricty_charges',
-                DB::raw('IF((emro.water_charges IS NOT NULL AND (emro.water_charges <> 0' . ($this->sharedRooms()->capacitySupported() ? ' OR ehm_o.' . \App\Services\Estate\EstateSharedRoomService::CAPACITY_COLUMN . ' > 1' : '') . ')), emro.water_charges, COALESCE(NULLIF(ehm_o.water_charge, 0), NULLIF(ehm_o_bn.water_charge, 0), ehm_o.water_charge, ehm_o_bn.water_charge, emro.water_charges)) as water_charges'),
+                DB::raw('IF((emro.water_charges IS NOT NULL AND (emro.water_charges <> 0' . ($this->sharedRooms()->capacitySupported() ? ' OR ' . $this->billOfSharedRoomSql('ehm_o') : '') . ')), emro.water_charges, COALESCE(NULLIF(ehm_o.water_charge, 0), NULLIF(ehm_o_bn.water_charge, 0), ehm_o.water_charge, ehm_o_bn.water_charge, emro.water_charges)) as water_charges'),
                 DB::raw('IF((emro.licence_fees IS NOT NULL AND emro.licence_fees <> 0), emro.licence_fees, COALESCE(NULLIF(ehm_o.licence_fee, 0), NULLIF(ehm_o_bn.licence_fee, 0), ehm_o.licence_fee, ehm_o_bn.licence_fee, emro.licence_fees)) as licence_fees'),
             ]);
 
@@ -13427,8 +13474,21 @@ class EstateController extends Controller
             return DB::raw('ehm.water_charge as ehm_water_charge');
         }
 
-        return DB::raw('IF(ehm.' . \App\Services\Estate\EstateSharedRoomService::CAPACITY_COLUMN
-            . ' > 1 AND emro.water_charges IS NOT NULL, emro.water_charges, ehm.water_charge) as ehm_water_charge');
+        return DB::raw('IF(' . $this->billOfSharedRoomSql('ehm')
+            . ' AND emro.water_charges IS NOT NULL, emro.water_charges, ehm.water_charge) as ehm_water_charge');
+    }
+
+    /**
+     * SQL: the bill (emro) belongs to a shared room, or was divided in one that is no longer shared. Bills from
+     * before the room was shared carry their amount: {@see keepWaterShownOnBillsBeforeSharing()}.
+     */
+    private function billOfSharedRoomSql(string $house): string
+    {
+        $sql = $house . '.' . \App\Services\Estate\EstateSharedRoomService::CAPACITY_COLUMN . ' > 1';
+
+        return $this->sharedRooms()->shareCountSupported()
+            ? '(' . $sql . ' OR emro.' . \App\Services\Estate\EstateSharedRoomService::SHARE_COLUMN . ' > 1)'
+            : $sql;
     }
 
     /**

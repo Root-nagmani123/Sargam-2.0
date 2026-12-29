@@ -8,6 +8,7 @@ use App\Services\Estate\EstateSharedRoomService;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
@@ -536,9 +537,14 @@ class EstateSharedRoomBillingTest extends TestCase
 
     private function tryReturnHouse(object $row, string $date): TestResponse
     {
+        return $this->post(route('admin.estate.possession-view.store'), $this->returnFields($row, Carbon::parse($date)));
+    }
+
+    private function returnFields(object $row, Carbon $date): array
+    {
         $p = DB::table('estate_possession_other')->where('pk', $row->estate_possession_other_pk)->first();
 
-        return $this->post(route('admin.estate.possession-view.store'), [
+        return [
             'redirect_to' => 'return-house',
             'id' => $p->pk,
             'estate_other_req_pk' => $p->estate_other_req_pk,
@@ -547,8 +553,8 @@ class EstateSharedRoomBillingTest extends TestCase
             'estate_unit_sub_type_master_pk' => $p->estate_unit_sub_type_master_pk,
             'estate_house_master_pk' => $p->estate_house_master_pk,
             'possession_date_oth' => $p->possession_date_oth,
-            'returning_date' => $date,
-        ]);
+            'returning_date' => $date->toDateString(),
+        ];
     }
 
     private function changeRoom(object $row, object $newRoom, string $date): TestResponse
@@ -1496,6 +1502,13 @@ class EstateSharedRoomBillingTest extends TestCase
         $mine = collect($grid)->where('house_no', $house->house_no)->where('curr_reading', '5150');
         $this->assertNotEmpty($mine);
         $this->assertSame([0.0], $mine->map(fn ($r) => (float) $r['water_charges'])->unique()->values()->all());
+
+        // Still so if the room stops being shared: these bills were divided.
+        $this->shareRoom((int) $house->pk, 1);
+        $rows = collect($this->getJson(route('admin.estate.generate-estate-bill-for-other.data', ['bill_month' => $first->format('Y-m')]))->assertOk()->json('data'))->keyBy('pk');
+        foreach ($bills as $bill) {
+            $this->assertEqualsWithDelta(0, (float) $rows[$bill->pk]['water_charges'], 0.001);
+        }
     }
 
     /**
@@ -1574,5 +1587,221 @@ class EstateSharedRoomBillingTest extends TestCase
         }
 
         return $cases;
+    }
+
+    // ---- PR #436 review, round 5: never-read meters behind a verified bill, old water amounts, refused saves ----
+
+    private function enterWithBothReadings(int $requester, object $house, Carbon $date, int $one, int $two): object
+    {
+        $this->post(route('admin.estate.possession-view.store'), [
+            'estate_other_req_pk' => $requester,
+            'estate_campus_master_pk' => $house->estate_campus_master_pk,
+            'estate_block_master_pk' => $house->estate_block_master_pk,
+            'estate_unit_sub_type_master_pk' => $house->estate_unit_sub_type_master_pk,
+            'estate_house_master_pk' => $house->pk,
+            'possession_date_oth' => $date->toDateString(),
+            'allotment_date' => $date->toDateString(),
+            'meter_reading_oth' => $one,
+            'meter_reading_oth1' => $two,
+        ])->assertSessionHas('success');
+
+        return $this->billsOf((int) $this->activePossession($requester)->pk)->first();
+    }
+
+    /** Next month both meters go up by 100: the room owes two slab charges of 100 units, not 800 units from zero. */
+    private function assertSecondMeterOpenedAt700(object $house, object $rowA, Carbon $next, string $case): void
+    {
+        foreach (['first save', 'saved again'] as $time) {
+            $rows = $this->roomBills($house, $next);
+            $this->saveBothReadings($time === 'first save' ? $rowA : $rows[0], 5200, 800, $next);
+            $this->assertEqualsWithDelta(
+                2 * $this->roomCharge($rowA, 100),
+                $this->roomBills($house, $next)->sum(fn ($r) => (float) $r->electricty_charges),
+                0.001,
+                "{$case}, {$time}"
+            );
+        }
+        $this->assertSame([700], $this->roomBills($house, $next)->map(fn ($r) => (int) $r->last_month_elec_red2)->unique()->values()->all(), $case);
+    }
+
+    /** @return array<string, array{0: string}> */
+    public function earlierBillStates(): array
+    {
+        return ['verified' => ['verified'], 'unverified' => ['unverified'], 'verified after the entry' => ['later'], 'back to draft' => ['draft']];
+    }
+
+    /** @dataProvider earlierBillStates */
+    public function test_a_blank_second_meter_is_not_billed_from_zero(string $state): void
+    {
+        $this->actAsEstateAdmin();
+        foreach (['room-mate joins', 'own edit', 'corrected joining reading', 'room-mate joins and leaves'] as $way) {
+            [$house, $rowA, $month, $b] = $this->occupantWithBlankSecondReading();
+            $next = $month->copy()->addMonth();
+            $this->saveReading($rowA, 5100)->assertSessionHasNoErrors();
+            if (in_array($state, ['verified', 'draft'], true)) {
+                $this->verify($rowA);
+            }
+            $october = $this->bill((int) $rowA->pk);
+
+            if ($way === 'own edit') {
+                $this->editPossession($rowA, ['meter_reading_oth1' => 700])->assertSessionHas('success');
+            } else {
+                $rowB = $this->enterWithBothReadings($b, $house, $next, 5100, $way === 'corrected joining reading' ? 70 : 700);
+            }
+            if ($way === 'room-mate joins and leaves') {
+                $this->returnHouse($rowB, $next->copy()->addDays(9)->toDateString());
+            }
+            if ($state === 'later') {
+                $this->verify($rowA);
+                $october = $this->bill((int) $rowA->pk);
+            }
+            if ($way === 'corrected joining reading') {
+                $this->editPossession($rowB, ['meter_reading_oth1' => 700])->assertSessionHas('success');
+            }
+            if (in_array($state, ['verified', 'later'], true)) {
+                $this->assertEquals($october, $this->bill((int) $rowA->pk), $way);
+            }
+            if ($state === 'draft') {
+                $this->postJson(route('admin.estate.generate-estate-bill-for-other.save-as-draft'), ['pks' => [$rowA->pk]])->assertOk();
+            }
+
+            $this->assertSecondMeterOpenedAt700($house, $rowA, $next, $way);
+            $this->assertEqualsWithDelta((float) $october->electricty_charges, (float) $this->bill((int) $rowA->pk)->electricty_charges, 0.001, $way);
+        }
+    }
+
+    public function test_a_second_meter_that_really_reads_zero_is_billed_from_zero(): void
+    {
+        $this->actAsEstateAdmin();
+        [$house, $rowA, $month, $b] = $this->occupantWithBlankSecondReading();
+        $this->editPossession($rowA, ['meter_reading_oth1' => 0])->assertSessionHas('success');
+        $this->saveReading($rowA, 5100)->assertSessionHasNoErrors();
+        $this->verify($rowA);
+        $next = $month->copy()->addMonth();
+        $this->enterWithBothReadings($b, $house, $next, 5100, 60);
+
+        $this->saveBothReadings($rowA, 5200, 100, $next);
+
+        $this->assertEqualsWithDelta(2 * $this->roomCharge($rowA, 100), $this->roomBills($house, $next)->sum(fn ($r) => (float) $r->electricty_charges), 0.001);
+    }
+
+    public function test_making_a_room_shared_does_not_change_the_water_on_its_old_bills(): void
+    {
+        $this->actAsEstateAdmin();
+        foreach ([true, false] as $verified) {
+            $house = $this->vacantRoom();
+            [$a] = $this->freeRequesters(1);
+            $month = now()->subMonths(2)->startOfMonth();
+            $this->allot($a, $house, $month->toDateString(), 5000)->assertSessionHas('success');
+            $row = $this->billsOf((int) $this->activePossession($a)->pk)->first();
+            $this->saveReading($row, 5100)->assertSessionHasNoErrors();
+            DB::table('estate_month_reading_details_other')->where('pk', $row->pk)->update(['water_charges' => 0]);
+            if ($verified) {
+                $this->verify($row);
+            }
+            $list = fn () => collect($this->getJson(route('admin.estate.generate-estate-bill-for-other.data', ['bill_month' => $month->format('Y-m')]))->assertOk()->json('data'))->firstWhere('pk', $row->pk);
+            $grid = fn () => collect($this->getJson(route('admin.estate.reports.bill-report-grid.data', ['bill_month' => $month->format('Y-m'), 'employee_type' => 'other']))->assertOk()->json('data'))
+                ->where('house_no', $house->house_no)->where('curr_reading', '5100')->values()->all();
+            $shown = [$list()['water_charges'], $list()['grand_total'] ?? $list()['total_charge'] ?? null, $grid()];
+            $this->assertEqualsWithDelta((float) $house->water_charge, (float) $shown[0], 0.001);
+
+            $h = DB::table('estate_house_master')->where('pk', $house->pk)->first();
+            $this->putJson(route('admin.estate.define-house.update', $house->pk), [
+                'estate_campus_master_pk' => $h->estate_campus_master_pk,
+                'estate_unit_type_master_pk' => DB::table('estate_unit_type_master')->min('pk'),
+                'estate_block_master_pk' => $h->estate_block_master_pk,
+                'estate_unit_sub_type_master_pk' => $h->estate_unit_sub_type_master_pk,
+                'house_no' => [$h->house_no],
+                'water_charge' => (float) $h->water_charge + 5,
+                'electric_charge' => $h->electric_charge,
+                'meter_one' => [(string) $h->meter_one],
+                'meter_two' => [''],
+                'licence_fee' => [$h->licence_fee],
+                'vacant_renovation_status' => [1],
+                'max_occupants' => 3,
+            ])->assertOk();
+            $this->assertSame(3, (int) DB::table('estate_house_master')->where('pk', $house->pk)->value('max_occupants'));
+
+            $this->assertEquals($shown, [$list()['water_charges'], $list()['grand_total'] ?? $list()['total_charge'] ?? null, $grid()]);
+        }
+    }
+
+    public function test_a_refused_save_logs_no_removed_bill_and_keeps_no_remark(): void
+    {
+        $this->actAsEstateAdmin();
+        $removed = 0;
+        Log::listen(function ($message) use (&$removed) {
+            $removed += (int) (str_contains($message->message, 'removed'));
+        });
+        $file = 'estate/return-house-meta.json';
+        // What the real commit of the save does; here the test's own transaction stays open around it.
+        $commit = fn () => app('db.transactions')->commit(DB::connection()->getName());
+
+        [, $rowA, $rowB] = $this->sharedRoomWithTwoBillsStarting(3);
+        $first = $this->monthOf($rowA);
+        $this->saveReading($rowA, 5300)->assertSessionHasNoErrors();
+        $this->saveReading($rowA, 5600, $first->copy()->addMonth())->assertSessionHasNoErrors();
+        $commit();
+        $before = $this->snapshot($rowA, $rowB);
+        $return = fn () => $this->post(route('admin.estate.possession-view.store'), ['remarks' => 'Left the room'] + $this->returnFields($rowB, $first->copy()->endOfMonth()));
+
+        // Refused at the very end, after the bills were removed: the room's charges do not add up any more.
+        $this->app->instance(EstateSharedRoomService::class, new class extends EstateSharedRoomService
+        {
+            public function monthsWithLostCharges(int $housePk, array $before): array
+            {
+                return ['October'];
+            }
+        });
+        $return()->assertSessionHas('error');
+        $commit();
+        $this->assertEquals($before, $this->snapshot($rowA, $rowB));
+        $this->assertSame(0, $removed);
+        Storage::disk('local')->assertMissing($file);
+
+        $this->app->forgetInstance(EstateSharedRoomService::class);
+        $return()->assertSessionHas('success');
+        $commit();
+        $this->assertSame(1, $removed);
+        $this->assertStringContainsString('Left the room', Storage::disk('local')->get($file));
+    }
+
+    public function test_a_shared_room_saved_as_occupied_still_takes_the_next_occupant(): void
+    {
+        $this->actAsEstateAdmin();
+        $house = $this->vacantRoom();
+        [$a, $b, $c] = $this->freeRequesters(3);
+        $month = now()->subMonth()->startOfMonth()->toDateString();
+        $this->allot($a, $house, $month, 5000)->assertSessionHas('success');
+        $first = $this->activePossession($a);
+        $status = fn (int $value) => DB::table('estate_house_master')->where('pk', $house->pk)->update(['vacant_renovation_status' => $value]);
+        $offered = fn () => collect($this->getJson(route('admin.estate.possession.houses', [
+            'for_other' => 1,
+            'campus_id' => $house->estate_campus_master_pk,
+            'block_id' => $house->estate_block_master_pk,
+            'unit_sub_type_id' => $house->estate_unit_sub_type_master_pk,
+        ]))->assertOk()->json('data'))->contains('pk', $house->pk);
+
+        // Not shared: an occupied room is not offered, as before.
+        $status(2);
+        $this->assertFalse($offered());
+        $this->allot($b, $house, $month, 5000)->assertSessionHas('error');
+
+        // Shared: the next occupant gets a possession of their own and the first one is not touched.
+        $this->shareRoom((int) $house->pk, 2);
+        $this->assertTrue($offered());
+        $this->allot($b, $house, $month, 5000)->assertSessionHas('success');
+        $this->assertEquals($first, $this->activePossession($a));
+        $this->assertNotSame((int) $first->pk, (int) $this->activePossession($b)->pk);
+        $this->assertSame(2, $this->activeInRoom((int) $house->pk));
+
+        // Full, or under renovation: refused.
+        $this->assertFalse($offered());
+        $this->allot($c, $house, $month, 5000)->assertSessionHas('error');
+        $this->shareRoom((int) $house->pk, 3);
+        $status(0);
+        $this->assertFalse($offered());
+        $this->allot($c, $house, $month, 5000)->assertSessionHas('error');
+        $this->assertSame(2, $this->activeInRoom((int) $house->pk));
     }
 }

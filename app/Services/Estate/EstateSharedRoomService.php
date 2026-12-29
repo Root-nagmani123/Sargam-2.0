@@ -353,12 +353,15 @@ class EstateSharedRoomService
      */
     public function allotmentError(object $house, ?int $exceptPossessionPk = null): ?string
     {
-        if ((int) ($house->vacant_renovation_status ?? 1) !== 1) {
-            return 'Selected house is Under Renovation in Define House. Only Vacant houses can be allotted.';
-        }
-
         $housePk = (int) $house->pk;
         $capacity = $this->capacity($housePk);
+        $status = (int) ($house->vacant_renovation_status ?? 1);
+        // Editing an occupied room in Define House saves its status as 2 (Occupied). A shared room people
+        // already live in still takes the next one, up to its capacity (checked below).
+        $sharedAndLivedIn = $status === 2 && $capacity > 1 && $this->activeOtherPossessionPks($housePk) !== [];
+        if ($status !== 1 && ! $sharedAndLivedIn) {
+            return 'Selected house is Under Renovation in Define House. Only Vacant houses can be allotted.';
+        }
 
         if ($capacity <= 1) {
             if ((int) ($house->used_home_status ?? 0) !== 0) {
@@ -641,6 +644,69 @@ class EstateSharedRoomService
     }
 
     /**
+     * Where a meter that was never read for this occupant opens, for the month being saved; null when that is
+     * not known or does not apply. An occupant entered before the room was shared may have left a reading
+     * blank, and a blank is stored as 0 on their bill. It is not a reading of 0: the meter opens at the first
+     * one recorded for it, their own if entered since, otherwise a room-mate's. Worked out when a reading is
+     * saved and not copied onto bills, so a verified bill is left alone and a corrected joining reading counts.
+     *
+     * The caller applies it only to a bill that holds 0 for the meter.
+     *
+     * @return array<string, ?int> meter => reading
+     */
+    public function neverReadMeterOpenings(int $possessionPk, int $housePk, string $billMonth, string $billYear): array
+    {
+        $end = $this->monthEnd($billMonth, $billYear);
+        $people = DB::table('estate_possession_other')->where('estate_house_master_pk', $housePk)->get()->keyBy('pk');
+        $own = $people->get($possessionPk);
+        if (! $end || ! $own) {
+            return [];
+        }
+        $month = $end->format('Y-m');
+        $bills = DB::table('estate_month_reading_details_other')
+            ->whereIn('estate_possession_other_pk', $people->keys()->all())
+            ->orderBy('pk')
+            ->get()
+            ->each(fn ($row) => $row->ym = $this->monthEnd((string) $row->bill_month, (string) $row->bill_year)?->format('Y-m') ?? '')
+            ->sortBy(fn ($row) => [$row->ym, (int) $row->pk])
+            ->groupBy('estate_possession_other_pk');
+        // Lived in the room at the same time as this occupant.
+        $roomMates = $people->except([$possessionPk])->filter(fn ($p) => (int) ($p->return_home_status ?? 0) === 0
+            || ($p->current_meter_reading_date && (! $own->possession_date_oth || $p->current_meter_reading_date >= $own->possession_date_oth)));
+
+        $openings = [];
+        foreach (self::METER_COLUMNS as $meter => [$previousColumn, $currentColumn]) {
+            $field = $meter === 'm2' ? 'meter_reading_oth1' : 'meter_reading_oth';
+            $blank = fn ($p) => trim((string) ($p->{$field} ?? '')) === '';
+            if (! $blank($own)) {
+                // Entered on the possession after its latest bill was verified, so the bill still holds 0.
+                $latest = $bills->get($possessionPk)?->last();
+                $openings[$meter] = $latest && $latest->ym <= $month && (int) $own->{$field} > 0 ? (int) $own->{$field} : null;
+
+                continue;
+            }
+            // Read from their bills: Return House can leave a leaver's possession without its readings.
+            $openings[$meter] = $roomMates
+                ->map(function ($p) use ($bills, $month, $previousColumn, $currentColumn, $field) {
+                    $theirs = $bills->get($p->pk, collect());
+                    $row = $theirs->last(fn ($r) => $r->ym <= $month);
+                    if (! $row) {
+                        return (int) ($theirs->first()->{$previousColumn} ?? 0);
+                    }
+                    $reading = (int) ($row->ym === $month ? $row->{$previousColumn} : $row->{$currentColumn});
+
+                    return $reading > 0 || $row->pk !== $theirs->last()->pk || (int) $row->{$currentColumn} > 0
+                        ? $reading
+                        : (int) $p->{$field};
+                })
+                ->filter(fn ($reading) => $reading > 0)
+                ->min();
+        }
+
+        return $openings;
+    }
+
+    /**
      * Give each of these occupants the bill row the month's reading save did not. Nothing is created
      * while the month has no saved reading. Charges are filled in by the re-split that follows.
      *
@@ -700,11 +766,11 @@ class EstateSharedRoomService
                     'meter_reading_oth1' => $new[self::METER_COLUMNS['m2'][1]],
                 ]);
             }
-            Log::info('Estate shared room: bill created for an occupant without one', [
+            DB::afterCommit(fn () => Log::info('Estate shared room: bill created for an occupant without one', [
                 'possession_pk' => $possPk,
                 'bill_month' => $billMonth,
                 'bill_year' => $billYear,
-            ]);
+            ]));
         }
 
         return true;
