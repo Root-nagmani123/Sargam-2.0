@@ -112,6 +112,50 @@ class CourseRepositoryMultipleFilesAndVideosTest extends TestCase
         $this->assertSame([null, null], $this->videos($detail));
     }
 
+    public function test_a_failed_edit_changes_nothing_and_a_retry_adds_the_file_once(): void
+    {
+        $detail = $this->upload([self::A]);
+        $first = $this->documents($detail)->first();
+        $disk = Storage::disk(CourseRepositoryController::documentDisk());
+        $filesBefore = $disk->allFiles();
+        $edit = fn (string $date) => $this->admin()->post(route('course-repository.document.update', $first->pk), [
+            'file_title' => 'Renamed',
+            'document_file' => $this->pdf('replacement.pdf'),
+            'attachments' => [$this->pdf('third.pdf')],
+            'attachment_titles' => ['Three'],
+            'session_date' => $date,
+        ]);
+
+        // The session details are saved last, so an unreadable date fails after the files.
+        $edit('not-a-date')->assertStatus(500);
+        $this->assertSame(['One', 'Two'], $this->documents($detail)->pluck('file_title')->all());
+        $this->assertSame($filesBefore, $disk->allFiles(), 'new files are removed and the original stays');
+
+        $edit('2026-12-01')->assertOk();
+        $docs = $this->documents($detail);
+        $this->assertSame(['Renamed', 'Two', 'Three'], $docs->pluck('file_title')->all());
+        $disk->assertExists($docs->pluck('full_path')->all());
+        $disk->assertMissing($first->full_path);
+    }
+
+    public function test_the_single_video_field_refuses_a_script_link_on_upload_and_edit(): void
+    {
+        $detail = $this->upload([self::A]);
+        $document = $this->documents($detail)->first();
+
+        foreach ([
+            route('course-repository.document.update', $document->pk),
+            route('course-repository.upload-document', $document->course_repository_master_pk),
+        ] as $url) {
+            $this->admin()->postJson($url, ['category' => 'Course', 'video_link' => 'javascript:alert(1)'])
+                ->assertStatus(422)->assertJsonValidationErrors('video_link');
+        }
+        $this->assertSame([self::A, null], $this->videos($detail));
+
+        $this->admin()->postJson(route('course-repository.document.update', $document->pk), ['video_link' => self::B])->assertOk();
+        $this->assertSame([self::B, null], $this->videos($detail));
+    }
+
     public function test_a_script_link_is_refused_and_an_imported_placeholder_is_not(): void
     {
         $detail = $this->upload([self::A]);

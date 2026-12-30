@@ -38,6 +38,9 @@ class CourseRepositoryController extends Controller
      */
     private const VIDEO_LINK_RULES = ['nullable', 'string', 'max:2000', 'regex:/\A(https?:\/\/.*|[^:]*)\z/i'];
 
+    /** Files stored by the current request, removed again if its edit is rolled back. */
+    private array $storedPaths = [];
+
     public function __construct()
     {
         // Every repository write — folders and documents — was open to any login,
@@ -550,7 +553,7 @@ class CourseRepositoryController extends Controller
                 'attachment_titles' => 'nullable|array',
                 'attachment_titles.*' => 'nullable|string|max:5000',
                 'keywords' => 'nullable|string|max:4000',
-                'video_link' => 'nullable|string|max:2000',
+                'video_link' => self::VIDEO_LINK_RULES,
                 'video_links' => 'nullable|array|max:' . self::MAX_VIDEOS,
                 'video_links.*' => self::VIDEO_LINK_RULES,
                 // 1 or 0 from a form with the switch; absent when the form has none.
@@ -566,6 +569,7 @@ class CourseRepositoryController extends Controller
                 'attachment_titles.*.max' => 'The title for attachment :position must be 5000 characters or less.',
                 'keywords.max' => 'Keywords must be 4000 characters or less.',
                 'video_link.max' => 'Video link must be 2000 characters or less.',
+                'video_link.regex' => 'Video link must be a web address starting with http:// or https://.',
                 'video_links.max' => 'A session can have at most ' . self::MAX_VIDEOS . ' videos.',
                 'video_links.*.max' => 'Video link :position must be 2000 characters or less.',
                 'video_links.*.regex' => 'Video link :position must be a web address starting with http:// or https://.',
@@ -818,7 +822,7 @@ class CourseRepositoryController extends Controller
                 'sector_master' => 'nullable|numeric',
                 'ministry_master' => 'nullable|numeric',
                 'keywords' => 'nullable|string|max:4000',
-                'video_link' => 'nullable|string|max:2000',
+                'video_link' => self::VIDEO_LINK_RULES,
                 'video_links' => 'nullable|array|max:' . self::MAX_VIDEOS,
                 'video_links.*' => self::VIDEO_LINK_RULES,
                 // 1 or 0 from a form with the switch; absent when the form has none.
@@ -835,6 +839,7 @@ class CourseRepositoryController extends Controller
                 'attachment_titles.*.max' => 'The title for new attachment :position must be 5000 characters or less.',
                 'keywords.max' => 'Keywords must be 4000 characters or less.',
                 'video_link.max' => 'Video link must be 2000 characters or less.',
+                'video_link.regex' => 'Video link must be a web address starting with http:// or https://.',
                 'video_links.max' => 'A session can have at most ' . self::MAX_VIDEOS . ' videos.',
                 'video_links.*.max' => 'Video link :position must be 2000 characters or less.',
                 'video_links.*.regex' => 'Video link :position must be a web address starting with http:// or https://.',
@@ -844,88 +849,104 @@ class CourseRepositoryController extends Controller
 
             $document = CourseRepositoryDocument::findOrFail($pk);
 
-            // ---- Document-level fields (title + optional file replacement) ----
-            $document->file_title = $validated['file_title'] ?? $document->file_title;
+            // All or nothing: a half-saved edit would keep the added files, and saving
+            // again would add them a second time.
+            $replaced = null;
+            $this->storedPaths = [];
+            DB::beginTransaction();
+            try {
+                // ---- Document-level fields (title + optional file replacement) ----
+                $document->file_title = $validated['file_title'] ?? $document->file_title;
 
-            // The same hierarchical folder used at upload time
-            $parent = CourseRepositoryMaster::find($document->course_repository_master_pk);
-            $storageFolder = $parent
-                ? trim($this->buildFolderPath($parent), '/')
-                : 'course_repository';
+                // The same hierarchical folder used at upload time
+                $parent = CourseRepositoryMaster::find($document->course_repository_master_pk);
+                $storageFolder = $parent
+                    ? trim($this->buildFolderPath($parent), '/')
+                    : 'course_repository';
 
-            if ($request->hasFile('document_file')) {
-                $file = $request->file('document_file');
-                if ($file->isValid()) {
-                    [$fileName, $filePath] = $this->storeDocumentFile($file, $storageFolder);
+                if ($request->hasFile('document_file')) {
+                    $file = $request->file('document_file');
+                    if ($file->isValid()) {
+                        // Resolved while the document still points at the old file; deleted
+                        // only once the whole edit is saved.
+                        $replaced = $this->resolveDocumentLocation($document);
+                        [$fileName, $filePath] = $this->storeDocumentFile($file, $storageFolder);
 
-                    // Remove the old physical file if we can resolve it. Resolved by
-                    // location, not by a fixed disk name — a replaced document may still
-                    // have its previous copy on the legacy public disk, and leaving that
-                    // behind would keep the old version publicly readable forever.
-                    $old = $this->resolveDocumentLocation($document);
-                    if ($old) {
-                        Storage::disk($old['disk'])->delete($old['path']);
+                        $document->upload_document = $fileName;
+                        $document->full_path = $filePath;
                     }
-
-                    $document->upload_document = $fileName;
-                    $document->full_path = $filePath;
                 }
+
+                $document->save();
+
+                // ---- Further files added to the same session ----
+                foreach ($request->file('attachments', []) as $index => $file) {
+                    if ($file && $file->isValid()) {
+                        $this->createDocument($file, $validated['attachment_titles'][$index] ?? null, $storageFolder, [
+                            'course_repository_master_pk' => $document->course_repository_master_pk,
+                            'course_repository_details_pk' => $document->course_repository_details_pk,
+                            'course_repository_type' => $document->course_repository_type,
+                        ]);
+                    }
+                }
+
+                // ---- Shared detail-level metadata ----
+                $detail = $document->detail;
+                if ($detail) {
+                    $category = $validated['category'] ?? null;
+                    $typeMap = ['Course' => 'CO', 'Other' => 'OT', 'Institutional' => 'IN'];
+
+                    $detail->course_master_pk = $validated['course_name'] ?? $detail->course_master_pk;
+                    $detail->subject_pk = $validated['subject_name'] ?? $detail->subject_pk;
+                    $detail->topic_pk = $validated['timetable_name'] ?? $detail->topic_pk;
+                    $detail->session_date = $validated['session_date'] ?? $detail->session_date;
+                    $detail->author_name = $validated['author_name'] ?? $detail->author_name;
+                    // Sector/Ministry are optional and clearable: when the field is submitted
+                    // (even as null via ConvertEmptyStringsToNull) honour it so the value can be
+                    // un-set; only fall back to the existing value when the key is absent entirely.
+                    $detail->sector_master_pk = array_key_exists('sector_master', $validated)
+                        ? $validated['sector_master']
+                        : $detail->sector_master_pk;
+                    $detail->ministry_master_pk = array_key_exists('ministry_master', $validated)
+                        ? $validated['ministry_master']
+                        : $detail->ministry_master_pk;
+                    $detail->keyword = $validated['keywords'] ?? $detail->keyword;
+                    // Clearable like Sector / Ministry above: a submitted empty field
+                    // (null via ConvertEmptyStringsToNull) removes the link; only an absent
+                    // key keeps it (PR #334 F-033).
+                    // video_links is the whole list; video_link replaces only the first one.
+                    if (array_key_exists('video_links', $validated)) {
+                        $detail->setVideoLinks($validated['video_links'] ?? []);
+                    } elseif (array_key_exists('video_link', $validated)) {
+                        $detail->setVideoLinks([$validated['video_link'], ...($detail->additional_videolinks ?? [])]);
+                    }
+                    // Only an edit form that shows the switch posts it (always 1 or 0);
+                    // without it the stored choice stands (PR #334 F-017).
+                    if ($request->has('video_download_enabled')) {
+                        $detail->video_download_enabled = $request->boolean('video_download_enabled');
+                    }
+                    if ($category && isset($typeMap[$category])) {
+                        $detail->type = $typeMap[$category];
+                    }
+                    $detail->modify_by = auth()->id();
+                    $detail->modify_date = now();
+                    $detail->save();
+                }
+
+                DB::commit();
+            } catch (\Throwable $e) {
+                DB::rollBack();
+                Storage::disk(self::documentDisk())->delete($this->storedPaths);
+
+                throw $e;
             }
 
-            $document->save();
-
-            // ---- Further files added to the same session ----
-            foreach ($request->file('attachments', []) as $index => $file) {
-                if ($file && $file->isValid()) {
-                    $this->createDocument($file, $validated['attachment_titles'][$index] ?? null, $storageFolder, [
-                        'course_repository_master_pk' => $document->course_repository_master_pk,
-                        'course_repository_details_pk' => $document->course_repository_details_pk,
-                        'course_repository_type' => $document->course_repository_type,
-                    ]);
-                }
-            }
-
-            // ---- Shared detail-level metadata ----
-            $detail = $document->detail;
-            if ($detail) {
-                $category = $validated['category'] ?? null;
-                $typeMap = ['Course' => 'CO', 'Other' => 'OT', 'Institutional' => 'IN'];
-
-                $detail->course_master_pk = $validated['course_name'] ?? $detail->course_master_pk;
-                $detail->subject_pk = $validated['subject_name'] ?? $detail->subject_pk;
-                $detail->topic_pk = $validated['timetable_name'] ?? $detail->topic_pk;
-                $detail->session_date = $validated['session_date'] ?? $detail->session_date;
-                $detail->author_name = $validated['author_name'] ?? $detail->author_name;
-                // Sector/Ministry are optional and clearable: when the field is submitted
-                // (even as null via ConvertEmptyStringsToNull) honour it so the value can be
-                // un-set; only fall back to the existing value when the key is absent entirely.
-                $detail->sector_master_pk = array_key_exists('sector_master', $validated)
-                    ? $validated['sector_master']
-                    : $detail->sector_master_pk;
-                $detail->ministry_master_pk = array_key_exists('ministry_master', $validated)
-                    ? $validated['ministry_master']
-                    : $detail->ministry_master_pk;
-                $detail->keyword = $validated['keywords'] ?? $detail->keyword;
-                // Clearable like Sector / Ministry above: a submitted empty field
-                // (null via ConvertEmptyStringsToNull) removes the link; only an absent
-                // key keeps it (PR #334 F-033).
-                // video_links is the whole list; video_link replaces only the first one.
-                if (array_key_exists('video_links', $validated)) {
-                    $detail->setVideoLinks($validated['video_links'] ?? []);
-                } elseif (array_key_exists('video_link', $validated)) {
-                    $detail->setVideoLinks([$validated['video_link'], ...($detail->additional_videolinks ?? [])]);
-                }
-                // Only an edit form that shows the switch posts it (always 1 or 0);
-                // without it the stored choice stands (PR #334 F-017).
-                if ($request->has('video_download_enabled')) {
-                    $detail->video_download_enabled = $request->boolean('video_download_enabled');
-                }
-                if ($category && isset($typeMap[$category])) {
-                    $detail->type = $typeMap[$category];
-                }
-                $detail->modify_by = auth()->id();
-                $detail->modify_date = now();
-                $detail->save();
+            // Remove the replaced file if we could resolve it. Resolved by location, not
+            // by a fixed disk name — a replaced document may still have its previous copy
+            // on the legacy public disk, and leaving that behind would keep the old
+            // version publicly readable forever.
+            if ($replaced) {
+                Storage::disk($replaced['disk'])->delete($replaced['path']);
             }
 
             return response()->json([
@@ -1099,6 +1120,7 @@ class CourseRepositoryController extends Controller
         if ($path === false) {
             throw new Exception('The file could not be saved to storage.');
         }
+        $this->storedPaths[] = $path;
 
         return [$fileName, $path];
     }
