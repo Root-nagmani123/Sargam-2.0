@@ -138,6 +138,26 @@ class CourseRepositoryMultipleFilesAndVideosTest extends TestCase
         $disk->assertMissing($first->full_path);
     }
 
+    public function test_replacing_a_file_keeps_it_while_another_live_document_uses_it(): void
+    {
+        [$one, $two] = $this->documents($this->upload([]))->all();
+        $disk = Storage::disk(CourseRepositoryController::documentDisk());
+        // Imported rows can share one file, and store its path with this prefix.
+        DB::table('course_repository_documents')->where('pk', $two->pk)
+            ->update(['full_path' => 'storage/app/public/' . $one->full_path]);
+        $replace = fn ($doc) => $this->admin()->post(route('course-repository.document.update', $doc->pk), [
+            'document_file' => $this->pdf('new.pdf'),
+        ])->assertOk();
+
+        $replace($one);
+        $disk->assertExists($one->full_path);
+        $this->admin()->get(route('course-repository.document.download', $two->pk))->assertOk();
+
+        // Its last user gone, the old file goes too.
+        $replace($two);
+        $disk->assertMissing($one->full_path);
+    }
+
     public function test_the_single_video_field_refuses_a_script_link_on_upload_and_edit(): void
     {
         $detail = $this->upload([self::A]);

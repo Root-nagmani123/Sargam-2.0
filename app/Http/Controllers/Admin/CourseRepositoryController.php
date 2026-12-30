@@ -944,8 +944,8 @@ class CourseRepositoryController extends Controller
             // Remove the replaced file if we could resolve it. Resolved by location, not
             // by a fixed disk name — a replaced document may still have its previous copy
             // on the legacy public disk, and leaving that behind would keep the old
-            // version publicly readable forever.
-            if ($replaced) {
+            // version publicly readable forever. Kept while another document still uses it.
+            if ($replaced && ! $this->isFileUsedByLiveDocument($replaced)) {
                 Storage::disk($replaced['disk'])->delete($replaced['path']);
             }
 
@@ -1070,6 +1070,21 @@ class CourseRepositoryController extends Controller
 
             return redirect()->back()->with('error', 'Download failed. Please try again.');
         }
+    }
+
+    /**
+     * Whether a live document points to this file; imported sessions can share one.
+     * Rows store the path in several forms, so candidates are found by file name and
+     * compared by where they resolve to.
+     *
+     * @param  array{disk: string, path: string}  $location
+     */
+    private function isFileUsedByLiveDocument(array $location): bool
+    {
+        return CourseRepositoryDocument::active()
+            ->where('full_path', 'like', '%' . basename($location['path']))
+            ->get()
+            ->contains(fn ($document) => $this->resolveDocumentLocation($document) === $location);
     }
 
     /** A title made safe as a file name (no path or reserved characters). */
