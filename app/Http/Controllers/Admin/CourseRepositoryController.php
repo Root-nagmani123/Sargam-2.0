@@ -984,6 +984,82 @@ class CourseRepositoryController extends Controller
     }
 
     /**
+     * Download every live file of one session as a ZIP.
+     * GET /course-repository/session/{detailPk}/download
+     */
+    public function downloadSessionDocuments($detailPk)
+    {
+        $zipPath = null;
+
+        try {
+            $detail = CourseRepositoryDetail::with('topic')->findOrFail($detailPk);
+            $documents = $detail->documents()->active()->orderBy('pk')->get();
+
+            $zipPath = tempnam(sys_get_temp_dir(), 'crzip');
+            $zip = new \ZipArchive();
+            if ($zip->open($zipPath, \ZipArchive::OVERWRITE) !== true) {
+                throw new Exception('Could not create the ZIP file.');
+            }
+
+            $added = 0;
+            $missing = [];
+            foreach ($documents as $index => $document) {
+                $title = $document->file_title ?: $document->upload_document;
+                $location = $this->resolveDocumentLocation($document);
+                if (! $location) {
+                    $missing[] = $title;
+                    continue;
+                }
+
+                // Numbered, so two files with the same title both stay in the ZIP.
+                $extension = pathinfo($location['path'], PATHINFO_EXTENSION);
+                $name = ($index + 1) . ' - ' . $this->downloadName(preg_replace('/\.' . preg_quote($extension, '/') . '$/i', '', $title), 'document')
+                    . ($extension !== '' ? '.' . $extension : '');
+                if (! $zip->addFile(Storage::disk($location['disk'])->path($location['path']), $name)) {
+                    throw new Exception('Could not add a file to the ZIP.');
+                }
+                $zip->setCompressionName($name, \ZipArchive::CM_STORE); // PDFs are already compressed
+                $this->logDocumentRead($document, 'session-zip');
+                $added++;
+            }
+
+            if ($added === 0) {
+                $zip->close();
+                @unlink($zipPath);
+
+                return redirect()->back()->with('error', 'No files found for this session');
+            }
+            // An incomplete ZIP must say so, or the user believes they have everything.
+            if ($missing) {
+                Log::error('Course repository session files not found', ['detail_pk' => $detail->pk, 'files' => $missing]);
+                $zip->addFromString('MISSING FILES.txt', "These files could not be found on the server:\r\n" . implode("\r\n", $missing));
+            }
+            if (! $zip->close()) {
+                throw new Exception('Could not write the ZIP file.');
+            }
+
+            return response()
+                ->download($zipPath, $this->downloadName((string) optional($detail->topic)->subject_topic, 'session-files') . '.zip', ['Content-Type' => 'application/zip'])
+                ->deleteFileAfterSend(true);
+        } catch (Exception $e) {
+            if ($zipPath) {
+                @unlink($zipPath);
+            }
+            Log::error('Error downloading session files: ' . $e->getMessage());
+
+            return redirect()->back()->with('error', 'Download failed. Please try again.');
+        }
+    }
+
+    /** A title made safe as a file name (no path or reserved characters). */
+    private function downloadName(string $title, string $fallback): string
+    {
+        $name = trim(preg_replace('/[^A-Za-z0-9 _\-().]+/', ' ', $title), ' .');
+
+        return $name !== '' ? mb_substr($name, 0, 100) : $fallback;
+    }
+
+    /**
      * Store an uploaded file and add its course_repository_documents row.
      *
      * @param  array<string, mixed>  $owner  the folder and session the file belongs to
@@ -2081,7 +2157,7 @@ class CourseRepositoryController extends Controller
                             CourseRepositoryDetail::where('course_repository_master_pk', $pk)->pluck('pk')
                         );
                 })
-                ->with(['detail.course', 'detail.subject', 'detail.topic', 'detail.author']);
+                ->with(['detail.course', 'detail.subject', 'detail.topic', 'detail.author', 'detail.documents']);
 
             // Only constrain by detail when a filter is actually set — an unconditional
             // whereHas('detail') would drop documents linked directly to the master

@@ -64,7 +64,7 @@ class CourseRepositoryDocumentAccessTest extends TestCase
      */
     public function test_document_read_routes_are_authenticated_and_throttled(): void
     {
-        foreach (['course-repository.document.stream', 'course-repository.document.download'] as $name) {
+        foreach (['course-repository.document.stream', 'course-repository.document.download', 'course-repository.session.download'] as $name) {
             $route = Route::getRoutes()->getByName($name);
             $this->assertNotNull($route, "Route {$name} is not registered.");
 

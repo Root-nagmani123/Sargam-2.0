@@ -37,6 +37,10 @@
                 </div>
                 @if($sessionDocuments->count() > 1)
                     <div class="d-flex align-items-center gap-2">
+                        <a class="btn btn-outline-secondary" href="{{ route('course-repository.session.download', $document->pk) }}"
+                            title="Download all {{ $sessionDocuments->count() }} files (ZIP)">
+                            <i class="bi bi-file-earmark-zip me-1" aria-hidden="true"></i>Download all
+                        </a>
                         @if($previousFile)
                             <a class="btn btn-outline-secondary cru-session-file" href="{{ $viewUrl($previousFile) }}"
                                 aria-label="Previous file" title="Previous file">

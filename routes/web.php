@@ -1619,6 +1619,10 @@ Route::middleware(['auth'])->group(function () {
     Route::get('course-repository/document/{pk}/download', [CourseRepositoryController::class, 'downloadDocument'])
         ->middleware('throttle:120,1')
         ->name('course-repository.document.download');
+    // Every live file of one session as a ZIP. A lower limit: each hit reads several files.
+    Route::get('course-repository/session/{detailPk}/download', [CourseRepositoryController::class, 'downloadSessionDocuments'])
+        ->middleware('throttle:30,1')
+        ->name('course-repository.session.download');
     // Inline viewer source. Exists so the in-page PDF iframe never needs a
     // public /storage URL, which the web server would serve without a session.
     Route::get('course-repository/document/{pk}/stream', [CourseRepositoryController::class, 'streamDocument'])
