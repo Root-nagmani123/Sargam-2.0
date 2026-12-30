@@ -8,6 +8,19 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-30: Re-exam sheet: who qualified and when, and the qualifying marks note.** COE team; decided: the
+  re-exam flow stays as it is (own sheet, Pass / Fail only, main marksheet unchanged). Each subject passed in the
+  re-exam reads "Pass *" with "* <Subject> Qualified in Re-examination held on 24.07.2026" below (the subject's
+  approved slot, else exam date; row / snapshot `held_on`, `ReexamMarksheetService::heldOn()`), and "Note: Qualifying
+  marks is N% in each subject." replaces the Remarks line. Sheets published before get only the note. Tests:
+  `CoeReexamResultFlowTest::test_the_sheet_names_the_subject_qualified_and_the_reexam_date`.
+
+- **2026-12-30: General marksheet: a note instead of the Remarks line.** COE team. The general (dummy) layout
+  prints "Note: Qualifying marks is 50% in each subject." (the OT's service percentage, 25 for Bhutan services)
+  where the blank "Remarks: ____" was (replaces 2026-11-19); View, Print and PDF, published ones too (it is in
+  the template). FC / Phase-I keep "Note: Pass marks 50% in each subject."; Phase-II unchanged.
+  View only.
+
 - **2026-12-30: Marksheet: "*" beside the marks not qualified, note "* Did not qualify".** Tester. A subject
   gets the "*" as soon as **one of its components** is below the passing marks (the rule that makes the result
   Fail), even when its total is above; also Hindi / ICT and Director's Assessment. General (dummy) layout: beside
@@ -788,7 +801,7 @@ answer-key/{map}/view`; each checks as its JSON does and renders only the shell
   printed marksheet follows the LBSNAA formats the client sent (FC 2025, Phase-I 2024, Final Ph.-II).
   `MarksheetService::templateFor()`: full name (else short name) with "Phase-I" → `phase1`,
   "Phase-II" → `phase2`, "Foundation Course" / "FC-100" → `fc`, anything else (Phase-III/IV/V,
-  in-service, …) → `dummy` = the old subject / component layout (Remarks line kept). Views
+  in-service, …) → `dummy` = the old subject / component layout (Remarks line kept until 2026-12-30, now a note). Views
   `marksheet/templates/{fc,phase1,phase2,dummy}` + shared `_header`, `_summary`, `_signatures`;
   `show.blade.php` includes `templateView($m)`. **FC / Phase-I:** one row per subject → TOTAL →
   Director's Assessment → GRAND TOTAL → Hindi / ICT (Computer Module on Phase-I) below, not totalled,
@@ -2084,8 +2097,8 @@ All rules in `ResultMarksService` (RMS) and `MarksModeration`.
   under `marksheet/templates/`; FC / Phase-I / Phase-II fold the course's Director Assessment drive
   into the subject drive's marksheet (see New functionality). Dummy courses are drive-wise as above.
 - Print: `marksheet/show.blade.php` prints A4 via `window.print()` with `@page { margin: 0 }`, so the browser adds no date / title / URL (the sheet pads 12mm itself). The sheet
-  itself doesn't print the marksheet number; under the table it has a blank
-  "Remarks: \_\_\_\_" line (handwritten) next to Result. The LBSNAA logo
+  itself doesn't print the marksheet number; under the table the general layout has
+  "Note: Qualifying marks is N% in each subject." next to Result (2026-12-30, was a blank Remarks line). The LBSNAA logo
   (`images/lbsnaa_logo.jpg`) sits centred behind the sheet as a 12% opacity watermark
   (`.ms-watermark`, also printed). View Marksheet's Download is a server PDF
   (`MarksheetDocument`, 2026-12-09) from the same templates, so a template change shows in both.

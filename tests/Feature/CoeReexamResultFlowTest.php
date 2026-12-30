@@ -56,19 +56,30 @@ class CoeReexamResultFlowTest extends TestCase
         if (! Schema::hasTable('coe_reexams')) {
             $this->markTestSkipped('Run the migrations first (coe_reexams).');
         }
-        $cohort = DB::table('coe_participant_codes')
-            ->groupBy('course_master_pk', 'batch')->havingRaw('count(*) >= 3')
-            ->first(['course_master_pk', 'batch']);
+        // A course that exists, with 3+ roll numbers; its OTs get codes below (rolled back).
+        $cohort = DB::table('coe_roll_number_allocations as a')
+            ->join('coe_roll_numbers as r', 'r.roll_number_allocation_pk', '=', 'a.pk')
+            ->join('course_master as c', 'c.pk', '=', 'a.course_master_pk')
+            ->groupBy('a.pk', 'a.course_master_pk', 'a.batch')->havingRaw('count(*) >= 3')
+            ->first(['a.pk', 'a.course_master_pk', 'a.batch']);
         $admin = User::role('Super Admin')->first();
         $subjects = DB::table('subject_master')->orderBy('pk')->limit(2)->pluck('pk');
         $term = DB::table('term_master')->value('pk');
         $examType = DB::table('examination_type_master')->where('exam_type_name', 'not like', '%director%')->value('pk');
         $faculty = DB::table('faculty_master')->value('pk');
         if (! $cohort || ! $admin || $subjects->count() < 2 || ! $term || ! $examType || ! $faculty) {
-            $this->markTestSkipped('Needs a course with 3+ participant codes, a Super Admin, 2 subjects, a term, an exam type and a faculty.');
+            $this->markTestSkipped('Needs a course with 3+ roll numbers, a Super Admin, 2 subjects, a term, an exam type and a faculty.');
         }
         $this->admin = $admin;
         [$this->subjectA, $this->subjectB] = [(int) $subjects[0], (int) $subjects[1]];
+        DB::table('coe_participant_codes')->where('course_master_pk', $cohort->course_master_pk)->delete();
+        $students = DB::table('coe_roll_numbers')->where('roll_number_allocation_pk', $cohort->pk)->pluck('student_master_pk');
+        foreach ([$this->subjectA => 'RA', $this->subjectB => 'RB'] as $subject => $prefix) {
+            DB::table('coe_participant_codes')->insert($students->values()->map(fn ($pk, $i) => [
+                'student_master_pk' => $pk, 'course_master_pk' => $cohort->course_master_pk, 'subject_master_pk' => $subject,
+                'batch' => $cohort->batch, 'unique_code' => $prefix.str_pad((string) ($i + 1), 3, '0', STR_PAD_LEFT), 'status' => 1,
+            ])->all());
+        }
         $this->compX = DB::table('component_master')->insertGetId(['component_name' => 'ZZ RXR Test X '.uniqid(), 'active_inactive' => 1], 'pk');
         $this->compY = DB::table('component_master')->insertGetId(['component_name' => 'ZZ RXR Test Y '.uniqid(), 'active_inactive' => 1], 'pk');
 
@@ -466,6 +477,22 @@ class CoeReexamResultFlowTest extends TestCase
         $this->actingAs($this->admin)->get(route('admin.coe.reexam-marksheet.show', ['reexam' => $row['reexam_key'], 'ot' => $row['code']]))
             ->assertOk()->assertSee('RE-EXAMINATION RESULT')->assertSee('Pass')->assertDontSee('Marks obtained');
         $this->actingAs($this->admin)->get(route('admin.coe.marksheet-generation.index'))->assertOk()->assertSee(route('admin.coe.reexam-marksheet.index'));
+    }
+
+    public function test_the_sheet_names_the_subject_qualified_and_the_reexam_date(): void
+    {
+        $this->needsMarksheetTable();
+        $this->reexamMarksIn();
+        $rows = collect($this->marksheets())->keyBy('code');
+        $page = fn (array $row) => $this->actingAs($this->admin)
+            ->get(route('admin.coe.reexam-marksheet.show', ['reexam' => $row['reexam_key'], 'ot' => $row['code']]))->assertOk()->assertDontSee('Remarks:');
+
+        $pass = $rows[(string) $this->ots[0]];
+        $page($pass)->assertSee('Pass *')
+            ->assertSee('* '.$pass['subjects'][0]['name'].' Qualified in Re-examination held on '.now()->subDay()->format('d.m.Y'))
+            ->assertSee('Note: Qualifying marks is '.(float) $pass['pass_percent'].'% in each subject.');
+        // Failed again: the note only.
+        $page($rows[(string) $this->ots[1]])->assertDontSee('Qualified in Re-examination')->assertSee('Note: Qualifying marks is');
     }
 
     public function test_the_main_marksheet_lists_show_the_reexam_marksheet_tagged(): void

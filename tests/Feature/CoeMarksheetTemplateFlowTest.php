@@ -147,7 +147,7 @@ class CoeMarksheetTemplateFlowTest extends TestCase
         $this->assertSame(75.0, $row['grand']);
         $this->assertCount(count($this->ots), $rows->where('sheet_key', (string) $this->director->id));
         $this->actingAs($this->admin)->get(route('admin.coe.marksheet.show', ['sheet' => $this->drive->id, 'ot' => $row['code']]))
-            ->assertOk()->assertSee('Remarks:')->assertSee('Grand Total');
+            ->assertOk()->assertSee('Note: Qualifying marks is '.(float) $row['pass_percent'].'% in each subject.')->assertDontSee('Remarks:')->assertSee('Grand Total');
     }
 
     public function test_phase_two_takes_the_published_foundation_course_marksheet(): void

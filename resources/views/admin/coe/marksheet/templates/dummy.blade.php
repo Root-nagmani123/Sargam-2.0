@@ -4,6 +4,8 @@
     $num = fn ($v) => number_format($v, 2);
     $roman = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
     $grandMax = 0;
+    // The OT's service percentage; a marksheet published without it takes the service's.
+    $percent = rtrim(rtrim(number_format((float) ($m['pass_percent'] ?? \App\Services\COE\ResultMarksService::passingPercent($m['service'] ?? null)), 2, '.', ''), '0'), '.');
     // "*" beside the marks of each component the OT did not qualify in.
     $failed = $m['failed']['components'] ?? [];
 @endphp
@@ -58,8 +60,7 @@
 @endif
 
 <div class="d-flex justify-content-between mt-2">
-    {{-- Remarks are written by hand on the printed sheet (the number still shows in the lists). --}}
-    <div class="flex-grow-1 me-4">Remarks: <span class="d-inline-block border-bottom border-dark" style="width: 70%;">&nbsp;</span></div>
+    <div class="flex-grow-1 me-4">Note: Qualifying marks is {{ $percent }}% in each subject.</div>
     <div class="ms-right">Result: <strong>{{ $m['result'] }}</strong></div>
 </div>
 

@@ -148,6 +148,9 @@ class ReexamMarksheetService
             'result' => $ot['result'],
             // Subject => Pass / Fail. No marks on a re-exam marksheet.
             'subjects' => array_map(fn ($s) => ['name' => $s['name'], 'result' => $s['result']], $ot['subjects']),
+            // Subject => day(s) its re-exam was held, for "* Hindi Qualified in Re-examination held on …".
+            'held_on' => array_column(array_map(fn ($s) => [$s['name'], self::heldOn($drive, (int) $s['pk'])], $ot['subjects']), 1, 0),
+            'pass_percent' => ResultMarksService::passingPercent($ot['service']),
             'examination' => ReexamService::driveName($drive),
             'main_examination' => $link->mainDrive ? ReexamService::driveName($link->mainDrive) : '-',
             'batch' => $session === '' ? '-' : $session.' Batch',
@@ -155,6 +158,15 @@ class ReexamMarksheetService
             'exam_type' => trim((string) ($drive->examinationType->exam_type_name ?? '')) ?: '-',
             'year' => preg_match('/^\d{4}$/', $session) ? (int) $session : (int) now()->year,
         ];
+    }
+
+    /** "24.07.2026": the day(s) of the subject's papers on the re-exam (approved slot, else exam date, else the drive's start). */
+    private static function heldOn(\App\Models\ExaminationDrive $drive, int $subjectPk): string
+    {
+        return $drive->componentMaps->where('subject_master_pk', $subjectPk)
+            ->map(fn ($map) => $map->slotStart() ?? $map->exam_date ?? $drive->start_date)
+            ->filter()->map(fn ($d) => \Carbon\Carbon::parse($d))->sort()
+            ->map(fn ($d) => $d->format('d.m.Y'))->unique()->implode(', ');
     }
 
     /** A row with its record's number, date, status and the signatures put on it so far. */

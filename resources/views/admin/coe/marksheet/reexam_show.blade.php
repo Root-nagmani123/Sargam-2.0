@@ -42,7 +42,12 @@
 @endpush
 
 @section('setup_content')
-@php $roman = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X']; @endphp
+@php
+    $roman = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
+    // Subjects passed in the re-exam, with its date: "*" and the line below (none on sheets published before 2026-12-30).
+    $qualified = array_filter($m['subjects'], fn ($s) => $s['result'] === 'Pass' && ($m['held_on'][$s['name']] ?? '') !== '');
+    $percent = rtrim(rtrim(number_format((float) ($m['pass_percent'] ?? \App\Services\COE\ResultMarksService::passingPercent($m['service'] ?? null)), 2, '.', ''), '0'), '.');
+@endphp
 <div class="container-fluid coe-page">
     <x-breadcrum title="View Re-exam Marksheet" :showBack="true"
                  :items="['Setup', 'COE', 'Document Management', 'View Re-exam Marksheet']">
@@ -84,7 +89,7 @@
                     <tr>
                         <td class="ms-num">{{ $roman[$loop->index] ?? $loop->iteration }}.</td>
                         <td>{{ $s['name'] }}</td>
-                        <td class="ms-num">{{ $s['result'] }}</td>
+                        <td class="ms-num">{{ $s['result'] }}{{ isset($qualified[$loop->index]) ? ' *' : '' }}</td>
                     </tr>
                 @endforeach
                 <tr class="ms-total">
@@ -94,8 +99,11 @@
             </tbody>
         </table>
 
+        @foreach ($qualified as $s)
+            <div class="fw-bold {{ $loop->first ? 'mt-2' : '' }}">* {{ $s['name'] }} Qualified in Re-examination held on {{ $m['held_on'][$s['name']] }}</div>
+        @endforeach
         <div class="d-flex justify-content-between mt-2">
-            <div class="flex-grow-1 me-4">Remarks: <span class="d-inline-block border-bottom border-dark" style="width: 70%;">&nbsp;</span></div>
+            <div class="flex-grow-1 me-4">Note: Qualifying marks is {{ $percent }}% in each subject.</div>
             <div>Result: <strong>{{ $m['result'] }}</strong></div>
         </div>
 
