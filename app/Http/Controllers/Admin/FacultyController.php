@@ -1003,8 +1003,17 @@ class FacultyController extends Controller
 
         // A few more rows than are shown, so the oldest shown save still has an older row to work
         // out its values from (a save is at most two rows).
+        // History is kept for the FIELD_LABELS fields only. Rows written before 2026-12-30 may hold
+        // a save that changed nothing but other form fields (field_changes): leave those out.
+        // Every row is a full snapshot of the FIELD_LABELS fields, so skipping one changes no
+        // other row's values.
         $query = FacultyMasterHistory::with('changedBy:pk,user_name,first_name,last_name')
             ->where('faculty_master_pk', $faculty->pk)
+            ->where(function ($q) {
+                foreach (array_keys(FacultyMasterHistory::FIELD_LABELS) as $key) {
+                    $q->orWhereRaw('FIND_IN_SET(?, changed_fields)', [$key]);
+                }
+            })
             ->orderByDesc('pk');
 
         if ($limit !== null) {
@@ -1109,8 +1118,9 @@ class FacultyController extends Controller
      * $history must be facultyHistory()'s output, starting at the NEWEST entry (the newest entry's
      * updated values come from the current record, every other entry's from the entry above it).
      *
+     * Only FacultyMasterHistory::FIELD_LABELS fields are shown; field_changes is ignored.
+     *
      * Where the values come from:
-     *  - fields kept in field_changes: both values are stored ({old, new}), used as they are;
      *  - snapshot and experience fields, previous value: beforeValues (fillFacultyBeforeValues);
      *  - snapshot and experience fields, updated value:
      *      rows with snapshot = 'after' (before 2026-12-16) store it — the row's own values;
@@ -1150,26 +1160,8 @@ class FacultyController extends Controller
                 ];
             }
 
-            foreach ($row->extraChanges() as $change) {
-                if ($change['file']) {
-                    // A stored path means nothing to a reader: say what happened to the file.
-                    $old = $change['old'] === null ? 'No file' : 'File on record';
-                    $new = $change['new'] === null ? 'File removed' : ($change['old'] === null ? 'File uploaded' : 'File replaced');
-                } else {
-                    $old = $change['old'];
-                    $new = $change['new'];
-                }
-
-                $fields[] = [
-                    'label' => $change['label'],
-                    'old' => $old,
-                    'new' => $new,
-                    'old_unknown' => false,
-                    'derived' => false,
-                    'list' => false,
-                    'file' => $change['file'],
-                ];
-            }
+            // Other form fields (field_changes, rows before 2026-12-30) are not part of the
+            // Change History and are not shown.
 
             $entries[] = [
                 'pk' => (int) $row->pk,

@@ -138,17 +138,39 @@ class FacultyHistoryViewTest extends TestCase
         $this->assertMatchesRegularExpression('/Position Held.*?HISTUI-POS-OLD.*?HISTUI-POS-NEW/s', $html);
     }
 
-    public function test_field_changes_values_are_shown_as_stored(): void
+    /**
+     * Rows written before 2026_12_30_000001 can hold changes to other form fields (field_changes):
+     * those are not shown, and a row with nothing else is not an entry at all.
+     */
+    public function test_unlisted_fields_in_old_rows_are_not_shown(): void
     {
+        DB::table('faculty_master')->where('pk', $this->facultyPk)->update(['current_designation' => 'HISTUI-OLDROW']);
         $this->onlyThisTestsHistory();
-        $mobile = DB::table('faculty_master')->where('pk', $this->facultyPk)->value('mobile_no');
+        $this->setDesignationViaForm('HISTUI-OLDROW-NEW');
 
-        $this->asFacultyForm(fn () => DB::table('faculty_master')
-            ->where('pk', $this->facultyPk)->update(['mobile_no' => '9000012345']));
+        // Like the old trigger wrote them: one row with only a mobile change, and the
+        // designation row carrying an Email change as well.
+        $designationRow = FacultyMasterHistory::where('faculty_master_pk', $this->facultyPk)->value('pk');
+        DB::table('faculty_master_history')->where('pk', $designationRow)->update([
+            'changed_fields' => 'current_designation,email',
+            'field_changes' => json_encode(['email' => ['old' => 'a@example.invalid', 'new' => 'b@example.invalid']]),
+        ]);
+        $copy = (array) DB::table('faculty_master_history')->where('pk', $designationRow)->first();
+        unset($copy['pk']);
+        DB::table('faculty_master_history')->insert(array_merge($copy, [
+            'changed_fields' => 'mobile',
+            'field_changes' => json_encode(['mobile' => ['old' => '9000000000', 'new' => '9000012345']]),
+        ]));
 
-        $this->actingAs($this->user)->get(route('faculty.history', ['id' => $this->id()]))
+        $html = $this->actingAs($this->user)->get(route('faculty.history', ['id' => $this->id()]))
             ->assertOk()
-            ->assertSeeInOrder(['Mobile Number', filled($mobile) ? $mobile : '-', '9000012345']);
+            ->assertSee('1 field changed')
+            ->assertDontSee('Mobile Number')
+            ->assertDontSee('9000012345')
+            ->assertDontSee('b@example.invalid')
+            ->getContent();
+
+        $this->assertSame(1, substr_count($html, '<li class="fh-entry">'));
     }
 
     public function test_view_page_shows_latest_five_and_links_to_all(): void

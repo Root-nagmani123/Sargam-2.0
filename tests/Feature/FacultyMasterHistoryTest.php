@@ -142,7 +142,7 @@ class FacultyMasterHistoryTest extends TestCase
 
             $this->asFacultyForm(function () use ($rows) {
                 $this->rewriteExperience($rows);
-                DB::table('faculty_master')->where('pk', $this->facultyPk)->update(['first_name' => 'HIST-TEST LONG']);
+                DB::table('faculty_master')->where('pk', $this->facultyPk)->update(['current_department' => 'HIST-TEST LONG']);
             });
 
             $history = $this->rowsAfter($before);
@@ -183,7 +183,7 @@ class FacultyMasterHistoryTest extends TestCase
 
             $this->asFacultyForm(function () {
                 $this->rewriteExperience([['Years_Of_Experience' => 3, 'Position_hold' => 'HIST-TEST HIGH LIMIT']]);
-                DB::table('faculty_master')->where('pk', $this->facultyPk)->update(['first_name' => 'HIST-TEST HIGH']);
+                DB::table('faculty_master')->where('pk', $this->facultyPk)->update(['current_department' => 'HIST-TEST HIGH']);
             });
 
             $this->assertCount(2, $this->rowsAfter($before));
@@ -193,22 +193,32 @@ class FacultyMasterHistoryTest extends TestCase
         }
     }
 
-    public function test_name_and_contact_change_is_recorded_with_old_and_new_values(): void
+    /** History is kept for the listed fields only (2026_12_30_000001): other form fields write nothing. */
+    public function test_change_to_unlisted_fields_only_writes_nothing(): void
     {
         $before = (int) FacultyMasterHistory::max('pk');
-        $old = DB::table('faculty_master')->where('pk', $this->facultyPk)->first(['first_name', 'mobile_no']);
 
         $this->asFacultyForm(fn () => DB::table('faculty_master')->where('pk', $this->facultyPk)
-            ->update(['first_name' => 'HIST-TEST FIRST', 'mobile_no' => '9999900000']));
+            ->update([
+                'first_name' => 'HIST-TEST FIRST', 'mobile_no' => '9999900000',
+                'email_id' => 'hist-test@example.invalid', 'bank_name' => 'HIST-TEST BANK',
+                'PAN_No' => 'HISTT0000T', 'photo_uplode_path' => 'hist-test/photo.jpg',
+            ]));
+
+        $this->assertCount(0, $this->rowsAfter($before));
+    }
+
+    public function test_listed_and_unlisted_change_records_only_the_listed_field(): void
+    {
+        $before = (int) FacultyMasterHistory::max('pk');
+
+        $this->asFacultyForm(fn () => DB::table('faculty_master')->where('pk', $this->facultyPk)
+            ->update(['current_designation' => 'HIST-TEST MIXED', 'mobile_no' => '9999900001']));
 
         $rows = $this->rowsAfter($before);
         $this->assertCount(1, $rows);
-        $this->assertSame(['first_name', 'mobile'], $rows[0]->changedFieldList());
-
-        $extra = collect($rows[0]->extraChanges())->keyBy('label');
-        $this->assertSame('HIST-TEST FIRST', $extra['First Name']['new']);
-        $this->assertSame(trim((string) $old->first_name) ?: null, $extra['First Name']['old']);
-        $this->assertSame('9999900000', $extra['Mobile Number']['new']);
+        $this->assertSame(['current_designation'], $rows[0]->changedFieldList());
+        $this->assertNull($rows[0]->field_changes);
     }
 
     public function test_experience_change_writes_one_row_with_the_new_list(): void
