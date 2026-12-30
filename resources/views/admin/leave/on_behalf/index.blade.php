@@ -148,7 +148,7 @@ $(function () {
     $period.daterangepicker({
         autoUpdateInput: false,
         opens: 'left',
-        locale: { format: 'DD-MM-YYYY', cancelLabel: 'Clear', applyLabel: 'Apply' },
+        locale: { format: 'DD/MM/YYYY', cancelLabel: 'Clear', applyLabel: 'Apply' },
         ranges: {
             'Today': [moment(), moment()],
             'This Month': [moment().startOf('month'), moment().endOf('month')],
@@ -161,7 +161,7 @@ $(function () {
 
     $period.on('apply.daterangepicker', function (ev, picker) {
         $(this)
-            .val(picker.startDate.format('DD-MM-YYYY') + ' – ' + picker.endDate.format('DD-MM-YYYY'))
+            .val(picker.startDate.format('DD/MM/YYYY') + ' – ' + picker.endDate.format('DD/MM/YYYY'))
             .data('from', picker.startDate.format('YYYY-MM-DD'))
             .data('to', picker.endDate.format('YYYY-MM-DD'));
         table.ajax.reload();

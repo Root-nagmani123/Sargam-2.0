@@ -68,7 +68,7 @@
                 </p>
             </div>
             @else
-            <div class="alert alert-info mb-4">No active Discipline Memo template found for this course.</div>
+            <div class="alert alert-info mb-4">No template was selected for this memo.</div>
             @endif
 
             <!-- Conversation Section -->
