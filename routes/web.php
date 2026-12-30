@@ -2130,9 +2130,6 @@ Route::middleware(['auth'])->prefix('admin/coe')->name('admin.coe.')->group(func
         // Send to Rajbhasha (again, any number of times): while Pending Verification; Rajbhasha gets a bell.
         Route::post('faculty-question-paper/{paper}/send-back', [\App\Http\Controllers\Admin\COE\FacultyQuestionPaperController::class, 'sendBack'])
             ->whereNumber('paper')->middleware('throttle:20,1')->name('faculty-question-paper.send-back');
-        // Self-Translate: a paper Pending at Rajbhasha, not started there, comes back to the faculty to translate.
-        Route::post('faculty-question-paper/{paper}/self-translate', [\App\Http\Controllers\Admin\COE\FacultyQuestionPaperController::class, 'selfTranslate'])
-            ->whereNumber('paper')->middleware('throttle:20,1')->name('faculty-question-paper.self.translate');
         // Update Access (2026-12-21): a published paper's viewers change and go to the CC again.
         Route::post('faculty-question-paper/{paper}/access', [\App\Http\Controllers\Admin\COE\FacultyQuestionPaperController::class, 'updateAccess'])
             ->whereNumber('paper')->middleware('throttle:20,1')->name('faculty-question-paper.access');
@@ -2143,11 +2140,6 @@ Route::middleware(['auth'])->prefix('admin/coe')->name('admin.coe.')->group(func
             ->whereNumber('paper')->name('faculty-question-paper.self.store');
         Route::post('faculty-question-paper/{paper}/self-edit/draft', [\App\Http\Controllers\Admin\COE\FacultyQuestionPaperController::class, 'saveSelfDraft'])
             ->whereNumber('paper')->middleware('throttle:30,1')->name('faculty-question-paper.self.draft');
-        // Create & Self-Translate: a new paper the faculty also translates; Rajbhasha not told.
-        Route::get('faculty-question-paper/{paper}/self-create', [\App\Http\Controllers\Admin\COE\FacultyQuestionPaperController::class, 'selfCreate'])
-            ->whereNumber('paper')->name('faculty-question-paper.self.create');
-        Route::post('faculty-question-paper/{paper}/self-create', [\App\Http\Controllers\Admin\COE\FacultyQuestionPaperController::class, 'storeSelfCreate'])
-            ->whereNumber('paper')->name('faculty-question-paper.self.create.store');
         // Throttled per user on top of FreezeOtpService's own per-paper limits.
         Route::post('faculty-question-paper/{paper}/freeze-otp', [\App\Http\Controllers\Admin\COE\FacultyQuestionPaperController::class, 'freezeOtp'])
             ->whereNumber('paper')->middleware('throttle:10,1')->name('faculty-question-paper.freeze-otp');

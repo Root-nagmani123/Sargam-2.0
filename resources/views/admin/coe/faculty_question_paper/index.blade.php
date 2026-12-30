@@ -130,9 +130,6 @@
                                     data-coe-create-url="{{ $paper['editable'] ? route('admin.coe.faculty-question-paper.create', $paper['id']) : '' }}"
                                     data-coe-translate-url="{{ $paper['translation_editable'] ? route('admin.coe.faculty-question-paper.translation.edit', $paper['id']) : '' }}"
                                     data-coe-self-url="{{ $paper['translation_editable'] ? route('admin.coe.faculty-question-paper.self.edit', $paper['id']) : '' }}"
-                                    data-coe-self-create-url="{{ $paper['self_creatable'] ? route('admin.coe.faculty-question-paper.self.create', $paper['id']) : '' }}"
-                                    data-coe-self-pending="{{ $paper['self_pending'] ? '1' : '0' }}"
-                                    data-coe-takeable="{{ $paper['takeable'] ? '1' : '0' }}"
                                     data-coe-resendable="{{ $paper['resendable'] ? '1' : '0' }}"
                                     data-coe-objective="{{ ! empty($paper['objective']) ? '1' : '0' }}"
                                     data-coe-access="{{ ! empty($paper['access_editable']) ? '1' : '0' }}"
@@ -246,17 +243,13 @@ $(function () {
             ['coe-act--create coe-act--wide', 'bi-plus-lg', 'Create Original Paper', 'create']
         ],
         // Opens the Add Question Paper page (written from a template).
-        // Create & Self-Translate: the faculty writes the translation too; not sent to Rajbhasha.
         'pending-faculty': [
-            ['coe-act--create coe-act--wide', 'bi-plus-lg', 'Create Original Paper', 'create'],
-            ['coe-act--create coe-act--wide', 'bi-translate', 'Create & Self-Translate', 'selfcreate']
+            ['coe-act--create coe-act--wide', 'bi-plus-lg', 'Create Original Paper', 'create']
         ],
         // Added: straight to Rajbhasha, no freeze. Editable (next version) until
         // Rajbhasha uploads the translation - then the row has no create URL.
-        // Self-Translate: until Rajbhasha starts on it, the faculty may take it back to translate it.
         'pending-rajbhasha': [
-            ['coe-act--create coe-act--wide', 'bi-pencil-square', 'Edit Original Paper', 'create'],
-            ['coe-act--create coe-act--wide coe-act--takeback', 'bi-translate', 'Self-Translate', 'takeback']
+            ['coe-act--create coe-act--wide', 'bi-pencil-square', 'Edit Original Paper', 'create']
         ],
         // Pending Verification: Rajbhasha sent the translation back; Freeze (OTP) publishes it.
         // Papers are only ever viewed here, never downloaded. Pending Verification:
@@ -294,17 +287,11 @@ $(function () {
 
     function paintActions($row) {
         var waitsForCc = $row.attr('data-coe-drive-approved') !== '1';
-        // Self-translated, translation still to be written: Translate Paper; no Freeze yet, and
-        // no Edit Original Paper (that one sends it to Rajbhasha; Edit & Self-Translate keeps it).
-        var selfPending = $row.attr('data-coe-self-pending') === '1';
         var list = (ACTIONS[$row.attr('data-coe-state')] || []).filter(function (a) {
-            if (selfPending && (a[2] === 'Freeze' || a[3] === 'create')) { return false; }
-            if (a[3] === 'selfcreate') { return !!$row.attr('data-coe-self-create-url'); }
             if (a[3] === 'create') { return waitsForCc || !!$row.attr('data-coe-create-url'); }   // locked: no Add / Edit
             if (a[3] === 'translate') { return !!$row.attr('data-coe-translate-url'); }
             if (a[3] === 'self') { return !!$row.attr('data-coe-self-url'); }
             if (a[3] === 'sendback') { return $row.attr('data-coe-resendable') === '1'; }
-            if (a[3] === 'takeback') { return $row.attr('data-coe-takeable') === '1'; }
             if (a[3] === 'access') { return $row.attr('data-coe-access') === '1'; }
             return !a[4] || $row.attr('data-coe-' + a[4]) === '1';
         });
@@ -313,13 +300,11 @@ $(function () {
             list.map(function (a) {
                 // An objective paper (Online / Offline Objective) is written with its answer key (Figma).
                 if (a[2] === 'Create Original Paper' && $row.attr('data-coe-objective') === '1') { a = a.slice(); a[2] = 'Create Original Paper & Answer Key'; }
-                if (a[3] === 'translate' && selfPending) { a = a.slice(); a[2] = 'Translate Paper'; }
                 if (a[3] === 'create' && waitsForCc) { return waitingAct(a[1], a[2]); }
                 var href = a[3] === 'create' ? $row.attr('data-coe-create-url')
                     : a[3] === 'translate' ? $row.attr('data-coe-translate-url')
                     : a[3] === 'self' ? $row.attr('data-coe-self-url')
-                    : a[3] === 'selfcreate' ? $row.attr('data-coe-self-create-url')
-                    : a[3] === 'sendback' || a[3] === 'takeback' || a[3] === 'access' ? null : a[3];
+                    : a[3] === 'sendback' || a[3] === 'access' ? null : a[3];
                 return act(a[0], a[1], a[2], href, a[4]);
             }).join('') + '</div>'
         );
@@ -380,7 +365,6 @@ $(function () {
         freezeOtp: @json(route('admin.coe.faculty-question-paper.freeze-otp', ['paper' => '__PAPER__'])),
         freeze: @json(route('admin.coe.faculty-question-paper.freeze', ['paper' => '__PAPER__'])),
         sendBack: @json(route('admin.coe.faculty-question-paper.send-back', ['paper' => '__PAPER__'])),
-        selfTranslate: @json(route('admin.coe.faculty-question-paper.self.translate', ['paper' => '__PAPER__'])),
         access: @json(route('admin.coe.faculty-question-paper.access', ['paper' => '__PAPER__']))
     };
 
@@ -408,7 +392,7 @@ $(function () {
         Swal.fire({
             icon: 'question',
             title: 'Send to Rajbhasha?',
-            text: $row.attr('data-coe-code') + ($row.attr('data-coe-self-pending') === '1' ? ' goes to Rajbhasha to translate.' : ' goes back to Rajbhasha to translate again.') + ' You can freeze it once the translation is sent to you.',
+            text: $row.attr('data-coe-code') + ' goes back to Rajbhasha to translate again. You can freeze it once the translation is sent to you.',
             input: 'textarea',
             inputLabel: 'Remarks for Rajbhasha (optional, max {{ $remarksMax }} characters)',
             inputPlaceholder: 'What should be corrected in the translation?',
@@ -430,26 +414,6 @@ $(function () {
             },
             allowOutsideClick: function () { return !Swal.isLoading(); }
         }).then(function (r) { if (r.isConfirmed && r.value) { successThenReload(r.value); } });
-    });
-
-    // Self-Translate on a paper Pending at Rajbhasha: it comes back to the faculty, on to the translation page.
-    $table.on('click', 'button.coe-act--takeback', function (e) {
-        e.preventDefault();
-        var $row = $(this).closest('tr');
-        Swal.fire({
-            icon: 'question',
-            title: 'Translate it yourself?',
-            text: $row.attr('data-coe-code') + ' comes back to you and leaves Rajbhasha\'s list. You write the translation, then freeze it.',
-            showCancelButton: true,
-            confirmButtonText: 'Self-Translate',
-            cancelButtonText: 'Cancel',
-            showLoaderOnConfirm: true,
-            preConfirm: function () {
-                return send('POST', url('selfTranslate', $row), {})
-                    .then(function (res) { return res; }, function (msg) { Swal.showValidationMessage(msg); });
-            },
-            allowOutsideClick: function () { return !Swal.isLoading(); }
-        }).then(function (r) { if (r.isConfirmed && r.value) { window.location.href = r.value.redirect; } });
     });
 
     // Update Access (2026-12-21): a published paper's "Who can see your answer Key" changes and goes

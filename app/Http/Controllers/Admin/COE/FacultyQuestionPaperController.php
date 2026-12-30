@@ -144,20 +144,6 @@ class FacultyQuestionPaperController extends Controller
      */
     public function create(Request $request, int $paper)
     {
-        return $this->addPage($request, $paper, false);
-    }
-
-    /**
-     * Create & Self-Translate (2026-12-29) — Add Question Paper for a paper not added yet, which
-     * the faculty also translates: Upload Paper goes on to its translation, not to Rajbhasha.
-     */
-    public function selfCreate(Request $request, int $paper)
-    {
-        return $this->addPage($request, $paper, true);
-    }
-
-    private function addPage(Request $request, int $paper, bool $selfTranslate)
-    {
         $facultyPk = $this->facultyPk();
         // Looked up once and handed on, so the faculty's list is built once per request.
         $found = $this->papers->lookup($facultyPk, $paper);
@@ -168,20 +154,16 @@ class FacultyQuestionPaperController extends Controller
             return redirect()->route('admin.coe.faculty-question-paper.index')
                 ->with('error', $this->papers->lockedMessage($row));
         }
-        if ($selfTranslate && ! $row['self_creatable']) {
-            return redirect()->route('admin.coe.faculty-question-paper.index')
-                ->with('error', QuestionPaperService::ALREADY_ADDED_MESSAGE);
-        }
 
         $editorHtml = $this->papers->editorHtmlFor($facultyPk, $paper, $found);
 
         return view('admin.coe.question_paper_editor', $this->withDraft([
-            'pageTitle' => $selfTranslate ? 'Create & Self-Translate' : 'Add Question Paper',
+            'pageTitle' => 'Add Question Paper',
             'paper' => $row,
             'editorHtml' => $editorHtml,
             'templates' => self::TEMPLATES,
             'listUrl' => route('admin.coe.faculty-question-paper.index'),
-            'saveUrl' => route('admin.coe.faculty-question-paper.'.($selfTranslate ? 'self.create.store' : 'upload'), $paper),
+            'saveUrl' => route('admin.coe.faculty-question-paper.upload', $paper),
             'hiddenUrl' => route('admin.coe.faculty-question-paper.hidden', $paper),
             'watermark' => $this->paperStamp($request),
             // Sets A, B, C … are made here (Figma "Add Question Paper", 2026-12-16).
@@ -247,26 +229,6 @@ class FacultyQuestionPaperController extends Controller
     }
 
     /**
-     * Upload Paper on Create & Self-Translate: V1 stays with the faculty (Rajbhasha is not sent it
-     * or told) and the page goes on to its translation, then Freeze.
-     */
-    public function storeSelfCreate(UploadQuestionPaperRequest $request, int $paper): JsonResponse
-    {
-        $facultyPk = $this->facultyPk();
-        $qp = $this->papers->saveOriginalPaper($facultyPk, $paper, $request->input('paper_html'),
-            $request->setsInput(), $request->setHtml(), $request->answerKeyInput(), $request->input('key_viewers'), true);
-        // The page shares Add Question Paper's draft.
-        $this->drafts->forget(QuestionPaperDrafts::facultyOwner($facultyPk), $paper, QuestionPaperDrafts::ADD);
-        $this->log->record(QuestionPaperLogger::ROLE_FACULTY, QuestionPaperLogger::MODULE_PAPER,
-            QuestionPaperLogger::CREATED, $qp, 'V'.$qp->version.$this->setsDetail($qp).' · self-translate');
-
-        return response()->json([
-            'message' => 'Question paper uploaded. It stays with you: translate it now, then freeze it.',
-            'redirect' => route('admin.coe.faculty-question-paper.translation.edit', $paper),
-        ]);
-    }
-
-    /**
      * Send to Rajbhasha — while it is Pending Verification (after Rajbhasha's translation, or a COE
      * reopen), the same version goes back to Rajbhasha to translate again, any number of times.
      * Optional remarks (what to correct) become the paper's comments and go in Rajbhasha's bell.
@@ -286,22 +248,6 @@ class FacultyQuestionPaperController extends Controller
         $this->notify->sentBackForTranslation($qp, $qp->comments);
 
         return response()->json(['message' => 'Question paper sent to Rajbhasha for translation.']);
-    }
-
-    /**
-     * Self-Translate — a paper Pending at Rajbhasha that Rajbhasha has not started on comes back to
-     * the faculty, who goes on to Translate Question Paper (as after Create & Self-Translate).
-     */
-    public function selfTranslate(int $paper): JsonResponse
-    {
-        $qp = $this->papers->takeBackToTranslate($this->facultyPk(), $paper);
-        $this->log->record(QuestionPaperLogger::ROLE_FACULTY, QuestionPaperLogger::MODULE_PAPER,
-            QuestionPaperLogger::UPDATED, $qp, 'V'.$qp->version.' · taken back from Rajbhasha to self-translate');
-
-        return response()->json([
-            'message' => 'The paper is with you now: translate it, then freeze it.',
-            'redirect' => route('admin.coe.faculty-question-paper.translation.edit', $paper),
-        ]);
     }
 
     /**
@@ -487,11 +433,9 @@ class FacultyQuestionPaperController extends Controller
         $this->log->record(QuestionPaperLogger::ROLE_FACULTY, QuestionPaperLogger::MODULE_TRANSLATION, QuestionPaperLogger::OPENED, $qp, 'of V'.$qp->version);
 
         return view('admin.coe.question_paper_editor', [
-            'pageTitle' => $row['self_pending'] ? 'Translate Question Paper' : 'Edit Translated Paper',
+            'pageTitle' => 'Edit Translated Paper',
             'paper' => $row,
             'editorHtml' => $html,
-            // Self-translate: it opens on the original, which must be changed before upload.
-            'startsFromCopy' => $row['self_pending'],
             'templates' => self::TEMPLATES,
             'listUrl' => route('admin.coe.faculty-question-paper.index'),
             'saveUrl' => route('admin.coe.faculty-question-paper.translation.store', $paper),
@@ -509,15 +453,10 @@ class FacultyQuestionPaperController extends Controller
     /** Upload Paper on Edit Translated Paper: still Pending Verification, to freeze. */
     public function storeTranslation(UploadTranslationRequest $request, int $paper): JsonResponse
     {
-        $facultyPk = $this->facultyPk();
-        $first = (bool) $this->papers->paperFor($facultyPk, $paper)?->awaitsSelfTranslation();
-        $qp = $this->papers->saveTranslatedPaper($facultyPk, $paper, $request->input('paper_html'), $request->setHtml());
-        $this->log->record(QuestionPaperLogger::ROLE_FACULTY, QuestionPaperLogger::MODULE_TRANSLATION,
-            $first ? QuestionPaperLogger::CREATED : QuestionPaperLogger::UPDATED, $qp, 'of V'.$qp->version);
+        $qp = $this->papers->saveTranslatedPaper($this->facultyPk(), $paper, $request->input('paper_html'), $request->setHtml());
+        $this->log->record(QuestionPaperLogger::ROLE_FACULTY, QuestionPaperLogger::MODULE_TRANSLATION, QuestionPaperLogger::UPDATED, $qp, 'of V'.$qp->version);
 
-        return response()->json(['message' => $first
-            ? 'Translated question paper uploaded. Freeze it to publish.'
-            : 'Translated question paper updated. Freeze it to publish.']);
+        return response()->json(['message' => 'Translated question paper updated. Freeze it to publish.']);
     }
 
     /** Freeze, step 1 (modal opened / Resend OTP): sends the OTP. */
@@ -555,7 +494,7 @@ class FacultyQuestionPaperController extends Controller
             : $this->papers->translatedPaperFor($this->facultyPk(), $paper);
 
         return $this->paperPage($qp, route('admin.coe.faculty-question-paper.'.$which, $paper),
-            $which === 'original' ? 'Original Paper · V'.$qp->version : ($qp->isSelfTranslated() ? 'Translated Paper' : 'Translated Paper (Rajbhasha)'),
+            $which === 'original' ? 'Original Paper · V'.$qp->version : 'Translated Paper (Rajbhasha)',
             ['label' => 'Question Paper', 'url' => route('admin.coe.faculty-question-paper.index'), 'idle' => 'faculty_question_paper']);
     }
 

@@ -16,29 +16,6 @@ Each COE change gets a line here; the details live in its section below.
   PHP's `max_input_vars`, 1000; `ots[]` still accepted). The GET page stays for a single marksheet (`?first=`). Signing
   rules unchanged. Tests: `CoeMarksheetFlowTest::test_a_whole_course_is_opened_in_verify_document_by_post`.
 
-- **2026-12-29: Self-Translate on a paper Pending at Rajbhasha.** Beside Edit Original Paper on My Question
-  Paper (faculty): after a confirm the paper comes back to the faculty, same version, and the page goes on to
-  Translate Question Paper (`POST faculty-question-paper/{paper}/self-translate`, `selfTranslate`,
-  `QuestionPaperService::takeBackToTranslate()`); from there it is a self-translated paper as in the entry
-  below (leaves Rajbhasha's list; no bell to Rajbhasha). Offered, and accepted, only while Rajbhasha has **not
-  started** (`takeable()`): no translation file (so not after an earlier translation either) and no saved
-  Rajbhasha draft (`QuestionPaperDrafts::hasTranslationDraft()`); a page merely open there does not count.
-  Logged "Updated · V1 · taken back from Rajbhasha to self-translate". No migration. Tests:
-  `FacultyQuestionPaperUploadTest::test_faculty_takes_a_paper_pending_at_rajbhasha_back_to_translate_it_until_rajbhasha_starts`.
-
-- **2026-12-29: Create & Self-Translate: the faculty writes and translates a new paper without Rajbhasha.**
-  A second button beside Create Original Paper (which still goes to Rajbhasha, unchanged) on a paper not
-  added yet (`faculty-question-paper/{paper}/self-create`, `selfCreate` / `storeSelfCreate`,
-  `saveOriginalPaper(..., $selfTranslate)`). V1 is saved as `sent-for-approval` with no translation and
-  **`sent_for_approval_by` = the faculty but `sent_for_approval_at` NULL, which marks it self-translated** (`QuestionPaper::isSelfTranslated()`; no
-  migration), and the page goes on to Translate Question Paper, opened on the original. Until the translation is
-  written (`awaitsSelfTranslation()`) the row has Translate Paper, Edit & Self-Translate and Send to Rajbhasha,
-  and **Freeze is refused**; then the usual Freeze (OTP), CC approval, Unfreeze. `translated_by` = the faculty.
-  Rajbhasha never sees such a paper (`reachedRajbhasha()`) and gets no bell (also on reopen / delete), unless the
-  faculty uses Send to Rajbhasha or Edit Original Paper: then it is a usual paper. The page shares Add Question
-  Paper's draft. Tests: `FacultyQuestionPaperUploadTest::test_faculty_creates_and_translates_a_new_paper_themselves_without_rajbhasha`,
-  `test_a_self_translate_paper_can_still_be_given_to_rajbhasha`.
-
 - **2026-12-28: Examination Drive: a Topic per component.** Free text next to Components on the faculty
   setup page and the admin's Map Faculty (optional, max 255; not sent = kept, blank = cleared), stored in
   `examination_drive_component_maps.topic` (**migration

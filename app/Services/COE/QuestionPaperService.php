@@ -86,12 +86,6 @@ class QuestionPaperService
 
     public const SEND_BACK_LOCKED_MESSAGE = 'The paper can be sent to Rajbhasha only while it is Pending Verification with you.';
 
-    public const ALREADY_ADDED_MESSAGE = 'This question paper has already been added.';
-
-    public const TAKE_BACK_LOCKED_MESSAGE = 'You can translate this paper yourself only while it is Pending at Rajbhasha and Rajbhasha has not started the translation.';
-
-    private const SELF_TRANSLATION_MISSING_MESSAGE = 'Translate the paper before freezing it.';
-
     private const DRIVE_NOT_APPROVED_MESSAGE = 'The Course Coordinator has not approved this examination drive yet. You can upload the question paper once it is approved.';
 
     private const NO_COMPONENT_MESSAGE = 'No component is set up for this subject yet. Question papers are written per component.';
@@ -106,7 +100,6 @@ class QuestionPaperService
         private RajbhashaPaperService $translations,
         private PaperSets $sets,
         private AnswerKey $keys,
-        private QuestionPaperDrafts $drafts,
     ) {
     }
 
@@ -297,13 +290,11 @@ class QuestionPaperService
      * for different questions in each set, Sets B, C … ($html is Set A). $answerKey: the posted
      * answer key, required on an objective component (AnswerKey::normalize()), dropped otherwise.
      * $keyViewers: "Who can see your answer Key" (AnswerKeyAccess::VIEWERS keys), kept with the key.
-     * $selfTranslate: Create & Self-Translate, a new paper only: V1 stays with the faculty, who
-     * writes the translation next; Rajbhasha never gets it.
      *
      * @throws ModelNotFoundException when the paper is not this faculty's
      * @throws ValidationException when it cannot be edited now, the paper is blank, or the key is incomplete
      */
-    public function saveOriginalPaper(int $facultyPk, int $paperId, string $html, ?array $sets = null, array $setHtml = [], ?array $answerKey = null, $keyViewers = null, bool $selfTranslate = false): QuestionPaper
+    public function saveOriginalPaper(int $facultyPk, int $paperId, string $html, ?array $sets = null, array $setHtml = [], ?array $answerKey = null, $keyViewers = null): QuestionPaper
     {
         $found = $this->lookup($facultyPk, $paperId);
         if ($found === null) {
@@ -313,9 +304,6 @@ class QuestionPaperService
         if (! $row['editable']) {
             throw ValidationException::withMessages(['paper' => $this->lockedMessage($row)]);
         }
-        if ($selfTranslate && $row['status'] !== QuestionPaper::STATUS_PENDING_FACULTY) {
-            throw ValidationException::withMessages(['paper' => self::ALREADY_ADDED_MESSAGE]);
-        }
 
         [$clean, $sets] = $this->paperWithSets($html, $sets, $setHtml);
         $key = $row['objective'] ? $this->keys->normalize($answerKey, $clean, $sets) : null;
@@ -324,7 +312,7 @@ class QuestionPaperService
         $contents = $this->sanitizer->toDocument($row['name'], $clean);
 
         return $row['status'] === QuestionPaper::STATUS_PENDING_FACULTY
-            ? $this->addFirstVersion($facultyPk, $paperId, $row, $contents, $sets, $key, $viewers, $selfTranslate)
+            ? $this->addFirstVersion($facultyPk, $paperId, $row, $contents, $sets, $key, $viewers)
             : $this->addNextVersion($this->ownPaper($facultyPk, $paperId, $found), $contents, true, $sets, $key, $viewers);
     }
 
@@ -417,8 +405,7 @@ class QuestionPaperService
 
     /**
      * "Edit Translated Paper" on a paper Pending Verification: the translation, cleaned
-     * again, to start the editor from. A self-translated paper not translated yet starts from
-     * its original, as Rajbhasha's editor does.
+     * again, to start the editor from.
      *
      * @throws ModelNotFoundException when the paper is not this faculty's
      * @throws ValidationException when its translation cannot be edited now
@@ -430,7 +417,7 @@ class QuestionPaperService
             throw ValidationException::withMessages(['paper' => self::TRANSLATION_LOCKED_MESSAGE]);
         }
 
-        $document = $this->files->contents($paper->awaitsSelfTranslation() ? $paper->original_file_path : $paper->translated_file_path);
+        $document = $this->files->contents($paper->translated_file_path);
         if ($document === null) {
             throw (new ModelNotFoundException())->setModel(QuestionPaper::class, [$paper->id]);
         }
@@ -441,8 +428,7 @@ class QuestionPaperService
     /**
      * Upload Paper on Edit Translated Paper: replaces the translation; the paper
      * stays Pending Verification for the faculty to freeze. Rajbhasha remains
-     * the translator of record - the edit is in the logs. On a self-translated paper the
-     * first translation makes the faculty its translator.
+     * the translator of record - the edit is in the logs.
      *
      * @throws ModelNotFoundException when the paper is not this faculty's
      * @throws ValidationException when its translation cannot be edited now, or it is blank
@@ -455,8 +441,7 @@ class QuestionPaperService
         }
 
         return $this->translations->replaceTranslation($paper, $html,
-            fn (QuestionPaper $p) => $this->translationEditable($p), self::TRANSLATION_LOCKED_MESSAGE,
-            $paper->awaitsSelfTranslation() ? ['translated_by' => auth()->id(), 'translated_at' => now()] : [], $setHtml);
+            fn (QuestionPaper $p) => $this->translationEditable($p), self::TRANSLATION_LOCKED_MESSAGE, [], $setHtml);
     }
 
     /**
@@ -520,45 +505,6 @@ class QuestionPaperService
     }
 
     /**
-     * "Self-Translate" on a paper Pending at Rajbhasha (2026-12-29): the faculty takes it back to
-     * translate it themselves. Same version, original, sets and answer key; from here it is a
-     * self-translated paper (QuestionPaper::isSelfTranslated()), so it leaves Rajbhasha's list.
-     *
-     * @throws ModelNotFoundException when the paper is not this faculty's
-     * @throws ValidationException when it is not with Rajbhasha, or they have started on it
-     */
-    public function takeBackToTranslate(int $facultyPk, int $paperId): QuestionPaper
-    {
-        $paper = $this->ownPaper($facultyPk, $paperId);
-
-        return DB::transaction(function () use ($paper) {
-            $locked = QuestionPaper::lockForUpdate()->findOrFail($paper->id);
-            if (! $this->takeable($locked)) {
-                throw ValidationException::withMessages(['paper' => self::TAKE_BACK_LOCKED_MESSAGE]);
-            }
-            $locked->update([
-                'status' => QuestionPaper::STATUS_SENT_FOR_APPROVAL,
-                // Without a date: the mark of a self-translated paper.
-                'sent_for_approval_at' => null,
-                'sent_for_approval_by' => auth()->id(),
-                'comments' => null,   // remarks for Rajbhasha, if any
-            ]);
-
-            return $locked;
-        });
-    }
-
-    /** Self-Translate: with Rajbhasha, who has neither a translation nor a draft of one, and written in the editor. */
-    private function takeable(?QuestionPaper $paper): bool
-    {
-        return $paper !== null
-            && $paper->status === QuestionPaper::STATUS_PENDING_RAJBHASHA
-            && ! $paper->translated_file_path
-            && str_ends_with(strtolower((string) $paper->original_file_name), '.html')
-            && ! $this->drafts->hasTranslationDraft($paper);
-    }
-
-    /**
      * Update Access (Question Paper Approval (CC), 2026-12-21): on a published objective paper the
      * faculty changes "Who can see your answer Key" and it goes to the Course Coordinator again.
      * Until the CC approves, nobody ticked sees the paper or its key (cc_status pending). At least
@@ -600,20 +546,20 @@ class QuestionPaperService
         return $this->translationEditable($this->paperFor($facultyPk, $paperId, $found));
     }
 
-    private function addFirstVersion(int $facultyPk, int $paperId, array $row, string $contents, ?array $sets = null, ?array $key = null, ?array $viewers = null, bool $selfTranslate = false): QuestionPaper
+    private function addFirstVersion(int $facultyPk, int $paperId, array $row, string $contents, ?array $sets = null, ?array $key = null, ?array $viewers = null): QuestionPaper
     {
         $component = ExaminationDriveComponentMap::findOrFail($paperId);
         $path = $this->files->store($component->examination_drive_id, $row['code'].'_v1', 'html', null, $contents);
 
         try {
-            return DB::transaction(function () use ($component, $facultyPk, $row, $path, $sets, $key, $viewers, $selfTranslate) {
+            return DB::transaction(function () use ($component, $facultyPk, $row, $path, $sets, $key, $viewers) {
                 // A row the admin soft-deleted is reused (one paper per component),
                 // starting over: nothing of the deleted paper's progress carries across.
                 $paper = QuestionPaper::withTrashed()->firstOrNew([
                     'examination_drive_component_map_id' => $component->id,
                 ]);
                 if ($paper->exists && ! $paper->trashed()) {
-                    throw ValidationException::withMessages(['paper' => self::ALREADY_ADDED_MESSAGE]);
+                    throw ValidationException::withMessages(['paper' => 'This question paper has already been added.']);
                 }
 
                 $paper->fill([
@@ -631,8 +577,7 @@ class QuestionPaperService
                     'answer_key' => $key,
                     'answer_key_viewers' => $viewers,
                     'original_uploaded_at' => now(),
-                    // Create & Self-Translate: with the faculty, never sent (isSelfTranslated()).
-                    'status' => $selfTranslate ? QuestionPaper::STATUS_SENT_FOR_APPROVAL : QuestionPaper::STATUS_PENDING_RAJBHASHA,
+                    'status' => QuestionPaper::STATUS_PENDING_RAJBHASHA,
                     'comments' => null,
                     'frozen_at' => null,
                     'frozen_by' => null,
@@ -642,8 +587,7 @@ class QuestionPaperService
                     'translated_by' => null,
                     'translated_at' => null,
                     'sent_for_approval_at' => null,
-                    // Without a date: the mark of a self-translated paper (isSelfTranslated()).
-                    'sent_for_approval_by' => $selfTranslate ? auth()->id() : null,
+                    'sent_for_approval_by' => null,
                     'created_by' => auth()->id(),
                     'deleted_at' => null,
                 ])->save();
@@ -817,9 +761,6 @@ class QuestionPaperService
         if (! isset(self::FREEZE_TO[$paper->status])) {
             throw ValidationException::withMessages(['paper' => 'This question paper cannot be frozen now.']);
         }
-        if ($paper->awaitsSelfTranslation()) {
-            throw ValidationException::withMessages(['paper' => self::SELF_TRANSLATION_MISSING_MESSAGE]);
-        }
         // The answer key is published with the translation too: it must still fit it (an
         // Edit & Self-Translate may have changed the questions after the translation came back).
         if ($paper->answerKey() && str_ends_with(strtolower((string) $paper->translated_file_name), '.html')) {
@@ -846,15 +787,14 @@ class QuestionPaperService
      * Rajbhasha sent it back (or COE unfroze it) and it waits on the faculty's
      * verification: they may edit the translation themselves and then freeze it,
      * without sending it back to Rajbhasha - one written in the editor (an older
-     * .docx cannot be). Also a self-translated paper whose translation is still to be written.
+     * .docx cannot be).
      */
     private function translationEditable(?QuestionPaper $paper): bool
     {
         return $paper !== null
             && $paper->status === QuestionPaper::STATUS_SENT_FOR_APPROVAL
-            && ($paper->awaitsSelfTranslation()
-                || ($paper->translated_file_path
-                    && str_ends_with(strtolower((string) $paper->translated_file_name), '.html')));
+            && $paper->translated_file_path
+            && str_ends_with(strtolower((string) $paper->translated_file_name), '.html');
     }
 
     /** A row of papersForFaculty(): the subject's $component (null: the subject has none yet). */
@@ -898,8 +838,7 @@ class QuestionPaperService
             // A frozen paper with ticked viewers: where the Course Coordinator's approval stands.
             'comments' => ($reopen = $paper?->reopenRemarks()) !== null ? 'Reopened by COE: '.$reopen
                 : (($cc = $paper?->ccNote()) !== null ? $cc
-                : ($component === null ? 'No component set up yet'
-                : ($paper?->awaitsSelfTranslation() ? 'Translation pending with you' : $paper?->comments))),
+                : ($component === null ? 'No component set up yet' : $paper?->comments)),
             'version' => $paper->version ?? 1,
             'status' => match (true) {
                 $paper !== null => self::FACULTY_VIEW[$paper->status] ?? $paper->status,
@@ -912,11 +851,6 @@ class QuestionPaperService
             'editable' => $driveApproved && $component !== null && ($paper === null || in_array($paper->status, self::EDITABLE, true)),
             // Edit Translated Paper: while it is Pending Verification.
             'translation_editable' => $this->translationEditable($paper),
-            // Create & Self-Translate: a paper not added yet; then its translation is still to be written.
-            'self_creatable' => $driveApproved && $component !== null && $paper === null,
-            'self_pending' => (bool) $paper?->awaitsSelfTranslation(),
-            // Self-Translate: Pending at Rajbhasha, who has not started on it.
-            'takeable' => $driveApproved && $component !== null && $this->takeable($paper),
             // Send to Rajbhasha (again): while it is Pending Verification with the faculty.
             'resendable' => $paper?->status === QuestionPaper::STATUS_SENT_FOR_APPROVAL,
             // Update Access (2026-12-21): a published paper with an answer key; its current ticks.

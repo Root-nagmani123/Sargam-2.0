@@ -7,7 +7,6 @@ use App\Support\COE\AnswerKey;
 use App\Support\COE\PaperHtmlSanitizer;
 use App\Support\COE\PaperSets;
 use Carbon\Carbon;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -118,8 +117,8 @@ class RajbhashaPaperService
      */
     public function papers(): Collection
     {
-        return $this->reachedRajbhasha()
-            ->with(['drive', 'faculty', 'component.component'])
+        return QuestionPaper::with(['drive', 'faculty', 'component.component'])
+            ->whereIn('status', array_keys(self::VIEW))
             ->orderBy('deadline')
             ->get()
             ->map(fn (QuestionPaper $p) => [
@@ -145,15 +144,7 @@ class RajbhashaPaperService
     /** @throws \Illuminate\Database\Eloquent\ModelNotFoundException when it has not reached Rajbhasha */
     public function find(int $paperId): QuestionPaper
     {
-        return $this->reachedRajbhasha()->findOrFail($paperId);
-    }
-
-    /** Not a paper the faculty translated themselves (QuestionPaper::isSelfTranslated()): it was never sent here. */
-    private function reachedRajbhasha(): Builder
-    {
-        return QuestionPaper::whereIn('status', array_keys(self::VIEW))
-            ->where(fn (Builder $q) => $q->whereIn('status', self::TRANSLATABLE)
-                ->orWhereNotNull('sent_for_approval_at')->orWhereNull('sent_for_approval_by'));
+        return QuestionPaper::whereIn('status', array_keys(self::VIEW))->findOrFail($paperId);
     }
 
     /** Translate Paper / Edit Translated Paper: until it is sent for approval. */
