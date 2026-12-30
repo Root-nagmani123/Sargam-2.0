@@ -41,6 +41,8 @@ class EvaluationMark extends Model
         'student_master_pk',
         'marks',
         'is_absent',
+        // The mark came from the OT's OMR sheet; only once the column exists — see ResultMarksService::fromOmrEnabled().
+        'from_omr',
         // Only once the column exists — see ResultMarksService::remarksEnabled().
         'remarks',
         // The Training Section's own marks / remarks on a faculty-evaluated Director paper
@@ -58,6 +60,7 @@ class EvaluationMark extends Model
         'marks' => 'float',
         'review_marks' => 'float',
         'is_absent' => 'boolean',
+        'from_omr' => 'boolean',
         'status' => 'integer',
         'approved_at' => 'datetime',
         // Only once the columns exist — see ResultMarksService::moderationEnabled().

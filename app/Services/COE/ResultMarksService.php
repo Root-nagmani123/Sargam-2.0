@@ -557,8 +557,8 @@ class ResultMarksService
      * column, in OT-code order and, within one OT, in column order.
      *
      * `omr` is the OT's score from the OMR sheets, given only to an OMR column's cell that has
-     * no saved mark yet and only when it fits the max marks; the sheet shows it pre-filled and
-     * it is stored once the faculty saves or approves.
+     * no saved mark yet and only when it fits the max marks. The sheet does not show it on opening:
+     * the faculty's Fetch OMR Marks button reads the scores (FacultyResultEntryController::omrMarks).
      *
      * `attendance` is the OT's attendance at the exam, marked by COE on Attendance Records
      * (ExamAttendance): present | absent | null (not marked); `exam_day` the exam's day.
@@ -710,6 +710,14 @@ class ResultMarksService
             && Schema::hasColumn('coe_evaluation_marks', 'review_remarks');
     }
 
+    /** Off until coe_evaluation_marks.from_omr exists (migration 2026_12_30_000001): Fetch OMR Marks then always asks. */
+    public static function fromOmrEnabled(): bool
+    {
+        static $enabled;
+
+        return $enabled ??= Schema::hasColumn('coe_evaluation_marks', 'from_omr');
+    }
+
     public static function remarksEnabled(): bool
     {
         static $enabled;
@@ -833,10 +841,13 @@ class ResultMarksService
      * $remarks is the same shape with the cell's remarks; a cell left out of it keeps
      * the remarks it has. Approved cells are locked and their input is ignored.
      *
+     * $omr (Fetch OMR Marks only) is OmrMarks::scores(): a changed mark equal to its score is
+     * recorded as the OMR sheet's (`from_omr`); any other changed mark as typed.
+     *
      * @param  list<array<string, mixed>>  $columns  entryColumns() the page showed
      * @return array{saved:int, approved:int, held:int, errors:array<string, string>} errors keyed "key|student", or "_"
      */
-    public function save(User $user, array $columns, array $input, bool $approve, array $remarks = []): array
+    public function save(User $user, array $columns, array $input, bool $approve, array $remarks = [], array $omr = []): array
     {
         $byKey = array_column($columns, null, 'key');
         $withRemarks = self::remarksEnabled();
@@ -904,7 +915,7 @@ class ResultMarksService
             $newlyApproved = [];
             $approvedNow = [];
             $lockedNow = [];
-            $result = DB::transaction(function () use ($columns, $changes, $notes, $withRemarks, $approve, $facultyPk, $userId, $attendance, &$newlyApproved, &$approvedNow, &$lockedNow) {
+            $result = DB::transaction(function () use ($columns, $changes, $notes, $omr, $withRemarks, $approve, $facultyPk, $userId, $attendance, &$newlyApproved, &$approvedNow, &$lockedNow) {
                 $saved = 0;
                 $approved = 0;
                 $empty = 0;
@@ -945,6 +956,10 @@ class ResultMarksService
                             'created_by' => $userId,
                             'created_date' => $now,
                         ]);
+                        // Only a changed mark changes where it came from (a remark alone does not).
+                        if (self::fromOmrEnabled() && (! $mark->exists || $mark->marks !== $marks)) {
+                            $mark->from_omr = $marks !== null && ($omr[$col['key']][$student] ?? null) === $marks;
+                        }
                         $mark->fill([
                             'marks' => $marks,
                             'is_absent' => $absent,

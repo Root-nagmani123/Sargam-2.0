@@ -92,6 +92,12 @@
                 </ul>
             </div>
         @endif
+        @if ($editable && $hasOmr)
+            {{-- OMR components: marks come from the verified OMR sheets only on this click (2026-12-30). --}}
+            <button type="button" id="rreOmrBtn" class="btn coe-btn-header coe-btn-header--outline" title="Fetch the marks of the verified OMR sheets and save them as a draft">
+                <i class="bi bi-cloud-download" aria-hidden="true"></i><span>Fetch OMR Marks</span>
+            </button>
+        @endif
         @if ($editable)
             <button type="button" id="rreDraftBtn" class="btn coe-btn-header coe-btn-header--outline">
                 <i class="bi bi-folder-symlink" aria-hidden="true"></i><span>Save as Draft</span>
@@ -242,8 +248,6 @@
                                     $attFilter = $isCompleted ? ($absent ? 'absent' : 'present') : ($att ?? 'none');
                                     $remark = (string) ($mark?->remarks ?? '');
                                     $label = $e['subject'].' — '.$e['component'];
-                                    // OMR component, no mark saved yet: pre-filled from the OMR sheet, saved on Save / Approve.
-                                    $omr = $two($e['omr'] ?? null);
                                 @endphp
                                 <tr data-attendance="{{ $attFilter }}" data-exam-date="{{ $e['exam_day'] ?? '' }}">
                                     <td>{{ $e['code'] }}</td>
@@ -272,7 +276,7 @@
                                         <td class="rre-att-remarks">{{ $e['attendance_remarks'] !== '' ? $e['attendance_remarks'] : '-' }}</td>
                                         {{-- Kept short (tester 2026-12-21: slow page; ~3 KB a row): no per-row aria-labels; the
                                              attendance tooltip is on the badge only. --}}
-                                        <td><input type="number" inputmode="decimal" min="0" max="{{ $e['max'] }}" step="0.01" class="form-control rre-mark" value="{{ $attAbsent ? '' : ($omr !== '' ? $omr : $marks) }}" data-key="{{ $e['key'] }}" data-student="{{ $e['student'] }}" data-max="{{ $e['max'] }}" data-initial="{{ $attAbsent ? 'AB' : $marks }}" data-absent="{{ $attAbsent ? 1 : 0 }}"@if ($omr !== '' && ! $attAbsent) data-omr="{{ $omr }}" title="From the OMR sheet"@endif placeholder="{{ $attAbsent ? 'Not applicable' : ($attNone ? 'Attendance not marked' : '0 - '.$num($e['max'])) }}" data-no-attendance="{{ $attNone ? 1 : 0 }}"{{ ($attAbsent || $attNone) ? ' disabled' : '' }}></td>
+                                        <td><input type="number" inputmode="decimal" min="0" max="{{ $e['max'] }}" step="0.01" class="form-control rre-mark" value="{{ $attAbsent ? '' : $marks }}" data-key="{{ $e['key'] }}" data-student="{{ $e['student'] }}" data-max="{{ $e['max'] }}" data-initial="{{ $attAbsent ? 'AB' : $marks }}" data-absent="{{ $attAbsent ? 1 : 0 }}"@if ($mark?->from_omr && $marks !== '') data-omr="1"@endif placeholder="{{ $attAbsent ? 'Not applicable' : ($attNone ? 'Attendance not marked' : '0 - '.$num($e['max'])) }}" data-no-attendance="{{ $attNone ? 1 : 0 }}"{{ ($attAbsent || $attNone) ? ' disabled' : '' }}></td>
                                         @if ($withRemarks)
                                             <td><input type="text" class="form-control rre-remark" value="{{ $remark }}" maxlength="{{ \App\Services\COE\ResultMarksService::REMARKS_MAX }}" data-initial="{{ $remark }}" placeholder="{{ $attNone ? '' : 'Optional Notes' }}" autocomplete="off"{{ $attNone ? ' disabled' : '' }}></td>
                                         @endif
@@ -344,6 +348,7 @@ $(function () {
     var CSRF = { 'X-CSRF-TOKEN': '{{ csrf_token() }}', 'Accept': 'application/json' };
     var INDEX_URL = @json(route('admin.coe.faculty-result-entry.index'));
     var SAVE_URL = @json(route('admin.coe.faculty-result-entry.save'));
+    var OMR_URL = @json(route('admin.coe.faculty-result-entry.omr-marks'));
     var IMPORT_URL = @json(route('admin.coe.faculty-result-entry.import'));
 
     /* The sheet lives in #rrePage. A filter, a tab, Remove Filter, and the reload after Approve /
@@ -364,14 +369,13 @@ $(function () {
     // Attendance is read from Attendance Records (COE); Absent there = AB (the server makes it so).
     function isAbsent(p) { return p.mark.attr('data-absent') === '1'; }
 
-    // Typed and not saved (an OMR pre-fill left as it is does not count).
+    // Typed and not saved.
     function dirty() {
         var any = false;
         rows().each(function () {
             var p = parts($(this));
             if (!p.mark.length || p.mark.attr('data-no-attendance') === '1' || isAbsent(p)) { return; }
-            var value = $.trim(p.mark.val()), initial = p.mark.attr('data-initial');
-            var markChanged = value !== initial && !(initial === '' && value === (p.mark.attr('data-omr') || ''));
+            var markChanged = $.trim(p.mark.val()) !== p.mark.attr('data-initial');
             var noteChanged = cfg.withRemarks && p.remark.length && $.trim(p.remark.val()) !== p.remark.attr('data-initial');
             if (markChanged || noteChanged) { any = true; return false; }
         });
@@ -530,7 +534,10 @@ $(function () {
             // (filters, search, page); what was sent is now the saved state.
             rows().each(function () {
                 var p = parts($(this));
-                p.mark.attr('data-initial', isAbsent(p) ? 'AB' : $.trim(p.mark.val()));
+                var value = isAbsent(p) ? 'AB' : $.trim(p.mark.val());
+                // A mark typed over an OMR one is the faculty's from now on.
+                if (value !== p.mark.attr('data-initial')) { p.mark.attr('data-omr', '0'); }
+                p.mark.attr('data-initial', value);
                 if (cfg.withRemarks) { p.remark.attr('data-initial', $.trim(p.remark.val())); }
             });
             Swal.fire({ icon: 'success', title: 'Saved', text: res.message, timer: 2000, showConfirmButton: false });
@@ -555,6 +562,131 @@ $(function () {
         }).then(function (r) { if (r.isConfirmed) { submit(true); } });
     });
 
+    /* Fetch OMR Marks: the verified sheets' scores, read now, for the rows the filters show (every
+       page), and saved as a draft at once, so they stay after a reload. Clicking again brings new
+       sheets and changed scores. A saved mark that came from a sheet (data-omr, from_omr) is updated, or
+       removed when its OT has no verified sheet any more (e.g. the sheet's roll number was corrected to
+       another OT), without asking; a typed one only once the faculty says so. Other typed marks are not
+       saved here; approved ones are locked. */
+    $(document).on('click', '#rreOmrBtn', function () {
+        var $btns = $('#rreOmrBtn, #rreDraftBtn, #rreApproveBtn').prop('disabled', true), sheet = cfg;
+        var free = function () { $btns.prop('disabled', false); };
+        $.ajax({ url: OMR_URL, data: cfg.filters, dataType: 'json', headers: CSRF, cache: false }).done(function (res) {
+            if (cfg !== sheet) { return; }   // the sheet was changed meanwhile
+            var n = { same: 0, none: 0, over: 0, noAtt: 0, absent: 0, kept: 0, removed: 0, keptNoSheet: 0 }, fill = [], differ = [], gone = [], auto = [];
+            dt.rows({ search: 'applied' }).nodes().to$().each(function () {
+                var $tr = $(this), p = parts($tr), key = p.mark.attr('data-key');
+                if (!p.mark.length || res.columns.indexOf(key) === -1) { return; }
+                if (isAbsent(p)) { n.absent++; return; }
+                if (p.mark.attr('data-no-attendance') === '1') { n.noAtt++; return; }
+                var now = $.trim(p.mark.val());
+                // badInput: something is typed that is not a number (val() reads as empty).
+                var blank = now === '' && !p.mark[0].validity.badInput;
+                var score = (res.scores[key] || {})[p.mark.attr('data-student')];
+                if (score === undefined) {
+                    var saved = p.mark.attr('data-initial');
+                    if (saved !== '' && now !== saved && !blank) {
+                        n.keptNoSheet++;   // typed over the saved mark, not saved yet: the faculty's
+                    } else if (saved !== '') {
+                        (p.mark.attr('data-omr') === '1' ? auto : gone).push({ mark: p.mark, key: key, student: p.mark.attr('data-student'), value: '',
+                            code: $.trim($tr.children('td').first().text()), now: p.mark.attr('data-initial') });
+                    } else if (blank) { n.none++; }
+                    return;
+                }
+                if (score > parseFloat(p.mark.attr('data-max'))) { n.over++; return; }
+                var cell = { mark: p.mark, key: key, student: p.mark.attr('data-student'), value: Number(score).toFixed(2),
+                    code: $.trim($tr.children('td').first().text()), now: now };
+                if (blank) { fill.push(cell); return; }
+                if (parseFloat(now) !== Number(score)) {
+                    (p.mark.attr('data-omr') === '1' && now === p.mark.attr('data-initial') ? auto : differ).push(cell);
+                    return;
+                }
+                // Same score: only one typed and not saved yet has to be saved.
+                if (now !== p.mark.attr('data-initial')) { fill.push(cell); } else { n.same++; }
+            });
+
+            // Lists the cells and asks; true = the first button. No cells: not asked.
+            var ask = function (cells, title, intro, line, yes) {
+                if (!cells.length) { return $.Deferred().resolve(false).promise(); }
+                var $q = $('<div></div>').append($('<p class="mb-2"></p>').text(intro));
+                var $ql = $('<ul class="small text-start mb-0" style="max-height:220px;overflow:auto"></ul>').appendTo($q);
+                cells.forEach(function (c) { $ql.append($('<li></li>').text(c.code + ': ' + line(c))); });
+                return Swal.fire({
+                    icon: 'question', title: title.replace('#', cells.length + (cells.length === 1 ? ' mark' : ' marks')),
+                    html: $q[0], showCancelButton: true, confirmButtonText: yes, cancelButtonText: 'Keep these marks'
+                }).then(function (r) { return r.isConfirmed; });
+            };
+            $.when(ask(differ, 'Replace # with the OMR score?', 'These marks are not the same as the OMR sheet now:',
+                function (c) { return (c.now || 'not a number') + ' → ' + c.value; }, 'Replace')
+            ).then(function (replace) {
+                if (replace) { fill = fill.concat(differ); } else { n.kept = differ.length; }
+                return ask(gone, 'Remove # without an OMR sheet?', 'These OTs have a saved mark but no verified OMR sheet now (for example, the roll number on the sheet was changed):',
+                    function (c) { return c.now; }, 'Remove');
+            }).then(function (remove) {
+                if (cfg !== sheet) { return; }
+                if (remove) { fill = fill.concat(gone); } else { n.keptNoSheet += gone.length; }
+                fill = fill.concat(auto);
+                n.removed = fill.filter(function (c) { return c.value === ''; }).length;
+                // Saved marks this changes, named in the message.
+                n.changes = fill.filter(function (c) { return c.now !== '' && c.now !== c.value; }).map(function (c) {
+                    return c.code + ': ' + (c.value === '' ? c.now + ' removed, no verified OMR sheet now' : c.now + ' → ' + c.value);
+                });
+                if (!fill.length) { free(); omrDone(0, n); return; }
+                var marks = {}, f = cfg.filters;
+                fill.forEach(function (c) { (marks[c.key] = marks[c.key] || {})[c.student] = c.value; });
+                // The same save as Save as Draft; without remarks, so each row keeps its own.
+                $.ajax({
+                    url: SAVE_URL, method: 'POST', contentType: 'application/json', headers: CSRF,
+                    data: JSON.stringify({ course: f.course || null, drive: f.drive || null, subject: f.subject || null, component: f.component || null,
+                        marks: marks, approve: false, omr: true })
+                }).done(function () {
+                    fill.forEach(function (c) {
+                        c.mark.val(c.value).attr({ 'data-initial': c.value, 'data-omr': c.value === '' ? '0' : '1' }).removeClass('is-invalid').attr('title', c.value === '' ? null : 'From the OMR sheet');
+                    });
+                    omrDone(fill.length - n.removed, n);
+                }).fail(function (xhr) {
+                    var res = xhr.responseJSON || {}, first = Object.keys(res.errors || {})[0];
+                    Swal.fire({ icon: 'error', title: 'OMR marks not saved',
+                        text: (first ? res.errors[first] : res.message || 'Could not save the marks.') + ' Nothing was changed.' });
+                }).always(free);
+            });
+        }).fail(function (xhr) {
+            free();
+            Swal.fire({ icon: 'error', title: 'Could not fetch the OMR marks',
+                text: xhr.status === 429 ? 'Too many tries. Wait a minute and try again.' : 'Reload the page and try again.' });
+        });
+    });
+
+    // What Fetch OMR Marks did, with a count of the rows it left as they were.
+    function omrDone(saved, n) {
+        var lines = [
+            [n.same, 'already up to date'],
+            [n.kept, 'kept as entered (different from the OMR sheet)'],
+            [n.keptNoSheet, 'kept without a verified OMR sheet'],
+            [n.none, 'without a verified OMR sheet'],
+            [n.over, 'with an OMR score above the maximum marks (not filled)'],
+            [n.noAtt, 'with attendance not marked yet (skipped)'],
+            [n.absent, 'absent (skipped)']
+        ].filter(function (l) { return l[0] > 0; });
+        var $html = $('<div></div>');
+        if (saved) { $html.append($('<p class="mb-2"></p>').text('Saved as draft. Check them, then press Approve.')); }
+        if ((n.changes || []).length) {
+            var $changed = $('<ul class="text-start mb-2" style="max-height:180px;overflow:auto"></ul>').appendTo($html);
+            n.changes.forEach(function (t) { $changed.append($('<li></li>').text(t)); });
+        }
+        if (lines.length) {
+            var $list = $('<ul class="small text-start mb-0"></ul>').appendTo($html);
+            lines.forEach(function (l) { $list.append($('<li></li>').text(l[0] + (l[0] === 1 ? ' row ' : ' rows ') + l[1])); });
+        }
+        if (!saved && !lines.length) { $html.text('No row on this sheet is evaluated through OMR with the filters picked.'); }
+        Swal.fire({
+            icon: 'info',   // not 'success': the global toast shows html as text and closes in 3 s
+            title: saved ? saved + (saved === 1 ? ' OMR mark fetched' : ' OMR marks fetched')
+                : (n.removed ? n.removed + (n.removed === 1 ? ' mark removed' : ' marks removed') : 'No new OMR marks'),
+            html: $html[0]
+        });
+    }
+
     // Back to what is saved; nothing is sent.
     $(document).on('click', '#rreResetBtn', function () {
         Swal.fire({
@@ -566,8 +698,7 @@ $(function () {
             rows().each(function () {
                 var p = parts($(this));
                 if (isAbsent(p)) { p.remark.val(p.remark.attr('data-initial')); return; }
-                // An OMR cell goes back to its OMR score, not to empty.
-                p.mark.val(p.mark.attr('data-omr') || p.mark.attr('data-initial')).removeClass('is-invalid').attr('title', null);
+                p.mark.val(p.mark.attr('data-initial')).removeClass('is-invalid').attr('title', null);
                 p.remark.val(p.remark.attr('data-initial'));
             });
         });

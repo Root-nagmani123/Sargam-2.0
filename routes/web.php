@@ -2483,6 +2483,9 @@ Route::middleware(['auth'])->prefix('admin/coe')->name('admin.coe.')->group(func
             ->name('faculty-result-entry.template');
         Route::post('faculty-result-entry/import', [\App\Http\Controllers\Admin\COE\FacultyResultEntryController::class, 'import'])
             ->middleware('throttle:10,1')->name('faculty-result-entry.import');
+        // Fetch OMR Marks: the verified OMR scores of the sheet on screen, read on click (2026-12-30).
+        Route::get('faculty-result-entry/omr-marks', [\App\Http\Controllers\Admin\COE\FacultyResultEntryController::class, 'omrMarks'])
+            ->middleware('throttle:30,1')->name('faculty-result-entry.omr-marks');
         // Answer Key of an objective paper, when its faculty ticked Evaluating Faculty (2026-12-17).
         Route::get('faculty-result-entry/answer-key/{map}', [\App\Http\Controllers\Admin\COE\FacultyResultEntryController::class, 'answerKey'])
             ->whereNumber('map')->middleware('throttle:60,1')->name('faculty-result-entry.answer-key');

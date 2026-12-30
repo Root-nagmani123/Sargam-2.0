@@ -8,6 +8,25 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-30: Result Entry (Faculty): OMR marks come by a button, Fetch OMR Marks.** Asked by the user:
+  not on opening the page (replaces the pre-fill of 2026-11-23). The button is in the header, on Pending
+  only and only when a component on the sheet has Evaluation Through = OMR (`hasOmr`). A click reads the
+  verified sheets as they are now (`GET faculty-result-entry/omr-marks`, `faculty-result-entry.omr-marks`,
+  `FacultyResultEntryController::omrMarks()`, `OmrMarks::scores()`, read-only), fills the Marks boxes of the
+  rows the filters show (every page) and **saves them as a draft at once** (the same `save`, only those cells,
+  remarks kept), so they stay after a reload. Clicking again brings newly verified sheets and changed scores.
+  `coe_evaluation_marks.from_omr` records that a mark came from the sheet (**migration
+  `2026_12_30_000001_add_from_omr_to_coe_evaluation_marks_table`**, run on dev by `--path`; set only in
+  `ResultMarksService::save()`, scores re-read by the server; any other changed mark = typed): such a mark is
+  updated, or removed when its OT has no verified sheet any more (the sheet's roll number was corrected to
+  another OT), **without asking**, and named in the message. A typed mark (or one fetched before the column) is
+  replaced / removed only on "Replace" / "Remove". Absent / Not marked OTs, scores above the max and
+  approved marks are left; a message counts each. Tests:
+  `CoeOmrMarksFlowTest::test_omr_marks_come_on_fetch_not_when_the_page_opens`,
+  `test_fetched_marks_stay_after_a_reload_and_a_changed_score_can_be_fetched_again`,
+  `test_a_mark_moves_when_the_sheets_roll_number_is_corrected`,
+  `test_a_saved_mark_remembers_whether_it_came_from_the_omr_sheet`.
+
 - **2026-12-30: Re-exam sheet: who qualified and when, and the qualifying marks note.** COE team; decided: the
   re-exam flow stays as it is (own sheet, Pass / Fail only, main marksheet unchanged). Each subject passed in the
   re-exam reads "Pass *" with "* <Subject> Qualified in Re-examination held on 24.07.2026" below (the subject's
@@ -2037,9 +2056,9 @@ All rules in `ResultMarksService` (RMS) and `MarksModeration`.
   courses; roll numbers need not be frozen), `verified` only, latest sheet (highest `id`)
   wins, mark = `sheets.score` (2026-12-22), negative score → 0. The OMR sheet must carry the Sargam roll number, else the OT
   gets no score (no error). `ResultMarksService::entries()` gives it as `omr` only to a cell with **no
-  saved mark** and only when ≤ max marks; the page pre-fills the Marks box (`data-omr`,
-  Reset goes back to it) and it is stored like typed marks on Save as Draft / Approve.
-  A saved mark always wins. `CoeOmrDummySeeder` adds one exam linked to component 159
+  saved mark** and only when ≤ max marks. The page opens without it: the faculty clicks **Fetch OMR
+  Marks** (2026-12-30, `omrMarks()`), which fills the boxes and saves them as a draft; again = new / changed scores.
+  A typed mark is replaced only when the faculty confirms. `CoeOmrDummySeeder` adds one exam linked to component 159
   (drive 415 "test1", Climate / Written on the dev DB) and 5 verified sheets
   (`t2-001`…`t2-005`); dev only, set that row's Evaluation Through to OMR to see them.
   Dev DB also has exam 12 → component 3587 (drive 2694 "OMR Test 1", Cinema and Arts /

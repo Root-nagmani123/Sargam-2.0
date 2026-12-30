@@ -7,6 +7,7 @@ use App\Http\Controllers\Admin\COE\Concerns\CachesIndexPage;
 use App\Http\Controllers\Controller;
 use App\Imports\COE\EvaluationMarksImport;
 use App\Models\QuestionPaper;
+use App\Services\COE\OmrMarks;
 use App\Services\COE\QuestionPaperLogger;
 use App\Services\COE\QuestionPaperService;
 use App\Services\COE\QuestionPaperStorage;
@@ -55,6 +56,8 @@ class FacultyResultEntryController extends Controller
             'tab' => $request->query('tab') === 'completed' ? 'completed' : 'pending',
             'marksHead' => $this->marksHead($sheet['entries']),
             'withRemarks' => ResultMarksService::remarksEnabled(),
+            // Fetch OMR Marks is offered only when a component on the sheet is evaluated through OMR.
+            'hasOmr' => $this->omrKeys($sheet['columns']) !== [],
             'importExtensions' => self::IMPORT_EXTENSIONS,
             'importMaxMb' => self::IMPORT_MAX_MB,
         ]);
@@ -71,6 +74,8 @@ class FacultyResultEntryController extends Controller
             'marks' => ['array'],
             'remarks' => ['array'],
             'approve' => ['boolean'],
+            // Sent by Fetch OMR Marks: marks equal to their OMR score are recorded as the sheet's.
+            'omr' => ['boolean'],
         ]);
 
         $sheet = $this->results->entrySheet(
@@ -90,7 +95,9 @@ class FacultyResultEntryController extends Controller
         }
 
         $approve = (bool) ($data['approve'] ?? false);
-        $result = $this->results->save($request->user(), $sheet['columns'], $data['marks'] ?? [], $approve, $data['remarks'] ?? []);
+        // The scores are read here again, never taken from the request.
+        $omr = ($data['omr'] ?? false) ? (new OmrMarks)->scores($sheet['columns'], $sheet['rows']) : [];
+        $result = $this->results->save($request->user(), $sheet['columns'], $data['marks'] ?? [], $approve, $data['remarks'] ?? [], $omr);
 
         if ($result['errors']) {
             $errors = $result['errors'];
@@ -114,6 +121,28 @@ class FacultyResultEntryController extends Controller
             'approved' => $result['approved'],
             'held' => $held,
         ]);
+    }
+
+    /**
+     * Fetch OMR Marks (2026-12-30): the verified OMR scores of the sheet's OMR components, as they
+     * are now. Read-only: the page fills the Marks boxes and saves them as a draft through save().
+     * JSON {columns: OMR column keys, scores: {column key: {student pk: score}}}.
+     */
+    public function omrMarks(Request $request): JsonResponse
+    {
+        $sheet = $this->sheet($request);
+
+        return response()->json([
+            'columns' => $this->omrKeys($sheet['columns']),
+            // Objects even when empty: the keys are column keys and student pks.
+            'scores' => (object) array_map(fn ($s) => (object) $s, (new OmrMarks)->scores($sheet['columns'], $sheet['rows'])),
+        ])->header('Cache-Control', 'no-store, private');
+    }
+
+    /** @return list<string> keys of the columns whose Evaluation Through is OMR */
+    private function omrKeys(array $columns): array
+    {
+        return array_values(array_column(array_filter($columns, fn ($c) => ($c['source'] ?? null) === OmrMarks::SOURCE), 'key'));
     }
 
     /** The whole pending table of the sheet on screen, pre-filled, as the import template. */

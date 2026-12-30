@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /**
- * COE → Evaluation Through = OMR: Result Entry pre-fills an OMR component's marks from
+ * COE → Evaluation Through = OMR: Result Entry's Fetch OMR Marks gives an OMR component's marks from
  * the OMR app's `sheets` (sheets.exam_id = exams.id, exams.drive_component_map_id = the
  * component row id, matched on roll number, verified sheets only, latest wins,
  * negative → 0), a saved mark wins over the sheet, and saving the component mapping
@@ -22,6 +22,7 @@ use Tests\TestCase;
 class CoeOmrMarksFlowTest extends TestCase
 {
     use DatabaseTransactions;
+    use Concerns\MarksExamAttendance;
 
     private ExaminationDrive $drive;
 
@@ -218,19 +219,133 @@ class CoeOmrMarksFlowTest extends TestCase
         $this->assertSame(38.0, $omr[$b['pk']]);
     }
 
-    public function test_result_entry_shows_the_omr_score_in_the_marks_box(): void
+    /** The Result Entry sheet of one component, as query parameters. */
+    private function filters(string $component): array
     {
-        [$a] = $this->ots;
-        $this->sheet('OMR', $a['roll'], 42);
+        return [
+            'course' => $this->drive->course_master_pk, 'subject' => $this->subject,
+            'component' => $this->drive->id.':'.$this->subject.':'.$this->components[$component],
+        ];
+    }
+
+    public function test_omr_marks_come_on_fetch_not_when_the_page_opens(): void
+    {
+        [$a, $b] = $this->ots;
+        $this->sheet('OMR', $a['roll'], 42.37);
+        $this->sheet('OMR', $b['roll'], 40, 'review');
+
+        // The page opens without the score, with the button on an OMR sheet only.
+        // assertTrue, not assertSee: a failure must not print the whole page.
+        $page = fn (array $q) => $this->actingAs($this->admin)
+            ->get(route('admin.coe.faculty-result-entry.index', $q))->assertOk()->getContent();
+        $html = $page($this->filters('OMR'));
+        $this->assertFalse(str_contains($html, '42.37'), 'The OMR score is filled in on opening the page.');
+        $this->assertTrue(str_contains($html, 'id="rreOmrBtn"'), 'No Fetch OMR Marks button on an OMR sheet.');
+        $this->assertFalse(str_contains($page($this->filters('FAC')), 'id="rreOmrBtn"'), 'The button shows on a Faculty component.');
+        $this->assertFalse(str_contains($page($this->filters('OMR') + ['tab' => 'completed']), 'id="rreOmrBtn"'), 'The button shows on Completed.');
+
+        // The click reads the verified sheets as they are now, and saves nothing.
+        $key = $this->filters('OMR')['component'];
+        $fetch = fn () => $this->actingAs($this->admin)
+            ->getJson(route('admin.coe.faculty-result-entry.omr-marks', $this->filters('OMR')))->assertOk()->json();
+        $this->assertSame([$key], $fetch()['columns']);
+        $this->assertEquals([$a['pk'] => 42.37], $fetch()['scores'][$key]);
+
+        DB::table(OmrMarks::SHEETS)->where('exam_id', $this->exam('OMR'))->where('roll_number', $b['roll'])->update(['status' => 'verified']);
+        $this->assertEquals([$a['pk'] => 42.37, $b['pk'] => 40], $fetch()['scores'][$key]);
+        $this->assertSame(0, EvaluationMark::where('examination_drive_id', $this->drive->id)->count());
+    }
+
+    public function test_fetched_marks_stay_after_a_reload_and_a_changed_score_can_be_fetched_again(): void
+    {
+        [$a, $b] = $this->ots;
+        $key = $this->filters('OMR')['component'];
+        $this->sheet('OMR', $a['roll'], 42.37);
+        $scores = fn () => $this->actingAs($this->admin)
+            ->getJson(route('admin.coe.faculty-result-entry.omr-marks', $this->filters('OMR')))->assertOk()->json('scores')[$key];
+        // What the button posts after reading the scores: marks only, as a draft.
+        $save = fn (array $cells) => $this->postMarks($this->admin, $this->filters('OMR') + ['marks' => [$key => $cells], 'approve' => false])->assertOk();
+        $page = fn () => $this->actingAs($this->admin)
+            ->get(route('admin.coe.faculty-result-entry.index', $this->filters('OMR')))->assertOk()->getContent();
+
+        $save($scores());
+        $this->assertTrue(str_contains($page(), 'value="42.37"'), 'The fetched mark is gone after a reload.');
+
+        // Later: A's sheet is corrected, B's is verified. The scores come again although A has a saved mark.
+        EvaluationMark::where('examination_drive_id', $this->drive->id)->where('student_master_pk', $a['pk'])->update(['remarks' => 'checked']);
+        DB::table(OmrMarks::SHEETS)->where('exam_id', $this->exam('OMR'))->update(['score' => 44.61]);
+        $this->sheet('OMR', $b['roll'], 31.29);
+        $this->assertEquals([$a['pk'] => 44.61, $b['pk'] => 31.29], $scores());
+
+        $save($scores());
+        $html = $page();
+        $this->assertTrue(str_contains($html, 'value="44.61"') && str_contains($html, 'value="31.29"'), 'The new scores are not saved.');
+        $this->assertFalse(str_contains($html, 'value="42.37"'), 'The old score is still there.');
+        $marks = EvaluationMark::where('examination_drive_id', $this->drive->id)->get()->keyBy('student_master_pk');
+        $this->assertSame('checked', $marks[$a['pk']]->remarks);
+        $this->assertSame(EvaluationMark::STATUS_DRAFT, (int) $marks[$b['pk']]->status);
+    }
+
+    public function test_a_mark_moves_when_the_sheets_roll_number_is_corrected(): void
+    {
+        [$a, $b] = $this->ots;
+        $key = $this->filters('OMR')['component'];
+        $this->sheet('OMR', $a['roll'], 6.13);
+        $scores = fn () => $this->actingAs($this->admin)
+            ->getJson(route('admin.coe.faculty-result-entry.omr-marks', $this->filters('OMR')))->assertOk()->json('scores')[$key];
+        $save = fn (array $cells) => $this->postMarks($this->admin, $this->filters('OMR') + ['marks' => [$key => $cells], 'approve' => false])->assertOk();
+        $save($scores());
+
+        // The sheet was B's: A has no score any more, so the page offers to remove A's saved mark.
+        DB::table(OmrMarks::SHEETS)->where('exam_id', $this->exam('OMR'))->update(['roll_number' => $b['roll']]);
+        $this->assertEquals([$b['pk'] => 6.13], $scores());
+
+        // What the button posts on Remove: B's score, and A cleared.
+        $save($scores() + [$a['pk'] => '']);
+        $marks = EvaluationMark::where('examination_drive_id', $this->drive->id)->whereIn('student_master_pk', [$a['pk'], $b['pk']])
+            ->pluck('marks', 'student_master_pk')->map(fn ($m) => (float) $m)->all();
+        $this->assertSame([$b['pk'] => 6.13], $marks);
+    }
+
+    public function test_a_saved_mark_remembers_whether_it_came_from_the_omr_sheet(): void
+    {
+        if (! ResultMarksService::fromOmrEnabled()) {
+            $this->markTestSkipped('Needs coe_evaluation_marks.from_omr (migration 2026_12_30_000001).');
+        }
+        [$a, $b, $c] = $this->ots;
+        $key = $this->filters('OMR')['component'];
+        $this->sheet('OMR', $a['roll'], 6);
+        $this->sheet('OMR', $b['roll'], 7);
+        $save = fn (array $cells, array $more) => $this->postMarks($this->admin, $this->filters('OMR') + ['marks' => [$key => $cells], 'approve' => false] + $more)->assertOk();
+        $from = fn (array $ot) => (bool) EvaluationMark::where('examination_drive_id', $this->drive->id)
+            ->where('student_master_pk', $ot['pk'])->firstOrFail()->from_omr;
+        $flagged = fn () => substr_count($this->actingAs($this->admin)
+            ->get(route('admin.coe.faculty-result-entry.index', $this->filters('OMR')))->assertOk()->getContent(), 'data-omr="1"');
+
+        // Fetched: A's mark is the sheet's. B's 9 is not its score and C has no sheet: not the sheet's, whatever is sent.
+        $save([$a['pk'] => '6.00', $b['pk'] => '9', $c['pk'] => '5'], ['omr' => true]);
+        $this->assertSame([true, false, false], [$from($a), $from($b), $from($c)]);
+        $this->assertSame(1, $flagged());
+
+        // A remark alone keeps it the sheet's; typing another mark makes it the faculty's.
+        $save([$a['pk'] => '6.00'], ['remarks' => [$key => [$a['pk'] => 'seen']]]);
+        $this->assertTrue($from($a));
+        $save([$a['pk'] => '8'], []);
+        $this->assertFalse($from($a));
+        $this->assertSame(0, $flagged());
+
+        // Fetched again over the typed mark: the sheet's once more.
+        $save([$a['pk'] => '6.00'], ['omr' => true]);
+        $this->assertTrue($from($a));
+    }
+
+    public function test_fetch_on_a_faculty_component_gives_nothing(): void
+    {
+        $this->sheet('FAC', $this->ots[0]['roll'], 25);
 
         $this->actingAs($this->admin)
-            ->get(route('admin.coe.faculty-result-entry.index', [
-                'course' => $this->drive->course_master_pk, 'subject' => $this->subject,
-                'component' => $this->drive->id.':'.$this->subject.':'.$this->components['OMR'],
-            ]))
-            ->assertOk()
-            ->assertSee('value="42.00"', false)
-            ->assertSee('data-omr="42.00"', false);
+            ->getJson(route('admin.coe.faculty-result-entry.omr-marks', $this->filters('FAC')))
+            ->assertOk()->assertExactJson(['columns' => [], 'scores' => []]);
     }
 
     public function test_saving_the_components_keeps_each_rows_id(): void
