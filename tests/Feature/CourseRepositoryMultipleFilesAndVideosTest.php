@@ -1,0 +1,150 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Http\Controllers\Admin\CourseRepositoryController;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Tests\Feature\Concerns\RollsBackAgainstAppDatabase;
+use Tests\TestCase;
+
+/**
+ * One Course Repository session can carry several PDFs and several videos, both when
+ * it is uploaded and when it is edited later.
+ */
+class CourseRepositoryMultipleFilesAndVideosTest extends TestCase
+{
+    use RollsBackAgainstAppDatabase;
+
+    private const A = 'https://www.youtube.com/watch?v=aaaaaaaaaaa';
+    private const B = 'https://vimeo.com/222';
+    private const C = 'https://example.invalid/c.mp4';
+
+    private function admin()
+    {
+        return $this->as($this->staffWithRole('Super Admin'), ['Super Admin']);
+    }
+
+    private function pdf(string $name): UploadedFile
+    {
+        return UploadedFile::fake()->createWithContent($name, "%PDF-1.4\n{$name}");
+    }
+
+    /** Upload a session with two same-named PDFs and the given videos; returns its detail pk. */
+    private function upload(array $videos): int
+    {
+        Storage::fake(CourseRepositoryController::documentDisk());
+        $folder = DB::table('course_repository_master')->where('del_folder_status', 1)->orderBy('pk')->value('pk');
+        if (! $folder) {
+            $this->markTestSkipped('no live repository folder');
+        }
+
+        return (int) $this->admin()->post(route('course-repository.upload-document', $folder), [
+            'category' => 'Course',
+            'attachments' => [$this->pdf('notes.pdf'), $this->pdf('notes.pdf')],
+            'attachment_titles' => ['One', 'Two'],
+            'video_links' => $videos,
+        ])->assertOk()->json('detail_pk');
+    }
+
+    private function documents(int $detail)
+    {
+        return DB::table('course_repository_documents')->where('course_repository_details_pk', $detail)->orderBy('pk')->get();
+    }
+
+    private function videos(int $detail): array
+    {
+        $row = DB::table('course_repository_details')->where('pk', $detail)->first();
+
+        return [$row->videolink, json_decode((string) $row->additional_videolinks, true)];
+    }
+
+    public function test_an_upload_stores_every_file_and_video(): void
+    {
+        $detail = $this->upload([self::A, '', self::B]);
+
+        $this->assertSame([self::A, [self::B]], $this->videos($detail));
+        $docs = $this->documents($detail);
+        $this->assertSame(['One', 'Two'], $docs->pluck('file_title')->all());
+        $this->assertCount(2, $docs->pluck('full_path')->unique(), 'same-named files must not overwrite each other');
+        Storage::disk(CourseRepositoryController::documentDisk())->assertExists($docs->pluck('full_path')->all());
+    }
+
+    public function test_an_edit_adds_files_to_the_session_and_replaces_the_video_list(): void
+    {
+        $detail = $this->upload([self::A]);
+        $first = $this->documents($detail)->first();
+
+        $this->admin()->post(route('course-repository.document.update', $first->pk), [
+            'file_title' => 'One',
+            'attachments' => [$this->pdf('third.pdf')],
+            'attachment_titles' => ['Three'],
+            'video_links' => [self::B, self::C, self::A],
+        ])->assertOk();
+
+        $docs = $this->documents($detail);
+        $this->assertSame(['One', 'Two', 'Three'], $docs->pluck('file_title')->all());
+        $this->assertSame($first->full_path, $docs[0]->full_path, 'the edited document keeps its file');
+        $this->assertSame([self::B, [self::C, self::A]], $this->videos($detail));
+
+        $data = $this->admin()->getJson(route('course-repository.document.edit-data', $first->pk))->assertOk()->json('data');
+        $this->assertSame([self::B, self::C, self::A], $data['detail']['video_links']);
+        $this->assertSame(['Two', 'Three'], array_column($data['session_files'], 'title'));
+
+        $this->admin()->get(route('admin.course-repository.user.document-video', $detail))->assertOk()
+            ->assertSee('Video 3 of 3')->assertSee('https://player.vimeo.com/video/222')->assertSee(self::C);
+    }
+
+    public function test_an_edit_can_clear_videos_and_one_without_the_field_keeps_them(): void
+    {
+        $detail = $this->upload([self::A, self::B]);
+        $url = route('course-repository.document.update', $this->documents($detail)->first()->pk);
+
+        $this->admin()->postJson($url, ['file_title' => 'x'])->assertOk();
+        $this->assertSame([self::A, [self::B]], $this->videos($detail));
+
+        // The old single field clears only the first video; the next one moves up.
+        $this->admin()->postJson($url, ['video_link' => ''])->assertOk();
+        $this->assertSame([self::B, null], $this->videos($detail));
+
+        $this->admin()->postJson($url, ['video_links' => ['']])->assertOk();
+        $this->assertSame([null, null], $this->videos($detail));
+    }
+
+    public function test_a_script_link_is_refused_and_an_imported_placeholder_is_not(): void
+    {
+        $detail = $this->upload([self::A]);
+        $url = route('course-repository.document.update', $this->documents($detail)->first()->pk);
+
+        $this->admin()->postJson($url, ['video_links' => [self::A, 'javascript:alert(1)']])
+            ->assertStatus(422)->assertJsonValidationErrors('video_links.1');
+        $this->admin()->postJson($url, ['video_links' => ['.']])->assertOk();
+    }
+
+    public function test_the_viewer_moves_between_the_files_of_the_session(): void
+    {
+        $detail = $this->upload([]);
+        [$one, $two] = $this->documents($detail)->pluck('pk')->all();
+        $url = fn ($doc) => route('admin.course-repository.user.document-view', ['documentId' => $detail, 'doc' => $doc]);
+
+        $first = $this->admin()->get($url($one))->assertOk()->assertSee('1 / 2');
+        $this->assertMatchesRegularExpression('~href="' . preg_quote(e($url($two)), '~') . '"\s+aria-label="Next file"~', $first->getContent());
+        $second = $this->admin()->get($url($two))->assertOk()->assertSee('2 / 2');
+        $this->assertMatchesRegularExpression('~href="' . preg_quote(e($url($one)), '~') . '"\s+aria-label="Previous file"~', $second->getContent());
+
+        // A single file has nothing to move to.
+        DB::table('course_repository_documents')->where('pk', $two)->update(['del_type' => 0]);
+        $this->admin()->get($url($one))->assertOk()->assertDontSee('Next file')->assertDontSee('1 / 1');
+    }
+
+    public function test_the_admin_folder_and_user_pages_render(): void
+    {
+        $detail = $this->upload([self::A, self::B]);
+        $folder = DB::table('course_repository_details')->where('pk', $detail)->value('course_repository_master_pk');
+
+        $this->admin()->get(route('course-repository.show', $folder))->assertOk()
+            ->assertSee('id="video_links_course"', false)->assertSee('id="video_links_other"', false);
+        $this->admin()->get(route('admin.course-repository.user.show', $folder))->assertOk()->assertSee('View 2 videos');
+    }
+}

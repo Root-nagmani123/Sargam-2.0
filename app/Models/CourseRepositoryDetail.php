@@ -29,6 +29,7 @@ class CourseRepositoryDetail extends Model
         'status',
         'type',
         'videolink',
+        'additional_videolinks',
         'video_download_enabled',
     ];
 
@@ -36,6 +37,7 @@ class CourseRepositoryDetail extends Model
         'session_date' => 'date',
         'created_date' => 'datetime',
         'modify_date' => 'datetime',
+        'additional_videolinks' => 'array',
         // Whether the user side may download this detail's video. Viewing and
         // playing are never gated by it.
         'video_download_enabled' => 'boolean',
@@ -127,6 +129,36 @@ class CourseRepositoryDetail extends Model
     public function scopeActive($query)
     {
         return $query->where('status', 1);
+    }
+
+    /**
+     * Every video of this session in display order: videolink, then the additional ones.
+     *
+     * @return string[]
+     */
+    public function getVideoLinksAttribute(): array
+    {
+        return self::cleanVideoLinks([$this->videolink, ...($this->additional_videolinks ?? [])]);
+    }
+
+    /**
+     * Store the session's videos. The first always goes to videolink, which search and
+     * the "has a video" checks read, so it is empty only when there are no videos.
+     */
+    public function setVideoLinks(array $links): void
+    {
+        $links = self::cleanVideoLinks($links);
+
+        $this->videolink = array_shift($links);
+        $this->additional_videolinks = $links ?: null;
+    }
+
+    /** @return string[] */
+    private static function cleanVideoLinks(array $links): array
+    {
+        $links = array_map(fn ($link) => trim((string) $link), $links);
+
+        return array_values(array_unique(array_filter($links, fn ($link) => $link !== '')));
     }
 
     /**

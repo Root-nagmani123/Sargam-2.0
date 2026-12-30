@@ -4,7 +4,7 @@
  * Course Repository "Edit" resets the upload form, starts an async prefill
  * (cascading selects plus a wait(450)) and shows the modal at once. The video link
  * and the download switch are filled LAST. Saving inside that window posted the reset
- * defaults - an empty video_link (the server clears the stored link) and
+ * defaults - an empty video link (the server clears the stored link) and
  * video_download_enabled=1 - so the link was erased and a restricted video became
  * downloadable.
  *
@@ -31,6 +31,8 @@ function crDocEditSource() {
     .slice(start, end + "\n})();".length)
     .replace("@json($allowedUploadExtensions)", '["pdf"]')
     .replace("@json($perFileMaxBytes)", "10485760")
+    .replace("@json($postMaxBytes)", "134217728")
+    .replace("@json($maxFileUploads)", "20")
     .replace("{{ $uploadTypesLabel }}", "pdf");
 }
 
@@ -53,7 +55,10 @@ const FORM_HTML = `
     <select id="sector_master"><option value="">Select</option><option value="51">Sector 51</option></select>
     <select id="ministry_master"><option value="">Select</option><option value="61">Ministry 61</option></select>
     <input id="keywords_course">
-    <input type="url" id="video_link_course" name="video_link_course">
+    <div id="video_links_course" class="cr-video-links"><div class="cr-video-link-row">
+      <input type="url" id="video_link_course" name="video_links_course[]">
+      <button type="button" class="remove-video-link d-none"></button>
+    </div></div>
     <input type="checkbox" id="video_download_enabled_course" value="1" checked>
     <input name="attachment_titles[]">
     <input type="file" name="attachments[]">
@@ -70,7 +75,8 @@ const SAVED = {
     subject_pk: 21, subject_name: "Subject 21", topic_pk: 31, topic_name: "Topic 31",
     author_name: 41, author_label: "Author 41", sector_master_pk: 51, sector_name: "Sector 51",
     ministry_master_pk: 61, ministry_name: "Ministry 61", keyword: "k",
-    videolink: "https://www.youtube.com/watch?v=saved", video_download_enabled: 0,
+    videolink: "https://www.youtube.com/watch?v=saved",
+    video_links: ["https://www.youtube.com/watch?v=saved", "https://vimeo.com/2"], video_download_enabled: 0,
   },
 };
 
@@ -88,7 +94,10 @@ async function mount(page, { prefillThrows = false } = {}) {
     window.__errors = [];
     window.fetch = (url, opts) => {
       const fields = {};
-      for (const [k, v] of opts.body.entries()) fields[k] = typeof v === "string" ? v : "[file]";
+      for (const k of new Set(opts.body.keys())) {
+        const all = opts.body.getAll(k).map((v) => (typeof v === "string" ? v : v.name));
+        fields[k] = k.endsWith("[]") ? all : all[0];
+      }
       window.__posted.push({ url, fields });
       return Promise.resolve(new Response(JSON.stringify({ success: false, error: "stub" }), { status: 422 }));
     };
@@ -117,7 +126,7 @@ test.describe("Course Repository edit - save during prefill (F-066)", () => {
     const posted = await page.evaluate(() => window.__posted);
     for (const p of posted) {
       // If anything was posted it must carry the saved values, never the form defaults.
-      expect(p.fields.video_link, "posted video_link").toBe(SAVED.detail.videolink);
+      expect(p.fields["video_links[]"], "posted video links").toEqual(SAVED.detail.video_links);
       expect(p.fields.video_download_enabled, "posted video_download_enabled").toBe("0");
     }
     expect(posted, "no update may be posted while prefill is pending").toHaveLength(0);
@@ -131,8 +140,47 @@ test.describe("Course Repository edit - save during prefill (F-066)", () => {
     const after = await page.evaluate(() => window.__posted);
     expect(after).toHaveLength(1);
     expect(after[0].url).toBe("/course-repository/document/9001/update");
-    expect(after[0].fields.video_link).toBe(SAVED.detail.videolink);
+    expect(after[0].fields["video_links[]"]).toEqual(SAVED.detail.video_links);
     expect(after[0].fields.video_download_enabled).toBe("0");
+  });
+
+  test("extra rows are posted as new files, row 1 as the replacement", async ({ page }) => {
+    await mount(page);
+    await page.evaluate((data) => window.crDocEdit.enter(data), SAVED);
+    await page.evaluate(() => {
+      document.getElementById("uploadBtn").insertAdjacentHTML("beforebegin",
+        '<input name="attachment_titles[]" id="t2"><input type="file" name="attachments[]" id="f2">');
+    });
+    const pdf = (name) => ({ name, mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4") });
+    await page.locator("#f2").setInputFiles(pdf("second.pdf"));
+
+    // A new file needs a title.
+    await page.locator("#uploadBtn").click();
+    expect(await page.evaluate(() => window.__posted)).toHaveLength(0);
+    expect(await page.evaluate(() => window.__errors.join("|"))).toContain("title is missing");
+
+    // Row 1 untouched: the current document must not be replaced by the new file.
+    await page.locator("#t2").fill("Second");
+    await page.locator("#uploadBtn").click();
+    const [post] = await page.evaluate(() => window.__posted);
+    expect(post.fields.document_file).toBeUndefined();
+    expect(post.fields.file_title).toBe("Lecture notes");
+    expect(post.fields["attachments[]"]).toEqual(["second.pdf"]);
+    expect(post.fields["attachment_titles[]"]).toEqual(["Second"]);
+  });
+
+  test("video rows can be added and removed", async ({ page }) => {
+    await mount(page);
+    await page.evaluate((data) => window.crDocEdit.enter(data), SAVED);
+    const posted = await page.evaluate(() => {
+      window.crDocEdit.addVideoRow("course", "https://vimeo.com/3");
+      window.crDocEdit.removeVideoRow(document.querySelector(".remove-video-link")); // the first
+      const fd = new FormData();
+      window.crDocEdit.appendVideoLinks(fd, "course");
+      return fd.getAll("video_links[]");
+    });
+    expect(posted).toEqual(["https://vimeo.com/2", "https://vimeo.com/3"]);
+    expect(await page.locator("#video_link_course").count()).toBe(1);
   });
 
   test("a failed prefill never posts defaults", async ({ page }) => {

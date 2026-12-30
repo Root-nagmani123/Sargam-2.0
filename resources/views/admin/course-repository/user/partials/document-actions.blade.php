@@ -4,6 +4,8 @@
     $fileDoc = $fileDoc ?? ($doc ?? null);
     $videoLink = trim((string) ($detail->videolink ?? ''));
     $hasVideo = $videoLink !== '';
+    $videoCount = $hasVideo ? count($detail->video_links) : 0;
+    $videoLabel = $videoCount > 1 ? "View {$videoCount} videos" : 'View video';
     // Admin decides per video whether it may be taken away; watching is never
     // gated by it. Absent detail (older callers) reads as allowed, which is the
     // column's own default.
@@ -38,11 +40,12 @@
         @if($videoDetailPk)
         <a href="{{ route('admin.course-repository.user.document-video', $videoDetailPk) }}"
            class="btn btn-link btn-sm text-danger p-0 cru-btn-video"
-           title="View video"
-           aria-label="View video">
+           title="{{ $videoLabel }}"
+           aria-label="{{ $videoLabel }}">
             <i class="bi bi-play-btn fs-5" aria-hidden="true"></i>
         </a>
-        @if($videoDownloadAllowed)
+        {{-- With several videos each has its own button on the video page. --}}
+        @if($videoDownloadAllowed && $videoCount === 1)
         <a href="{{ $videoLink }}"
            class="btn btn-link btn-sm text-danger p-0 cru-btn-video-download"
            @if($isDirectVideoFile) download @endif
