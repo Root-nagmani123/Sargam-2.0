@@ -19,7 +19,11 @@ class StoreFeedbackRequest extends FormRequest
     {
         return [
             'menu_id' => ['required', 'integer', Rule::exists('mess_daily_menus', 'pk')->where(fn ($query) => $query->whereDate('menu_date', now()->toDateString()))],
-            'meal_slot' => ['required', 'string', Rule::in(MealSlots::ALL)],
+            'meal_slot' => ['bail', 'required', 'string', Rule::in(MealSlots::ALL), function ($attribute, $meal, $fail) {
+                if (! MealSlots::feedbackIsOpen($meal)) {
+                    $fail($meal . ' feedback opens at ' . MealSlots::feedbackOpensAt($meal)->format('h:i A') . '.');
+                }
+            }],
             'rating' => ['required', 'integer', 'between:1,5'],
             'feedback' => ['nullable', 'string', 'max:500'],
         ];

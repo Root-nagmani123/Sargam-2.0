@@ -31,14 +31,14 @@
     @if($isCopy)
         <div class="alert alert-info"><i class="bi bi-copy me-1"></i>Recipes copied from the {{ \Illuminate\Support\Carbon::parse($copiedFromDate)->format('d M Y') }} menu. The date is set to today.</div>
     @endif
-    @if($copyCourseEnded)
-        <div class="alert alert-warning">The source course has ended. Select a course that has not ended before saving this copy.</div>
+    @if($copyCourseInactive)
+        <div class="alert alert-warning">The source course is not active. Select an active course before saving this copy.</div>
     @endif
     <div class="card border-0 shadow-sm rounded-3">
         <div class="card-body p-4 p-lg-5">
             <p class="text-secondary mb-4">Choose a course and date, then add at least one recipe for every meal. New names are added to Recipe Master automatically.</p>
             @if($courses->isEmpty())
-                <div class="alert alert-warning">No courses with an end date today or later were found.</div>
+                <div class="alert alert-warning">No active courses were found.</div>
             @endif
             <form method="POST" action="{{ $isEditing ? route('mess-menu.update', $menu->pk) : route('mess-menu.store') }}" id="dailyMenuForm" novalidate>
                 @csrf
@@ -63,7 +63,10 @@
                 <div class="row g-3">
                     @foreach($meals as $meal)
                         <div class="col-lg-6">
-                            <label for="recipes_{{ strtolower($meal) }}" class="form-label fw-semibold">{{ $meal }}</label>
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <label for="recipes_{{ strtolower($meal) }}" class="form-label fw-semibold mb-0">{{ $meal }}</label>
+                                <button type="button" class="btn btn-link btn-sm text-danger text-decoration-none p-0 js-clear-meal" aria-label="Clear all {{ strtolower($meal) }} recipes"><i class="bi bi-x-circle me-1" aria-hidden="true"></i>Clear</button>
+                            </div>
                             <input id="recipes_{{ strtolower($meal) }}" class="js-meal-recipes" name="recipes[{{ $meal }}]" value="{{ old('recipes.'.$meal, $recipesByMeal[$meal] ?? '') }}" placeholder="Add {{ strtolower($meal) }} recipes">
                             <div class="meal-validation-error text-danger small mt-1" id="meal-error-{{ strtolower($meal) }}">@error('recipes.'.$meal){{ $message }}@enderror</div>
                         </div>
@@ -99,6 +102,16 @@ document.addEventListener('DOMContentLoaded', function () {
                     .then(items => { tagify.whitelist = items; tagify.loading(false).dropdown.show(value); })
                     .catch(error => { if (error.name !== 'AbortError') tagify.loading(false); });
             }, 300);
+        });
+        input.closest('.col-lg-6').querySelector('.js-clear-meal').addEventListener('click', function () {
+            // Drop any pending suggestion lookup so its list does not open after clearing
+            clearTimeout(timer);
+            if (controller) controller.abort();
+            tagify.removeAllTags();
+            tagify.input.set.call(tagify, ''); // text typed but not yet added as a recipe
+            tagify.loading(false).dropdown.hide();
+            input.closest('.col-lg-6').querySelector('.meal-validation-error').textContent = '';
+            tagify.DOM.scope.classList.remove('border-danger');
         });
     });
     document.querySelectorAll('.js-meal-recipes').forEach(input => {

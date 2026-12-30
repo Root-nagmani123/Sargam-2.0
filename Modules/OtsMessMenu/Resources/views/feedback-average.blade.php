@@ -31,7 +31,7 @@
 
     @if($filters)
         <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-            <div class="text-secondary">{{ $courses[$filters['course']] ?? '' }} · {{ $filters['date_from'] }} to {{ $filters['date_to'] }}</div>
+            <div class="text-secondary">{{ $courseName }} · {{ $filters['date_from'] }} to {{ $filters['date_to'] }}</div>
             <div class="d-flex gap-2">
                 <a class="btn btn-outline-danger" href="{{ route('mess-menu.feedback.average.export', ['format' => 'pdf'] + $filters) }}"><i class="bi bi-filetype-pdf me-1"></i>Download PDF</a>
                 <a class="btn btn-outline-success" href="{{ route('mess-menu.feedback.average.export', ['format' => 'excel'] + $filters) }}"><i class="bi bi-file-earmark-spreadsheet me-1"></i>Download Excel</a>

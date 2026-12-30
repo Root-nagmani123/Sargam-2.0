@@ -9,8 +9,9 @@ use Illuminate\Validation\ValidationException;
 use Modules\OtsMessMenu\DataTables\MessMenuFeedbackDataTable;
 use Modules\OtsMessMenu\Http\Requests\ReportFilterRequest;
 use Modules\OtsMessMenu\Http\Requests\StoreFeedbackRequest;
+use Modules\OtsMessMenu\Support\ActiveCourses;
+use Modules\OtsMessMenu\Support\DailyMenus;
 use Modules\OtsMessMenu\Support\MealSlots;
-use Modules\OtsMessMenu\Support\RecipeNames;
 
 class FeedbackController extends Controller
 {
@@ -27,21 +28,7 @@ class FeedbackController extends Controller
             ->keyBy(fn ($feedback) => $feedback->menu_id . '|' . $feedback->meal_slot);
         $coursePks = DB::table('student_master_course__map')->where('student_master_pk', $studentPk)
             ->where('active_inactive', 1)->pluck('course_master_pk');
-        $menus = DB::table('mess_daily_menus as m')
-            ->join('course_master as c', 'c.pk', '=', 'm.course_master_pk')
-            ->whereDate('m.menu_date', $today)->whereIn('m.course_master_pk', $coursePks)->orderBy('c.course_name')
-            ->get(['m.pk', 'm.menu_date', 'c.course_name']);
-        $recipes = DB::table('mess_daily_menu_recipes as mr')
-            ->join('mess_recipe_master as r', 'r.pk', '=', 'mr.mess_recipe_master_pk')
-            ->whereIn('mr.mess_daily_menu_pk', $menus->pluck('pk'))
-            ->orderBy('mr.position')->get(['mr.mess_daily_menu_pk', 'mr.meal_slot', 'r.recipe_name'])
-            ->groupBy('mess_daily_menu_pk');
-        foreach ($menus as $menu) {
-            $items = $recipes->get($menu->pk, collect())->groupBy('meal_slot');
-            $menu->meals = collect(MealSlots::ALL)->mapWithKeys(fn ($meal) => [
-                $meal => $items->get($meal, collect())->map(fn ($item) => RecipeNames::parse($item->recipe_name))->flatten()->filter()->values(),
-            ]);
-        }
+        $menus = DailyMenus::forDate($today, $coursePks);
 
         return view('otsmessmenu::today', compact('menus', 'today', 'submittedFeedbacks'));
     }
@@ -82,7 +69,7 @@ class FeedbackController extends Controller
 
     public function feedbackListing(MessMenuFeedbackDataTable $dataTable)
     {
-        $courses = $this->allCourses();
+        $courses = ActiveCourses::grouped();
         return $dataTable->render('otsmessmenu::feedback-listing', compact('courses'));
     }
 
@@ -115,11 +102,13 @@ class FeedbackController extends Controller
     public function feedbackAverageReport(ReportFilterRequest $request)
     {
         $filters = $request->validated();
-        $courses = $this->allCourses();
+        $courses = ActiveCourses::grouped();
         $averages = collect();
         $overall = null;
+        $courseName = null;
 
         if ($filters) {
+            $courseName = DB::table('course_master')->where('pk', $filters['course'])->value('course_name');
             $averages = $this->feedbackAverageData($filters);
             $responses = (int) $averages->sum('responses');
             $overall = $responses > 0
@@ -127,7 +116,7 @@ class FeedbackController extends Controller
                 : null;
         }
 
-        return view('otsmessmenu::feedback-average', compact('courses', 'filters', 'averages', 'overall'));
+        return view('otsmessmenu::feedback-average', compact('courses', 'filters', 'averages', 'overall', 'courseName'));
     }
 
     public function feedbackAverageExport(ReportFilterRequest $request, string $format)
@@ -197,16 +186,5 @@ class FeedbackController extends Controller
     private function excelSafe(string $value): string
     {
         return preg_match('/^\s*[=+\-@]/', $value) ? "'" . $value : $value;
-    }
-
-    private function allCourses()
-    {
-        $today = now()->toDateString();
-        $all = DB::table('course_master')->orderBy('course_name')->get(['pk', 'course_name', 'end_date']);
-
-        return [
-            'Active' => $all->filter(fn ($course) => $course->end_date === null || $course->end_date >= $today),
-            'Archive courses' => $all->filter(fn ($course) => $course->end_date !== null && $course->end_date < $today),
-        ];
     }
 }

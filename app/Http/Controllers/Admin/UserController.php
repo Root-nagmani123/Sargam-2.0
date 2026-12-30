@@ -764,6 +764,8 @@ class UserController extends Controller
             'centcom_all_open_complaints'  => ['count' => fn () => app(\App\Http\Controllers\Admin\IssueManagement\IssueManagementController::class)->dashboardAllOpenCount(), 'link' => route('admin.issue-management.index', ['status' => 'open'])],
             'centcom_reported_complaints'  => ['count' => fn () => app(\App\Http\Controllers\Admin\IssueManagement\IssueManagementController::class)->dashboardCentcomCount('0'), 'link' => route('admin.issue-management.centcom', ['status' => '0'])],
             'estate_pending_meter_readings' => ['count' => fn () => count(app(\App\Http\Controllers\Admin\EstateController::class)->getPendingMeterReadingData(Request::create('/', 'GET', ['bill_month' => now()->format('Y-m'), 'bill_year' => now()->format('Y')]))->getData(true)['data'] ?? []), 'link' => route('admin.estate.reports.pending-meter-reading', ['bill_month' => now()->format('Y-m')])],
+            'today_mess_menu' => ['link' => route('mess-menu.today')],
+            'today_mess_menus' => ['link' => route('mess-menu.today.all')],
         ];
     }
 

@@ -5,7 +5,9 @@
 <div class="container-fluid">
     <x-breadcrum title="Mess Menu Feedback" :showBack="false">
         <a href="{{ route('mess-menu.feedback.average') }}" class="btn btn-outline-primary"><i class="bi bi-bar-chart me-1"></i>Average report</a>&emsp;
+        @can('mess-menu.manage_daily_menus')
         <a href="{{ route('mess-menu.listing') }}" class="btn btn-outline-secondary"><i class="bi bi-list-ul me-1"></i>Menu listings</a>
+        @endcan
     </x-breadcrum>
     <div class="card rounded-3 mb-3">
         <div class="card-body p-3">
