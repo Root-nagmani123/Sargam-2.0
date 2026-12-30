@@ -8,6 +8,16 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-30: Marksheet: "*" beside the marks not qualified, note "* Did not qualify".** Tester. A subject
+  gets the "*" as soon as **one of its components** is below the passing marks (the rule that makes the result
+  Fail), even when its total is above; also Hindi / ICT and Director's Assessment. General (dummy) layout: beside
+  the component. The starred marks are red (`.ms-fail`, in `show` and `pdf`). Phase-II: beside the part (its FC / Phase-I parts only from marksheets published since). The
+  note prints below the table only when a "*" does. Merit rows carry `failed` (column keys), marksheet rows /
+  snapshots `failed` (`MarksheetService::failedParts()`); View, Print and PDF. Marksheets published before stay
+  as they were; re-exam marksheet unchanged. Known: the general and Phase-II layouts do not print Hindi / ICT, so
+  a Fail only there shows no "*". No migration. Tests:
+  `CoeMarksheetTemplateFlowTest::test_a_failed_subject_is_starred_with_the_did_not_qualify_note`.
+
 - **2026-12-29: Marksheets: View & Verify Selected opens any number of marksheets.** Tester (server): ticking a
   whole course gave Apache's "Request-URI Too Long", as every ticked OT was in the address (about 500 OTs fit in
   8190 characters). The ticked OTs are now posted as one comma-separated field `codes`

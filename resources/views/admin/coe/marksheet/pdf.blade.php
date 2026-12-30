@@ -26,6 +26,7 @@ body { font-family: dejavusans; font-size: 12px; color: #000; }
 .ms-table th { font-weight: normal; text-align: center; }
 .ms-table td.ms-num { text-align: center; white-space: nowrap; }
 .ms-table tr.ms-total td { font-weight: bold; }
+.ms-table td.ms-fail { color: #c00000; }
 /* Remarks / Note on the left, Result on the right. */
 .d-flex, .mt-note { margin-top: 10px; }
 .d-flex div, .mt-note div { float: left; width: 64%; }

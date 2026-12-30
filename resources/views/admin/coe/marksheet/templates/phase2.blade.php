@@ -7,22 +7,23 @@
     $earlier = $m['earlier'] ?? [];
     $max = fn ($v) => $v === null ? '' : (fmod((float) $v, 1.0) == 0.0 ? number_format((float) $v, 0) : number_format((float) $v, 2));
     $got = fn ($v) => $v === null ? '' : number_format((float) $v, 2);
-    $part = fn (?array $p) => ['max' => $p['max'] ?? null, 'obtained' => $p['obtained'] ?? null];
+    // failed: "*" beside the marks (a subject of that part, or its Academy Assessment, not qualified).
+    $part = fn (?array $p, $failed = false) => ['max' => $p['max'] ?? null, 'obtained' => $p['obtained'] ?? null, 'failed' => $p !== null && $failed];
     $parts = [
         ['I.', 'आधारिक पाठ्यक्रम', 'Foundation Course', [
-            ['(i)', 'अंतिम परीक्षा', 'Final Examination', $part($earlier['fc']['final'] ?? null)],
-            ['(ii)', 'अकादमी मूल्यांकन', 'Academy Assessment', $part($earlier['fc']['assessment'] ?? null)],
+            ['(i)', 'अंतिम परीक्षा', 'Final Examination', $part($earlier['fc']['final'] ?? null, $earlier['fc']['failed']['final'] ?? false)],
+            ['(ii)', 'अकादमी मूल्यांकन', 'Academy Assessment', $part($earlier['fc']['assessment'] ?? null, $earlier['fc']['failed']['assessment'] ?? false)],
         ]],
         ['II.', 'फेज़- I', 'Phase-I', [
-            ['(i)', 'अंतिम परीक्षा', 'Final Examination', $part($earlier['phase1']['final'] ?? null)],
-            ['(ii)', 'अकादमी मूल्यांकन', 'Academy Assessment', $part($earlier['phase1']['assessment'] ?? null)],
+            ['(i)', 'अंतिम परीक्षा', 'Final Examination', $part($earlier['phase1']['final'] ?? null, $earlier['phase1']['failed']['final'] ?? false)],
+            ['(ii)', 'अकादमी मूल्यांकन', 'Academy Assessment', $part($earlier['phase1']['assessment'] ?? null, $earlier['phase1']['failed']['assessment'] ?? false)],
         ]],
         ['III.', 'फेज़- II', 'Phase-II', [
-            ['(i)', 'जिला प्रशिक्षण', 'District Training', $part($sum['total'])],
-            ['(ii)', 'अकादमी मूल्यांकन', 'Academy Assessment', $part($sum['director'])],
+            ['(i)', 'जिला प्रशिक्षण', 'District Training', $part($sum['total'], ($m['failed']['subjects'] ?? []) !== [])],
+            ['(ii)', 'अकादमी मूल्यांकन', 'Academy Assessment', $part($sum['director'], $m['failed']['director'] ?? false)],
         ]],
         ['IV.', 'यू.पी.एस.सी. अंक', 'U.P.S.C. Marks', [
-            ['', '', '', ['max' => null, 'obtained' => null]],
+            ['', '', '', ['max' => null, 'obtained' => null, 'failed' => false]],
         ]],
     ];
     $cells = collect($parts)->flatMap(fn ($p) => array_column($p[3], 3));
@@ -61,7 +62,7 @@
                         @endif
                         <td>@if ($actEn !== ''){{ $sub }} {{ $actHi }}<br>{{ $actEn }}@endif</td>
                         <td class="ms-num">{{ $max($cell['max']) }}</td>
-                        <td class="ms-num">{{ $got($cell['obtained']) }}</td>
+                        <td class="ms-num{{ $cell['failed'] ? ' ms-fail' : '' }}">{{ $got($cell['obtained']) }}{{ $cell['failed'] ? ' *' : '' }}</td>
                     </tr>
                 @endforeach
             @endforeach
@@ -72,6 +73,9 @@
             </tr>
         </tbody>
     </table>
+    @if ($cells->contains('failed', true))
+        <div class="mt-2 fw-bold">* Did not qualify</div>
+    @endif
     @if (! $complete)
         {{-- On screen only: why some cells are blank (they are filled by hand on the print). --}}
         <div class="mt-screen-note">

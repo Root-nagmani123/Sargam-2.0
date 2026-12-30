@@ -176,6 +176,67 @@ class CoeMarksheetTemplateFlowTest extends TestCase
             ->assertSee('Blank cells are not held in Sargam');
     }
 
+    /** "*" beside the marks not qualified and the note below, on every template (2026-12-30). */
+    /**
+     * @dataProvider starredLayouts
+     *
+     * @param  string[]  $starred
+     * @param  string[]  $plain
+     * @param  string[]  $severalStarred
+     */
+    public function test_a_failed_subject_is_starred_with_the_did_not_qualify_note(string $course, array $starred, array $plain, array $severalStarred): void
+    {
+        $this->fixture($course);
+        [$one, $several, $pass] = $this->ots;
+        $maps = DB::table('examination_drive_component_maps')->where('examination_drive_id', $this->drive->id)->orderBy('id')->get();
+        $mark = fn (int $drive, $map, int $ot, float $marks) => DB::table('coe_evaluation_marks')
+            ->where(['examination_drive_id' => $drive, 'subject_master_pk' => $map->subject_master_pk, 'component_master_pk' => $map->component_master_pk, 'student_master_pk' => $ot])
+            ->update(['marks' => $marks]);
+        // Not a Bhutan service (25%).
+        DB::table('student_master')->whereIn('pk', [$one, $several, $pass])->update([
+            'service_master_pk' => DB::table('service_master')->whereNotIn('service_short_name', ResultMarksService::BHUTAN_SERVICES)->value('pk'),
+        ]);
+        // Y 10 / 30 is failed though the subject's total (50 / 80) is above 50%.
+        $mark($this->drive->id, $maps[1], $one, 10);
+        // Both subjects and the Director's Assessment.
+        $mark($this->drive->id, $maps[1], $several, 10);
+        $mark($this->drive->id, $maps[2], $several, 5);
+        $w = DB::table('examination_drive_component_maps')->where('examination_drive_id', $this->director->id)->where('source', 'Faculty')->first();
+        $mark($this->director->id, $w, $several, 10);
+
+        $page = fn (int $ot) => $this->actingAs($this->admin)
+            ->get(route('admin.coe.marksheet.show', ['sheet' => $this->drive->id, 'ot' => $ot]))->assertOk();
+        $mine = $this->rows()->where('sheet_key', (string) $this->drive->id)->keyBy('code');
+        $this->assertSame(['Fail', 'Fail', 'Pass'], [$mine[$one]['result'], $mine[$several]['result'], $mine[$pass]['result']]);
+
+        $check = function (int $ot, array $starred, array $plain) use ($page) {
+            $response = $page($ot)->assertSee('* Did not qualify');
+            foreach ($starred as $mark) {
+                $response->assertSee('<td class="ms-num ms-fail">'.$mark.' *<', false);
+            }
+            foreach ($plain as $mark) {
+                $response->assertSee('>'.$mark.'<', false)->assertDontSee('>'.$mark.' *<', false);
+            }
+        };
+        $check($one, $starred, $plain);
+        $check($several, $severalStarred, []);
+        $page($pass)->assertDontSee('.00 *')->assertDontSee('Did not qualify');
+        $this->get(route('admin.coe.marksheet.download', ['sheet' => $this->drive->id, 'ot' => $one]))->assertOk();
+    }
+
+    /** Layout => course name, marks starred / plain for one failed subject, starred for several. */
+    public function starredLayouts(): array
+    {
+        return [
+            'FC' => ['ZZ 999th Foundation Course', ['50.00'], ['15.00', '65.00', '120.00'], ['50.00', '5.00', '90.00']],
+            'Phase-I' => ['ZZ IAS Professional Course Phase-I 2099 Batch', ['50.00'], ['15.00', '65.00', '120.00'], ['50.00', '5.00', '90.00']],
+            // Phase-II: District Training (subject total) and Academy Assessment (Director).
+            'Phase-II' => ['ZZ Phase-II 2099', ['65.00'], ['120.00'], ['55.00', '90.00']],
+            // General: beside the component; the Director drive has its own marksheet.
+            'general' => ['ZZ Phase-III 2099', ['10.00'], ['40.00', '15.00', '65.00'], ['10.00', '5.00']],
+        ];
+    }
+
     /** View Marksheet → Download is the PDF of the marksheet; Print is its own button (2026-12-09). */
     public function test_view_marksheet_downloads_the_marksheet_as_a_pdf(): void
     {

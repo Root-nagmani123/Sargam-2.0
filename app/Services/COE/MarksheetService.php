@@ -373,9 +373,31 @@ class MarksheetService
             'grand' => $r['grand'],
             'result' => $r['result'],
             'marks' => $marks,
+            'failed' => $this->failedParts($sheet, $layout, $r),
             'subjects' => array_map(fn ($g) => ['components' => $g['components']], $layout),
             'year' => $info['year'],
         ] + array_intersect_key($info, array_flip(['batch', 'exam_term', 'exam_type', 'examination']));
+    }
+
+    /**
+     * What the OT did not qualify in, printed with "*" beside its marks (2026-12-30): the
+     * components below the passing marks that made the result Fail (merit row `failed`), as the
+     * templates print them. A subject counts as soon as one of its components is failed, even
+     * when its total is above the passing marks. Marksheets published before have none.
+     *
+     * @return array{components:array<string, string[]>, subjects:string[], director:bool, qualifying:string[]}
+     */
+    private function failedParts(array $sheet, array $layout, array $r): array
+    {
+        $failed = $r['failed'] ?? [];
+        $hit = fn (array $columns) => array_intersect(array_keys($columns), $failed) !== [];
+
+        return [
+            'components' => array_filter(array_map(fn ($g) => array_keys(array_intersect($g['keys'], $failed)), $layout)),
+            'subjects' => array_values(array_column(array_filter($sheet['subjects'], fn ($s) => $hit($s['columns'])), 'name')),
+            'director' => $hit($sheet['partB']),
+            'qualifying' => array_keys(array_filter($sheet['qualifyingColumns'], $hit)),
+        ];
     }
 
     /* ───────────── Templates (2026-12-08) ───────────── */
@@ -541,6 +563,7 @@ class MarksheetService
         ] + ($director !== null && ! $ownDirector ? [
             'grand' => $grand,
             'result' => $r['result'] === 'Pass' && $director['pass'] ? 'Pass' : 'Fail',
+            'failed' => ['director' => ! $director['pass']] + $this->failedParts($sheet, [], $r),
         ] : []);
     }
 
@@ -596,6 +619,11 @@ class MarksheetService
                     'course' => (string) ($snap['course'] ?? ''),
                     'final' => $snap['summary']['total'],
                     'assessment' => $snap['summary']['director'] ?? null,
+                    // "*" on Phase-II: a subject / the Director's Assessment not qualified there.
+                    'failed' => [
+                        'final' => ($snap['failed']['subjects'] ?? []) !== [],
+                        'assessment' => (bool) ($snap['failed']['director'] ?? false),
+                    ],
                 ];
             });
 

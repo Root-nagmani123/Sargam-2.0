@@ -4,6 +4,8 @@
     $num = fn ($v) => number_format($v, 2);
     $roman = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
     $grandMax = 0;
+    // "*" beside the marks of each component the OT did not qualify in.
+    $failed = $m['failed']['components'] ?? [];
 @endphp
 <div class="ms-head">
     <img src="{{ $logoSrc ?? asset('images/lbsnaa_logo.jpg') }}" alt="LBSNAA emblem">
@@ -39,7 +41,7 @@
                     @endif
                     <td>{{ $component }}</td>
                     <td class="ms-num">{{ $num($max) }}</td>
-                    <td class="ms-num">{{ $num($m['marks'][$name][$component]) }}</td>
+                    <td class="ms-num{{ in_array($component, $failed[$name] ?? []) ? ' ms-fail' : '' }}">{{ $num($m['marks'][$name][$component]) }}{{ in_array($component, $failed[$name] ?? []) ? ' *' : '' }}</td>
                 </tr>
             @endforeach
         @endforeach
@@ -50,6 +52,10 @@
         </tr>
     </tbody>
 </table>
+
+@if ($failed)
+    <div class="mt-2 fw-bold">* Did not qualify</div>
+@endif
 
 <div class="d-flex justify-content-between mt-2">
     {{-- Remarks are written by hand on the printed sheet (the number still shows in the lists). --}}

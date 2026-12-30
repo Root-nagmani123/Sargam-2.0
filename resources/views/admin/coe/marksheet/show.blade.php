@@ -20,6 +20,8 @@
 .ms-table th { font-weight: 500; text-align: center; }
 .ms-table td.ms-num { text-align: center; white-space: nowrap; }
 .ms-table tr.ms-total td { font-weight: 700; }
+/* Marks not qualified ("*"): red, on paper too. */
+.ms-table td.ms-fail { color: #c00000; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .ms-signs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 28px; text-align: center; }
 .ms-sign-cap { text-align: left; margin-bottom: 6px; }
 .ms-sign img { max-width: 120px; max-height: 44px; object-fit: contain; display: block; margin: 0 auto 4px; }

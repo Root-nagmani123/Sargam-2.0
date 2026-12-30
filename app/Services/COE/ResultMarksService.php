@@ -1687,11 +1687,10 @@ class ResultMarksService
             // Pass only if every Part A and qualifying component is cleared at the OT's
             // service percentage of that component's max marks (absent counts 0).
             $student = $students[$pk] ?? null;
-            $passed = true;
+            $failed = [];
             foreach ($passColumns as $key => $col) {
                 if (isset($approved[$key]) && self::resultMarks($approved[$key]) < self::passingMarks((float) $col['max'], $student?->service_code)) {
-                    $passed = false;
-                    break;
+                    $failed[] = $key;
                 }
             }
             $rows[] = $p + [
@@ -1705,7 +1704,9 @@ class ResultMarksService
                 'qualifying' => $papers,
                 // Per column key, for the marksheet (MarksheetService).
                 'marks' => array_map(fn (EvaluationMark $m) => self::resultMarks($m), $approved),
-                'result' => $passed ? 'Pass' : 'Fail',
+                'result' => $failed === [] ? 'Pass' : 'Fail',
+                // Column keys below the passing marks: the marksheet's "*" (MarksheetService::failedParts()).
+                'failed' => $failed,
                 'passing_percent' => self::passingPercent($student?->service_code),
             ];
         }
@@ -1721,6 +1722,7 @@ class ResultMarksService
             'partB' => $partB,
             'maxB' => $partB ? (float) array_sum(array_column($partB, 'max')) : null,
             'qualifying' => array_map(fn ($cols) => $cols ? (float) array_sum(array_column($cols, 'max')) : null, $qualifying),
+            'qualifyingColumns' => $qualifying,
             'rows' => $rows,
             'pending' => $sitting - count($rows),
             'blocked' => $blocked,
@@ -1883,6 +1885,7 @@ class ResultMarksService
                 }
             }
             $new = $row;
+            unset($new['failed']);   // the main drive's, not the re-exam's
             foreach ($row['subjects'] as $key => $old) {
                 if (isset($swapped[$key])) {
                     $new['subjects'][$key] = isset($pending[$key]) ? null : $round($byBucket[$key] ?? []);

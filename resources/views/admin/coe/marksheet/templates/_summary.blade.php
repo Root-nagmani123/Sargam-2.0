@@ -6,6 +6,9 @@
     $max = fn ($v) => $v === null ? '' : (fmod((float) $v, 1.0) == 0.0 ? number_format((float) $v, 0) : number_format((float) $v, 2));
     $got = fn ($v) => $v === null ? 'NA' : number_format((float) $v, 2);
     $n = 0;
+    // "*" beside the marks of what the OT did not qualify in (none on marksheets published before 2026-12-30).
+    $failed = ($m['failed'] ?? []) + ['subjects' => [], 'director' => false, 'qualifying' => []];
+    $star = fn (bool $on) => $on ? ' *' : '';
     $percent = rtrim(rtrim(number_format((float) ($m['pass_percent'] ?? 50), 2, '.', ''), '0'), '.');
 @endphp
 @include('admin.coe.marksheet.templates._header')
@@ -31,7 +34,7 @@
                 <td class="ms-num">{{ ++$n }}.</td>
                 <td>{{ $s['name'] }}</td>
                 <td class="ms-num">{{ $max($s['max']) }}</td>
-                <td class="ms-num">{{ $got($s['obtained']) }}</td>
+                <td class="ms-num{{ in_array($s['name'], $failed['subjects'], true) ? ' ms-fail' : '' }}">{{ $got($s['obtained']) }}{{ $star(in_array($s['name'], $failed['subjects'], true)) }}</td>
             </tr>
         @endforeach
         <tr class="mt-band">
@@ -45,7 +48,7 @@
                 <td class="ms-num">{{ ++$n }}.</td>
                 <td>Director's Assessment</td>
                 <td class="ms-num">{{ $max($sum['director']['max']) }}</td>
-                <td class="ms-num">{{ $got($sum['director']['obtained']) }}</td>
+                <td class="ms-num{{ $failed['director'] ? ' ms-fail' : '' }}">{{ $got($sum['director']['obtained']) }}{{ $star($failed['director']) }}</td>
             </tr>
             <tr class="mt-band">
                 <td></td>
@@ -62,14 +65,14 @@
                 <td class="ms-num">{{ ++$n }}.</td>
                 <td>{{ $label }}</td>
                 <td class="ms-num">{{ $max($q['max']) }}</td>
-                <td class="ms-num">{{ $got($q['obtained']) }}</td>
+                <td class="ms-num{{ in_array($paper, $failed['qualifying'], true) ? ' ms-fail' : '' }}">{{ $got($q['obtained']) }}{{ $star(in_array($paper, $failed['qualifying'], true)) }}</td>
             </tr>
         @endforeach
     </tbody>
 </table>
 
 <div class="mt-note">
-    <div>Note: Pass marks {{ $percent }}% in each subject.</div>
+    <div>Note: Pass marks {{ $percent }}% in each subject.@if ($failed['subjects'] || $failed['director'] || $failed['qualifying'])<br>* Did not qualify @endif</div>
     <div class="ms-right">Result: <strong>{{ $m['result'] }}</strong></div>
 </div>
 
