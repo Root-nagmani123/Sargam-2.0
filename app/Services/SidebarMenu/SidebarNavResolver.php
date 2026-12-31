@@ -573,6 +573,16 @@ class SidebarNavResolver
             return $this->resultForCategorySlug('home');
         }
 
+        // Every COE screen sits under Setup › COE: a COE page whose menu row is not matched (menu cache
+        // not refreshed yet, a sub-page) opens on that tab and group, never on Home.
+        if (str_starts_with(strtolower($path), 'admin/coe/')) {
+            $result = $this->resultForCategorySlug('setup');
+            $result['group_id'] = MenuGroup::query()->where('category_id', $result['category_id'])
+                ->where('name', 'COE')->whereNull('deleted_at')->value('id') ?? $result['group_id'];
+
+            return $result;
+        }
+
         $slug = null;
 
         if (
