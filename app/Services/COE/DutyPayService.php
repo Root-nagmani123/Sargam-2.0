@@ -5,9 +5,11 @@ namespace App\Services\COE;
 use App\Http\Controllers\Admin\COE\VenueAllocationController;
 use App\Models\COE\EvaluationMark;
 use App\Models\COE\SeatPlan;
+use App\Models\COE\SignatureMaster;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -692,23 +694,43 @@ class DutyPayService
             ]])->all();
     }
 
-    /** Prepared by (UDC), Checked by (AAO), Approved by (COE): the first Active Signature Master row of each. */
+    /**
+     * Prepared by (UDC), Checked by (AAO), Approved by (COE): the first Active Signature Master row of
+     * each, as [name, role, image]. Image = the row's signature as a data URI (inlined, so a report
+     * reader needs no permission for the signature file route, and the PDF reads it as is), null when
+     * the row has none or its file is gone: a blank line to sign on.
+     */
     public function signers(): array
     {
-        $rows = DB::table('coe_signature_master')->where('active_inactive', 1)->orderBy('pk')->get(['designation_name', 'person_name']);
+        $rows = DB::table('coe_signature_master')->where('active_inactive', 1)->orderBy('pk')
+            ->get(['designation_name', 'person_name', 'signature_path']);
         $by = [];
         foreach ($rows as $r) {
             $as = MarksheetService::signatoryOf($r->designation_name);
             if ($as && ! isset($by[$as])) {
-                $by[$as] = trim((string) $r->person_name);
+                $by[$as] = [trim((string) $r->person_name), self::signatureImage((string) $r->signature_path)];
             }
         }
 
         return [
-            [$by['UDC'] ?? '—', 'Prepared by – UDC'],
-            [$by['AAO'] ?? '—', 'Checked by – AAO'],
-            [$by['COE'] ?? '—', 'Approved by – Controller of Examinations'],
+            [$by['UDC'][0] ?? '—', 'Prepared by – UDC', $by['UDC'][1] ?? null],
+            [$by['AAO'][0] ?? '—', 'Checked by – AAO', $by['AAO'][1] ?? null],
+            [$by['COE'][0] ?? '—', 'Approved by – Controller of Examinations', $by['COE'][1] ?? null],
         ];
+    }
+
+    /** A Signature Master image (jpg / png on the private disk) as a data URI; null when missing. */
+    private static function signatureImage(string $path): ?string
+    {
+        $disk = Storage::disk(SignatureMaster::DISK);
+        if ($path === '' || str_contains($path, '..') || ! $disk->exists($path)) {
+            return null;
+        }
+        $mime = $disk->mimeType($path);
+
+        return in_array($mime, ['image/png', 'image/jpeg'], true)
+            ? 'data:'.$mime.';base64,'.base64_encode($disk->get($path))
+            : null;
     }
 
     /** "07–09, 12 Sep 2026; 02 Oct 2026": days grouped by month, runs of three or more joined. */

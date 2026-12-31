@@ -99,7 +99,7 @@
                 @else
                 <div class="rep-note">Rates as per Duty Pay Settings: each role's rate on the day the duty was notified. Duties are pulled from Venue Allocation (frozen seating plans whose exam is over).</div>
                 @endif
-                @include('admin.coe.reports.partials.signatures', ['section' => 'Duty Pay', 'signs' => array_map(fn ($s) => [$s[0], $s[1], null], $signers)])
+                @include('admin.coe.reports.partials.signatures', ['section' => 'Duty Pay', 'signs' => array_map(fn ($s) => [$s[0], $s[1], null, $s[2] ?? null], $signers)])
             </div>
         </div>
     </section>

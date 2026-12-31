@@ -122,10 +122,16 @@
         <div style="margin-top: 8px; font-size: 10px; font-weight: bold;">Amount in words: {{ $amountInWords }}</div>
     @endif
     @if (! empty($signers ?? []))
-        <table style="width: 100%; margin-top: 50px; border-collapse: collapse; page-break-inside: avoid;">
+        <table style="width: 100%; margin-top: 16px; border-collapse: collapse; page-break-inside: avoid;">
             <tr>
                 @foreach ($signers as $s)
                     <td style="width: {{ floor(100 / count($signers)) }}%; text-align: center; vertical-align: top; padding: 0 12px; font-size: 10px;">
+                        {{-- DomPDF needs GD to draw a PNG / JPEG: without it, a blank line rather than a failed PDF. --}}
+                        @if (! empty($s[2]) && extension_loaded('gd'))
+                            <img src="{{ $s[2] }}" style="height: 34px; width: auto; max-width: 150px;">
+                        @else
+                            <div style="height: 34px;"></div>
+                        @endif
                         <div style="border-top: 1px solid #333; margin: 0 10px 4px;"></div>
                         <div style="font-weight: bold;">{{ $s[0] }}</div>
                         <div style="color: #555;">{{ $s[1] }}</div>

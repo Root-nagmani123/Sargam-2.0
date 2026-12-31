@@ -38,8 +38,10 @@ Each COE change gets a line here; the details live in its section below.
   - **Honorarium** (course, examination, duty type): invigilation sessions at the **role-wise** rate + answer
     scripts = approved (status 2 / 3), not-absent marks with `evaluated_by_faculty_pk` at the one Evaluation
     rate in force on the approved date. Category Faculty when a faculty_master row links the person.
-  - Signatories from Signature Master (UDC / AAO / COE, names only, blank line to sign; the shared
-    `signatures` partial skips "Digitally signed" when no date). PDF / Excel = Sargam master export with a closing (Grand) Total row (a `_total` row, not counted in Total Records); the PDF adds amount in words + the signatories (`renderMasterExport(..., $footer)`), Excel does not
+  - Signatories from Signature Master (UDC / AAO / COE): name + the row's signature image (data URI,
+    `DutyPayService::signers()` [name, role, image]; no row / file = a blank line to sign; the shared
+    `signatures` partial takes the image as a 4th item and skips "Digitally signed" when no date). The PDF
+    draws the image only when GD is loaded. PDF / Excel = Sargam master export with a closing (Grand) Total row (a `_total` row, not counted in Total Records); the PDF adds amount in words + the signatories (`renderMasterExport(..., $footer)`), Excel does not
     (`duty-pay/{page}/export/{format}`), Print = the sheet. Filters (Select2, caption + value as Figma) apply on change **without a page refresh** (`dpLoad()` fetches the page and swaps `#dpPage`, address kept in step; page scripts are delegated, `dp:loaded`); started on jQuery ready, after `custom.js`'s `$(".select2").select2()`, which otherwise wraps them in a second empty box. The design copies under Reports (Honorarium, Invigilation Duty Report, Duty Pay Settings) are **removed** (2026-12-31: `CoeReportController::REPORTS`, their views, and the menu rows by **migration `2026_12_31_000002_remove_duty_pay_pages_from_coe_reports_menus`**; `2026_12_21_000003` no longer makes them).
   Tests: `CoeDutyPayPagesTest`. Dev demo data: `php8.2 artisan db:seed --class=CoeDutyPayDummySeeder` (drive "DEMO Duty Pay – Mid-Term Exam", course 41; `->clean()` removes it).
 

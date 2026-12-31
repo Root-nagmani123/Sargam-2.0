@@ -349,4 +349,29 @@ class CoeDutyPayPagesTest extends TestCase
         $this->assertSame('Rupees One Lakh Fifty Thousand only', DutyPayService::amountInWords(150000));
         $this->assertSame('07–09, 12 Nov 2026; 02 Dec 2026', DutyPayService::dayList(['2026-11-12', '2026-11-07', '2026-11-08', '2026-11-09', '2026-12-02']));
     }
+
+    public function test_the_signatures_come_from_signature_master_on_the_page_and_the_pdf(): void
+    {
+        $this->grant();
+        $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=');
+        $path = 'coe/signatures/zz-duty-pay-test-'.uniqid().'.png';
+        \Illuminate\Support\Facades\Storage::disk('local')->put($path, $png);
+        try {
+            DB::table('coe_signature_master')->update(['active_inactive' => 2]);
+            DB::table('coe_signature_master')->insert(['designation_name' => 'UDC', 'person_name' => 'ZZ SIGNER', 'signature_path' => $path, 'active_inactive' => 1, 'created_date' => now()]);
+
+            $signers = $this->pay->signers();
+            $this->assertSame('ZZ SIGNER', $signers[0][0]);
+            $this->assertSame('data:image/png;base64,'.base64_encode($png), $signers[0][2]);
+            $this->assertNull($signers[1][2]); // no AAO row: a blank line
+
+            $this->actingAs($this->user)->get(route('admin.coe.duty-pay.invigilation-duty'))->assertOk()
+                ->assertSee('Signature of ZZ SIGNER', false);
+            if (extension_loaded('gd')) { // the PDF's LBSNAA logo needs GD (not in every CLI build here)
+                $this->actingAs($this->user)->get(route('admin.coe.duty-pay.export', ['page' => 'invigilation-duty', 'format' => 'pdf']))->assertOk();
+            }
+        } finally {
+            \Illuminate\Support\Facades\Storage::disk('local')->delete($path);
+        }
+    }
 }

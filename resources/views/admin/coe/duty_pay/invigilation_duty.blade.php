@@ -141,7 +141,7 @@
                         {{ $payCompletedOnly ? 'Only completed sessions are paid.' : '' }}
                         Rate per session as per Duty Pay Settings on the date the duty was notified.
                         @if (collect($report['rows'])->contains('mixed_rate', true)) * The rate changed during the month; the highest is shown, the amount uses each session's rate. @endif</div>
-                    @include('admin.coe.reports.partials.signatures', ['section' => 'Duty Pay', 'signs' => array_map(fn ($s) => [$s[0], $s[1], null], $signers)])
+                    @include('admin.coe.reports.partials.signatures', ['section' => 'Duty Pay', 'signs' => array_map(fn ($s) => [$s[0], $s[1], null, $s[2] ?? null], $signers)])
                 </div>
             </div>
         </section>
