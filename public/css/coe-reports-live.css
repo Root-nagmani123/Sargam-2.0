@@ -1,0 +1,41 @@
+/* COE → Reports, the live ones (.rep-sheet.rep-live: Director's Assessment Marks, Re-examination
+   Tabulation), on top of coe-reports.css, which the sample-data pages share and this leaves alone. */
+.coe-rep .rep-live .rep-table { outline: 1px solid var(--rep-ink); outline-offset: -1px; }
+
+.coe-rep .rep-live .rep-table td.rep-name { font-weight: 500 !important; }
+
+/* A real signature (Signature Master) keeps its shape; none = room to sign by hand. */
+.coe-rep .rep-live .rep-sign img.rep-sign-img { width: auto; max-width: 150px; height: 34px; object-fit: contain; }
+
+.coe-rep .rep-live .rep-sign .rep-sign-blank { height: 34px; }
+
+.coe-rep .rep-live .rep-sign hr { border-top: 1px solid var(--rep-ink) !important; }
+
+@media print {
+    .coe-rep .rep-print.rep-live { padding: 0; }
+    /* A long list runs over pages (its header repeats); a row or the signatures never split. */
+    .coe-rep .rep-live .rep-table tr,
+    .coe-rep .rep-live .rep-note,
+    .coe-rep .rep-live .rep-signs { break-inside: avoid; }
+}
+
+/* visibility leaves the hidden page its height, which prints blank pages after a short report:
+   take everything but the sheet and its ancestors out of the layout. */
+@supports selector(:has(*)) {
+    @media print {
+        body *:not(:has(.rep-live), .rep-live, .rep-live *) { display: none !important; }
+        html:has(.rep-live),
+        html:has(.rep-live) body,
+        body :has(.rep-live) {
+            display: block !important;
+            position: static !important;
+            height: auto !important;
+            min-height: 0 !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            overflow: visible !important;
+            transform: none !important;
+        }
+        .coe-rep .rep-print.rep-live { position: static; }
+    }
+}

@@ -1,76 +1,111 @@
 @extends('admin.coe.reports.layout')
 
-{{-- Figma sample data (design only); row totals and the course average are worked out here. --}}
+{{-- Live report (DirectorAssessmentReport), Figma 3916:33874. The PDF is director_assessment_pdf: keep the two in step. --}}
 @php
-    $components = ['ICT /15', 'Journaling /30', 'Physical Fitness & Sports /20', 'Extra-curricular /20', 'Peer Evaluation /10', 'Discipline /40', "Director's Overall /37.50"];
-    $ots = [ // [roll no, OT code, name, service, component marks]
-        ['FC101-014', 'A01', 'Ishita Rao', 'IAS', [12.5, 27, 17, 18, 8.5, 37, 33.5]],
-        ['FC101-017', 'A02', 'Aditya Sen', 'IPS', [10, 24, 18, 15, 7, 35, 29]],
-        ['FC101-005', 'A03', 'Vikram Joshi', 'IAS', [9.5, 23, 19, 14, 6.5, 34, 27.5]],
-        ['FC101-039', 'A04', 'Arjun Pillai', 'IAS', [13.5, 26, 16, 18, 9, 38, 34]],
-        ['FC101-044', 'A05', 'Kabir Malhotra', 'IAS', [12, 25, 18, 17, 7.5, 37, 31]],
-        ['FC101-006', 'B01', 'Rohan Das', 'IFS', [13, 26, 16, 17, 8, 36, 31.5]],
-        ['FC101-052', 'B02', 'Nikhil Reddy', 'IFS', [10.5, 24, 17, 16, 8, 35, 29.5]],
-        ['FC101-009', 'C01', 'Sana Qureshi', 'IRS (IT)', [11.5, 28, 15, 19, 9, 38, 32]],
-        ['FC101-112', 'D01', 'Tara Singh', 'IPS', [12, 27.5, 20, 16, 8, 37, 33]],
-        ['FC101-071', 'D02', 'Farhan Ali', 'IPS', [10, 25, 19, 15, 7, 36, 28]],
-        ['FC101-021', 'E01', 'Meera Nair', 'IA&AS', [11, 29, 14, 20, 8.5, 36, 30.5]],
-        ['FC101-063', 'F01', 'Priya Menon', 'IRS (C&IT)', [11, 28, 15, 18, 9, 39, 32.5]],
-    ];
-    $fmt = fn ($n) => number_format($n, 2);
-    $average = fn ($i) => array_sum(array_map(fn ($ot) => $i === null ? array_sum($ot[4]) : $ot[4][$i], $ots)) / count($ots);
+    use App\Services\COE\DirectorAssessmentReport as Report;
+    $query = array_filter(['course' => $coursePk, 'drive' => $driveId, 'service' => $service]);
 @endphp
 
-@section('report')
-    @include('admin.coe.reports.partials.toolbar', [
-        'filters' => [['Course', 'FC-101 · Foundation Course', 230], ['Examination', 'Final Examination · 2026', 210], ['Service', 'All', 110]],
-    ])
+@push('styles')
+<link rel="stylesheet" href="{{ asset('css/coe-reports-live.css') }}?v={{ @filemtime(public_path('css/coe-reports-live.css')) ?: time() }}">
+@endpush
 
-    <section class="rep-card">
-        @include('admin.coe.reports.partials.preview_head', ['chips' => [['Source: Result Compilation – Director Assessment', ''], [count($ots).' OTs evaluated', 'green']]])
-        <div class="rep-stage">
-            <div class="rep-sheet rep-print">
-                @include('admin.coe.reports.partials.letterhead', [
-                    'ref' => 'No. T-23020/4/2026-COE', 'date' => '14 Sep 2026',
-                    'heading' => "DIRECTOR'S ASSESSMENT MARKS",
-                    'sub' => 'FC-101 Foundation Course (2026 Batch) · Final Examination 2026',
-                ])
-                <table class="rep-table">
-                    <thead>
-                        <tr>
-                            <th class="ctr">#</th><th>Roll No.</th><th>OT Code</th><th>Officer Trainee</th><th>Service</th>
-                            @foreach ($components as $c)
-                                <th class="num">{{ $c }}</th>
-                            @endforeach
-                            <th class="num">Total /172.50</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach ($ots as [$roll, $code, $name, $service, $marks])
-                            <tr>
-                                <td class="ctr">{{ $loop->iteration }}</td><td class="text-nowrap">{{ $roll }}</td><td>{{ $code }}</td><td>{{ $name }}</td><td>{{ $service }}</td>
-                                @foreach ($marks as $m)
-                                    <td class="num">{{ $fmt($m) }}</td>
-                                @endforeach
-                                <td class="num strong">{{ $fmt(array_sum($marks)) }}</td>
-                            </tr>
-                        @endforeach
-                        <tr class="rep-total">
-                            <td colspan="5" class="text-end">Course average</td>
-                            @foreach ($components as $i => $c)
-                                <td class="num">{{ $fmt($average($i)) }}</td>
-                            @endforeach
-                            <td class="num">{{ $fmt($average(null)) }}</td>
-                        </tr>
-                    </tbody>
-                </table>
-                <div class="rep-note">Director's Assessment (B) is added to Total (A) /450 to arrive at Grand Total /622.50, and is weighted 3× for the President of India Gold Medal (3 × 172.50 = 517.50).</div>
-                @include('admin.coe.reports.partials.signatures', ['signs' => [
-                    ['Jane Doe', 'AAO (Training – Induction)', '14 Sep 2026'],
-                    ['Rahul Mehra', 'Course Coordinator, FC-101', '14 Sep 2026'],
-                    ['Kerry Anderson', 'Controller of Examinations', '14 Sep 2026'],
-                ]])
+@section('report')
+    <form class="rep-card rep-toolbar" method="GET" action="{{ route('admin.coe.reports.director-assessment') }}" id="repFilters">
+        <span class="rep-toolbar-label">Filter</span>
+        <label class="rep-filter" style="width: 230px">
+            <span>Course</span>
+            <select class="form-select" name="course" aria-label="Course" autocomplete="off">
+                @foreach ($courses as $pk => $name)
+                    <option value="{{ $pk }}" @selected($pk === $coursePk)>{{ $name }}</option>
+                @endforeach
+            </select>
+        </label>
+        <label class="rep-filter" style="width: 210px">
+            <span>Examination</span>
+            <select class="form-select" name="drive" aria-label="Examination" autocomplete="off">
+                @foreach ($drives as $id => $name)
+                    <option value="{{ $id }}" @selected($id === $driveId)>{{ $name }}</option>
+                @endforeach
+            </select>
+        </label>
+        <label class="rep-filter" style="width: 110px">
+            <span>Service</span>
+            <select class="form-select" name="service" aria-label="Service" autocomplete="off">
+                <option value="">All</option>
+                @foreach ($services as $name)
+                    <option value="{{ $name }}" @selected($name === $service)>{{ $name }}</option>
+                @endforeach
+            </select>
+        </label>
+        @if ($report)
+            <div class="rep-actions">
+                <a class="rep-btn" href="{{ route('admin.coe.reports.director-assessment.export', ['format' => 'pdf'] + $query) }}"><i class="bi bi-download" aria-hidden="true"></i>PDF</a>
+                <a class="rep-btn" href="{{ route('admin.coe.reports.director-assessment.export', ['format' => 'excel'] + $query) }}"><i class="bi bi-table" aria-hidden="true"></i>Excel</a>
+                <button type="button" class="rep-btn rep-btn--primary" data-rep-print><i class="bi bi-printer" aria-hidden="true"></i>Print</button>
             </div>
-        </div>
-    </section>
+        @endif
+    </form>
+
+    @if (! $report)
+        <section class="rep-card text-center text-muted py-5">No Director Assessment drive has been approved by a Course Coordinator yet.</section>
+    @else
+        <section class="rep-card">
+            @include('admin.coe.reports.partials.preview_head', ['chips' => array_filter([
+                ['Source: Result Compilation – Director Assessment', ''],
+                [count($report['rows']).' '.(count($report['rows']) === 1 ? 'OT' : 'OTs').' evaluated', 'green'],
+                $report['pending'] ? [$report['pending'].' pending, not listed', 'amber'] : null,
+            ])])
+            @include('admin.coe.reports.partials.live_unsigned', ['signatures' => $report['signatures']])
+            <div class="rep-stage">
+                <div class="rep-sheet rep-print rep-live">
+                    @include('admin.coe.reports.partials.letterhead', [
+                        'ref' => null, 'date' => $report['date'],
+                        'heading' => "DIRECTOR'S ASSESSMENT MARKS", 'sub' => $report['sub'],
+                    ])
+                    <table class="rep-table">
+                        <thead>
+                            <tr>
+                                <th class="ctr">#</th><th>Roll No.</th><th>OT Code</th><th>Officer Trainee</th><th>Service</th>
+                                @foreach ($report['columns'] as $c)
+                                    <th class="num">{{ $c['name'] }} {{ Report::max($c['max']) }}@if ($c['topic'] !== '')<span class="sub">{{ $c['topic'] }}</span>@endif</th>
+                                @endforeach
+                                <th class="num">Total {{ Report::max($report['max']) }}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @forelse ($report['rows'] as $r)
+                                <tr>
+                                    <td class="ctr">{{ $loop->iteration }}</td><td class="text-nowrap">{{ $r['roll'] }}</td><td>{{ $r['ot_code'] ?: '—' }}</td><td class="rep-name">{{ $r['name'] }}</td><td>{{ $r['service'] ?: '—' }}</td>
+                                    @foreach ($report['columns'] as $key => $c)
+                                        <td class="num">{{ Report::cell($r['marks'][$key] ?? null) }}</td>
+                                    @endforeach
+                                    <td class="num strong">{{ Report::cell($r['total']) }}</td>
+                                </tr>
+                            @empty
+                                <tr><td class="ctr" colspan="{{ count($report['columns']) + 6 }}">No OT has every mark of this examination approved yet.</td></tr>
+                            @endforelse
+                            @if ($report['rows'])
+                                <tr class="rep-total">
+                                    <td></td><td></td><td></td><td>{{ $report['average_label'] }}</td><td></td>
+                                    @foreach ($report['average']['marks'] as $m)
+                                        <td class="num">{{ Report::cell($m) }}</td>
+                                    @endforeach
+                                    <td class="num">{{ Report::cell($report['average']['total']) }}</td>
+                                </tr>
+                            @endif
+                        </tbody>
+                    </table>
+                    @if ($report['note'])
+                        <div class="rep-note">{{ $report['note'] }}</div>
+                    @endif
+                    @include('admin.coe.reports.partials.live_signatures', ['signatures' => $report['signatures']])
+                </div>
+            </div>
+        </section>
+    @endif
 @endsection
+
+@push('scripts')
+@include('admin.coe.reports.partials.live_filter_script')
+@endpush

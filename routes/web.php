@@ -2586,6 +2586,15 @@ Route::middleware(['auth'])->prefix('admin/coe')->name('admin.coe.')->group(func
     Route::middleware('menu.permission:coe_reports')->group(function () {
         Route::get('reports', [\App\Http\Controllers\Admin\COE\CoeReportController::class, 'index'])
             ->name('reports.index');
+        // Live reports, before the design pages of reports/{report}.
+        Route::get('reports/director-assessment', [\App\Http\Controllers\Admin\COE\DirectorAssessmentReportController::class, 'index'])
+            ->name('reports.director-assessment');
+        Route::get('reports/director-assessment/export/{format}', [\App\Http\Controllers\Admin\COE\DirectorAssessmentReportController::class, 'export'])
+            ->whereIn('format', ['pdf', 'excel'])->name('reports.director-assessment.export');
+        Route::get('reports/reexam-tabulation', [\App\Http\Controllers\Admin\COE\ReexamTabulationReportController::class, 'index'])
+            ->name('reports.reexam-tabulation');
+        Route::get('reports/reexam-tabulation/export/{format}', [\App\Http\Controllers\Admin\COE\ReexamTabulationReportController::class, 'export'])
+            ->whereIn('format', ['pdf', 'excel'])->name('reports.reexam-tabulation.export');
         Route::get('reports/{report}', [\App\Http\Controllers\Admin\COE\CoeReportController::class, 'show'])
             ->whereIn('report', array_keys(\App\Http\Controllers\Admin\COE\CoeReportController::REPORTS))
             ->name('reports.show');

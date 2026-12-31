@@ -1,64 +1,96 @@
 @extends('admin.coe.reports.layout')
 
-{{-- Figma sample data (design only). --}}
+{{-- Live report (ReexamTabulationReport), Figma 3916:34414. The PDF is reexam_tabulation_pdf: keep the two in step. --}}
 @php
-    $subjects = ['Pub. Admin. /90', 'Basic Eco. /90', 'Law /90', 'PCCI /60', 'IHC /60', 'MBS /60'];
-    $ots = [ // [roll no, OT code, name, service, [subject index => re-exam mark], main-exam mark, re-exam date, revised total, result]
-        ['FC101-017', 'A02', 'Aditya Sen', 'IPS', [2 => '58.00'], 'Law: 28.00', '22 Sep 2026', '309.00', 'PASS'],
-        ['FC101-005', 'A03', 'Vikram Joshi', 'IAS', [1 => '54.00'], 'Basic Eco.: 25.00', '22 Sep 2026', '297.00', 'PASS'],
-    ];
-    $passed = count(array_filter($ots, fn ($ot) => $ot[8] === 'PASS'));
+    use App\Services\COE\DirectorAssessmentReport as Format;
+    $query = array_filter(['course' => $coursePk, 'drive' => $driveId]);
 @endphp
 
-@section('report')
-    @include('admin.coe.reports.partials.toolbar', [
-        'filters' => [['Course', 'FC-101 · Foundation Course', 230], ['Examination', 'Re-examination · Sep 2026', 230]],
-    ])
+@push('styles')
+<link rel="stylesheet" href="{{ asset('css/coe-reports-live.css') }}?v={{ @filemtime(public_path('css/coe-reports-live.css')) ?: time() }}">
+@endpush
 
-    <section class="rep-card">
-        @include('admin.coe.reports.partials.preview_head', ['chips' => [['Source: Result Records & Marks Moderation', ''], ['Re-exam results locked', 'green']]])
-        <div class="rep-stage">
-            <div class="rep-sheet rep-print">
-                @include('admin.coe.reports.partials.letterhead', [
-                    'ref' => 'No. T-23020/5/2026-COE', 'date' => '24 Sep 2026',
-                    'heading' => 'RE-EXAMINATION TABULATION',
-                    'sub' => 'FC-101 Foundation Course (2026 Batch) · Re-examination held on 22 Sep 2026',
-                ])
-                <table class="rep-table">
-                    <thead>
-                        <tr>
-                            <th class="ctr">#</th><th>Roll No.</th><th>OT Code</th><th>Officer Trainee</th><th>Service</th>
-                            @foreach ($subjects as $s)
-                                <th class="num">{{ $s }}</th>
-                            @endforeach
-                            <th>Marks in main exam</th><th>Re-exam date</th><th class="num">Revised Total (A) /450</th><th class="ctr">Result</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach ($ots as [$roll, $code, $name, $service, $reexam, $main, $date, $total, $result])
-                            <tr>
-                                <td class="ctr">{{ $loop->iteration }}</td><td class="text-nowrap">{{ $roll }}</td><td>{{ $code }}</td><td>{{ $name }}</td><td>{{ $service }}</td>
-                                @foreach ($subjects as $i => $s)
-                                    <td @class(['num', 'rep-hl-amber' => isset($reexam[$i])])>{{ $reexam[$i] ?? '' }}</td>
-                                @endforeach
-                                <td>{{ $main }}</td><td>{{ $date }}</td><td class="num strong">{{ $total }}</td>
-                                <td class="ctr"><span class="rep-chip {{ $result === 'PASS' ? 'rep-chip--green' : 'rep-chip--red' }}">{{ $result }}</span></td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-                <div class="rep-pills">
-                    <span class="rep-chip">Appeared: {{ count($ots) }}</span>
-                    <span class="rep-chip rep-chip--green">Passed: {{ $passed }}</span>
-                    <span class="rep-chip rep-chip--grey">Failed: {{ count($ots) - $passed }}</span>
-                </div>
-                <div class="rep-note">Only re-examination subjects are filled; all other subjects retain main-examination marks (see Final Marks Tabulation, marked *). Eligibility: marks below 40% passing marks as per Service Passing Marks master.</div>
-                @include('admin.coe.reports.partials.signatures', ['signs' => [
-                    ['Kattey Peter', 'Upper Division Clerk (UDC)', '24 Sep 2026'],
-                    ['Jane Doe', 'Asst. Administrative Officer (AAO)', '24 Sep 2026'],
-                    ['Kerry Anderson', 'Controller of Examinations', '24 Sep 2026'],
-                ]])
+@section('report')
+    <form class="rep-card rep-toolbar" method="GET" action="{{ route('admin.coe.reports.reexam-tabulation') }}" id="repFilters">
+        <span class="rep-toolbar-label">Filter</span>
+        <label class="rep-filter" style="width: 230px">
+            <span>Course</span>
+            <select class="form-select" name="course" aria-label="Course" autocomplete="off">
+                @foreach ($courses as $pk => $name)
+                    <option value="{{ $pk }}" @selected($pk === $coursePk)>{{ $name }}</option>
+                @endforeach
+            </select>
+        </label>
+        <label class="rep-filter" style="width: 230px">
+            <span>Examination</span>
+            <select class="form-select" name="drive" aria-label="Examination" autocomplete="off">
+                @foreach ($drives as $id => $name)
+                    <option value="{{ $id }}" @selected($id === $driveId)>{{ $name }}</option>
+                @endforeach
+            </select>
+        </label>
+        @if ($report)
+            <div class="rep-actions">
+                <a class="rep-btn" href="{{ route('admin.coe.reports.reexam-tabulation.export', ['format' => 'pdf'] + $query) }}"><i class="bi bi-download" aria-hidden="true"></i>PDF</a>
+                <a class="rep-btn" href="{{ route('admin.coe.reports.reexam-tabulation.export', ['format' => 'excel'] + $query) }}"><i class="bi bi-table" aria-hidden="true"></i>Excel</a>
+                <button type="button" class="rep-btn rep-btn--primary" data-rep-print><i class="bi bi-printer" aria-hidden="true"></i>Print</button>
             </div>
-        </div>
-    </section>
+        @endif
+    </form>
+
+    @if (! $report)
+        <section class="rep-card text-center text-muted py-5">No re-exam has been approved by a Course Coordinator yet.</section>
+    @else
+        <section class="rep-card">
+            @include('admin.coe.reports.partials.preview_head', ['chips' => [
+                ['Source: Result Records & Marks Moderation', ''],
+                $report['pending'] ? [$report['pending'].' pending, not listed', 'amber'] : ['Re-exam results locked', 'green'],
+            ]])
+            @include('admin.coe.reports.partials.live_unsigned', ['signatures' => $report['signatures']])
+            <div class="rep-stage">
+                <div class="rep-sheet rep-print rep-live">
+                    @include('admin.coe.reports.partials.letterhead', [
+                        'ref' => null, 'date' => $report['date'], 'heading' => 'RE-EXAMINATION TABULATION', 'sub' => $report['sub'],
+                    ])
+                    <table class="rep-table">
+                        <thead>
+                            <tr>
+                                <th class="ctr">#</th><th>Roll No.</th><th>OT Code</th><th>Officer Trainee</th><th>Service</th>
+                                @foreach ($report['columns'] as $c)
+                                    <th class="num">{{ $c['name'] }} {{ Format::max($c['max']) }}@foreach ($c['topics'] as $topic)<span class="sub">{{ $topic }}</span>@endforeach</th>
+                                @endforeach
+                                <th>Marks in main exam</th><th>Re-exam date</th><th class="num">{{ $report['total_label'] }} {{ Format::max($report['max']) }}</th><th class="ctr">Result</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @forelse ($report['rows'] as $r)
+                                <tr>
+                                    <td class="ctr">{{ $loop->iteration }}</td><td class="text-nowrap">{{ $r['roll'] }}</td><td>{{ $r['ot_code'] ?: '—' }}</td><td class="rep-name">{{ $r['name'] }}</td><td>{{ $r['service'] ?: '—' }}</td>
+                                    @foreach ($report['columns'] as $pk => $c)
+                                        <td @class(['num', 'rep-hl-amber' => array_key_exists($pk, $r['cells'])])>{{ array_key_exists($pk, $r['cells']) ? Format::cell($r['cells'][$pk]) : '' }}</td>
+                                    @endforeach
+                                    <td>{{ $r['main'] }}</td><td>{{ $r['date'] }}</td><td class="num strong">{{ Format::cell($r['total']) }}</td>
+                                    <td class="ctr"><span class="rep-chip {{ $r['result'] === 'PASS' ? 'rep-chip--green' : 'rep-chip--red' }}">{{ $r['result'] }}</span></td>
+                                </tr>
+                            @empty
+                                <tr><td class="ctr" colspan="{{ count($report['columns']) + 9 }}">No OT has every mark of this re-examination approved yet.</td></tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                    <div class="rep-pills">
+                        @foreach ($report['counts'] as $label => $n)
+                            @continue($label === 'Absent' && $n === 0)
+                            <span class="rep-chip {{ ['Passed' => 'rep-chip--green', 'Failed' => 'rep-chip--grey', 'Absent' => 'rep-chip--amber'][$label] ?? '' }}">{{ $label }}: {{ $n }}</span>
+                        @endforeach
+                    </div>
+                    <div class="rep-note">{{ $report['note'] }}</div>
+                    @include('admin.coe.reports.partials.live_signatures', ['signatures' => $report['signatures']])
+                </div>
+            </div>
+        </section>
+    @endif
 @endsection
+
+@push('scripts')
+@include('admin.coe.reports.partials.live_filter_script')
+@endpush

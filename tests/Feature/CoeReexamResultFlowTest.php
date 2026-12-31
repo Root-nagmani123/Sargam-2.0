@@ -517,4 +517,74 @@ class CoeReexamResultFlowTest extends TestCase
         // Published: on Verified Marksheet with the main ones too.
         $this->actingAs($this->admin)->get(route('admin.coe.verified-marksheet.index'))->assertOk()->assertSee($row['number'])->assertSee('(Re-exam)');
     }
+
+    /* ───────────── Reports → Re-examination Tabulation (2026-12-30) ───────────── */
+
+    private function tabulation(): array
+    {
+        return $this->actingAs($this->admin)->get(route('admin.coe.reports.reexam-tabulation', ['course' => $this->drive->course_master_pk, 'drive' => $this->reexam->id]))
+            ->assertOk()->viewData('report');
+    }
+
+    public function test_the_tabulation_report_agrees_with_the_result_and_the_merit(): void
+    {
+        $this->assertSame([], $this->tabulation()['rows']);
+        $this->assertSame(2, $this->tabulation()['pending']);
+
+        $this->mark($this->reexam->id, $this->subjectA, $this->compX, $this->ots[0], 30);
+        $report = $this->tabulation();
+        $this->assertCount(1, $report['rows']);
+        $this->assertSame(1, $report['pending']);
+
+        $this->reexamMarksIn();
+        $report = $this->tabulation();
+        $this->assertSame(0, $report['pending']);
+        $this->assertSame([$this->subjectA, $this->subjectB], array_keys($report['columns']));
+        $this->assertSame(70.0, $report['max']);
+        $merit = collect($this->meritPage(['reexam' => $this->reexam->id])->viewData('rows'))->keyBy('roll');
+        $rows = collect($report['rows'])->keyBy('roll');
+        $this->assertEqualsCanonicalizing($merit->keys()->all(), $rows->keys()->all());
+        foreach ($rows as $roll => $row) {
+            $this->assertEquals($merit[$roll]['total_a'], $row['total']);
+            $this->assertSame(strtoupper($merit[$roll]['result']), $row['result']);
+        }
+
+        // Only the re-sat subject is filled; the main mark and the re-exam's day beside it.
+        $ot1 = $rows->firstWhere('result', 'PASS');
+        $this->assertSame([$this->subjectA => 30.0], $ot1['cells']);
+        $this->assertStringEndsWith(': 10.00', $ot1['main']);
+        $this->assertSame(now()->subDay()->format('d M Y'), $ot1['date']);
+        $this->assertSame(48.0, $ot1['total']);
+        $ot2 = $rows->firstWhere('result', 'FAIL');
+        $this->assertSame([$this->subjectB => 'AB'], $ot2['cells']);
+        $this->assertStringEndsWith(': AB', $ot2['main']);
+        $this->assertSame(40.0, $ot2['total']);
+        $this->assertSame(['Appeared' => 1, 'Absent' => 1, 'Passed' => 1, 'Failed' => 1], $report['counts']);
+    }
+
+    public function test_the_tabulation_report_uses_moderated_main_marks_and_never_totals_a_qualifying_paper(): void
+    {
+        $this->reexamMarksIn();
+        if (ResultMarksService::moderationEnabled()) {
+            DB::table('coe_evaluation_marks')->where('examination_drive_id', $this->drive->id)->where('subject_master_pk', $this->subjectB)
+                ->where('student_master_pk', $this->ots[0])->update(['moderated_marks' => 15]);
+            $this->assertSame(45.0, collect($this->tabulation()['rows'])->firstWhere('result', 'PASS')['total']);
+        }
+        DB::table('subject_master')->where('pk', $this->subjectB)->update(['subject_name' => 'Hindi']);
+        $report = $this->tabulation();
+        $this->assertSame('Hindi (Qualifying)', $report['columns'][$this->subjectB]['name']);
+        $this->assertSame(50.0, $report['max']);
+        $this->assertSame(30.0, collect($report['rows'])->firstWhere('result', 'PASS')['total']);
+    }
+
+    public function test_the_tabulation_report_downloads(): void
+    {
+        $this->reexamMarksIn();
+        $export = fn (string $format) => $this->actingAs($this->admin)
+            ->get(route('admin.coe.reports.reexam-tabulation.export', ['format' => $format, 'drive' => $this->reexam->id, 'course' => $this->drive->course_master_pk]))->assertOk();
+        $this->assertStringStartsWith('%PDF', $export('pdf')->getContent());
+        $cells = \PhpOffice\PhpSpreadsheet\IOFactory::load($export('excel')->baseResponse->getFile()->getPathname())->getActiveSheet()->toArray(null, true, false);
+        $this->assertSame(['Marks in main exam', 'Re-exam date', 'Revised Total (A) /70', 'Result'], array_slice($cells[5], -4));
+        $this->assertEqualsCanonicalizing(['PASS', 'FAIL'], [end($cells[6]), end($cells[7])]);
+    }
 }
