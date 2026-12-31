@@ -8,6 +8,41 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2026-12-30: Duty Pay: its own sidebar section, live from the COE module.** Figma "COE Duty Pay": Setup ›
+  COE › **Duty Pay** (after Reports): Duty Pay Settings, Invigilation Duty Report, Honorarium Report
+  (`admin/coe/duty-pay/…`, `CoeDutyPayController`, `DutyPayService`, views `admin/coe/duty_pay/`, permission
+  **`coe_duty_pay`**, no role granted; **migrations `2026_12_30_000002_add_coe_duty_pay_menus`,
+  `2026_12_30_000003_create_coe_duty_pay_tables`**). Decided with the user:
+  - **Rates** (`coe_duty_rates`): the per-session roles **are Venue Allocation's** (`DutyPayService::roles()` /
+    `invigilationRoles()` read `INVIGILATOR_ROLES`: same key, label, order; today Chief Invigilator / Assistant Invigilator / MTS),
+    so a role added there shows in the rate dropdown, filters and reports with no Duty Pay change. Plus **one** extra
+    role, **Evaluation (answer sheets)** (per script, every subject; Hindi evaluation dropped 2026-12-31), on while
+    `DutyPayService::WITH_EVALUATION = true` (false = Venue Allocation's roles only; saved rates kept). One Active per role; a new rate (effective after the current one) archives the old, which
+    keeps pricing duties dated before it; same effective date = the current rate corrected in place (any rate). Deactivate: no rate from that day
+    (duties price 0, flagged); earlier duties keep it. **Applicable to is read-only**, read from Venue Allocation's `INVIGILATOR_ROLES` (now public; Chief = its employee groups, Assistant / MTS = its designations; evaluation = the evaluating faculty; `DutyPayService::applicableTo()`), not picked per rate (`designation_pks` left unused) and no filter.
+  - **Payment rules** (`coe_duty_pay_rules`, saved on change): only "Pay only completed sessions" changes an
+    amount (else a "Per session (all notified)" rate pays upcoming sessions too); the others are stored only.
+  - **Session** = a person in a role in a room of a **frozen** seating plan (`coe_seat_plan_venue_invigilator_members`);
+    notified on = freeze date, priced at the rate in force then; **completed once the exam date has passed**
+    (no invigilator attendance exists; Cancel Duty already removes the person). Report: month (exam date) /
+    course / examination / role, grouped per person + role + course + examination; Upcoming / In progress / Completed.
+  - **Payment status** (Figma "Invigilation Duty Report › Payment status", `coe_duty_payments.status` 1 Paid / 2 Pending /
+    3 Unpaid, no row = **Not updated**; **migration `2026_12_31_000001_add_status_to_coe_duty_payments_table`**, also
+    `coe_duty_payment_logs`, one row per change): every person with an amount payable in the month (all courses; Course /
+    Examination / Duty role pick whose rows show) + a **Payment status** filter, KPI cards Total / Paid / Pending / Unpaid,
+    "N selected · Rs. X" bar with **Mark Paid** (payment date, mode `PAYMENT_MODES`, batch reference), **Mark Pending**
+    (bill / file no. sent to Accounts), **Mark Unpaid** (reason `UNPAID_REASONS` or typed), each with a confirmation
+    tick; a row's status chip / Update opens the same for one person. Any status may change to any other
+    (`setPaymentStatus()`, `POST duty-pay/invigilation-duty/payment-status`); Paid keeps the amount payable then (a
+    later change shows "now due"). Saves refresh the page in place (`dpDone` → `dpLoad`).
+  - **Honorarium** (course, examination, duty type): invigilation sessions at the **role-wise** rate + answer
+    scripts = approved (status 2 / 3), not-absent marks with `evaluated_by_faculty_pk` at the one Evaluation
+    rate in force on the approved date. Category Faculty when a faculty_master row links the person.
+  - Signatories from Signature Master (UDC / AAO / COE, names only, blank line to sign; the shared
+    `signatures` partial skips "Digitally signed" when no date). PDF / Excel = Sargam master export with a closing (Grand) Total row (a `_total` row, not counted in Total Records); the PDF adds amount in words + the signatories (`renderMasterExport(..., $footer)`), Excel does not
+    (`duty-pay/{page}/export/{format}`), Print = the sheet. Filters (Select2, caption + value as Figma) apply on change **without a page refresh** (`dpLoad()` fetches the page and swaps `#dpPage`, address kept in step; page scripts are delegated, `dp:loaded`); started on jQuery ready, after `custom.js`'s `$(".select2").select2()`, which otherwise wraps them in a second empty box. The design copies under Reports (Honorarium, Invigilation Duty Report, Duty Pay Settings) are **removed** (2026-12-31: `CoeReportController::REPORTS`, their views, and the menu rows by **migration `2026_12_31_000002_remove_duty_pay_pages_from_coe_reports_menus`**; `2026_12_21_000003` no longer makes them).
+  Tests: `CoeDutyPayPagesTest`. Dev demo data: `php8.2 artisan db:seed --class=CoeDutyPayDummySeeder` (drive "DEMO Duty Pay – Mid-Term Exam", course 41; `->clean()` removes it).
+
 - **2026-12-30: Result Entry (Faculty): OMR marks come by a button, Fetch OMR Marks.** Asked by the user:
   not on opening the page (replaces the pre-fill of 2026-11-23). The button is in the header, on Pending
   only and only when a component on the sheet has Evaluation Through = OMR (`hasOmr`). A click reads the

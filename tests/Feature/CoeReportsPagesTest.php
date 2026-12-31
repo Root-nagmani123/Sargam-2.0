@@ -47,7 +47,7 @@ class CoeReportsPagesTest extends TestCase
     public function test_without_coe_reports_every_page_is_refused(): void
     {
         $this->actingAs($this->user)->get(route('admin.coe.reports.index'))->assertForbidden();
-        $this->actingAs($this->user)->get(route('admin.coe.reports.show', 'honorarium'))->assertForbidden();
+        $this->actingAs($this->user)->get(route('admin.coe.reports.show', 'final-tabulation'))->assertForbidden();
     }
 
     public function test_every_report_page_renders(): void
@@ -56,7 +56,12 @@ class CoeReportsPagesTest extends TestCase
 
         $this->actingAs($this->user)->get(route('admin.coe.reports.index'))
             ->assertOk()->assertSee('COE Reports')->assertSee('Generate all (ZIP)')
-            ->assertSee(route('admin.coe.reports.show', 'invigilation-duty'));
+            ->assertSee(route('admin.coe.reports.show', 'final-tabulation'))
+            // The Duty Pay pages live in their own section now (Setup › COE › Duty Pay).
+            ->assertDontSee(route('admin.coe.reports.index').'/invigilation-duty');
+        foreach (['honorarium', 'invigilation-duty', 'duty-pay-settings'] as $gone) {
+            $this->actingAs($this->user)->get('/admin/coe/reports/'.$gone)->assertNotFound();
+        }
 
         foreach (CoeReportController::REPORTS as $slug => [$title]) {
             $this->actingAs($this->user)->get(route('admin.coe.reports.show', $slug))
@@ -71,10 +76,6 @@ class CoeReportsPagesTest extends TestCase
         $this->grant();
         $get = fn ($slug) => $this->actingAs($this->user)->get(route('admin.coe.reports.show', $slug));
 
-        $get('honorarium')->assertSee('8 persons · Rs. 10,280')->assertSee('Invigilation: 44 sessions · Rs. 8,800')
-            ->assertSee('Evaluation: 72 scripts · Rs. 1,080');
-        $get('invigilation-duty')->assertSee('Rs. 6,150')->assertSee('Partial')->assertSee('Absent')
-            ->assertSeeInOrder(['Total', '10', '35', '33', '6,150']);
         // Ranked on the summed Grand Total: Arjun 1994.00, Ishita 1965.00, Kabir 1911.00, Vikram 1836.50.
         $get('inter-se-seniority')->assertSeeInOrder(['Arjun Pillai', '1994.00', 'Ishita Rao', '1965.00', 'Kabir Malhotra', '1911.00', 'Vikram Joshi', '1836.50']);
     }

@@ -131,7 +131,10 @@ trait ExportsMasterGrid
         string $slug,
         ?string $filterLine,
         string $emptyText = 'Nothing to export',
-        string $orientation = 'portrait'
+        string $orientation = 'portrait',
+        // PDF only, optional: 'amountInWords' (a line under the table) and 'signers'
+        // ([[name, designation], …], a row of signature blocks). COE Duty Pay.
+        array $footer = []
     ): Response {
         $orientation = $orientation === 'landscape' ? 'landscape' : 'portrait';
         $exportDate = now()->format('d-m-Y h:i A');
@@ -168,7 +171,11 @@ trait ExportsMasterGrid
             'ip'     => request()->ip(),
         ]));
 
+        // A closing total row (an array with '_total', e.g. COE Duty Pay) is not a record.
+        $recordCount = $rows->reject(fn ($r) => is_array($r) && ! empty($r['_total']))->count();
+
         $payload = [
+            'recordCount' => $recordCount,
             'reportTitle' => $reportTitle,
             'columns'     => $columns,
             'rows'        => $rows,
@@ -176,6 +183,8 @@ trait ExportsMasterGrid
             'exportDate'  => $exportDate,
             'emptyText'   => $emptyText,
             'orientation' => $orientation,
+            'amountInWords' => $footer['amountInWords'] ?? null,
+            'signers'     => $footer['signers'] ?? [],
         ];
 
         if ($format === 'print') {
@@ -184,7 +193,7 @@ trait ExportsMasterGrid
 
         if ($format === 'excel') {
             return Excel::download(
-                new MasterGridExport($rows, $columns, $reportTitle, $exportDate, $filterLine),
+                new MasterGridExport($rows, $columns, $reportTitle, $exportDate, $filterLine, $recordCount),
                 $slug . '_' . $stamp . '.xlsx'
             );
         }
@@ -251,7 +260,7 @@ trait ExportsMasterGrid
         }
 
         $header  = array_values(array_map(fn ($col) => $col['heading'], $columns));
-        $csvBand = ExportCsvHeader::rows($reportTitle, $filterLine, $exportDate, $rows->count());
+        $csvBand = ExportCsvHeader::rows($reportTitle, $filterLine, $exportDate, $recordCount);
 
         return response()->streamDownload(function () use ($columns, $header, $rows, $csvBand) {
             $handle = fopen('php://output', 'w');

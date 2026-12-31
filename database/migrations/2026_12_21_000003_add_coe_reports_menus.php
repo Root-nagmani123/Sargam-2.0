@@ -14,7 +14,10 @@ use Spatie\Permission\PermissionRegistrar;
  *          ├─ Reports Home                admin/coe/reports
  *          ├─ Subject-wise Breakup of Marks  admin/coe/reports/subject-breakup
  *          ├─ …                           one row per CoeReportController::REPORTS, in the sidebar's order
- *          └─ Duty Pay Settings           admin/coe/reports/duty-pay-settings
+ *          └─ Inter se Seniority          admin/coe/reports/inter-se-seniority
+ *
+ * (Honorarium, Invigilation Duty Report and Duty Pay Settings moved to Setup › COE › Duty Pay,
+ * 2026_12_30_000002; 2026_12_31_000002 removes the rows this migration made before.)
  *
  * One permission, coe_reports, for the container and every page (the routes check it). No role
  * is granted it: Super Admin passes, others get it through Roles & Permissions.
@@ -41,10 +44,7 @@ return new class extends Migration
             ["Director's Assessment Marks", 'admin/coe/reports/director-assessment', 'description'],
             ['Re-examination Tabulation', 'admin/coe/reports/reexam-tabulation', 'description'],
             ['Awards & Medals', 'admin/coe/reports/awards-medals', 'description'],
-            ['Honorarium (Invigilation)', 'admin/coe/reports/honorarium', 'description'],
-            ['Invigilation Duty Report', 'admin/coe/reports/invigilation-duty', 'description'],
             ['Inter se Seniority', 'admin/coe/reports/inter-se-seniority', 'description'],
-            ['Duty Pay Settings', 'admin/coe/reports/duty-pay-settings', 'description'],
         ];
     }
 

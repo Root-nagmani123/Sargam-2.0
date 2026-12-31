@@ -2595,6 +2595,20 @@ Route::middleware(['auth'])->prefix('admin/coe')->name('admin.coe.')->group(func
             ->name('reports.show');
     });
 
+    // COE -> Duty Pay (Figma "COE Duty Pay"; its own sidebar section and permission)
+    Route::middleware('menu.permission:coe_duty_pay')->prefix('duty-pay')->name('duty-pay.')
+        ->controller(\App\Http\Controllers\Admin\COE\CoeDutyPayController::class)->group(function () {
+            Route::get('settings', 'settings')->name('settings');
+            Route::post('settings/rates', 'storeRate')->middleware('throttle:30,1')->name('rates.store');
+            Route::post('settings/rates/{rate}/deactivate', 'deactivateRate')->whereNumber('rate')->middleware('throttle:30,1')->name('rates.deactivate');
+            Route::post('settings/rules', 'saveRules')->middleware('throttle:30,1')->name('rules.save');
+            Route::get('invigilation-duty', 'invigilationDuty')->name('invigilation-duty');
+            Route::post('invigilation-duty/payment-status', 'paymentStatus')->middleware('throttle:30,1')->name('payment-status');
+            Route::get('honorarium', 'honorarium')->name('honorarium');
+            Route::get('{page}/export/{format}', 'export')->whereIn('page', ['invigilation-duty', 'honorarium'])
+                ->whereIn('format', ['excel', 'pdf'])->name('export');
+        });
+
     // COE -> Medal & Prize Management (design pages, Figma "Award Drives …" / "Section Nominations …")
     Route::middleware('menu.permission:coe_medal_prize')->group(function () {
         Route::get('medal-prize/award-drives', [\App\Http\Controllers\Admin\COE\MedalPrizeController::class, 'drives'])

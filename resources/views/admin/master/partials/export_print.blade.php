@@ -20,7 +20,7 @@
         'title'      => $reportTitle,
         'exportDate' => $exportDate,
         'filterLine' => $filterLine,
-        'total'      => $rows->count(),
+        'total'      => $recordCount ?? $rows->count(),
     ])
 
     {{-- Columns are already filtered to whatever is still ticked in the grid's

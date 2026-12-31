@@ -82,7 +82,7 @@ class VenueAllocationController extends Controller
      * Chief / Assistant rows saved before as a faculty (faculty_pk) are read through
      * faculty_master.employee_master_pk.
      */
-    private const INVIGILATOR_ROLES = [
+    public const INVIGILATOR_ROLES = [
         'chief' => ['label' => 'Chief Invigilator', 'max' => null, 'groups' => [1, 1004441159]],
         'assistant' => ['label' => 'Assistant Invigilator', 'max' => null, 'designations' => [1581299329, 1830666402, 1463984278]],
         'mts' => ['label' => 'MTS', 'max' => 1, 'designations' => [1053070059]],

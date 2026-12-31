@@ -88,7 +88,7 @@
     <div class="meta">
         @if(filled($filterLine)){{ $filterLine }} &nbsp;|&nbsp; @endif Generated: {{ $exportDate }}
     </div>
-    <div class="total">Total Records: {{ number_format($rows->count()) }}</div>
+    <div class="total">Total Records: {{ number_format($recordCount ?? $rows->count()) }}</div>
 
     {{-- Same resolved $columns as the CSV, Excel and print view. Keyed by column,
          never by position, so a hidden column drops cleanly from all four.
@@ -116,6 +116,24 @@
             @endforelse
         </tbody>
     </table>
+
+    {{-- Optional (COE Duty Pay): amount in words and the signatories, each with a line to sign on. --}}
+    @if (filled($amountInWords ?? null))
+        <div style="margin-top: 8px; font-size: 10px; font-weight: bold;">Amount in words: {{ $amountInWords }}</div>
+    @endif
+    @if (! empty($signers ?? []))
+        <table style="width: 100%; margin-top: 50px; border-collapse: collapse; page-break-inside: avoid;">
+            <tr>
+                @foreach ($signers as $s)
+                    <td style="width: {{ floor(100 / count($signers)) }}%; text-align: center; vertical-align: top; padding: 0 12px; font-size: 10px;">
+                        <div style="border-top: 1px solid #333; margin: 0 10px 4px;"></div>
+                        <div style="font-weight: bold;">{{ $s[0] }}</div>
+                        <div style="color: #555;">{{ $s[1] }}</div>
+                    </td>
+                @endforeach
+            </tr>
+        </table>
+    @endif
 
     <div class="foot">Sargam 2.0 · Master · Lal Bahadur Shastri National Academy of Administration</div>
     {{-- Page numbers are stamped onto every page from PHP by

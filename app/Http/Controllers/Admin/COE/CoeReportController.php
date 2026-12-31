@@ -9,6 +9,8 @@ use App\Http\Controllers\Controller;
  *
  * Live, on routes of their own: Director's Assessment Marks (DirectorAssessmentReportController)
  * and Re-examination Tabulation (ReexamTabulationReportController).
+ * The Duty Pay pages designed here (Honorarium, Invigilation Duty Report, Duty Pay Settings) live in
+ * their own section since 2026-12-30 (CoeDutyPayController); their copies here were removed.
  * The rest are design only for now: every page shows the Figma sample data (FC-101, Final Examination 2026),
  * written in its view; nothing is read from the database and PDF / Excel / Generate all do nothing.
  * shortcut: sample data in the views, replace each with its service when the report is wired.
@@ -29,13 +31,8 @@ class CoeReportController extends Controller
             'OTs who appeared in re-exam; only re-exam subjects are shown with Pass / Fail.', 'Result Records & Marks Moderation'],
         'awards-medals' => ['Awards & Medals', "List of prize winners computed from locked results (Merit & Ranking, Director's Assessment)", 'COE',
             'Prize winners as per award criteria, incl. President of India Gold Medal (A + 3×B, out of 967.50).', 'Merit & Ranking'],
-        'honorarium' => ['Honorarium (Invigilation)', 'Invigilation and evaluation duties performed by faculty and staff during the course', 'UDC · AAO · COE',
-            'Invigilation and evaluation duties of faculty & staff with rates and payable amount.', 'Venue Allocation · Duty roster'],
         'inter-se-seniority' => ['Inter se Seniority', 'Combined FC, Phase-I, District Training and Phase-II marks to fix inter se seniority within a service', 'COE',
             'FC, Phase-I, District Training and Phase-II marks combined to fix inter se seniority within a service.', 'FC + Phase-I + Phase-II results'],
-        'invigilation-duty' => ['Invigilation Duty Report', 'Staff who received an exam-duty notification – role, course, examination, duties completed in the month and pay as per Duty Pay Settings', 'UDC · AAO · COE',
-            'Month-wise duties of Chief Invigilators, Invigilators, Assistant Invigilators and MTS – course, exam, sessions completed and pay.', 'Duty notifications · Attendance · Duty Pay Settings'],
-        'duty-pay-settings' => ['Duty Pay Settings', 'Role-wise pay per exam-duty session for Chief Invigilator, Invigilator, Assistant Invigilator and MTS. Used by the Invigilation Duty Report and Honorarium.', null, null, null],
     ];
 
     public function index()

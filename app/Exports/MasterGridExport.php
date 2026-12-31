@@ -52,7 +52,9 @@ class MasterGridExport extends DefaultValueBinder implements
         private array $columns,
         private string $reportTitle,
         private string $exportDate,
-        private ?string $filterLine = null
+        private ?string $filterLine = null,
+        // Records in $rows, when a closing total row is not one (null = every row).
+        private ?int $recordCount = null
     ) {
     }
 
@@ -133,7 +135,7 @@ class MasterGridExport extends DefaultValueBinder implements
                 ]);
 
                 $sheet->mergeCells("A4:{$last}4");
-                $sheet->setCellValue('A4', 'Total Records: ' . $this->rows->count());
+                $sheet->setCellValue('A4', 'Total Records: ' . ($this->recordCount ?? $this->rows->count()));
                 $sheet->getStyle('A4')->applyFromArray([
                     'font'      => ['bold' => true, 'size' => 10, 'color' => ['rgb' => '003366']],
                     'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER],
