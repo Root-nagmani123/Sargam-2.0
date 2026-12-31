@@ -358,7 +358,10 @@ class CoeDutyPayPagesTest extends TestCase
         \Illuminate\Support\Facades\Storage::disk('local')->put($path, $png);
         try {
             DB::table('coe_signature_master')->update(['active_inactive' => 2]);
+            // Rows without an image, older and newer, lose to the one with an image.
+            DB::table('coe_signature_master')->insert(['designation_name' => 'UDC', 'person_name' => 'ZZ OLD', 'signature_path' => 'coe/signatures/zz-gone.png', 'active_inactive' => 1, 'created_date' => now()]);
             DB::table('coe_signature_master')->insert(['designation_name' => 'UDC', 'person_name' => 'ZZ SIGNER', 'signature_path' => $path, 'active_inactive' => 1, 'created_date' => now()]);
+            DB::table('coe_signature_master')->insert(['designation_name' => 'UPPER DIVISION CLERK', 'person_name' => 'ZZ NEW', 'signature_path' => '', 'active_inactive' => 1, 'created_date' => now()]);
 
             $signers = $this->pay->signers();
             $this->assertSame('ZZ SIGNER', $signers[0][0]);

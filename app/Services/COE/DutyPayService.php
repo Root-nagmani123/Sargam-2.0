@@ -702,13 +702,22 @@ class DutyPayService
      */
     public function signers(): array
     {
-        $rows = DB::table('coe_signature_master')->where('active_inactive', 1)->orderBy('pk')
+        // As the COE reports (ReportSignatures): newest Active row first. Of a designation's rows, one
+        // with a readable image wins, then the designation's own name (COE / COE-Incharge before the
+        // Deputy Director alias), then the newest.
+        $rows = DB::table('coe_signature_master')->where('active_inactive', 1)->orderByDesc('pk')
             ->get(['designation_name', 'person_name', 'signature_path']);
         $by = [];
         foreach ($rows as $r) {
             $as = MarksheetService::signatoryOf($r->designation_name);
-            if ($as && ! isset($by[$as])) {
-                $by[$as] = [trim((string) $r->person_name), self::signatureImage((string) $r->signature_path)];
+            if (! $as) {
+                continue;
+            }
+            $image = self::signatureImage((string) $r->signature_path);
+            $own = in_array(strtoupper(trim((string) $r->designation_name)), [$as, 'COE-INCHARGE'], true);
+            $score = ($image ? 2 : 0) + ($own ? 1 : 0);
+            if (! isset($by[$as]) || $score > $by[$as][2]) {
+                $by[$as] = [trim((string) $r->person_name), $image, $score];
             }
         }
 
@@ -719,17 +728,23 @@ class DutyPayService
         ];
     }
 
-    /** A Signature Master image (jpg / png on the private disk) as a data URI; null when missing. */
+    /** A Signature Master image (on the private disk) as a data URI, read as the COE reports read it; null when missing. */
     private static function signatureImage(string $path): ?string
     {
         $disk = Storage::disk(SignatureMaster::DISK);
         if ($path === '' || str_contains($path, '..') || ! $disk->exists($path)) {
             return null;
         }
-        $mime = $disk->mimeType($path);
+        $file = $disk->path($path);
+        $mime = function_exists('mime_content_type') ? (string) mime_content_type($file) : '';
+        if (! str_starts_with($mime, 'image/')) {
+            $mime = match (strtolower(pathinfo($path, PATHINFO_EXTENSION))) {
+                'png' => 'image/png', 'jpg', 'jpeg' => 'image/jpeg', default => '',
+            };
+        }
 
-        return in_array($mime, ['image/png', 'image/jpeg'], true)
-            ? 'data:'.$mime.';base64,'.base64_encode($disk->get($path))
+        return $mime !== '' && $mime !== 'image/svg+xml'
+            ? 'data:'.$mime.';base64,'.base64_encode((string) file_get_contents($file))
             : null;
     }
 
