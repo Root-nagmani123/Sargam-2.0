@@ -2593,6 +2593,9 @@ Route::middleware(['auth'])->prefix('admin/coe')->name('admin.coe.')->group(func
         Route::get('reports/{report}', [\App\Http\Controllers\Admin\COE\CoeReportController::class, 'show'])
             ->whereIn('report', array_keys(\App\Http\Controllers\Admin\COE\CoeReportController::REPORTS))
             ->name('reports.show');
+        Route::get('reports/{report}/export/{format}', [\App\Http\Controllers\Admin\COE\CoeReportController::class, 'export'])
+            ->whereIn('report', \App\Http\Controllers\Admin\COE\CoeReportController::LIVE)->whereIn('format', ['pdf', 'excel'])
+            ->middleware('throttle:20,1')->name('reports.export');
     });
 
     // COE -> Duty Pay (Figma "COE Duty Pay"; its own sidebar section and permission)

@@ -2,17 +2,28 @@
 
 namespace App\Http\Controllers\Admin\COE;
 
+use App\Exports\COE\CoeReportExport;
 use App\Http\Controllers\Controller;
+use App\Services\COE\CoeReportData;
+use App\Support\LogSafe;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
+use Maatwebsite\Excel\Facades\Excel;
+use Mpdf\Mpdf;
+use Mpdf\Output\Destination;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * COE → Reports (Figma "COE Reports", 2026-12-21): the Reports Home and one page per report.
  *
+ * Live here (LIVE, 2026-12-30): Subject-wise Breakup and Final Marks Tabulation read the database
+ * (CoeReportData) and download as PDF and Excel.
  * Live, on routes of their own: Director's Assessment Marks (DirectorAssessmentReportController)
  * and Re-examination Tabulation (ReexamTabulationReportController).
  * The Duty Pay pages designed here (Honorarium, Invigilation Duty Report, Duty Pay Settings) live in
  * their own section since 2026-12-30 (CoeDutyPayController); their copies here were removed.
- * The rest are design only for now: every page shows the Figma sample data (FC-101, Final Examination 2026),
- * written in its view; nothing is read from the database and PDF / Excel / Generate all do nothing.
+ * The rest are design only: Figma sample data (FC-101, Final Examination 2026) written in the view, and
+ * PDF / Excel / Generate all do nothing.
  * shortcut: sample data in the views, replace each with its service when the report is wired.
  */
 class CoeReportController extends Controller
@@ -20,9 +31,9 @@ class CoeReportController extends Controller
     /** slug => [menu / page title, subtitle, signed by, card text, data source]. Order = the cards'. */
     public const REPORTS = [
         'subject-breakup' => ['Subject-wise Breakup of Marks', 'Correlates with Subject Max Marks master and the Examination Drive schedule', 'COE',
-            'Max marks per subject with mid-term, final and concurrent components, schedule and mode of exam.', 'Subject Max Marks · Examination Drive'],
+            "All OTs in order of merit: marks per subject, Total (A), Director's Assessment (B), Grand Total, ICT, Hindi and Pass / Fail.", 'Merit & Ranking · Director Assessment'],
         'final-tabulation' => ['Final Marks Tabulation', 'Consolidated marks of all Officer Trainees in order of merit, signed by UDC, AAO and COE', 'UDC · AAO · COE',
-            "All OTs: Total (A) /450, Director's Assessment (B) /172.50, Grand Total /622.50, ICT & Hindi.", 'Result Compilation · Merit & Ranking'],
+            'All OTs: marks in every component of every subject, in order of merit.', 'Result Compilation · Merit & Ranking'],
         'final-marksheet' => ['Final Marksheet', 'Individual signed marksheet – correlates with Marksheet Generation and Verified Marksheet', 'COE',
             "Individual marksheet per OT with marksheet number and COE's digital signature.", 'Marksheet Generation · Verified Marksheet'],
         'director-assessment' => ["Director's Assessment Marks", "Component-wise Director's Assessment – correlates with Result Compilation › Evaluated Participants List", 'AAO (Trg.) · Course Coordinator · COE',
@@ -35,16 +46,143 @@ class CoeReportController extends Controller
             'FC, Phase-I, District Training and Phase-II marks combined to fix inter se seniority within a service.', 'FC + Phase-I + Phase-II results'],
     ];
 
+    /** Reports that read the database and download. */
+    public const LIVE = ['subject-breakup', 'final-tabulation'];
+
+    public function __construct(private CoeReportData $data)
+    {
+    }
+
     public function index()
     {
         return view('admin.coe.reports.index', ['reports' => self::REPORTS]);
     }
 
-    public function show(string $report)
+    /** ?course=<pk>&drive=<examination drive id>&service=<short name> (live reports only). */
+    public function show(Request $request, string $report)
     {
         abort_unless(isset(self::REPORTS[$report]), 404);
         [$title, $subtitle] = self::REPORTS[$report];
 
-        return view('admin.coe.reports.'.str_replace('-', '_', $report), compact('title', 'subtitle'));
+        return view('admin.coe.reports.'.str_replace('-', '_', $report),
+            compact('title', 'subtitle') + (in_array($report, self::LIVE, true) ? $this->live($request, $report) : []));
+    }
+
+    /** PDF / Excel of a live report, for the filters the page shows. */
+    public function export(Request $request, string $report, string $format): Response
+    {
+        abort_unless(in_array($report, self::LIVE, true) && in_array($format, ['pdf', 'excel'], true), 404);
+        $data = $this->live($request, $report);
+        abort_if($data['drive'] === null, 404);
+
+        // An export of personal data needs an audit record (as ExportsMasterGrid).
+        Log::info('COE report download', LogSafe::context([
+            'actor' => optional(auth()->user())->getKey(),
+            'report' => $report,
+            'format' => $format,
+            'drive' => (int) $data['drive']->id,
+            'service' => (string) ($data['service'] ?? ''),
+            'ip' => $request->ip(),
+        ]));
+
+        $title = self::REPORTS[$report][0];
+        $filename = str_replace(' ', '_', $title).'_'.$data['drive']->id;
+
+        return $format === 'pdf'
+            ? $this->pdf($report, $title, $data, $filename.'.pdf')
+            : Excel::download($this->sheet($report, $title, $data), $filename.'.xlsx');
+    }
+
+    /** @return array<string, mixed> the filters, the drive (null: no drive yet) and the report's data */
+    private function live(Request $request, string $report): array
+    {
+        $breakup = $report === 'subject-breakup';
+        $filters = $this->data->filters($request->integer('course') ?: null, $request->integer('drive') ?: null, ! $breakup);
+        $drive = $filters['drive'];
+        $out = [
+            'filters' => $filters,
+            'drive' => $drive,
+            'sub' => $drive ? $filters['courses'][$filters['course']].' · '.CoeReportData::driveName($drive) : '',
+        ];
+        if ($breakup) {
+            $data = $drive ? $this->data->breakup($drive)
+                : ['subjects' => [], 'maxA' => 0.0, 'maxB' => null, 'max' => 0.0, 'qualifying' => [], 'rows' => []];
+
+            return $out + $data + ['max_total' => $data['max']];
+        }
+        $service = $request->query('service');
+
+        return $out + ($drive ? $this->data->tabulation($drive, is_string($service) ? $service : null)
+            : ['groups' => [], 'rows' => [], 'services' => [], 'service' => null, 'locked' => 0, 'total' => 0]);
+    }
+
+    private function pdf(string $report, string $title, array $data, string $filename): Response
+    {
+        $tempDir = storage_path('app/mpdf-temp');
+        if (! is_dir($tempDir)) {
+            @mkdir($tempDir, 0775, true);
+        }
+        // Many component columns need the wider sheet.
+        $columns = array_sum(array_map(fn ($g) => count($g['columns']), $data['groups'] ?? []));
+        $mpdf = new Mpdf([
+            'mode' => 'utf-8',
+            'format' => $columns > 12 ? 'A3-L' : 'A4-L',
+            'tempDir' => $tempDir,
+            'autoScriptToLang' => true,
+            'autoLangToFont' => true,
+            'default_font' => 'dejavusans',
+            'margin_top' => 10, 'margin_bottom' => 14, 'margin_left' => 10, 'margin_right' => 10,
+        ]);
+        $mpdf->shrink_tables_to_fit = 3;
+        // One border style for every cell: much faster on a course of 600+ OTs.
+        $mpdf->simpleTables = true;
+        $mpdf->packTableData = true;
+        $mpdf->SetTitle($title);
+        $mpdf->SetAuthor('LBSNAA');
+        $mpdf->SetFooter('System-generated from Sargam 2.0||Page {PAGENO} of {nbpg}');
+        $mpdf->WriteHTML(view('admin.coe.reports.pdf', $data + compact('report', 'title'))->render());
+
+        return response($mpdf->Output('', Destination::STRING_RETURN), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+            'Cache-Control' => 'no-store, private, max-age=0',
+        ]);
+    }
+
+    private function sheet(string $report, string $title, array $data): CoeReportExport
+    {
+        $head = [[$title], [$data['sub'].(($data['service'] ?? null) ? ' · '.$data['service'] : '')]];
+        $rows = [];
+        if ($report === 'subject-breakup') {
+            $max = fn (string $name, ?float $m) => $name.($m === null ? '' : ' / '.CoeReportData::number($m));
+            $head[] = array_merge(['#', 'Roll No.', 'OT Code', 'Officer Trainee', 'Service'],
+                array_map(fn ($s) => $max($s['name'], $s['max']), array_values($data['subjects'])),
+                [$max('Total (A)', $data['maxA']), $max('Director Assessment', $data['maxB']), $max('Grand Total (A+B)', $data['max'])],
+                array_map($max, array_keys($data['qualifying']), array_values($data['qualifying'])), ['Pass']);
+            foreach ($data['rows'] as $i => $r) {
+                $rows[] = array_map(fn ($v) => $v ?? '—', array_merge([$i + 1, $r['roll'], $r['code'], $r['name'], $r['service']],
+                    array_map(fn ($key) => $r['subjects'][$key] ?? null, array_keys($data['subjects'])),
+                    [$r['total_a'], $r['director'], $r['grand']], array_values($r['qualifying']), [$r['result']]));
+            }
+
+            return new CoeReportExport($head, $rows);
+        }
+
+        $subjects = array_fill(0, 5, '');
+        $columns = ['#', 'Roll No.', 'OT Code', 'Officer Trainee', 'Service'];
+        $keys = [];
+        foreach ($data['groups'] as $group) {
+            foreach ($group['columns'] as $key => $label) {
+                $subjects[] = $key === array_key_first($group['columns']) ? $group['name'] : '';
+                $columns[] = $label;
+                $keys[] = $key;
+            }
+        }
+        foreach ($data['rows'] as $i => $r) {
+            $rows[] = array_merge([$i + 1, $r['roll'], $r['code'], $r['name'], $r['service']],
+                array_map(fn ($key) => $r['marks'][$key] ?? '—', $keys));
+        }
+
+        return new CoeReportExport([...$head, $subjects, $columns], $rows);
     }
 }

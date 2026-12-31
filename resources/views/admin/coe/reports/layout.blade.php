@@ -1,7 +1,8 @@
 @extends('admin.layouts.master')
 
 {{-- COE › Reports shell (Figma "COE Reports"): header card, then the page's @section('report').
-     Design only: PDF / Excel / Generate buttons ([data-rep-soon]) say so; Print prints .rep-print. --}}
+     Design-only reports: PDF / Excel / Generate buttons ([data-rep-soon]) say so. Live ones: a filter
+     ([data-rep-filter]) reloads the page with every filter's value. Print prints .rep-print. --}}
 
 @section('title', $title)
 
@@ -21,6 +22,12 @@
 
 @push('scripts')
 <script>
+document.addEventListener('change', function (e) {
+    if (! e.target.matches('[data-rep-filter]')) return;
+    var url = new URL(window.location.href);
+    document.querySelectorAll('[data-rep-filter]').forEach(function (el) { url.searchParams.set(el.name, el.value); });
+    window.location.assign(url);
+});
 document.addEventListener('click', function (e) {
     if (e.target.closest('[data-rep-print]')) {
         window.print();

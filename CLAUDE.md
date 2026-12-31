@@ -43,6 +43,21 @@ Each COE change gets a line here; the details live in its section below.
     (`duty-pay/{page}/export/{format}`), Print = the sheet. Filters (Select2, caption + value as Figma) apply on change **without a page refresh** (`dpLoad()` fetches the page and swaps `#dpPage`, address kept in step; page scripts are delegated, `dp:loaded`); started on jQuery ready, after `custom.js`'s `$(".select2").select2()`, which otherwise wraps them in a second empty box. The design copies under Reports (Honorarium, Invigilation Duty Report, Duty Pay Settings) are **removed** (2026-12-31: `CoeReportController::REPORTS`, their views, and the menu rows by **migration `2026_12_31_000002_remove_duty_pay_pages_from_coe_reports_menus`**; `2026_12_21_000003` no longer makes them).
   Tests: `CoeDutyPayPagesTest`. Dev demo data: `php8.2 artisan db:seed --class=CoeDutyPayDummySeeder` (drive "DEMO Duty Pay – Mid-Term Exam", course 41; `->clean()` removes it).
 
+- **2026-12-30: COE Reports: Subject-wise Breakup of Marks and Final Marks Tabulation read live data.** Asked by
+  the user, on the new Figma frames (4331:43941, 4331:44249); the other reports are still design only
+  (`CoeReportController::LIVE`). Data: `COE\CoeReportData` over Result Compilation (`courseSheets()`) and
+  `merit()`; Active and Closed main drives, re-exam marks never applied (no "Re-exam marks applied" chip).
+  Both list every OT; a mark not approved shows "—" and those OTs come last. **Breakup** (its exam schedule
+  table is gone): subject totals, Total (A), Director Assessment (B) = the course's Director's Assessment drives
+  summed as the marksheet does, Grand Total, ICT / Hindi ("NA" when the drive holds no such paper), Pass /
+  Fail. Its **order is on A + B**, so it can differ from Merit & Ranking, which ranks each drive on its own
+  marks; OTs not fully approved come last. The first column is "#", a running number, not the rank (user). OT Code on both is `student_master.generated_OT_code`, not the UPC. **Tabulation**: one column per component, Merit's order, Service
+  filter. Filters reload the page (`?course=&drive=&service=`). PDF (mPDF, A3 above 12 components) and Excel:
+  `GET reports/{report}/export/{pdf|excel}` (`reports.export`, permission `coe_reports`, logged "COE report
+  download"). The sidebar names it "Final Marks Tabulation (Component Wise)" (**migration
+  `2026_12_30_000002_rename_coe_final_marks_tabulation_menu`**, run on dev by `--path`; the page title stays).
+  Tests: `CoeReportsPagesTest`.
+
 - **2026-12-30: Result Entry (Faculty): OMR marks come by a button, Fetch OMR Marks.** Asked by the user:
   not on opening the page (replaces the pre-fill of 2026-11-23). The button is in the header, on Pending
   only and only when a component on the sheet has Evaluation Through = OMR (`hasOmr`). A click reads the

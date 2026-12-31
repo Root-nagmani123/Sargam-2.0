@@ -16,6 +16,9 @@
     color: var(--rep-ink);
 }
 
+/* Sidebar, on these pages only: long report names go to a second line (Figma) instead of being cut off. */
+#sidebar-setup .sidebar-google-style .sidebarmenu .collapse .sidebar-link { width: auto !important; }
+
 /* ── Cards on the page ── */
 .coe-rep .rep-card {
     background: #fff;
@@ -279,6 +282,30 @@
 
 .coe-rep .rep-grid-table .num { text-align: right; }
 
+/* Subject-wise Breakup and Final Marks Tabulation: the table is the sheet (Figma "Merit list table"). */
+.coe-rep .rep-sheet--table { padding: 0; border: 0; border-radius: 12px; width: max-content; min-width: 100%; overflow: hidden; }
+
+.coe-rep .rep-merit th { background: #e8e8e8; color: #323232; font-weight: 400 !important; line-height: 14px; padding: 8px 6px; max-width: 96px; vertical-align: middle; white-space: normal; }
+
+.coe-rep .rep-merit th[colspan] { max-width: none; }
+
+.coe-rep .rep-merit thead tr + tr th { border-top: 1px solid #a6a6a6; }
+
+.coe-rep .rep-merit td { background: #fff; color: #171717; border-bottom: 1px solid #e8e8e8; padding: 12px 6px; height: 58px; line-height: 18px; white-space: nowrap; }
+
+.coe-rep .rep-merit th:first-child,
+.coe-rep .rep-merit td:first-child { padding-left: 14px; }
+
+.coe-rep .rep-merit td b { font-weight: 600; }
+
+.coe-rep .rep-merit td small { font-size: 11px; line-height: 14px; color: #7c7c7c; }
+
+.coe-rep .rep-result { display: inline-block; padding: 4px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; line-height: 14px; }
+
+.coe-rep .rep-result--pass { background: #f0f4f0; color: #2a7a2a; }
+
+.coe-rep .rep-result--fail { background: #fff6d7; color: #eea800; }
+
 /* ── Final Marksheet: OT list + sheet ── */
 .coe-rep .rep-split { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 16px; align-items: start; }
 
@@ -327,5 +354,12 @@
     .coe-rep .rep-print,
     .coe-rep .rep-print * { visibility: visible; }
     .coe-rep .rep-print { position: absolute; inset: 0 auto auto 0; width: 100%; min-width: 0; border: 0; }
+    .coe-rep .rep-merit th,
+    .coe-rep .rep-merit td { padding: 4px 3px; height: auto; font-size: 9px !important; white-space: normal; }
+    /* Live reports: only the table takes room, so no blank page follows it. */
+    body:has(.rep-sheet--table) :not(:has(.rep-print)):not(.rep-print):not(.rep-print *) { display: none !important; }
+    body:has(.rep-sheet--table) :has(.rep-print) { margin: 0 !important; padding: 0 !important; min-height: 0 !important; height: auto !important; overflow: visible !important; }
+    .coe-rep .rep-sheet--table { position: static; border-radius: 0; overflow: visible; }
+    .coe-rep .rep-merit tr { break-inside: avoid; }
     @page { size: A4 landscape; margin: 10mm; }
 }
