@@ -50,6 +50,18 @@ Each COE change gets a line here; the details live in its section below.
   a Fail only there shows no "*". No migration. Tests:
   `CoeMarksheetTemplateFlowTest::test_a_failed_subject_is_starred_with_the_did_not_qualify_note`.
 
+- **2026-12-30: COE Reports: Re-examination Tabulation is live.** Course / Examination (re-exam drive) filters, PDF,
+  Excel, Print (`ReexamTabulationReport`, `ReexamTabulationReportController`). One row per OT whose re-exam result is
+  in; re-sat subjects show the re-exam's approved marks, main marks and Revised Total as Merit & Ranking's Re-exam
+  filter (moderated where saved). Signatures of both live reports: `ReportSignatures`. No migration. Rules:
+  `docs/coe-reports.md`. Tests: `CoeReexamResultFlowTest::test_the_tabulation_report_*`.
+
+- **2026-12-30: COE Reports: Director's Assessment Marks is live.** Was Figma sample data. Course / Examination /
+  Service filters, PDF, Excel, Print (`DirectorAssessmentReport`, `DirectorAssessmentReportController`). Marks =
+  Result Compilation's approved ones (not moderated, decided), only OTs with every mark approved; OT Code =
+  `generated_OT_code`, never the UPC; the three signatures come from Signature Master. No migration. Styles of the
+  live reports only: `coe-reports-live.css`. Mapping and rules: `docs/coe-reports.md`. Tests: `CoeDirectorAssessmentReportTest`.
+
 - **2026-12-29: Marksheets: View & Verify Selected opens any number of marksheets.** Tester (server): ticking a
   whole course gave Apache's "Request-URI Too Long", as every ticked OT was in the address (about 500 OTs fit in
   8190 characters). The ticked OTs are now posted as one comma-separated field `codes`

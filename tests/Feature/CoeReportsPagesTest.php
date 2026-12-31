@@ -71,7 +71,6 @@ class CoeReportsPagesTest extends TestCase
         $this->grant();
         $get = fn ($slug) => $this->actingAs($this->user)->get(route('admin.coe.reports.show', $slug));
 
-        $get('director-assessment')->assertSeeInOrder(['Course average', '11.38', '26.04', '17.00', '16.92', '8.00', '36.50', '31.00', '146.83']);
         $get('honorarium')->assertSee('8 persons · Rs. 10,280')->assertSee('Invigilation: 44 sessions · Rs. 8,800')
             ->assertSee('Evaluation: 72 scripts · Rs. 1,080');
         $get('invigilation-duty')->assertSee('Rs. 6,150')->assertSee('Partial')->assertSee('Absent')

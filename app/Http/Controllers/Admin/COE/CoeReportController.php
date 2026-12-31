@@ -7,7 +7,9 @@ use App\Http\Controllers\Controller;
 /**
  * COE → Reports (Figma "COE Reports", 2026-12-21): the Reports Home and one page per report.
  *
- * Design only for now: every page shows the Figma sample data (FC-101, Final Examination 2026),
+ * Live, on routes of their own: Director's Assessment Marks (DirectorAssessmentReportController)
+ * and Re-examination Tabulation (ReexamTabulationReportController).
+ * The rest are design only for now: every page shows the Figma sample data (FC-101, Final Examination 2026),
  * written in its view; nothing is read from the database and PDF / Excel / Generate all do nothing.
  * shortcut: sample data in the views, replace each with its service when the report is wired.
  */
