@@ -12,6 +12,8 @@ use Illuminate\Validation\ValidationException;
 use Modules\OtsMessMenu\DataTables\MessDailyMenuDataTable;
 use Modules\OtsMessMenu\Http\Requests\ReportFilterRequest;
 use Modules\OtsMessMenu\Http\Requests\SaveMenuRequest;
+use Modules\OtsMessMenu\Support\ActiveCourses;
+use Modules\OtsMessMenu\Support\DailyMenus;
 use Modules\OtsMessMenu\Support\MealSlots;
 use Modules\OtsMessMenu\Support\RecipeMaster;
 use Modules\OtsMessMenu\Support\RecipeNames;
@@ -23,12 +25,7 @@ class MenuController extends Controller
     public function index()
     {
         $today = now()->toDateString();
-        $courses = DB::table('course_master')
-            ->where(function ($query) use ($today) {
-                $query->whereNull('end_date')->orWhereDate('end_date', '>=', $today);
-            })
-            ->orderBy('course_name')
-            ->get(['pk', 'course_name']);
+        $courses = ActiveCourses::options();
 
         $meals = MealSlots::ALL;
         $menu = null;
@@ -37,8 +34,8 @@ class MenuController extends Controller
         $isCopy = false;
         $selectedCoursePk = null;
         $copiedFromDate = null;
-        $copyCourseEnded = false;
-        return view('otsmessmenu::index', compact('courses', 'today', 'meals', 'menu', 'recipesByMeal', 'isEditing', 'isCopy', 'selectedCoursePk', 'copiedFromDate', 'copyCourseEnded'));
+        $copyCourseInactive = false;
+        return view('otsmessmenu::index', compact('courses', 'today', 'meals', 'menu', 'recipesByMeal', 'isEditing', 'isCopy', 'selectedCoursePk', 'copiedFromDate', 'copyCourseInactive'));
     }
 
     public function store(SaveMenuRequest $request)
@@ -62,38 +59,35 @@ class MenuController extends Controller
         if ($menu->menu_date < $today) {
             return redirect()->route('mess-menu.listing')->with('error', 'Menus from previous dates cannot be edited.');
         }
-        $courses = DB::table('course_master')
-            ->where(function ($query) use ($today, $menu) {
-                $query->whereNull('end_date')->orWhereDate('end_date', '>=', $today)->orWhere('pk', $menu->course_master_pk);
-            })->orderBy('course_name')->get(['pk', 'course_name']);
+        $courses = ActiveCourses::options($menu->course_master_pk);
         $recipesByMeal = $this->recipesForMenu($menuId);
         $meals = MealSlots::ALL;
         $isEditing = true;
         $isCopy = false;
         $selectedCoursePk = $menu->course_master_pk;
         $copiedFromDate = null;
-        $copyCourseEnded = false;
-        return view('otsmessmenu::index', compact('courses', 'today', 'meals', 'menu', 'recipesByMeal', 'isEditing', 'isCopy', 'selectedCoursePk', 'copiedFromDate', 'copyCourseEnded'));
+        $copyCourseInactive = false;
+        return view('otsmessmenu::index', compact('courses', 'today', 'meals', 'menu', 'recipesByMeal', 'isEditing', 'isCopy', 'selectedCoursePk', 'copiedFromDate', 'copyCourseInactive'));
     }
 
     public function copy(int $menuId)
     {
         $source = DB::table('mess_daily_menus as m')
             ->join('course_master as c', 'c.pk', '=', 'm.course_master_pk')
-            ->where('m.pk', $menuId)->first(['m.course_master_pk', 'm.menu_date', 'c.end_date']);
+            ->where('m.pk', $menuId)->first(['m.course_master_pk', 'm.menu_date']);
         abort_if(! $source, 404);
 
         $today = now()->toDateString();
-        $courses = $this->coursesNotEnded()->get(['pk', 'course_name']);
-        $copyCourseEnded = $source->end_date !== null && $source->end_date < $today;
-        $selectedCoursePk = $copyCourseEnded ? null : $source->course_master_pk;
+        $courses = ActiveCourses::options();
+        $copyCourseInactive = ! $courses->contains('pk', $source->course_master_pk);
+        $selectedCoursePk = $copyCourseInactive ? null : $source->course_master_pk;
         $recipesByMeal = $this->recipesForMenu($menuId);
         $meals = MealSlots::ALL;
         $menu = null;
         $isEditing = false;
         $isCopy = true;
         $copiedFromDate = $source->menu_date;
-        return view('otsmessmenu::index', compact('courses', 'today', 'meals', 'menu', 'recipesByMeal', 'isEditing', 'isCopy', 'selectedCoursePk', 'copiedFromDate', 'copyCourseEnded'));
+        return view('otsmessmenu::index', compact('courses', 'today', 'meals', 'menu', 'recipesByMeal', 'isEditing', 'isCopy', 'selectedCoursePk', 'copiedFromDate', 'copyCourseInactive'));
     }
 
     public function update(SaveMenuRequest $request, int $menuId)
@@ -132,7 +126,7 @@ class MenuController extends Controller
 
     public function listing(MessDailyMenuDataTable $dataTable)
     {
-        $courses = $this->allCourses();
+        $courses = ActiveCourses::grouped();
         return $dataTable->render('otsmessmenu::listing', compact('courses'));
     }
 
@@ -334,6 +328,15 @@ class MenuController extends Controller
         return 'data:' . $mime . ';base64,' . base64_encode(file_get_contents($realPath));
     }
 
+    /** Today's menus for every course, whoever is viewing */
+    public function todayAll()
+    {
+        $today = now()->toDateString();
+        $menus = DailyMenus::forDate($today);
+
+        return view('otsmessmenu::today-all', compact('menus', 'today'));
+    }
+
     private function lockMenu(int $menuId): object
     {
         $menu = DB::table('mess_daily_menus')->where('pk', $menuId)->lockForUpdate()->first();
@@ -360,24 +363,5 @@ class MenuController extends Controller
             }
             throw $exception;
         }
-    }
-
-    private function coursesNotEnded()
-    {
-        $today = now()->toDateString();
-        return DB::table('course_master')
-            ->where(fn ($query) => $query->whereNull('end_date')->orWhereDate('end_date', '>=', $today))
-            ->orderBy('course_name');
-    }
-
-    private function allCourses()
-    {
-        $today = now()->toDateString();
-        $all = DB::table('course_master')->orderBy('course_name')->get(['pk', 'course_name', 'end_date']);
-
-        return [
-            'Active' => $all->filter(fn ($course) => $course->end_date === null || $course->end_date >= $today),
-            'Archive courses' => $all->filter(fn ($course) => $course->end_date !== null && $course->end_date < $today),
-        ];
     }
 }

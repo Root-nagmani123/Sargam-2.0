@@ -4,8 +4,13 @@
 @section('content')
 <div class="container-fluid">
     <x-breadcrum title="Daily Menu Listings" :showBack="false">
+        @can('mess-menu.view_feedback')
         <a class="btn btn-outline-primary" href="{{ route('mess-menu.feedback.average') }}"><i class="bi bi-bar-chart me-1"></i>Feedback average report</a>&emsp;
         <a class="btn btn-outline-secondary" href="{{ route('mess-menu.feedback.listing') }}"><i class="bi bi-chat-square-text me-1"></i>Feedback</a>&emsp;
+        @endcan
+        @can('mess-menu.view_recipe_report')
+        <a class="btn btn-outline-primary" href="{{ route('mess-menu.recipe-report') }}"><i class="bi bi-list-ol me-1"></i>Recipe report</a>&emsp;
+        @endcan
         <a class="btn btn-success" href="{{ route('mess-menu.index') }}"><i class="bi bi-plus-lg me-1"></i>Add daily menu</a>
     </x-breadcrum>
     <x-session_message />

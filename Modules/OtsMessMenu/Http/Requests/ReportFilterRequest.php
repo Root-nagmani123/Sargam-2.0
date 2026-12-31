@@ -20,4 +20,14 @@ class ReportFilterRequest extends FormRequest
             'date_to' => [$presence, 'date', 'after_or_equal:date_from'],
         ];
     }
+
+    /** The report's own unfiltered page; redirecting back could return to the same invalid URL forever. */
+    protected function getRedirectUrl()
+    {
+        return route(match (true) {
+            $this->routeIs('mess-menu.feedback.average*') => 'mess-menu.feedback.average',
+            $this->routeIs('mess-menu.feedback.*') => 'mess-menu.feedback.listing',
+            default => 'mess-menu.listing',
+        });
+    }
 }
