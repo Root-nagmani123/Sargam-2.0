@@ -29,9 +29,10 @@ class PeerReflectionFieldDataTable extends DataTable
     {
         return (new EloquentDataTable($query))
             ->addIndexColumn()
-            ->addColumn('course_name', fn ($row) => e($row->course_name ?: '-'))
-            ->addColumn('event_name', fn ($row) => e($row->event_name ?: '-'))
-            ->addColumn('field_label', fn ($row) => e($row->field_label ?: '-'))
+            // Plain text: Yajra escapes every column not in rawColumns().
+            ->addColumn('course_name', fn ($row) => $row->course_name ?: '-')
+            ->addColumn('event_name', fn ($row) => $row->event_name ?: '-')
+            ->addColumn('field_label', fn ($row) => $row->field_label ?: '-')
             ->addColumn('created_date', fn ($row) => optional($row->created_at)->format(self::DISPLAY_DATE) ?: '-')
             ->addColumn('status', function ($row) {
                 // Display only. The control lives in the Action column (doc §3b).

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Http\Controllers\Admin\PeerEvaluationController;
 use App\Models\PeerColumn;
+use App\Support\PeerEvaluationForm;
 use App\Support\PeerGroupSource;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\Request;
@@ -60,6 +61,11 @@ class PeerDistributeMarksPoolTest extends TestCase
                 'created_at' => now(), 'updated_at' => now(),
             ]);
         }
+
+        // No reflection questions: a required one would refuse these marks-only submissions.
+        DB::table('peer_reflection_fields')
+            ->whereIn('id', PeerEvaluationForm::reflectionFieldsFor($this->group)->pluck('id'))
+            ->update(['is_active' => 0]);
 
         $this->peers = DB::table('peer_group_members')->where('group_id', $groupId)
             ->where('id', '<>', $this->evaluator->id)->pluck('id')->all();

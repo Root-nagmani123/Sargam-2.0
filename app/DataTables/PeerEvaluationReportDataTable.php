@@ -160,9 +160,10 @@ class PeerEvaluationReportDataTable extends DataTable
 
                 return '<a href="' . e($url) . '" class="per-ot-link">' . e($name) . '</a>';
             })
-            ->addColumn('ot_code', fn ($row) => e($row->ot_code ?: '-'))
-            ->addColumn('course_name', fn ($row) => e($row->course_name ?: '-'))
-            ->addColumn('group_name', fn ($row) => e($row->group_name ?: '-'))
+            // Plain text: Yajra escapes every column not in rawColumns(), so e() here showed "&amp;".
+            ->addColumn('ot_code', fn ($row) => $row->ot_code ?: '-')
+            ->addColumn('course_name', fn ($row) => $row->course_name ?: '-')
+            ->addColumn('group_name', fn ($row) => $row->group_name ?: '-')
             ->addColumn('evaluators', fn ($row) => (int) ($row->evaluators_count ?? 0))
             ->addColumn('status', function ($row) {
                 $submitted = (int) ($row->has_submitted ?? 0) === 1;

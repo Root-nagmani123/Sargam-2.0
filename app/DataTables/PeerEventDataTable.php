@@ -60,8 +60,9 @@ class PeerEventDataTable extends DataTable
     {
         return (new EloquentDataTable($query))
             ->addIndexColumn()
-            ->addColumn('course_name', fn ($row) => e($row->course_name ?? '-'))
-            ->addColumn('event_name', fn ($row) => e($row->event_name ?? '-'))
+            // Plain text: Yajra escapes every column not in rawColumns().
+            ->addColumn('course_name', fn ($row) => $row->course_name ?? '-')
+            ->addColumn('event_name', fn ($row) => $row->event_name ?? '-')
             ->addColumn('created_date', fn ($row) => optional($row->created_at)->format(self::DISPLAY_DATE) ?: '-')
             ->addColumn('start_date_fmt', fn ($row) => optional($row->start_date)->format(self::DISPLAY_DATE) ?: '-')
             ->addColumn('end_date_fmt', fn ($row) => optional($row->end_date)->format(self::DISPLAY_DATE) ?: '-')

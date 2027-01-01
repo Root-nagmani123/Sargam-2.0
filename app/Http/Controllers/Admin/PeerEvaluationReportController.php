@@ -348,7 +348,16 @@ class PeerEvaluationReportController extends Controller
             'rows' => $rows,
             'averages' => $averages,
             'overallScore' => $allOveralls === [] ? null : array_sum($allOveralls) / count($allOveralls),
-            'submitted' => $rows !== [],
+            // Whether this OT submitted their OWN evaluation, as the grid's Status
+            // column means it - not whether anybody has scored them.
+            'submitted' => DB::table('peer_group_members')
+                ->join('user_credentials', fn ($join) => $join->whereRaw(PeerGroupSource::EVALUATOR_JOIN))
+                ->join('peer_scores', fn ($join) => $join
+                    ->on('peer_scores.evaluator_id', '=', 'user_credentials.pk')
+                    ->on('peer_scores.group_id', '=', 'peer_group_members.group_id'))
+                ->where('peer_group_members.id', $member->id)
+                ->where('peer_group_members.user_id', '<>', '')
+                ->exists(),
             'reflections' => $this->reflectionsOf($member),
         ];
     }
