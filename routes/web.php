@@ -116,7 +116,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
-Route::get('clear-cache', function () {
+Route::middleware(['auth', EnsureRoleAdmin::class])->get('clear-cache', function () {
     Artisan::call('cache:clear');
     Artisan::call('config:clear');
     Artisan::call('view:clear');
@@ -1375,7 +1375,7 @@ Route::get('/fc-front', function () {
 
 // routes/web.php (admin section)
 
-Route::prefix('admin')->group(function () {
+Route::middleware(['auth', EnsureMenuPermission::class.':memo_notice_template'])->prefix('admin')->group(function () {
     Route::get('/memo-notice', [MemoNoticeController::class, 'index'])->name('admin.memo-notice.index');
     Route::get('/memo-notice/create', [MemoNoticeController::class, 'create'])->name('admin.memo-notice.create');
     Route::post('/memo-notice', [MemoNoticeController::class, 'store'])->name('admin.memo-notice.store');
@@ -2128,7 +2128,7 @@ Route::middleware(['auth'])->prefix('admin/estate')->name('admin.estate.')->grou
         Route::get('migration-report/filter-options', [EstateController::class, 'getEstateMigrationReportFilterOptions'])->name('migration-report.filter-options');
     });
 });
-Route::get('/view-logs', [LogController::class, 'index']);
+Route::get('/view-logs', [LogController::class, 'index'])->middleware(['auth', EnsureRoleAdmin::class]);
 
 // Sidebar administration.
 //
