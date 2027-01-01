@@ -663,7 +663,8 @@ class EnrollementController extends Controller
         // For AJAX requests from DataTables - list participants of the user's courses
         if ($request->ajax() && $request->has('draw')) {
             // Universal search term from the table header search box
-            $searchTerm = trim((string) $request->input('search_term', ''));
+            $searchTerm = $request->input('search_term');
+            $searchTerm = is_string($searchTerm) ? trim($searchTerm) : '';
 
             $query = StudentMasterCourseMap::with([
                 'studentMaster.cadre',
@@ -772,7 +773,8 @@ class EnrollementController extends Controller
         $courseId = $request->input('course_id');
         $status = $request->input('status');
         $courseStatus = $request->input('course_status', 'active');
-        $searchTerm = trim((string) $request->input('search_term', ''));
+        $searchTerm = $request->input('search_term');
+        $searchTerm = is_string($searchTerm) ? trim($searchTerm) : '';
 
         // Courses matching the active/archived toggle (scoped to the user), so the
         // export is restricted to the same set of courses shown on screen.

@@ -79,6 +79,16 @@ class MyCourseParticipantAccessTest extends TestCase
         $this->assertParticipants(1, $user);
     }
 
+    public function test_a_search_sent_as_a_list_is_ignored(): void
+    {
+        $this->actingAs($this->staffWithoutRoles())->withSession(['user_roles' => []]);
+        $this->getJson(route('my.course.participant', ['draw' => 1, 'search_term' => ['x']]), ['X-Requested-With' => 'XMLHttpRequest'])->assertOk();
+
+        Excel::fake();
+        $this->get(route('my.course.participant.export', ['format' => 'xlsx', 'search_term' => ['x']]))->assertOk();
+        Excel::assertDownloaded('course_participants.xlsx');
+    }
+
     private function staffWithoutRoles(): User
     {
         return User::where('user_category', 'E')
