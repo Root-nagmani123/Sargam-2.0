@@ -78,6 +78,7 @@ class DirectorAssessmentService
      * slot (it opens with the drive's end date). Every other component stays the faculty's.
      * Results then count faculty marks + the Director's mark. Reloads the drives' componentMaps
      * (with the row) when it adds one. Idempotent; a failure is logged and never blocks a page.
+     * A re-exam gets none: the Director's Assessment has no re-exam, the main mark stands (2027-01-01).
      *
      * @template T of iterable<ExaminationDrive>
      * @param  T  $drives  loaded with ExaminationDrive::resultRelations()
@@ -94,7 +95,7 @@ class DirectorAssessmentService
                     ->where('examination_drive_id', $drive->id)->get(['subject_master_pk', 'source']);
                 $missing = $maps->reject(fn ($m) => $m->isDirectorRow())->pluck('subject_master_pk')->filter()->unique()
                     ->diff($maps->filter(fn ($m) => $m->isDirectorRow())->pluck('subject_master_pk'));
-                if ($missing->isEmpty()) {
+                if ($missing->isEmpty() || ReexamService::isReexamDrive((int) $drive->id)) {
                     continue;
                 }
                 $component = self::directorComponentPk();
@@ -114,7 +115,7 @@ class DirectorAssessmentService
                 }
                 $drive->unsetRelation('componentMaps');
                 $drive->load([
-                    'componentMaps' => fn ($q) => $q->withoutGlobalScope(ExaminationDriveComponentMap::HIDE_DIRECTOR),
+                    'componentMaps' => fn ($q) => $q->withDirectorRows(),
                     'componentMaps.component', 'componentMaps.subject', 'componentMaps.faculty',
                 ]);
             } catch (\Throwable $e) {
@@ -142,8 +143,8 @@ class DirectorAssessmentService
     {
         $out = [];
         $this->nextOpening = null;
-        // Re-exam drives too (2026-12-01): only their candidates are listed (mapped()).
-        foreach ($this->results->entryDrives(null, true) as $drive) {
+        // Main drives only: the Director's Assessment has no re-exam.
+        foreach ($this->results->entryDrives() as $drive) {
             foreach ($drive->componentMaps->sortBy('id') as $map) {
                 if (! ResultMarksService::isDirectorComponent($drive, $map)) {
                     continue;
@@ -398,19 +399,8 @@ class DirectorAssessmentService
      */
     private function mapped(ExaminationDrive $drive, int $subjectPk): array
     {
-        $mapped = array_filter($this->results->participants($drive), fn ($p) => ResultMarksService::isMapped($p, $subjectPk));
-        // A re-exam drive: only its candidates for the subject.
-        $id = (int) $drive->id;
-        if (! array_key_exists($id, $this->reexamCandidates)) {
-            $this->reexamCandidates[$id] = ReexamService::seatingBySubject($id);
-        }
-
-        return $this->reexamCandidates[$id] === null ? $mapped
-            : array_intersect_key($mapped, array_flip($this->reexamCandidates[$id][$subjectPk] ?? []));
+        return array_filter($this->results->participants($drive), fn ($p) => ResultMarksService::isMapped($p, $subjectPk));
     }
-
-    /** @var array<int, array<int, list<int>>|null> drive id => re-exam candidates per subject (null: not a re-exam) */
-    private array $reexamCandidates = [];
 
     /**
      * Director assessments not yet sent to COE on one Director component (Result Compilation's

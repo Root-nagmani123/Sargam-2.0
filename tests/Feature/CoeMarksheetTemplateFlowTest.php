@@ -183,8 +183,9 @@ class CoeMarksheetTemplateFlowTest extends TestCase
      * @param  string[]  $starred
      * @param  string[]  $plain
      * @param  string[]  $severalStarred
+     * @param  string[]  $severalPlain
      */
-    public function test_a_failed_subject_is_starred_with_the_did_not_qualify_note(string $course, array $starred, array $plain, array $severalStarred): void
+    public function test_a_failed_subject_is_starred_with_the_did_not_qualify_note(string $course, array $starred, array $plain, array $severalStarred, array $severalPlain): void
     {
         $this->fixture($course);
         [$one, $several, $pass] = $this->ots;
@@ -198,7 +199,7 @@ class CoeMarksheetTemplateFlowTest extends TestCase
         ]);
         // Y 10 / 30 is failed though the subject's total (50 / 80) is above 50%.
         $mark($this->drive->id, $maps[1], $one, 10);
-        // Both subjects and the Director's Assessment.
+        // Both subjects, and low in the Director's Assessment (not starred, 2027-01-01).
         $mark($this->drive->id, $maps[1], $several, 10);
         $mark($this->drive->id, $maps[2], $several, 5);
         $w = DB::table('examination_drive_component_maps')->where('examination_drive_id', $this->director->id)->where('source', 'Faculty')->first();
@@ -219,21 +220,62 @@ class CoeMarksheetTemplateFlowTest extends TestCase
             }
         };
         $check($one, $starred, $plain);
-        $check($several, $severalStarred, []);
+        $check($several, $severalStarred, $severalPlain);
         $page($pass)->assertDontSee('.00 *')->assertDontSee('Did not qualify');
         $this->get(route('admin.coe.marksheet.download', ['sheet' => $this->drive->id, 'ot' => $one]))->assertOk();
     }
 
-    /** Layout => course name, marks starred / plain for one failed subject, starred for several. */
+    /**
+     * The Director's Assessment counts in the total only (2027-01-01), however low its marks, the faculty's or the
+     * Director's: the marksheet stays Pass with no "*". A marksheet of its own shows "-", and no qualifying marks.
+     *
+     * @dataProvider layouts
+     */
+    public function test_the_director_assessment_neither_fails_nor_stars_a_marksheet(string $course, bool $ownSheet): void
+    {
+        $this->fixture($course);
+        $ot = $this->ots[0];
+        // W 10 / 50 from the faculty, 20 / 100 from the Director.
+        foreach ([40 => 10, 80 => 20] as $from => $to) {
+            DB::table('coe_evaluation_marks')->where(['examination_drive_id' => $this->director->id, 'student_master_pk' => $ot, 'marks' => $from])->update(['marks' => $to]);
+        }
+
+        // On a general course the Director drive has its own marksheet; else it is a line of the subject drive's.
+        $drive = $ownSheet ? $this->director : $this->drive;
+        $row = $this->rows()->where('sheet_key', (string) $drive->id)->firstWhere('code', (string) $ot);
+        $result = $ownSheet ? ResultMarksService::NO_RESULT : 'Pass';
+        $this->assertSame([$result, 30.0, $ownSheet ? 30.0 : 105.0], [$row['result'], $row['summary']['director']['obtained'], $row['grand']]);
+        $sheet = ['sheet' => $drive->id, 'ot' => $ot];
+        $page = $this->actingAs($this->admin)->get(route('admin.coe.marksheet.show', $sheet))
+            ->assertOk()->assertSee($ownSheet ? '20.00' : '30.00')->assertDontSee('.00 *')->assertDontSee('Did not qualify');
+        if ($ownSheet) {
+            $page->assertSee('Result: <strong>-</strong>', false)->assertDontSee('Qualifying marks is');
+            $this->get(route('admin.coe.marksheet.download', $sheet))->assertOk();
+            $this->get(route('admin.coe.marksheet-generation.index'))->assertOk();
+        }
+    }
+
+    /** Layout => course name, whether the Director drive has a marksheet of its own. */
+    public function layouts(): array
+    {
+        return [
+            'FC' => ['ZZ 999th Foundation Course', false],
+            'Phase-I' => ['ZZ IAS Professional Course Phase-I 2099 Batch', false],
+            'Phase-II' => ['ZZ Phase-II 2099', false],
+            'general' => ['ZZ Phase-III 2099', true],
+        ];
+    }
+
+    /** Layout => course name, marks starred / plain for one failed subject, then for several. */
     public function starredLayouts(): array
     {
         return [
-            'FC' => ['ZZ 999th Foundation Course', ['50.00'], ['15.00', '65.00', '120.00'], ['50.00', '5.00', '90.00']],
-            'Phase-I' => ['ZZ IAS Professional Course Phase-I 2099 Batch', ['50.00'], ['15.00', '65.00', '120.00'], ['50.00', '5.00', '90.00']],
+            'FC' => ['ZZ 999th Foundation Course', ['50.00'], ['15.00', '65.00', '120.00'], ['50.00', '5.00'], ['90.00']],
+            'Phase-I' => ['ZZ IAS Professional Course Phase-I 2099 Batch', ['50.00'], ['15.00', '65.00', '120.00'], ['50.00', '5.00'], ['90.00']],
             // Phase-II: District Training (subject total) and Academy Assessment (Director).
-            'Phase-II' => ['ZZ Phase-II 2099', ['65.00'], ['120.00'], ['55.00', '90.00']],
+            'Phase-II' => ['ZZ Phase-II 2099', ['65.00'], ['120.00'], ['55.00'], ['90.00']],
             // General: beside the component; the Director drive has its own marksheet.
-            'general' => ['ZZ Phase-III 2099', ['10.00'], ['40.00', '15.00', '65.00'], ['10.00', '5.00']],
+            'general' => ['ZZ Phase-III 2099', ['10.00'], ['40.00', '15.00', '65.00'], ['10.00', '5.00'], []],
         ];
     }
 

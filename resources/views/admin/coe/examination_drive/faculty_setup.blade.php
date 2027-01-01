@@ -201,10 +201,12 @@
             <span class="fedc-info-value">{{ $subjectTabs[$subjectPk] ?? '—' }}</span>
         </div>
         {{-- No Service on a drive: each OT's own service decides the percentage. --}}
-        <div class="fedc-info-item">
-            <span class="fedc-info-label">Passing Marks</span>
-            <span class="fedc-info-value">50% of Max Marks <small class="d-block text-muted">Bhutan (RBCS, RBFoS, RBPS): 25%</small></span>
-        </div>
+        @if ($drive['shows_passing'])
+            <div class="fedc-info-item">
+                <span class="fedc-info-label">Passing Marks</span>
+                <span class="fedc-info-value">50% of Max Marks <small class="d-block text-muted">Bhutan (RBCS, RBFoS, RBPS): 25%</small></span>
+            </div>
+        @endif
     </div>
 
     @if ($limits['subject_max'] === null)

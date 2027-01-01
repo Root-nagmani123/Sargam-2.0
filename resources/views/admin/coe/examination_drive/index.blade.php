@@ -295,7 +295,7 @@
 
                     {{-- Director Assessment: no Subject / Faculty mapping (the Training Section sets it up). --}}
                     <div id="edcDirectorNote" class="alert alert-info py-2 small d-none" role="note">
-                        A Director Assessment drive has no Subject and Faculty Mapping. Once it is released
+                        A course can have only one Director Assessment drive. It has no Subject and Faculty Mapping. Once it is released
                         (Active), the Training Section is notified and sets it up: subjects, components, and
                         the faculty with their OTs. It then goes to the Course Coordinator for approval.
                     </div>

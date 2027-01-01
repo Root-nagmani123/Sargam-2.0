@@ -240,6 +240,7 @@ body .select2-container--default .va-inv-dd--multi .select2-results__option--hig
                             @php $isFrozen = $row['status'] === 'Frozen'; @endphp
                             <tr data-coe-id="{{ $row['id'] }}"
                                 data-va-status="{{ $row['status'] }}"
+                                data-va-course="{{ $row['course'] }}"
                                 data-va-view-url="{{ route('admin.coe.venue-allocation.show', $row['id']) }}"
                                 data-va-edit-url="{{ route('admin.coe.venue-allocation.edit', $row['id']) }}"
                                 data-va-freeze-url="{{ route('admin.coe.venue-allocation.freeze', $row['id']) }}"
@@ -469,7 +470,9 @@ $(function () {
         order: [[COL.course, 'asc']],
         noSort: [COL.sno, COL.action],
         exclude: [COL.action],
-        filters: { '#vaFilterDrive': COL.drive, '#vaFilterCourse': COL.course, '#vaFilterCategory': COL.cat, '#vaFilterSubject': COL.subj, '#vaFilterComponent': COL.comp },
+        // The course cell also names the batch, so the filter reads the course from the row.
+        rowFilters: { '#vaFilterCourse': 'va-course' },
+        filters: { '#vaFilterDrive': COL.drive, '#vaFilterCategory': COL.cat, '#vaFilterSubject': COL.subj, '#vaFilterComponent': COL.comp },
         reset: '#vaResetFilters',
         download: '#vaDownloadBtn',
         print: '#vaPrintBtn',
@@ -490,7 +493,7 @@ $(function () {
         onConfirm: function ($row) {
             $.ajax({ url: $row.attr('data-va-delete-url'), method: 'DELETE', headers: { 'X-CSRF-TOKEN': CSRF } })
                 .done(function (r) {
-                    Swal.fire({ icon: 'success', title: 'Deleted', text: r.message }).then(function () { location.reload(); });
+                    Swal.fire({ icon: 'success', title: 'Deleted', text: r.message }).then(CoeGrid.reload);
                 })
                 .fail(function (xhr) { fail(xhr, 'The room could not be removed.'); });
         }
@@ -784,7 +787,7 @@ $(function () {
             .done(function (r) {
                 bootstrap.Modal.getOrCreateInstance($invModal[0]).hide();
                 // Reload: rooms that now have (or no longer have) invigilators show Add / Edit accordingly.
-                Swal.fire({ icon: 'success', title: 'Saved', text: r.message }).then(function () { location.reload(); });
+                Swal.fire({ icon: 'success', title: 'Saved', text: r.message }).then(CoeGrid.reload);
             })
             .fail(function (xhr) {
                 var errors = (xhr.responseJSON || {}).errors;
@@ -816,7 +819,7 @@ $(function () {
             if (!res.isConfirmed) { return; }
             $.ajax({ url: $row.attr('data-va-freeze-url'), method: 'POST', headers: { 'X-CSRF-TOKEN': CSRF } })
                 .done(function (r) {
-                    Swal.fire({ icon: 'success', title: 'Frozen', text: r.message }).then(function () { location.reload(); });
+                    Swal.fire({ icon: 'success', title: 'Frozen', text: r.message }).then(CoeGrid.reload);
                 })
                 .fail(function (xhr) { fail(xhr, 'The plan could not be frozen.'); });
         });
@@ -835,7 +838,7 @@ $(function () {
             if (!res.isConfirmed) { return; }
             $.ajax({ url: $row.attr('data-va-unfreeze-url'), method: 'POST', headers: { 'X-CSRF-TOKEN': CSRF } })
                 .done(function (r) {
-                    Swal.fire({ icon: 'success', title: 'Unfrozen', text: r.message }).then(function () { location.reload(); });
+                    Swal.fire({ icon: 'success', title: 'Unfrozen', text: r.message }).then(CoeGrid.reload);
                 })
                 .fail(function (xhr) { fail(xhr, 'The plan could not be unfrozen.'); });
         });

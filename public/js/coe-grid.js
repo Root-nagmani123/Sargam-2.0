@@ -16,6 +16,7 @@
  *       rowFilters: { '#sel': 'service' },    // select -> <tr data-*> (no column needed)
  *       snoCol: 0,                            // S. No. column (default 0)
  *       rowCheck: '.qp-row-check',            // optional: export only ticked rows, if any
+ *       keep: ['#qpFilterOwn'],               // optional: filters the page handles itself, for reload()
  *       reset: '#qpResetFilters',
  *       download: '#qpDownloadBtn', print: '#qpPrintBtn',
  *       pdf: '#qpDownloadPdf',                // optional: PDF of the same rows/columns
@@ -25,12 +26,69 @@
  *       colvisGrid: '#qpColumnToggleGrid', colvisKey: 'coeMyQuestionPaper:hiddenColumns:v1',
  *       empty: { title: '…', text: '…' }
  *   });
+ *
+ *   CoeGrid.reload();                         // after an action on a row: reload, filters kept
  */
 (function (window, $) {
     'use strict';
 
     /* table id => its rowFilters, read by that table's one ext.search function (see init). */
     var ROW_FILTERS = {};
+
+    /* ── Reload after an action on a row (Freeze, Unfreeze, Delete …) ─────────
+       Filters, search, sort and page live in the browser only, so a plain reload dropped
+       them (tester 2027-01-01: "After freezing applied filter got reset"). reload() notes
+       them for this tab and the page's next init() puts them back, once: an ordinary
+       visit or refresh still opens clean. */
+    var GRIDS = {};            // table selector => { dt, selects } on this page
+    var KEPT_MS = 60000;       // a slow reload, not a later visit
+
+    function keptKey(table) {
+        return 'coeGrid:kept:' + window.location.pathname + window.location.search + table;
+    }
+
+    function reload() {
+        Object.keys(GRIDS).forEach(function (table) {
+            var dt = GRIDS[table].dt;
+            var kept = { at: Date.now(), selects: {}, search: dt.search(), order: dt.order(),
+                columns: dt.columns().count(), length: dt.page.len(), page: dt.page() };
+            GRIDS[table].selects.forEach(function (sel) {
+                var $sel = $(sel);
+                if ($sel.val()) { kept.selects[sel] = { value: $sel.val(), text: $sel.find('option:selected').text().trim() }; }
+            });
+            try { sessionStorage.setItem(keptKey(table), JSON.stringify(kept)); } catch (e) { /* noop */ }
+        });
+        window.location.reload();
+    }
+
+    function takeKept(table) {
+        try {
+            var kept = JSON.parse(sessionStorage.getItem(keptKey(table)) || 'null');
+            sessionStorage.removeItem(keptKey(table));
+            return kept && Date.now() - kept.at < KEPT_MS ? kept : null;
+        } catch (e) { return null; }
+    }
+
+    function putBack(o, dt, kept) {
+        Object.keys(kept.selects).forEach(function (sel) {
+            var $sel = $(sel);
+            var want = kept.selects[sel];
+            // The action may have taken its last row away, so the page no longer offers it: it stays applied.
+            if (!$sel.find('option').filter(function () { return this.value === want.value; }).length) {
+                $sel.append(new Option(want.text, want.value));
+            }
+            $sel.val(want.value).trigger('change');
+        });
+        if (kept.search) {
+            dt.search(kept.search);
+            $(o.searchSlot).removeClass('d-none').find('input').val(kept.search);
+            $(o.searchToggle).attr('aria-expanded', 'true');
+        }
+        if (kept.columns === dt.columns().count()) { dt.order(kept.order); }
+        dt.page.len(kept.length).draw();
+        var pages = dt.page.info().pages;
+        if (kept.page && pages) { dt.page(Math.min(kept.page, pages - 1)).draw('page'); }
+    }
 
     function emptyState(icon, title, text) {
         return '<div class="coe-empty"><i class="bi ' + icon + ' d-block mb-2" aria-hidden="true"></i>' +
@@ -380,8 +438,9 @@
             $sel.on('change', function () { dt.ajax.reload(); });
         });
 
+        var selects = Object.keys(filters).concat(Object.keys(rowFilters), Object.keys(serverFilters));
         $(o.reset).on('click', function () {
-            $(Object.keys(filters).concat(Object.keys(rowFilters), Object.keys(serverFilters)).join(',')).val('').trigger('change.select2');
+            $(selects.join(',')).val('').trigger('change.select2');
             dt.search('').columns().search('').draw();
             $(o.searchSlot).find('input').val('');
         });
@@ -432,6 +491,11 @@
                     .append($('<span></span>').text(title))
             ).appendTo($grid);
         });
+
+        GRIDS[o.table] = { dt: dt, selects: selects.concat(o.keep || []) };
+        var kept = takeKept(o.table);
+        // After the page's own ready handler: its filters (o.keep) are bound by then.
+        if (kept) { setTimeout(function () { putBack(o, dt, kept); }, 0); }
 
         return dt;
     }
@@ -1443,7 +1507,7 @@
     window.CoeGrid = {
         simpleMaster: simpleMaster,
         simpleMasterServerSide: simpleMasterServerSide,
-        confirmStatus: confirmStatus, init: init, upload: upload, dropzone: dropzone, freeze: freeze, confirmDelete: confirmDelete,
+        confirmStatus: confirmStatus, init: init, reload: reload, upload: upload, dropzone: dropzone, freeze: freeze, confirmDelete: confirmDelete,
         confirm: confirmDelete };
 
     /* Toolbar filters (Select2): the box is narrow (150px) but the open list grows to its

@@ -80,8 +80,8 @@ class ExaminationDrive extends Model
 
     /**
      * Eager loads for the results side: componentMaps WITH the Director Assessment row the
-     * global scope hides elsewhere (ExaminationDriveComponentMap::DIRECTOR_SOURCE), plus
-     * what every results screen reads.
+     * global scope hides elsewhere (ExaminationDriveComponentMap::scopeWithDirectorRows; a
+     * re-exam has none), plus what every results screen reads.
      *
      * @return array<int|string, mixed>
      */
@@ -89,7 +89,7 @@ class ExaminationDrive extends Model
     {
         return [
             'course', 'examinationType', 'facultyMaps.faculty',
-            'componentMaps' => fn ($q) => $q->withoutGlobalScope(ExaminationDriveComponentMap::HIDE_DIRECTOR),
+            'componentMaps' => fn ($q) => $q->withDirectorRows(),
             'componentMaps.component', 'componentMaps.subject', 'componentMaps.faculty',
         ];
     }

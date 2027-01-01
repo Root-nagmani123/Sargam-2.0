@@ -59,8 +59,9 @@
     <div class="mt-2 fw-bold">* Did not qualify</div>
 @endif
 
+{{-- A Director Assessment drive's own marksheet: no Pass / Fail, so no qualifying marks either (2027-01-01). --}}
 <div class="d-flex justify-content-between mt-2">
-    <div class="flex-grow-1 me-4">Note: Qualifying marks is {{ $percent }}% in each subject.</div>
+    <div class="flex-grow-1 me-4">@if ($m['result'] !== \App\Services\COE\ResultMarksService::NO_RESULT)Note: Qualifying marks is {{ $percent }}% in each subject.@endif</div>
     <div class="ms-right">Result: <strong>{{ $m['result'] }}</strong></div>
 </div>
 

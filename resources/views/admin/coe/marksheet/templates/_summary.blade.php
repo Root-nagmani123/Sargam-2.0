@@ -72,7 +72,8 @@
 </table>
 
 <div class="mt-note">
-    <div>Note: Pass marks {{ $percent }}% in each subject.@if ($failed['subjects'] || $failed['director'] || $failed['qualifying'])<br>* Did not qualify @endif</div>
+    {{-- No note on a Director Assessment drive's own marksheet: it has no Pass / Fail (2027-01-01). --}}
+    <div>@if ($m['result'] !== \App\Services\COE\ResultMarksService::NO_RESULT)Note: Pass marks {{ $percent }}% in each subject.@endif @if ($failed['subjects'] || $failed['director'] || $failed['qualifying'])<br>* Did not qualify @endif</div>
     <div class="ms-right">Result: <strong>{{ $m['result'] }}</strong></div>
 </div>
 

@@ -49,14 +49,15 @@ Tester: "component me director naming se kyu utha rhe ho, waise nhi uthana hai".
   Master row "Director's Assessment (Training Section)" (`DIRECTOR_COMPONENT`), because
   `coe_evaluation_marks` needs a real component; that name is only used to find the row again.
   `isDirectorComponent()` = Director drive + that source.
-- The row is **hidden by a global scope** (`HIDE_DIRECTOR`) from setup, CC, coordinates, exports,
-  re-exam copying and Subject Max Marks totals. Results ask for it:
+- The row is **hidden by a global scope** (`HIDE_DIRECTOR`) from setup, CC, coordinates, exports
+  and Subject Max Marks totals. Results ask for it:
   `ExaminationDrive::resultRelations()` (Result Entry, Evaluation & Marks, Compilation, Merit,
   marksheets), re-exam marksheets, the bells' redirects. Venue Allocation's raw queries skip it.
 - Evaluation & Marks: one row per OT, the faculty components read-only, one **Director /100**
   input, Director remarks. Send to COE waits for all the OT's faculty marks.
 - **Results count faculty marks + the Director's mark**: the Director row is a component of the
-  drive like the others (Compilation, Moderation, Merit B = Grand Total, marksheet).
+  drive like the others (Compilation, Moderation, Merit B = Grand Total, marksheet). Totals and rank
+  only: the drive has no Pass / Fail (2027-01-01, see No Pass / Fail, no re-exam).
 - Older data: marks saved under the 2026-12-01 flow (status 3 "faculty approved", or `review_marks`
   on a faculty component) are not converted by code; see the staging SQL in the commit / chat.
 
@@ -70,8 +71,8 @@ the Director row above.
      Assessment".
    - Component Master: the faculty components (Discipline, Journaling, …) and one whose name
      contains **"Director"**, e.g. "Director's Overall".
-2. **Admin**, Examination Drive: a drive with that exam type. There is **no Subject and Faculty
-   Mapping** for it (2026-11-29): the form hides it, the server neither asks for nor keeps one.
+2. **Admin**, Examination Drive: a drive with that exam type, **one per course** (2027-01-01, see
+   below). There is **no Subject and Faculty Mapping** for it (2026-11-29): the form hides it, the server neither asks for nor keeps one.
    Once the drive is **Active** (created Active, or released from Draft), every Training Section
    user (holder of `coe_evaluation_marks`) gets a bell "Director Assessment Drive to Set Up"
    (type `exam_drive`, module `ExaminationDrive`, opens the setup page).
@@ -97,6 +98,27 @@ the Director row above.
    Section on a Director drive). Admins are not locked. Faculty given a component enter its
    marks on Result Entry (their OTs only, by the codes assigned).
 5. The course has roll numbers / Unique Participant Codes. They give the OT list.
+
+### One per course (2027-01-01)
+
+A course gets one Director Assessment drive. Create / Edit Examination Drive refuse a second one:
+"This course already has a Director Assessment drive: “<name>” (<status>). A course can have only one."
+(`ExaminationDriveController::assertOnlyDirectorDrive()`, inside the save with the course row locked, so
+two saves at once cannot both pass).
+
+- Every status counts, Draft to Closed, and every exam type named "Director…". Re-exam drives do not.
+- Made by mistake: delete it, then create the new one. Once it is with the CC or approved it cannot be
+  deleted or edited, as any drive.
+- Another drive cannot be edited into a second one (exam type or course changed). The setup page never
+  changes a drive's kind (`setupExamTypes()`).
+- **Inside the drive** the Training Section may still set up several subjects. Each has its own Director
+  row (out of 100), and all of them count in the total.
+- **Courses that had several before keep them**, and each can still be edited. Their FC / Phase-I /
+  Phase-II marksheets wait until the OT's assessment is final on every one of them, then add them all to
+  the Grand Total (`MarksheetService::directorOf()`).
+
+Tests: `CoeDirectorDriveSetupFlowTest::test_a_course_gets_only_one_director_drive`,
+`test_a_deleted_director_drive_makes_room_for_a_new_one`.
 
 ## Flow
 
@@ -205,27 +227,39 @@ A row appears for every OT × Director component when **all** of these hold:
 - **Director's overall assessment:** marks (0..max) and remarks (required). Then **Save draft**
   or **Send to COE** (sticky bar). Leaving with unsaved typing asks first.
 
-## Re-exam (2026-12-01)
+## No Pass / Fail, no re-exam (2027-01-01)
 
-A Director Assessment drive gets a re-exam like any drive (`ReexamService`; it used to refuse
-one: "Director Assessment has no pass or fail").
+**A Director Assessment drive has marks, a total and a rank only**, whoever gave a low mark, the
+faculty or the Director. Decided after a tester found an OT shown FAIL for a low Director's mark with
+no re-exam to clear it. Replaces 2026-12-01, when the faculty components decided Pass / Fail and could
+be sat again.
 
-- **When:** Merit & Ranking shows Pass / Fail for every OT who **sits** the drive. A Director
-  paper is sat only by mapped OTs (`ReexamService::sits()`), so an OT without the subject's
-  code neither blocks the re-exam nor is a candidate. Merit counts the same way: a Director paper
-  is owed only by mapped OTs (an OT who sits nothing is left out), and on a Director drive every
-  component (Part B) must reach its passing marks too, as the re-exam rule judges it.
-- **Candidates:** per subject, AB in any component, or any component below its passing marks
-  (unchanged rule).
-- **Re-exam drive:** copied as usual (Director exam type, components with their source / faculty,
-  no dates). The Training Section is told ("Director Assessment Re-exam Created"), sets the
-  Tentative Exam Range on the setup page; their save sends it to the CC once every subject is
-  dated. Faculty components → Result Entry (candidates only); Director papers → Evaluation &
-  Marks, **candidates only** (`DirectorAssessmentService::mapped()` narrows by
-  `ReexamService::seatingBySubject()`; `columns()` now reads re-exam drives too). Faculty first,
-  then the reviewer, as on the main drive.
-- **Result:** the re-exam result / marksheet as for any re-exam (raw approved marks, no
-  moderation). Tests: `CoeDirectorAssessmentFlowTest::test_a_director_drive_gets_a_reexam_once_merit_shows_pass_or_fail`.
+- **Result "-"** for every OT (`ResultMarksService::NO_RESULT`, set in `meritSheet()` when a drive has
+  no Part A or qualifying column; null still means "not decided yet" and holds a marksheet back):
+  Merit & Ranking and its exports (its Status filter offers no Pass / Fail on such a drive), the
+  drive's own marksheet (general layout; without the "Qualifying marks is N%" note), Marksheet
+  Generation, Verify, Verified Marksheet and My Marksheet.
+- **No re-exam:** `ReexamService::refusal()` refuses the drive ("A Director Assessment drive has no
+  re-exam."). The Re-exam button, the popup and the create request all ask it.
+- **FC / Phase-I / Phase-II marksheets:** the course's Director's Assessment is added to the Grand
+  Total only. Result and "*" are the subject drive's. An OT's marksheet still waits for their
+  Director's Assessment, as the total needs it.
+- **No Passing Marks** on the drive's setup page, the CC's Approve / View window, Coordinates &
+  Components and their Download / Print (`driveViewModel()` `shows_passing`). A re-exam made before keeps
+  its own.
+- **Published marksheets** stay as they were (snapshot).
+- **Re-exams made on a Director drive before** stay as they are and can be finished: setup, CC,
+  Result Entry, re-exam result (own Pass / Fail on the faculty components), marksheet. No second one
+  can be made. They hold no Director row: `ensureRows()` skips re-exam drives and
+  `ExaminationDriveComponentMap::scopeWithDirectorRows()` (every results loader) leaves out one added
+  earlier, with its marks; Evaluation & Marks lists main drives only. Merit's Re-exam filter and the
+  Tabulation report put the re-exam marks in place of the re-sat components and keep the **main**
+  Director's mark in the total.
+
+Tests: `CoeDirectorAssessmentFlowTest::test_a_director_drive_has_no_pass_or_fail_and_no_reexam`,
+`test_a_director_drives_old_reexam_stays_as_it_is`,
+`CoeMarksheetTemplateFlowTest::test_the_director_assessment_neither_fails_nor_stars_a_marksheet`,
+`CoeDirectorDriveSetupFlowTest::test_a_director_drive_shows_no_passing_marks`.
 
 ## Data mapping (no new table or column)
 
@@ -292,7 +326,7 @@ column on once the column exists (`ResultMarksService::remarksEnabled()`).
 - **Merit & Ranking:** part B. Merit is drive-wise (2026-11-27): the Director Assessment drive
   is ranked on its own (all its components, Director's Overall included). It is not added to
   a subject drive's Grand Total. An OT is ranked there only once **every** mark of that drive
-  is approved **and moderated**.
+  is approved (moderation is not waited for, 2026-11-30). No Pass / Fail there (2027-01-01).
 - **Send to COE bells** (`notifySent()`, after commit, failures logged): every COE user
   (`ResultMarksService::coeUsers()`: Spatie role `COE` plus holders of `coe_result_compilation`,
   the sender included) gets "Director Assessment Sent to COE" (who, Subject — Component

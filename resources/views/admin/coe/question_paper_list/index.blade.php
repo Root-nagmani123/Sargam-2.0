@@ -326,7 +326,7 @@ $(function () {
     });
 
     /* ── Unfreeze (Published only) ───────────────────────────────────────────
-       Sent first; on success the page reloads, so the row is repainted from the
+       Sent first; on success the page reloads (filters kept), so the row is repainted from the
        database (back to Pending at Faculty, for the faculty to verify).
        Remarks are required: an empty box keeps the dialog open (this handler is
        bound before CoeGrid.confirm's, so it can stop it). */
@@ -362,7 +362,7 @@ $(function () {
             }).done(function (res) {
                 d.resolve();
                 Swal.fire({ icon: 'success', title: 'Success', text: (res && res.message) || 'Question paper unfrozen.' })
-                    .then(function () { window.location.reload(); });
+                    .then(CoeGrid.reload);
             }).fail(function (xhr) {
                 d.reject();
                 var r = xhr.responseJSON || {};

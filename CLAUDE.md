@@ -8,6 +8,42 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2027-01-01: One Director Assessment drive per course; no Passing Marks on its pages.** Asked by the user ("1 course ke
+  liye ek hi director assessment"). Create / Edit Examination Drive refuse (422, naming the drive there is) a second one on a
+  course, whatever the first one's status (Draft … Closed); a wrong one not yet with the CC is deleted first. Two saves at once
+  cannot both pass (course row locked): `ExaminationDriveController::assertOnlyDirectorDrive()`. Re-exam drives are not
+  counted. Inside the drive several subjects stay allowed, each with its own Director row (decided). Courses that already had
+  several keep them ("Rehne do"; each can still be edited): their FC / Phase marksheets wait for every one of them and add
+  them all (`MarksheetService::directorOf()`). Passing Marks are gone from a Director drive's setup page, CC Approve / View
+  window, Coordinates & Components and their Download / Print (`driveViewModel()` `shows_passing`); other drives, and a
+  Director re-exam made before, show them as before. No migration. Tests: `CoeDirectorDriveSetupFlowTest::test_a_course_gets_only_one_director_drive`,
+  `test_a_deleted_director_drive_makes_room_for_a_new_one`, `test_a_director_drive_shows_no_passing_marks`.
+
+- **2027-01-01: A Director Assessment drive has no Pass / Fail and no re-exam.** Tester: an OT with Presentation
+  53 / 100 and Director's Assessment 34 / 100 was FAIL on Merit & Ranking, yet not on the re-exam list. Decided: such a
+  drive has marks, a total and a rank only, its faculty components included (replaces the re-exam rule of 2026-12-01).
+  Every OT's result there is "-" (`ResultMarksService::NO_RESULT`; null still means "not decided yet"): Merit (no Pass /
+  Fail in its Status filter), the drive's own marksheet (also without the "Qualifying marks" note), My Marksheet, exports.
+  **No Re-exam button** on the drive, and the server refuses one (`ReexamService::refusal()`). On FC / Phase-I / Phase-II
+  marksheets the Director's Assessment adds to the Grand Total only: Result and "*" are the subject drive's. Director
+  re-exams made before stay as they are ("Rehne do"), with their own Pass / Fail; they hold no Director row
+  (`ExaminationDriveComponentMap::withDirectorRows()`, `ensureRows()`), and Merit's Re-exam filter, which kept the main
+  Director total and always said PASS, now agrees with the re-exam result, its marksheet and the Tabulation report.
+  Published marksheets stay as they were. No migration. Details: `docs/coe-director-assessment.md` → No Pass / Fail, no
+  re-exam. Tests: `CoeDirectorAssessmentFlowTest::test_a_director_drive_has_no_pass_or_fail_and_no_reexam`,
+  `test_a_director_drives_old_reexam_stays_as_it_is`,
+  `CoeMarksheetTemplateFlowTest::test_the_director_assessment_neither_fails_nor_stars_a_marksheet`.
+
+- **2027-01-01: Freeze keeps the filters applied.** Tester: "After freezing applied filter got reset". Filters, search,
+  sort and page live in the browser, and Freeze reloads the page. `CoeGrid.reload()` (`coe-grid.js`) notes them in
+  `sessionStorage` (this tab, used once, 60 s) and the page's next `CoeGrid.init()` puts them back; an ordinary visit or
+  refresh opens clean as before. A filter stays applied even when the action took its last row away. Used after an action
+  on a row: Unique Participant Code (Freeze / Delete Selected), Venue Allocation (Freeze, Unfreeze, Delete, invigilators),
+  My Question Paper (Faculty) and COE's Question Paper (Unfreeze); Roll Numbers and one OT's codes never reloaded. A filter
+  the page handles itself is named in `keep`. Generate, Import and Map Seating Plan still reload plainly (the new rows may
+  be outside the filter). Also Venue Allocation's **Course Name** filter matched nothing (the cell reads
+  "FC-101 2026 (2026)"): it now reads `data-va-course`. View / JS only. Checked in headless Chrome.
+
 - **2027-01-01: A re-exam starts with no component approved by the CC.** Tester: on a re-exam the CC saw
   "1 of 1 components approved" and no date inputs. Create Re-exam copied the main drive's `cc_approved_at` /
   `cc_approved_by` (since 2026-12-18); `ReexamService::create()` now clears them with the dates, so the CC gives
@@ -101,7 +137,7 @@ Each COE change gets a line here; the details live in its section below.
 
 - **2026-12-30: Marksheet: "*" beside the marks not qualified, note "* Did not qualify".** Tester. A subject
   gets the "*" as soon as **one of its components** is below the passing marks (the rule that makes the result
-  Fail), even when its total is above; also Hindi / ICT and Director's Assessment. General (dummy) layout: beside
+  Fail), even when its total is above; also Hindi / ICT (_and the Director's Assessment until 2027-01-01_). General (dummy) layout: beside
   the component. The starred marks are red (`.ms-fail`, in `show` and `pdf`). Phase-II: beside the part (its FC / Phase-I parts only from marksheets published since). The
   note prints below the table only when a "*" does. Merit rows carry `failed` (column keys), marksheet rows /
   snapshots `failed` (`MarksheetService::failedParts()`); View, Print and PDF. Marksheets published before stay
@@ -900,7 +936,7 @@ answer-key/{map}/view`; each checks as its JSON does and renders only the shell
   each subject" (the OT's service percentage); signatures "[Name]" + designation in words, COE with
   the publish date (`published_on`). **On FC / Phase-I / Phase-II the course's Director Assessment
   drive is folded into its subject drive's marksheet** (`directorOf()`, both tabs): Grand Total adds
-  it, Result = Pass only if both are; the Director drive then gets no marksheet of its own (unless
+  it, Result = Pass only if both are (_since 2027-01-01 Result is the subject drive's_); the Director drive then gets no marksheet of its own (unless
   the course has no subject drive); an OT's marksheet **waits** until their Director's Assessment
   is final, and all wait while an Active Director drive is not held yet. Dummy courses stay
   drive-wise as before. **Phase-II** (cumulative): FC and Phase-I rows come from the OT's latest
@@ -1850,7 +1886,8 @@ Masters (type, term, component, building/floor/room, subject max marks,
   must sit inside the course dates (`course_master.start_year` holds the start date);
   faculty must be active **internal** (`faculty_type = 1`); `update` replaces all faculty
   maps (so map ids change) and is refused when Closed / CC-pending / CC-approved.
-  `phase` is written from `academic_session`.
+  `phase` is written from `academic_session`. **One Director Assessment drive per course**
+  (2027-01-01, `assertOnlyDirectorDrive()`).
 - **Faculty** (`facultyIndex`, `facultySetup`, `saveComponents`, `assignFaculty`): never
   sees Draft drives; a mapped faculty sees only their subjects. Save rules:
     - `passing_marks` is forced to the drive service's active **Service Passing Marks**.
@@ -2153,21 +2190,21 @@ All rules in `ResultMarksService` (RMS) and `MarksModeration`.
   Uses a moderated mark where one was saved, else the approved mark. Subject columns = the subjects the listed
   drives hold (`MERIT_SUBJECTS` only orders / names them),
   qualifying papers ICT/Hindi (not totalled), Director Assessment = exam type matching
-  `/director/i`. Pass if Grand Total ≥ the student's service passing marks; fail if a
-  qualifying paper is absent or below passing; undecided if the service has no passing
-  marks. Ties share a rank (1, 2, 2, 4).
+  `/director/i`. Pass if **every component** (qualifying papers too) has at least 50% of its max marks
+  (25% for RBCS, RBFoS, RBPS; absent = 0), `passingMarks()`; a Director Assessment drive has no
+  Pass / Fail, every OT reads "-" (`NO_RESULT`, 2027-01-01). Ties share a rank (1, 2, 2, 4).
 
 ## Marksheets and signatures (`MarksheetService`)
 
 - **One marksheet per OT per examination drive** (2026-11-27): `coe_marksheets.examination_drive_id`
     - unique (drive, OT), migration `2026_11_27_000001_make_coe_marksheets_per_drive` (deleted the
       unpublished course-wise rows; published ones stay as legacy, drive NULL). Generated **on GET**
-      for every OT with a Pass/Fail on that drive's merit (`meritSheets()` is per drive), number
+      for every OT with a Pass/Fail ("-" on a Director Assessment drive) on that drive's merit (`meritSheets()` is per drive), number
       `MS/{COURSE}/{year}/{0001}` with the serial running on **per course** across its drives.
       A marksheet is addressed by its **sheet key**: the drive id, or `c<course pk>` for a legacy
       one (`marksheet-generation/view/{sheet}/{ot}`, `?sheet=` on Verify, `sheet` on publish).
       View & Verify Selected takes one drive at a time. Re-exam: opens once the main **drive's** merit
-      shows Pass / Fail; `reexamMerit()` uses the main drive's ranking and columns.
+      shows Pass / Fail (never on a Director Assessment drive); `reexamMerit()` uses the main drive's ranking and columns.
 - Signing in strict order **UDC (Prepared By) → AAO (Compared By) → COE (Controller of
   Examination)**. **Signer = the person assigned in Signature Master** (2026-12-04): the login
   whose `user_id` is an Active row's `employee_master_pk` signs as that row's designation
@@ -2188,7 +2225,7 @@ All rules in `ResultMarksService` (RMS) and `MarksModeration`.
   into the subject drive's marksheet (see New functionality). Dummy courses are drive-wise as above.
 - Print: `marksheet/show.blade.php` prints A4 via `window.print()` with `@page { margin: 0 }`, so the browser adds no date / title / URL (the sheet pads 12mm itself). The sheet
   itself doesn't print the marksheet number; under the table the general layout has
-  "Note: Qualifying marks is N% in each subject." next to Result (2026-12-30, was a blank Remarks line). The LBSNAA logo
+  "Note: Qualifying marks is N% in each subject." next to Result (2026-12-30, was a blank Remarks line; not on a Director Assessment drive's own). The LBSNAA logo
   (`images/lbsnaa_logo.jpg`) sits centred behind the sheet as a 12% opacity watermark
   (`.ms-watermark`, also printed). View Marksheet's Download is a server PDF
   (`MarksheetDocument`, 2026-12-09) from the same templates, so a template change shows in both.
@@ -2221,6 +2258,7 @@ dashboard; `coe_seat_allocation` opens My Exam Seat.
   `archived()`; individual screens differ on NULL `end_date`.
 - OT codes sort naturally with `compareOtCodes` (A2 < A10).
 - Big grids post JSON to avoid `max_input_vars`.
+- After an action on a listed row, reload with `CoeGrid.reload()` (filters kept), not `location.reload()`.
 
 ## Known gaps (don't "fix" unasked)
 

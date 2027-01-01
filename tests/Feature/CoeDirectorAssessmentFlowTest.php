@@ -5,7 +5,14 @@ namespace Tests\Feature;
 use App\Models\COE\EvaluationMark;
 use App\Services\COE\CourseParticipants;
 use App\Services\COE\DirectorAssessmentService;
+use App\Services\COE\ReexamMarksheetService;
+use App\Services\COE\ReexamService;
+use App\Services\COE\ReexamTabulationReport;
+use App\Services\COE\ResultMarksService;
+use App\Models\COE\Reexam;
+use App\Models\COE\ReexamCandidate;
 use App\Models\ExaminationDrive;
+use App\Models\ExaminationDriveComponentMap;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
@@ -293,54 +300,156 @@ class CoeDirectorAssessmentFlowTest extends TestCase
         $merit->assertSee('Director&#039;s Assessment (Training Section)', false)->assertSee('60.00');
     }
 
-    public function test_a_director_drive_gets_a_reexam_once_merit_shows_pass_or_fail(): void
+    /**
+     * Decided 2027-01-01: a Director Assessment drive has marks, a total and a rank only. No Pass / Fail, whoever
+     * gave the low mark, and no re-exam: no button on the drive list, and the server refuses one.
+     */
+    public function test_a_director_drive_has_no_pass_or_fail_and_no_reexam(): void
     {
-        if (! \App\Services\COE\ReexamService::enabled()) {
+        [$low, $failed, $absent] = $this->threeOts();
+        $this->evaluate([$failed => '10', $absent => 'AB'], [$low => '34', $failed => '90']);
+        $at = ['course' => $this->drive->course_master_pk, 'drive' => $this->drive->id];
+
+        // ?status=Fail is ignored: there is nothing to filter on.
+        $page = $this->actingAs($this->admin)->get(route('admin.coe.merit-ranking.index', $at + ['status' => 'Fail']))->assertOk()
+            ->assertSee('No Pass / Fail and no re-exam')->assertDontSee('Pass: at least')->assertDontSee('coe-state coe-state--', false);
+        $this->assertSame([], $page->viewData('statuses'));
+        $rows = collect($page->viewData('rows'))->keyBy('student');
+        $this->assertCount(count($this->ots), $rows);
+        $this->assertSame([[ResultMarksService::NO_RESULT, []]], $rows->map(fn ($r) => [$r['result'], $r['failed']])->unique()->values()->all());
+        // Every mark still counts in the total and the rank: 10 + 90, AB + 80, 40 + 34.
+        $this->assertSame([[100.0, 100.0], [80.0, 80.0], [74.0, 74.0]],
+            array_map(fn ($ot) => [$rows[$ot]['director'], $rows[$ot]['grand']], [$failed, $absent, $low]));
+        $this->assertTrue($rows[$failed]['rank'] < $rows[$absent]['rank'] && $rows[$absent]['rank'] < $rows[$low]['rank']);
+
+        if (! ReexamService::enabled()) {
+            return;
+        }
+        $this->openForReexam();
+        // The buttons of the drive's row on the list.
+        $buttons = fn () => collect($this->getJson(route('admin.coe.examination-drive.index', ['draw' => 1, 'start' => 0, 'length' => -1]),
+            ['X-Requested-With' => 'XMLHttpRequest'])->assertOk()->json('data'))->pluck('actions')
+            ->first(fn ($html) => str_contains($html, 'examination-drive/'.$this->drive->id.'/coordinates'));
+        $this->assertStringNotContainsString('coe-act--reexam', $buttons());
+        $this->getJson(route('admin.coe.examination-drive.reexam.ready', ['ids' => [$this->drive->id]]))->assertOk()->assertExactJson(['ready' => []]);
+        $this->getJson(route('admin.coe.examination-drive.reexam.show', $this->drive->id))->assertOk()
+            ->assertJson(['ready' => false, 'message' => 'A Director Assessment drive has no re-exam.', 'rows' => []]);
+        $this->postJson(route('admin.coe.examination-drive.reexam.store', $this->drive->id), ['keys' => [$this->subject.':'.$failed],
+            'start_date' => now()->subDays(3)->toDateString(), 'end_date' => now()->subDay()->toDateString()])
+            ->assertStatus(422)->assertJson(['message' => 'A Director Assessment drive has no re-exam.']);
+        $this->assertSame(0, Reexam::where('main_drive_id', $this->drive->id)->count());
+
+        // It is the drive's type that decides: with the same marks another drive has both.
+        $this->drive->update(['examination_type_master_pk' => DB::table('examination_type_master')->where('exam_type_name', 'not like', '%director%')->value('pk')]);
+        $this->assertStringContainsString('coe-act--reexam', $buttons());
+        $rows = collect(app(ResultMarksService::class)->merit('active', $at['course'], $at['drive'])['rows'])->keyBy('student');
+        $this->assertSame('Fail', $rows[$failed]['result']);
+    }
+
+    /**
+     * A re-exam made on a Director drive before 2027-01-01 stays as it is ("Rehne do"): the faculty component only,
+     * the main Director's mark kept in the totals, and Merit's Re-exam filter, the re-exam result, its marksheet and
+     * the tabulation report agree.
+     */
+    public function test_a_director_drives_old_reexam_stays_as_it_is(): void
+    {
+        if (! ReexamService::enabled()) {
             $this->markTestSkipped('Needs the re-exam tables.');
         }
-        $reexams = app(\App\Services\COE\ReexamService::class);
-        $absentOt = $this->ots[0]['pk'];
+        [$absent, $failed, $other] = $this->threeOts();
+        $this->evaluate([$absent => 'AB', $failed => '10'], [$absent => '45', $failed => '45']);
+        $re = $this->oldReexam([$absent => ReexamCandidate::REASON_ABSENT, $failed => ReexamCandidate::REASON_FAILED]);
 
-        // Not before the results are in.
-        $this->assertFalse($reexams->sheet($this->drive->fresh())['ready']);
+        // The Training Section has nothing to enter on it, and no Director row is added; one added before is left out.
+        $listed = collect($this->actingAs($this->ti)->get(route('admin.coe.evaluation-marks.index', ['drive' => $re->id]))->assertOk()->viewData('rows'));
+        $this->assertSame([], $listed->where('drive_id', $re->id)->all());
+        $this->assertSame(1, ExaminationDriveComponentMap::withoutGlobalScopes()->where('examination_drive_id', $re->id)->count());
+        DB::table('examination_drive_component_maps')->insert([
+            'examination_drive_id' => $re->id, 'subject_master_pk' => $this->subject, 'component_master_pk' => $this->components['O'],
+            'max_marks' => 100, 'passing_marks' => 50, 'source' => ExaminationDriveComponentMap::DIRECTOR_SOURCE, 'weightage' => 0,
+        ]);
+        $this->assertCount(1, ExaminationDrive::with(ExaminationDrive::resultRelations())->find($re->id)->componentMaps);
 
-        // Faculty: Discipline for every participant (OT 0 absent); the TI sends every mapped OT's Director marks.
-        $discipline = collect(array_keys($this->participants))->mapWithKeys(fn ($pk) => [$pk => '40'])->all();
-        $discipline[$absentOt] = 'AB';
-        $this->postMarks($this->faculty, [
-            'course' => $this->drive->course_master_pk, 'marks' => [$this->key('D') => $discipline], 'approve' => true,
-        ])->assertOk();
-        foreach (array_keys($this->ots) as $i) {
-            $this->saveAs($this->ti, ['marks' => $this->cell($i, '45'), 'remarks' => $this->cell($i, 'Fine.'),
-                'send' => [$this->key('O').'|'.$this->ots[$i]['pk']]])->assertOk();
+        // Notify for Pending on the re-exam: the faculty only.
+        $notified = app(ResultMarksService::class)->notifyPending($this->drive->course_master_pk, null, null, (int) $re->id);
+        $this->assertSame([2, 0], [$notified['pending'], $notified['ti_notified']]);
+
+        $this->postMarks($this->faculty, ['course' => $this->drive->course_master_pk, 'approve' => true,
+            'marks' => [$re->id.':'.$this->subject.':'.$this->components['D'] => [$absent => '30', $failed => '10']]])->assertOk();
+
+        $merit = collect(app(ResultMarksService::class)->reexamMerit('active', (int) $re->id, true)['rows'])->keyBy('student');
+        $this->assertSame([75.0, 75.0, 'Pass'], [$merit[$absent]['director'], $merit[$absent]['grand'], $merit[$absent]['result']], '30 + the main 45');
+        $this->assertSame([55.0, 55.0, 'Fail'], [$merit[$failed]['director'], $merit[$failed]['grand'], $merit[$failed]['result']], 'failed again');
+        $this->assertSame([45.0, ResultMarksService::NO_RESULT], [$merit[$absent]['reexam']['director'], $merit[$absent]['reexam']['result']], 'what the main merit shows');
+        $this->assertSame([null, ResultMarksService::NO_RESULT], [$merit[$other]['reexam'], $merit[$other]['result']], 'not on the re-exam');
+        $this->actingAs($this->admin)->get(route('admin.coe.merit-ranking.index', ['reexam' => $re->id]))->assertOk()
+            ->assertSee('Main 45.00')->assertSee('Pass: at least')->assertDontSee('No Pass / Fail and no re-exam');
+
+        $expected = [$absent => 'Pass', $failed => 'Fail'];
+        $ots = app(ReexamService::class)->result($re->fresh())['ots'];
+        $this->assertEquals($expected, array_map(fn ($ot) => $ot['result'], $ots));
+        $link = Reexam::where('reexam_drive_id', $re->id)->value('id');
+        $this->assertEquals($expected, array_column(app(ReexamMarksheetService::class)->reexamRows((string) $link), 'result', 'code'));
+        $report = collect(app(ReexamTabulationReport::class)->page($this->drive->course_master_pk, (int) $re->id)['report']['rows'])->keyBy('roll');
+        foreach ($expected as $pk => $result) {
+            $row = $report[$ots[$pk]['roll']];
+            $this->assertSame([$merit[$pk]['grand'], strtoupper($result)], [$row['total'], $row['result']]);
         }
 
-        // Merit shows Pass / Fail for everyone who sits it, so the re-exam opens; OT 0 (absent) is a candidate.
-        $sheet = $reexams->sheet($this->drive->fresh());
-        $this->assertTrue($sheet['ready'], (string) ($sheet['message'] ?? ''));
-        $candidate = $this->subject.':'.$absentOt;
-        $row = collect($sheet['rows'])->firstWhere('key', $candidate);
-        $this->assertNotNull($row);
-        $this->assertSame(\App\Models\COE\ReexamCandidate::REASON_ABSENT, $row['reason']);
+        // No Re-exam 2.
+        $this->assertSame('A Director Assessment drive has no re-exam.', app(ReexamService::class)->sheet($this->drive->fresh())['message']);
+    }
 
-        // A re-exam sits inside the course and starts after its main drive ends (2026-12-04).
+    /** Three mapped OTs, none of a Bhutan service (those pass at 25%). @return int[] */
+    private function threeOts(): array
+    {
+        $ots = array_column(array_slice($this->ots, 0, 3), 'pk');
+        DB::table('student_master')->whereIn('pk', $ots)->update([
+            'service_master_pk' => DB::table('service_master')->whereNotIn('service_short_name', ResultMarksService::BHUTAN_SERVICES)->value('pk'),
+        ]);
+
+        return $ots;
+    }
+
+    /** Every OT's marks approved: Discipline /50 by the faculty (else 40), then the Director's /100 (else 80), by student pk. */
+    private function evaluate(array $discipline, array $director): void
+    {
+        $this->postMarks($this->faculty, ['course' => $this->drive->course_master_pk, 'approve' => true,
+            'marks' => [$this->key('D') => collect($this->ots)->mapWithKeys(fn ($o) => [$o['pk'] => $discipline[$o['pk']] ?? '40'])->all()]])->assertOk();
+        foreach ($this->ots as $i => $ot) {
+            $this->saveAs($this->ti, ['marks' => $this->cell($i, $director[$ot['pk']] ?? '80'), 'remarks' => $this->cell($i, 'Fine.'),
+                'send' => [$this->key('O').'|'.$ot['pk']]])->assertOk();
+        }
+    }
+
+    /** The main drive over four days ago, the course open wide: a re-exam may sit in between. */
+    private function openForReexam(): void
+    {
         DB::table('examination_drives')->where('id', $this->drive->id)->update(['end_date' => now()->subDays(4)->toDateString()]);
         DB::table('course_master')->where('pk', $this->drive->course_master_pk)
             ->update(['start_year' => now()->subYear()->toDateString(), 'end_date' => now()->addYears(2)->toDateString()]);
-        $created = $reexams->create($this->drive->fresh(), $this->admin, [$candidate],
-            now()->subDays(3)->toDateString(), now()->subDay()->toDateString(), null);
-        $re = $created['drive'];
-        $this->assertTrue(\App\Services\COE\ResultMarksService::isDirectorAssessment($re->fresh('examinationType')));
-        // The re-exam copies the faculty component; its Director row is added once CC-approved.
-        $this->assertSame(1, \App\Models\ExaminationDriveComponentMap::where('examination_drive_id', $re->id)->count());
+    }
 
-        // Dated, CC-approved and over: the reviewer sees the re-exam's candidate only.
-        DB::table('examination_drive_component_maps')->where('examination_drive_id', $re->id)
-            ->update(['exam_date' => now()->subDays(2)->toDateString(), 'exam_end_date' => now()->subDays(2)->toDateString()]);
-        DB::table('examination_drives')->where('id', $re->id)->update(['cc_status' => ExaminationDrive::CC_APPROVED]);
-        $rows = collect($this->actingAs($this->ti)->get(route('admin.coe.evaluation-marks.index', ['drive' => $re->id]))
-            ->assertOk()->viewData('rows'))->where('drive_id', $re->id);
-        $this->assertSame([$absentOt], $rows->pluck('student')->unique()->values()->all());
+    /**
+     * Re-exam 1 of the Director drive as it was made before 2027-01-01: a copy with its faculty component, held two
+     * days ago, approved by the CC.
+     *
+     * @param  array<int, int>  $students  student pk => ReexamCandidate::REASON_*
+     */
+    private function oldReexam(array $students): ExaminationDrive
+    {
+        $this->openForReexam();
+        $re = $this->drive->replicate()->fill(['drive_name' => 'ZZ Director Assessment Test — Re-exam 1',
+            'start_date' => now()->subDays(3)->toDateString(), 'end_date' => now()->subDay()->toDateString()]);
+        $re->save();
+        ExaminationDriveComponentMap::where('examination_drive_id', $this->drive->id)->get()->each(fn ($map) => $map->replicate()
+            ->forceFill(['examination_drive_id' => $re->id, 'exam_date' => now()->subDays(2)->toDateString(), 'exam_end_date' => now()->subDays(2)->toDateString()])->save());
+        $link = Reexam::create(['main_drive_id' => $this->drive->id, 'reexam_drive_id' => $re->id, 'reexam_no' => 1, 'created_at' => now()]);
+        foreach ($students as $pk => $reason) {
+            ReexamCandidate::create(['reexam_id' => $link->id, 'subject_master_pk' => $this->subject, 'student_master_pk' => $pk, 'reason' => $reason, 'score_percent' => 0]);
+        }
+
+        return $re;
     }
 
     public function test_draft_then_send_to_coe_needs_marks_remarks_and_the_faculty_marks(): void

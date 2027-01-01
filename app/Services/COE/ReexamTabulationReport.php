@@ -17,6 +17,7 @@ use App\Services\COE\DirectorAssessmentReport as Format;
  *   Revised Total     the main drive's subjects with the re-exam marks in place of the re-sat ones;
  *                     ICT / Hindi are qualifying, never totalled. Another re-exam's marks are not
  *                     used, as on Merit & Ranking's Re-exam filter.
+ *   Director's mark   no re-exam: the main drive's stays in the subject and the total
  */
 class ReexamTabulationReport
 {
@@ -150,7 +151,8 @@ class ReexamTabulationReport
                 'Passed' => count(array_filter($rows, fn ($r) => $r['result'] === 'PASS')),
                 'Failed' => count(array_filter($rows, fn ($r) => $r['result'] === 'FAIL')),
             ],
-            'note' => 'Only re-examination subjects are filled; all other subjects retain main-examination marks. Eligibility: absent, or below the passing marks in a component ('
+            'note' => 'Only re-examination subjects are filled; all other subjects retain main-examination marks. '
+                .($director ? 'The Director\'s Assessment has no re-examination: its main-examination mark is included. ' : '').'Eligibility: absent, or below the passing marks in a component ('
                 .ResultMarksService::number(ResultMarksService::PASSING_PERCENT).'%; Royal Bhutan services '.ResultMarksService::number(ResultMarksService::BHUTAN_PASSING_PERCENT).'%).',
             'signatures' => $this->signatures->results($reexam),
         ];
