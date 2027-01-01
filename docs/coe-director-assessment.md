@@ -243,7 +243,8 @@ be sat again.
   re-exam."). The Re-exam button, the popup and the create request all ask it.
 - **FC / Phase-I / Phase-II marksheets:** the course's Director's Assessment is added to the Grand
   Total only. Result and "*" are the subject drive's. An OT's marksheet still waits for their
-  Director's Assessment, as the total needs it.
+  Director's Assessment, as the total needs it. COE Reports › Subject-wise Breakup of Marks does the
+  same (`CoeReportData::breakup()`).
 - **No Passing Marks** on the drive's setup page, the CC's Approve / View window, Coordinates &
   Components and their Download / Print (`driveViewModel()` `shows_passing`). A re-exam made before keeps
   its own.

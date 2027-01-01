@@ -189,6 +189,10 @@ class CoeReportsPagesTest extends TestCase
 
         $director = $drive->replicate();
         $director->forceFill(['drive_name' => 'ZZ Director', 'examination_type_master_pk' => $type, 'cc_status' => null])->save();
+        // The course's own Director drives, if any, are put aside: B is this one alone.
+        ExaminationDrive::where('course_master_pk', $drive->course_master_pk)->where('id', '<>', $director->id)
+            ->whereHas('examinationType', fn ($q) => $q->where('exam_type_name', 'like', '%director%'))
+            ->update(['status' => ExaminationDrive::STATUS_DRAFT]);
         $component = \DB::table('examination_drive_component_maps')->where('examination_drive_id', $drive->id)->value('component_master_pk');
         \DB::table('examination_drive_component_maps')->insert(['examination_drive_id' => $director->id, 'subject_master_pk' => $subject,
             'component_master_pk' => $component, 'max_marks' => 172.5, 'passing_marks' => 86.25, 'source' => 'Faculty', 'weightage' => 0, 'exam_date' => '2026-01-01', 'exam_end_date' => '2026-01-01']);
@@ -212,7 +216,11 @@ class CoeReportsPagesTest extends TestCase
         $this->assertSame(150.0, $row($last)['director']);
         $this->assertEqualsWithDelta($last['total_a'] + 150, $row($last)['grand'], 0.01);
         $this->assertLessThan($row($first)['rank'], $row($last)['rank'], 'Ranked on A + B.');
-        $this->assertSame('Fail', $row($first)['result'], 'The Director\'s Assessment must be passed too.');
+        // $first has 20 of 172.50: added to the Grand Total, it fails nobody (2027-01-01).
+        $this->assertContains('Pass', array_column($mapped, 'result'));
+        foreach (array_filter($mapped, fn ($r) => $r['student'] !== $waits['student']) as $r) {
+            $this->assertSame($r['result'], $row($r)['result'], 'Pass / Fail is the subject drive\'s.');
+        }
         $this->assertNull($row($waits)['rank'], 'Not ranked until the Director\'s Assessment is approved.');
         $this->assertNull($row($waits)['grand']);
         // It is folded in, not offered as an examination of its own.

@@ -25,7 +25,8 @@ Each COE change gets a line here; the details live in its section below.
   Every OT's result there is "-" (`ResultMarksService::NO_RESULT`; null still means "not decided yet"): Merit (no Pass /
   Fail in its Status filter), the drive's own marksheet (also without the "Qualifying marks" note), My Marksheet, exports.
   **No Re-exam button** on the drive, and the server refuses one (`ReexamService::refusal()`). On FC / Phase-I / Phase-II
-  marksheets the Director's Assessment adds to the Grand Total only: Result and "*" are the subject drive's. Director
+  marksheets the Director's Assessment adds to the Grand Total only: Result and "*" are the subject drive's; so is Pass /
+  Fail on COE Reports' Subject-wise Breakup (`CoeReportData::breakup()`, which asked for both until now). Director
   re-exams made before stay as they are ("Rehne do"), with their own Pass / Fail; they hold no Director row
   (`ExaminationDriveComponentMap::withDirectorRows()`, `ensureRows()`), and Merit's Re-exam filter, which kept the main
   Director total and always said PASS, now agrees with the re-exam result, its marksheet and the Tabulation report.

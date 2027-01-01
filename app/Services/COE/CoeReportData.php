@@ -112,7 +112,8 @@ class CoeReportData
      * B is summed over the course's Director's Assessment drives, as the marksheet does, so the rank
      * here is on A + B while Merit & Ranking ranks each drive on its own marks. An OT is ranked once
      * every mark of both is approved; the others follow in OT-code order with rank, totals and result
-     * null, and a subject still short of an approved mark null. Pass needs both parts passed.
+     * null, and a subject still short of an approved mark null. Pass / Fail is this drive's, as on
+     * the marksheet: a low Director's Assessment fails nobody (2027-01-01).
      *
      * @return array{subjects:array<int, array{name:string, max:float}>, maxA:float, maxB:?float, max:float, qualifying:array<string,?float>, rows:list<array>}
      */
@@ -148,7 +149,7 @@ class CoeReportData
 
         // Part B per OT; waiting = sits one that is not fully approved yet.
         $maxB = null;
-        $director = $waiting = $directorFailed = [];
+        $director = $waiting = [];
         foreach ($this->drives((int) $drive->course_master_pk) as $d) {
             if ($d->id === $drive->id || ! ResultMarksService::isDirectorAssessment($d)) {
                 continue;
@@ -165,9 +166,6 @@ class CoeReportData
                     continue;
                 }
                 $director[$pk] = round(($director[$pk] ?? 0.0) + (float) $bMerit[$pk]['director'], 2);
-                if ($bMerit[$pk]['result'] !== 'Pass') {
-                    $directorFailed[$pk] = true;
-                }
             }
         }
 
@@ -199,7 +197,7 @@ class CoeReportData
             }
             $row['total_a'] = (float) $merit[$pk]['total_a'];
             $row['grand'] = round($row['total_a'] + ($row['director'] ?? 0.0), 2);
-            $row['result'] = $merit[$pk]['result'] === 'Pass' && ! isset($directorFailed[$pk]) ? 'Pass' : 'Fail';
+            $row['result'] = $merit[$pk]['result'];
             $ranked[] = $row;
         }
         usort($ranked, fn ($x, $y) => $y['grand'] <=> $x['grand'] ?: ResultMarksService::compareOtCodes($x['code'], $y['code']));
