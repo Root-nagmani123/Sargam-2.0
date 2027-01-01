@@ -32,6 +32,9 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(NotificationService::class, function ($app) {
             return new NotificationService();
         });
+
+        // Estate shared rooms: one instance per request, so its Schema::hasColumn checks run once.
+        $this->app->singleton(\App\Services\Estate\EstateSharedRoomService::class);
     }
 
     /**

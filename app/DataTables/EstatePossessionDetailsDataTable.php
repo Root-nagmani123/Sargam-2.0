@@ -96,7 +96,7 @@ class EstatePossessionDetailsDataTable extends DataTable
     private function rememberEstateListingCache(string $cacheKey, callable $callback)
     {
         $enabled = ! in_array(strtolower((string) env('ESTATE_UPDATE_METER_READING_CACHE_ENABLED', 'true')), ['0', 'false', 'no', 'off'], true);
-        $ttl = max(30, (int) env('ESTATE_UPDATE_METER_READING_CACHE_SECONDS', 300));
+        $ttl = max(30, (int) env('ESTATE_UPDATE_METER_READING_CACHE_SECONDS', 30));
         $storeName = RedisBackedCache::estateUpdateMeterReadingStoreName();
         $repository = RedisBackedCache::repositoryForStore($storeName);
         if (! $enabled) {

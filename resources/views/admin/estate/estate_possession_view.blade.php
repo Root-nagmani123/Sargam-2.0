@@ -25,12 +25,12 @@
                             <option value="">---select---</option>
                             @foreach($requesters as $r)
                                 <option value="{{ $r->pk }}" data-request-no="{{ $r->request_no_oth }}" data-section="{{ $r->section ?? '' }}" data-designation="{{ $r->designation ?? '' }}"
-                                    {{ (isset($record) && $record->estate_other_req_pk == $r->pk) || old('estate_other_req_pk') == $r->pk || (isset($preselectedRequester) && $preselectedRequester == $r->pk) ? 'selected' : '' }}>
+                                    {{ (isset($record) && $record->estate_other_req_pk == $r->pk) || old('estate_other_req_pk') == $r->pk || in_array((string) $r->pk, array_map('strval', (array) old('estate_other_req_pks', [])), true) || (isset($preselectedRequester) && $preselectedRequester == $r->pk) ? 'selected' : '' }}>
                                     {{ $r->emp_name }} ({{ $r->request_no_oth }})
                                 </option>
                             @endforeach
                         </select>
-                        <div class="form-text">Requester Name</div>
+                        <div class="form-text" id="requester_help">Requester Name</div>
                     </div>
                     <div class="col-12 col-md-6 col-lg-4">
                         <label for="request_id_display" class="form-label">Request ID <span class="text-danger">*</span></label>
@@ -89,6 +89,13 @@
                         </select>
                         <input type="hidden" id="house_no" name="house_no" value="{{ old('house_no', isset($record) ? $record->house_no : '') }}">
                         <div class="form-text">House No.</div>
+                        @if(isset($record) && $record)
+                            <div class="form-text text-warning-emphasis">
+                                Room change: save the previous room's final meter reading first. Once its bills exist, changing the room
+                                closes this possession and creates a new one, so earlier bills stay in the employee's history with the old room.
+                                Enter the date they moved to the new room as Possession Date, and the new room's meter reading.
+                            </div>
+                        @endif
                     </div>
                     <div class="col-12 col-md-6">
                         <label for="allotment_date" class="form-label">Allotment Date <span class="text-danger">*</span></label>
@@ -116,7 +123,17 @@
                                 value="{{ old('possession_date_oth', isset($record) && $record->possession_date_oth ? $record->possession_date_oth->format('Y-m-d') : '') }}"
                             >
                         </div>
-                        <div class="form-text">Possession Date</div>
+                        <div class="form-text" id="possession_date_help">Possession Date</div>
+                        @if(session('confirm_remove_bills'))
+                            <div class="alert alert-warning py-2 mt-2 mb-0" role="alert">
+                                <div class="form-check mb-0">
+                                    <input type="checkbox" class="form-check-input" id="confirm_remove_bills" name="confirm_remove_bills" value="{{ session('confirm_remove_bills') }}">
+                                    <label class="form-check-label" for="confirm_remove_bills">
+                                        The employee did not live in this room in {{ session('confirm_remove_bills') }}. Remove their bills for that time and charge the room-mates.
+                                    </label>
+                                </div>
+                            </div>
+                        @endif
                     </div>
                     <div class="col-12 col-md-6">
                         <div class="row g-3 align-items-end">
@@ -157,7 +174,7 @@
                                 >
                             </div>
                             <div class="col-12 col-md-6">
-                                <label for="meter_reading_oth_secondary" class="form-label">Electric Meter Reading (II)</label>
+                                <label for="meter_reading_oth_secondary" class="form-label">Electric Meter Reading (II) <span class="text-danger d-none" id="secondary_reading_required">*</span></label>
                                 <input
                                     type="number"
                                     class="form-control"
@@ -296,12 +313,104 @@ $(document).ready(function() {
     if (elUnitSub) tsUnitSub = initEstateSelect2(elUnitSub, estatePlaceholder);
     if (elHouse) tsHouse = initEstateSelect2(elHouse, estatePlaceholder);
 
-    // Requester change -> fill request_id and section (use data from option by value)
+    // Shared room label "(shared: X/N occupied)": X = people already in the room + requesters picked on
+    // this form for the selected room, so it moves live as requesters are added or removed (0/3 -> 2/3).
+    function houseOptionLabel(pk, pickedHere) {
+        var info = houseDataCache[pk];
+        if (!info) return null;
+        var label = info.house_no;
+        if (info.capacity > 1) {
+            label += ' (shared: ' + (info.occupants + pickedHere) + '/' + info.capacity + ' occupied)';
+        }
+        return label;
+    }
+    function refreshHouseOccupancyLabels() {
+        var $h = $('#estate_house_master_pk');
+        if (!$h.length) return;
+        var selectedHouse = String($h.val() || '');
+        var $req = $('#estate_other_req_pk');
+        var picked = $req.prop('multiple') ? ($req.val() || []).filter(Boolean).length : ($req.val() ? 1 : 0);
+        // Editing: this possession is already counted in its current room's occupants.
+        if (isEditingPossession && String(includeHousePk || '') === selectedHouse) picked = 0;
+        var changed = false;
+        $h.find('option').each(function() {
+            var pk = String($(this).val() || '');
+            if (!pk) return;
+            var label = houseOptionLabel(pk, pk === selectedHouse ? picked : 0);
+            if (label === null || label === $(this).text()) return;
+            // Select2 4.1 caches each option's text (data-select2-id), so a changed label needs a fresh
+            // <option> element; setting .text() alone would not show.
+            var fresh = this.cloneNode(false);
+            fresh.removeAttribute('data-select2-id');
+            fresh.textContent = label;
+            $(this).replaceWith(fresh);
+            changed = true;
+        });
+        if (changed) {
+            $h.val(selectedHouse).trigger('change.select2'); // re-render shown text; app change handlers do not fire
+        }
+    }
+
+    // Requester change -> fill request_id and section (use data from option by value).
+    // Shared-room mode (multi-select): show every selected requester's value, comma separated.
     function syncRequesterDisplay() {
+        refreshHouseOccupancyLabels();
+        var $req = $('#estate_other_req_pk');
+        if ($req.prop('multiple')) {
+            var ids = [], sections = [];
+            $req.find('option:selected').each(function() {
+                if (!$(this).val()) return;
+                ids.push($(this).attr('data-request-no') || '');
+                sections.push($(this).attr('data-section') || $(this).attr('data-designation') || '');
+            });
+            $('#request_id_display').val(ids.filter(Boolean).join(', '));
+            $('#section_display').val(sections.filter(Boolean).join(', '));
+            return;
+        }
         var reqNo = getSelectedOptionData('estate_other_req_pk', 'data-request-no');
         var section = getSelectedOptionData('estate_other_req_pk', 'data-section') || getSelectedOptionData('estate_other_req_pk', 'data-designation');
         $('#request_id_display').val(reqNo);
         $('#section_display').val(section);
+    }
+
+    // Shared room (Define House max occupants > 1), new possession only: several requesters can be
+    // allotted in one save. Each still gets their own possession; dates and meter reading apply to all.
+    // Edit keeps the single requester. A non-shared room switches back to single select.
+    var isEditingPossession = @json(isset($record) && $record ? true : false);
+    // After a validation error, the multi-select's previous picks come back from old input once (a single
+    // <select> can hold only one of them until it is switched to multiple).
+    var pendingOldRequesterPks = (@json(array_values((array) old('estate_other_req_pks', [])))).map(String);
+    function setRequesterMode(freePlaces) {
+        var el = document.getElementById('estate_other_req_pk');
+        if (!el || isEditingPossession) return;
+        var $req = $(el);
+        var wantMulti = freePlaces > 0;
+        var current = $req.val();
+        var selected = Array.isArray(current) ? current.filter(Boolean) : (current ? [current] : []);
+        if (wantMulti && pendingOldRequesterPks.length) {
+            selected = pendingOldRequesterPks;
+            pendingOldRequesterPks = [];
+        }
+
+        if (wantMulti) {
+            selected = selected.slice(0, freePlaces);
+            $req.prop('multiple', true).attr('name', 'estate_other_req_pks[]');
+            $req.find('option[value=""]').remove();
+            destroySelect2(el);
+            $req.val(selected);
+            $req.select2({ placeholder: 'Select up to ' + freePlaces + ' requester(s)', allowClear: false, width: '100%', maximumSelectionLength: freePlaces });
+            $('#requester_help').html('Shared room: select up to <strong>' + freePlaces + '</strong> requester(s) to allot together. Dates and meter reading below apply to all of them.');
+        } else {
+            if (!$req.prop('multiple')) return;
+            $req.prop('multiple', false).attr('name', 'estate_other_req_pk');
+            if (!$req.find('option[value=""]').length) {
+                $req.prepend($('<option>', { value: '', text: estatePlaceholder }));
+            }
+            $req.val(selected.length ? selected[0] : '');
+            initEstateSelect2(el, estatePlaceholder);
+            $('#requester_help').text('Requester Name');
+        }
+        syncRequesterDisplay();
     }
     $(document).on('change', '#estate_other_req_pk', syncRequesterDisplay);
     syncRequesterDisplay();
@@ -451,7 +560,9 @@ $(document).ready(function() {
             block_id: blockId,
             unit_sub_type_id: unitSubId,
             unit_type_id: unitTypeId,
-            include_house_pk: includeHousePk || ''
+            include_house_pk: includeHousePk || '',
+            // Shared rooms (Define House max occupants > 1) stay listed while they have space.
+            for_other: 1
         }, function(res) {
             if (res.status && res.data && elHouse) {
                 houseDataCache = {};
@@ -460,12 +571,19 @@ $(document).ready(function() {
                 $.each(res.data, function(i, h) {
                     var pk = String(h.pk);
                     var houseNo = (h.house_no != null && h.house_no !== '') ? String(h.house_no) : '';
+                    var capacity = parseInt(h.capacity, 10) || 1;
                     houseDataCache[pk] = {
                         house_no: houseNo,
                         meter_one: (h.meter_one != null && h.meter_one !== '') ? String(h.meter_one) : '',
-                        meter_two: (h.meter_two != null && h.meter_two !== '') ? String(h.meter_two) : ''
+                        meter_two: (h.meter_two != null && h.meter_two !== '') ? String(h.meter_two) : '',
+                        capacity: capacity,
+                        occupants: parseInt(h.occupants, 10) || 0
                     };
-                    $h.append($('<option>', { value: pk, text: houseNo }));
+                    var label = houseNo;
+                    if (capacity > 1) {
+                        label += ' (shared: ' + (parseInt(h.occupants, 10) || 0) + '/' + capacity + ' occupied)';
+                    }
+                    $h.append($('<option>', { value: pk, text: label }));
                 });
                 var toSet = initialSelections.house ? String(initialSelections.house) : '';
                 $h.val(toSet || '');
@@ -488,6 +606,37 @@ $(document).ready(function() {
 
     $(document).on('change', '#estate_house_master_pk', updateHouseNoDisplay);
 
+    // Billed possession moved to another room: the prefilled date and readings are the OLD room's. Clear them so
+    // the moving date and the new room's readings are typed; picking the old room again puts them back.
+    const hasBillHistory = @json($hasBillHistory ?? false);
+    // Date and readings to put back. After a refused room change the form reloads with the MOVING date, so the
+    // stored values come from the record, not from what is in the fields.
+    @php
+        $storedRoomValues = isset($record) && $record ? [
+            $record->possession_date_oth ? $record->possession_date_oth->format('Y-m-d') : '',
+            (string) ($record->meter_reading_oth ?? ''),
+            (string) ($record->meter_reading_oth1 ?? ''),
+        ] : null;
+    @endphp
+    var roomChangeSaved = includeHousePk && initialSelections.house && String(initialSelections.house) !== String(includeHousePk)
+        ? @json($storedRoomValues)
+        : null;
+    $(document).on('change', '#estate_house_master_pk', function() {
+        if (!hasBillHistory || isInitializing) return;
+        var picked = String(getSelectVal(this) || '');
+        if (!picked) return;
+        var $fields = $('#possession_date_oth, #meter_reading_oth_primary, #meter_reading_oth_secondary');
+        var moved = picked !== String(includeHousePk || '');
+        if (moved && !roomChangeSaved) {
+            roomChangeSaved = $fields.map(function() { return this.value; }).get();
+            $fields.val('');
+        } else if (!moved && roomChangeSaved) {
+            $fields.each(function(i) { this.value = roomChangeSaved[i]; });
+            roomChangeSaved = null;
+        }
+        $('#possession_date_help').text(moved ? 'Date the employee moved to the new room' : 'Possession Date');
+    });
+
     function updateHouseNoDisplay() {
         var el = document.getElementById('estate_house_master_pk');
         var val = el ? getSelectVal(el) : '';
@@ -502,11 +651,18 @@ $(document).ready(function() {
             meterOne = opt.attr('data-meter-one') || '';
             meterTwo = opt.attr('data-meter-two') || '';
         }
+        // Shared room with free places -> requester multi-select; otherwise single select.
+        var info = (val && houseDataCache[val]) ? houseDataCache[val] : null;
+        setRequesterMode(info && info.capacity > 1 ? Math.max(0, info.capacity - info.occupants) : 0);
+        refreshHouseOccupancyLabels();
+
         $('#house_no').val(houseNo);
         $('#meter_one_display_oth').val(meterOne);
         $('#meter_two_display_oth').val(meterTwo);
 
         var hasValidMeterTwo = meterTwo && String(meterTwo).trim() !== '' && parseInt(meterTwo, 10) !== 0;
+        $('#secondary_reading_required').toggleClass('d-none', !(hasValidMeterTwo && info && info.capacity > 1
+            && !(isEditingPossession && String(val) === String(includeHousePk || '') && !hasSecondaryMeterReadingPrefill)));
         if (hasValidMeterTwo) {
             $('#secondary-meter-wrapper-oth').show();
         } else if (hasSecondaryMeterReadingPrefill) {

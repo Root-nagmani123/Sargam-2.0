@@ -24,7 +24,7 @@ class EstateReturnHouseDataTable extends DataTable
     {
         $draw = (int) $this->request()->input('draw', 0);
         $fingerprint = $this->returnHouseDataTableCacheFingerprint();
-        $cacheKey = 'estate_rh:v1:' . md5(json_encode($fingerprint));
+        $cacheKey = 'estate_rh:v2:' . md5(json_encode($fingerprint));
 
         $payload = $this->rememberEstateListingCache($cacheKey, function () {
             $resp = parent::ajax();
@@ -59,7 +59,7 @@ class EstateReturnHouseDataTable extends DataTable
     private function rememberEstateListingCache(string $cacheKey, callable $callback)
     {
         $enabled = ! in_array(strtolower((string) env('ESTATE_UPDATE_METER_READING_CACHE_ENABLED', 'true')), ['0', 'false', 'no', 'off'], true);
-        $ttl = max(30, (int) env('ESTATE_UPDATE_METER_READING_CACHE_SECONDS', 300));
+        $ttl = max(30, (int) env('ESTATE_UPDATE_METER_READING_CACHE_SECONDS', 30));
         $storeName = RedisBackedCache::estateUpdateMeterReadingStoreName();
         $repository = RedisBackedCache::repositoryForStore($storeName);
         if (! $enabled) {
@@ -144,6 +144,17 @@ class EstateReturnHouseDataTable extends DataTable
         ];
     }
 
+    /** "2026-02-25 00:00:00" → "2026-02-25"; empty → "—". */
+    private static function dateOnly($value): string
+    {
+        $value = trim((string) $value);
+        if ($value === '' || str_starts_with($value, '0000-00-00')) {
+            return '—';
+        }
+
+        return substr($value, 0, 10);
+    }
+
     public function dataTable(QueryBuilder $query)
     {
         $meta = $this->returnHouseMetaByPk();
@@ -155,6 +166,10 @@ class EstateReturnHouseDataTable extends DataTable
                 // Intentionally left blank.
             })
             ->addIndexColumn()
+            // Dates are datetime columns; show the date only (no "00:00:00").
+            ->editColumn('allotment_date', fn ($row) => self::dateOnly($row->allotment_date ?? null))
+            ->editColumn('possession_date_oth', fn ($row) => self::dateOnly($row->possession_date_oth ?? null))
+            ->editColumn('returning_date', fn ($row) => self::dateOnly($row->returning_date ?? null))
             ->editColumn('upload_document', function ($row) use ($meta) {
                 $scope = (string) ($row->scope ?? '');
                 $pk = (string) ($row->pk ?? '');
