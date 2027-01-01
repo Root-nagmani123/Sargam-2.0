@@ -116,14 +116,15 @@ Route::middleware(['auth'])->prefix('/registration')->group(function () {
     Route::get('captcha', [FcExemptionMasterController::class, 'reloadCaptcha'])->name('reload.captcha');
 });
 
-Route::prefix('/registration')->group(function () {
+// Candidates' personal data: staff holding the Registration Master menu permission only.
+Route::middleware(['auth', EnsureMenuPermission::class.':registration_master'])->prefix('/registration')->group(function () {
     Route::get('/import', [RegistrationImportController::class, 'showForm'])->name('admin.registration.import.form');
     Route::post('/import/preview', [RegistrationImportController::class, 'preview'])->name('admin.registration.preview');
     Route::post('/import/confirm', [RegistrationImportController::class, 'importConfirmed'])->name('admin.registration.import.confirm');
 });
 
 //Fc Registration Master list
-Route::prefix('/registration')->group(function () {
+Route::middleware(['auth', EnsureMenuPermission::class.':registration_master'])->prefix('/registration')->group(function () {
     Route::get('/fc_masterlist', [RegistrationImportController::class, 'fc_masterindex'])->name('admin.registration.index');
     Route::get('/fc_masteredit/{id}', [RegistrationImportController::class, 'fc_masteredit'])->name('admin.registration.edit');
     Route::put('/fc_masterupdate/{id}', [RegistrationImportController::class, 'fc_masterupdate'])->name('admin.registration.update');
@@ -132,7 +133,7 @@ Route::prefix('/registration')->group(function () {
 
 //fcmaster export
 
-Route::get('admin/registration/export', [RegistrationImportController::class, 'export'])->name('admin.registration.export');
+Route::get('admin/registration/export', [RegistrationImportController::class, 'export'])->middleware(['auth', EnsureMenuPermission::class.':registration_master'])->name('admin.registration.export');
 
 //fc registor form route
 Route::get('/fc-register-form', function () {
@@ -318,21 +319,24 @@ Route::get('/forms/inactive', [FormController::class, 'inactive'])->name('forms.
 
 
 // Download template 1
-Route::get('/download-fctemplate', [RegistrationImportController::class, 'downloadFcRegistrationTemplate'])->name('fc.download.fctemplate');
+Route::get('/download-fctemplate', [RegistrationImportController::class, 'downloadFcRegistrationTemplate'])->middleware(['auth', EnsureMenuPermission::class.':registration_master'])->name('fc.download.fctemplate');
 // Download template 2
-Route::get('/download-template', [RegistrationImportController::class, 'downloadTemplate'])->name('fc.download.template');
+Route::get('/download-template', [RegistrationImportController::class, 'downloadTemplate'])->middleware(['auth', EnsureMenuPermission::class.':registration_master'])->name('fc.download.template');
 // Route::post('/upload-excel', [RegistrationImportController::class, 'uploadExcel'])->name('fc.upload.excel');
 
 // Bulk upload preview
 Route::post('/registration/bulk/preview', [RegistrationImportController::class, 'previewUpload'])
+    ->middleware(['auth', EnsureMenuPermission::class.':registration_master'])
     ->name('fc.preview.upload');
 
 // Confirm and import
 Route::post('/registration/bulk/confirm', [RegistrationImportController::class, 'confirmUpload'])
+    ->middleware(['auth', EnsureMenuPermission::class.':registration_master'])
     ->name('fc.confirm.upload');
 
 // Deactivate filtered records
 Route::post('registration/deactivate-filtered', [RegistrationImportController::class, 'deactivateFiltered'])
+    ->middleware(['auth', EnsureMenuPermission::class.':registration_master'])
     ->name('admin.registration.deactivate.filtered');
 
 
