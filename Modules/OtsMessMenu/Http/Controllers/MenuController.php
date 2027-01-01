@@ -130,13 +130,14 @@ class MenuController extends Controller
         return $dataTable->render('otsmessmenu::listing', compact('courses'));
     }
 
-    public function export(ReportFilterRequest $request, string $format)
+    public function export(ReportFilterRequest $request, MessDailyMenuDataTable $dataTable, string $format)
     {
         $filters = $request->validated();
-        $rows = MessDailyMenuDataTable::baseQuery($filters)->orderByDesc('m.menu_date')->orderBy('c.course_name')->get();
+        $rows = $dataTable->exportQuery($filters)->orderByDesc('m.menu_date')->orderBy('c.course_name')->get();
         $columns = [
-            'date' => ['heading' => 'Date', 'class' => 'col-date', 'value' => fn ($row) => date('d-m-Y', strtotime($row->menu_date))],
-            'course' => ['heading' => 'Course', 'class' => 'col-course', 'value' => fn ($row) => (string) $row->course_name],
+            // Keys match the grid's columns, which ?cols= names
+            'menu_date' => ['heading' => 'Date', 'class' => 'col-date', 'value' => fn ($row) => date('d-m-Y', strtotime($row->menu_date))],
+            'course_name' => ['heading' => 'Course', 'class' => 'col-course', 'value' => fn ($row) => (string) $row->course_name],
         ];
         foreach (MealSlots::ALL as $meal) {
             $key = strtolower($meal);
@@ -149,13 +150,16 @@ class MenuController extends Controller
         if (! empty($filters['date_from']) || ! empty($filters['date_to'])) {
             $parts[] = 'Date: ' . ($filters['date_from'] ?? 'Any') . ' to ' . ($filters['date_to'] ?? 'Any');
         }
+        if (! empty($filters['search'])) {
+            $parts[] = 'Search: ' . $filters['search'];
+        }
 
         return $this->brandedGridResponse(
             $format,
             'Mess Daily Menu Report',
             'MessDailyMenu',
             $rows,
-            $columns,
+            $this->resolveExportColumns($columns, $request),
             $parts ? implode('  |  ', $parts) : null,
             ['emptyText' => 'No daily menus found for the selected filters', 'pdfEngine' => 'mpdf', 'columnStyles' => '.col-date { width: 10%; } .col-course { width: 17%; } .col-meal { width: 14.6%; }']
         );

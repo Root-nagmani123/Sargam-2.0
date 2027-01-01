@@ -49,7 +49,7 @@ class RouteServiceProvider extends ServiceProvider
     {
         Route::middleware('web')
             ->namespace($this->moduleNamespace)
-            ->group(module_path('OtsMessMenu', '/Routes/web.php'));
+            ->group(base_path('Modules/OtsMessMenu/Routes/web.php'));
     }
 
     /**
@@ -64,6 +64,6 @@ class RouteServiceProvider extends ServiceProvider
         Route::prefix('api')
             ->middleware('api')
             ->namespace($this->moduleNamespace)
-            ->group(module_path('OtsMessMenu', '/Routes/api.php'));
+            ->group(base_path('Modules/OtsMessMenu/Routes/api.php'));
     }
 }

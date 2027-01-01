@@ -2,90 +2,79 @@
 
 @section('title', 'Recipe master')
 @push('styles')
-<style>
-    .recipe-entry-row { border: 1px solid var(--bs-border-color); border-radius: .75rem; background: var(--bs-body-bg); }
-    .recipe-entry-grid { display: grid; grid-template-columns: 64px minmax(0, 1fr) minmax(0, 1fr) 44px; gap: 1rem; align-items: start; }
-    .recipe-entry-grid > * { min-width: 0; }
-    .recipe-entry-grid > :first-child, .recipe-entry-grid > :last-child { align-self: center; }
-    .recipe-entry-preview { width: 58px; height: 58px; object-fit: cover; }
-    .recipe-entry-placeholder { width: 58px; height: 58px; }
-    @media (max-width: 767.98px) {
-        .recipe-entry-grid { grid-template-columns: 48px minmax(0, 1fr) 40px; gap: .75rem; }
-        .recipe-entry-image { grid-column: 2 / 4; }
-        .recipe-entry-placeholder, .recipe-entry-preview { width: 44px; height: 44px; }
-    }
-</style>
+@include('otsmessmenu::partials.styles')
 @endpush
 @section('content')
-@php($formItems = old('items', [['name' => '']]))
-<div class="container-fluid py-3">
+@php($formItems = (array) old('items', [['name' => '']]))
+<div class="container-fluid mess-menu-page">
     <x-breadcrum title="Recipe master" :showBack="false">
-        <a href="{{ route('mess-menu.index') }}" class="btn btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i>Daily menu</a>
+        <button type="button" class="btn btn-primary d-inline-flex align-items-center gap-2 px-4 rounded-1 fw-semibold" data-bs-toggle="modal" data-bs-target="#recipeModal"><i class="bi bi-plus-lg" aria-hidden="true"></i>Add recipes</button>
     </x-breadcrum>
     <x-session_message />
-    @if($errors->any()) <div class="alert alert-danger"><ul class="mb-0">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div> @endif
+    <div class="mb-3">@include('otsmessmenu::partials.tabs')</div>
 
-    <div class="card border-0 shadow-sm rounded-3 mb-4">
+    <div class="card rounded-3">
         <div class="card-body p-3 p-md-4">
-            <div class="d-flex flex-wrap align-items-start gap-2 mb-3">
-                <div class="me-auto"><h2 class="h5 fw-bold mb-1">Add recipes</h2><p class="text-secondary small mb-0">Add up to five recipes at once. Each recipe can have its own image up to 500 KB.</p></div>
-                <span class="badge bg-light text-dark border" id="recipeEntryCount">{{ count($formItems) }} / 5</span>
+            <div class="programme-dt-panel">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0 w-100 programme-dt-table" data-sargam-dt-ui="false">
+                        <thead><tr><th style="width:6rem">S. No.</th><th>Recipe</th></tr></thead>
+                        <tbody>
+                            @forelse($recipes as $recipe)
+                                <tr>
+                                    <td>{{ $recipes->firstItem() + $loop->index }}</td>
+                                    <td>
+                                        <div class="d-flex align-items-center gap-3">
+                                            @if($recipe->image_url)
+                                                <img class="mm-recipe-thumb" src="{{ $recipe->image_url }}" alt="" loading="lazy">
+                                            @else
+                                                <span class="mm-recipe-thumb"><i class="bi bi-egg" aria-hidden="true"></i></span>
+                                            @endif
+                                            <span>{{ $recipe->recipe_name }}</span>
+                                        </div>
+                                    </td>
+                                </tr>
+                            @empty
+                                <tr><td colspan="2" class="text-center py-4">No recipes have been added yet.</td></tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+                <div class="programme-dt-footer d-flex flex-wrap align-items-center justify-content-between gap-3">
+                    <div class="programme-dt-pagination">{{ $recipes->onEachSide(1)->links('vendor.pagination.custom') }}</div>
+                    <div class="ds-footer-count ms-lg-auto">Showing {{ $recipes->count() }} of {{ number_format($recipes->total()) }} items</div>
+                </div>
             </div>
-            <form action="{{ route('mess-menu.recipes.store') }}" method="POST" enctype="multipart/form-data" id="recipeMasterForm" novalidate>
-                @csrf
-                <div id="recipeEntryRows" class="d-grid gap-3">
-                    @foreach($formItems as $index => $item)
-                        <div class="recipe-entry-row p-3" data-recipe-row>
-                            <div class="recipe-entry-grid">
-                                <span class="recipe-entry-placeholder rounded-3 bg-success-subtle text-success d-inline-flex align-items-center justify-content-center"><i class="bi bi-egg-fried fs-4"></i></span>
-                                <div><label for="recipe-name-{{ $index }}" class="form-label fw-semibold">Recipe name</label><input class="form-control" id="recipe-name-{{ $index }}" name="items[{{ $index }}][name]" value="{{ $item['name'] ?? '' }}" maxlength="150" required placeholder="e.g. Vegetable pulao"></div>
-                                <div class="recipe-entry-image"><label for="recipe-image-{{ $index }}" class="form-label fw-semibold">Recipe image <span class="text-secondary fw-normal">(optional)</span></label><input class="form-control" type="file" id="recipe-image-{{ $index }}" name="items[{{ $index }}][image]" accept="image/jpeg,image/png,image/webp"><div class="form-text">JPG, PNG or WebP · Max 500 KB</div></div>
-                                <div><button type="button" class="btn btn-outline-danger js-remove-recipe" aria-label="Remove recipe"><i class="bi bi-trash"></i></button></div>
-                            </div>
-                        </div>
-                    @endforeach
-                </div>
-                <template id="recipeEntryTemplate">
-                    <div class="recipe-entry-row p-3" data-recipe-row>
-                        <div class="recipe-entry-grid">
-                            <span class="recipe-entry-placeholder rounded-3 bg-success-subtle text-success d-inline-flex align-items-center justify-content-center"><i class="bi bi-egg-fried fs-4"></i></span>
-                            <div><label for="recipe-name-__INDEX__" class="form-label fw-semibold">Recipe name</label><input class="form-control" id="recipe-name-__INDEX__" name="items[__INDEX__][name]" maxlength="150" required placeholder="e.g. Vegetable pulao"></div>
-                            <div class="recipe-entry-image"><label for="recipe-image-__INDEX__" class="form-label fw-semibold">Recipe image <span class="text-secondary fw-normal">(optional)</span></label><input class="form-control" type="file" id="recipe-image-__INDEX__" name="items[__INDEX__][image]" accept="image/jpeg,image/png,image/webp"><div class="form-text">JPG, PNG or WebP · Max 500 KB</div></div>
-                            <div><button type="button" class="btn btn-outline-danger js-remove-recipe" aria-label="Remove recipe"><i class="bi bi-trash"></i></button></div>
-                        </div>
-                    </div>
-                </template>
-                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3">
-                    <button type="button" class="btn btn-outline-success" id="addRecipeRow"><i class="bi bi-plus-lg me-1"></i>Add another recipe</button>
-                    <button class="btn btn-success px-4" type="submit" id="saveRecipesButton"><i class="bi bi-check2-circle me-1"></i>Save recipes</button>
-                </div>
-            </form>
         </div>
     </div>
+</div>
 
-    <div class="card border-0 shadow-sm rounded-3"><div class="card-body p-3 p-md-4">
-        <div class="d-flex align-items-center mb-3"><h2 class="h5 fw-bold mb-0">Saved recipes</h2><span class="badge text-bg-light border ms-2">{{ number_format($recipes->total()) }}</span></div>
-        @if($recipes->isEmpty())
-            <p class="text-secondary mb-0">No recipes have been added yet.</p>
-        @else
-            <div class="row g-3">
-                @foreach($recipes as $recipe)
-                    <div class="col-sm-6 col-xl-4"><div class="d-flex align-items-center gap-3 border rounded-3 p-3 h-100">
-                        @if($recipe->image_url)
-                            <img class="recipe-entry-preview rounded-3" src="{{  $recipe->image_url }}" alt="{{ $recipe->recipe_name }}" loading="lazy">
-                        @else
-                            <span class="recipe-entry-placeholder rounded-3 bg-light text-secondary d-inline-flex align-items-center justify-content-center"><i class="bi bi-egg fs-4"></i></span>
-                        @endif
-                        <div class="fw-semibold">{{ $recipe->recipe_name }}</div>
-                    </div></div>
-                @endforeach
+<div class="modal fade" id="recipeModal" tabindex="-1" aria-labelledby="recipeModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <form class="modal-content ds-modal" action="{{ route('mess-menu.recipes.store') }}" method="POST" enctype="multipart/form-data" id="recipeMasterForm" novalidate>
+            @csrf
+            <div class="modal-header">
+                <h5 class="modal-title" id="recipeModalLabel">Add recipes</h5>
+                <span class="ds-status ms-2" id="recipeEntryCount">{{ count($formItems) }} / 5</span>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3">
-                <small class="text-secondary">Showing {{ $recipes->firstItem() }}–{{ $recipes->lastItem() }} of {{ number_format($recipes->total()) }}</small>
-                {{ $recipes->onEachSide(1)->links('pagination::bootstrap-5') }}
+            <div class="modal-body">
+                @if($errors->any()) <div class="alert alert-danger"><ul class="mb-0">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div> @endif
+                <p class="text-body-secondary small">Add up to five recipes at once. Each recipe can have its own image up to 500 KB.</p>
+                <div id="recipeEntryRows" class="d-grid gap-3">
+                    @foreach($formItems as $index => $item)
+                        @include('otsmessmenu::partials.recipe-row', ['index' => $index, 'name' => $item['name'] ?? ''])
+                    @endforeach
+                </div>
+                <template id="recipeEntryTemplate">@include('otsmessmenu::partials.recipe-row', ['index' => '__INDEX__', 'name' => ''])</template>
+                <button type="button" class="btn btn-outline-primary rounded-1 mt-3" id="addRecipeRow"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add another recipe</button>
             </div>
-        @endif
-    </div></div>
+            <div class="modal-footer">
+                <button type="button" class="btn ds-btn-cancel" data-bs-dismiss="modal">Cancel</button>
+                <button class="btn ds-btn-submit" type="submit" id="saveRecipesButton">Save recipes</button>
+            </div>
+        </form>
+    </div>
 </div>
 @endsection
 
@@ -149,6 +138,7 @@ document.addEventListener('DOMContentLoaded', function () {
         removeButton.closest('[data-recipe-row]').remove();
         refreshRows();
     });
+    @if($errors->any()) bootstrap.Modal.getOrCreateInstance(document.getElementById('recipeModal')).show(); @endif
 });
 </script>
 @endpush

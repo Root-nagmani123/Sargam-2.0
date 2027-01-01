@@ -117,10 +117,12 @@
 
                 <!-- Actions -->
                 <div class="cp-actions">
+                    @if (hasMenuPermission('new_course_enrollment', 'course_wise_ots_list'))
                     <button type="button" class="btn cp-import-btn" data-bs-toggle="modal"
                         data-bs-target="#importModal">
                         <i class="fas fa-file-import me-2"></i>Import Data
                     </button>
+                    @endif
 
                     <form method="GET" action="{{ route('my.course.participant.export') }}" id="exportForm" class="cp-export-group">
                         {{-- Mirror the active list filters so the export matches the table --}}

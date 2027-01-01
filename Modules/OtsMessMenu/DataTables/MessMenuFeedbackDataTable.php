@@ -10,6 +10,8 @@ use Yajra\DataTables\Services\DataTable;
 
 class MessMenuFeedbackDataTable extends DataTable
 {
+    use ExportsSearchedRows;
+
     public function dataTable(Builder $query): QueryDataTable
     {
         return (new QueryDataTable($query))
@@ -22,12 +24,12 @@ class MessMenuFeedbackDataTable extends DataTable
             ->orderColumn('submitted_at', 'f.created_at $1')
             ->addIndexColumn()
             ->editColumn('menu_date', fn ($row) => date('d-m-Y', strtotime($row->menu_date)))
-            ->editColumn('meal_slot', fn ($row) => '<span class="badge rounded-pill bg-success-subtle text-success-emphasis">' . e($row->meal_slot ?: 'General') . '</span>')
+            ->editColumn('meal_slot', fn ($row) => '<span class="ds-status">' . e($row->meal_slot ?: 'General') . '</span>')
             ->editColumn('rating', fn ($row) => $row->rating
                 ? '<span class="text-warning" aria-label="' . (int) $row->rating . ' out of 5 stars">' . str_repeat('★', (int) $row->rating) . str_repeat('☆', 5 - (int) $row->rating) . '</span>'
                 : '<span class="text-secondary">—</span>')
             ->editColumn('submitted_at', fn ($row) => date('d-m-Y h:i A', strtotime($row->submitted_at)))
-            ->editColumn('feedback', fn ($row) => '<div style="white-space:pre-wrap;min-width:12rem">' . (trim((string) $row->feedback) !== '' ? e($row->feedback) : '<span class="text-secondary">No comment</span>') . '</div>')
+            ->editColumn('feedback', fn ($row) => '<div class="mm-comment">' . (trim((string) $row->feedback) !== '' ? e($row->feedback) : '<span class="text-secondary">No comment</span>') . '</div>')
             ->rawColumns(['meal_slot', 'rating', 'feedback']);
     }
 
@@ -59,7 +61,7 @@ class MessMenuFeedbackDataTable extends DataTable
                 . ' data.date_from = $("#messFeedbackDateFrom").val();'
                 . ' data.date_to = $("#messFeedbackDateTo").val();')
             ->pageLength(10)
-            ->parameters(['sargamServerOrder' => true, 'order' => []]);
+            ->parameters(['responsive' => false, 'sargamServerOrder' => true, 'order' => []]);
     }
 
     protected function getColumns(): array
@@ -67,10 +69,10 @@ class MessMenuFeedbackDataTable extends DataTable
         return [
             Column::computed('DT_RowIndex')->title('S. No.')->addClass('text-nowrap')->width('4rem'),
             Column::make('menu_date')->title('Menu date')->addClass('text-nowrap'),
-            Column::make('course_name')->title('Course'),
+            Column::make('course_name')->title('Course')->addClass('mm-wrap'),
             Column::make('meal_slot')->title('Meal')->addClass('text-nowrap'),
             Column::make('rating')->title('Rating')->addClass('text-nowrap'),
-            Column::make('feedback')->title('Feedback'),
+            Column::make('feedback')->title('Feedback')->addClass('mm-wrap'),
             Column::make('submitted_at')->title('Submitted at')->searchable(false)->addClass('text-nowrap'),
         ];
     }

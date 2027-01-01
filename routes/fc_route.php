@@ -294,15 +294,15 @@ Route::middleware(['auth', EnsureMenuPermission::class.':new_course_enrollment']
 });
 
 // student master course map route
-Route::get('/student-courses', [EnrollementController::class, 'studentCourses'])->name('student.courses');
+Route::get('/student-courses', [EnrollementController::class, 'studentCourses'])->middleware(['auth', EnsureMenuPermission::class.':new_course_enrollment,course_wise_ots_list'])->name('student.courses');
 
 // my course participant (replica of student-courses, used by dashboard card)
-Route::get('/my-course-participant', [EnrollementController::class, 'myCourseParticipant'])->name('my.course.participant');
-Route::get('/my-course-participant/export', [EnrollementController::class, 'myCourseParticipantExport'])->name('my.course.participant.export');
+Route::get('/my-course-participant', [EnrollementController::class, 'myCourseParticipant'])->middleware('auth')->name('my.course.participant');
+Route::get('/my-course-participant/export', [EnrollementController::class, 'myCourseParticipantExport'])->middleware('auth')->name('my.course.participant.export');
 
 // export student enrollment
-Route::get('admin/student-report', [EnrollementController::class, 'StudenEnroll_index'])->name('studentEnroll.report');
-Route::get('admin/student-report/export', [EnrollementController::class, 'StudenEnroll_export'])->name('studentEnroll.report.export');
+Route::get('admin/student-report', [EnrollementController::class, 'StudenEnroll_index'])->middleware('auth')->name('studentEnroll.report');
+Route::get('admin/student-report/export', [EnrollementController::class, 'StudenEnroll_export'])->middleware(['auth', EnsureMenuPermission::class.':new_course_enrollment,course_wise_ots_list'])->name('studentEnroll.report.export');
 
 //ajax list enrolled students
 // Get enrolled students with filtering, and export them
@@ -474,4 +474,5 @@ Route::middleware(['auth', EnsureMenuPermission::class.':new_course_enrollment,c
 
 // Import to OT List
 Route::post('/student-enrollment/import-to-ot-list', [EnrollementController::class, 'import'])
+    ->middleware(['auth', EnsureMenuPermission::class.':new_course_enrollment,course_wise_ots_list'])
     ->name('student.enrollment.import');

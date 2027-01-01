@@ -8,8 +8,8 @@ class ReportFilterRequest extends FormRequest
 {
     public function rules(): array
     {
-        // The average report opens with no filters.
-        if ($this->routeIs('mess-menu.feedback.average') && ! $this->query()) {
+        // The average report opens with no filters; the sidebar adds ?menu= to its links.
+        if ($this->routeIs('mess-menu.feedback.average') && ! $this->except('menu')) {
             return [];
         }
         $presence = $this->routeIs('mess-menu.export', 'mess-menu.feedback.export') ? 'nullable' : 'required';
@@ -18,6 +18,8 @@ class ReportFilterRequest extends FormRequest
             'course' => [$presence, 'integer', 'exists:course_master,pk'],
             'date_from' => [$presence, 'date'],
             'date_to' => [$presence, 'date', 'after_or_equal:date_from'],
+            'cols' => ['nullable', 'string'],
+            'search' => ['nullable', 'string', 'max:255'],
         ];
     }
 

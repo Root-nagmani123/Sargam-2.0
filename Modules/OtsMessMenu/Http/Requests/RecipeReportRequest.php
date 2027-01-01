@@ -13,8 +13,8 @@ class RecipeReportRequest extends FormRequest
 
     public function rules(): array
     {
-        // The report page opens with no filters.
-        if ($this->routeIs('mess-menu.recipe-report') && ! $this->query()) {
+        // The report page opens with no filters; the sidebar adds ?menu= to its links.
+        if ($this->routeIs('mess-menu.recipe-report') && ! $this->except('menu')) {
             return [];
         }
 

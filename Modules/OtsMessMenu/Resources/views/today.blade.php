@@ -2,27 +2,8 @@
 
 @section('title', 'Today’s Mess Menu')
 @push('styles')
+@include('otsmessmenu::partials.styles')
 <style>
-    .today-menu { max-width: 1120px; }
-    .today-menu-date { color: var(--ds-ink-muted); font-weight: 500; }
-
-    .today-menu .today-menu-course { color: var(--ds-primary); padding-left: var(--ds-space-4); padding-right: var(--ds-space-4); }
-    .today-menu .today-menu-course h2 { color: inherit; }
-
-    /* Each meal's label has its own soft colour */
-    .meal-row--breakfast { --meal-color: #b45309; --meal-tint: #fff4dc; }
-    .meal-row--morning { --meal-color: #0f766e; --meal-tint: #e0f7f3; }
-    .meal-row--lunch { --meal-color: #15803d; --meal-tint: #e6f7e9; }
-    .meal-row--evening { --meal-color: #be185d; --meal-tint: #fdebf3; }
-    .meal-row--dinner { --meal-color: #4338ca; --meal-tint: #ebecfe; }
-
-    /* One row per meal: name, dishes, feedback */
-    .meal-row { display: grid; grid-template-columns: 9rem minmax(0, 1fr) 20rem; gap: var(--ds-space-4); padding: var(--ds-space-4); align-items: start; }
-    .meal-row + .meal-row { border-top: 1px solid var(--ds-line); }
-    .meal-name { justify-self: start; background: var(--meal-tint); border-radius: var(--ds-radius); color: var(--meal-color); font-size: .9375rem; font-weight: 600; margin: 0; padding: var(--ds-space-1) var(--ds-space-2); }
-    .meal-dishes { columns: 2; column-gap: var(--ds-space-4); list-style: none; margin: 0; padding: 0; color: var(--ds-ink); }
-    .meal-dishes li { break-inside: avoid; overflow-wrap: anywhere; padding-bottom: var(--ds-space-2); }
-    .meal-note { color: var(--ds-ink-muted); font-size: .875rem; margin: 0; }
     .meal-feedback { background: var(--ds-surface-2); border-radius: var(--ds-radius-card); padding: var(--ds-space-3); }
     .meal-feedback-title { color: var(--ds-ink); font-size: .875rem; font-weight: 600; margin: 0 0 var(--ds-space-1); }
     .meal-comment { color: var(--ds-ink); font-size: .875rem; overflow-wrap: anywhere; white-space: pre-wrap; margin: 0 0 var(--ds-space-1); }
@@ -32,11 +13,6 @@
     .meal-stars button.is-selected, .meal-stars-given { color: #d99a00; }
     .meal-stars button:focus-visible { box-shadow: var(--ds-focus-ring); outline: none; }
     .meal-stars-given { font-size: 1.25rem; letter-spacing: .125rem; line-height: 1.3; }
-
-    @media (max-width: 991.98px) {
-        .today-menu .today-menu-course { padding-left: var(--ds-space-3); padding-right: var(--ds-space-3); }
-        .meal-row { grid-template-columns: minmax(0, 1fr); gap: var(--ds-space-3); padding: var(--ds-space-3); }
-    }
 </style>
 @endpush
 @section('content')

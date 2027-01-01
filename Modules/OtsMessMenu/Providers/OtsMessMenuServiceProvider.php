@@ -17,6 +17,12 @@ class OtsMessMenuServiceProvider extends ServiceProvider
      */
     protected $moduleNameLower = 'otsmessmenu';
 
+    /** nwidart/laravel-modules is not installed, so its module_path() helper does not exist; ECM does the same. */
+    protected function modulePath(string $relative): string
+    {
+        return base_path('Modules/' . $this->moduleName . '/' . $relative);
+    }
+
     /**
      * Boot the application events.
      *
@@ -27,7 +33,7 @@ class OtsMessMenuServiceProvider extends ServiceProvider
         $this->registerTranslations();
         $this->registerConfig();
         $this->registerViews();
-        $this->loadMigrationsFrom(module_path($this->moduleName, 'Database/Migrations'));
+        $this->loadMigrationsFrom($this->modulePath('Database/Migrations'));
     }
 
     /**
@@ -48,10 +54,10 @@ class OtsMessMenuServiceProvider extends ServiceProvider
     protected function registerConfig()
     {
         $this->publishes([
-            module_path($this->moduleName, 'Config/config.php') => config_path($this->moduleNameLower . '.php'),
+            $this->modulePath('Config/config.php') => config_path($this->moduleNameLower . '.php'),
         ], 'config');
         $this->mergeConfigFrom(
-            module_path($this->moduleName, 'Config/config.php'), $this->moduleNameLower
+            $this->modulePath('Config/config.php'), $this->moduleNameLower
         );
     }
 
@@ -64,7 +70,7 @@ class OtsMessMenuServiceProvider extends ServiceProvider
     {
         $viewPath = resource_path('views/modules/' . $this->moduleNameLower);
 
-        $sourcePath = module_path($this->moduleName, 'Resources/views');
+        $sourcePath = $this->modulePath('Resources/views');
 
         $this->publishes([
             $sourcePath => $viewPath
@@ -85,7 +91,7 @@ class OtsMessMenuServiceProvider extends ServiceProvider
         if (is_dir($langPath)) {
             $this->loadTranslationsFrom($langPath, $this->moduleNameLower);
         } else {
-            $this->loadTranslationsFrom(module_path($this->moduleName, 'Resources/lang'), $this->moduleNameLower);
+            $this->loadTranslationsFrom($this->modulePath('Resources/lang'), $this->moduleNameLower);
         }
     }
 

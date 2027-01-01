@@ -2,31 +2,23 @@
 
 @section('title', 'Daily menu')
 @push('styles')
+@include('otsmessmenu::partials.styles')
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@yaireo/tagify@4.39.0/dist/tagify.css">
 <style>
-    .mess-menu-shell { max-width: 1080px; }
-    .mess-menu-shell .tagify {
-        width: 100%; min-height: 48px; border-radius: .5rem;
-        --tags-border-color: #ced4da;
-        --tags-hover-border-color: #ced4da;
-        --tags-focus-border-color: #ced4da;
+    .mess-menu-page .tagify {
+        width: 100%; min-height: var(--ds-control-h); border-radius: var(--ds-radius); background: var(--ds-surface);
+        --tags-border-color: #d0d5dd; --tags-hover-border-color: #98a2b3; --tags-focus-border-color: var(--ds-primary);
     }
-    .mess-menu-shell .tagify.tagify--focus,
-    .mess-menu-shell .tagify:hover {
-        border-color: #ced4da !important;
-        box-shadow: none !important;
-        outline: none !important;
-    }
-    .mess-menu-shell .tagify__input:focus { outline: none !important; box-shadow: none !important; }
-    .mess-menu-shell input.js-meal-recipes { display: none !important; }
+    .mess-menu-page .tagify.tagify--focus { box-shadow: var(--ds-focus-ring); }
+    .mess-menu-page .tagify__input:focus { outline: none; box-shadow: none; }
+    .mess-menu-page input.js-meal-recipes { display: none !important; }
 </style>
 @endpush
 
 @section('content')
-<div class="container-fluid mess-menu-shell py-3">
+<div class="container-fluid mess-menu-page">
     <x-breadcrum :title="$isEditing ? 'Edit Daily Menu' : ($isCopy ? 'Copy Daily Menu' : 'Add Daily Menu')" :showBack="false">
-        
-        <a class="btn btn-outline-success" href="{{ route('mess-menu.listing') }}"><i class="bi bi-list-ul me-1"></i>Menu listings</a>
+        <a class="btn programme-dt-btn-columns" href="{{ route('mess-menu.recipes.index') }}"><i class="bi bi-journal-text" aria-hidden="true"></i>Manage Recipe Master</a>
     </x-breadcrum>
     @if($isCopy)
         <div class="alert alert-info"><i class="bi bi-copy me-1"></i>Recipes copied from the {{ \Illuminate\Support\Carbon::parse($copiedFromDate)->format('d M Y') }} menu. The date is set to today.</div>
@@ -34,9 +26,9 @@
     @if($copyCourseInactive)
         <div class="alert alert-warning">The source course is not active. Select an active course before saving this copy.</div>
     @endif
-    <div class="card border-0 shadow-sm rounded-3">
-        <div class="card-body p-4 p-lg-5">
-            <p class="text-secondary mb-4">Choose a course and date, then add at least one recipe for every meal. New names are added to Recipe Master automatically.</p>
+    <div class="card rounded-3">
+        <div class="card-body p-3 p-md-4">
+            <p class="text-body-secondary mb-4">Choose a course and date, then add at least one recipe for every meal. New names are added to Recipe Master automatically.</p>
             @if($courses->isEmpty())
                 <div class="alert alert-warning">No active courses were found.</div>
             @endif
@@ -45,36 +37,36 @@
                 @if($isEditing) @method('PUT') @endif
                 <div class="row g-3 mb-4">
                     <div class="col-md-6">
-                        <label for="course_master_pk" class="form-label fw-semibold">Course</label>
-                        <select class="form-select form-select-lg" name="course_master_pk" id="course_master_pk" required>
+                        <label for="course_master_pk" class="ds-form-label">Course <span class="ds-req" aria-hidden="true">*</span></label>
+                        <select class="form-select ds-control" data-searchable="true" data-placeholder="Select course" name="course_master_pk" id="course_master_pk" required>
                             <option value="">Select course</option>
                             @foreach($courses as $course)
                                 <option value="{{ $course->pk }}" @selected(old('course_master_pk', $selectedCoursePk ?? '') == $course->pk)>{{ $course->course_name }}</option>
                             @endforeach
                         </select>
-                         <div class="meal-validation-error text-danger small mt-1" id="course-error">@error('course_master_pk'){{ $message }}@enderror</div>
+                         <div class="meal-validation-error ds-field-error" id="course-error">@error('course_master_pk'){{ $message }}@enderror</div>
                     </div>
                     <div class="col-md-6">
-                        <label for="menu_date" class="form-label fw-semibold">Menu date</label>
-                        <input type="date" class="form-control form-control-lg" name="menu_date" id="menu_date" min="{{ $today }}" value="{{ old('menu_date', $menu->menu_date ?? $today) }}" required>
-                         <div class="meal-validation-error text-danger small mt-1" id="menu-date-error">@error('menu_date'){{ $message }}@enderror</div>
+                        <label for="menu_date" class="ds-form-label">Menu date <span class="ds-req" aria-hidden="true">*</span></label>
+                        <input type="date" class="form-control ds-control" name="menu_date" id="menu_date" min="{{ $today }}" value="{{ is_string($oldDate = old('menu_date', $menu->menu_date ?? $today)) ? $oldDate : '' }}" required>
+                         <div class="meal-validation-error ds-field-error" id="menu-date-error">@error('menu_date'){{ $message }}@enderror</div>
                     </div>
                 </div>
                 <div class="row g-3">
                     @foreach($meals as $meal)
                         <div class="col-lg-6">
                             <div class="d-flex justify-content-between align-items-center mb-2">
-                                <label for="recipes_{{ strtolower($meal) }}" class="form-label fw-semibold mb-0">{{ $meal }}</label>
+                                <div><label for="recipes_{{ strtolower($meal) }}" class="ds-form-label d-inline">{{ $meal }}</label><span class="ds-req" aria-hidden="true">*</span></div>
                                 <button type="button" class="btn btn-link btn-sm text-danger text-decoration-none p-0 js-clear-meal" aria-label="Clear all {{ strtolower($meal) }} recipes"><i class="bi bi-x-circle me-1" aria-hidden="true"></i>Clear</button>
                             </div>
-                            <input id="recipes_{{ strtolower($meal) }}" class="js-meal-recipes" name="recipes[{{ $meal }}]" value="{{ old('recipes.'.$meal, $recipesByMeal[$meal] ?? '') }}" placeholder="Add {{ strtolower($meal) }} recipes">
-                            <div class="meal-validation-error text-danger small mt-1" id="meal-error-{{ strtolower($meal) }}">@error('recipes.'.$meal){{ $message }}@enderror</div>
+                            <input id="recipes_{{ strtolower($meal) }}" class="js-meal-recipes" name="recipes[{{ $meal }}]" value="{{ is_string($oldRecipes = old('recipes.'.$meal, $recipesByMeal[$meal] ?? '')) ? $oldRecipes : '' }}" placeholder="Add {{ strtolower($meal) }} recipes">
+                            <div class="meal-validation-error ds-field-error" id="meal-error-{{ strtolower($meal) }}">@error('recipes.'.$meal){{ $message }}@enderror</div>
                         </div>
                     @endforeach
                 </div>
-                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-4">
-                    <a href="{{ route('mess-menu.recipes.index') }}" class="link-success"><i class="bi bi-journal-text me-1"></i>Manage Recipe Master</a>
-                    <button class="btn btn-success btn-lg px-4" type="submit" id="saveDailyMenuButton" @disabled($courses->isEmpty())><i class="bi bi-check2-circle me-1"></i>{{ $isEditing ? 'Update daily menu' : ($isCopy ? 'Save copied menu' : 'Save daily menu') }}</button>
+                <div class="ds-form-footer">
+                    <a href="{{ route('mess-menu.listing') }}" class="btn ds-btn-cancel d-inline-flex align-items-center justify-content-center">Cancel</a>
+                    <button class="btn ds-btn-submit" type="submit" id="saveDailyMenuButton" @disabled($courses->isEmpty())>{{ $isEditing ? 'Update daily menu' : ($isCopy ? 'Save copied menu' : 'Save daily menu') }}</button>
                 </div>
             </form>
         </div>
@@ -86,35 +78,47 @@
 <script src="https://cdn.jsdelivr.net/npm/@yaireo/tagify@4.39.0/dist/tagify.js"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-    document.querySelectorAll('.js-meal-recipes').forEach(function (input) {
+    // Requests still running on the server. Aborting one here does not stop PHP, which would then save the old session
+    // over the new one, losing the save's one-time message. So old ones are ignored, and saving waits for them.
+    const lookups = new Set();
+    let saving = false;
+    // Always select input.js-meal-recipes: Tagify copies the class onto its own wrapper, which has no __tagify
+    document.querySelectorAll('input.js-meal-recipes').forEach(function (input) {
         const tagify = new Tagify(input, { delimiters: ',', dropdown: { enabled: 1, maxItems: 25, closeOnSelect: false, highlightFirst: true } });
-        let timer, controller;
-        tagify.on('input', function (event) {
-            const value = event.detail.value;
+        let timer, latest = 0;
+        const stopLookup = function () {
             clearTimeout(timer);
-            if (controller) controller.abort();
+            latest++;
+            tagify.loading(false).dropdown.hide();
+        };
+        input.form.addEventListener('submit', stopLookup);
+        tagify.on('input', function (event) {
+            if (saving) return;
+            const value = event.detail.value;
+            const id = ++latest;
+            clearTimeout(timer);
             tagify.whitelist = [];
             tagify.loading(true).dropdown.hide();
             timer = setTimeout(function () {
-                controller = new AbortController();
-                fetch(@json(route('mess-menu.recipes.suggestions')) + '?q=' + encodeURIComponent(value), { headers: { 'Accept': 'application/json' }, signal: controller.signal })
+                const lookup = fetch(@json(route('mess-menu.recipes.suggestions')) + '?q=' + encodeURIComponent(value), { headers: { 'Accept': 'application/json' } })
                     .then(response => response.json())
-                    .then(items => { tagify.whitelist = items; tagify.loading(false).dropdown.show(value); })
-                    .catch(error => { if (error.name !== 'AbortError') tagify.loading(false); });
+                    .then(items => { if (id !== latest) return; tagify.whitelist = items; tagify.loading(false).dropdown.show(value); })
+                    .catch(() => { if (id === latest) tagify.loading(false); })
+                    .finally(() => lookups.delete(lookup));
+                lookups.add(lookup);
             }, 300);
         });
         input.closest('.col-lg-6').querySelector('.js-clear-meal').addEventListener('click', function () {
             // Drop any pending suggestion lookup so its list does not open after clearing
-            clearTimeout(timer);
-            if (controller) controller.abort();
+            stopLookup();
             tagify.removeAllTags();
             tagify.input.set.call(tagify, ''); // text typed but not yet added as a recipe
-            tagify.loading(false).dropdown.hide();
+            tagify.dropdown.hide();
             input.closest('.col-lg-6').querySelector('.meal-validation-error').textContent = '';
             tagify.DOM.scope.classList.remove('border-danger');
         });
     });
-    document.querySelectorAll('.js-meal-recipes').forEach(input => {
+    document.querySelectorAll('input.js-meal-recipes').forEach(input => {
         const meal = input.closest('.col-lg-6').querySelector('label').textContent.trim();
         const clearMealError = function () {
             document.getElementById('meal-error-' + meal.toLowerCase()).textContent = '';
@@ -125,7 +129,7 @@ document.addEventListener('DOMContentLoaded', function () {
     });
     const checkMealSlots = function () {
         let hasMissingMeal = false;
-        document.querySelectorAll('.js-meal-recipes').forEach(input => {
+        document.querySelectorAll('input.js-meal-recipes').forEach(input => {
             const meal = input.closest('.col-lg-6').querySelector('label').textContent.trim();
             const error = document.getElementById('meal-error-' + meal.toLowerCase());
             const isEmpty = !input.__tagify || !input.__tagify.value.some(item => item.value.trim() !== '');
@@ -152,7 +156,7 @@ document.addEventListener('DOMContentLoaded', function () {
         },
         invalidHandler: function () { checkMealSlots(); },
         submitHandler: function (form) {
-            const inputs = Array.from(document.querySelectorAll('.js-meal-recipes'));
+            const inputs = Array.from(document.querySelectorAll('input.js-meal-recipes'));
             if (checkMealSlots()) return false;
             inputs.forEach(input => {
                 const tagify = input.__tagify;
@@ -162,9 +166,13 @@ document.addEventListener('DOMContentLoaded', function () {
             button.disabled = true;
             button.setAttribute('aria-busy', 'true');
             button.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>{{ $isEditing ? 'Updating menu…' : 'Saving menu…' }}';
-            form.submit();
+            saving = true;
+            // At most 10 seconds, so a stuck lookup cannot block the save
+            Promise.race([Promise.all(lookups), new Promise(resolve => setTimeout(resolve, 10000))]).then(() => form.submit());
         }
     });
+    // Select2 fires only a jQuery change, which the validator does not listen for
+    $('#course_master_pk').on('change', function () { $(this).valid(); });
 });
 </script>
 @endpush
