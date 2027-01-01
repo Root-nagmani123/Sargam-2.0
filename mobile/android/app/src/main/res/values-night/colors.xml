@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark mode (MainActivity): behind the system bars and between page loads. -->
+    <color name="sargam_bars">#121212</color>
+</resources>

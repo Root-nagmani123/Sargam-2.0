@@ -125,6 +125,7 @@
     </style>
 </head>
 <body>
+    @include('app.partials.error-chrome', ['title' => 'Unauthorized'])
     <div class="error-container">
         <div class="error-icon">🔐</div>
         <div class="error-code">401</div>

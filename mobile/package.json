@@ -1,0 +1,25 @@
+{
+  "name": "sargam-android",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Sargam Android app: Capacitor shell that loads the Laravel-served mobile app (/app).",
+  "scripts": {
+    "env": "node scripts/write-env.js",
+    "sync": "npm run env && cap sync android",
+    "open": "cap open android",
+    "apk:debug": "npm run sync && node scripts/gradle.js assembleDebug",
+    "apk:release": "npm run sync && node scripts/gradle.js assembleRelease",
+    "aab:release": "npm run sync && node scripts/gradle.js bundleRelease"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.3.8",
+    "@capacitor/app": "8.1.2",
+    "@capacitor/core": "8.3.8",
+    "@capacitor/push-notifications": "8.1.3",
+    "@capacitor/splash-screen": "8.0.2"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "3.0.5",
+    "@capacitor/cli": "8.3.8"
+  }
+}

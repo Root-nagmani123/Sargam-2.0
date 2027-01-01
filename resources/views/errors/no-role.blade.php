@@ -113,6 +113,7 @@
     </style>
 </head>
 <body>
+    @include('app.partials.error-chrome', ['title' => 'No Role Assigned'])
     <div class="error-container">
         <div class="error-icon">🔒</div>
         <h1 class="error-title">No Role Assigned</h1>

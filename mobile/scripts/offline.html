@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="color-scheme" content="light">
+    <title>Sargam: no connection</title>
+    <style>
+        * { box-sizing: border-box; }
+        html, body { margin: 0; min-height: 100%; }
+        body {
+            display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px;
+            min-height: 100vh; min-height: 100dvh;
+            padding: calc(24px + var(--safe-area-inset-top, env(safe-area-inset-top, 0px))) 24px calc(24px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
+            background: #004384; color: #fff; text-align: center;
+            font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+        }
+        .brand { display: flex; flex-direction: column; align-items: center; gap: 12px; font-size: 24px; font-weight: 700; letter-spacing: .02em; }
+        .brand span:first-child { display: grid; place-items: center; width: 88px; height: 88px; border-radius: 20px; background: #fff; }
+        .brand img { width: 60px; height: auto; }
+        main { max-width: 360px; }
+        h1 { margin: 0 0 8px; font-size: 22px; font-weight: 600; }
+        p { margin: 0 0 24px; color: #dfe8f3; }
+        button {
+            min-width: 160px; min-height: 48px; padding: 0 24px; border: 0; border-radius: 8px;
+            background: #fff; color: #004384; font: inherit; font-weight: 600; cursor: pointer;
+        }
+        button:focus-visible { outline: 3px solid #ffd54f; outline-offset: 3px; }
+        button[disabled] { opacity: .7; }
+    </style>
+    <script src="env.js"></script>
+</head>
+<body>
+    <div class="brand" aria-hidden="true">
+        <span><img src="sargam-mark.png" alt=""></span>
+        <span>Sargam</span>
+    </div>
+    <main>
+        <h1 id="title">No internet connection</h1>
+        <p id="message">Sargam could not be reached. Please check your connection and try again.</p>
+        <button type="button" id="retry">Retry</button>
+    </main>
+    <script>
+        (function () {
+            'use strict';
+            var button = document.getElementById('retry');
+            var appUrl = window.SARGAM && window.SARGAM.appUrl;
+            if (!appUrl) {
+                button.hidden = true;
+                document.getElementById('message').textContent = 'This build has no server configured. Rebuild it with npm run sync.';
+                return;
+            }
+            function retry() {
+                button.disabled = true;
+                button.textContent = 'Connecting…';
+                window.location.href = appUrl;
+            }
+            button.addEventListener('click', retry);
+            // Back online: try again without waiting for a tap.
+            window.addEventListener('online', retry);
+        })();
+    </script>
+</body>
+</html>

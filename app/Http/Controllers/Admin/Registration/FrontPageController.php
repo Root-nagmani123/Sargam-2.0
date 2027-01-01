@@ -1490,6 +1490,9 @@ class FrontPageController extends Controller
                 ->update([
                     'jbp_password' => $hashed,
                 ]);
+            \App\Support\DeviceSessionGuard::revokeTokens(
+                DB::table('user_credentials')->where('mobile_no', $request->mobile_number)->select('pk')
+            );
         });
 
         // return redirect()->route('fc.login')->with('success', 'Password reset successful. Please login with new credentials.');
@@ -1655,7 +1658,16 @@ class FrontPageController extends Controller
             DB::table('user_credentials')
                 ->where('mobile_no', $mobile)
                 ->update(['jbp_password' => $hashed]);
+            \App\Support\DeviceSessionGuard::revokeTokens(
+                DB::table('user_credentials')->where('mobile_no', $mobile)->select('pk')
+            );
         });
+
+        // Other sessions of the account are signed out on their next request; this one stays.
+        if (Auth::check() && trim((string) Auth::user()->mobile_no) === $mobile) {
+            \App\Http\Middleware\LogoutAfterPasswordChange::remember($request->session(), Auth::id(), $hashed);
+        }
+        app(FcRosterAuthService::class)->keepStagedSessionAfterPasswordChange($hashed);
 
         return back()->with('sweet_success', 'Password changed successfully.');
     }

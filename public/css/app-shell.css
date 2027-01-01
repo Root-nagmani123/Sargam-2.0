@@ -1,0 +1,150 @@
+/*
+ * Sargam Android app: the app's own screens (resources/views/app/*).
+ * They are built from the web's own markup and classes (card, list-group, btn, form-control,
+ * the dashboard hero card and stat tiles), styled by the web's theme and tokens, which
+ * app.partials.head loads first. This file only lays the screens out for a phone and adds
+ * what the web has no class for. Colours and sizes come from the web's --ds-* tokens
+ * (public/css/sargam-app.css). The top and bottom bars are in app-chrome.css.
+ */
+:root {
+    --app-gap: var(--ds-space-3, 1rem);
+    --app-canvas: var(--ds-canvas, #f1f4f9);
+    --app-ink: var(--ds-ink, #1f2937);
+    --app-muted: var(--ds-ink-muted, #667085);
+    --app-line: var(--ds-line, #e5e7eb);
+    --app-primary: var(--ds-primary, #004384);
+    --app-danger: var(--ds-secondary, #b12923);
+    --app-touch: 48px;
+    --app-safe-left: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
+    --app-safe-right: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
+    --app-safe-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+    --app-safe-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+}
+
+body.app-shell { background: var(--app-canvas); color: var(--app-ink); overflow-x: hidden; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
+.flex-none { flex: none; }
+.app-skip:focus { position: fixed; top: calc(var(--app-safe-top) + 8px); left: 8px; z-index: 2000; padding: 12px 16px; background: #fff; border-radius: 8px; box-shadow: var(--ds-shadow-lg); }
+
+.app-main {
+    padding: var(--app-gap) calc(var(--app-gap) + var(--app-safe-right)) var(--ds-space-4, 1.5rem) calc(var(--app-gap) + var(--app-safe-left));
+    min-height: 60vh;
+}
+.app-panel:focus { outline: none; }
+.app-section-title {
+    margin: var(--ds-space-4, 1.5rem) 0 var(--ds-space-2, .5rem);
+    font-family: Montserrat, "Noto Sans", sans-serif; font-size: .8125rem; font-weight: 700;
+    color: var(--app-muted); text-transform: uppercase; letter-spacing: .04em;
+}
+
+/* Icons named by the dashboard / menus (Material Symbols): hidden until the font has loaded. */
+.ms {
+    font-family: 'Material Symbols Rounded'; font-weight: normal; font-style: normal; font-size: 22px; line-height: 1;
+    display: inline-block; width: 1em; overflow: hidden; white-space: nowrap; direction: ltr;
+    font-feature-settings: 'liga'; -webkit-font-feature-settings: 'liga'; visibility: hidden; flex: none;
+}
+.fonts-ready .ms { visibility: visible; }
+
+/* Rows in the Modules, Alerts and Profile lists (Bootstrap list-group items) */
+.app-row { display: flex !important; align-items: center; gap: .75rem; min-height: 52px; color: var(--app-ink); text-decoration: none; }
+.app-row__icon { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--ds-radius-card, .5rem); background: #eef3f9; color: var(--app-primary); font-size: 18px; }
+.app-row__title { flex: 1; min-width: 0; font-weight: 500; }
+.app-row__chevron { flex: none; color: var(--app-muted); font-size: 14px; }
+.app-row__value { flex: none; color: var(--app-muted); font-size: .875rem; }
+.app-row__value--off { color: #b42318; font-weight: 600; }
+.app-row--child { padding-left: 3.75rem !important; }
+.app-row__heading { padding: .75rem 1rem .25rem 3.75rem; color: var(--app-muted); font-size: .8125rem; font-weight: 600; }
+
+.app-search { display: flex; align-items: center; gap: .5rem; position: relative; }
+.app-search > .bi-search { position: absolute; left: .875rem; color: var(--app-muted); pointer-events: none; }
+.app-search .form-control { min-height: 44px; padding-left: 2.5rem; padding-right: 2.75rem; }
+.app-search__clear { position: absolute; right: 0; width: 44px; height: 44px; color: var(--app-muted); }
+
+.app-group > summary {
+    display: flex; align-items: center; gap: .75rem; min-height: 56px; padding: .5rem 1rem;
+    list-style: none; cursor: pointer; font-weight: 600; color: var(--app-ink);
+}
+.app-group > summary::-webkit-details-marker { display: none; }
+.app-group > summary::after { content: '\F282'; font-family: bootstrap-icons; margin-left: auto; color: var(--app-muted); } /* chevron-down */
+.app-group[open] > summary::after { content: '\F286'; } /* chevron-up */
+.app-group + .app-group { border-top: 1px solid var(--app-line); }
+.app-group .list-group { border-top: 1px solid var(--app-line); border-radius: 0; }
+.app-group .app-row { padding-left: 3.75rem; }
+
+/* Notifications: as the web's notice rows (left accent for unread) */
+.app-alert { align-items: flex-start !important; text-align: left; border-left: 3px solid transparent !important; }
+.app-alert--unread { border-left-color: var(--app-primary) !important; background: #f8fbff; }
+.app-alert__title { display: block; color: var(--app-primary); font-weight: 600; line-height: 1.35; }
+.app-alert--unread .app-alert__title { font-weight: 700; }
+.app-alert__message { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; margin-top: 2px; color: var(--app-ink); font-size: .875rem; }
+.app-alert__meta { display: block; margin-top: 4px; color: var(--app-muted); font-size: .75rem; }
+.app-alert__new { display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: var(--ds-radius, 4px); background: var(--app-primary); color: #fff; font-size: .6875rem; font-weight: 700; vertical-align: 1px; }
+
+/* Profile */
+.app-avatar { flex: none; width: 64px; height: 64px; border-radius: 50%; object-fit: cover; background: #eef3f9; border: 2px solid #fff; box-shadow: var(--ds-shadow, 0 1px 3px rgba(16, 24, 40, .08)); }
+.app-signout { min-height: var(--app-touch); font-weight: 600; }
+.app-footnote { margin: var(--ds-space-3, 1rem) 0 0; text-align: center; color: var(--app-muted); font-size: .75rem; }
+
+/* States: loading / empty / error / offline (as the web's dashboard-empty-state) */
+.app-state { padding: 2rem 1rem; text-align: center; color: var(--app-muted); border: 1px dashed #d0d5dd; border-radius: var(--ds-radius-card, .5rem); background: #fff; }
+.app-state > .bi { font-size: 2rem; color: var(--app-primary); opacity: .75; }
+.app-state--error > .bi { color: var(--app-danger); }
+.app-state__title { margin: .5rem 0 .25rem; color: var(--app-ink); font-family: Montserrat, "Noto Sans", sans-serif; font-weight: 700; }
+.app-state__text { margin: 0 0 1rem; font-size: .875rem; }
+.app-skeleton-tile { height: 112px; border-radius: 1rem; background: linear-gradient(90deg, #e9edf3 25%, #f4f6f9 50%, #e9edf3 75%); background-size: 200% 100%; animation: app-shimmer 1.2s infinite linear; }
+.app-skeleton-row { height: 56px; background: linear-gradient(90deg, #e9edf3 25%, #f4f6f9 50%, #e9edf3 75%); background-size: 200% 100%; animation: app-shimmer 1.2s infinite linear; }
+.app-skeleton-row + .app-skeleton-row { border-top: 1px solid #fff; }
+@keyframes app-shimmer { to { background-position: -200% 0; } }
+
+/* Offline banner, toast, pull-to-refresh (the exit sheet is in app-chrome.css) */
+.app-banner {
+    position: sticky; top: calc(60px + var(--app-safe-top)); z-index: 1030;
+    display: flex; align-items: center; gap: .5rem; padding: .5rem 1rem;
+    background: #344054; color: #fff; font-size: .875rem;
+}
+.app-toast {
+    position: fixed; left: 50%; bottom: calc(64px + var(--app-safe-bottom) + 16px); z-index: 1060;
+    transform: translate(-50%, 20px); opacity: 0; pointer-events: none;
+    max-width: calc(100% - 32px); padding: .75rem 1rem; border-radius: var(--ds-radius-card, .5rem);
+    background: #1f2937; color: #fff; box-shadow: var(--ds-shadow-lg); font-size: .875rem;
+    transition: opacity .2s, transform .2s;
+}
+.app-toast.is-shown { opacity: 1; transform: translate(-50%, 0); }
+.app-toast--error { background: var(--app-danger); }
+.app-ptr {
+    position: fixed; top: calc(60px + var(--app-safe-top) + 8px); left: 50%; z-index: 1032;
+    display: grid; place-items: center; width: 40px; height: 40px; margin-left: -20px; border-radius: 50%;
+    background: #fff; color: var(--app-primary); box-shadow: var(--ds-shadow-lg); font-size: 20px;
+    transform: translateY(-90px); transition: transform .2s;
+}
+.app-ptr.is-pulling { transition: none; }
+.app-spinner { width: 20px; height: 20px; border: 3px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: app-spin .8s linear infinite; }
+@keyframes app-spin { to { transform: rotate(360deg); } }
+
+/* ---------- Login (app.login) ---------- */
+.app-login {
+    display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh;
+    padding: calc(var(--app-safe-top) + 2rem) calc(1.5rem + var(--app-safe-right)) calc(var(--app-safe-bottom) + 1.5rem) calc(1.5rem + var(--app-safe-left));
+    background: #fff; /* the emblem and logo images carry a white ground, as in the web header */
+}
+.app-login .card { border: 1px solid var(--app-line) !important; }
+.app-login__brand { display: flex; align-items: center; justify-content: center; margin-bottom: 1.5rem; }
+.app-login__brand .app-topbar__emblem { height: 52px; }
+.app-login__brand .app-topbar__logo { height: 40px; max-width: 180px; }
+.app-login__brand .app-topbar__divider { height: 44px; }
+.app-login__org { margin: 0 0 1.5rem; text-align: center; color: var(--app-muted); font-size: .875rem; }
+.app-login form { width: 100%; max-width: 420px; margin: 0 auto; }
+.app-login .card-body { padding: 1.5rem; }
+.app-field { margin-bottom: 1rem; }
+.app-field .form-control { min-height: 48px; }
+.app-field__control { position: relative; }
+.app-field--password .form-control { padding-right: 3.25rem; }
+.app-field__toggle { position: absolute; top: 2px; right: 2px; width: 44px; height: 44px; color: var(--app-muted); }
+.app-field__error { display: flex; gap: 4px; margin: .25rem 0 0; color: #b42318; font-size: .875rem; }
+.app-login .btn-primary { min-height: var(--app-touch); font-weight: 600; }
+.app-login__foot { margin-top: auto; padding-top: 2rem; text-align: center; font-size: .8125rem; }
+.app-login__foot a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 .5rem; }
+
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
+}
