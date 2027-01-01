@@ -45,7 +45,7 @@
                @if ($selected && $selected->getKey() === $user->getKey()) aria-current="page" @endif>
                 <span class="gtc-avatar sm">{{ $fmt::initials($user->first_name.' '.$user->last_name) }}</span>
                 <span class="flex-grow-1 min-w-0">
-                    <b class="text-truncate">{{ mb_strtoupper($user->first_name.' '.$user->last_name) }}</b>
+                    <b class="text-truncate">{{ mb_strtoupper($user->first_name.' '.$user->last_name) . ' - ' .$user->user_name }}</b>
                     @if ($desigCol && $user->{$desigCol})
                         <small class="d-block text-truncate">{{ mb_strtoupper((string) $user->{$desigCol}) }}</small>
                     @endif

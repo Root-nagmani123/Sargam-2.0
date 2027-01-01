@@ -235,6 +235,9 @@ class MedicalExemptionReportController extends Controller
         $studentModel = StudentMaster::findOrFail($studentId);
         $courseModel = CourseMaster::find($courseId);
         $otName = trim((string) ($studentModel->display_name ?? '')) ?: 'Officer Trainee';
+        if (trim((string) $studentModel->generated_OT_code) !== '') {
+            $otName .= ' (' . trim((string) $studentModel->generated_OT_code) . ')';
+        }
 
         $format = $this->normaliseFormat($request->get('format'));
         $export = new MedicalExemptionReportDetailExport(

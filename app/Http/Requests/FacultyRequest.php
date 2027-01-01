@@ -30,7 +30,17 @@ class FacultyRequest extends FormRequest
         $otherCityPks = City::whereRaw('LOWER(city_name) = ?', ['other'])->pluck('pk')->toArray();
         return [
             // Basic Info
-            'facultyType' => 'required|exists:faculty_type_master,pk',
+            // Only active types for new records; an existing record may keep its
+            // current type even if that type has since been deactivated.
+            'facultyType' => [
+                'required',
+                Rule::exists('faculty_type_master', 'pk')->where(function ($q) use ($existingFaculty) {
+                    $q->where('active_inactive', 1);
+                    if ($existingFaculty && !empty($existingFaculty->faculty_type)) {
+                        $q->orWhere('pk', $existingFaculty->faculty_type);
+                    }
+                }),
+            ],
             'country' => 'required|exists:country_master,pk',
             'current_sector' => 'required|exists:faculty_sector_master,pk',
             //'joiningdate' => 'required|date',
@@ -49,7 +59,7 @@ class FacultyRequest extends FormRequest
             // Basic Info
 
             'facultyType.required' => 'Faculty Type is required.',
-            'facultyType.exists'   => 'Selected Faculty Type is invalid.',
+            'facultyType.exists'   => 'Selected Faculty Type is invalid or inactive.',
             'current_sector.required' => 'Please select the current sector.',
             'current_sector.integer' => 'The sector field must be a valid selection.',
             'current_sector.exists' => 'Please select a valid sector.',

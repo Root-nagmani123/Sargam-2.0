@@ -6,6 +6,8 @@ use App\DataTables\Master\ElectionDriveDataTable;
 use App\Exports\ElectionDriveExport;
 use App\Exports\ElectionDriveNominationExport;
 use App\Http\Controllers\Concerns\AuditsClubSocietyActions;
+use App\Http\Controllers\Concerns\ExportsMasterGrid;
+use App\Http\Controllers\Concerns\PrintViewAsPdf;
 use App\Http\Controllers\Controller;
 use App\Models\ElectionDrive;
 use App\Models\Nomination;
@@ -27,6 +29,8 @@ use Maatwebsite\Excel\Facades\Excel;
 class ElectionDriveController extends Controller
 {
     use AuditsClubSocietyActions;
+    use PrintViewAsPdf;
+    use ExportsMasterGrid;
 
     public function index(ElectionDriveDataTable $dataTable)
     {
@@ -537,9 +541,50 @@ class ElectionDriveController extends Controller
             return redirect()->route('master.election.drive.index')->with('error', 'Publish the election first.');
         }
 
-        // Ranked via OfficeBearerService so this screen and the Officer Bearers
-        // listing can never disagree about who was elected. `require_published`
-        // is off: this is the pre-publish preview as well as the published result.
+        return view('admin.master.election_drive.result', [
+            'drive'   => $drive,
+            'driveId' => $id,
+            'groups'  => self::resultGroups($drive),
+            // A tie can only be drawn while the result is unpublished, so the
+            // Officer Bearers listing never shows a winner that changes later.
+            'canDrawTie' => ! $drive->result_status,
+        ]);
+    }
+
+    /** The result screen as CSV, Excel, PDF or print, one row per nominee. */
+    public function exportResult(Request $request, $id, string $format)
+    {
+        abort_unless(in_array($format, self::$exportFormats, true), 404);
+        try {
+            $drive = ElectionDrive::findOrFail(decrypt($id));
+        } catch (\Throwable $e) {
+            abort(404);
+        }
+        abort_unless($drive->election_publish_status || $drive->result_status, 404);
+
+        $rows    = self::resultGroups($drive)->flatMap(fn ($group) => $group->values()->map(fn ($row, $i) => (object) ['rank' => $i + 1, 'row' => $row]))->values();
+        $columns = $this->resolveExportColumns($request, [
+            'society' => ['heading' => 'Club / Society', 'width' => '20%', 'value' => fn ($x) => $x->row->club_society_name],
+            'post'    => ['heading' => 'Post', 'width' => '16%', 'value' => fn ($x) => $x->row->post_name],
+            'rank'    => ['heading' => 'Rank', 'width' => '6%', 'align' => 'center', 'value' => fn ($x) => $x->rank],
+            'nominee' => ['heading' => 'Nominee', 'width' => '22%', 'value' => fn ($x) => $x->row->nominee_name ?: '-'],
+            'code'    => ['heading' => 'OT Code', 'width' => '10%', 'align' => 'center', 'value' => fn ($x) => $x->row->ot_code ?: '-'],
+            'votes'   => ['heading' => 'Nominated By', 'width' => '10%', 'align' => 'center', 'value' => fn ($x) => $x->row->votes],
+            'outcome' => ['heading' => 'Outcome', 'width' => '16%', 'align' => 'center', 'value' => fn ($x) => ($x->row->elected ? 'Elected' : 'Not elected') . ($x->row->tied ? ' (Tie)' : '')],
+        ]);
+
+        return $this->renderMasterExport($format, $rows, $columns, 'Election Result – ' . ($drive->election_drive_name ?? 'Election Drive'),
+            'ElectionResult', $drive->result_status ? 'Result published' : 'Result not published yet',
+            'No accepted nominations, so there is no result yet', 'landscape');
+    }
+
+    /**
+     * Nominees per society and post, ranked. Ranked via OfficeBearerService so this
+     * screen and the Officer Bearers listing can never disagree about who was elected.
+     * `require_published` is off: this is the pre-publish preview as well as the result.
+     */
+    private static function resultGroups(ElectionDrive $drive)
+    {
         $rows = OfficeBearerService::rankedQuery([
             'election_drive_pk' => $drive->pk,
             'require_published' => false,
@@ -551,7 +596,7 @@ class ElectionDriveController extends Controller
             ->orderBy('rank_in_post')
             ->get();
 
-        $groups = $rows->groupBy(fn ($r) => $r->club_society_name . '|' . $r->role_name)
+        return $rows->groupBy(fn ($r) => $r->club_society_name . '|' . $r->role_name)
             ->map(function ($group) {
                 $group = OfficeBearerService::markTies($group->values());
 
@@ -563,15 +608,6 @@ class ElectionDriveController extends Controller
                     return $row;
                 });
             });
-
-        return view('admin.master.election_drive.result', [
-            'drive'   => $drive,
-            'driveId' => $id,
-            'groups'  => $groups,
-            // A tie can only be drawn while the result is unpublished, so the
-            // Officer Bearers listing never shows a winner that changes later.
-            'canDrawTie' => ! $drive->result_status,
-        ]);
     }
 
     /**
@@ -735,11 +771,11 @@ class ElectionDriveController extends Controller
             }
         }
 
-        return view('admin.master.election_drive.export_print', [
+        return $this->printOrPdf($request, view('admin.master.election_drive.export_print', [
             'rows'       => self::driveRows($status, $coursePk),
             'exportDate' => now()->format('d/m/Y, h:i A'),
             'filterLine' => implode(' &nbsp;|&nbsp; ', $filterBits),
-        ]);
+        ]), 'ElectionDrive');
     }
 
     /** Download / Print for the View Nominations screen — honours its filters. */
@@ -772,11 +808,11 @@ class ElectionDriveController extends Controller
 
         $filters = $request->only(['club_society_master_pk', 'status', 'from', 'to']);
 
-        return view('admin.master.election_drive.nomination_export_print', [
+        return $this->printOrPdf($request, view('admin.master.election_drive.nomination_export_print', [
             'drive'      => $drive,
             'groups'     => self::nominationGroups($drive->nomination_drive_pk, $filters),
             'exportDate' => now()->format('d/m/Y, h:i A'),
-        ]);
+        ]), 'ElectionDriveNominations');
     }
 
     /** Nomination drives available to attach an election to. */

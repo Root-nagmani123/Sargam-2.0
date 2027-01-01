@@ -17,5 +17,7 @@ Route::name('api.')->group(function() {
         ->group(function () {
             Route::get('published-notices', [KnowledgeFeedController::class, 'index'])
                 ->name('published-notices');
+            Route::get('expired-notices', [KnowledgeFeedController::class, 'expired'])
+                ->name('expired-notices');
         });
 });

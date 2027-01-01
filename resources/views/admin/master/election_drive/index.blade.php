@@ -37,11 +37,10 @@
         </ul>
 
         <div class="d-flex flex-wrap align-items-center gap-2">
-            <a href="{{ route('master.election.drive.export') }}" id="edDownloadBtn"
-               class="btn programme-dt-btn-columns border-0 text-primary" title="Download as Excel">
-                <i class="bi bi-download" aria-hidden="true"></i>
-                <span>Download</span>
-            </a>
+            @include('admin.master.partials.download_menu', [
+                'excelHref' => route('master.election.drive.export'), 'excelId' => 'edDownloadBtn',
+                'pdfHref' => route('master.election.drive.print', ['format' => 'pdf']), 'pdfId' => 'edPdfBtn',
+            ])
             <a href="{{ route('master.election.drive.print') }}" id="edPrintBtn"
                target="_blank" rel="noopener" class="btn programme-dt-btn-columns" title="Print">
                 <i class="bi bi-printer" aria-hidden="true"></i>
@@ -297,6 +296,7 @@
                    + (edCourse ? '&course_master_pk=' + encodeURIComponent(edCourse) : '');
             $('#edDownloadBtn').attr('href', "{{ route('master.election.drive.export') }}" + qs);
             $('#edPrintBtn').attr('href', "{{ route('master.election.drive.print') }}" + qs);
+            $('#edPdfBtn').attr('href', "{{ route('master.election.drive.print') }}" + qs + '&format=pdf');
         }
         syncExportLinks();
 

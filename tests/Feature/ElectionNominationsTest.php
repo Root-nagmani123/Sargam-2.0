@@ -47,6 +47,10 @@ class ElectionNominationsTest extends TestCase
     {
         parent::setUp();
 
+        // These tests act on simulated dates days apart within one session; a real session
+        // would have idled out between them, which is not what they test.
+        $this->withoutMiddleware(\App\Http\Middleware\EnforceIdleLimit::class);
+
         config(['database.connections.election_probe' => [
             'driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '',
         ]]);
@@ -606,6 +610,45 @@ class ElectionNominationsTest extends TestCase
         $this->asOt(2000)->get(route('club.society.nominations.index'))->assertOk()->assertSee('No nominations for you right now');
     }
 
+    public function test_other_nominations_lists_the_own_houses_submitted_nominations_by_post(): void
+    {
+        DB::table('student_master')->whereIn('pk', [self::ROHAN, self::VARUN])->update(['gender' => 'Male']);
+        DB::table('student_master')->where('pk', self::ADITI)->update(['gender' => 'Female']);
+        Nominations::nominateSelf(self::ROHAN, self::FC, $this->postPk('Steward'));
+        Nominations::nominateSelf(self::ROHAN, self::FC, $this->postPk('Mess Representative'));
+        Nominations::nominateSelf(self::VARUN, self::FC, $this->postPk('Steward'));
+        Nominations::nominateSelf(self::MEERA, self::FC, $this->postPk('Steward')); // Nanda Devi
+        $requestPk = $this->request(self::ROHAN, self::ADITI, 'House Journal Society Representative');
+        $url = route('club.society.other_nominations.index');
+
+        // K-13: a request still waiting for consent is not a nomination; another House is not shown.
+        $this->asOt(self::ISHITA)->get($url)->assertOk()
+            ->assertSee('Other Nominations')->assertSee('Your house')->assertSee('Kangchendjunga House')
+            ->assertSee('Post : Steward')->assertSee('Chief Steward is chosen later from the 10 selected Stewards')
+            ->assertSee('Seats : 10')->assertSee('Nominations : 2')->assertSee('Women 0 · Men 2')
+            ->assertSee('Rohan Mehta')->assertSee('Varun Ahuja')->assertSee('RM')
+            ->assertSee('Mess Representative')->assertDontSee('Meera Nair')->assertDontSee('Aditi Bhosale');
+
+        Nominations::accept(self::ADITI, $requestPk);
+        $board = \App\Services\ClubSociety\OtherNominations::forHouse(self::FC, $this->kj);
+        $journal = $board->groups->firstWhere('title', 'House Journal Society Representative');
+        $this->assertSame(['Aditi Bhosale', 'By OT', 'A15', 'Female'], [$journal->rows[0]->name, $journal->rows[0]->sourceLabel, $journal->rows[0]->code, $journal->rows[0]->gender]);
+        $this->assertSame('Mess Representative', $board->groups->firstWhere('title', 'Steward')->rows->firstWhere('name', 'Rohan Mehta')->also);
+        $this->assertSame(4, $board->total);
+
+        // K-12 filters: post, source, search.
+        $this->asOt(self::ISHITA)->get($url . '?post=' . $this->postPk('Steward'))->assertOk()->assertSee('Post : Steward')->assertDontSee('Post : Mess Representative');
+        $this->asOt(self::ISHITA)->get($url . '?source=PEER')->assertOk()->assertSee('Aditi Bhosale')->assertDontSee('Varun Ahuja');
+        $this->asOt(self::ISHITA)->get($url . '?q=a08')->assertOk()->assertSee('Varun Ahuja')->assertDontSee('Aditi Bhosale');
+        $this->asOt(self::ISHITA)->get($url . '?from=2026-08-27')->assertOk()->assertDontSee('Varun Ahuja');
+
+        // Withdrawn drops off; an OT without a House sees why.
+        Nominations::withdrawNomination(self::VARUN, (int) DB::table('election_nomination')->where('nominee_student_pk', self::VARUN)->value('pk'));
+        $this->asOt(self::ISHITA)->get($url)->assertOk()->assertDontSee('Varun Ahuja');
+        DB::table('student_master')->insert(['pk' => 2000, 'first_name' => 'No', 'last_name' => 'House']);
+        $this->asOt(2000)->get($url)->assertOk()->assertSee('You are not in a House of a course with a Club/ Society election yet.');
+    }
+
     public function test_the_admin_screen_lists_nominations_by_house_with_source(): void
     {
         Nominations::nominateSelf(self::ROHAN, self::FC, $this->postPk('Steward'));
@@ -615,6 +658,36 @@ class ElectionNominationsTest extends TestCase
             ->assertSee('Rohan Mehta')
             ->assertSee('1 nominated · 10 seats · short by 9')
             ->assertSee('Peer nomination requests');
+    }
+
+    public function test_the_admin_screen_downloads_a_house_or_every_house_as_excel_and_pdf(): void
+    {
+        Nominations::nominateSelf(self::ROHAN, self::FC, $this->postPk('Steward'));
+        Nominations::nominateSelf(self::MEERA, self::FC, $this->postPk('Steward'));
+        $url  = fn ($f, $h = null) => route('master.house.nominations.export', ['course' => self::FC, 'format' => $f, 'house' => $h ?? $this->kj]);
+        $read = fn ($response) => \PhpOffice\PhpSpreadsheet\IOFactory::load($response->baseResponse->getFile()->getPathname())->getActiveSheet()->toArray();
+        $who  = fn ($rows) => collect($rows)->skip(1)->map(fn ($r) => "{$r[0]} · {$r[1]} · {$r[3]}")->values()->all();
+
+        $this->get(route('master.house.nominations.index', ['course' => self::FC, 'house' => $this->kj]))
+            ->assertSee($url('xlsx'), false)->assertSee($url('pdf'), false)
+            ->assertSee($url('xlsx', 'all'), false)->assertSee($url('pdf', 'all'), false);
+
+        $rows = $read($this->get($url('xlsx'))->assertOk());
+        $this->assertSame(['House', 'Post', 'S No.', 'Officer Trainee', 'OT Code', 'Gender', 'Also nominated for', 'Source', 'Submitted on', 'Status'], $rows[0]);
+        $this->assertSame(['Kangchendjunga · Steward · Rohan Mehta'], $who($rows));
+        $this->assertSame(['1', 'Self', 'Submitted'], [(string) $rows[1][2], $rows[1][7], $rows[1][9]]);
+
+        // Every House in one file, in the order of the House tabs.
+        $this->assertSame(['Nanda Devi · Steward · Meera Nair', 'Kangchendjunga · Steward · Rohan Mehta'], $who($read($this->get($url('xlsx', 'all'))->assertOk())));
+
+        foreach ([null, 'all'] as $house) {
+            $pdf = $this->get($url('pdf', $house))->assertOk();
+            $this->assertStringStartsWith('%PDF', $pdf->getContent());
+            $this->assertStringStartsWith('attachment', $pdf->headers->get('content-disposition'));
+            $this->assertStringStartsWith('inline', $this->get($url('print', $house))->assertOk()->headers->get('content-disposition'));
+        }
+
+        $this->get($url('csv'))->assertNotFound();
     }
 
     public function test_with_peer_nomination_off_an_ot_can_nominate_only_themselves(): void

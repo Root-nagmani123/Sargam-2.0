@@ -368,8 +368,12 @@ class AttendanceController extends Controller
                 })
                 ->addColumn('status', function ($row) {
                     // Marked once every student in the group+course has a saved row (status != 0).
+                    // OTs added to the group later without a status are named under the badge.
+                    $gap = $this->lateGapLabel($row);
+
                     return $this->isAttendanceMarked($row)
                         ? '<span class="badge bg-success-subtle text-success-emphasis border border-success-subtle rounded-1 px-3 py-1 fw-medium">Marked</span>'
+                            . ($gap !== '' ? '<div class="small text-warning-emphasis mt-1">' . e($gap) . '</div>' : '')
                         : '<span class="badge bg-danger-subtle text-danger-emphasis border border-danger-subtle rounded-1 px-3 py-1 fw-medium">Not Marked</span>';
                 })
                 ->addColumn('actions', function ($row) use ($currentPath) {
@@ -694,6 +698,8 @@ class AttendanceController extends Controller
                 $courseName = trim((string) ($row->attendance_course_full_name
                     ?? $row->attendance_course_short_name ?? ''));
 
+                $gap = $this->lateGapLabel($row);
+
                 $rows[] = [
                     $serial++,
                     $topic,
@@ -703,7 +709,7 @@ class AttendanceController extends Controller
                     $row->group->group_name ?? 'NO GROUP',
                     $courseName !== '' ? $courseName : 'N/A',
                     $this->resolveTimetableFacultyNames($timetable),
-                    $this->isAttendanceMarked($row) ? 'Marked' : 'Pending',
+                    $this->isAttendanceMarked($row) ? 'Marked' . ($gap !== '' ? " ({$gap})" : '') : 'Pending',
                 ];
             }
 
@@ -720,32 +726,96 @@ class AttendanceController extends Controller
         }
     }
 
-    /**
-     * True only when ALL students in this group+course have a saved attendance
-     * row (status != 0) for the given session. Cached per-request so the Status
-     * and Action columns share a single count query per row.
-     */
+    /** True when every OT due at the row's session has a saved status. */
     private function isAttendanceMarked($row): bool
     {
-        static $markedCache = [];
-        $cacheKey = ($row->group_pk ?? '') . '|' . ($row->Programme_pk ?? '') . '|' . ($row->timetable_pk ?? '');
+        return $this->attendanceCoverage($row)['marked'];
+    }
 
-        if (!array_key_exists($cacheKey, $markedCache)) {
-            $expectedCount = StudentCourseGroupMap::where(
-                'group_type_master_course_master_map_pk',
-                $row->group_pk
-            )->count();
+    /**
+     * "2 added later, no status" for a Marked session, or '' when nothing is missing.
+     *
+     * An OT can be entered in the group days after a session they did attend, so a
+     * Marked session must still show that their attendance is missing.
+     */
+    private function lateGapLabel($row): string
+    {
+        $coverage = $this->attendanceCoverage($row);
 
-            $markedCount = CourseStudentAttendance::where([
-                'course_master_pk' => $row->Programme_pk,
-                'group_type_master_course_master_map_pk' => $row->group_pk,
-                'timetable_pk' => $row->timetable_pk,
-            ])->where('status', '!=', 0)->count();
+        return $coverage['marked'] && $coverage['late_missing'] > 0
+            ? $coverage['late_missing'] . ' added later, no status'
+            : '';
+    }
 
-            $markedCache[$cacheKey] = $expectedCount > 0 && $markedCount === $expectedCount;
+    /**
+     * groupCoverage() of a list row, kept for the request: the Status and Action
+     * columns both need it.
+     *
+     * @return array{marked: bool, late_missing: int}
+     */
+    private function attendanceCoverage($row): array
+    {
+        static $cache = [];
+        $key = ($row->group_pk ?? '') . '|' . ($row->Programme_pk ?? '') . '|' . ($row->timetable_pk ?? '');
+
+        return $cache[$key] ??= $this->groupCoverage(
+            $row->group_pk,
+            $row->Programme_pk,
+            $row->timetable_pk,
+            $row->timetable?->START_DATE
+        );
+    }
+
+    private function allGroupMembersMarked($groupPk, $coursePk, $timetablePk, $sessionDate): bool
+    {
+        return $this->groupCoverage($groupPk, $coursePk, $timetablePk, $sessionDate)['marked'];
+    }
+
+    /**
+     * Whether every OT of the group who was due at the session has a saved status, and
+     * how many OTs added to the group after the session day have none.
+     *
+     * Saved rows of OTs who have since left the group are ignored: they stay on
+     * record, so comparing plain row counts (651 saved vs 649 members) kept a fully
+     * marked session at "Not Marked" forever.
+     *
+     * OTs added to the group after the session day are not waited for, or adding one
+     * OT would turn every past session of the group back to "Not Marked". If the whole
+     * group was created after the session, all of its members count.
+     *
+     * @return array{marked: bool, late_missing: int}
+     */
+    private function groupCoverage($groupPk, $coursePk, $timetablePk, $sessionDate): array
+    {
+        // No session date: every member is due.
+        $dueBefore = Carbon::parse($sessionDate ?: '2037-12-31')->addDay()->startOfDay()->toDateTimeString();
+
+        $c = StudentCourseGroupMap::from('student_course_group_map as m')
+            ->leftJoin('course_student_attendance as a', function ($join) use ($groupPk, $coursePk, $timetablePk) {
+                $join->on('a.Student_master_pk', '=', 'm.student_master_pk')
+                    ->where('a.timetable_pk', $timetablePk)
+                    ->where('a.course_master_pk', $coursePk)
+                    ->where('a.group_type_master_course_master_map_pk', $groupPk)
+                    ->where('a.status', '!=', '0'); // a string: status is an ENUM (see save())
+            })
+            ->where('m.group_type_master_course_master_map_pk', $groupPk)
+            ->selectRaw(
+                'COUNT(DISTINCT m.student_master_pk) as members,
+                 COUNT(DISTINCT a.Student_master_pk) as saved,
+                 COUNT(DISTINCT CASE WHEN m.created_date < ? THEN m.student_master_pk END) as due,
+                 COUNT(DISTINCT CASE WHEN m.created_date < ? THEN a.Student_master_pk END) as due_saved',
+                [$dueBefore, $dueBefore]
+            )
+            ->toBase()
+            ->first();
+
+        [$members, $saved, $due, $dueSaved] = [(int) $c->members, (int) $c->saved, (int) $c->due, (int) $c->due_saved];
+
+        if ($due === 0) {
+            return ['marked' => $members > 0 && $saved === $members, 'late_missing' => 0];
         }
 
-        return (bool) ($markedCache[$cacheKey] ?? false);
+        return ['marked' => $dueSaved === $due, 'late_missing' => ($members - $due) - ($saved - $dueSaved)];
     }
 
     function markAttendanceView($group_pk, $course_pk, $timetable_pk)
@@ -770,14 +840,7 @@ $currentPath = $segments[1] ?? null;
             $dataTable = new StudentAttendanceListDataTable($group_pk, $course_pk, $timetable_pk);
 
             // Disable "Mark Attendance" when ALL students are already saved (status != 0)
-            $expectedCount = StudentCourseGroupMap::where('group_type_master_course_master_map_pk', $group_pk)->count();
-            $markedCount = CourseStudentAttendance::where([
-                'course_master_pk' => $course_pk,
-                'group_type_master_course_master_map_pk' => $group_pk,
-                'timetable_pk' => $timetable_pk,
-            ])->where('status', '!=', 0)->count();
-
-            $allMarked = $expectedCount > 0 && $markedCount === $expectedCount;
+            $allMarked = $this->allGroupMembersMarked($group_pk, $course_pk, $timetable_pk, $courseGroup?->timetable?->START_DATE);
 
             return $dataTable->render('admin.attendance.mark-attendance', [
                 'group_pk' => $group_pk,
@@ -921,8 +984,9 @@ $currentPath = $segments[1] ?? null;
             $otherFlags = (array) $request->input('other_exemption', []);
             $otherComments = (array) $request->input('other_exemption_comments', []);
 
-            // An OT on MDO / Escort-Moderator / Other duty, or carrying a medical
-            // exemption for this session, is always Present and cannot be changed.
+            // An OT on approved leave for this session is always Absent; otherwise an
+            // OT on MDO / Escort-Moderator / Other duty, or carrying a medical
+            // exemption for this session, is always Present. Neither can be changed.
             // Enforced here, not just on the page: the mark-attendance screen only
             // reverts the radio, which a crafted POST would walk straight past.
             $exemptions = new OtExemptionResolver((int) $course_pk, (int) $request->timetable_pk);
@@ -935,7 +999,10 @@ $currentPath = $segments[1] ?? null;
                 // If any row fails (e.g. Other Exemption missing reason) we return early
                 // with zero records written — consistent state is guaranteed.
                 foreach ($request->student as $studentPk => $attendanceStatus) {
-                    if (!$exemptions->isExempt((int) $studentPk) && !empty($otherFlags[$studentPk])) {
+                    // An OT on approved leave is saved Absent below; no reason is asked.
+                    if (!$exemptions->isExempt((int) $studentPk)
+                        && $exemptions->leaveLock((int) $studentPk) === null
+                        && !empty($otherFlags[$studentPk])) {
                         $comment = isset($otherComments[$studentPk]) ? trim((string) $otherComments[$studentPk]) : '';
                         if ($comment === '') {
                             $message = 'Please enter the Other Exemption reason before saving.';
@@ -954,15 +1021,26 @@ $currentPath = $segments[1] ?? null;
                         // Reason column is cleared unless this OT is an Other Exemption.
                         $otherComment = null;
 
-                        if ($exemptions->isExempt((int) $studentPk)) {
-                            // '1' as a STRING, not 1. status is ENUM('0','1',...) and MySQL
-                            // reads an integer as a 1-based index into the member list, so
-                            // int 1 silently stores '0' — Not Marked.
+                        if ($exemptions->leaveLock((int) $studentPk) !== null) {
+                            // Approved PT Exemption / General Leave on this session:
+                            // always Absent, even with a duty / medical exemption on the
+                            // same session — leave wins (client's rule).
+                            // '3' as a STRING, not 3. status is ENUM('0','1',...) and MySQL
+                            // reads an integer as a 1-based index into the member list.
+                            $attendanceStatus = '3';
+                        } elseif ($exemptions->isExempt((int) $studentPk)) {
+                            // '1' as a STRING, not 1 (same ENUM reason as above): int 1
+                            // silently stores '0' — Not Marked.
                             $attendanceStatus = '1'; // Present
                         } elseif (!empty($otherFlags[$studentPk])) {
                             // Reason already validated in the pre-validation pass above.
+                            // The marker picks Present or Absent in the confirmation
+                            // popup; anything else falls back to Absent as before.
+                            // Kept as a STRING for the ENUM column (see note above).
                             $otherComment     = trim((string) ($otherComments[$studentPk] ?? ''));
-                            $attendanceStatus = '3'; // Absent
+                            $attendanceStatus = in_array((string) $attendanceStatus, ['1', '3'], true)
+                                ? (string) $attendanceStatus
+                                : '3';
                         }
 
                         CourseStudentAttendance::updateOrCreate(
@@ -1161,7 +1239,7 @@ $currentPath = $segments[1] ?? null;
             $mdoDutyTypes = MDOEscotDutyMap::getMdoDutyTypes();
             // Medical and duty coverage for the whole set in two queries — the same
             // lookups the Excel export uses (PR #334 F-035).
-            [$findMedical, $findDuty] = $this->otAttendanceCoverageLookups($courseGroups, $course_pk, $student_pk, $mdoDutyTypes);
+            [$findMedical, $findDuty, $findLeave] = $this->otAttendanceCoverageLookups($courseGroups, $course_pk, $student_pk, $mdoDutyTypes);
 
             foreach ($courseGroups as $courseGroup) {
                 $timetableDate = optional($courseGroup->timetable)->START_DATE;
@@ -1212,6 +1290,7 @@ $currentPath = $segments[1] ?? null;
                         $record['attendance_status'] = 'Present';
                         $record['exemption_type'] = 'Medical';
                         $record['exemption_document'] = $medicalExemption->Doc_upload;
+                        $record['exemption_pk'] = $medicalExemption->pk;
                         $record['exemption_comment'] = $medicalExemption->Description;
                     } else {
                         // Check MDO/Escort/Other duties
@@ -1269,12 +1348,21 @@ $currentPath = $segments[1] ?? null;
                     }
                 }
 
+                // Approved leave → Absent, even over a duty / exemption found above (leave wins).
+                $this->applyOtLeave($record, $findLeave, $timetableDate, $currentCoursePk, optional($courseGroup->timetable)->class_session);
+
                 // The saved status applies only when no duty or exemption covers the session.
                 if ($attendance && $record['duty_type'] === null && $record['exemption_type'] === null) {
                     $status = $attendance->status;
                     switch ($status) {
                         case 1:
                             $record['attendance_status'] = 'Present';
+                            // An Other Exemption can also be saved as Present (chosen in the
+                            // mark-attendance confirmation popup); surface its reason too.
+                            if (trim((string) ($attendance->other_exemption_comments ?? '')) !== '') {
+                                $record['exemption_type'] = 'Other Exemption';
+                                $record['exemption_comment'] = $attendance->other_exemption_comments;
+                            }
                             break;
                         case 2:
                             $record['attendance_status'] = 'Late';
@@ -1305,6 +1393,7 @@ $currentPath = $segments[1] ?? null;
 
                                 if ($medicalExemption) {
                                     $record['exemption_document'] = $medicalExemption->Doc_upload;
+                                    $record['exemption_pk'] = $medicalExemption->pk;
                                     $record['exemption_comment'] = $medicalExemption->Description;
                                 }
                             }
@@ -1370,7 +1459,7 @@ $currentPath = $segments[1] ?? null;
      * F-035). Shared by OTmarkAttendanceView() and buildOtStudentAttendanceData()
      * so the page and the export cannot drift.
      *
-     * @return array{0: \Closure, 1: \Closure} [findMedical(date, coursePk, classSession), findDuty(dutyKey, date, coursePk)]
+     * @return array{0: \Closure, 1: \Closure, 2: \Closure} [findMedical(date, coursePk, classSession), findDuty(dutyKey, date, coursePk), findLeave(date, coursePk, classSession)]
      */
     private function otAttendanceCoverageLookups($courseGroups, $course_pk, $student_pk, array $mdoDutyTypes): array
     {
@@ -1434,7 +1523,31 @@ $currentPath = $segments[1] ?? null;
                 ?? $group->first();
         };
 
-        return [$findMedical, $findDuty];
+        // Approved PT Exemption / General Leave (one query), the same rule the
+        // admin mark sheet and save() use.
+        $findLeave = OtExemptionResolver::leaveLookup((int) $student_pk, $batchCoursePks);
+
+        return [$findMedical, $findDuty, $findLeave];
+    }
+
+    /**
+     * Approved leave covering this session marks the OT Absent, with the leave
+     * named in the Exemption / Comment columns. Leave wins over a duty or medical
+     * exemption found above (client's rule, as on the mark sheet): the Duty column
+     * still names the duty, but the status is Absent and the medical document no
+     * longer applies.
+     */
+    private function applyOtLeave(array &$record, \Closure $findLeave, ?string $date, $coursePk, ?string $classSession): void
+    {
+        $leave = $findLeave($date, $coursePk, $classSession);
+        if ($leave !== null) {
+            $record['attendance_status'] = 'Absent';
+            $record['exemption_type'] = $leave['type'];
+            $record['exemption_comment'] = $leave['period'];
+            if (array_key_exists('exemption_document', $record)) {
+                $record['exemption_document'] = null;
+            }
+        }
     }
 
     /**
@@ -1507,7 +1620,7 @@ $currentPath = $segments[1] ?? null;
                 ->keyBy('timetable_pk');
 
         // 2–3. Medical exemptions and duties — shared with OTmarkAttendanceView().
-        [$findMedical, $findDuty] = $this->otAttendanceCoverageLookups($courseGroups, $course_pk, $student_pk, $mdoDutyTypes);
+        [$findMedical, $findDuty, $findLeave] = $this->otAttendanceCoverageLookups($courseGroups, $course_pk, $student_pk, $mdoDutyTypes);
         // -----------------------------------------------------------------------------------------
 
         foreach ($courseGroups as $courseGroup) {
@@ -1547,6 +1660,7 @@ $currentPath = $segments[1] ?? null;
                     $record['attendance_status'] = 'Present';
                     $record['exemption_type'] = 'Medical';
                     $record['exemption_document'] = $medicalExemption->Doc_upload;
+                    $record['exemption_pk'] = $medicalExemption->pk;
                     $record['exemption_comment'] = $medicalExemption->Description;
                 } else {
                     $timetableClassSession = optional($courseGroup->timetable)->class_session ?? null;
@@ -1576,11 +1690,20 @@ $currentPath = $segments[1] ?? null;
                 }
             }
 
+            // Approved leave → Absent, even over a duty / exemption found above (leave wins).
+            $this->applyOtLeave($record, $findLeave, $timetableDate, $currentCoursePk, optional($courseGroup->timetable)->class_session);
+
             // The saved status applies only when no duty or exemption covers the session.
             if ($attendance && $record['duty_type'] === null && $record['exemption_type'] === null) {
                 switch ((int) $attendance->status) {
                     case 1:
                         $record['attendance_status'] = 'Present';
+                        // An Other Exemption can also be saved as Present (chosen in the
+                        // mark-attendance confirmation popup); surface its reason too.
+                        if (trim((string) ($attendance->other_exemption_comments ?? '')) !== '') {
+                            $record['exemption_type'] = 'Other Exemption';
+                            $record['exemption_comment'] = $attendance->other_exemption_comments;
+                        }
                         break;
                     case 2:
                         $record['attendance_status'] = 'Late';
@@ -1606,6 +1729,7 @@ $currentPath = $segments[1] ?? null;
                         $medicalExemption = $findMedical($timetableDate, $currentCoursePk, optional($courseGroup->timetable)->class_session);
                         if ($medicalExemption) {
                             $record['exemption_document'] = $medicalExemption->Doc_upload;
+                            $record['exemption_pk'] = $medicalExemption->pk;
                             $record['exemption_comment'] = $medicalExemption->Description;
                         }
                         break;
@@ -1748,6 +1872,11 @@ $currentPath = $segments[1] ?? null;
       $courseGroups = $query->orderBy('timetable_pk', 'desc')->get();
       $attendanceRecords = [];
       $mdoDutyTypes = MDOEscotDutyMap::getMdoDutyTypes();
+      // Approved PT Exemption / General Leave, one query for every session listed.
+      $findLeave = OtExemptionResolver::leaveLookup(
+          (int) $student_pk,
+          $courseGroups->pluck('Programme_pk')->filter()->push($course_pk)->unique()->values()->all()
+      );
       foreach ($courseGroups as $courseGroup) {
                 $timetableDate = optional($courseGroup->timetable)->START_DATE;
                 $timetablePk = $courseGroup->timetable_pk;
@@ -1818,6 +1947,7 @@ $currentPath = $segments[1] ?? null;
                         $record['attendance_status'] = 'Present';
                         $record['exemption_type'] = 'Medical';
                         $record['exemption_document'] = $medicalExemption->Doc_upload;
+                        $record['exemption_pk'] = $medicalExemption->pk;
                         $record['exemption_comment'] = $medicalExemption->Description;
                     } else {
                         // Check MDO/Escort/Other duties
@@ -1890,12 +2020,21 @@ $currentPath = $segments[1] ?? null;
                     }
                 }
 
+                // Approved leave → Absent, even over a duty / exemption found above (leave wins).
+                $this->applyOtLeave($record, $findLeave, $timetableDate, $currentCoursePk, optional($courseGroup->timetable)->class_session);
+
                 // The saved status applies only when no duty or exemption covers the session.
                 if ($attendance && $record['duty_type'] === null && $record['exemption_type'] === null) {
                     $status = $attendance->status;
                     switch ($status) {
                         case 1:
                             $record['attendance_status'] = 'Present';
+                            // An Other Exemption can also be saved as Present (chosen in the
+                            // mark-attendance confirmation popup); surface its reason too.
+                            if (trim((string) ($attendance->other_exemption_comments ?? '')) !== '') {
+                                $record['exemption_type'] = 'Other Exemption';
+                                $record['exemption_comment'] = $attendance->other_exemption_comments;
+                            }
                             break;
                         case 2:
                             $record['attendance_status'] = 'Late';
@@ -1926,6 +2065,7 @@ $currentPath = $segments[1] ?? null;
 
                                 if ($medicalExemption) {
                                     $record['exemption_document'] = $medicalExemption->Doc_upload;
+                                    $record['exemption_pk'] = $medicalExemption->pk;
                                     $record['exemption_comment'] = $medicalExemption->Description;
                                 }
                             }

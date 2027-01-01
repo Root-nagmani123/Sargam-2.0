@@ -561,19 +561,19 @@
 
             let startNumber = (currentPage - 1) * perPage + 1;
             students.forEach(function(student, index) {
-                const rowNumber = startNumber + index;
-                const enrollmentDate = student.enrollment_date || 'N/A';
-                const courseName = student.course_name || 'N/A';
-
-                const row = `<tr>
-                    <td>${rowNumber}</td>
-                    <td>${student.name || '-'}</td>
-                    <td>${student.email || '-'}</td>
-                    <td>${student.phone || '-'}</td>
-                    <td>${courseName}</td>
-                    <td>${enrollmentDate}</td>
-                    <td><span class="badge bg-success">Enrolled</span></td>
-                </tr>`;
+                // Cells are set as text: name, email and course are stored free text.
+                const row = $('<tr>');
+                [
+                    startNumber + index,
+                    student.name || '-',
+                    student.email || '-',
+                    student.phone || '-',
+                    student.course_name || 'N/A',
+                    student.enrollment_date || 'N/A',
+                ].forEach(function(value) {
+                    $('<td>').text(value).appendTo(row);
+                });
+                row.append('<td><span class="badge bg-success">Enrolled</span></td>');
                 tableBody.append(row);
             });
 

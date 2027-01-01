@@ -161,4 +161,48 @@ class AppointmentOrderTest extends TestCase
             ->assertHeader('Content-Type', 'application/pdf');
     }
 
+    public function test_the_order_reads_as_the_printed_establishment_order(): void
+    {
+        $this->assertSame('100वां आधारिक पाठ्यक्रम', Orders::hindiCourseName('100th Foundation Course'));
+        $this->assertSame('Phase II', Orders::hindiCourseName('Phase II'));
+        $this->assertSame('02 सितंबर, 2025', Orders::hindiDate('2025-09-02'));
+
+        // Staff carry their appellation and designation: "Shri Staff 600, Deputy Director".
+        Schema::table('employee_master', function ($t) {
+            $t->integer('appellation')->nullable();
+            $t->integer('designation_master_pk')->nullable();
+        });
+        Schema::create('appellation_master', function ($t) {
+            $t->increments('pk');
+            $t->string('appettation_name');
+        });
+        Schema::create('designation_master', function ($t) {
+            $t->increments('pk');
+            $t->string('designation_name');
+        });
+        DB::table('appellation_master')->insert(['pk' => 1, 'appettation_name' => 'Shri']);
+        DB::table('designation_master')->insert(['pk' => 1, 'designation_name' => 'Deputy Director']);
+        DB::table('employee_master')->where('pk', 600)->update(['appellation' => 1, 'designation_master_pk' => 1]);
+
+        $this->drawHouses();
+        $this->drawSocieties();
+        $draft = $this->saveOrder();
+
+        $built = Orders::build(self::FC);
+        $chief = collect($built->bodies->firstWhere('name', 'Kangchendjunga')->rows)->firstWhere('responsibility', 'Chief Steward');
+
+        $this->get(route('master.election.draw.order.show', ['course' => self::FC]))
+            ->assertOk()
+            ->assertSee('लाल बहादुर शास्त्री राष्ट्रीय प्रशासन अकादमी, मसूरी')
+            ->assertSee('स्थापना अनुभाग')
+            ->assertSee('101वां आधारिक पाठ्यक्रम')
+            ->assertSee('दिनांक: ' . Orders::hindiDate($draft->order_date))
+            ->assertSee('Name of the Officer, Staff &amp; O.T.s', false)
+            ->assertSee('Shri Staff 600, Deputy Director')
+            ->assertSee("{$chief->name} {$chief->code}")
+            ->assertSee('All LBSNAA through Sargam');
+
+        $this->assertStringStartsWith('%PDF', Orders::pdf(self::FC, $draft));
+    }
+
 }

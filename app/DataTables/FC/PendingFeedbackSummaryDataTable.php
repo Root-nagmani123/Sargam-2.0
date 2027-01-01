@@ -98,6 +98,7 @@ class PendingFeedbackSummaryDataTable extends DataTable
                                 ' ',
                                 COALESCE(sm.last_name, '')
                             )"), 'LIKE', "%{$searchValue}%")
+                                ->orWhere('sm.generated_OT_code', 'LIKE', "%{$searchValue}%")
                                 ->orWhere('sm.email', 'LIKE', "%{$searchValue}%")
                                 ->orWhere('c.course_name', 'LIKE', "%{$searchValue}%")
                                 ->orWhere('sm.first_name', 'LIKE', "%{$searchValue}%")
@@ -169,6 +170,7 @@ class PendingFeedbackSummaryDataTable extends DataTable
                         COALESCE(sm.last_name, '')
                     ) as user_name"),
 
+                    'sm.generated_OT_code as ot_code',
                     'sm.email',
                     'sm.contact_no',
                     'c.course_name',
@@ -244,6 +246,7 @@ class PendingFeedbackSummaryDataTable extends DataTable
                     COALESCE(sm.last_name, '')
                 ) as user_name"),
 
+                'sm.generated_OT_code as ot_code',
                 'sm.email',
                 'sm.contact_no',
                 'c.course_name',
@@ -326,7 +329,7 @@ class PendingFeedbackSummaryDataTable extends DataTable
                 'searching' => true,
                 'lengthChange' => true,
                 'pageLength' => 20,
-                'order' => [[6, 'desc']],
+                'order' => [[7, 'desc']], // Pending Feedback Count
                 'lengthMenu' => [[10, 20, 50, 100, -1], [10, 20, 50, 100, 'All']],
                 'language' => [
                     'search' => 'Search:',
@@ -364,6 +367,11 @@ class PendingFeedbackSummaryDataTable extends DataTable
                 ->orderable(false)
                 ->searchable(false)  // Keep this false
                 ->width('50px'),
+
+            Column::make('ot_code')
+                ->title('OT Code')
+                ->orderable(true)
+                ->searchable(false),  // matched by the custom global search above
 
             Column::make('user_name')
                 ->title('User Name')

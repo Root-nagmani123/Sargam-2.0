@@ -70,6 +70,9 @@ class LoginController extends Controller
         }
     }
 
+    // Staging: every account, students included, signs in through AD only.
+    $adOnly = $this->requiresAdLogin();
+
     try {
 
         /* ================= LOCAL ================= */
@@ -78,7 +81,7 @@ class LoginController extends Controller
         // to be gated on request()->getHost() - the client-controlled Host header, with
         // TrustHosts not registered - so one request carrying `Host: localhost` signed
         // in as any user, Super Admin included, with no password (PR #309 review F-066).
-        if (app()->environment('local')) {
+        if (! $adOnly && app()->environment('local')) {
 
             $user = User::where('user_name', $username)->first();
             if (!$user) {
@@ -100,7 +103,7 @@ class LoginController extends Controller
             Auth::login($user);
         }
 
-        /* ================= PRODUCTION ================= */
+        /* ================= PRODUCTION / STAGING ================= */
         else {
 
             $user = User::where('user_name', $username)->first();
@@ -117,7 +120,7 @@ class LoginController extends Controller
                 }
             }
 
-            if ($user->user_category === 'S') {
+            if (! $adOnly && $user->user_category === 'S') {
 
                 // A student may sign in with their own ERP password (jbp_password),
                 // or with the existing bypass password, which is kept as it was.
@@ -129,8 +132,8 @@ class LoginController extends Controller
 
             } else {
 
-                // bypass password (NO LDAP)
-                if ($password !== 'm2WZjg7iyfqbrPWO') {
+                // bypass password (NO LDAP) - not accepted on staging
+                if ($adOnly || $password !== 'm2WZjg7iyfqbrPWO') {
 
                     try {
                         // 🔴 LDAP TRY BLOCK
@@ -228,6 +231,23 @@ class LoginController extends Controller
             $this->username() => 'required|string',
             'password' => 'required|string',
         ]);
+    }
+
+    /**
+     * True on the staging server, where Active Directory is the only credential.
+     *
+     * Decided from the server's own config (APP_ENV / APP_URL), never from the
+     * request: the Host header is client-controlled (PR #309 review F-066).
+     */
+    private function requiresAdLogin(): bool
+    {
+        if (app()->environment('staging')) {
+            return true;
+        }
+
+        $appHost = parse_url((string) config('app.url'), PHP_URL_HOST);
+
+        return $appHost === '74.225.234.234';
     }
 
     /**

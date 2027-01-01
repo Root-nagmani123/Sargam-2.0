@@ -10,8 +10,8 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 
 /**
- * Pull feed for ज्ञानकोश: their server calls one endpoint and gets the day's
- * published notices as a single ZIP, which it unpacks on its side.
+ * Pull feed for ज्ञानकोश: their server calls index() to get a day's notices as
+ * a single ZIP, and expired() to learn which notices to withdraw.
  *
  * GET /api/gyankosh/published-notices[?date=YYYY-MM-DD]   (date defaults to today)
  *
@@ -81,5 +81,45 @@ class KnowledgeFeedController extends Controller
             'X-Notice-Count' => (string) count($documents),
             'Cache-Control' => 'no-store',
         ])->deleteFileAfterSend(true);
+    }
+
+    /**
+     * GET /api/gyankosh/expired-notices[?from=YYYY-MM-DD][&to=YYYY-MM-DD]
+     *
+     * JSON list of notices that have expired, for ज्ञानकोश to withdraw. A notice
+     * counts as expired once its expiry_date (its last day on Sargam) has passed,
+     * so "to" defaults to, and may not exceed, yesterday. Without "from" the list
+     * covers every expired notice.
+     */
+    public function expired(Request $request)
+    {
+        $yesterday = Carbon::yesterday()->toDateString();
+
+        $validator = Validator::make($request->query(), [
+            'from' => ['nullable', 'date_format:Y-m-d'],
+            'to' => ['nullable', 'date_format:Y-m-d', 'before_or_equal:' . $yesterday],
+        ]);
+        if ($validator->fails()) {
+            return response()->json(['error' => 'invalid_date', 'messages' => $validator->errors()], 422);
+        }
+        $from = $validator->validated()['from'] ?? null;
+        $to = $validator->validated()['to'] ?? $yesterday;
+
+        if ($from !== null && $from > $to) {
+            return response()->json(['error' => 'invalid_date', 'messages' => ['from' => ['The from date must be on or before ' . $to . '.']]], 422);
+        }
+
+        $notices = $this->notices->expiredBetween($from, $to);
+
+        Log::info('Knowledge feed: expired list served', ['ip' => $request->ip(), 'from' => $from, 'to' => $to, 'count' => $notices->count()]);
+
+        return response()->json([
+            'external_source' => config('knowledge.external_source'),
+            'from' => $from,
+            'to' => $to,
+            'generated_at' => now()->toIso8601String(),
+            'count' => $notices->count(),
+            'notices' => $notices,
+        ], 200, ['Cache-Control' => 'no-store'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
 }

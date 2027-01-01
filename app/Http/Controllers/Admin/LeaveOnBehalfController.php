@@ -363,9 +363,10 @@ class LeaveOnBehalfController extends Controller
             'to_date' => is_scalar($request->input('from_date'))
                 ? 'required|date|after_or_equal:from_date'
                 : 'required|date',
-            // When the trainee leaves the station and when they report back.
-            'time_from' => ['required', 'regex:/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/'],
-            'time_to' => ['required', 'regex:/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/'],
+            // When the trainee leaves the station and when they report back. Optional:
+            // left blank, the leave covers the whole day (OtExemptionResolver).
+            'time_from' => ['nullable', 'regex:/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/'],
+            'time_to' => ['nullable', 'regex:/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/'],
             'reason' => 'required|string|max:2000',
             'contact_number' => ['required', 'string', 'regex:/^[6-9][0-9]{9}$/'],
             'attachments' => 'nullable|array',
@@ -375,8 +376,6 @@ class LeaveOnBehalfController extends Controller
             'course_master_pk.required' => 'Please select a course.',
             'student_master_pk.required' => 'Please select an officer trainee.',
             'to_date.after_or_equal' => 'End date cannot be before the start date. Please update the end date.',
-            'time_from.required' => 'Please enter the time the officer trainee leaves the station.',
-            'time_to.required' => 'Please enter the time the officer trainee reports back.',
             'time_from.regex' => 'Enter a valid time from.',
             'time_to.regex' => 'Enter a valid time to.',
             'contact_number.regex' => 'Contact number must be a valid 10-digit mobile number starting with 6, 7, 8, or 9.',
@@ -438,9 +437,10 @@ class LeaveOnBehalfController extends Controller
             ]);
         }
 
-        // Only meaningful on a single-day leave — across days the return time is
-        // naturally earlier in the day than the departure time.
+        // Only meaningful on a single-day leave with both times given — across days
+        // the return time is naturally earlier in the day than the departure time.
         if ($validated['from_date'] === $validated['to_date']
+            && ! empty($validated['time_from']) && ! empty($validated['time_to'])
             && $this->leaveService->normalizeTime($validated['time_to'])
                 <= $this->leaveService->normalizeTime($validated['time_from'])) {
             return back()->withInput()->withErrors([
@@ -494,8 +494,8 @@ class LeaveOnBehalfController extends Controller
                 'leave_nature_master_pk' => $validated['leave_nature_master_pk'],
                 'from_date' => $validated['from_date'],
                 'to_date' => $validated['to_date'],
-                'time_from' => $validated['time_from'],
-                'time_to' => $validated['time_to'],
+                'time_from' => $validated['time_from'] ?? null,
+                'time_to' => $validated['time_to'] ?? null,
                 'total_days' => $totalDays,
                 'reason' => $validated['reason'],
                 'contact_number' => $validated['contact_number'],

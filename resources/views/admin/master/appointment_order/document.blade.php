@@ -1,104 +1,118 @@
 {{--
-    The appointment order (BRD A-01 to A-06). One template for the on-screen preview
-    ($pdf = false, photos by URL) and the mPDF document ($pdf = true, photos by file).
+    The appointment order (BRD A-01 to A-06), laid out as the Establishment Section's
+    printed order: bilingual letterhead, then one table per House, the Officers' Mess and
+    each society (Sl. No. | House Name | Responsibility | Name of the Officer, Staff & O.T.s),
+    with the body and each run of the same responsibility merged down the table.
+    One template for the on-screen preview ($pdf = false) and the mPDF document ($pdf = true).
 --}}
 @php
-    $date = \Illuminate\Support\Carbon::parse($order->order_date)->format('d/m/Y');
-    $n = 0;
+    $dateHi = \App\Services\ClubSociety\AppointmentOrderService::hindiDate($order->order_date);
+    $nameHi = $course->nameHi ?? $course->name;
+    $datesHi = $course->datesHi ?? $course->dates;
 @endphp
 <style>
-    .ao-doc { font-family: dejavusans, "DejaVu Sans", Arial, sans-serif; font-size: 9.5pt; color: #111; line-height: 1.35; }
+    .ao-doc { font-family: freeserif, "Times New Roman", "Nirmala UI", Mangal, serif; font-size: 12pt; color: #000; line-height: 1.3; }
     .ao-doc .ao-center { text-align: center; }
-    .ao-doc .ao-head { font-weight: bold; }
-    .ao-doc .ao-meta { width: 100%; margin: 6pt 0 10pt; }
-    .ao-doc .ao-meta td { font-size: 9.5pt; padding: 0; border: 0; }
-    .ao-doc h3 { font-size: 10.5pt; margin: 12pt 0 4pt; }
-    .ao-doc table.ao-body { width: 100%; border-collapse: collapse; margin-bottom: 6pt; page-break-inside: auto; }
-    .ao-doc table.ao-body th, .ao-doc table.ao-body td { border: 0.6pt solid #555; padding: 3pt 4pt; vertical-align: middle; font-size: 9.5pt; }
-    .ao-doc table.ao-body th { background: #eee; text-align: left; }
-    .ao-doc .ao-photo { width: 11mm; height: 13.75mm; }
-    .ao-doc .ao-noimg { width: 11mm; height: 13.75mm; border: 0.6pt solid #999; background: #f2f2f2; color: #777; font-size: 6pt; text-align: center; }
-    .ao-doc .ao-vacant { color: #777; font-style: italic; }
+    .ao-doc .ao-lh { text-align: center; font-size: 13pt; }
+    .ao-doc .ao-meta { width: 100%; margin: 10pt 0 2pt; border-collapse: collapse; }
+    .ao-doc .ao-meta td { font-family: freeserif, "Times New Roman", serif; font-size: 12pt; padding: 0; border: 0; }
+    .ao-doc .ao-section { text-align: center; font-weight: bold; text-decoration: underline; font-size: 13pt; margin-bottom: 8pt; }
+    .ao-doc .ao-intro { text-align: justify; text-indent: 36pt; margin: 12pt 0 14pt; }
+    .ao-doc table.ao-body { width: 100%; border-collapse: collapse; margin-bottom: 8pt; page-break-inside: avoid; }
+    .ao-doc table.ao-body th, .ao-doc table.ao-body td { border: 0.8pt solid #000; padding: 1pt 5pt; font-family: freeserif, "Times New Roman", serif; font-size: 11.5pt; line-height: 1.2; }
+    .ao-doc table.ao-body th { font-weight: bold; text-align: center; vertical-align: middle; padding: 3pt 5pt; }
+    .ao-doc table.ao-body th.ao-tl { text-align: left; vertical-align: top; }
+    .ao-doc table.ao-body td.ao-sl { font-weight: bold; text-align: center; vertical-align: middle; }
+    .ao-doc table.ao-body td.ao-house { font-weight: bold; text-align: center; vertical-align: middle; }
+    .ao-doc table.ao-body td.ao-resp { text-align: center; vertical-align: middle; }
+    .ao-doc table.ao-body td.ao-name { text-align: left; vertical-align: top; }
+    .ao-doc .ao-vacant { color: #666; font-style: italic; }
     .ao-doc .ao-missing { color: #b00020; }
-    .ao-doc .ao-sign { margin-top: 24pt; text-align: right; }
+    /* Signature and distribution: one table, so mPDF never splits them across pages. */
+    .ao-doc table.ao-end { width: 100%; border-collapse: collapse; margin-top: 8pt; page-break-inside: avoid; }
+    .ao-doc table.ao-end td { border: 0; padding: 0; font-family: freeserif, "Times New Roman", serif; font-size: 12pt; }
+    .ao-doc table.ao-end td.ao-sign { text-align: right; padding-bottom: 6pt; }
 </style>
 
 <div class="ao-doc">
-    @if ($pdf)
-        <htmlpageheader name="aoRunning">
-            <div style="font-size:8pt; color:#555; border-bottom:0.5pt solid #999; padding-bottom:2pt;">
-                Order No. {{ $order->order_no }} · {{ $course->name }}
-            </div>
-        </htmlpageheader>
-        <sethtmlpageheader name="aoRunning" value="on" show-this-page="0" />
-    @endif
-
-    <div class="ao-center ao-head">भारत सरकार / Government of India</div>
-    <div class="ao-center ao-head">Lal Bahadur Shastri National Academy of Administration, Mussoorie</div>
-    <div class="ao-center">Establishment Section</div>
+    <div class="ao-lh">भारत सरकार Government of India</div>
+    <div class="ao-lh">लाल बहादुर शास्त्री राष्ट्रीय प्रशासन अकादमी, मसूरी</div>
+    <div class="ao-lh">Lal Bahadur Shastri National Academy of Administration, Mussoorie</div>
 
     <table class="ao-meta">
         <tr>
-            <td>Order No. {{ $order->order_no }}</td>
-            <td style="text-align:right;">Dated: {{ $date }}</td>
+            <td>संख्या/No. {{ $order->order_no }}</td>
+            <td style="text-align:right;">दिनांक: {{ $dateHi }}</td>
         </tr>
     </table>
 
-    <div class="ao-center ao-head" style="font-size:11pt; margin-bottom:6pt;">ORDER</div>
-    <div class="ao-center ao-head">Office bearers of Houses, Clubs and Societies – {{ $course->name }}@if ($course->dates) ({{ $course->dates }})@endif</div>
+    <div class="ao-section">स्थापना अनुभाग</div>
+    <div class="ao-center">{{ $nameHi }}</div>
+    @if ($datesHi)
+        <div class="ao-center">({{ $datesHi }})</div>
+    @endif
 
-    <p>{{ $order->intro }}</p>
+    <p class="ao-intro">{{ $order->intro }}</p>
 
     @foreach ($built->bodies as $body)
-        <h3>{{ $loop->iteration }}. {{ $body->name }}</h3>
-        <table class="ao-body">
+        @php
+            $rows = collect($body->rows)->values();
+            // Runs of the same responsibility (e.g. nine Stewards) share one merged cell.
+            $spans = [];
+            foreach ($rows as $i => $row) {
+                $prev = $i > 0 ? $rows[$i - 1]->responsibility : null;
+                if ($i > 0 && $row->responsibility === $prev) {
+                    $spans[$start]++;
+                    $spans[$i] = 0;
+                } else {
+                    $start = $i;
+                    $spans[$i] = 1;
+                }
+            }
+        @endphp
+        {{-- autosize="1": mPDF must not shrink a table to fit the page, so every table keeps the same type size. --}}
+        <table class="ao-body" autosize="1">
             <thead>
                 <tr>
-                    <th style="width:7%;">Sl. No.</th>
-                    <th style="width:17%;">Responsibility</th>
-                    <th style="width:10%;">Photo</th>
-                    <th style="width:22%;">Name of the Officer (Staff &amp; OT)</th>
-                    <th style="width:9%;">OT Code</th>
-                    <th style="width:22%;">Email</th>
-                    <th style="width:13%;">Mobile</th>
+                    <th class="ao-tl" style="width:7%;">Sl. No.</th>
+                    <th class="ao-tl" style="width:18%;">House Name</th>
+                    <th style="width:30%;">Responsibility</th>
+                    <th style="width:45%;">Name of the Officer, Staff &amp; O.T.s</th>
                 </tr>
             </thead>
             <tbody>
-                @foreach ($body->rows as $row)
+                @foreach ($rows as $i => $row)
                     <tr>
-                        <td>{{ $loop->iteration }}</td>
-                        <td>{{ $row->responsibility }}</td>
-                        <td>
-                            @php $src = $pdf ? $row->photoFile : $row->photoUrl; @endphp
-                            @if ($src && ! $row->vacant)
-                                <img src="{{ $src }}" alt="" class="ao-photo">
-                            @else
-                                <div class="ao-noimg">@if (! $row->vacant && ! $row->missing) No photo @endif</div>
-                            @endif
-                        </td>
-                        <td>
+                        @if ($i === 0)
+                            <td class="ao-sl" rowspan="{{ max(1, $rows->count()) }}">{{ $loop->parent->iteration }}.</td>
+                            <td class="ao-house" rowspan="{{ max(1, $rows->count()) }}">{{ $body->name }}</td>
+                        @endif
+                        @if ($spans[$i] > 0)
+                            <td class="ao-resp" rowspan="{{ $spans[$i] }}">{{ $row->responsibility }}</td>
+                        @endif
+                        <td class="ao-name">
                             @if ($row->vacant)<span class="ao-vacant">Vacant</span>
                             @elseif ($row->missing)<span class="ao-missing">Not set in Election Rules</span>
-                            @else{{ $row->name }}
+                            @elseif ($row->type === 'STAFF'){{ $row->formal ?? $row->name }}
+                            @else{{ trim($row->name . ' ' . ($row->code ?? '')) }}
                             @endif
                         </td>
-                        <td>{{ $row->type === 'STAFF' ? '–' : ($row->code ?: '–') }}</td>
-                        <td>{{ $row->email ?: '–' }}</td>
-                        <td>{{ $row->mobile ?: '–' }}</td>
                     </tr>
                 @endforeach
+                @if ($rows->isEmpty())
+                    <tr>
+                        <td class="ao-sl">{{ $loop->iteration }}.</td>
+                        <td class="ao-house">{{ $body->name }}</td>
+                        <td class="ao-resp">–</td>
+                        <td class="ao-name">–</td>
+                    </tr>
+                @endif
             </tbody>
         </table>
     @endforeach
 
-    <div class="ao-sign">
-        <div>({{ $signer->name }})</div>
-        <div>{{ $signer->designation }}</div>
-    </div>
-
-    <p style="margin-top:14pt;">Distribution:</p>
-    <ol style="margin-top:0;">
-        <li>All OTs through Sargam</li>
-        <li>All LBSNAA through Sargam</li>
-    </ol>
+    <table class="ao-end" autosize="1">
+        <tr><td class="ao-sign">({{ $signer->name }})<br>{{ $signer->designation }}</td></tr>
+        <tr><td>All OTs through Sargam<br>All LBSNAA through Sargam</td></tr>
+    </table>
 </div>

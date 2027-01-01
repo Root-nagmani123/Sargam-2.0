@@ -17,6 +17,10 @@
  *
  * Options, as data-* on `.mst-wizard`
  *   data-mst-readonly    — view mode: no validation, no final submit
+ *   data-mst-final-last  — show [data-mst-final] on the last step only. Opt-in,
+ *                          for create forms: a new record has every step's
+ *                          fields to fill, so the submit can wait for step N.
+ *                          Edit forms leave it off (see show() below).
  * ========================================================================= */
 (function () {
     'use strict';
@@ -29,6 +33,7 @@
         }
 
         var readOnly = wizard.hasAttribute('data-mst-readonly');
+        var finalOnLast = wizard.hasAttribute('data-mst-final-last');
         var footer = wizard.querySelector('.mst-form-footer');
         var nextBtn = footer ? footer.querySelector('[data-mst-next]') : null;
         var finalBtn = footer ? footer.querySelector('[data-mst-final]') : null;
@@ -132,8 +137,10 @@
                 // legacy row could be left with no way out. The page's own
                 // save handler still validates the whole form, and the click
                 // handler below brings the offending step forward.
+                // Pages that opt in with data-mst-final-last (create forms)
+                // only offer the submit on the last step.
                 if (finalBtn) {
-                    finalBtn.classList.remove('d-none');
+                    finalBtn.classList.toggle('d-none', finalOnLast && step < last);
                 }
             }
 

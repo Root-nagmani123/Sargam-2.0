@@ -368,7 +368,7 @@ document.addEventListener('DOMContentLoaded', function () {
         let appellation = $('select[name="appellation"] option:selected').text().trim();
         const first = $('input[name="firstName"]').val().trim();
         const middle = $('input[name="middlename"]').val().trim();
-        const last = $('input[name="lastname"]').val().trim();
+        const last = ($('input[name="lastname"]').val() || '').trim();
 
         // Construct full name, skipping empty values
         /*const fullName = [first, middle, last].filter(Boolean).join(' ');
@@ -410,7 +410,7 @@ document.addEventListener('DOMContentLoaded', function () {
         ];
         const requiredInputs = [
             { name: 'firstName',   label: 'First Name' },
-            { name: 'lastname',    label: 'Last Name' },
+            // Last Name is optional on the faculty add/edit forms.
             { name: 'fullname',    label: 'Full Name' },
             { name: 'mobile',      label: 'Mobile Number' },
             { name: 'email',       label: 'Email' },

@@ -1,0 +1,13 @@
+{
+    "name": "OtsMessMenu",
+    "alias": "otsmessmenu",
+    "description": "",
+    "keywords": [],
+    "priority": 0,
+    "providers": [
+        "Modules\\OtsMessMenu\\Providers\\OtsMessMenuServiceProvider"
+    ],
+    "aliases": {},
+    "files": [],
+    "requires": []
+}

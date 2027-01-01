@@ -35,6 +35,8 @@ class Kernel extends ConsoleKernel
         // about it at the start of the day it opens. Idempotent: the notifier
         // skips anyone already told about that group.
         $schedule->command('peer:notify-open-evaluations')->dailyAt('07:00');
+        // Society Activities: the daily digest of new activities, when club_society.activity_digest is on.
+        $schedule->command('club-society:activity-digest')->dailyAt('18:00')->withoutOverlapping();
     }
 
     /**

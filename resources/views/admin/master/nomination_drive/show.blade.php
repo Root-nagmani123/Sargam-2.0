@@ -22,11 +22,10 @@
     <x-session_message />
 
     <div class="d-flex flex-wrap justify-content-end gap-2 mb-3">
-        <a href="{{ route('master.nomination.drive.nominees.export', ['id' => $driveId]) }}"
-           class="btn programme-dt-btn-columns border-0 text-primary" title="Download as Excel">
-            <i class="bi bi-download" aria-hidden="true"></i>
-            <span>Download</span>
-        </a>
+        @include('admin.master.partials.download_menu', [
+            'excelHref' => route('master.nomination.drive.nominees.export', ['id' => $driveId]),
+            'pdfHref'   => route('master.nomination.drive.nominees.print', ['id' => $driveId, 'format' => 'pdf']),
+        ])
         <a href="{{ route('master.nomination.drive.nominees.print', ['id' => $driveId]) }}"
            target="_blank" rel="noopener" class="btn programme-dt-btn-columns" title="Print">
             <i class="bi bi-printer" aria-hidden="true"></i>

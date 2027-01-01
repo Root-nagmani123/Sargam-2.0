@@ -39,8 +39,12 @@
     $locationFloor = 'N/A';
     $locationRoom = 'N/A';
 
-    if ($issue->location === 'O' && !empty($locationFallback)) {
-        $locationLabel = 'Building';
+    // The controller resolves every location type (H / R / O) against its own
+    // master table, so when it has a row, that row wins.
+    if (!empty($locationFallback)) {
+        $locationLabel = $locationFallback['type'] === 'building'
+            ? 'Building'
+            : ($locationFallback['type'] === 'residential' ? 'Residential Block' : 'Hostel Name');
         $locationName = $locationFallback['name'];
         $locationFloor = $locationFallback['floor'];
         $locationRoom = $locationFallback['room'];
@@ -59,13 +63,6 @@
         }
         $locationFloor = filled($issue->hostelMapping->floor_name) ? $issue->hostelMapping->floor_name : 'N/A';
         $locationRoom = filled($issue->hostelMapping->room_name) ? $issue->hostelMapping->room_name : 'N/A';
-    } elseif (!empty($locationFallback)) {
-        $locationLabel = $locationFallback['type'] === 'building'
-            ? 'Building'
-            : ($locationFallback['type'] === 'residential' ? 'Residential' : 'Hostel Name');
-        $locationName = $locationFallback['name'];
-        $locationFloor = $locationFallback['floor'];
-        $locationRoom = $locationFallback['room'];
     }
 
     // Attachments — `document` may be a JSON array or a single path; `complaint_img` is JSON.
@@ -241,8 +238,8 @@
                             <span class="ic-fact__value">{{ $locationRoom }}</span>
                         </div>
                         <div>
-                            <span class="ic-fact__label">Additional Location</span>
-                            <span class="ic-fact__value">{{ trim($issue->location ?? '') ?: 'NA' }}</span>
+                            <span class="ic-fact__label">Location</span>
+                            <span class="ic-fact__value">{{ ['H' => 'Hostel', 'R' => 'Residential', 'O' => 'Other'][trim($issue->location ?? '')] ?? (trim($issue->location ?? '') ?: 'N/A') }}</span>
                         </div>
                     </div>
                 </div>

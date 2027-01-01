@@ -40,9 +40,9 @@ return new class extends Migration
                 // One run per stage per House or body: "H<house>:STAGE1", "B<body>:STAGE2".
                 $table->string('scope_key', 40);
                 $table->string('run_code', 40);
-                $table->string('venue', 255);
+                $table->string('venue', 255)->nullable();            // optional on the Chief Steward draw
                 $table->dateTime('run_at');                              // IST, as entered
-                $table->unsignedBigInteger('run_by_employee_pk');        // IT Technical Assistant
+                $table->unsignedBigInteger('run_by_employee_pk')->nullable(); // IT Technical Assistant
                 $table->unsignedBigInteger('witness_employee_pk')->nullable(); // DN/ADN present
                 $table->string('remarks', 500)->nullable();
                 $table->dateTime('locked_at');

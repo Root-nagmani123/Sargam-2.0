@@ -17,6 +17,7 @@
         'Attendance Status' => 'col-status',
         'MDO Duty'          => 'col-duty',
         'Escort Duty'       => 'col-duty',
+        'Leave'             => 'col-leave',
         'Exemption'         => 'col-duty',
         'Other Exemption'   => 'col-reason',
     ];
@@ -66,12 +67,14 @@
         }
         table.data-table tbody tr:nth-child(even) { background: #eef2f8; }
 
-        .col-sno { width: 6%; }
-        .col-ot { width: 18%; }
-        .col-code { width: 11%; }
-        .col-status { width: 13%; }
-        .col-duty { width: 12%; }
-        .col-reason { width: 16%; }
+        /* Sums to 100% with the Leave column: 5 + 15 + 9 + 11 + 3×9 + 18 + 15. */
+        .col-sno { width: 5%; }
+        .col-ot { width: 15%; }
+        .col-code { width: 9%; }
+        .col-status { width: 11%; }
+        .col-duty { width: 9%; }
+        .col-leave { width: 18%; }
+        .col-reason { width: 15%; }
         .cell-center { text-align: center; }
         .status-pill { font-weight: bold; }
 

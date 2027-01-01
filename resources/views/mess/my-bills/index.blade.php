@@ -150,7 +150,7 @@
                                     @if(($cb->status ?? 0) == 2)
                                         <span class="badge rounded-1 text-bg-success shadow-sm px-3 py-2">Paid</span>
                                     @elseif(($cb->status ?? 0) == 1)
-                                        <span class="badge rounded-1 text-bg-warning text-dark shadow-sm px-3 py-2">Partial</span>
+                                        <span class="badge rounded-1 text-bg-warning text-dark shadow-sm px-3 py-2">Partially Paid</span>
                                     @else
                                         <span class="badge rounded-1 text-bg-secondary shadow-sm px-3 py-2">Unpaid</span>
                                     @endif

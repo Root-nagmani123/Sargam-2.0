@@ -15,9 +15,18 @@
           'New Request',
         ]"
   />
+  @include('guesttaclaim::partials.flash')
 <div class="gtc-card">
     <h2>Find the timetable</h2>
     <p class="gtc-sub">Choose the course and the dates the guest faculty took sessions.</p>
+    @can('gtc.claim.create')
+        <div class="mb-3">
+            <a class="btn btn-outline-primary" href="{{ route('guest-ta-claim.claims.manual') }}">
+                <i class="bi bi-person-plus"></i> Create session for a non-faculty guest
+            </a>
+            <div class="form-text">Use this for guest speakers who are not in Faculty Master; this creates a claim record only.</div>
+        </div>
+    @endcan
     <form method="GET" action="{{ route('guest-ta-claim.claims.create') }}" class="row g-3 align-items-end mt-1">
         <div class="col-lg-5 col-md-6">
             <label class="form-label req" for="course_id">Course</label>
@@ -73,11 +82,21 @@
                 'sessions' => $g['sessions']->all(),
                 'editable' => Gate::allows('gtc.claim.edit'),
                 'prefix' => 'sessions',
+                'returnFilters' => [
+                    'course_id' => $search['course']['id'],
+                    'from' => $search['from']->format('Y-m-d'),
+                    'to' => $search['to']->format('Y-m-d'),
+                ],
             ])
             <div class="gtc-fac-foot no-print">
                 <span class="gtc-sub">Honorarium at {{ $fmt::money($rates[$f['category'] ?? ''] ?? reset($rates)) }} per session</span>
                 @if ($g['existing'])
-                    <a class="btn btn-outline-secondary" href="{{ route('guest-ta-claim.claims.show', $g['existing']->id) }}">Claim {{ $g['existing']->claim_no }} already exists</a>
+                    <a class="btn btn-outline-secondary" href="{{ route('guest-ta-claim.claims.show', [
+                        'claim' => $g['existing']->id,
+                        'return_course_id' => $search['course']['id'],
+                        'return_from' => $search['from']->format('Y-m-d'),
+                        'return_to' => $search['to']->format('Y-m-d'),
+                    ]) }}">Claim {{ $g['existing']->claim_no }} already exists</a>
                 @else
                     <button type="button" class="btn btn-primary" data-gtc-open-session-confirmation><i class="bi bi-file-earmark-text"></i> Fill claim form</button>
                 @endif

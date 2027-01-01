@@ -4,7 +4,7 @@
 
 @section('content')
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
-<link rel="stylesheet" href="{{ asset('admin_assets/css/dashboard-calendar.css') }}?v=4">
+<link rel="stylesheet" href="{{ asset('admin_assets/css/dashboard-calendar.css') }}?v=5">
 <link rel="stylesheet" href="{{ asset('css/dashboard-stat-cards.css') }}?v={{ @filemtime(public_path('css/dashboard-stat-cards.css')) ?: time() }}">
 {{-- filemtime, not a hand-tracked ?v= : this file's manual token has already regressed once
      (v9 -> v7 through a revert), which serves returning users a stale stylesheet. --}}
@@ -1317,6 +1317,16 @@ $greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good
             });
 
             cells.forEach(function(cell) {
+                const peek = cell.querySelector('.calendar-peek-source');
+                if (peek && typeof bootstrap !== 'undefined' && bootstrap.Tooltip) {
+                    bootstrap.Tooltip.getOrCreateInstance(cell, {
+                        container: 'body',
+                        customClass: 'calendar-peek',
+                        html: true,
+                        title: peek.innerHTML
+                    });
+                }
+
                 cell.addEventListener('mousedown', function(e) {
                     e.preventDefault();
                 });
@@ -1325,6 +1335,9 @@ $greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good
                     if (ev.key === 'Enter' || ev.key === ' ') {
                         ev.preventDefault();
                         cell.click();
+                    }
+                    if (ev.key === 'Escape') {
+                        window.bootstrap?.Tooltip?.getInstance(cell)?.hide();
                     }
                     const selectable = comp.querySelectorAll(
                         '.calendar-cell:not(.calendar-day-other)');

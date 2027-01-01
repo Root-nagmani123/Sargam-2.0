@@ -12,15 +12,29 @@ class Format
     {
         $n = (int) round((float) $amount);
         $neg = $n < 0;
-        $s = (string) abs($n);
-        if (strlen($s) > 3) {
-            $last3 = substr($s, -3);
-            $rest = substr($s, 0, -3);
-            $rest = preg_replace('/\B(?=(\d{2})+(?!\d))/', ',', $rest);
-            $s = $rest.','.$last3;
-        }
+        $s = self::groupIndianDigits((string) abs($n));
 
         return ($neg ? '-' : '').'₹'.$s;
+    }
+
+    public static function moneyWithPaise(float|int|string|null $amount): string
+    {
+        $value = (float) $amount;
+        $formatted = number_format(abs($value), 2, '.', '');
+        [$integer, $fraction] = explode('.', $formatted, 2);
+
+        return ($value < 0 ? '-' : '').self::groupIndianDigits($integer).'.'.$fraction;
+    }
+
+    private static function groupIndianDigits(string $digits): string
+    {
+        if (strlen($digits) > 3) {
+            $last3 = substr($digits, -3);
+            $rest = substr($digits, 0, -3);
+            $digits = preg_replace('/\B(?=(\d{2})+(?!\d))/', ',', $rest).','.$last3;
+        }
+
+        return $digits;
     }
 
     public static function date(CarbonInterface|string|null $d): string

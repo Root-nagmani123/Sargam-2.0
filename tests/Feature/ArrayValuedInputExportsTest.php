@@ -74,10 +74,11 @@ class ArrayValuedInputExportsTest extends TestCase
         $this->assertNotServerError($response);
     }
 
-    public function test_notice_store_rejects_an_array_target_audience_with_a_validation_error(): void
+    // A flat list is the multi-select's normal shape; one nested deeper must still be refused, not 500.
+    public function test_notice_store_rejects_a_nested_array_target_audience_with_a_validation_error(): void
     {
         $this->asSuperAdmin()
-            ->post(route('admin.notice.store'), ['target_audience' => ['All']])
+            ->post(route('admin.notice.store'), ['target_audience' => [['All']]])
             ->assertSessionHasErrors('target_audience');
     }
 

@@ -902,7 +902,7 @@ class EnrollementController extends Controller
                 });
             }
 
-            $perPage = $request->per_page ?? 10;
+            $perPage = min(max((int) ($request->per_page ?? 10), 1), 100);
             $students = $query->paginate($perPage);
 
             // Format the data
@@ -1014,6 +1014,10 @@ class EnrollementController extends Controller
         // \Log::info("Starting PDF generation for course: $courseName");
 
         try {
+            // DomPDF keeps every page in memory: all active enrolments (~3,750 rows, ~80 pages)
+            // peak around 660 MB and take ~45 s on dev, past the 512M default.
+            @set_time_limit(300);
+            @ini_set('memory_limit', '1024M');
             $pdf = Pdf::loadView('admin.export.enrolled_students_pdf', [
                 'enrollments' => $enrollments,
                 'courseName' => $courseName,
@@ -1049,13 +1053,22 @@ class EnrollementController extends Controller
             // Use the correct view path
             return view('admin.registration.enrol_edit', compact('student', 'services'));
         } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
-            return redirect()->route('enrollment.create')
+            return redirect()->route($this->editFallbackRoute())
                 ->with('error', 'Student not found.');
         } catch (\Exception $e) {
             \Log::error('Error in edit method: ' . $e->getMessage());
-            return redirect()->route('enrollment.create')
+            return redirect()->route($this->editFallbackRoute())
                 ->with('error', 'Error loading student: ' . $e->getMessage());
         }
+    }
+
+    /**
+     * Where edit() sends its errors. Course wise OTs List holders may open edit but not
+     * New Course Enrollment, so they go back to their own list instead of a 403.
+     */
+    private function editFallbackRoute(): string
+    {
+        return hasMenuPermission('new_course_enrollment') ? 'enrollment.create' : 'student.courses';
     }
     /**
      * Update student information.

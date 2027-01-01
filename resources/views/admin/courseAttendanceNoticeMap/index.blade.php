@@ -317,6 +317,7 @@
                             <th>S. No.</th>
                             <th>Program Name</th>
                             <th>Participant Name</th>
+                            <th>OT Code</th>
                             <th>Type</th>
                             <th>Session Date</th>
                             <th>Topic</th>
@@ -353,6 +354,7 @@
                             <td>{{ $memos->firstItem() + $index }}</td>
                             <td class="fw-medium">{{ $memo->course_name ?? 'N/A' }}</td>
                             <td class="fw-medium">{{ $memo->student_name ?? 'N/A' }}</td>
+                            <td>{{ $memo->generated_OT_code ?: '—' }}</td>
                             <td>
                                 @if($isNotice)
                                     <span class="badge bg-primary-subtle text-primary"><i class="bi bi-file-earmark-text me-1"></i> Notice</span>
@@ -398,13 +400,13 @@
                                     {{-- Chats: open the conversation offcanvas --}}
                                     @if($isNotice)
                                     <a class="mnm-action view-conversation" data-bs-toggle="offcanvas" data-bs-target="#chatOffcanvas"
-                                        data-type="notice" data-id="{{ $memo->notice_id }}" data-topic="{{ $memo->topic_name }}" data-participant="{{ $memo->student_name }}" data-closed="{{ $stClass === 'mnm-status--closed' ? '1' : '0' }}" title="Open chat">
+                                        data-type="notice" data-id="{{ $memo->notice_id }}" data-topic="{{ $memo->topic_name }}" data-participant="{{ $memo->student_name }}{{ $memo->generated_OT_code ? ' (' . $memo->generated_OT_code . ')' : '' }}" data-closed="{{ $stClass === 'mnm-status--closed' ? '1' : '0' }}" title="Open chat">
                                         <i class="bi bi-chat-dots"></i><span>Chats</span>
                                         @if($hasBell)<span class="mnm-dot"></span>@endif
                                     </a>
                                     @else
                                     <a class="mnm-action view-conversation" data-bs-toggle="offcanvas" data-bs-target="#chatOffcanvas"
-                                        data-type="memo" data-id="{{ $memo->memo_id }}" data-topic="{{ $memo->topic_name }}" data-participant="{{ $memo->student_name }}" data-closed="{{ $stClass === 'mnm-status--closed' ? '1' : '0' }}" title="Open chat">
+                                        data-type="memo" data-id="{{ $memo->memo_id }}" data-topic="{{ $memo->topic_name }}" data-participant="{{ $memo->student_name }}{{ $memo->generated_OT_code ? ' (' . $memo->generated_OT_code . ')' : '' }}" data-closed="{{ $stClass === 'mnm-status--closed' ? '1' : '0' }}" title="Open chat">
                                         <i class="bi bi-chat-dots"></i><span>Chats</span>
                                         @if($cs == 1)<span class="mnm-dot"></span>@endif
                                     </a>
@@ -453,7 +455,7 @@
                         </tr>
                         @empty
                         <tr class="align-middle">
-                            <td colspan="12" class="text-center text-muted py-5">
+                            <td colspan="13" class="text-center text-muted py-5">
                                 <i class="bi bi-inbox fs-3 d-block mb-2"></i>
                                 No records found
                             </td>
@@ -1321,7 +1323,7 @@ $(function () {
                 ordering: true,
                 info: false,
                 columnDefs: [
-                    { orderable: false, targets: [0, 10] }
+                    { orderable: false, targets: [0, 11] }
                 ]
             });
         }

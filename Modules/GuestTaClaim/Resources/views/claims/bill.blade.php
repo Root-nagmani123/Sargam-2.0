@@ -14,6 +14,7 @@
     $totalDa = $journeyDa + $stayDa;
     $totalTaDa = $fareAdmissible + $accommodation + $totalDa;
     $legacyMode = $claim->travel_mode !== 'Not applicable' ? $claim->travel_mode : '';
+    $claimAmount = fn ($value) => $fmt::moneyWithPaise($value);
 @endphp
 <!doctype html>
 <html lang="en">
@@ -33,6 +34,9 @@
         .label{white-space:nowrap}
         .line{flex:1;min-height:6mm;border-bottom:1px solid #000;padding:0 1mm 1mm}
         .course .label{white-space:normal}
+        .bank-row{display:flex;gap:5mm}
+        .bank-row .field{flex:1;min-width:0;gap:2mm}
+        .bank-row .label{font-size:8pt}
         h2{font-size:9pt;margin:4mm 0 1mm}
         table{width:100%;border-collapse:collapse;table-layout:fixed}
         th,td{border:1px solid #000;padding:1mm 1.2mm;vertical-align:middle}
@@ -51,6 +55,9 @@
         .note{font-size:7.5pt}
         .totals{margin-top:0;font-size:8pt}
         .totals td{height:6mm}
+        .claim-amount{font-size:8pt}
+        .claim-amount td:first-child{width:80%}
+        .claim-amount .num{width:20%}
         .declarations{display:flex;gap:5mm;margin-top:8mm;align-items:flex-start;font-size:8pt}
         .declaration-copy{flex:1;line-height:1.25}
         .signature{width:33%;text-align:center;font-style:italic;padding-top:7mm}
@@ -69,6 +76,15 @@
         <div class="field"><span class="label">3&nbsp; Official Address:</span><span class="line">{{ $claim->faculty_official_address }}</span></div>
         <div class="field"><span class="label">4&nbsp; Basic Pay (if in government service):</span><span class="line">Rs. {{ $claim->basic_pay !== null ? $amount($claim->basic_pay) : '' }}</span></div>
         <div class="field course"><span class="label">5&nbsp; Course/Workshop/Seminar for which invited:</span><span class="line"><b>{{ $claim->course_name }}</b></span></div>
+        <h2>6.&nbsp; Bank Details:</h2>
+        <div class="bank-row">
+            <div class="field"><span class="label">Bank Name:</span><span class="line">{{ $bankDetails['bank_name'] }}</span></div>
+            <div class="field"><span class="label">Account No.:</span><span class="line">{{ $bankDetails['account_no'] }}</span></div>
+        </div>
+        <div class="bank-row">
+            <div class="field"><span class="label">IFSC Code:</span><span class="line">{{ $bankDetails['ifsc_code'] }}</span></div>
+            <div class="field"><span class="label">PAN No.:</span><span class="line">{{ $bankDetails['pan_no'] }}</span></div>
+        </div>
     </div>
     <h2>A.&nbsp; Travelling Allowance:</h2>
     <table class="travel">
@@ -110,6 +126,14 @@
     <table class="totals"><tbody>
         <tr><td style="width:73%"></td><td><b>Total DA</b></td><td class="num">{{ $amount($totalDa) }}</td></tr>
         <tr><td></td><td><b>Grand Total of TA &amp; DA</b></td><td class="num"><b>{{ $amount($totalTaDa) }}</b></td></tr>
+    </tbody></table>
+    <h2>C.&nbsp; Claim Amount:</h2>
+    <table class="claim-amount"><tbody>
+        <tr><td>Honorarium ({{ $claim->sessions_taken }} &times; Rs. {{ $claimAmount($claim->honorarium_rate) }})</td><td class="num">Rs. {{ $claimAmount($claim->honorarium_amount) }}</td></tr>
+        <tr><td>Fare admissible</td><td class="num">Rs. {{ $claimAmount($claim->travel_fare) }}</td></tr>
+        <tr><td>Accommodation</td><td class="num">Rs. {{ $claimAmount($claim->local_conveyance) }}</td></tr>
+        <tr><td>DA ({{ $claim->da_days }} &times; Rs. {{ $claimAmount($claim->da_rate) }} &times; {{ $daPercentage }}%)</td><td class="num">Rs. {{ $claimAmount($claim->da_amount) }}</td></tr>
+        <tr><td><b>Total claimed</b></td><td class="num"><b>Rs. {{ $claimAmount($claim->total_amount) }}</b></td></tr>
     </tbody></table>
     <div class="declarations">
         <div class="declaration-copy">

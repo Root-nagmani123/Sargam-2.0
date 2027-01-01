@@ -9,6 +9,7 @@ use App\Http\Middleware\BlockFcFormBuilderAction;
 use App\Http\Middleware\BlockFcFormBuilderDelete;
 use App\Http\Middleware\CompressResponse;
 use App\Http\Middleware\EncryptCookies;
+use App\Http\Middleware\EnforceIdleLimit;
 use App\Http\Middleware\EnsureDirectoryExportAccess;
 use App\Http\Middleware\EnsureFcActivityCoordinator;
 use App\Http\Middleware\EnsureFcActivityMatrixAccess;
@@ -84,6 +85,9 @@ class Kernel extends HttpKernel
             VerifyCsrfToken::class,
             SubstituteBindings::class,
             SecurityHeaders::class,
+            // Per-request inactivity limit: SESSION_LIFETIME everywhere, longer only on the
+            // screens listed in config/idle_timeout.php (innermost, so SecurityHeaders wraps it).
+            EnforceIdleLimit::class,
         ],
 
         'api' => [

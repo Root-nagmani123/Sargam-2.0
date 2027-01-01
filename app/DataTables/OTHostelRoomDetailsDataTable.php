@@ -41,6 +41,10 @@ class OTHostelRoomDetailsDataTable extends DataTable
             ->filterColumn('user_name', function ($query, $keyword) {
                 $query->where('user_name', 'like', "%{$keyword}%");
             })
+            ->filterColumn('ot_code', function ($query, $keyword) {
+                $query->whereIn('user_name', OTHostelRoomDetails::otCodeSource('u.user_name')
+                    ->where('s.generated_OT_code', 'like', "%{$keyword}%"));
+            })
             ->filterColumn('hostel_room_name', function ($query, $keyword) {
                 $query->where('hostel_room_name', 'like', "%{$keyword}%");
             })
@@ -71,7 +75,7 @@ class OTHostelRoomDetailsDataTable extends DataTable
      */
     public function query(OTHostelRoomDetails $model): QueryBuilder
     {
-        return $model->newQuery();
+        return $model->newQuery()->withOtCode();
     }
 
     /**
@@ -195,6 +199,7 @@ class OTHostelRoomDetailsDataTable extends DataTable
         return [
             Column::computed('DT_RowIndex')->title('S. No.')->addClass('text-nowrap')->width('5.5rem')->orderable(false)->searchable(false),
             Column::make('course_name')->title('Course Name')->orderable(false),
+            Column::make('ot_code')->title('OT Code')->orderable(false),
             Column::make('user_name')->title('User Name')->orderable(false),
             Column::make('hostel_room_name')->title('Hostel Room Name')->orderable(false),
             Column::computed('status')->title('Status')->addClass('text-nowrap')->width('8rem')->orderable(false)->searchable(false),

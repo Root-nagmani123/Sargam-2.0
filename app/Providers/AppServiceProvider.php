@@ -191,5 +191,8 @@ class AppServiceProvider extends ServiceProvider
             $view->with('fcActivityNavCanSetup', $svc->canManageActivitySetup());
             $view->with('fcSidebarShowMedical', $svc->canAccessMedicalModule());
         });
+
+        // This layout loads the UX4G widget; SecurityHeaders allows the microphone only when it rendered.
+        View::composer('admin.layouts.timetable', fn () => request()->attributes->set('ux4g_widget', true));
     }
 }

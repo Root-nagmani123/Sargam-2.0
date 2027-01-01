@@ -436,6 +436,11 @@ Route::middleware(['auth'])->prefix('admin/reports')->name('admin.reports.')->gr
             ->defaults('report', $stepReportKey)
             ->middleware('can:'.$stepReportPermission)
             ->name($stepReportKey.'.export.documents');
+        // The part plan the page's progress panel downloads the archive by. Same permission.
+        Route::get('/'.$stepReportKey.'/export-documents/parts', [StepReportController::class, 'exportDocumentParts'])
+            ->defaults('report', $stepReportKey)
+            ->middleware('can:'.$stepReportPermission)
+            ->name($stepReportKey.'.export.documents.parts');
 
         // Serves this report's uploads. Inside the loop, so it carries the SAME permission as
         // the report itself — which a single shared /step-file could not, the permission being

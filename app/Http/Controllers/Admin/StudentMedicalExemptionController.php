@@ -24,6 +24,7 @@ use Yajra\DataTables\Facades\DataTables;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 use App\Support\PdfPageNumbers;
 
 
@@ -177,6 +178,10 @@ class StudentMedicalExemptionController extends Controller
                     return $ot ? "{$name} - {$ot}" : $name;
                 })
 
+                ->addColumn('gender', fn($row) =>
+                    $row->student->gender ?? 'N/A'
+                )
+
                 ->addColumn('ot_code', fn($row) =>
                     $row->student->generated_OT_code ?? 'N/A'
                 )
@@ -286,27 +291,35 @@ class StudentMedicalExemptionController extends Controller
 
                 ->addColumn('document', function ($row) {
                     if ($row->Doc_upload) {
-                        return '<a href="' . asset('storage/' . $row->Doc_upload) . '" target="_blank" rel="noopener noreferrer" class="sme-doc-view">View</a>';
+                        return '<a href="' . e(route('student.medical.exemption.document', encrypt($row->pk))) . '" target="_blank" rel="noopener noreferrer" class="sme-doc-view">View</a>';
                     }
                     return 'NA';
                 })
 
                 ->addColumn('action', function ($row) {
 
+                    $viewUrl = route('student.medical.exemption.show', encrypt($row->pk));
                     $editUrl = route('student.medical.exemption.edit', encrypt($row->pk));
                     $deleteUrl = route('student.medical.exemption.delete', encrypt($row->pk));
 
+                    // New-design row actions: icon over caption, equal widths (docs/new-design-index-page.md §3b).
+                    // sme-edit-btn / delete-btn + data-url are the page JS hooks.
                     return '
-                        <div class="sme-row-actions">
-                            <a href="' . $editUrl . '" class="sme-act sme-act-edit sme-edit-btn" title="Edit" aria-label="Edit">
-                                <i class="material-icons material-symbols-rounded">edit</i>
+                        <div class="sme-act-group" role="group" aria-label="Row actions">
+                            <button type="button" class="sme-act sme-act--view sme-view-btn"
+                                    data-url="' . $viewUrl . '" title="View details">
+                                <span class="sme-act__icon"><i class="bi bi-eye" aria-hidden="true"></i></span>
+                                <span class="sme-act__label">View</span>
+                            </button>
+                            <a href="' . $editUrl . '" class="sme-act sme-act--edit sme-edit-btn" title="Edit">
+                                <span class="sme-act__icon"><i class="bi bi-pencil" aria-hidden="true"></i></span>
+                                <span class="sme-act__label">Edit</span>
                             </a>
-
-                            <a href="javascript:void(0)"
-                               class="delete-btn sme-act sme-act-delete"
-                               data-url="' . $deleteUrl . '" title="Delete" aria-label="Delete">
-                                <i class="material-icons material-symbols-rounded">delete</i>
-                            </a>
+                            <button type="button" class="sme-act sme-act--del delete-btn"
+                                    data-url="' . $deleteUrl . '" title="Delete">
+                                <span class="sme-act__icon"><i class="bi bi-trash" aria-hidden="true"></i></span>
+                                <span class="sme-act__label">Delete</span>
+                            </button>
                         </div>';
                 })
 
@@ -381,12 +394,12 @@ class StudentMedicalExemptionController extends Controller
 }
 
     /**
-     * Active employees holding a medical-officer designation (Medical Officer /
-     * Senior Medical Officer) — the selectable list for Treating Doctor Name.
+     * Active employees holding a doctor designation (Medical Officer /
+     * Senior Medical Officer / Dentist) — the selectable list for Treating Doctor Name.
      */
     private function getDoctors()
     {
-        return EmployeeMaster::whereIn('designation_master_pk', [1347521458, 1986142397])
+        return EmployeeMaster::whereIn('designation_master_pk', [1347521458, 1986142397, 1080494618])
             ->where('status', 1)
             ->orderBy('first_name')
             ->get();
@@ -407,7 +420,7 @@ class StudentMedicalExemptionController extends Controller
             ->join('student_master as sm', 'scg.student_master_pk', '=', 'sm.pk')
             ->where('gm.course_name', $courseId)
             ->where('sm.status', '1')
-            ->select('sm.pk', 'sm.generated_OT_code', 'sm.display_name')
+            ->select('sm.pk', 'sm.generated_OT_code', 'sm.display_name', 'sm.gender')
             ->distinct()
             ->orderBy('sm.display_name')
             ->get();
@@ -466,47 +479,6 @@ class StudentMedicalExemptionController extends Controller
 }
 
     /**
-     * Check if a date-time range overlaps with an existing exemption of the SAME
-     * exemption type (opd_category) for the same student. Different exemption types
-     * (e.g. PT Exemption vs OPD vs Referral) are allowed to overlap - a student can be
-     * referred to a hospital and separately marked PT Exempt for the same dates.
-     * Two ranges overlap if: new_start < existing_end AND new_end > existing_start
-     */
-    private function checkOverlap($studentId, $fromDate, $toDate, $exemptionType, $excludeId = null)
-    {
-        $query = StudentMedicalExemption::where('student_master_pk', $studentId)
-            ->where('opd_category', $exemptionType);
-
-        // Exclude current record when updating
-        if ($excludeId !== null) {
-            $query->where('pk', '!=', $excludeId);
-        }
-
-        $existingExemptions = $query->get();
-
-        $newFrom = \Carbon\Carbon::parse($fromDate);
-        // Use a far future date if to_date is null (ongoing exemption)
-        $newTo = $toDate ? \Carbon\Carbon::parse($toDate) : \Carbon\Carbon::create(2099, 12, 31, 23, 59, 59);
-
-        foreach ($existingExemptions as $exemption) {
-            $existingFrom = \Carbon\Carbon::parse($exemption->from_date);
-            // Use a far future date if to_date is null (ongoing exemption)
-            $existingTo = $exemption->to_date ? \Carbon\Carbon::parse($exemption->to_date) : \Carbon\Carbon::create(2099, 12, 31, 23, 59, 59);
-
-            // Check for overlap: new_start < existing_end AND new_end > existing_start
-            $overlaps = $newFrom < $existingTo && $newTo > $existingFrom;
-
-            if ($overlaps) {
-                $existingFromFormatted = $existingFrom->format('d M Y H:i');
-                $existingToFormatted = $exemption->to_date ? \Carbon\Carbon::parse($exemption->to_date)->format('d M Y H:i') : 'Ongoing';
-                return "This time range overlaps with an existing '{$exemptionType}' exemption for this student (from {$existingFromFormatted} to {$existingToFormatted}).";
-            }
-        }
-
-        return null;
-    }
-
-    /**
      * Invalidate every cached DataTable ID list by bumping the version prefix.
      * Called after any create / update / delete so new rows appear immediately.
      */
@@ -541,7 +513,7 @@ class StudentMedicalExemptionController extends Controller
             'course_master_pk' => 'required|numeric',
             'student_master_pk' => 'required|numeric',
             'employee_master_pk' => 'required|numeric',
-            'exemption_category_master_pk' => 'nullable|numeric',
+            'exemption_category_master_pk' => 'required|numeric',
             'opd_category' => 'required|string|max:50',
             'arrival_date' => 'required|date',
             'arrival_time' => 'nullable',
@@ -573,27 +545,7 @@ class StudentMedicalExemptionController extends Controller
         // Strip the split-input helpers (not table columns).
         unset($validated['arrival_date'], $validated['arrival_time'], $validated['departure_date'], $validated['departure_time']);
 
-        // Check for overlapping time ranges for the same student and same exemption type
-        $overlapError = $this->checkOverlap(
-            $validated['student_master_pk'],
-            $validated['from_date'],
-            $validated['to_date'],
-            $validated['opd_category']
-        );
-
-        if ($overlapError) {
-            // Modal (AJAX) submits expect 422 JSON so the error surfaces inline.
-            if ($request->ajax() || $request->wantsJson()) {
-                return response()->json([
-                    'message' => $overlapError,
-                    'errors'  => ['from_date' => [$overlapError]],
-                ], 422);
-            }
-            return redirect()
-                ->back()
-                ->withInput()
-                ->withErrors(['from_date' => $overlapError]);
-        }
+        // No overlap check: any type of exemption may share the same time frame (client requirement).
 
         // Set default status to Active (1) if not provided
         if (!isset($validated['active_inactive'])) {
@@ -606,7 +558,7 @@ class StudentMedicalExemptionController extends Controller
         if ($request->hasFile('Doc_upload')) {
             $file = $request->file('Doc_upload');
             $filename = time() . '_' . $file->getClientOriginalName();
-            $path = $file->storeAs('uploads/exemptions', $filename, 'public');
+            $path = $file->storeAs('uploads/exemptions', $filename, 'private');
             $validated['Doc_upload'] = $path;
         }
 
@@ -625,6 +577,9 @@ class StudentMedicalExemptionController extends Controller
             $course = CourseMaster::find($validated['course_master_pk']);
 
             $studentName = $student ? $student->display_name : 'Student';
+            if ($student && trim((string) $student->generated_OT_code) !== '') {
+                $studentName .= ' (' . trim((string) $student->generated_OT_code) . ')';
+            }
             $courseName = $course ? $course->course_name : 'Course';
             $fromDate = date('d M Y', strtotime($validated['from_date']));
             $toDate = $validated['to_date'] ? date('d M Y', strtotime($validated['to_date'])) : 'Ongoing';
@@ -682,6 +637,7 @@ class StudentMedicalExemptionController extends Controller
             'course_name' => $record->course->course_name ?? 'N/A',
             'student_name' => $record->student->display_name ?? 'N/A',
             'ot_code' => $record->student->generated_OT_code ?? 'N/A',
+            'gender' => $record->student->gender ?? 'N/A',
             'doctor_name' => $doctorName,
             'category' => $record->category->exemp_category_name ?? 'N/A',
             'opd_category' => $record->opd_category ?? 'N/A',
@@ -693,7 +649,7 @@ class StudentMedicalExemptionController extends Controller
             'days' => $record->days ?? 'N/A',
             'description' => $record->Description ?: '—',
             'pt_outdoor_advise' => $record->pt_outdoor_advise ?: '—',
-            'document_url' => $record->Doc_upload ? asset('storage/' . $record->Doc_upload) : null,
+            'document_url' => $record->Doc_upload ? route('student.medical.exemption.document', encrypt($record->pk)) : null,
             'status' => $record->active_inactive == 1 ? 'Active' : 'Inactive',
             'created_date' => $record->created_date
                 ? Carbon::parse($record->created_date)->format('d-m-Y H:i')
@@ -765,8 +721,8 @@ class StudentMedicalExemptionController extends Controller
         $validated = $request->validate([
             'course_master_pk' => 'required|numeric',
             'student_master_pk' => 'required|numeric',
-            'employee_master_pk' => 'nullable|numeric',
-            'exemption_category_master_pk' => 'nullable|numeric',
+            'employee_master_pk' => 'required|numeric',
+            'exemption_category_master_pk' => 'required|numeric',
             'opd_category' => 'required|string|max:50',
             'arrival_date' => 'required|date',
             'arrival_time' => 'nullable',
@@ -782,6 +738,7 @@ class StudentMedicalExemptionController extends Controller
         ], [
             'course_master_pk.required' => 'Please select a course.',
             'student_master_pk.required' => 'Please select an officer trainee.',
+            'employee_master_pk.required' => 'The treating doctor is required.',
             'exemption_category_master_pk.required' => 'Please select an exemption category.',
             'exemption_medical_speciality_pk.required' => 'Please select a medical speciality.',
             'opd_category.required' => 'Please select Medical Case.',
@@ -797,33 +754,12 @@ class StudentMedicalExemptionController extends Controller
 
         $record = StudentMedicalExemption::findOrFail(decrypt($id));
 
-        // Check for overlapping time ranges for the same student and same exemption type (excluding current record)
-        $overlapError = $this->checkOverlap(
-            $validated['student_master_pk'],
-            $validated['from_date'],
-            $validated['to_date'],
-            $validated['opd_category'],
-            $record->pk
-        );
-
-        if ($overlapError) {
-            // Modal (AJAX) submits expect 422 JSON so the error surfaces inline.
-            if ($request->ajax() || $request->wantsJson()) {
-                return response()->json([
-                    'message' => $overlapError,
-                    'errors'  => ['from_date' => [$overlapError]],
-                ], 422);
-            }
-            return redirect()
-                ->back()
-                ->withInput()
-                ->withErrors(['from_date' => $overlapError]);
-        }
+        // No overlap check: any type of exemption may share the same time frame (client requirement).
 
         if ($request->hasFile('Doc_upload')) {
             $file = $request->file('Doc_upload');
             $filename = time() . '_' . $file->getClientOriginalName();
-            $validated['Doc_upload'] = $file->storeAs('uploads/exemptions', $filename, 'public');
+            $validated['Doc_upload'] = $file->storeAs('uploads/exemptions', $filename, 'private');
         }
 
         $record->update($validated);
@@ -841,6 +777,9 @@ class StudentMedicalExemptionController extends Controller
             $course = CourseMaster::find($validated['course_master_pk']);
 
             $studentName = $student ? $student->display_name : 'Student';
+            if ($student && trim((string) $student->generated_OT_code) !== '') {
+                $studentName .= ' (' . trim((string) $student->generated_OT_code) . ')';
+            }
             $courseName = $course ? $course->course_name : 'Course';
             $fromDate = date('d M Y', strtotime($validated['from_date']));
             $toDate = $validated['to_date'] ? date('d M Y', strtotime($validated['to_date'])) : 'Ongoing';
@@ -874,6 +813,35 @@ class StudentMedicalExemptionController extends Controller
     }
 
 
+    /**
+     * Stream an exemption's attachment to whoever canOpenMedicalExemptionDocument() admits:
+     * screen-permission holders, the trainee it belongs to, and its course's coordinators.
+     * New uploads go to the private disk; files from before that are read from the public
+     * disk until `medical-exemption:privatise-documents` has moved them.
+     */
+    public function document($id)
+    {
+        $record = StudentMedicalExemption::findOrFail(decrypt($id));
+        abort_unless(canOpenMedicalExemptionDocument($record->student_master_pk, $record->course_master_pk), 403, 'You do not have permission to open this attachment.');
+        $path = str_replace('\\', '/', (string) $record->Doc_upload);
+
+        if ($path === '' || str_contains($path, "\0") || in_array('..', explode('/', $path), true)) {
+            abort(404);
+        }
+
+        foreach (['private', 'public'] as $disk) {
+            if (Storage::disk($disk)->exists($path)) {
+                // Decide on the detected type, which is also what response() sends as Content-Type:
+                // an old upload named .png that holds HTML must download, not render as a page.
+                $inline = in_array(Storage::disk($disk)->mimeType($path), ['application/pdf', 'image/jpeg', 'image/png'], true);
+
+                return Storage::disk($disk)->response($path, basename($path), [], $inline ? 'inline' : 'attachment');
+            }
+        }
+
+        abort(404);
+    }
+
     public function delete($id)
     {
         StudentMedicalExemption::destroy(decrypt($id));
@@ -897,7 +865,7 @@ class StudentMedicalExemptionController extends Controller
             ->join('student_master', 'student_course_group_map.student_master_pk', '=', 'student_master.pk')
             ->where('group_type_master_course_master_map.course_name', $courseId)
             ->where('student_master.status', '1')
-            ->select('student_master.pk', 'student_master.generated_OT_code', 'student_master.display_name')
+            ->select('student_master.pk', 'student_master.generated_OT_code', 'student_master.display_name', 'student_master.gender')
             ->distinct()
             ->orderBy('student_master.display_name', 'asc')
             ->get();
@@ -962,7 +930,7 @@ class StudentMedicalExemptionController extends Controller
     /**
      * Turn the `columns=0,1,2,…` request param (built from the live DataTable's
      * visible columns) into a clean list of exportable data-column indexes.
-     * Only 0..11 are valid — Document (12) and Action (13) are never exported.
+     * Only 0..14 are valid — Document (15) and Action (16) are never exported.
      * Returns null when nothing usable is supplied, so the export shows every column.
      *
      * @return array<int,int>|null
@@ -975,7 +943,7 @@ class StudentMedicalExemptionController extends Controller
 
         $cols = array_values(array_unique(array_filter(
             array_map('intval', explode(',', $raw)),
-            static fn ($v) => $v >= 0 && $v <= 11
+            static fn ($v) => $v >= 0 && $v <= 14
         )));
 
         return $cols !== [] ? $cols : null;

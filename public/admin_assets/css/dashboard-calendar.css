@@ -438,3 +438,53 @@
         align-self: flex-start;
     }
 }
+
+/* ── Holiday hover card (Bootstrap tooltip on <body>, so the --cal-* variables do not reach it) ── */
+.tooltip.calendar-peek {
+    --bs-tooltip-bg: #fff;
+    --bs-tooltip-color: #374151;
+    --bs-tooltip-max-width: 17rem;
+    --bs-tooltip-opacity: 1;
+    pointer-events: none; /* the card overlaps neighbouring dates, which must stay hoverable */
+    filter: drop-shadow(0 8px 18px rgba(0, 67, 132, 0.22));
+}
+
+.calendar-peek .tooltip-inner {
+    min-width: 12rem;
+    padding: 0.75rem 0.875rem;
+    border-radius: 12px;
+    border-top: 3px solid #004384;
+    text-align: left;
+}
+
+.calendar-peek__date {
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: #6b7280;
+}
+
+.calendar-peek__item {
+    margin-top: 0.5rem;
+    padding-left: 0.625rem;
+    border-left: 3px solid #e83e8c;
+}
+
+.calendar-peek__item--gazetted { border-left-color: #dc3545; }
+.calendar-peek__item--restricted { border-left-color: #ffc107; }
+.calendar-peek__item--optional { border-left-color: #20c997; }
+
+.calendar-peek__title {
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.35;
+    color: #1f2937;
+}
+
+.calendar-peek__description {
+    font-size: 0.75rem;
+}
+
+.calendar-peek__tag {
+    font-size: 0.75rem;
+    color: #4b5563;
+}

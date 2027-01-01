@@ -105,6 +105,22 @@ class NominationService
             ]);
     }
 
+    /** K-02: the name of the OT's House in a course (else in their first course), or null. */
+    public static function houseNameFor(?int $studentPk, ?int $coursePk = null): ?string
+    {
+        if (! $studentPk) {
+            return null;
+        }
+        try {
+            $courses = self::coursesFor($studentPk);
+        } catch (\Throwable) {
+            return null; // no election tables on this database
+        }
+        $m = ($coursePk ? $courses->firstWhere('course_master_pk', $coursePk) : null) ?? $courses->first();
+
+        return $m->house_name ?? null;
+    }
+
     /** The OT's active House in a course, or null. */
     public static function houseOf(int $studentPk, int $coursePk): ?object
     {
@@ -124,7 +140,7 @@ class NominationService
             ->where('m.active_inactive', 1)
             ->orderBy('s.first_name')
             ->orderBy('s.last_name')
-            ->get(['s.pk', 's.first_name', 's.middle_name', 's.last_name', 's.generated_OT_code', 's.photo_path', 's.gender'])
+            ->get(['s.pk', 's.first_name', 's.middle_name', 's.last_name', 's.generated_OT_code', 's.photo_path', DrawService::genderSql('s')])
             ->keyBy(fn ($s) => (int) $s->pk);
     }
 
@@ -135,9 +151,9 @@ class NominationService
             return collect();
         }
 
-        return DB::table('student_master')
-            ->whereIn('pk', array_unique($pks))
-            ->get(['pk', 'first_name', 'middle_name', 'last_name', 'generated_OT_code', 'photo_path', 'gender'])
+        return DB::table('student_master as s')
+            ->whereIn('s.pk', array_unique($pks))
+            ->get(['s.pk', 's.first_name', 's.middle_name', 's.last_name', 's.generated_OT_code', 's.photo_path', DrawService::genderSql('s')])
             ->keyBy(fn ($s) => (int) $s->pk)
             ->map(fn ($s) => self::person($s));
     }
@@ -495,7 +511,7 @@ class NominationService
             }
 
             if (DrawService::hasStage1($coursePk, $housePk)) {
-                self::fail('post', "Stage 1 has been run for {$house->group_name}, so its nominations are locked. An open seat is filled from Nomination Randomisation.");
+                self::fail('post', "Stage 1 has been run for {$house->group_name}, so its nominations are locked. An open seat is filled from Club and Society Result Drive.");
             }
 
             $submitted = DB::table('election_nomination as n')
@@ -504,7 +520,7 @@ class NominationService
                 ->where('n.house_group_pk', $housePk)
                 ->where('n.election_post_pk', $postPk)
                 ->where('n.status', 'SUBMITTED')
-                ->pluck('s.gender')
+                ->get([DrawService::genderSql('s')])->pluck('gender')
                 ->map(fn ($g) => DrawService::genderCode($g));
             $filled = $submitted->count();
 
@@ -512,7 +528,7 @@ class NominationService
             // is short of (decision D-2): without it the draw cannot meet the rule.
             if ($filled >= (int) $post->seats_per_house) {
                 $min    = DrawService::stage1Minimum($rule, $post);
-                $gender = DrawService::genderCode(DB::table('student_master')->where('pk', $studentPk)->value('gender'));
+                $gender = DrawService::genderOf($studentPk);
                 $has    = $submitted->filter(fn ($g) => $g === $gender)->count();
 
                 if (! $min || $gender === '' || $has >= $min) {

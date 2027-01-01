@@ -19,6 +19,38 @@ class MemoDiscipline extends Model
     /** Not yet closed: Recorded and Memo Sent (the listing's "Open" status filter). */
     public const OPEN_STATUSES = [1, 2];
 
+    /** app_settings key: may an OT see the marks submitted against them? Off unless the Training Section turns it on. */
+    public const OT_SHOW_SUBMITTED_MARKS = 'discipline_memo.ot_show_submitted_marks';
+
+    public static function otCanSeeSubmittedMarks(): bool
+    {
+        return (string) \Illuminate\Support\Facades\DB::table('app_settings')
+            ->where('key', self::OT_SHOW_SUBMITTED_MARKS)
+            ->value('value') === '1';
+    }
+
+    public static function setOtCanSeeSubmittedMarks(bool $show, ?int $by): void
+    {
+        $db = \Illuminate\Support\Facades\DB::connection();
+        $db->transaction(function () use ($db, $show, $by) {
+            $old = $db->table('app_settings')->where('key', self::OT_SHOW_SUBMITTED_MARKS)->lockForUpdate()->value('value');
+            $new = $show ? '1' : '0';
+
+            $db->table('app_settings')->updateOrInsert(
+                ['key' => self::OT_SHOW_SUBMITTED_MARKS],
+                ['value' => $new, 'updated_by' => $by, 'updated_at' => now()]
+            );
+            // app_settings keeps only the last writer; this keeps every change.
+            $db->table('app_setting_changes')->insert([
+                'key' => self::OT_SHOW_SUBMITTED_MARKS,
+                'old_value' => $old,
+                'new_value' => $new,
+                'changed_by' => $by,
+                'changed_at' => now(),
+            ]);
+        });
+    }
+
     /**
      * Marks actually deducted from this OT — the dashboard's "Total Marks Deducted
      * in Discipline".

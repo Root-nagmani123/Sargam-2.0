@@ -203,8 +203,8 @@ class CarryForwardService
         $copied = $rows->where('status', 'COPY')->pluck('studentPk')->filter()->all();
         $options = collect(array_diff($enrolled, $copied))->isEmpty()
             ? collect()
-            : DB::table('student_master')->whereIn('pk', array_values(array_diff($enrolled, $copied)))
-                ->get(['pk', 'first_name', 'middle_name', 'last_name', 'generated_OT_code', 'photo_path', 'gender'])
+            : DB::table('student_master as s')->whereIn('s.pk', array_values(array_diff($enrolled, $copied)))
+                ->get(['s.pk', 's.first_name', 's.middle_name', 's.last_name', 's.generated_OT_code', 's.photo_path', DrawService::genderSql('s')])
                 ->map(fn ($s) => NominationService::person($s))
                 ->sortBy('name')->values();
 

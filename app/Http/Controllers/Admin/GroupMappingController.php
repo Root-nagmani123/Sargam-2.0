@@ -757,6 +757,18 @@ class GroupMappingController extends Controller
             // course_master_pk with active_inactive = 1), so no separate check
             // is needed here.
 
+            // Check if mapping already exists (same rule as the Excel import)
+            $existingMapping = StudentCourseGroupMap::where('student_master_pk', $studentMaster->pk)
+                ->where('group_type_master_course_master_map_pk', $groupMap->pk)
+                ->exists();
+
+            if ($existingMapping) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => "Mapping already exists for student '{$data['otcode']}' and group '{$data['group_name']}'",
+                ], 422);
+            }
+
             // Create the mapping (same as Excel import)
             StudentCourseGroupMap::create([
                 'student_master_pk' => $studentMaster->pk,

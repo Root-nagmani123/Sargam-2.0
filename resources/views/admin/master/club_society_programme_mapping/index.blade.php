@@ -37,11 +37,10 @@
         </ul>
 
         <div class="d-flex flex-wrap align-items-center gap-2">
-            <a href="{{ route('master.club.society.programme.mapping.export') }}" id="cspmDownloadBtn"
-               class="btn programme-dt-btn-columns border-0 text-primary" title="Download as Excel">
-                <i class="bi bi-download" aria-hidden="true"></i>
-                <span>Download</span>
-            </a>
+            @include('admin.master.partials.download_menu', [
+                'excelHref' => route('master.club.society.programme.mapping.export'), 'excelId' => 'cspmDownloadBtn',
+                'pdfHref' => route('master.club.society.programme.mapping.print', ['format' => 'pdf']), 'pdfId' => 'cspmPdfBtn',
+            ])
             <a href="{{ route('master.club.society.programme.mapping.print') }}" id="cspmPrintBtn"
                target="_blank" rel="noopener" class="btn programme-dt-btn-columns border-0 text-primary" title="Print">
                 <i class="bi bi-printer" aria-hidden="true"></i>
@@ -263,6 +262,7 @@
                    + (cspmCourse ? '&course_master_pk=' + encodeURIComponent(cspmCourse) : '');
             $('#cspmDownloadBtn').attr('href', "{{ route('master.club.society.programme.mapping.export') }}" + qs);
             $('#cspmPrintBtn').attr('href', "{{ route('master.club.society.programme.mapping.print') }}" + qs);
+            $('#cspmPdfBtn').attr('href', "{{ route('master.club.society.programme.mapping.print') }}" + qs + '&format=pdf');
         }
         syncExportLinks();
 

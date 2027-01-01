@@ -33,7 +33,7 @@ class DemoTimetableProvider implements TimetableProvider
     protected array $slots = [['09:30', '11:00'], ['11:30', '13:00'], ['14:30', '16:00']];
     protected array $venues = ['Lecture Hall 1', 'Lecture Hall 2', 'Main Auditorium'];
 
-    public function courses(): Collection
+    public function courses(bool $notEndedOnly = false): Collection
     {
         return collect($this->courses);
     }

@@ -43,6 +43,7 @@
                         <tr>
                             <th class="col">S.No.</th>
                             <th class="col">Participant</th>
+                            <th class="col">OT Code</th>
                             <th class="col">Type</th>
                             <th class="col">Date</th>
                             <th class="col">Memo Date &amp; Time</th>
@@ -58,7 +59,7 @@
                     <tbody>
                         @if ($memos->isEmpty())
                         <tr>
-                            <td colspan="12" class="text-center text-muted py-4">
+                            <td colspan="13" class="text-center text-muted py-4">
                                 <i class="bi bi-inbox me-1"></i> No records found
                             </td>
                         </tr>
@@ -70,6 +71,7 @@
                         <tr>
                             <td>{{ $memos->firstItem() + $loop->parent->iteration - 1 + $loop->iteration - 1 }}</td>
                             <td>{{ $memo->student_name }}</td>
+                            <td>{{ $memo->generated_OT_code ?: '—' }}</td>
                             <td>
                                 @if ($memo->notice_memo == '1')
                                 <span class="badge rounded-1 bg-primary-subtle text-primary">Notice</span>

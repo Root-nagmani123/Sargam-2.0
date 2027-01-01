@@ -39,6 +39,25 @@ class AttendanceDataExport implements FromArray, WithColumnWidths, WithEvents, W
     /** Data rows written by {@see array()}; used for the "Total OTs" line and row styling. */
     protected int $rowCount = 0;
 
+    protected ?OtExemptionResolver $leaveResolver = null;
+
+    /** The mark sheet's leave rule, loaded for every exported OT in one query. */
+    protected function leaves(): OtExemptionResolver
+    {
+        if ($this->leaveResolver === null) {
+            $this->leaveResolver = new OtExemptionResolver((int) $this->course_pk, (int) $this->timetable_pk);
+            $ids = [];
+            foreach ($this->records as $record) {
+                if (!empty($record->studentsMaster->pk)) {
+                    $ids[] = (int) $record->studentsMaster->pk;
+                }
+            }
+            $this->leaveResolver->preload($ids);
+        }
+
+        return $this->leaveResolver;
+    }
+
     public function __construct($records, $courseName = '', $topicName = '', $facultyName = '', $topicDate = '', $sessionTime = '', $course_pk = null, $group_pk = null, $timetable_pk = null, $timetableDate = null, $timetableClassSession = null)
     {
         $this->records = $records;
@@ -153,7 +172,7 @@ class AttendanceDataExport implements FromArray, WithColumnWidths, WithEvents, W
             }
 
             // Get attendance status from saved record or determine based on exemptions.
-            // Priority: Exemptions from Tables > Saved Attendance > Default Present.
+            // Priority: Approved Leave > Exemptions from Tables > Saved Attendance > Default Present.
             // An OT on duty or exempt counts as Present — they are away on Academy
             // work, not missing — and that outranks the saved row, which may have
             // been marked before the duty was assigned. The MDO Duty / Escort /
@@ -164,8 +183,17 @@ class AttendanceDataExport implements FromArray, WithColumnWidths, WithEvents, W
             // Medical / other exemptions show as Present; this column says so (PR #334 F-062).
             $exemption = $hasMedicalExempt ? 'Medical' : ($hasOtherExempt ? 'Other' : 'No');
 
-            // First, check exemptions from tables (these take priority)
-            if ($hasMedicalExempt || $hasOtherExempt) {
+            // Approved PT Exemption / General Leave covering this session (the mark
+            // sheet's Leave column). It makes the OT Absent even with a duty /
+            // exemption on the same session — leave wins, the same order as save()
+            // and the screen. The duty / exemption columns still name the duty.
+            $leave = $this->leaves()->leaveFor((int) $studentId);
+            $leaveText = $leave !== null ? $leave['type'] . ' (' . $leave['period'] . ')' : 'No';
+
+            // Leave first, then exemptions from tables, then the saved row.
+            if ($leave !== null) {
+                $attendanceStatus = 'Absent';
+            } elseif ($hasMedicalExempt || $hasOtherExempt) {
                 $attendanceStatus = 'Present';
             } elseif ($hasMdoDuty) {
                 $attendanceStatus = 'Present';
@@ -213,10 +241,11 @@ class AttendanceDataExport implements FromArray, WithColumnWidths, WithEvents, W
             }
 
             // Other Exemption reason typed on the mark-attendance screen. Only set
-            // when the OT was saved Absent with a reason (status 3 + comment).
+            // when the OT was saved Present or Absent with a reason (status 1/3 + comment).
             $otherExemptionReason = '';
             if ($attendance
-                && (int) $attendance->status === 3
+                // Present (1) or Absent (3) — chosen in the mark-attendance popup.
+                && in_array((int) $attendance->status, [1, 3], true)
                 && trim((string) ($attendance->other_exemption_comments ?? '')) !== ''
             ) {
                 $otherExemptionReason = trim((string) $attendance->other_exemption_comments);
@@ -229,6 +258,7 @@ class AttendanceDataExport implements FromArray, WithColumnWidths, WithEvents, W
                 $attendanceStatus,
                 $mdoDuty,
                 $escortDuty,
+                $leaveText,
                 $exemption,
                 $otherExemptionReason,
             ];
@@ -377,6 +407,7 @@ class AttendanceDataExport implements FromArray, WithColumnWidths, WithEvents, W
             'Attendance Status',
             'MDO Duty',
             'Escort Duty',
+            'Leave',
             'Exemption',
             'Other Exemption',
         ];
@@ -389,7 +420,7 @@ class AttendanceDataExport implements FromArray, WithColumnWidths, WithEvents, W
 
     public function columnWidths(): array
     {
-        return ['A' => 8, 'B' => 40, 'C' => 18, 'D' => 20, 'E' => 14, 'F' => 18, 'G' => 14, 'H' => 40];
+        return ['A' => 8, 'B' => 40, 'C' => 18, 'D' => 20, 'E' => 14, 'F' => 18, 'G' => 40, 'H' => 14, 'I' => 40];
     }
 
     /** Session context shown under the report title, mirroring the on-screen info cards. */

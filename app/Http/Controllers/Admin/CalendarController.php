@@ -4677,8 +4677,12 @@ class CalendarController extends Controller
 
         // return response()->json($event);
     }
-    public function editEventPage($hash)
+    public function editEventPage(Request $request, $hash)
     {
+        $returnFilters = $this->guestTaClaimReturnFilters($request->query());
+        $returnUrl = $returnFilters
+            ? route('guest-ta-claim.claims.create', $returnFilters)
+            : route('calendar.index');
         $id    = decrypt($hash);
         $event = CalendarEvent::findOrFail($id);
         $event->START_DATE = Carbon::parse($event->START_DATE)->format('Y-m-d');
@@ -4715,22 +4719,64 @@ class CalendarController extends Controller
 
         $sectors      = SectorMaster::query()->active()->get(['pk', 'sector_name']);
         $facultyRoles = ['Teaching', 'Sectional', 'Administration'];
+        $markedGroups = $this->groupsWithMarkedAttendance($event);
 
         return view('admin.calendar.edit-event', compact(
             'event',
+            'markedGroups',
             'courseMaster',
             'facultyMaster',
             'subjects',
             'venueMaster',
             'classSessionMaster',
             'sectors',
-            'facultyRoles'
+            'facultyRoles',
+            'returnFilters',
+            'returnUrl'
         ));
+    }
+
+    /**
+     * Current groups of the session that already have attendance marked: group pk => OTs.
+     *
+     * Attendance is saved against the group, so removing one of these groups from the
+     * session hides its attendance. The edit page asks for confirmation first.
+     *
+     * @return array<int, int>
+     */
+    private function groupsWithMarkedAttendance(CalendarEvent $event): array
+    {
+        return DB::table('course_student_attendance')
+            ->where('timetable_pk', $event->pk)
+            ->where('course_master_pk', $event->course_master_pk)
+            ->where('status', '!=', '0') // a string: status is an ENUM
+            ->whereIn('group_type_master_course_master_map_pk', CourseGroupTimetableMapping::where('timetable_pk', $event->pk)->select('group_pk'))
+            ->groupBy('group_type_master_course_master_map_pk')
+            ->selectRaw('group_type_master_course_master_map_pk as group_pk, COUNT(DISTINCT Student_master_pk) as ots')
+            ->pluck('ots', 'group_pk')
+            ->map(fn ($n) => (int) $n)
+            ->all();
+    }
+
+    protected function guestTaClaimReturnFilters(array $input): ?array
+    {
+        $filters = [
+            'course_id' => $input['return_course_id'] ?? null,
+            'from' => $input['return_from'] ?? null,
+            'to' => $input['return_to'] ?? null,
+        ];
+        $validator = \Illuminate\Support\Facades\Validator::make($filters, [
+            'course_id' => ['required', 'string', 'max:64'],
+            'from' => ['required', 'date_format:Y-m-d'],
+            'to' => ['required', 'date_format:Y-m-d', 'after_or_equal:from'],
+        ]);
+
+        return $validator->fails() ? null : $validator->validated();
     }
 
     public function update_event(Request $request, $hash)
     {
-        abort_unless(hasRole('Training') || hasRole('Super Admin') || hasRole('Admin') || hasRole('Training MCTP Admin') || hasRole('Training IST') || hasRole('Training-Induction'), 403);
+        abort_unless(hasRole('Training') || hasRole('Super Admin') || hasRole('Admin') || hasRole('Training MCTP Admin') || hasRole('Training IST') || hasRole('Training-Induction') || hasRole('Ta And Training'), 403);
         $id = decrypt($hash);
         $validated = $request->validate([
             'Course_name'      => 'required|integer',
@@ -4768,6 +4814,16 @@ class CalendarController extends Controller
         $facultyDetails = $this->buildFacultyDetails($request);
 
         $event = CalendarEvent::findOrFail($id);
+
+        // Attendance may have been marked after the edit page was opened, so the page's
+        // own warning is not enough. The reloaded page has the current counts and asks.
+        $removed = array_diff_key($this->groupsWithMarkedAttendance($event), array_flip($request->type_names));
+        if ($removed && ! $request->boolean('confirm_group_change')) {
+            throw ValidationException::withMessages([
+                'type_names' => 'Attendance of ' . array_sum($removed) . ' OT(s) is already marked for the group you are removing. Nothing was saved. Submit again to confirm the change.',
+            ]);
+        }
+
         $event->course_master_pk          = $request->Course_name;
         $event->subject_master_pk         = $request->subject_name;
         $event->subject_module_master_pk  = $request->subject_module;
@@ -4832,6 +4888,12 @@ class CalendarController extends Controller
         }
 
         $this->syncSupportingFacultyFeedback($event, $facultyDetails);
+
+        $returnFilters = $this->guestTaClaimReturnFilters($request->all());
+        if ($returnFilters) {
+            return redirect()->route('guest-ta-claim.claims.create', $returnFilters)
+                ->with('gtc_success', 'Event updated successfully.');
+        }
 
         return redirect()->route('calendar.index')->with('success', 'Event updated successfully.');
     }
@@ -5670,11 +5732,19 @@ class CalendarController extends Controller
             $ratingCheckbox = $request->Ratting_checkbox[$i] ?? 0;
             $remarkCheckbox = $request->Remark_checkbox[$i] ?? 0;
 
-            // On a bulk submit, rows the student left untouched are silently
-            // skipped — they are not errors, just sessions with no feedback yet.
-            $isBulk = !$request->has('submit_index');
-            if ($isBulk && !$content && !$presentation && empty(trim((string) $remarks))) {
-                continue;
+            // A row with no rating and no remark: on a bulk submit it is a session the student
+            // has not done yet (skipped); on an individual submit it is an error (stored, it
+            // would close the session with empty feedback for good) - except when the faculty
+            // takes no feedback ("none"): that row shows no field, so empty is its only submit.
+            if (!$content && !$presentation && empty(trim((string) $remarks))) {
+                if (!$request->has('submit_index')) {
+                    continue;
+                }
+                $facultyDetails = DB::table('timetable')->where('pk', $timetablePk)->value('faculty_details');
+                if ($this->resolveFacultyFeedbackType($facultyDetails, (int) $facultyPk) !== 'none') {
+                    $errors[] = 'Please give a rating or a remark before submitting';
+                    continue;
+                }
             }
 
             // Validate that ratings are provided if rating checkbox is enabled
@@ -6031,10 +6101,21 @@ class CalendarController extends Controller
                 continue;
             }
 
-            // On bulk submit skip rows the faculty left untouched
-            $isBulk = !$request->has('submit_index');
-            if ($isBulk && !$content && !$presentation && empty(trim((string) $remarks))) {
-                continue;
+            // A row with no rating and no remark: skipped on a bulk submit, an error on an
+            // individual one (stored, it would close the row empty) - except when the teaching
+            // faculty takes no feedback ("none"): that row shows no field, so empty is its only submit.
+            if (!$content && !$presentation && empty(trim((string) $remarks))) {
+                if (!$request->has('submit_index')) {
+                    continue;
+                }
+                $session = DB::table('supporting_faculty_feedback as sff')
+                    ->join('timetable as t', 't.pk', '=', 'sff.timetable_pk')
+                    ->where('sff.pk', $feedbackPk)
+                    ->first(['t.faculty_details', 'sff.main_faculty_master_pk']);
+                if (!$session || $this->resolveFacultyFeedbackType($session->faculty_details, (int) $session->main_faculty_master_pk) !== 'none') {
+                    $errors[] = 'Please give a rating or a remark before submitting';
+                    continue;
+                }
             }
 
             if ($ratingCb == 1 && !$content && !$presentation) {

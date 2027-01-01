@@ -12,6 +12,10 @@ class DisciplineMasterController extends Controller
 {
     public function index(DisciplineMasterDataTable $dataTable)
     {
+        // The grid lists each discipline's default mark, which is nearly always the mark
+        // submitted on a memo - a mark an OT may not see (Discipline Memo switch).
+        abort_if(isOfficerTraineeUser(), 403);
+
         return $dataTable->render('admin.master.discipline.index');
     }
 
@@ -31,6 +35,8 @@ class DisciplineMasterController extends Controller
 
     public function edit($id)
     {
+        abort_if(isOfficerTraineeUser(), 403);
+
         $discipline = DisciplineMaster::findOrFail(decrypt($id));
         $data_course_id =  get_Role_by_course();
          if(!empty($data_course_id))
