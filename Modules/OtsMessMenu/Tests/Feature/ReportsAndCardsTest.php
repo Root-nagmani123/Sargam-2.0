@@ -142,6 +142,7 @@ class ReportsAndCardsTest extends TestCase
             $this->from(route($page))->post(route($action), $data)->assertRedirect(route($page))->assertSessionHasErrors();
             $this->get(route($page))->assertOk();
         }
+        $this->getJson(route('mess-menu.recipes.suggestions', ['q' => ['x']]))->assertOk();
     }
 
     public function test_the_card_migration_adds_missing_cards_and_keeps_existing_ones(): void

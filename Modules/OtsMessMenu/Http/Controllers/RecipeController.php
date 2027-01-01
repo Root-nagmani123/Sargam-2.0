@@ -16,7 +16,8 @@ class RecipeController extends Controller
 {
     public function recipeSuggestions(Request $request): JsonResponse
     {
-        $query = trim((string) $request->query('q', ''));
+        $query = $request->query('q');
+        $query = is_string($query) ? trim($query) : '';
         return response()->json(DB::table('mess_recipe_master')
             ->when($query !== '', fn ($builder) => $builder->where('recipe_name', 'like', '%' . addcslashes($query, '%_\\') . '%'))
             ->orderBy('recipe_name')->limit(25)->pluck('recipe_name')
