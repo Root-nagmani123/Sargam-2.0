@@ -32,9 +32,8 @@ class MessDailyMenuDataTable extends DataTable
                 if ($names->isEmpty()) {
                     return '<span class="text-muted">—</span>';
                 }
-                return '<div class="d-flex flex-wrap gap-1">' . $names->map(fn ($name) =>
-                    '<span class="badge rounded-pill bg-success-subtle text-success-emphasis border border-success-subtle">' . e($name) . '</span>'
-                )->implode(' ') . '</div>';
+
+                return e($names->implode(', '));
             });
         }
         $table->addColumn('actions', fn ($row) => view('otsmessmenu::partials.menu-actions', ['row' => $row])->render());
@@ -80,7 +79,7 @@ class MessDailyMenuDataTable extends DataTable
                 . ' data.date_from = $("#messMenuDateFrom").val();'
                 . ' data.date_to = $("#messMenuDateTo").val();')
             ->pageLength(10)
-            ->parameters(['sargamServerOrder' => true, 'order' => []]);
+            ->parameters(['responsive' => false, 'sargamServerOrder' => true, 'order' => []]);
     }
 
     protected function getColumns(): array
@@ -88,10 +87,10 @@ class MessDailyMenuDataTable extends DataTable
         $columns = [
             Column::computed('DT_RowIndex')->title('S. No.')->addClass('text-nowrap')->width('4rem'),
             Column::make('menu_date')->title('Date')->addClass('text-nowrap'),
-            Column::make('course_name')->title('Course'),
+            Column::make('course_name')->title('Course')->addClass('mm-wrap'),
         ];
         foreach (self::MEALS as $meal) {
-            $columns[] = Column::make(strtolower($meal))->title($meal)->searchable(false)->orderable(false);
+            $columns[] = Column::make(strtolower($meal))->title($meal)->addClass('mm-wrap')->searchable(false)->orderable(false);
         }
         $columns[] = Column::computed('actions')->title('Actions')->searchable(false)->orderable(false)->addClass('text-nowrap');
         return $columns;

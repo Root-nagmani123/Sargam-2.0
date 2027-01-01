@@ -78,8 +78,9 @@ class FeedbackController extends Controller
         $filters = $request->validated();
         $rows = MessMenuFeedbackDataTable::baseQuery($filters)->orderByDesc('f.created_at')->get();
         $columns = [
+            // Keys match the grid's columns, which ?cols= names
             'menu_date' => ['heading' => 'Menu Date', 'class' => 'col-date', 'value' => fn ($row) => date('d-m-Y', strtotime($row->menu_date))],
-            'course' => ['heading' => 'Course', 'class' => 'col-course', 'value' => fn ($row) => (string) $row->course_name],
+            'course_name' => ['heading' => 'Course', 'class' => 'col-course', 'value' => fn ($row) => (string) $row->course_name],
             'meal_slot' => ['heading' => 'Meal', 'class' => 'col-meal', 'value' => fn ($row) => (string) $row->meal_slot],
             'rating' => ['heading' => 'Rating', 'class' => 'col-rating', 'value' => fn ($row) => (int) $row->rating . '/5'],
             'feedback' => ['heading' => 'Feedback', 'class' => 'col-feedback', 'value' => fn ($row) => $format === 'excel' ? $this->excelSafe((string) $row->feedback) : (string) $row->feedback],
@@ -93,7 +94,7 @@ class FeedbackController extends Controller
             $parts[] = 'Menu Date: ' . ($filters['date_from'] ?? 'Any') . ' to ' . ($filters['date_to'] ?? 'Any');
         }
         return $this->brandedGridResponse(
-            $format, 'Mess Menu Feedback Report', 'MessMenuFeedback', $rows, $columns,
+            $format, 'Mess Menu Feedback Report', 'MessMenuFeedback', $rows, $this->resolveExportColumns($columns, $request),
             $parts ? implode('  |  ', $parts) : null,
             ['emptyText' => 'No feedback found for the selected filters', 'pdfEngine' => 'mpdf', 'columnStyles' => '.col-date { width: 10%; } .col-course { width: 20%; } .col-meal { width: 10%; } .col-rating { width: 9%; } .col-feedback { width: 32%; } .col-submitted { width: 19%; }']
         );

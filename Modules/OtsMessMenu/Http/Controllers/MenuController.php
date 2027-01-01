@@ -135,8 +135,9 @@ class MenuController extends Controller
         $filters = $request->validated();
         $rows = MessDailyMenuDataTable::baseQuery($filters)->orderByDesc('m.menu_date')->orderBy('c.course_name')->get();
         $columns = [
-            'date' => ['heading' => 'Date', 'class' => 'col-date', 'value' => fn ($row) => date('d-m-Y', strtotime($row->menu_date))],
-            'course' => ['heading' => 'Course', 'class' => 'col-course', 'value' => fn ($row) => (string) $row->course_name],
+            // Keys match the grid's columns, which ?cols= names
+            'menu_date' => ['heading' => 'Date', 'class' => 'col-date', 'value' => fn ($row) => date('d-m-Y', strtotime($row->menu_date))],
+            'course_name' => ['heading' => 'Course', 'class' => 'col-course', 'value' => fn ($row) => (string) $row->course_name],
         ];
         foreach (MealSlots::ALL as $meal) {
             $key = strtolower($meal);
@@ -155,7 +156,7 @@ class MenuController extends Controller
             'Mess Daily Menu Report',
             'MessDailyMenu',
             $rows,
-            $columns,
+            $this->resolveExportColumns($columns, $request),
             $parts ? implode('  |  ', $parts) : null,
             ['emptyText' => 'No daily menus found for the selected filters', 'pdfEngine' => 'mpdf', 'columnStyles' => '.col-date { width: 10%; } .col-course { width: 17%; } .col-meal { width: 14.6%; }']
         );

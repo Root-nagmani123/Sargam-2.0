@@ -1,46 +1,41 @@
 @extends('admin.layouts.master')
 
 @section('title', 'Mess Menu Average Ratings and Feedback')
+@push('styles')
+@include('otsmessmenu::partials.styles')
+@endpush
 @section('content')
-<div class="container-fluid">
-    <x-breadcrum title="Mess Menu Average Ratings and Feedback" :showBack="false">
-        <a href="{{ route('mess-menu.feedback.listing') }}" class="btn btn-outline-secondary"><i class="bi bi-chat-square-text me-1"></i>Feedback</a>
-    </x-breadcrum>
+<div class="container-fluid mess-menu-page">
+    <x-breadcrum title="Mess Menu Average Ratings and Feedback" :showBack="false" />
     @if($errors->any())
         <div class="alert alert-danger">@foreach($errors->all() as $error)<div>{{ $error }}</div>@endforeach</div>
     @endif
-    <div class="card rounded-3 mb-3">
-        <div class="card-body p-3">
-            <form method="GET" action="{{ route('mess-menu.feedback.average') }}" class="row g-3 align-items-end">
-                <div class="col-md-4">
-                    <label for="averageCourse" class="form-label fw-semibold small mb-1">Course</label>
-                    <select id="averageCourse" name="course" class="form-select" required>
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
+        @include('otsmessmenu::partials.tabs')
+        @if($filters)
+            @include('otsmessmenu::partials.download', ['pdf' => route('mess-menu.feedback.average.export', ['format' => 'pdf'] + $filters), 'excel' => route('mess-menu.feedback.average.export', ['format' => 'excel'] + $filters)])
+        @endif
+    </div>
+    <div class="card rounded-3">
+        <div class="card-body p-3 p-md-4">
+            <form method="GET" action="{{ route('mess-menu.feedback.average') }}" class="d-flex flex-wrap align-items-center gap-3 programme-dt-toolbar">
+                <span class="programme-dt-filters-label">Filters</span>
+                <div class="programme-dt-filter-select mm-filter-course">
+                    <select id="averageCourse" name="course" class="form-select" data-searchable="true" data-placeholder="Select course" aria-label="Course" required>
                         <option value="">Select course</option>
-                        @foreach($courses as $group => $groupCourses)<optgroup label="{{ $group }}">@foreach($groupCourses as $course)<option value="{{ $course->pk }}" @selected(($filters['course'] ?? '') == $course->pk)>{{ $course->course_name }}</option>@endforeach</optgroup>@endforeach
+                        @include('otsmessmenu::partials.course-options', ['selected' => $filters['course'] ?? ''])
                     </select>
                 </div>
-                <div class="col-md-3"><label for="averageDateFrom" class="form-label fw-semibold small mb-1">From date</label><input type="date" id="averageDateFrom" name="date_from" class="form-control" value="{{ $filters['date_from'] ?? '' }}" required></div>
-                <div class="col-md-3"><label for="averageDateTo" class="form-label fw-semibold small mb-1">To date</label><input type="date" id="averageDateTo" name="date_to" class="form-control" value="{{ $filters['date_to'] ?? '' }}" required></div>
-                <div class="col-md-2 d-flex gap-2">
-                    <button type="submit" class="btn btn-primary flex-grow-1">View</button>
-                    <a href="{{ route('mess-menu.feedback.average') }}" class="btn btn-outline-secondary" title="Reset filters"><i class="bi bi-arrow-counterclockwise"></i></a>
-                </div>
+                <label class="mm-filter-date"><span>From</span><input type="date" id="averageDateFrom" name="date_from" class="form-control" value="{{ $filters['date_from'] ?? '' }}" aria-label="Menu date from" required></label>
+                <label class="mm-filter-date"><span>To</span><input type="date" id="averageDateTo" name="date_to" class="form-control" value="{{ $filters['date_to'] ?? '' }}" aria-label="Menu date to" required></label>
+                <button type="submit" class="btn ds-btn-submit">View</button>
+                <a href="{{ route('mess-menu.feedback.average') }}" class="btn programme-dt-btn-reset d-inline-flex align-items-center">Reset Filters</a>
             </form>
-        </div>
-    </div>
-
-    @if($filters)
-        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-            <div class="text-secondary">{{ $courseName }} · {{ $filters['date_from'] }} to {{ $filters['date_to'] }}</div>
-            <div class="d-flex gap-2">
-                <a class="btn btn-outline-danger" href="{{ route('mess-menu.feedback.average.export', ['format' => 'pdf'] + $filters) }}"><i class="bi bi-filetype-pdf me-1"></i>Download PDF</a>
-                <a class="btn btn-outline-success" href="{{ route('mess-menu.feedback.average.export', ['format' => 'excel'] + $filters) }}"><i class="bi bi-file-earmark-spreadsheet me-1"></i>Download Excel</a>
-            </div>
-        </div>
-        <div class="card rounded-3 mb-3">
-            <div class="card-header bg-white fw-semibold">Average ratings by meal</div>
-            <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0">
+            @if($filters)
+                <h2 class="h6 fw-semibold mt-4 mb-1">Average ratings by meal</h2>
+                <p class="text-body-secondary small mb-3">{{ $courseName }} · {{ $filters['date_from'] }} to {{ $filters['date_to'] }}</p>
+                <div class="programme-dt-panel"><div class="table-responsive">
+                <table class="table table-hover align-middle mb-0 w-100 programme-dt-table">
                     <thead><tr><th>Meal</th><th>Average rating</th><th>Responses</th></tr></thead>
                     <tbody>
                         @forelse($averages as $average)
@@ -51,8 +46,9 @@
                     </tbody>
                     @if($overall !== null)<tfoot><tr class="fw-semibold"><td>Overall average</td><td class="text-warning">{{ rtrim(rtrim(number_format($overall, 2, '.', ''), '0'), '.') }} / 5</td><td>{{ $averages->sum('responses') }}</td></tr></tfoot>@endif
                 </table>
-            </div>
+                </div></div>
+            @endif
         </div>
-    @endif
+    </div>
 </div>
 @endsection

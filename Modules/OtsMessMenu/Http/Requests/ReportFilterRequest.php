@@ -18,6 +18,7 @@ class ReportFilterRequest extends FormRequest
             'course' => [$presence, 'integer', 'exists:course_master,pk'],
             'date_from' => [$presence, 'date'],
             'date_to' => [$presence, 'date', 'after_or_equal:date_from'],
+            'cols' => ['nullable', 'string'],
         ];
     }
 

@@ -1,0 +1,53 @@
+/* Mess Menu module — shared by its pages. Page root: .mess-menu-page. Built on the --ds-* tokens. */
+
+/* Filters */
+.mess-menu-page .mm-filter-course { width: 220px; max-width: 100%; }
+.mess-menu-page .mm-filter-date { display: inline-flex; align-items: center; gap: var(--ds-space-2); margin: 0; color: var(--ds-ink-muted); font-size: .875rem; }
+.mess-menu-page .mm-filter-date .form-control { width: 150px; height: var(--ds-control-h); border: 1px solid #d0d5dd; border-radius: var(--ds-radius-2); font-size: .875rem; }
+.mess-menu-page .programme-dt-toolbar .ds-btn-submit { min-width: 0; padding-inline: var(--ds-space-4); }
+
+/* Group and total rows line up with .programme-dt-table's body cells */
+.mess-menu-page .programme-dt-table tbody th,
+.mess-menu-page .programme-dt-table tfoot td { padding: 1rem; }
+/* The theme's pink fails contrast */
+.mess-menu-page .invalid-feedback, #recipeModal .invalid-feedback { color: #b42318; }
+
+/* .programme-dt-table wraps only its 2nd column */
+.mess-menu-page .programme-dt-table td.mm-wrap { white-space: normal; min-width: 10rem; max-width: 420px; overflow-wrap: anywhere; }
+.mess-menu-page .mm-comment { white-space: pre-wrap; }
+
+/* Recipe master */
+.mm-recipe-thumb { width: 44px; height: 44px; flex-shrink: 0; object-fit: cover; border-radius: var(--ds-radius); }
+span.mm-recipe-thumb { display: inline-flex; align-items: center; justify-content: center; background: var(--ds-surface-2); color: var(--ds-ink-muted); }
+.mm-recipe-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: var(--ds-space-3); align-items: start; padding: var(--ds-space-3); background: var(--ds-surface-2); border: 1px solid var(--ds-line); border-radius: var(--ds-radius-card); }
+.mm-recipe-row .js-remove-recipe { margin-top: 1.6rem; height: var(--ds-control-h); }
+@media (max-width: 767.98px) {
+    .mm-recipe-row { grid-template-columns: minmax(0, 1fr); }
+    .mm-recipe-row .js-remove-recipe { margin-top: 0; justify-self: end; }
+}
+
+/* Today's menus: one row per meal (name, dishes, feedback) */
+.today-menu { max-width: 1120px; }
+.today-menu-date { color: var(--ds-ink-muted); font-weight: 500; }
+.today-menu .today-menu-course { color: var(--ds-primary); padding-left: var(--ds-space-4); padding-right: var(--ds-space-4); }
+.today-menu .today-menu-course h2 { color: inherit; }
+
+/* Each meal's label has its own soft colour */
+.meal-row--breakfast { --meal-color: #b45309; --meal-tint: #fff4dc; }
+.meal-row--morning { --meal-color: #0f766e; --meal-tint: #e0f7f3; }
+.meal-row--lunch { --meal-color: #15803d; --meal-tint: #e6f7e9; }
+.meal-row--evening { --meal-color: #be185d; --meal-tint: #fdebf3; }
+.meal-row--dinner { --meal-color: #4338ca; --meal-tint: #ebecfe; }
+
+.meal-row { display: grid; grid-template-columns: 9rem minmax(0, 1fr) 20rem; gap: var(--ds-space-4); padding: var(--ds-space-4); align-items: start; }
+.meal-row--readonly { grid-template-columns: 9rem minmax(0, 1fr); }
+.meal-row + .meal-row { border-top: 1px solid var(--ds-line); }
+.meal-name { justify-self: start; background: var(--meal-tint); border-radius: var(--ds-radius); color: var(--meal-color); font-size: .9375rem; font-weight: 600; margin: 0; padding: var(--ds-space-1) var(--ds-space-2); }
+.meal-dishes { columns: 2; column-gap: var(--ds-space-4); list-style: none; margin: 0; padding: 0; color: var(--ds-ink); }
+.meal-dishes li { break-inside: avoid; overflow-wrap: anywhere; padding-bottom: var(--ds-space-2); }
+.meal-note { color: var(--ds-ink-muted); font-size: .875rem; margin: 0; }
+
+@media (max-width: 991.98px) {
+    .today-menu .today-menu-course { padding-left: var(--ds-space-3); padding-right: var(--ds-space-3); }
+    .meal-row { grid-template-columns: minmax(0, 1fr); gap: var(--ds-space-3); padding: var(--ds-space-3); }
+}

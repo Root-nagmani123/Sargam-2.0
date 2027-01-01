@@ -6,6 +6,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Maatwebsite\Excel\Facades\Excel;
 use Tests\TestCase;
 
 /** Rows it adds are rolled back. */
@@ -45,6 +46,28 @@ class ReportsAndCardsTest extends TestCase
             $this->get($url)->assertRedirect($page);
             $this->get($url)->assertRedirect($page);
             $this->get($page)->assertOk();
+        }
+    }
+
+    public function test_exports_carry_only_the_columns_shown_in_the_grid(): void
+    {
+        $this->actAsMessUser();
+        $this->travelTo(now()->startOfSecond());
+        Excel::fake();
+        $exports = ['mess-menu.export' => ['MessDailyMenu', 'Lunch'], 'mess-menu.feedback.export' => ['MessMenuFeedback', 'Rating']];
+
+        foreach ($exports as $route => [$file, $hidden]) {
+            $name = $file.'_'.now()->format('YmdHis').'.xlsx';
+
+            $this->get(route($route, ['format' => 'excel', 'cols' => 'DT_RowIndex,menu_date,course_name']))->assertOk();
+            Excel::assertDownloaded($name, function ($export) use ($hidden) {
+                $headings = collect($export->headings())->flatten();
+
+                return $headings->contains('Course') && ! $headings->contains($hidden);
+            });
+
+            $this->get(route($route, 'excel'))->assertOk();
+            Excel::assertDownloaded($name, fn ($export) => collect($export->headings())->flatten()->contains($hidden));
         }
     }
 
