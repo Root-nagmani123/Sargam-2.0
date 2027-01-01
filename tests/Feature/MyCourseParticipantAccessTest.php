@@ -7,6 +7,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Facades\Excel;
+use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -32,6 +33,30 @@ class MyCourseParticipantAccessTest extends TestCase
         $this->post(route('student.enrollment.import'))->assertRedirect(route('login'));
     }
 
+    public function test_only_the_enrolment_menu_permissions_open_the_ot_list_its_export_and_the_import(): void
+    {
+        $user = $this->staffWithoutRoles();
+        $this->actingAs($user)->withSession(['user_roles' => []]);
+        $this->get(route('student.courses'))->assertForbidden();
+        $this->get(route('studentEnroll.report.export', ['format' => 'csv']))->assertForbidden();
+        $this->post(route('student.enrollment.import'))->assertForbidden();
+        $this->get(route('my.course.participant'))->assertOk()->assertDontSee('data-bs-target="#importModal"', false);
+
+        foreach (['new_course_enrollment', 'course_wise_ots_list'] as $permission) {
+            $role = Role::create(['name' => 'zz-ots-'.uniqid(), 'guard_name' => 'web']);
+            $role->givePermissionTo(Permission::findOrCreate($permission, 'web'));
+            $user->syncRoles([$role]);
+            $this->actingAs($user->fresh())->withSession(['user_roles' => []]);
+
+            Excel::fake();
+            $this->get(route('student.courses'))->assertOk();
+            $this->get(route('studentEnroll.report.export', ['format' => 'csv']))->assertOk();
+            // No file: validation answers, so the request got past the permission check
+            $this->post(route('student.enrollment.import'))->assertSessionHasErrors('import_file');
+            $this->get(route('my.course.participant'))->assertOk()->assertSee('data-bs-target="#importModal"', false);
+        }
+    }
+
     public function test_a_search_stays_inside_the_users_courses(): void
     {
         $role = Role::create(['name' => 'zz-scope-'.uniqid(), 'guard_name' => 'web']);
@@ -47,12 +72,17 @@ class MyCourseParticipantAccessTest extends TestCase
                 'student_master_pk' => $student, 'course_master_pk' => $course, 'active_inactive' => 1,
             ]);
         }
-        $user = User::where('user_category', 'E')
-            ->whereNotIn('pk', DB::table('model_has_roles')->select('model_id'))->orderBy('pk')->firstOrFail();
+        $user = $this->staffWithoutRoles();
 
         $this->assertParticipants(0, $user);
         DB::table('model_has_roles')->insert(['role_id' => $role->id, 'model_type' => User::class, 'model_id' => $user->pk]);
         $this->assertParticipants(1, $user);
+    }
+
+    private function staffWithoutRoles(): User
+    {
+        return User::where('user_category', 'E')
+            ->whereNotIn('pk', DB::table('model_has_roles')->select('model_id'))->orderBy('pk')->firstOrFail();
     }
 
     private function assertParticipants(int $expected, User $user): void
