@@ -674,19 +674,21 @@ class EnrollementController extends Controller
                 ->when($courseId, fn($q) => $q->where('course_master_pk', $courseId))
                 ->when($status !== null && $status !== '', fn($q) => $q->where('active_inactive', $status))
                 ->when($searchTerm !== '', function ($q) use ($searchTerm) {
-                    $q->whereHas('studentMaster', function ($sq) use ($searchTerm) {
-                        $sq->where('user_id', 'like', "%{$searchTerm}%")
-                            ->orWhere('display_name', 'like', "%{$searchTerm}%")
-                            ->orWhere('generated_OT_code', 'like', "%{$searchTerm}%")
-                            ->orWhere('email', 'like', "%{$searchTerm}%")
-                            ->orWhere('contact_no', 'like', "%{$searchTerm}%")
-                            ->orWhereHas('cadre', function ($cq) use ($searchTerm) {
-                                $cq->where('cadre_name', 'like', "%{$searchTerm}%");
-                            });
-                    })
-                    ->orWhereHas('course', function ($cq) use ($searchTerm) {
-                        $cq->where('couse_short_name', 'like', "%{$searchTerm}%");
-                    });
+                    // Grouped, or the OR below would match courses outside the user's own
+                    $q->where(fn ($match) => $match
+                        ->whereHas('studentMaster', function ($sq) use ($searchTerm) {
+                            $sq->where('user_id', 'like', "%{$searchTerm}%")
+                                ->orWhere('display_name', 'like', "%{$searchTerm}%")
+                                ->orWhere('generated_OT_code', 'like', "%{$searchTerm}%")
+                                ->orWhere('email', 'like', "%{$searchTerm}%")
+                                ->orWhere('contact_no', 'like', "%{$searchTerm}%")
+                                ->orWhereHas('cadre', function ($cq) use ($searchTerm) {
+                                    $cq->where('cadre_name', 'like', "%{$searchTerm}%");
+                                });
+                        })
+                        ->orWhereHas('course', function ($cq) use ($searchTerm) {
+                            $cq->where('couse_short_name', 'like', "%{$searchTerm}%");
+                        }));
                 })
                 ->orderByDesc('created_date');
 
@@ -790,19 +792,21 @@ class EnrollementController extends Controller
             ->when($courseId, fn($q) => $q->where('course_master_pk', $courseId))
             ->when($status !== null && $status !== '', fn($q) => $q->where('active_inactive', $status))
             ->when($searchTerm !== '', function ($q) use ($searchTerm) {
-                $q->whereHas('studentMaster', function ($sq) use ($searchTerm) {
-                    $sq->where('user_id', 'like', "%{$searchTerm}%")
-                        ->orWhere('display_name', 'like', "%{$searchTerm}%")
-                        ->orWhere('generated_OT_code', 'like', "%{$searchTerm}%")
-                        ->orWhere('email', 'like', "%{$searchTerm}%")
-                        ->orWhere('contact_no', 'like', "%{$searchTerm}%")
-                        ->orWhereHas('cadre', function ($cq) use ($searchTerm) {
-                            $cq->where('cadre_name', 'like', "%{$searchTerm}%");
-                        });
-                })
-                ->orWhereHas('course', function ($cq) use ($searchTerm) {
-                    $cq->where('couse_short_name', 'like', "%{$searchTerm}%");
-                });
+                // Grouped, or the OR below would match courses outside the user's own
+                $q->where(fn ($match) => $match
+                    ->whereHas('studentMaster', function ($sq) use ($searchTerm) {
+                        $sq->where('user_id', 'like', "%{$searchTerm}%")
+                            ->orWhere('display_name', 'like', "%{$searchTerm}%")
+                            ->orWhere('generated_OT_code', 'like', "%{$searchTerm}%")
+                            ->orWhere('email', 'like', "%{$searchTerm}%")
+                            ->orWhere('contact_no', 'like', "%{$searchTerm}%")
+                            ->orWhereHas('cadre', function ($cq) use ($searchTerm) {
+                                $cq->where('cadre_name', 'like', "%{$searchTerm}%");
+                            });
+                    })
+                    ->orWhereHas('course', function ($cq) use ($searchTerm) {
+                        $cq->where('couse_short_name', 'like', "%{$searchTerm}%");
+                    }));
             })
             ->orderByDesc('created_date')
             ->get();
