@@ -5,7 +5,7 @@
 @include('otsmessmenu::partials.styles')
 @endpush
 @section('content')
-@php($formItems = old('items', [['name' => '']]))
+@php($formItems = (array) old('items', [['name' => '']]))
 <div class="container-fluid mess-menu-page">
     <x-breadcrum title="Recipe master" :showBack="false">
         <button type="button" class="btn btn-primary d-inline-flex align-items-center gap-2 px-4 rounded-1 fw-semibold" data-bs-toggle="modal" data-bs-target="#recipeModal"><i class="bi bi-plus-lg" aria-hidden="true"></i>Add recipes</button>

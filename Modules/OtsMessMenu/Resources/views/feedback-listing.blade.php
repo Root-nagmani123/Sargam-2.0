@@ -64,6 +64,8 @@ document.addEventListener('DOMContentLoaded', function () {
         if (course) params.set('course', course);
         if (from) params.set('date_from', from);
         if (to) params.set('date_to', to);
+        const search = table() ? table().search().trim() : '';
+        if (search) params.set('search', search);
         const cols = window.messMenuVisibleColumns();
         if (cols) params.set('cols', cols);
         window.location.href = this.href + (params.toString() ? '?' + params.toString() : '');

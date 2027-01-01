@@ -48,7 +48,7 @@
                     </div>
                     <div class="col-md-6">
                         <label for="menu_date" class="ds-form-label">Menu date <span class="ds-req" aria-hidden="true">*</span></label>
-                        <input type="date" class="form-control ds-control" name="menu_date" id="menu_date" min="{{ $today }}" value="{{ old('menu_date', $menu->menu_date ?? $today) }}" required>
+                        <input type="date" class="form-control ds-control" name="menu_date" id="menu_date" min="{{ $today }}" value="{{ is_string($oldDate = old('menu_date', $menu->menu_date ?? $today)) ? $oldDate : '' }}" required>
                          <div class="meal-validation-error ds-field-error" id="menu-date-error">@error('menu_date'){{ $message }}@enderror</div>
                     </div>
                 </div>
@@ -59,7 +59,7 @@
                                 <div><label for="recipes_{{ strtolower($meal) }}" class="ds-form-label d-inline">{{ $meal }}</label><span class="ds-req" aria-hidden="true">*</span></div>
                                 <button type="button" class="btn btn-link btn-sm text-danger text-decoration-none p-0 js-clear-meal" aria-label="Clear all {{ strtolower($meal) }} recipes"><i class="bi bi-x-circle me-1" aria-hidden="true"></i>Clear</button>
                             </div>
-                            <input id="recipes_{{ strtolower($meal) }}" class="js-meal-recipes" name="recipes[{{ $meal }}]" value="{{ old('recipes.'.$meal, $recipesByMeal[$meal] ?? '') }}" placeholder="Add {{ strtolower($meal) }} recipes">
+                            <input id="recipes_{{ strtolower($meal) }}" class="js-meal-recipes" name="recipes[{{ $meal }}]" value="{{ is_string($oldRecipes = old('recipes.'.$meal, $recipesByMeal[$meal] ?? '')) ? $oldRecipes : '' }}" placeholder="Add {{ strtolower($meal) }} recipes">
                             <div class="meal-validation-error ds-field-error" id="meal-error-{{ strtolower($meal) }}">@error('recipes.'.$meal){{ $message }}@enderror</div>
                         </div>
                     @endforeach
@@ -78,29 +78,34 @@
 <script src="https://cdn.jsdelivr.net/npm/@yaireo/tagify@4.39.0/dist/tagify.js"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
+    // Requests still running on the server. Aborting one here does not stop PHP, which would then save the old session
+    // over the new one, losing the save's one-time message. So old ones are ignored, and saving waits for them.
+    const lookups = new Set();
+    let saving = false;
     // Always select input.js-meal-recipes: Tagify copies the class onto its own wrapper, which has no __tagify
     document.querySelectorAll('input.js-meal-recipes').forEach(function (input) {
         const tagify = new Tagify(input, { delimiters: ',', dropdown: { enabled: 1, maxItems: 25, closeOnSelect: false, highlightFirst: true } });
-        let timer, controller;
+        let timer, latest = 0;
         const stopLookup = function () {
             clearTimeout(timer);
-            if (controller) controller.abort();
+            latest++;
             tagify.loading(false).dropdown.hide();
         };
-        // A lookup that runs during the save would use up the session's one-time success or error message
         input.form.addEventListener('submit', stopLookup);
         tagify.on('input', function (event) {
+            if (saving) return;
             const value = event.detail.value;
+            const id = ++latest;
             clearTimeout(timer);
-            if (controller) controller.abort();
             tagify.whitelist = [];
             tagify.loading(true).dropdown.hide();
             timer = setTimeout(function () {
-                controller = new AbortController();
-                fetch(@json(route('mess-menu.recipes.suggestions')) + '?q=' + encodeURIComponent(value), { headers: { 'Accept': 'application/json' }, signal: controller.signal })
+                const lookup = fetch(@json(route('mess-menu.recipes.suggestions')) + '?q=' + encodeURIComponent(value), { headers: { 'Accept': 'application/json' } })
                     .then(response => response.json())
-                    .then(items => { tagify.whitelist = items; tagify.loading(false).dropdown.show(value); })
-                    .catch(error => { if (error.name !== 'AbortError') tagify.loading(false); });
+                    .then(items => { if (id !== latest) return; tagify.whitelist = items; tagify.loading(false).dropdown.show(value); })
+                    .catch(() => { if (id === latest) tagify.loading(false); })
+                    .finally(() => lookups.delete(lookup));
+                lookups.add(lookup);
             }, 300);
         });
         input.closest('.col-lg-6').querySelector('.js-clear-meal').addEventListener('click', function () {
@@ -161,7 +166,9 @@ document.addEventListener('DOMContentLoaded', function () {
             button.disabled = true;
             button.setAttribute('aria-busy', 'true');
             button.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>{{ $isEditing ? 'Updating menu…' : 'Saving menu…' }}';
-            form.submit();
+            saving = true;
+            // At most 10 seconds, so a stuck lookup cannot block the save
+            Promise.race([Promise.all(lookups), new Promise(resolve => setTimeout(resolve, 10000))]).then(() => form.submit());
         }
     });
     // Select2 fires only a jQuery change, which the validator does not listen for

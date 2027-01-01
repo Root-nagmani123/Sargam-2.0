@@ -1,7 +1,7 @@
 <div class="mm-recipe-row" data-recipe-row>
     <div>
         <label for="recipe-name-{{ $index }}" class="ds-form-label">Recipe name <span class="ds-req" aria-hidden="true">*</span></label>
-        <input class="form-control ds-control" id="recipe-name-{{ $index }}" name="items[{{ $index }}][name]" value="{{ $name }}" maxlength="150" required placeholder="e.g. Vegetable pulao">
+        <input class="form-control ds-control" id="recipe-name-{{ $index }}" name="items[{{ $index }}][name]" value="{{ is_string($name) ? $name : '' }}" maxlength="150" required placeholder="e.g. Vegetable pulao">
     </div>
     <div>
         <label for="recipe-image-{{ $index }}" class="ds-form-label">Recipe image (optional)</label>

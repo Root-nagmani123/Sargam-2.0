@@ -17,6 +17,9 @@ class FeedbackController extends Controller
 {
     use ExportsBrandedGrid;
 
+    /** An export builds every row in memory; 24,000 rows took 202 MB and 35 seconds. */
+    protected int $exportRowLimit = 10000;
+
     public function today()
     {
         $studentPk = $this->requireStudentPk();
@@ -73,10 +76,15 @@ class FeedbackController extends Controller
         return $dataTable->render('otsmessmenu::feedback-listing', compact('courses'));
     }
 
-    public function feedbackExport(ReportFilterRequest $request, string $format)
+    public function feedbackExport(ReportFilterRequest $request, MessMenuFeedbackDataTable $dataTable, string $format)
     {
         $filters = $request->validated();
-        $rows = MessMenuFeedbackDataTable::baseQuery($filters)->orderByDesc('f.created_at')->get();
+        $rows = $dataTable->exportQuery($filters)->orderByDesc('f.created_at')->limit($this->exportRowLimit + 1)->get();
+        if ($rows->count() > $this->exportRowLimit) {
+            throw ValidationException::withMessages([
+                'date_from' => 'This download has more than ' . number_format($this->exportRowLimit) . ' feedback entries. Choose a course or a shorter date range.',
+            ])->redirectTo(route('mess-menu.feedback.listing'));
+        }
         $columns = [
             // Keys match the grid's columns, which ?cols= names
             'menu_date' => ['heading' => 'Menu Date', 'class' => 'col-date', 'value' => fn ($row) => date('d-m-Y', strtotime($row->menu_date))],
@@ -92,6 +100,9 @@ class FeedbackController extends Controller
         }
         if (! empty($filters['date_from']) || ! empty($filters['date_to'])) {
             $parts[] = 'Menu Date: ' . ($filters['date_from'] ?? 'Any') . ' to ' . ($filters['date_to'] ?? 'Any');
+        }
+        if (! empty($filters['search'])) {
+            $parts[] = 'Search: ' . $filters['search'];
         }
         return $this->brandedGridResponse(
             $format, 'Mess Menu Feedback Report', 'MessMenuFeedback', $rows, $this->resolveExportColumns($columns, $request),

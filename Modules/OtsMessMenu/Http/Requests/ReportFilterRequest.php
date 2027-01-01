@@ -19,6 +19,7 @@ class ReportFilterRequest extends FormRequest
             'date_from' => [$presence, 'date'],
             'date_to' => [$presence, 'date', 'after_or_equal:date_from'],
             'cols' => ['nullable', 'string'],
+            'search' => ['nullable', 'string', 'max:255'],
         ];
     }
 

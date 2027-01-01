@@ -12,6 +12,8 @@ use Yajra\DataTables\Services\DataTable;
 
 class MessDailyMenuDataTable extends DataTable
 {
+    use ExportsSearchedRows;
+
     private const MEALS = MealSlots::ALL;
 
     public function dataTable(Builder $query): QueryDataTable

@@ -10,6 +10,8 @@ use Yajra\DataTables\Services\DataTable;
 
 class MessMenuFeedbackDataTable extends DataTable
 {
+    use ExportsSearchedRows;
+
     public function dataTable(Builder $query): QueryDataTable
     {
         return (new QueryDataTable($query))
