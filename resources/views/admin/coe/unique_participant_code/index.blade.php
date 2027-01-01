@@ -215,6 +215,7 @@ $(function () {
         exclude: [0, lastCol],
         rowCheck: '.upc-row-check',
         filters: { '#upcFilterStatus': statusCol },
+        keep: ['#upcFilterCourse'],
         reset: '#upcResetFilters',
         download: '#upcDownloadBtn',
         print: '#upcPrintBtn',
@@ -275,9 +276,9 @@ $(function () {
         Swal.fire({ icon: 'error', title: 'Could not complete',
             text: xhr.status === 419 ? 'Your session has expired. Reload the page and try again.' : (j.message || 'The request failed. Please try again.') });
     }
-    // Counts and statuses change: reload onto the same tab.
+    // Counts and statuses change: reload onto the same tab, filters kept.
     function doneThenReload(title) {
-        return function (res) { Swal.fire({ icon: 'success', title: title, text: res.message }).then(function () { window.location.reload(); }); };
+        return function (res) { Swal.fire({ icon: 'success', title: title, text: res.message }).then(CoeGrid.reload); };
     }
 
     // The bulk buttons are always shown; with nothing ticked they say so instead of acting.

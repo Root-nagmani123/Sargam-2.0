@@ -8,6 +8,16 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2027-01-01: Freeze keeps the filters applied.** Tester: "After freezing applied filter got reset". Filters, search,
+  sort and page live in the browser, and Freeze reloads the page. `CoeGrid.reload()` (`coe-grid.js`) notes them in
+  `sessionStorage` (this tab, used once, 60 s) and the page's next `CoeGrid.init()` puts them back; an ordinary visit or
+  refresh opens clean as before. A filter stays applied even when the action took its last row away. Used after an action
+  on a row: Unique Participant Code (Freeze / Delete Selected), Venue Allocation (Freeze, Unfreeze, Delete, invigilators),
+  My Question Paper (Faculty) and COE's Question Paper (Unfreeze); Roll Numbers and one OT's codes never reloaded. A filter
+  the page handles itself is named in `keep`. Generate, Import and Map Seating Plan still reload plainly (the new rows may
+  be outside the filter). Also Venue Allocation's **Course Name** filter matched nothing (the cell reads
+  "FC-101 2026 (2026)"): it now reads `data-va-course`. View / JS only. Checked in headless Chrome.
+
 - **2026-12-30: Result Entry (Faculty): OMR marks come by a button, Fetch OMR Marks.** Asked by the user:
   not on opening the page (replaces the pre-fill of 2026-11-23). The button is in the header, on Pending
   only and only when a component on the sheet has Evaluation Through = OMR (`hasOmr`). A click reads the
@@ -2162,6 +2172,7 @@ dashboard; `coe_seat_allocation` opens My Exam Seat.
   `archived()`; individual screens differ on NULL `end_date`.
 - OT codes sort naturally with `compareOtCodes` (A2 < A10).
 - Big grids post JSON to avoid `max_input_vars`.
+- After an action on a listed row, reload with `CoeGrid.reload()` (filters kept), not `location.reload()`.
 
 ## Known gaps (don't "fix" unasked)
 

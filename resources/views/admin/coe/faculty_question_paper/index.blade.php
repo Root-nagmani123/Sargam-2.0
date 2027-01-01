@@ -357,8 +357,8 @@ $(function () {
     dt.on('search.dt', function () { setTimeout(syncSelection, 0); });
 
     /* ── Row actions → server ────────────────────────────────────────────────
-       Every change is sent first; on success the page reloads, so a row is
-       always repainted from the database, never from the client alone. */
+       Every change is sent first; on success the page reloads (filters kept), so a
+       row is always repainted from the database, never from the client alone. */
     var URLS = {
         // View Question Paper (2026-12-21): the page; it asks …/original / …/translated for the paper.
         view: @json(route('admin.coe.faculty-question-paper.view', ['paper' => '__PAPER__', 'which' => '__WHICH__'])),
@@ -479,7 +479,7 @@ $(function () {
 
     function successThenReload(res) {
         Swal.fire({ icon: 'success', title: 'Success', text: res.message || 'Done.' })
-            .then(function () { window.location.reload(); });
+            .then(CoeGrid.reload);
     }
 
     // Freeze (Pending Verification only) publishes the translation. The OTP is
