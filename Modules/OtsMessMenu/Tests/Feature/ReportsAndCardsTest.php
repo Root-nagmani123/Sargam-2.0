@@ -49,6 +49,18 @@ class ReportsAndCardsTest extends TestCase
         }
     }
 
+    /** Sidebar links carry ?menu=<id>, which is not a filter. */
+    public function test_reports_open_without_errors_from_the_sidebar(): void
+    {
+        $this->actAsMessUser();
+
+        foreach (['mess-menu.feedback.average', 'mess-menu.recipe-report'] as $report) {
+            $this->get(route($report, ['menu' => 1]))->assertOk()->assertSessionHasNoErrors();
+            $this->get(route($report, ['menu' => 1, 'course' => '']))
+                ->assertRedirect(route($report))->assertSessionHasErrors('course');
+        }
+    }
+
     public function test_exports_carry_only_the_columns_shown_in_the_grid(): void
     {
         $this->actAsMessUser();
