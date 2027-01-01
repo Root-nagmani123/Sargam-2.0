@@ -68,7 +68,8 @@ class MeritRankingController extends Controller
             }
         }
 
-        $statuses = $data['reexam'] ? ['Pass', 'Fail', 'Pending'] : ['Pass', 'Fail'];
+        // A Director Assessment drive has no Pass / Fail to filter on (2027-01-01).
+        $statuses = $data['reexam'] ? ['Pass', 'Fail', 'Pending'] : ($data['hasResult'] ? ['Pass', 'Fail'] : []);
         $status = in_array($request->query('status'), $statuses, true) ? $request->query('status') : null;
         if ($status) {
             $data['rows'] = array_values(array_filter($data['rows'], fn ($r) => ($r['result'] ?? null) === $status));

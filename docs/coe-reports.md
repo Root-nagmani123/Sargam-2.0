@@ -65,7 +65,7 @@ Excel: `…/export/{pdf|excel}`. No migration.
 | Subject columns | the **main** drive's subjects; only the re-sat ones are filled, with the re-exam's approved marks (no moderation). AB = absent in every component, "30.00 (AB)" = in some |
 | Marks in main exam | the re-sat subjects' main marks **as Merit & Ranking counts them: moderated where saved, else approved** |
 | Re-exam date | the component's slot (CC, else tentative), else `exam_date` |
-| Revised Total (A) | main marks with the re-exam marks in place of the re-sat subjects; equals Merit's Re-exam filter. "(B)" when the main drive is a Director Assessment. "—" if a main mark is not final |
+| Revised Total (A) | main marks with the re-exam marks in place of the re-sat subjects; equals Merit's Re-exam filter. "(B)" when the main drive is a Director Assessment (re-exams made before 2027-01-01; there are none since): the main Director's mark stays in the subject and the total, as the note says. "—" if a main mark is not final |
 | ICT / Hindi | a column only when re-sat, "(Qualifying)", never in the total |
 | Result | the re-sat subjects only, as the re-exam marksheet |
 | Appeared / Absent | Absent = AB in everything the OT re-sat; Figma has no Absent pill, it shows only when there is one |

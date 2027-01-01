@@ -1282,6 +1282,12 @@ class ResultMarksService
         'Hindi' => ['hindi'],
     ];
 
+    /**
+     * The result of every OT on a Director Assessment drive, whatever the marks (2027-01-01): marks,
+     * total and rank only, no Pass / Fail and no re-exam. Not null, which means "not decided yet".
+     */
+    public const NO_RESULT = '-';
+
     /** A drive of this examination type (Examination Type Master) is the Director Assessment (B). */
     public static function isDirectorAssessment(ExaminationDrive $drive): bool
     {
@@ -1423,9 +1429,8 @@ class ResultMarksService
      *
      * An OT is ranked once every one of those marks is approved (isFinal(); moderation
      * not needed); the rest are only counted ($pending). Equal Grand Totals share a rank (1, 2, 2, 4), in OT-code order.
-     * Pass: every qualifying paper at or above its passing marks (absent fails), and
-     * Grand Total at or above the OT's service passing marks (Service Passing Marks).
-     * With no passing marks set for the service, the result is null (not decided).
+     * Pass: every component (qualifying papers too) at or above the OT's service percentage of its
+     * max marks (passingMarks(); absent counts 0). On a Director Assessment drive: NO_RESULT.
      *
      * With several drives listed, a header max is null where they differ on it; each row
      * carries its drive's own in row['max'] (subjects, a, b, max, qualifying).
@@ -1586,6 +1591,8 @@ class ResultMarksService
             'maxB' => $maxB,
             // Director Assessment column only when a listed drive is a Director Assessment one.
             'hasDirector' => $hasDirector,
+            // Pass / Fail only when a listed drive is another one (NO_RESULT).
+            'hasResult' => $sheets === [] || in_array(null, array_column($sheets, 'maxB'), true),
             'max' => $maxA !== null && $maxB !== null ? $maxA + $maxB : $pick('max', null),
             'qualifying' => $qualifyingMax,
             // column key => [name, max]: 'a' per subject key, 'b' the Director Assessment's.
@@ -1644,12 +1651,12 @@ class ResultMarksService
         // Keys an OT does not sit (a Director paper they are not mapped for) are left out.
         $sum = fn (array $keys, array $approved) => round(array_sum(array_map(fn ($key) => self::resultMarks($approved[$key]),
             array_values(array_filter($keys, fn ($key) => isset($approved[$key]))))), 2);
-        // Columns that must each be cleared: Part A subjects, the qualifying papers and, on a
-        // Director Assessment drive, its components (Part B; the re-exam rule, 2026-12-01).
+        // Columns that must each be cleared: Part A subjects and the qualifying papers. None on a
+        // Director Assessment drive (Part B), which has no Pass / Fail (NO_RESULT).
         $passColumns = array_merge(
             ...array_values(array_column($subjects, 'columns')),
             ...array_values($qualifying)
-        ) + $partB;
+        );
         $rows = [];
         // Kept for the views/marksheet contract; the fixed rule decides every result now.
         $noPassMarks = [];
@@ -1719,7 +1726,7 @@ class ResultMarksService
                 'qualifying' => $papers,
                 // Per column key, for the marksheet (MarksheetService).
                 'marks' => array_map(fn (EvaluationMark $m) => self::resultMarks($m), $approved),
-                'result' => $failed === [] ? 'Pass' : 'Fail',
+                'result' => $passColumns === [] ? self::NO_RESULT : ($failed === [] ? 'Pass' : 'Fail'),
                 // Column keys below the passing marks: the marksheet's "*" (MarksheetService::failedParts()).
                 'failed' => $failed,
                 'passing_percent' => self::passingPercent($student?->service_code),
@@ -1813,8 +1820,9 @@ class ResultMarksService
     /**
      * Merit & Ranking with one re-exam picked: the merit() page of its course, narrowed to
      * that re-exam's OTs. In each subject an OT re-sat, the re-exam mark (approved, raw: no
-     * moderation) takes the place of the main drive's mark in Total (A), Grand Total and
-     * Pass / Fail; both are shown ($row['reexam']). The **rank stays the main merit rank**
+     * moderation) takes the place of the main drive's mark in Total (A) / Director Assessment,
+     * Grand Total and Pass / Fail; both are shown ($row['reexam']). The Director's own mark is
+     * always the main drive's (no re-exam). The **rank stays the main merit rank**
      * (a re-exam never changes rank). A re-exam mark not approved yet: that subject and the
      * totals are null and the result is 'Pending'. Null when the re-exam is not on this tab.
      *
@@ -1839,7 +1847,8 @@ class ResultMarksService
             return null;
         }
 
-        // Every merit column of the main drive: which bucket it adds to, its max, whether it must be passed.
+        // Every merit column of the main drive: which bucket it adds to, its max, whether it decides the
+        // re-exam's Pass / Fail (all but the Director's own mark, never sat again).
         $columns = [];
         foreach ($this->scopeDrives($scope, (int) $main->course_master_pk, (int) $main->id) as $drive) {
             foreach ($drive->componentMaps as $map) {
@@ -1849,7 +1858,7 @@ class ResultMarksService
                 $col = $this->column($drive, $map);
                 $bucket = self::isDirectorAssessment($drive) ? 'B'
                     : (($paper = self::qualifyingPaper($col)) !== null ? 'q:'.$paper : self::meritKey($col['subject'], $col['subject_code'], $col['subject_pk']));
-                $columns[$col['key']] = ['bucket' => $bucket, 'max' => $col['max']];
+                $columns[$col['key']] = ['bucket' => $bucket, 'max' => $col['max'], 'decides' => empty($col['director'])];
             }
         }
 
@@ -1911,16 +1920,19 @@ class ResultMarksService
                     $new['qualifying'][$paper] = isset($pending['q:'.$paper]) ? null : $round($byBucket['q:'.$paper] ?? []);
                 }
             }
+            if (isset($swapped['B'])) {
+                $new['director'] = isset($pending['B']) ? null : $round($byBucket['B'] ?? []);
+            }
             if ($pending) {
                 $new['total_a'] = $new['grand'] = null;
                 $new['result'] = ReexamService::RESULT_PENDING;
             } else {
                 $new['total_a'] = $round(array_filter($new['subjects'], fn ($v) => $v !== null));
-                $new['grand'] = round($new['total_a'] + ($row['director'] ?? 0), 2);
-                // Pass: every Part A and qualifying column at the OT's service percentage (as merit()).
+                $new['grand'] = round($new['total_a'] + ($new['director'] ?? 0), 2);
+                // Pass: every column that decides at the OT's service percentage (as merit()).
                 $passed = true;
                 foreach ($columns as $key => $col) {
-                    if ($col['bucket'] !== 'B' && array_key_exists($key, $marks)
+                    if ($col['decides'] && array_key_exists($key, $marks)
                         && $marks[$key] < round($col['max'] * $row['passing_percent'] / 100, 2)) {
                         $passed = false;
                         break;
@@ -1936,7 +1948,7 @@ class ResultMarksService
                 'total_a' => $row['total_a'],
                 'grand' => $row['grand'],
                 'result' => $row['result'],
-            ];
+            ] + (isset($swapped['B']) ? ['director' => $row['director']] : []);
             $rows[] = $new;
         }
 
@@ -2695,7 +2707,8 @@ class ResultMarksService
                     $pending++;
                     $papers[(int) $map->id] = $paper.($reexamDriveId ? ' (Re-exam)' : '');
                     $code = $this->codeFor($p, (int) $map->subject_master_pk);
-                    if (self::isDirectorAssessment($drive)) {
+                    // Not on a re-exam: no Director assessment follows it.
+                    if (self::isDirectorAssessment($drive) && ! $reexamDriveId) {
                         $tiWaiting[(int) $map->id][$pk] = $code;
                     }
                     foreach ($this->evaluatorNames($map, $p) as $name) {

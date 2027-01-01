@@ -43,7 +43,7 @@
                     <div><div class="mv-label">Participant Name</div><div class="mv-value">{{ $m['name'] }}</div></div>
                     <div><div class="mv-label">Roll Number</div><div class="mv-value">{{ $m['roll'] }}</div></div>
                     <div><div class="mv-label">Course</div><div class="mv-value">{{ $m['course'] }}</div></div>
-                    <div><div class="mv-label">Result</div><div class="mv-value {{ $m['result'] === 'Pass' ? 'mv-pass' : 'mv-fail' }}">{{ $m['result'] }}</div></div>
+                    <div><div class="mv-label">Result</div><div class="mv-value {{ ['Pass' => 'mv-pass', 'Fail' => 'mv-fail'][$m['result']] ?? '' }}">{{ $m['result'] }}</div></div>
                     <div><div class="mv-label">Issue Date</div><div class="mv-value">{{ $m['generated_on'] }}</div></div>
                 </div>
                 <div class="d-flex justify-content-end gap-2 mt-3 mv-actions">

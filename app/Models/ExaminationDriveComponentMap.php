@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\DB;
 
 /** One subject/component mark scheme row for an examination drive. */
 class ExaminationDriveComponentMap extends Model
@@ -27,10 +28,24 @@ class ExaminationDriveComponentMap extends Model
     protected static function booted(): void
     {
         // Only the results side (marks entry, Evaluation & Marks, Compilation, Merit,
-        // marksheets, bells) asks for it: ->withoutGlobalScope(self::HIDE_DIRECTOR).
+        // marksheets) asks for it: ->withDirectorRows().
         static::addGlobalScope(self::HIDE_DIRECTOR, function (Builder $q) {
             $q->where($q->getModel()->getTable().'.source', '!=', self::DIRECTOR_SOURCE);
         });
+    }
+
+    /**
+     * With the Director rows the global scope hides, except on a re-exam drive: the Director's
+     * Assessment has no re-exam, the main drive's mark stands (2027-01-01). Rows added to a
+     * re-exam before that stay in the table and are left out here.
+     */
+    public function scopeWithDirectorRows(Builder $q): void
+    {
+        $q->withoutGlobalScope(self::HIDE_DIRECTOR);
+        if (\App\Services\COE\ReexamService::enabled()) {
+            $q->where(fn (Builder $w) => $w->where('source', '!=', self::DIRECTOR_SOURCE)
+                ->orWhereNotIn('examination_drive_id', DB::table('coe_reexams')->select('reexam_drive_id')));
+        }
     }
 
     /** The system's Director Assessment row (DIRECTOR_SOURCE). */

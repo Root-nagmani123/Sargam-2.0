@@ -60,7 +60,7 @@
                                     <div class="mym-exam">{{ $s['examination'] }}</div>
                                     <div class="mym-course">{{ $s['course'] }}</div>
                                 </div>
-                                <span class="mym-result {{ $s['result'] === 'Pass' ? 'is-pass' : 'is-fail' }}">{{ $s['result'] }}</span>
+                                <span class="mym-result {{ ['Pass' => 'is-pass', 'Fail' => 'is-fail'][$s['result']] ?? '' }}">{{ $s['result'] }}</span>
                             </div>
                             <dl class="mym-facts mb-0">
                                 <dt>Marksheet No.</dt><dd>{{ $s['number'] }}</dd>

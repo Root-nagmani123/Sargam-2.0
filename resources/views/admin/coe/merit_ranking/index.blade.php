@@ -182,10 +182,16 @@
                     </details>
                 @endif
             @endif
+            {{-- Director Assessment drives have no Pass / Fail and no re-exam (2027-01-01); a re-exam made on one before keeps its own. --}}
             <p class="coe-muted small mb-3">
-                Pass: at least {{ rtrim(rtrim(number_format(\App\Services\COE\ResultMarksService::PASSING_PERCENT, 2), '0'), '.') }}% of the max marks in
-                every component ({{ rtrim(rtrim(number_format(\App\Services\COE\ResultMarksService::BHUTAN_PASSING_PERCENT, 2), '0'), '.') }}% for
-                {{ implode(', ', ['RBCS', 'RBFoS', 'RBPS']) }}). Absent counts as 0.
+                @if ($hasResult || $isRx)
+                    Pass: at least {{ rtrim(rtrim(number_format(\App\Services\COE\ResultMarksService::PASSING_PERCENT, 2), '0'), '.') }}% of the max marks in
+                    every component ({{ rtrim(rtrim(number_format(\App\Services\COE\ResultMarksService::BHUTAN_PASSING_PERCENT, 2), '0'), '.') }}% for
+                    {{ implode(', ', ['RBCS', 'RBFoS', 'RBPS']) }}). Absent counts as 0.
+                @endif
+                @if ($hasDirector && ! $isRx)
+                    Director Assessment: marks, total and rank only. No Pass / Fail and no re-exam.
+                @endif
             </p>
 
             <div class="programme-dt-panel">
@@ -253,7 +259,11 @@
                                         @foreach (array_keys($components['b']) as $ckey)
                                             <td>{{ $cmark($row, $ckey) }}</td>
                                         @endforeach
-                                        <td>{{ $num($row['director']) }}{!! $own($row['director'], $maxB, $row['max']['b']) !!}</td>
+                                        @if ($rowRx && array_key_exists('director', $row['reexam']))
+                                            <td>{!! $rx($row['director'], $row['reexam']['director']) !!}</td>
+                                        @else
+                                            <td>{{ $num($row['director']) }}{!! $own($row['director'], $maxB, $row['max']['b']) !!}</td>
+                                        @endif
                                     @endif
                                     <td data-order="{{ $row['grand'] ?? 0 }}">
                                         {{-- Always the row's own course max: under All courses differ. --}}
@@ -271,7 +281,9 @@
                                         @endif
                                     @endforeach
                                     <td data-search="{{ $row['result'] ?? '' }}">
-                                        @if ($row['result'] === null)
+                                        @if ($row['result'] === \App\Services\COE\ResultMarksService::NO_RESULT)
+                                            <span title="A Director Assessment drive has no Pass / Fail">-</span>
+                                        @elseif ($row['result'] === null)
                                             <span title="No passing marks set for this service">-</span>
                                         @else
                                             <span class="coe-state coe-state--{{ $row['result'] === 'Pass' ? 'active' : ($row['result'] === 'Pending' ? 'pending' : 'inactive') }}">{{ strtoupper($row['result']) }}</span>

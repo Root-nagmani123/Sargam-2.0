@@ -19,7 +19,8 @@ use Illuminate\Support\Facades\Storage;
  *   1. Merit & Ranking ranks an OT on an examination drive (every mark of the drive
  *      approved; moderation is not required) with a Pass / Fail (ResultMarksService::meritSheets(),
  *      drive-wise since 2026-11-27), decided by the fixed passing rule
- *      (ResultMarksService::passingPercent). A row with no result is skipped.
+ *      (ResultMarksService::passingPercent). A row not decided (null) is skipped. On a
+ *      Director Assessment drive every row reads "-" (NO_RESULT), and so its own marksheet.
  *   2. Their marksheet for that drive is Generated: a coe_marksheets row (drive + OT)
  *      with its number, MS/<course short name>/<year>/<serial>, the serial running on
  *      per course across its drives, the first time it is listed.
@@ -383,9 +384,10 @@ class MarksheetService
      * What the OT did not qualify in, printed with "*" beside its marks (2026-12-30): the
      * components below the passing marks that made the result Fail (merit row `failed`), as the
      * templates print them. A subject counts as soon as one of its components is failed, even
-     * when its total is above the passing marks. Marksheets published before have none.
+     * when its total is above the passing marks. Marksheets published before have none. The
+     * Director's Assessment never is (2027-01-01); one published before may carry `director`.
      *
-     * @return array{components:array<string, string[]>, subjects:string[], director:bool, qualifying:string[]}
+     * @return array{components:array<string, string[]>, subjects:string[], qualifying:string[]}
      */
     private function failedParts(array $sheet, array $layout, array $r): array
     {
@@ -395,7 +397,6 @@ class MarksheetService
         return [
             'components' => array_filter(array_map(fn ($g) => array_keys(array_intersect($g['keys'], $failed)), $layout)),
             'subjects' => array_values(array_column(array_filter($sheet['subjects'], fn ($s) => $hit($s['columns'])), 'name')),
-            'director' => $hit($sheet['partB']),
             'qualifying' => array_keys(array_filter($sheet['qualifyingColumns'], $hit)),
         ];
     }
@@ -475,9 +476,9 @@ class MarksheetService
 
     /**
      * The course's Director's Assessment per OT, for its subject drive's marksheet, or null when
-     * it has no Director Assessment drive. rows: student pk => max / obtained / pass (summed over
-     * its Director drives); waiting: OTs who sit one but are not ranked on it yet; all_waiting:
-     * an Active Director drive whose assessment is not open yet (nobody's is final).
+     * it has no Director Assessment drive. rows: student pk => max / obtained (summed over its
+     * Director drives); waiting: OTs who sit one but are not ranked on it yet; all_waiting: an
+     * Active Director drive whose assessment is not open yet (nobody's is final).
      */
     private function directorOf(int $coursePk): ?array
     {
@@ -498,11 +499,10 @@ class MarksheetService
 
                     continue;
                 }
-                $row = $out['rows'][$pk] ?? ['max' => 0.0, 'obtained' => 0.0, 'pass' => true];
+                $row = $out['rows'][$pk] ?? ['max' => 0.0, 'obtained' => 0.0];
                 $out['rows'][$pk] = [
                     'max' => $row['max'] + (float) $sheet['maxB'],
                     'obtained' => round($row['obtained'] + (float) $r['director'], 2),
-                    'pass' => $row['pass'] && $r['result'] === 'Pass',
                 ];
             }
             foreach ($sheet['blocked'] as $b) {
@@ -523,8 +523,8 @@ class MarksheetService
      * What the FC / Phase-I / Phase-II templates print, added to the marksheet row (and frozen in
      * its snapshot on publish): the template, cadre, course dates, and the summary table, subject
      * totals → TOTAL → Director's Assessment → GRAND TOTAL, then the qualifying papers (not
-     * totalled; null obtained = NA). With the course's Director's Assessment folded in, the Grand
-     * Total adds it and the result is Pass only when both are.
+     * totalled; null obtained = NA). The course's Director's Assessment folded in adds to the Grand
+     * Total only: the result (and the "*") is the subject drive's (2027-01-01).
      */
     private function templateFields(string $template, array $sheet, array $r, ?array $director, string $cadre, array $dates, array $earlier): array
     {
@@ -534,8 +534,7 @@ class MarksheetService
         }
         $totalMax = (float) array_sum(array_column($subjects, 'max'));
         // A Director drive printed on its own (dummy course, or a course without a subject drive).
-        $director ??= $sheet['partB'] !== [] ? ['max' => (float) $sheet['maxB'], 'obtained' => (float) $r['director'], 'pass' => $r['result'] === 'Pass'] : null;
-        $ownDirector = $sheet['partB'] !== [];
+        $director ??= $sheet['partB'] !== [] ? ['max' => (float) $sheet['maxB'], 'obtained' => (float) $r['director']] : null;
         $qualifying = [];
         foreach (array_keys(ResultMarksService::QUALIFYING) as $paper) {
             $max = $sheet['qualifying'][$paper] ?? null;
@@ -546,6 +545,7 @@ class MarksheetService
 
         return [
             'template' => $template,
+            'grand' => $grand,
             'cadre' => $cadre !== '' ? $cadre : '-',
             // "Note: Pass marks 50% in each subject." (the OT's service percentage, ResultMarksService::passingPercent()).
             'pass_percent' => (float) ($r['passing_percent'] ?? 50),
@@ -554,17 +554,13 @@ class MarksheetService
             'summary' => [
                 'subjects' => $subjects,
                 'total' => ['max' => $totalMax, 'obtained' => $total],
-                'director' => $director === null ? null : ['max' => $director['max'], 'obtained' => $director['obtained']],
+                'director' => $director,
                 'grand' => ['max' => $totalMax + ($director['max'] ?? 0), 'obtained' => $grand],
                 'qualifying' => $qualifying,
             ],
             // Phase-II: the OT's published FC and Phase-I marksheets (final exam total + Academy Assessment).
             'earlier' => $earlier,
-        ] + ($director !== null && ! $ownDirector ? [
-            'grand' => $grand,
-            'result' => $r['result'] === 'Pass' && $director['pass'] ? 'Pass' : 'Fail',
-            'failed' => ['director' => ! $director['pass']] + $this->failedParts($sheet, [], $r),
-        ] : []);
+        ];
     }
 
     /** Course start / end (Y-m-d) by course pk; course_master.start_year holds the start date. */
@@ -619,11 +615,8 @@ class MarksheetService
                     'course' => (string) ($snap['course'] ?? ''),
                     'final' => $snap['summary']['total'],
                     'assessment' => $snap['summary']['director'] ?? null,
-                    // "*" on Phase-II: a subject / the Director's Assessment not qualified there.
-                    'failed' => [
-                        'final' => ($snap['failed']['subjects'] ?? []) !== [],
-                        'assessment' => (bool) ($snap['failed']['director'] ?? false),
-                    ],
+                    // "*" on Phase-II: a subject not qualified there.
+                    'failed' => ['final' => ($snap['failed']['subjects'] ?? []) !== []],
                 ];
             });
 
