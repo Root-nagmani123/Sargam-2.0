@@ -890,8 +890,10 @@ class ReexamService
                 ->each(function (ExaminationDriveComponentMap $map) use ($drive, $now) {
                     $copy = $map->replicate();
                     $copy->examination_drive_id = $drive->id;
-                    // Exam dates are new: the faculty sets them, the CC confirms them.
-                    foreach (['exam_date', 'exam_end_date', 'exam_start_at', 'exam_end_at', 'proposed_start_at', 'proposed_end_at'] as $column) {
+                    // Exam dates are new: the faculty sets them, the CC confirms them. The main drive's
+                    // component approval is not taken over: it would lock the re-exam's date for the CC.
+                    foreach (['exam_date', 'exam_end_date', 'exam_start_at', 'exam_end_at', 'proposed_start_at', 'proposed_end_at',
+                        'cc_approved_at', 'cc_approved_by'] as $column) {
                         if (array_key_exists($column, $map->getAttributes())) {
                             $copy->{$column} = null;
                         }

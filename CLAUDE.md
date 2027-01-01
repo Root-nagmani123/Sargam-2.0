@@ -8,6 +8,13 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2027-01-01: A re-exam starts with no component approved by the CC.** Tester: on a re-exam the CC saw
+  "1 of 1 components approved" and no date inputs. Create Re-exam copied the main drive's `cc_approved_at` /
+  `cc_approved_by` (since 2026-12-18); `ReexamService::create()` now clears them with the dates, so the CC gives
+  the re-exam's date and time and approves it. No migration. Re-exams created before keep the copied approval until
+  the CC rejects them (or it is cleared in the DB: `cc_approved_at` earlier than `coe_reexams.created_at`). Tests:
+  `CoeReexamFlowTest::test_a_reexam_starts_unapproved_so_the_cc_gives_its_date`.
+
 - **2026-12-30: Duty Pay: its own sidebar section, live from the COE module.** Figma "COE Duty Pay": Setup ›
   COE › **Duty Pay** (after Reports): Duty Pay Settings, Invigilation Duty Report, Honorarium Report
   (`admin/coe/duty-pay/…`, `CoeDutyPayController`, `DutyPayService`, views `admin/coe/duty_pay/`, permission

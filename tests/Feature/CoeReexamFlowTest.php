@@ -714,6 +714,35 @@ class CoeReexamFlowTest extends TestCase
         $this->assertSame([$day, $day], [$drive->start_date->toDateString(), $drive->end_date->toDateString()]);
     }
 
+    /** Tester 2027-01-01: a re-exam took over the main drive's component approval, so the CC could give no date. */
+    public function test_a_reexam_starts_unapproved_so_the_cc_gives_its_date(): void
+    {
+        if (! Schema::hasColumn('examination_drive_component_maps', 'cc_approved_at')) {
+            $this->markTestSkipped('Run migration 2026_12_18_000002 (cc_approved_at) first.');
+        }
+        $maps = fn (int $driveId) => DB::table('examination_drive_component_maps')->where('examination_drive_id', $driveId);
+        $maps($this->drive->id)->update(['cc_approved_at' => now()->subDays(3), 'cc_approved_by' => $this->admin->user_id]);
+
+        $reexam = $this->reexamDrive();
+        $ids = $maps($reexam->id)->orderBy('id')->pluck('id')->all();
+        $this->assertNotEmpty($ids);
+        $this->assertSame(0, $maps($reexam->id)->where(fn ($q) => $q->whereNotNull('cc_approved_at')->orWhereNotNull('cc_approved_by'))->count());
+        $this->assertSame(0, $maps($this->drive->id)->whereNull('cc_approved_at')->count(), 'The main drive keeps its approval.');
+
+        // The CC's window offers the date of every component, and approving saves it.
+        $reexam->update(['cc_status' => ExaminationDrive::CC_PENDING]);
+        $details = $this->actingAs($this->admin)->getJson(route('admin.coe.cc-examination-drive.details', $reexam->id))->assertOk();
+        $this->assertSame([false], collect($details->json('components'))->pluck('approved')->unique()->values()->all());
+        $day = $reexam->fresh()->start_date->toDateString();
+        $slots = [];
+        foreach ($ids as $i => $id) {
+            $slots[$id] = ['start' => sprintf('%sT%02d:00', $day, 9 + 2 * $i), 'end' => sprintf('%sT%02d:00', $day, 10 + 2 * $i)];
+        }
+        $this->putJson(route('admin.coe.cc-examination-drive.approve', $reexam->id), ['approve' => $ids, 'slots' => $slots])->assertOk();
+        $this->assertSame(ExaminationDrive::CC_APPROVED, $reexam->fresh()->cc_status);
+        $this->assertSame($day.' 09:00:00', $maps($reexam->id)->where('id', $ids[0])->value('proposed_start_at'));
+    }
+
     public function test_the_cc_can_view_an_approved_drive(): void
     {
         $reexam = $this->reexamDrive();
