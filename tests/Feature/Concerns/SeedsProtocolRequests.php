@@ -34,12 +34,12 @@ trait SeedsProtocolRequests
     }
 
     /**
-     * A non-student login that resolves to exactly one employee. $byPkOld picks one whose
+     * An employee login that resolves to exactly one employee. $byPkOld picks one whose
      * user_id is an employee's pk_old rather than a pk.
      */
     protected function employeeLogin(array $exceptPks = [], bool $byPkOld = false, ?callable $where = null): User
     {
-        $query = User::where('user_category', '!=', 'S')->whereNotIn('pk', $exceptPks);
+        $query = User::where('user_category', 'E')->whereNotIn('pk', $exceptPks);
 
         if ($byPkOld) {
             if (! Schema::hasColumn('employee_master', 'pk_old')) {

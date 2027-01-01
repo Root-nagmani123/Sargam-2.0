@@ -20,8 +20,6 @@ return new class extends Migration
             $table->bigIncrements('id');
             $table->unsignedBigInteger('protocol_request_id')->unique('uq_protocol_request_bills_request');
             $table->string('request_type', 20);
-            $table->decimal('meter_start', 12, 2)->nullable();
-            $table->decimal('meter_end', 12, 2)->nullable();
             $table->decimal('total_km', 12, 2)->nullable();
             $table->decimal('rate_per_km', 12, 2)->nullable();
             $table->date('stay_date_from')->nullable();

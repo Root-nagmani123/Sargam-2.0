@@ -43,6 +43,11 @@ class GupshupSmsService
      */
     protected array $lastResult = [];
 
+    protected const DEFAULT_TIMEOUT_SECONDS = 30;
+
+    /** Set by sendTemplate() for the one send it makes. */
+    protected int $timeoutSeconds = self::DEFAULT_TIMEOUT_SECONDS;
+
     /**
      * The last send's outcome. `message` has sensitive values (password) redacted but keeps
      * the OTP; `response` is Gupshup's raw text ("success | 91… | <id>" or the error).
@@ -147,7 +152,12 @@ class GupshupSmsService
             ? trim((string) $template['dlt_template_id'])
             : '';
 
-        return $this->send($to, $body, $dltTemplateId !== '' ? $dltTemplateId : null, $sensitiveValues);
+        $this->timeoutSeconds = (int) ($template['timeout'] ?? self::DEFAULT_TIMEOUT_SECONDS);
+        try {
+            return $this->send($to, $body, $dltTemplateId !== '' ? $dltTemplateId : null, $sensitiveValues);
+        } finally {
+            $this->timeoutSeconds = self::DEFAULT_TIMEOUT_SECONDS;
+        }
     }
 
     /**
@@ -234,7 +244,7 @@ class GupshupSmsService
 
         try {
             // Same as sample Python: GET with query params (not WhatsApp mediaapi URL).
-            $response = Http::timeout(30)->get((string) config('gupshup.base_url'), [
+            $response = Http::timeout($this->timeoutSeconds)->get((string) config('gupshup.base_url'), [
                 'method' => 'sendMessage',
                 'send_to' => $sendTo,
                 'msg' => $message,

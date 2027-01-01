@@ -17,25 +17,23 @@
           <div id="protocolVehicleBillFields" class="d-none">
             @if ($editable)
               <div class="mb-3">
-                <label for="billMeterStart" class="form-label">Start meter reading (km)</label>
-                <input id="billMeterStart" name="meter_start" type="number" min="0" step="0.01" class="form-control">
-                <div class="invalid-feedback" data-bill-error-for="meter_start"></div>
+                <label for="billVehicleTotalKmInput" class="form-label">Total distance (km)</label>
+                <input id="billVehicleTotalKmInput" name="total_km" type="number" min="0.01" step="0.01" class="form-control">
+                <div class="invalid-feedback" data-bill-error-for="total_km"></div>
               </div>
-              <div class="mb-3">
-                <label for="billMeterEnd" class="form-label">End meter reading (km)</label>
-                <input id="billMeterEnd" name="meter_end" type="number" min="0" step="0.01" class="form-control">
-                <div class="invalid-feedback" data-bill-error-for="meter_end"></div>
-              </div>
-              <div class="mb-3">
+              <div class="mb-3" id="billVehicleRatePerKmField">
                 <label for="billRatePerKm" class="form-label">Price per km (₹)</label>
                 <input id="billRatePerKm" name="rate_per_km" type="number" min="0.01" step="0.01" class="form-control">
                 <div class="invalid-feedback" data-bill-error-for="rate_per_km"></div>
               </div>
+              <div class="mb-3 d-none" id="billVehicleDailyAmountField">
+                <label for="billDailyAmount" class="form-label">Total price (INR)</label>
+                <input id="billDailyAmount" name="total_amount" type="number" min="0" step="0.01" class="form-control">
+                <div class="invalid-feedback" data-bill-error-for="total_amount"></div>
+              </div>
             @else
               <dl class="row mb-3">
-                <dt class="col-sm-6 text-muted">Start meter reading</dt><dd class="col-sm-6 fw-semibold" id="billMeterStartDetail">—</dd>
-                <dt class="col-sm-6 text-muted">End meter reading</dt><dd class="col-sm-6 fw-semibold" id="billMeterEndDetail">—</dd>
-                <dt class="col-sm-6 text-muted">Price per km</dt><dd class="col-sm-6 fw-semibold" id="billRatePerKmDetail">—</dd>
+                <dt class="col-sm-6 text-muted" id="billRatePerKmLabel">Price per km</dt><dd class="col-sm-6 fw-semibold" id="billRatePerKmDetail">—</dd>
               </dl>
             @endif
             <div class="d-flex justify-content-between border-top pt-3">
@@ -46,7 +44,11 @@
           <div id="protocolGuestHouseBillFields" class="d-none">
             @if ($editable)
               <dl class="row mb-3">
+                <dt class="col-sm-6 text-muted">Main guest</dt><dd class="col-sm-6 fw-semibold" id="billMainGuestName">—</dd>
+                <dt class="col-sm-6 text-muted">Guest mobile</dt><dd class="col-sm-6 fw-semibold" id="billMainGuestMobile">—</dd>
                 <dt class="col-sm-6 text-muted">Guest house</dt><dd class="col-sm-6 fw-semibold" id="billGuestHouseName">—</dd>
+                <dt class="col-sm-6 text-muted">Caretaker</dt><dd class="col-sm-6 fw-semibold" id="billCaretakerName">—</dd>
+                <dt class="col-sm-6 text-muted">Caretaker mobile</dt><dd class="col-sm-6 fw-semibold" id="billCaretakerMobile">—</dd>
                 <dt class="col-sm-6 text-muted">Assigned rooms</dt><dd class="col-sm-6 fw-semibold" id="billAssignedRoomNumbers">—</dd>
                 <dt class="col-sm-6 text-muted">Room count</dt><dd class="col-sm-6 fw-semibold" id="billRoomCount">—</dd>
               </dl>
@@ -69,7 +71,11 @@
               </div>
             @else
               <dl class="row mb-3">
+                <dt class="col-sm-6 text-muted">Main guest</dt><dd class="col-sm-6 fw-semibold" id="billMainGuestNameDetail">—</dd>
+                <dt class="col-sm-6 text-muted">Guest mobile</dt><dd class="col-sm-6 fw-semibold" id="billMainGuestMobileDetail">—</dd>
                 <dt class="col-sm-6 text-muted">Guest house</dt><dd class="col-sm-6 fw-semibold" id="billGuestHouseNameDetail">—</dd>
+                <dt class="col-sm-6 text-muted">Caretaker</dt><dd class="col-sm-6 fw-semibold" id="billCaretakerNameDetail">—</dd>
+                <dt class="col-sm-6 text-muted">Caretaker mobile</dt><dd class="col-sm-6 fw-semibold" id="billCaretakerMobileDetail">—</dd>
                 <dt class="col-sm-6 text-muted">Assigned rooms</dt><dd class="col-sm-6 fw-semibold" id="billAssignedRoomNumbersDetail">—</dd>
                 <dt class="col-sm-6 text-muted">Date from</dt><dd class="col-sm-6 fw-semibold" id="billStayDateFromDetail">—</dd>
                 <dt class="col-sm-6 text-muted">Date to</dt><dd class="col-sm-6 fw-semibold" id="billStayDateToDetail">—</dd>
@@ -87,8 +93,9 @@
           </div>
         </div>
         <div class="modal-footer">
-          <a href="#" class="btn btn-outline-primary d-none" id="protocolBillDownloadButton" download>
-            <i class="bi bi-download me-1" aria-hidden="true"></i>Download Bill PDF
+          <a href="#" class="btn btn-outline-primary d-none" id="protocolBillDownloadButton" aria-busy="false">
+            <span class="bill-download-idle"><i class="bi bi-download me-1" aria-hidden="true"></i>Download Bill PDF</span>
+            <span class="bill-download-processing d-none"><span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>Processing...</span>
           </a>
           <button type="button" class="btn pr-btn-cancel" data-bs-dismiss="modal">Close</button>
           @if ($editable)
@@ -116,9 +123,11 @@
       var downloadButton = document.getElementById('protocolBillDownloadButton');
       var vehicleFields = document.getElementById('protocolVehicleBillFields');
       var guestHouseFields = document.getElementById('protocolGuestHouseBillFields');
-      var meterStart = document.getElementById('billMeterStart');
-      var meterEnd = document.getElementById('billMeterEnd');
+      var vehicleTotalKmInput = document.getElementById('billVehicleTotalKmInput');
       var ratePerKm = document.getElementById('billRatePerKm');
+      var dailyAmount = document.getElementById('billDailyAmount');
+      var dailyRateField = document.getElementById('billVehicleDailyAmountField');
+      var ratePerKmField = document.getElementById('billVehicleRatePerKmField');
       var ratePerDay = document.getElementById('billRatePerDay');
       var stayDateFrom = document.getElementById('billStayDateFrom');
       var stayDateTo = document.getElementById('billStayDateTo');
@@ -147,16 +156,18 @@
         var distance = null;
         var total = null;
         if (!vehicleFields.classList.contains('d-none')) {
-          var start = numberValue(meterStart);
-          var end = numberValue(meterEnd);
-          var rate = numberValue(ratePerKm);
-          if (start !== null && end !== null && end >= start) {
-            distance = Math.round((end - start) * 100) / 100;
+          distance = numberValue(vehicleTotalKmInput);
+          if (distance !== null && distance >= 0) {
             document.getElementById('billTotalKm').textContent = distance.toFixed(2) + ' km';
-            if (rate !== null) {
-              var distanceCents = Math.round(distance * 100);
-              var rateCents = Math.round(rate * 100);
-              total = Math.round(distanceCents * rateCents / 100) / 100;
+            if (dailyRateField.classList.contains('d-none')) {
+              var rate = numberValue(ratePerKm);
+              if (rate !== null) {
+                var distanceCents = Math.round(distance * 100);
+                var rateCents = Math.round(rate * 100);
+                total = Math.round(distanceCents * rateCents / 100) / 100;
+              }
+            } else {
+              total = numberValue(dailyAmount);
             }
           } else {
             document.getElementById('billTotalKm').textContent = '—';
@@ -256,14 +267,16 @@
             bill = bill || {};
             if (data.request.type === 'vehicle') {
               vehicleFields.classList.remove('d-none');
+              var isDailyBooking = Boolean(data.request.is_daily_booking);
               if (editable) {
-                setInputValue('billMeterStart', bill.meter_start);
-                setInputValue('billMeterEnd', bill.meter_end);
+                dailyRateField.classList.toggle('d-none', !isDailyBooking);
+                ratePerKmField.classList.toggle('d-none', isDailyBooking);
+                setInputValue('billVehicleTotalKmInput', bill.total_km || data.request.fare_distance);
                 setInputValue('billRatePerKm', bill.rate_per_km);
+                setInputValue('billDailyAmount', bill.total_amount !== null && bill.total_amount !== undefined ? bill.total_amount : data.request.fare_amount);
               } else {
-                setDetailValue('billMeterStartDetail', bill.meter_start === null ? null : bill.meter_start + ' km');
-                setDetailValue('billMeterEndDetail', bill.meter_end === null ? null : bill.meter_end + ' km');
-                setDetailValue('billRatePerKmDetail', moneyOrDash(bill.rate_per_km));
+                document.getElementById('billRatePerKmLabel').textContent = isDailyBooking ? 'Total price' : 'Price per km';
+                setDetailValue('billRatePerKmDetail', moneyOrDash(isDailyBooking ? bill.total_amount : bill.rate_per_km));
                 setDetailValue('billTotalKm', bill.total_km === null ? null : bill.total_km + ' km');
                 setDetailValue('protocolBillTotal', moneyOrDash(bill.total_amount));
               }
@@ -273,14 +286,22 @@
                 ? data.request.assigned_room_numbers.join(', ')
                 : '';
               if (editable) {
+                setDetailValue('billMainGuestName', data.request.main_guest_name);
+                setDetailValue('billMainGuestMobile', data.request.main_guest_mobile);
                 setDetailValue('billGuestHouseName', data.request.guest_house_name);
+                setDetailValue('billCaretakerName', data.request.caretaker_name);
+                setDetailValue('billCaretakerMobile', data.request.caretaker_mobile);
                 setDetailValue('billAssignedRoomNumbers', assignedRooms);
                 setInputValue('billStayDateFrom', data.request.date_from);
                 setInputValue('billStayDateTo', data.request.date_to);
                 setDetailValue('billRoomCount', data.request.room_count || '—');
                 setInputValue('billRatePerDay', bill.rate_per_day);
               } else {
+                setDetailValue('billMainGuestNameDetail', data.request.main_guest_name);
+                setDetailValue('billMainGuestMobileDetail', data.request.main_guest_mobile);
                 setDetailValue('billGuestHouseNameDetail', data.request.guest_house_name);
+                setDetailValue('billCaretakerNameDetail', data.request.caretaker_name);
+                setDetailValue('billCaretakerMobileDetail', data.request.caretaker_mobile);
                 setDetailValue('billAssignedRoomNumbersDetail', assignedRooms);
                 setDetailValue('billStayDateFromDetail', dateLabel(data.request.date_from));
                 setDetailValue('billStayDateToDetail', dateLabel(data.request.date_to));
@@ -304,7 +325,7 @@
       });
 
       if (isEditable) {
-        [meterStart, meterEnd, ratePerKm, ratePerDay].forEach(function (input) {
+        [vehicleTotalKmInput, ratePerKm, dailyAmount, ratePerDay].forEach(function (input) {
           input.addEventListener('input', updatePreview);
         });
         [stayDateFrom, stayDateTo].forEach(function (input) {
@@ -313,6 +334,49 @@
         });
       }
 
+      if (downloadButton) {
+        downloadButton.addEventListener('click', function (event) {
+          event.preventDefault();
+          if (downloadButton.getAttribute('aria-busy') === 'true') return;
+
+          var idleLabel = downloadButton.querySelector('.bill-download-idle');
+          var processingLabel = downloadButton.querySelector('.bill-download-processing');
+          downloadButton.setAttribute('aria-busy', 'true');
+          downloadButton.classList.add('disabled');
+          idleLabel.classList.add('d-none');
+          processingLabel.classList.remove('d-none');
+
+          fetch(downloadButton.href, { headers: { 'Accept': 'application/pdf' }, credentials: 'same-origin' })
+            .then(function (response) {
+              if (!response.ok) throw new Error('Unable to download the bill PDF.');
+              var disposition = response.headers.get('Content-Disposition') || '';
+              var match = disposition.match(/filename="?([^";]+)"?/i);
+              return response.blob().then(function (blob) {
+                return { blob: blob, filename: match ? match[1] : 'bill.pdf' };
+              });
+            })
+            .then(function (result) {
+              var url = URL.createObjectURL(result.blob);
+              var link = document.createElement('a');
+              link.href = url;
+              link.download = result.filename;
+              document.body.appendChild(link);
+              link.click();
+              link.remove();
+              window.setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+            })
+            .catch(function (error) {
+              errorBox.textContent = error.message || 'Unable to download the bill PDF. Please try again.';
+              errorBox.classList.remove('d-none');
+            })
+            .finally(function () {
+              downloadButton.setAttribute('aria-busy', 'false');
+              downloadButton.classList.remove('disabled');
+              idleLabel.classList.remove('d-none');
+              processingLabel.classList.add('d-none');
+            });
+        });
+      }
       if (form) {
         form.addEventListener('submit', function (event) {
           event.preventDefault();

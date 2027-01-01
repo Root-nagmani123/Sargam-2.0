@@ -4,6 +4,7 @@ namespace Modules\Protocol\Services;
 use Yajra\DataTables\Facades\DataTables;
 use Illuminate\Http\Request;
 use Modules\Protocol\Entities\ProtocolRequest;
+use Modules\Protocol\Entities\VehiclePassRequest;
 use Auth;
 
 class RequestService
@@ -91,7 +92,7 @@ class RequestService
                 break;
         }
 
-        return $query->forUser(Auth::id())->count();
+        return $this->visibleToCurrentEmployee($query)->count();
     }
 
     public function columns(): array
@@ -110,11 +111,35 @@ class RequestService
     # @ Base Query
     protected function baseQuery(Request $request)
     {
-        $query = ProtocolRequest::with(['requestable', 'batch', 'logs', 'ticketFiles', 'bill'])->forUser(Auth::id());
+        $query = $this->visibleToCurrentEmployee(ProtocolRequest::with(['requestable', 'batch', 'logs', 'ticketFiles', 'bill']));
         return $query
             ->orderByRaw('CASE WHEN status = ? THEN 0 ELSE 1 END', [ProtocolRequest::STATUS_PENDING])
             ->orderByDesc('created_at')
             ->orderByDesc('id');
+    }
+
+    private function visibleToCurrentEmployee($query)
+    {
+        $employeeId = app(ProtocolDirectory::class)->employeePkFor(Auth::user());
+
+        $visibleToUser = $query->where(function ($visible) use ($employeeId) {
+            $visible->where('user_id', Auth::id());
+            if ($employeeId !== null) {
+                $visible->orWhere('employee_id', $employeeId);
+            }
+        });
+
+        if (Auth::user()?->can('protocol.daily_vehicle_booking')) {
+            // Not whereDoesntHaveMorph(): that also limits the result to the listed types,
+            // which would drop guest house and ticket requests
+            $visibleToUser->whereNot(fn ($request) => $request->whereHasMorph(
+                'requestable',
+                [VehiclePassRequest::class],
+                fn ($vehicle) => $vehicle->where('is_daily_booking', 1)
+            ));
+        }
+
+        return $visibleToUser;
     }
 
 

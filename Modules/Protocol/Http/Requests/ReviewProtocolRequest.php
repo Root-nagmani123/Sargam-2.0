@@ -4,6 +4,7 @@ namespace Modules\Protocol\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Modules\Protocol\Authorization\ProtocolRequestAccess;
 use Modules\Protocol\Entities\ProtocolRequest;
 use Modules\Protocol\Services\ProtocolDirectory;
 
@@ -11,7 +12,10 @@ class ReviewProtocolRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return true;
+        $protocolRequest = $this->route('protocolRequest');
+
+        return $protocolRequest instanceof ProtocolRequest
+            && ProtocolRequestAccess::canDecide($this->user(), $protocolRequest);
     }
 
     public function rules(): array
@@ -33,9 +37,9 @@ class ReviewProtocolRequest extends FormRequest
         if ($directResourceApproval && $protocolRequest->request_type === 'vehicle') {
             return $rules + [
                 'vehicle_no' => ['required', 'string', 'max:100'],
-                'vehicle_name' => ['required', 'string', 'max:150'],
+                'vehicle_name' => ['nullable', 'string', 'max:150'],
                 'driver_name' => ['required', 'string', 'max:150'],
-                'driver_number' => ['required', 'string', 'max:30'],
+                'driver_number' => ['nullable', 'string', 'max:30'],
             ];
         }
 
@@ -54,9 +58,7 @@ class ReviewProtocolRequest extends FormRequest
             'remarks.required_if' => 'Remarks are required when rejecting a request.',
             'remarks.max' => 'Remarks cannot exceed 1000 characters.',
             'vehicle_no.required' => 'Please enter the vehicle number before approving this request.',
-            'vehicle_name.required' => 'Please enter the vehicle name before approving this request.',
             'driver_name.required' => 'Please enter the driver name before approving this request.',
-            'driver_number.required' => 'Please enter the driver number before approving this request.',
             'assigned_guest_house.required' => 'Please select a guest house before approving this request.',
         ] + AssignProtocolRequest::guestHouseMessages();
     }

@@ -22,8 +22,13 @@ class ProtocolPermissionsSeeder extends Seeder
         'protocol.protocol_requests',
         'protocol.recommended_booking',
         'protocol.driver_master',
+        'protocol.caretaker_master',
+        'protocol.academy_fare_master',
+        'protocol.daily_vehicle_booking',
         'protocol.vehicle_master',
+        'protocol.vehicle_types',
         'protocol.permissions',
+        'protocol.employee_bill_report',
         // Request-type scope (ApprovalService)
         'protocol.all_booking',
         'protocol.guest_house_booking',

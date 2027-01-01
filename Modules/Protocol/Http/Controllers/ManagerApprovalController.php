@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\DB;
 use Modules\Protocol\Entities\ProtocolRequest;
 use Modules\Protocol\Http\Requests\ManagerDecisionRequest;
 use Modules\Protocol\Services\ProtocolDirectory;
+use Modules\Protocol\Services\ProtocolSmsNotificationService;
 
 class ManagerApprovalController extends Controller
 {
@@ -68,6 +69,7 @@ class ManagerApprovalController extends Controller
             $message = "Request {$protocolRequest->request_number} approved.";
         } else {
             $protocolRequest->rejectByManager($managerEmployeeId, $data['remarks'] ?? null);
+            app(ProtocolSmsNotificationService::class)->requestRejected($protocolRequest);
             $message = "Request {$protocolRequest->request_number} rejected.";
         }
 

@@ -14,6 +14,7 @@ use Modules\Protocol\Authorization\ProtocolRequestAccess;
 use Modules\Protocol\Entities\ProtocolRequest;
 use Modules\Protocol\Entities\ProtocolTicketFile;
 use Modules\Protocol\Entities\TicketRequest;
+use Modules\Protocol\Entities\VehiclePassRequest;
 use Modules\Protocol\Http\Requests\AssignProtocolRequest;
 use Modules\Protocol\Http\Requests\ReviewProtocolRequest;
 use Modules\Protocol\Http\Requests\StoreProtocolTicketFilesRequest;
@@ -22,7 +23,9 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use Modules\Protocol\Entities\GuestHouseRequest;
+use Modules\Protocol\Entities\ProtocolCaretakerMaster;
 use Modules\Protocol\Services\{ApprovalService,ProtocolBillCalculator,ProtocolDirectory};
+use Modules\Protocol\Services\ProtocolSmsNotificationService;
 
 class ApprovalController extends Controller
 {
@@ -87,15 +90,20 @@ class ApprovalController extends Controller
      */
     public function review(Request $request, ProtocolRequest $protocolRequest)
     {
+        abort_unless(ProtocolRequestAccess::canReview(Auth::user(), $protocolRequest), 403);
+
         if ($protocolRequest->request_type === 'guesthouse') {
             $protocolRequest->load([
                 'requestable.assignedGuestHouse',
                 'requestable.assignedRooms',
+                'requestable.caretaker',
             ]);
         } elseif ($protocolRequest->request_type === 'vehicle') {
             $protocolRequest->load([
                 'requestable.vehicle',
             ]);
+        } elseif ($protocolRequest->request_type === 'ticket') {
+            $protocolRequest->loadFullRequestable();
         }
 
             $protocolRequest->load([
@@ -107,7 +115,7 @@ class ApprovalController extends Controller
 
             if ($request->boolean('pdf')) {
                 return Pdf::loadView('protocol::approval.request-pdf', compact('protocolRequest'))
-                    ->setPaper('a4', 'landscape')
+                    ->setPaper('a4', $protocolRequest->request_type === 'ticket' ? 'portrait' : 'landscape')
                     ->setOptions([
                         'isRemoteEnabled' => false,
                         'isPhpEnabled' => false,
@@ -116,12 +124,19 @@ class ApprovalController extends Controller
             }
 
         $GuestHouse = BuildingMaster::orderBy('building_name', 'asc')->where('active_inactive', 1)->pluck('building_name', 'pk');
+        // Keep the assigned caretaker available if they have since been deleted, so changing rooms does not clear them
+        $assignedCaretakerId = $protocolRequest->request_type === 'guesthouse' ? $protocolRequest->requestable?->caretaker_id : null;
+        $caretakers = ProtocolCaretakerMaster::withTrashed()
+            ->where(fn ($q) => $q->whereNull('deleted_at')
+                ->when($assignedCaretakerId, fn ($q) => $q->orWhere('id', $assignedCaretakerId)))
+            ->orderBy('name')
+            ->get(['id', 'name', 'mobile']);
        
 
         // The list of Protocol Approvers that can be recommended to
         $managers = app(ProtocolDirectory::class)->approvers();
 
-        return view('protocol::approval.review', compact('protocolRequest', 'managers','GuestHouse'));
+        return view('protocol::approval.review', compact('protocolRequest', 'managers', 'GuestHouse', 'caretakers'));
     }
 
     public function assign(AssignProtocolRequest $request, ProtocolRequest $protocolRequest)
@@ -130,7 +145,7 @@ class ApprovalController extends Controller
         $staffEmployeeId = app(ProtocolDirectory::class)->employeePkFor(Auth::user());
         abort_if($staffEmployeeId === null, 403, 'Your login is not linked to a single employee record. Please contact the administrator.');
 
-        DB::transaction(function () use ($data, $protocolRequest, $staffEmployeeId) {
+        $assignmentChanged = DB::transaction(function () use ($data, $protocolRequest, $staffEmployeeId) {
             $lockedRequest = ProtocolRequest::whereKey($protocolRequest->getKey())->lockForUpdate()->firstOrFail();
             abort_if(
                 $lockedRequest->status !== ProtocolRequest::STATUS_APPROVED
@@ -139,8 +154,13 @@ class ApprovalController extends Controller
                 'Only approved vehicle and guest house requests can be assigned.'
             );
 
-            $this->saveResourceAssignment($lockedRequest, $data, $staffEmployeeId);
+            return $this->saveResourceAssignment($lockedRequest, $data, $staffEmployeeId);
         });
+
+        // Saving the same vehicle and driver again must not text the guest again
+        if ($protocolRequest->request_type === 'vehicle' && $assignmentChanged) {
+            app(ProtocolSmsNotificationService::class)->vehicleAssigned($protocolRequest);
+        }
 
         return redirect()
             ->route('protocol.approval.review', $protocolRequest)
@@ -196,6 +216,8 @@ class ApprovalController extends Controller
 
     public function ticketFiles(ProtocolRequest $protocolRequest)
     {
+        abort_unless(ProtocolRequestAccess::canView(Auth::user(), $protocolRequest), 403);
+
         abort_unless($protocolRequest->request_type === 'ticket', 404);
 
         $files = $protocolRequest->ticketFiles()->get()->map(fn (ProtocolTicketFile $file) => [
@@ -229,35 +251,39 @@ class ApprovalController extends Controller
 
     public function bill(ProtocolRequest $protocolRequest)
     {
-        // abort_unless(ProtocolRequestAccess::canView(Auth::user(), $protocolRequest), 403);
+        abort_unless(ProtocolRequestAccess::canView(Auth::user(), $protocolRequest), 403);
         abort_unless(
             $protocolRequest->status === ProtocolRequest::STATUS_APPROVED
                 && in_array($protocolRequest->request_type, ['vehicle', 'guesthouse'], true),
             404
         );
 
-        $protocolRequest->loadMissing(['bill', 'requestable']);
+        // legs exists on vehicle passes only; a dotted requestable.legs load throws for guest houses
+        $protocolRequest->loadMissing(['bill', 'requestable', 'batch.guests']);
         $requestDetails = ['type' => $protocolRequest->request_type];
         $bill = $protocolRequest->bill;
 
         if ($protocolRequest->request_type === 'guesthouse') {
             $guestHouse = $protocolRequest->requestable;
             abort_unless($guestHouse instanceof GuestHouseRequest, 404);
-            $guestHouse->loadMissing(['assignedGuestHouse', 'assignedRooms']);
+            $guestHouse->loadMissing(['assignedGuestHouse', 'assignedRooms', 'caretaker']);
+            $mainGuest = $protocolRequest->batch?->guests->firstWhere('is_main_guest', true);
             $requestDetails += [
                 'date_from' => ($bill?->stay_date_from ?? $protocolRequest->requestable->date_from)?->toDateString(),
                 'date_to' => ($bill?->stay_date_to ?? $protocolRequest->requestable->date_to)?->toDateString(),
                 'room_count' => $guestHouse->no_of_rooms,
                 'guest_house_name' => $guestHouse->assignedGuestHouse?->building_name,
                 'assigned_room_numbers' => $guestHouse->assignedRoomLabels(),
+                'caretaker_name' => $guestHouse->caretaker?->name,
+                'caretaker_mobile' => $guestHouse->caretaker?->mobile,
+                'main_guest_name' => $mainGuest?->guest_name,
+                'main_guest_mobile' => $mainGuest?->mobile_no,
             ];
         }
 
         $billDetails = $bill
             ? $bill->only([
                 'request_type',
-                'meter_start',
-                'meter_end',
                 'total_km',
                 'rate_per_km',
                 'stay_date_from',
@@ -269,11 +295,44 @@ class ApprovalController extends Controller
             ])
             : null;
 
+        if ($protocolRequest->request_type === 'vehicle' && $protocolRequest->requestable instanceof VehiclePassRequest) {
+            $vehiclePass = $protocolRequest->requestable;
+            $isDailyBooking = (bool) $vehiclePass->is_daily_booking;
+            $fare = $isDailyBooking ? $this->dailyBookingFare($vehiclePass) : null;
+            $requestDetails += [
+                'is_daily_booking' => $isDailyBooking,
+                'fare_distance' => $fare['distance'] ?? null,
+                'fare_amount' => $fare['amount'] ?? null,
+            ];
+        }
+
         return response()->json([
             'request_number' => $protocolRequest->request_number,
             'request' => $requestDetails,
             'bill' => $billDetails,
         ]);
+    }
+
+    /**
+     * Fare master distance and price added up over every row of a daily booking; a place booked
+     * twice counts twice. Null when any place has no fare, so a partial total is never offered.
+     *
+     * @return array{distance: string, amount: string}|null
+     */
+    private function dailyBookingFare(VehiclePassRequest $vehiclePass): ?array
+    {
+        $fares = $vehiclePass->legs->map(fn ($leg) => DB::table('protocol_academy_fare_masters')
+            ->where('place', $leg->pickupLabel())
+            ->first(['distance', 'one_way_price']));
+
+        if ($fares->isEmpty() || $fares->contains(null)) {
+            return null;
+        }
+
+        return [
+            'distance' => number_format((float) $fares->sum('distance'), 2, '.', ''),
+            'amount' => number_format((float) $fares->sum('one_way_price'), 2, '.', ''),
+        ];
     }
 
     public function billPdf(ProtocolRequest $protocolRequest)
@@ -289,11 +348,11 @@ class ApprovalController extends Controller
             404
         );
 
-        $protocolRequest->loadMissing(['bill', 'requestable', 'vehicleDriver']);
+        $protocolRequest->loadMissing(['bill', 'requestable', 'vehicleDriver', 'batch.guests']);
         abort_unless($protocolRequest->bill, 404, 'The bill has not been generated yet.');
         if ($protocolRequest->request_type === 'guesthouse') {
             abort_unless($protocolRequest->requestable instanceof GuestHouseRequest, 404);
-            $protocolRequest->requestable->loadMissing(['assignedGuestHouse', 'assignedRooms']);
+            $protocolRequest->requestable->loadMissing(['assignedGuestHouse', 'assignedRooms', 'caretaker']);
         }
 
         return Pdf::loadView('protocol::approval.bill-pdf', compact('protocolRequest'))
@@ -311,12 +370,21 @@ class ApprovalController extends Controller
             404
         );
 
+        $protocolRequest->loadMissing('requestable');
+        $isDailyVehicleBooking = $protocolRequest->request_type === 'vehicle'
+            && $protocolRequest->requestable instanceof VehiclePassRequest
+            && (bool) $protocolRequest->requestable->is_daily_booking;
+
         $rules = $protocolRequest->request_type === 'vehicle'
-            ? [
-                'meter_start' => ['required', 'numeric', 'decimal:0,2', 'min:0', 'max:999999999'],
-                'meter_end' => ['required', 'numeric', 'decimal:0,2', 'min:0', 'max:999999999'],
-                'rate_per_km' => ['required', 'numeric', 'decimal:0,2', 'gt:0', 'max:999999999'],
-            ]
+            ? ($isDailyVehicleBooking
+                ? [
+                    'total_km' => ['required', 'numeric', 'decimal:0,2', 'gt:0', 'max:999999999'],
+                    'total_amount' => ['required', 'numeric', 'decimal:0,2', 'min:0', 'max:999999999999999999'],
+                ]
+                : [
+                    'total_km' => ['required', 'numeric', 'decimal:0,2', 'gt:0', 'max:999999999'],
+                    'rate_per_km' => ['required', 'numeric', 'decimal:0,2', 'gt:0', 'max:999999999'],
+                ])
             : [
                 'stay_date_from' => ['required', 'date'],
                 'stay_date_to' => ['required', 'date', 'after_or_equal:stay_date_from'],
@@ -324,16 +392,7 @@ class ApprovalController extends Controller
             ];
         $data = $request->validate($rules);
 
-        if (
-            $protocolRequest->request_type === 'vehicle'
-            && (float) $data['meter_end'] < (float) $data['meter_start']
-        ) {
-            throw ValidationException::withMessages([
-                'meter_end' => 'The ending meter reading must be greater than or equal to the starting reading.',
-            ]);
-        }
-
-        DB::transaction(function () use ($data, $protocolRequest) {
+        DB::transaction(function () use ($data, $protocolRequest, $isDailyVehicleBooking) {
             $lockedRequest = ProtocolRequest::whereKey($protocolRequest->getKey())
                 ->lockForUpdate()
                 ->firstOrFail();
@@ -345,14 +404,13 @@ class ApprovalController extends Controller
             );
 
             if ($lockedRequest->request_type === 'vehicle') {
-                $meterStart = (float) $data['meter_start'];
-                $meterEnd = (float) $data['meter_end'];
-                $rate = (float) $data['rate_per_km'];
-                $calculation = $this->billCalculator->vehicle($meterStart, $meterEnd, $rate);
+                $totalKm = (float) $data['total_km'];
+                $rate = $isDailyVehicleBooking ? null : (float) $data['rate_per_km'];
+                $calculation = $isDailyVehicleBooking
+                    ? ['total_km' => number_format($totalKm, 2, '.', ''), 'total_amount' => number_format((float) $data['total_amount'], 2, '.', '')]
+                    : $this->billCalculator->vehicle($totalKm, $rate);
                 $attributes = [
                     'request_type' => 'vehicle',
-                    'meter_start' => $meterStart,
-                    'meter_end' => $meterEnd,
                     'rate_per_km' => $rate,
                     'stay_date_from' => null,
                     'stay_date_to' => null,
@@ -371,8 +429,6 @@ class ApprovalController extends Controller
                 $calculation = $this->billCalculator->guestHouse($dateFrom, $dateTo, $rate);
                 $attributes = [
                     'request_type' => 'guesthouse',
-                    'meter_start' => null,
-                    'meter_end' => null,
                     'total_km' => null,
                     'rate_per_km' => null,
                     'stay_date_from' => $dateFrom->toDateString(),
@@ -462,6 +518,12 @@ class ApprovalController extends Controller
             return "Request {$protocolRequest->request_number} recommended for further approval.";
         });
 
+        if ($data['decision'] === 'reject') {
+            app(ProtocolSmsNotificationService::class)->requestRejected($protocolRequest);
+        } elseif ($requiresResourceAssignment && $protocolRequest->request_type === 'vehicle') {
+            app(ProtocolSmsNotificationService::class)->vehicleAssigned($protocolRequest);
+        }
+
         if ($requiresResourceAssignment) {
             return redirect()
                 ->route('protocol.approval.review', $protocolRequest)
@@ -473,15 +535,19 @@ class ApprovalController extends Controller
             ->with('success', $message);
     }
 
-    private function saveResourceAssignment(ProtocolRequest $protocolRequest, array $data, int $staffEmployeeId): void
+    /** @return bool whether a vehicle or driver detail was added or changed; always true for a guest house */
+    private function saveResourceAssignment(ProtocolRequest $protocolRequest, array $data, int $staffEmployeeId): bool
     {
+        $changed = true;
         if ($protocolRequest->request_type === 'vehicle') {
-            $protocolRequest->vehicleDriver()->updateOrCreate([], [
+            $assignment = $protocolRequest->vehicleDriver()->updateOrCreate([], [
                 'vehicle_no' => $data['vehicle_no'],
-                'vehicle_name' => $data['vehicle_name'],
+                'vehicle_name' => trim((string) ($data['vehicle_name'] ?? '')) ?: 'NA',
                 'driver_name' => $data['driver_name'],
-                'driver_number' => $data['driver_number'],
+                'driver_number' => trim((string) ($data['driver_number'] ?? '')) ?: 'NA',
             ]);
+            $changed = $assignment->wasRecentlyCreated
+                || $assignment->wasChanged(['vehicle_no', 'vehicle_name', 'driver_name', 'driver_number']);
         } else {
             $requestable = $protocolRequest->requestable;
             abort_if($requestable === null, 404, 'The guest house request details could not be found.');
@@ -504,7 +570,10 @@ class ApprovalController extends Controller
                 ]);
             }
 
-            $requestable->update(['assigned_guest_house' => $data['assigned_guest_house']]);
+            $requestable->update([
+                'assigned_guest_house' => $data['assigned_guest_house'],
+                'caretaker_id' => $data['caretaker_id'] ?? null,
+            ]);
             $requestable->assignedRooms()->sync($data['assigned_room_ids']);
         }
 
@@ -515,6 +584,8 @@ class ApprovalController extends Controller
             'remarks' => null,
             'action_at' => now(),
         ]);
+
+        return $changed;
     }
 
     /**
@@ -597,6 +668,8 @@ class ApprovalController extends Controller
 
             throw $exception;
         }
+
+        app(ProtocolSmsNotificationService::class)->ticketsUploaded($protocolRequest, count($storedFiles));
 
         return redirect()
             ->route('protocol.requests.all')

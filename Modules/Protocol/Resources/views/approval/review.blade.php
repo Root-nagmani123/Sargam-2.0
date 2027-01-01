@@ -15,7 +15,9 @@
     $directResourceApproval = $isPending
         && Auth::user()?->hasRole(config('protocol.roles.protocol_staff'))
         && in_array($protocolRequest->request_type, ['vehicle', 'guesthouse'], true);
-        // dd($directResourceApproval);
+    // The staff queue is closed to approvers
+    $isStaffReviewer = Auth::user()->can('protocol.protocol_requests');
+    $backUrl = route('protocol.requests.all');
   @endphp
   <div class="container-fluid protocol-page">
     <x-breadcrum
@@ -23,7 +25,7 @@
         :items="[
             'Home',
             ['label' => 'Protocol', 'url' => route('protocol.dashboard')],
-            ['label' => 'Approval Queue', 'url' => route('protocol.approval.queue')],
+            ['label' => $isStaffReviewer ? 'Approval Queue' : 'All Requests', 'url' => route($isStaffReviewer ? 'protocol.approval.queue' : 'protocol.requests.all')],
             $protocolRequest->request_number,
         ]"
     />
@@ -120,7 +122,7 @@
           </div>
 
           <div class="pr-form-footer">
-            <a href="{{ route('protocol.requests.all') }}" class="btn pr-btn-cancel">Cancel</a>
+            <a href="{{ $backUrl }}" class="btn pr-btn-cancel">Cancel</a>
             @if ($canRecommendRequest)
               <button type="button" class="btn btn-outline-saffron" data-bs-toggle="modal" data-bs-target="#recommendModal">
                 <i class="bi bi-arrow-right-circle me-1"></i> Recommend
@@ -220,7 +222,7 @@
           </div>
 
           <div class="modal-footer">
-            <a href="{{ route('protocol.requests.all') }}" class="btn pr-btn-cancel">Cancel</a>
+            <a href="{{ $backUrl }}" class="btn pr-btn-cancel">Cancel</a>
             <button type="submit" class="btn pr-btn-submit">
               <i class="bi bi-send me-1"></i> Submit Recommendation
             </button>

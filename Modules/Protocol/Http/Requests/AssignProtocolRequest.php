@@ -26,9 +26,9 @@ class AssignProtocolRequest extends FormRequest
         if ($protocolRequest->request_type === 'vehicle') {
             return [
                 'vehicle_no' => ['required', 'string', 'max:100'],
-                'vehicle_name' => ['required', 'string', 'max:150'],
+                'vehicle_name' => ['nullable', 'string', 'max:150'],
                 'driver_name' => ['required', 'string', 'max:150'],
-                'driver_number' => ['required', 'string', 'max:30'],
+                'driver_number' => ['nullable', 'string', 'max:30'],
             ];
         }
 
@@ -47,6 +47,8 @@ class AssignProtocolRequest extends FormRequest
         $bookedRoomIds = $guestHouseRequest instanceof GuestHouseRequest
             ? $guestHouseRequest->bookedRoomIds()
             : [];
+        // A caretaker already on the request stays valid after being deleted from the master
+        $currentCaretakerId = $guestHouseRequest instanceof GuestHouseRequest ? $guestHouseRequest->caretaker_id : null;
 
         return [
             'assigned_guest_house' => [
@@ -65,6 +67,13 @@ class AssignProtocolRequest extends FormRequest
                     ->where('active_inactive', 1),
                 Rule::notIn($bookedRoomIds),
             ],
+            'caretaker_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('protocol_caretaker_masters', 'id')->where(fn ($q) => $q->where(fn ($q) => $q
+                    ->whereNull('deleted_at')
+                    ->when($currentCaretakerId, fn ($q) => $q->orWhere('id', $currentCaretakerId)))),
+            ],
         ];
     }
 
@@ -77,6 +86,7 @@ class AssignProtocolRequest extends FormRequest
             'assigned_room_ids.min' => 'Select at least one room for this guest house assignment.',
             'assigned_room_ids.*.exists' => 'Each selected room must be an active room of the selected guest house.',
             'assigned_room_ids.*.not_in' => 'A selected room is already booked for the requested dates. Please choose another room.',
+            'caretaker_id.exists' => 'Please select an available caretaker.',
         ];
     }
 

@@ -12,7 +12,7 @@
         :items="[
             'Home',
             ['label' => 'Protocol', 'url' => route('protocol.dashboard')],
-            ['label' => 'Recommended to Me', 'url' => route('protocol.manager.queue')],
+            ['label' => 'All Requests', 'url' => route('protocol.requests.all')],
             $protocolRequest->request_number,
         ]"
     />

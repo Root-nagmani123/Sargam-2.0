@@ -6,9 +6,9 @@ use Carbon\CarbonInterface;
 
 final class ProtocolBillCalculator
 {
-    public function vehicle(float $meterStart, float $meterEnd, float $ratePerKm): array
+    public function vehicle(float $totalKm, float $ratePerKm): array
     {
-        $totalKm = round($meterEnd - $meterStart, 2);
+        $totalKm = round($totalKm, 2);
 
         return [
             'total_km' => number_format($totalKm, 2, '.', ''),

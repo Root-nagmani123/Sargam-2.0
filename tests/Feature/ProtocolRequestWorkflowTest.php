@@ -77,7 +77,7 @@ class ProtocolRequestWorkflowTest extends TestCase
 
         $this->actingAs($manager)
             ->post(route('protocol.manager.decide', $request), ['decision' => 'approve', 'remarks' => 'test'])
-            ->assertRedirect(route('protocol.manager.queue'));
+            ->assertRedirect(route('protocol.requests.all'));
 
         $request->refresh();
         $this->assertSame(ProtocolRequest::STATUS_APPROVED, $request->status);
@@ -109,7 +109,7 @@ class ProtocolRequestWorkflowTest extends TestCase
 
         $this->actingAs($manager)
             ->post(route('protocol.manager.decide', $request), ['decision' => 'reject', 'remarks' => 'Dates clash with the convocation'])
-            ->assertRedirect(route('protocol.manager.queue'));
+            ->assertRedirect(route('protocol.requests.all'));
         $request->refresh();
         $this->assertSame(ProtocolRequest::STATUS_REJECTED, $request->status);
         $this->assertSame('Dates clash with the convocation', $this->lastLog($request)->remarks);
@@ -155,7 +155,7 @@ class ProtocolRequestWorkflowTest extends TestCase
 
         $this->actingAs($approver)
             ->post(route('protocol.manager.decide', $request), ['decision' => 'approve'])
-            ->assertRedirect(route('protocol.manager.queue'));
+            ->assertRedirect(route('protocol.requests.all'));
 
         $request->refresh();
         $this->assertSame($approverEmployeePk, (int) $request->decided_by_id);
@@ -181,9 +181,10 @@ class ProtocolRequestWorkflowTest extends TestCase
                 'types' => ['ticket'],
                 'purpose' => 'Official',
                 'escort_required' => 'no',
-                'guests' => [['guest_name' => 'Edited Guest', 'sex' => 'Male', 'mobile_no' => '9876543210']],
+                'guests' => [['salutation' => 'Mr.', 'guest_name' => 'Edited Guest', 'sex' => 'Male', 'mobile_no' => '9876543210']],
                 'ticket' => ['journeys' => [[
                     'id' => $journey->id,
+                    'meal_type' => $meal = array_key_first(\Modules\Protocol\Entities\TicketRequest::mealTypes()),
                     'origin' => 'Delhi',
                     'destination' => 'Dehradun',
                     'ticket_type' => 'Rail',
@@ -201,6 +202,7 @@ class ProtocolRequestWorkflowTest extends TestCase
         $this->assertNotSame((int) $sharedBatch->id, (int) $request->batch_id);
         $this->assertSame(['Edited Guest'], $request->batch->guests()->pluck('guest_name')->all());
         $this->assertSame('updated', $this->lastLog($request)->action);
+        $this->assertSame($meal, $journey->fresh()->meal_type);
     }
 
     public function test_a_request_cannot_be_recommended_to_someone_off_the_approver_list(): void
@@ -235,33 +237,31 @@ class ProtocolRequestWorkflowTest extends TestCase
 
         $login = new User();
         $login->user_id = $employee->pk_old;
+        $login->user_category = 'E';
 
         $this->assertSame((string) $employee->pk, (string) app(ProtocolDirectory::class)->employeeFor($login)?->pk);
     }
 
-    /** F-024: the vehicle dropdown offers active, undeleted vehicles; edit keeps the saved one */
-    public function test_the_vehicle_dropdown_offers_only_active_vehicles_and_keeps_the_saved_one_on_edit(): void
+    /** Vehicle requests offer active vehicle types and keep the saved type available on edit. */
+    public function test_the_vehicle_type_dropdown_offers_active_types_and_keeps_the_saved_type_on_edit(): void
     {
         $owner = $this->plainEmployee();
-        $active = $this->seedVehicle('Active Test Car', 1);
-        $inactive = $this->seedVehicle('Inactive Test Car', 0);
-        $deleted = $this->seedVehicle('Deleted Test Car', 0, now());
+        $active = $this->seedVehicleType('Active Test Type', 1);
+        $inactive = $this->seedVehicleType('Inactive Test Type', 0);
 
-        $offered = $this->actingAs($owner)->get(route('protocol.requests.create'))->assertOk()->viewData('vehicles');
+        $offered = $this->actingAs($owner)->get(route('protocol.requests.create'))->assertOk()->viewData('vehicleTypes');
         $this->assertArrayHasKey($active, $offered->all());
         $this->assertArrayNotHasKey($inactive, $offered->all());
-        $this->assertArrayNotHasKey($deleted, $offered->all());
 
-        // A pending vehicle request whose vehicle has since been made inactive
-        $pass = VehiclePassRequest::create(['vehicle_type' => (string) $inactive, 'one_way_booking' => false, 'payment_will_be_done_by' => 'Myself']);
+        // A pending vehicle request whose type has since been made inactive.
+        $pass = VehiclePassRequest::create(['vehicle_type_id' => $inactive, 'one_way_booking' => false, 'payment_will_be_done_by' => 'Myself']);
         $request = $this->seedRequest($owner, ProtocolRequest::STATUS_PENDING, null, [
             'request_type' => 'vehicle', 'requestable_id' => $pass->id, 'requestable_type' => VehiclePassRequest::class,
         ]);
 
-        $onEdit = $this->actingAs($owner)->get(route('protocol.requests.edit', $request))->assertOk()->viewData('vehicles');
+        $onEdit = $this->actingAs($owner)->get(route('protocol.requests.edit', $request))->assertOk()->viewData('vehicleTypes');
         $this->assertArrayHasKey($inactive, $onEdit->all());
         $this->assertArrayHasKey($active, $onEdit->all());
-        $this->assertArrayNotHasKey($deleted, $onEdit->all());
     }
 
     /**
@@ -339,7 +339,7 @@ class ProtocolRequestWorkflowTest extends TestCase
             'types' => ['ticket'],
             'purpose' => 'Official',
             'escort_required' => 'no',
-            'guests' => [['guest_name' => 'Numbering Guest', 'sex' => 'Male', 'mobile_no' => '9876543210']],
+            'guests' => [['salutation' => 'Mr.', 'guest_name' => 'Numbering Guest', 'sex' => 'Male', 'mobile_no' => '9876543210']],
             'ticket' => ['journeys' => [[
                 'origin' => 'Delhi', 'destination' => 'Dehradun', 'ticket_type' => 'Rail',
                 'date_of_journey' => now()->addDay()->toDateString(),
@@ -348,17 +348,11 @@ class ProtocolRequestWorkflowTest extends TestCase
         ]);
     }
 
-    private function seedVehicle(string $name, int $status, $deletedAt = null): int
+    private function seedVehicleType(string $name, int $status): int
     {
-        $unique = uniqid('T', true);
-
-        return (int) DB::table('protocol_vehicle_masters')->insertGetId([
-            'vehicle_name' => $name, 'vehicle_number' => $unique, 'manufacturer' => 'Test', 'engine_number' => $unique,
-            'chassis_number' => $unique, 'model' => 'Test', 'current_reading' => 0, 'fuel_type' => 'Petrol',
-            'vehicle_type' => 'Car', 'capacity' => 4, 'status' => $status, 'maintained_by' => 'Test',
-            'registration_number' => $unique, 'country_id' => 1, 'state_id' => 1, 'city_id' => 1, 'driver_id' => '1',
-            'registration_authority' => 'Test', 'validity_years' => 1, 'purchase_type' => 'purchase', 'has_insurance' => 0,
-            'deleted_at' => $deletedAt, 'created_at' => now(), 'updated_at' => now(),
+        return (int) DB::table('vehicle_types')->insertGetId([
+            'name' => $name . ' ' . uniqid(),
+            'status' => $status,
         ]);
     }
 

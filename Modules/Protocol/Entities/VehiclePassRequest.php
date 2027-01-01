@@ -14,12 +14,15 @@ class VehiclePassRequest extends Model
 
     protected $fillable = [
         'vehicle_type',
+        'vehicle_type_id',
         'one_way_booking',
+        'is_daily_booking',
         'payment_will_be_done_by',
     ];
 
     protected $casts = [
         'one_way_booking' => 'boolean',
+        'is_daily_booking' => 'boolean',
     ];
 
     public function protocolRequest(): MorphOne
@@ -33,9 +36,14 @@ class VehiclePassRequest extends Model
         return $this->hasMany(VehicleLeg::class, 'vehicle_pass_id')->orderBy('sort_order');
     }
 
-    /** vehicle_type holds the protocol_vehicle_masters id the employee picked on the form */
+    /** Legacy relation for vehicle requests that were created before vehicle types were managed separately. */
     public function vehicle(): BelongsTo
     {
         return $this->belongsTo(Vehicle::class, 'vehicle_type');
+    }
+
+    public function vehicleType(): BelongsTo
+    {
+        return $this->belongsTo(VehicleType::class, 'vehicle_type_id');
     }
 }

@@ -22,7 +22,7 @@
 
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
       @include('protocol::partials.type-tabs', ['tabs' => $pageData['tabs']])
-      @if (request('status') === 'recommended')
+      @if (request('status') === 'recommended' && auth()->user()->can('protocol.protocol_requests'))
         {{-- status=all: without it a Protocol Approver would land back on recommended --}}
         <a href="{{ route('protocol.requests.all', ['status' => 'all']) }}" class="btn programme-dt-btn-columns border-0 text-primary">
           <i class="bi bi-collection" aria-hidden="true"></i><span>View all requests</span>
@@ -43,6 +43,11 @@
         <div class="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3 mb-4 programme-dt-toolbar">
           
           <div class="d-flex flex-wrap align-items-center gap-2 ms-lg-auto">
+            @can('protocol.employee_bill_report')
+              <a href="{{ route('protocol.employee-bill-report.index') }}" class="btn btn-outline-primary">
+                <i class="bi bi-file-earmark-pdf me-1" aria-hidden="true"></i> Employee Bill Report
+              </a>
+            @endcan
             <select id="all-requests-status-filter" class="form-select w-auto" aria-label="Filter by status">
               <option value="" {{ in_array(request('status'), array_keys(config('protocol.statuses', [])), true) ? '' : 'selected' }}>All statuses</option>
               @foreach (config('protocol.statuses', []) as $status => $label)
@@ -53,7 +58,7 @@
           </div>
         </div>
 
-        {{-- Fetches from the route that rendered the page: recommended-booking holders cannot reach requests.all --}}
+        {{-- Fetches from the route that rendered the page, so Recommended Bookings stays locked to recommended --}}
         <div class="programme-dt-panel">
           <div class="table-responsive">
             <x-data-table.table

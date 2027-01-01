@@ -321,29 +321,41 @@ class ProtocolRequest extends Model
     /**
      * Called once, right after creation, to record the "Raised" log entry.
      */
-    public function logRaised(): void
+    public function logRaised(?int $actorEmployeeId = null): void
     {
         $this->logs()->create([
             'action' => 'raised',
-            'action_by_id' => $this->employee_id,
-            'action_by_role' => 'Employee',
+            ...$this->logActor($actorEmployeeId),
             'remarks' => null,
             'action_at' => $this->created_at ?? now(),
         ]);
     }
 
     /**
-     * Records an employee edit on the timeline.
+     * Records an edit on the timeline.
      */
-    public function logUpdated(?string $remarks = null): void
+    public function logUpdated(?string $remarks = null, ?int $actorEmployeeId = null): void
     {
         $this->logs()->create([
             'action' => 'updated',
-            'action_by_id' => $this->employee_id,
-            'action_by_role' => 'Employee',
+            ...$this->logActor($actorEmployeeId),
             'remarks' => $remarks,
             'action_at' => now(),
         ]);
+    }
+
+    /**
+     * Who a raise or edit is logged under: the acting employee, as Protocol Staff when they
+     * act for someone else (daily bookings). Without an actor it is the named employee.
+     */
+    private function logActor(?int $actorEmployeeId): array
+    {
+        $actsForAnother = $actorEmployeeId !== null && $actorEmployeeId !== (int) $this->employee_id;
+
+        return [
+            'action_by_id' => $actorEmployeeId ?? $this->employee_id,
+            'action_by_role' => $actsForAnother ? 'Protocol Staff' : 'Employee',
+        ];
     }
 
     /*
@@ -386,7 +398,7 @@ class ProtocolRequest extends Model
     /**
      * Eager-load the polymorphic `requestable` together with the nested
      * relation that only exists on some of its possible morph targets
-     * (VehiclePassRequest::legs / vehicle, GuestHouseRequest::assignedGuestHouse / assignedRooms,
+     * (VehiclePassRequest::legs / vehicle / vehicleType, GuestHouseRequest::assignedGuestHouse / assignedRooms / caretaker,
      * and TicketRequest::journeys). Plain dot-notation eager loading (`with('requestable.legs')`)
      * does not work reliably across a MorphTo when only some target
      * classes define the relation, so this uses morphWith() instead.
@@ -395,8 +407,8 @@ class ProtocolRequest extends Model
     {
         return static::with(['requestable' => function ($morphTo) {
             $morphTo->morphWith([
-                GuestHouseRequest::class => ['assignedGuestHouse', 'assignedRooms'],
-                VehiclePassRequest::class => ['legs', 'vehicle'],
+                GuestHouseRequest::class => ['assignedGuestHouse', 'assignedRooms', 'caretaker'],
+                VehiclePassRequest::class => ['legs', 'vehicle', 'vehicleType'],
                 TicketRequest::class => ['journeys'],
             ]);
         }]);
@@ -411,8 +423,8 @@ class ProtocolRequest extends Model
     {
         return $this->load(['requestable' => function ($morphTo) {
             $morphTo->morphWith([
-                GuestHouseRequest::class => ['assignedGuestHouse', 'assignedRooms'],
-                VehiclePassRequest::class => ['legs', 'vehicle'],
+                GuestHouseRequest::class => ['assignedGuestHouse', 'assignedRooms', 'caretaker'],
+                VehiclePassRequest::class => ['legs', 'vehicle', 'vehicleType'],
                 TicketRequest::class => ['journeys'],
             ]);
         }]);

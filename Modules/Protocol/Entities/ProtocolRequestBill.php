@@ -12,8 +12,6 @@ class ProtocolRequestBill extends Model
     protected $fillable = [
         'protocol_request_id',
         'request_type',
-        'meter_start',
-        'meter_end',
         'total_km',
         'rate_per_km',
         'stay_date_from',
@@ -27,8 +25,6 @@ class ProtocolRequestBill extends Model
     ];
 
     protected $casts = [
-        'meter_start' => 'decimal:2',
-        'meter_end' => 'decimal:2',
         'total_km' => 'decimal:2',
         'rate_per_km' => 'decimal:2',
         'stay_date_from' => 'date',
