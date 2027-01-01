@@ -138,7 +138,8 @@ class DutyPayService
 
         return DB::table('coe_duty_rates as r')
             ->leftJoin('coe_duty_rates as n', 'n.pk', '=', 'r.replaced_by_pk')
-            ->leftJoin('user_credentials as uc', 'uc.pk', '=', 'n.created_by')
+            // who replaced it; a Deactivated rate: who deactivated it
+            ->leftJoin('user_credentials as uc', 'uc.pk', '=', DB::raw('COALESCE(n.created_by, r.modified_by)'))
             ->where('r.status', $status)
             ->whereIn('r.duty_role', array_keys(self::roles()))
             ->when($role, fn ($q) => $q->where('r.duty_role', $role))
@@ -197,9 +198,10 @@ class DutyPayService
     }
 
     /**
-     * Save a rate. Edit of the Active rate with the same rate and effective date changes it in place
-     * (pay basis, remarks); otherwise the new rate becomes Active and the role's old one
-     * is Archived (it keeps pricing duties dated before the new effective date).
+     * Save a rate. The Active rate with the same effective date, rate and pay basis only gets its
+     * remarks changed; otherwise the new rate becomes Active and the role's old one is Archived, so it
+     * shows in the history (it keeps pricing duties dated before the new effective date; with the same
+     * effective date, a correction, it prices nothing any more).
      *
      * @param  array{pk?: int|null, duty_role: string, rate: numeric, pay_basis: string, effective_from: string, remarks?: string|null}  $in
      */
@@ -225,14 +227,15 @@ class DutyPayService
                 'remarks' => trim((string) ($in['remarks'] ?? '')) ?: null,
             ];
 
-            // Same effective date = a correction of the current rate (rate, basis, remarks), kept in place.
-            if ($current && $current->effective_from === $from) {
+            // Only the remarks changed: kept in place, nothing for the history.
+            if ($current && $current->effective_from === $from
+                && round((float) $current->rate, 2) === $values['rate'] && $current->pay_basis === $values['pay_basis']) {
                 DB::table('coe_duty_rates')->where('pk', $current->pk)
                     ->update($values + ['modified_by' => $userPk, 'modified_date' => $now]);
 
                 return $current->pk;
             }
-            if ($current && $from <= $current->effective_from) {
+            if ($current && $from < $current->effective_from) {
                 throw ValidationException::withMessages(['effective_from' => 'A new rate must take effect after the current rate ('
                     .Carbon::parse($current->effective_from)->format('d M Y').'). To correct the current rate, keep its effective date.']);
             }
@@ -266,9 +269,31 @@ class DutyPayService
     }
 
     /**
+     * Activate a Deactivated rate again: the same rate is saved anew from its own effective date (also for
+     * duties notified while it was off), and the deactivated row stays, so the history keeps it. Only while
+     * the role has no Active rate.
+     */
+    public function activate(int $pk, ?int $userPk): object
+    {
+        return DB::transaction(function () use ($pk, $userPk) {
+            $old = DB::table('coe_duty_rates')->where('pk', $pk)->where('status', self::STATUS_DEACTIVATED)->lockForUpdate()->first();
+            if (! $old) {
+                throw ValidationException::withMessages(['rate' => 'Only a deactivated rate can be activated.']);
+            }
+            if (DB::table('coe_duty_rates')->where('duty_role', $old->duty_role)->where('status', self::STATUS_ACTIVE)->lockForUpdate()->exists()) {
+                throw ValidationException::withMessages(['rate' => self::roleLabel($old->duty_role)
+                    .' already has an active rate. Deactivate it first, or use Edit to change it.']);
+            }
+
+            return $this->saveRate((array) $old, $userPk);
+        });
+    }
+
+    /**
      * The rate row pricing $role on $date (Y-m-d), or null: the latest effective_from on or before the
      * date. A Deactivated rate still prices dates before the day it was deactivated, and nothing after
-     * (an older Archived rate does not come back).
+     * (an older Archived rate does not come back); a rate saved after the deactivation does, also with
+     * an earlier effective date.
      */
     public function rateOn(string $role, ?string $date): ?object
     {
@@ -278,14 +303,22 @@ class DutyPayService
                 ->groupBy('duty_role')->all();
         }
         $date ??= now()->toDateString();
-        $rate = collect($this->priced[$role] ?? [])->first(fn ($r) => $r->effective_from <= $date);
+        $after = 0;   // pk of a rate deactivated by then: only rates saved after it count
+        foreach ($this->priced[$role] ?? [] as $rate) {
+            if ($rate->effective_from > $date || $rate->pk < $after) {
+                continue;
+            }
+            if ((int) $rate->status === self::STATUS_DEACTIVATED
+                && $date >= substr((string) ($rate->modified_date ?? $rate->created_date), 0, 10)) {
+                $after = (int) $rate->pk;
 
-        if ($rate && (int) $rate->status === self::STATUS_DEACTIVATED
-            && $date >= substr((string) ($rate->modified_date ?? $rate->created_date), 0, 10)) {
-            return null;
+                continue;
+            }
+
+            return $rate;
         }
 
-        return $rate;
+        return null;
     }
 
     /* ───────────────────────── Rules ───────────────────────── */

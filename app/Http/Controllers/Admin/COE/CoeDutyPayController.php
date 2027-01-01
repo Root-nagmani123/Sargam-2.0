@@ -42,21 +42,23 @@ class CoeDutyPayController extends Controller
         }
         $role = array_key_exists((string) $request->query('role'), DutyPayService::roles()) ? (string) $request->query('role') : null;
 
-        // Each list read once: the tab counts and the history reuse them.
+        // Each list read once. The Archived tab holds the archived and the deactivated rates (the Status
+        // filter's Deactivated narrows it); the same rows are the revision history, newest change first.
         $active = $this->pay->rates(DutyPayService::STATUS_ACTIVE);
-        $archived = $this->pay->rates(DutyPayService::STATUS_ARCHIVED);
-        $shown = match (true) {
-            $role !== null => $this->pay->rates($status, $role),
-            $status === DutyPayService::STATUS_ACTIVE => $active,
-            $status === DutyPayService::STATUS_ARCHIVED => $archived,
-            default => $this->pay->rates($status),
+        $deactivated = $this->pay->rates(DutyPayService::STATUS_DEACTIVATED);
+        $past = $this->pay->rates(DutyPayService::STATUS_ARCHIVED)->concat($deactivated)->sortByDesc('modified_date')->values();
+        $shown = match ($status) {
+            DutyPayService::STATUS_ACTIVE => $active,
+            DutyPayService::STATUS_DEACTIVATED => $deactivated,
+            default => $past,
         };
 
         return $this->page('settings', [
             'status' => $status, 'role' => $role,
-            'rates' => $shown,
-            'counts' => [DutyPayService::STATUS_ACTIVE => $active->count(), DutyPayService::STATUS_ARCHIVED => $archived->count()],
-            'history' => $archived,
+            'rates' => $role !== null ? $shown->where('duty_role', $role)->values() : $shown,
+            'counts' => [DutyPayService::STATUS_ACTIVE => $active->count(), DutyPayService::STATUS_ARCHIVED => $past->count()],
+            'activeRoles' => $active->pluck('rate', 'duty_role')->all(),
+            'history' => $past,
             'rules' => $this->pay->rules(),
             'applicable' => $this->pay->applicableTo(),
         ]);
@@ -84,6 +86,14 @@ class CoeDutyPayController extends Controller
         Log::info('COE duty rate deactivated', ['by' => Auth::id(), 'pk' => $rate]);
 
         return response()->json(['ok' => true, 'message' => 'Rate deactivated.']);
+    }
+
+    public function activateRate(int $rate)
+    {
+        $row = $this->pay->activate($rate, Auth::id());
+        Log::info('COE duty rate activated', ['by' => Auth::id(), 'from_pk' => $rate, 'pk' => $row->pk, 'role' => $row->duty_role, 'rate' => $row->rate]);
+
+        return response()->json(['ok' => true, 'message' => DutyPayService::roleLabel($row->duty_role).' rate activated.']);
     }
 
     public function saveRules(Request $request)

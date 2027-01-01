@@ -71,6 +71,17 @@
                                             data-dp-rate data-rate-json="{{ json_encode(['role' => $r->duty_role, 'rate' => (float) $r->rate, 'basis' => $r->pay_basis, 'from' => $r->effective_from, 'remarks' => $r->remarks]) }}">Edit</button>
                                     <button type="button" class="btn btn-link p-0 text-danger text-decoration-none"
                                             data-dp-deactivate="{{ route('admin.coe.duty-pay.rates.deactivate', $r->pk) }}" data-role="{{ $r->role['label'] }}">Deactivate</button>
+                                @elseif ((int) $r->status === DP::STATUS_DEACTIVATED)
+                                    @if (isset($activeRoles[$r->duty_role]))
+                                        <span title="{{ $r->role['label'] }} already has an active rate (Rs. {{ $rs($activeRoles[$r->duty_role]) }}). Deactivate it first, or use Edit to change it.">
+                                            <button type="button" class="btn btn-link p-0 text-decoration-none" disabled>Activate</button>
+                                        </span>
+                                        <span class="d-block small text-muted">Rs. {{ $rs($activeRoles[$r->duty_role]) }} is active</span>
+                                    @else
+                                        <button type="button" class="btn btn-link p-0 text-decoration-none" style="color: var(--coe-brand)"
+                                                data-dp-activate="{{ route('admin.coe.duty-pay.rates.activate', $r->pk) }}"
+                                                data-text="{{ $r->role['label'] }}: Rs. {{ $rs($r->rate) }} applies again to duties notified from {{ \Carbon\Carbon::parse($r->effective_from)->format('d M Y') }}, including those notified while it was deactivated.">Activate</button>
+                                    @endif
                                 @else
                                     —
                                 @endif
@@ -116,15 +127,17 @@
         </div>
         <div class="col-lg-6">
             <section class="rep-card h-100 mb-0">
-                <div class="rep-preview-head"><h2>Rate revision history (Archived)</h2></div>
+                <div class="rep-preview-head"><h2>Rate revision history</h2></div>
                 <table class="rep-grid-table mb-2">
                     <thead><tr><th>Duty Role</th><th>Old → New (Rs.)</th><th>Effective</th><th>Approved By</th></tr></thead>
                     <tbody>
                         @forelse ($history as $h)
                             <tr>
                                 <td><span class="rep-role rep-role--{{ $h->role['css'] }}">{{ $h->role['label'] }}</span></td>
-                                <td>{{ $rs($h->rate) }} → {{ $h->new_rate !== null ? $rs($h->new_rate) : '—' }}</td>
-                                <td>{{ $h->new_from ? \Carbon\Carbon::parse($h->new_from)->format('d M Y') : '—' }}</td>
+                                @php($off = (int) $h->status === DP::STATUS_DEACTIVATED)
+                                @php($since = $off ? $h->modified_date : $h->new_from)
+                                <td>{{ $rs($h->rate) }} → {{ $off ? 'Deactivated' : ($h->new_rate !== null ? $rs($h->new_rate) : '—') }}</td>
+                                <td>{{ $since ? \Carbon\Carbon::parse($since)->format('d M Y') : '—' }}</td>
                                 <td>{{ $h->approved_by ?: '—' }}</td>
                             </tr>
                         @empty
@@ -235,6 +248,15 @@
             syncBasis(false);
             if (r) basis.value = r.basis;
             modal.show();
+            return;
+        }
+        var on = e.target.closest('[data-dp-activate]');
+        if (on) {
+            e.preventDefault();
+            var start = function () { dpPost(on.dataset.dpActivate).then(dpDone).catch(dpFail); };
+            window.Swal ? Swal.fire({ icon: 'question', title: 'Activate rate?', text: on.dataset.text, showCancelButton: true, confirmButtonText: 'Activate' })
+                .then(function (r) { if (r.isConfirmed) start(); })
+                : (confirm('Activate this rate?') && start());
             return;
         }
         var off = e.target.closest('[data-dp-deactivate]');

@@ -44,6 +44,17 @@ Each COE change gets a line here; the details live in its section below.
   the page handles itself is named in `keep`. Generate, Import and Map Seating Plan still reload plainly (the new rows may
   be outside the filter). Also Venue Allocation's **Course Name** filter matched nothing (the cell reads
   "FC-101 2026 (2026)"): it now reads `data-va-course`. View / JS only. Checked in headless Chrome.
+- **2027-01-01: Duty Pay rates: every change is in the history; an Active rate is no longer hidden by a deactivated
+  one.** Tester. A changed rate / pay basis with the **same effective date** now archives the old rate (it was
+  overwritten, so the history showed nothing); only changed remarks stay in place. Rate revision history also lists
+  deactivations ("700 → Deactivated", the day, who), newest first. `DutyPayService::rateOn()`: a deactivated rate with a
+  later effective date made a rate saved after it read "No rate"; now a rate saved after the deactivation applies.
+  A deactivated rate has **Activate** (the Archived tab lists and counts deactivated rates too; `rates.activate`, `DutyPayService::activate()`), only while its
+  role has no Active rate: the same rate is saved anew from its own effective date, the deactivated row stays as history.
+  Changes overwritten before this cannot be shown (only in `laravel.log`, "COE duty rate saved"). No migration. Tests:
+  `CoeDutyPayPagesTest::test_a_new_rate_archives_the_old_one_and_shows_in_the_history`,
+  `test_a_rate_saved_after_a_deactivation_applies_from_its_own_earlier_date`,
+  `test_a_deactivated_rate_can_be_activated_again_while_the_role_has_no_active_rate`.
 
 - **2027-01-01: A re-exam starts with no component approved by the CC.** Tester: on a re-exam the CC saw
   "1 of 1 components approved" and no date inputs. Create Re-exam copied the main drive's `cc_approved_at` /
@@ -62,7 +73,7 @@ Each COE change gets a line here; the details live in its section below.
     so a role added there shows in the rate dropdown, filters and reports with no Duty Pay change. Plus **one** extra
     role, **Evaluation (answer sheets)** (per script, every subject; Hindi evaluation dropped 2026-12-31), on while
     `DutyPayService::WITH_EVALUATION = true` (false = Venue Allocation's roles only; saved rates kept). One Active per role; a new rate (effective after the current one) archives the old, which
-    keeps pricing duties dated before it; same effective date = the current rate corrected in place (any rate). Deactivate: no rate from that day
+    keeps pricing duties dated before it; same effective date = a correction, the old rate archived (2027-01-01). Deactivate: no rate from that day
     (duties price 0, flagged); earlier duties keep it. **Applicable to is read-only**, read from Venue Allocation's `INVIGILATOR_ROLES` (now public; Chief = its employee groups, Assistant / MTS = its designations; evaluation = the evaluating faculty; `DutyPayService::applicableTo()`), not picked per rate (`designation_pks` left unused) and no filter.
   - **Payment rules** (`coe_duty_pay_rules`, saved on change): only "Pay only completed sessions" changes an
     amount (else a "Per session (all notified)" rate pays upcoming sessions too); the others are stored only.

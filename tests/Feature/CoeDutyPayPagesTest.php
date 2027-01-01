@@ -182,14 +182,22 @@ class CoeDutyPayPagesTest extends TestCase
         $this->actingAs($this->user)->get(route('admin.coe.duty-pay.settings'))
             ->assertSee('Active (1)')->assertSee('Archived (1)')->assertSeeInOrder(['Rate revision history', 'Chief Invigilator', '250 → 300', '01 Oct 2026']);
 
-        // The same effective date corrects the current rate in place (no new row, nothing archived).
+        // The same effective date corrects the current rate; the old one goes to the history (2027-01-01).
         $rows = DB::table('coe_duty_rates')->where('duty_role', 'chief')->count();
         $this->actingAs($this->user)->postJson(route('admin.coe.duty-pay.rates.store'), [
             'duty_role' => 'chief', 'rate' => 310,
             'pay_basis' => 'session_completed', 'effective_from' => '2026-10-01',
         ])->assertOk();
         $this->assertSame(310.0, (float) (new DutyPayService)->rateOn('chief', '2026-10-01')->rate);
-        $this->assertSame($rows, DB::table('coe_duty_rates')->where('duty_role', 'chief')->count(), 'corrected, not added');
+        $this->assertSame($rows + 1, DB::table('coe_duty_rates')->where('duty_role', 'chief')->count(), 'the old rate is kept, archived');
+        $this->actingAs($this->user)->get(route('admin.coe.duty-pay.settings'))->assertSee('Active (1)')->assertSee('Archived (2)')
+            ->assertSee('300 → 310')->assertSee('250 → 300');
+        // Only the remarks changed: in place.
+        $this->actingAs($this->user)->postJson(route('admin.coe.duty-pay.rates.store'), [
+            'duty_role' => 'chief', 'rate' => 310,
+            'pay_basis' => 'session_completed', 'effective_from' => '2026-10-01', 'remarks' => 'O.O. 2/2026',
+        ])->assertOk();
+        $this->assertSame($rows + 1, DB::table('coe_duty_rates')->where('duty_role', 'chief')->count());
 
         // A revision must take effect after the current rate; a script basis does not fit an invigilator.
         $this->actingAs($this->user)->postJson(route('admin.coe.duty-pay.rates.store'), [
@@ -207,6 +215,43 @@ class CoeDutyPayPagesTest extends TestCase
         $fresh = app(DutyPayService::class);
         $this->assertSame(310.0, (float) $fresh->rateOn('chief', now()->subDay()->toDateString())->rate, 'before the deactivation it still prices');
         $this->assertNull($fresh->rateOn('chief', now()->toDateString()), 'from the deactivation day, no rate (the archived 250 does not come back)');
+        $this->actingAs($this->user)->get(route('admin.coe.duty-pay.settings'))->assertSee('310 → Deactivated');
+    }
+
+    public function test_a_deactivated_rate_can_be_activated_again_while_the_role_has_no_active_rate(): void
+    {
+        $this->grant();
+        $this->rate('chief', 700, '2026-10-01');
+        $old = DB::table('coe_duty_rates')->where('duty_role', 'chief')->value('pk');
+        $this->actingAs($this->user);
+        $activate = fn () => $this->postJson(route('admin.coe.duty-pay.rates.activate', $old));
+        $tab = fn () => $this->get(route('admin.coe.duty-pay.settings', ['status' => DutyPayService::STATUS_ARCHIVED]))->assertOk();
+
+        $activate()->assertStatus(422);   // it is active
+        $this->postJson(route('admin.coe.duty-pay.rates.deactivate', $old))->assertOk();
+        $this->assertNull((new DutyPayService)->rateOn('chief', now()->toDateString()));
+        $tab()->assertSee('Archived (1)')->assertDontSee('Deactivated (')->assertSee(route('admin.coe.duty-pay.rates.activate', $old));
+
+        $activate()->assertOk()->assertJsonPath('message', 'Chief Invigilator rate activated.');
+        $this->assertSame(700.0, (float) (new DutyPayService)->rateOn('chief', now()->toDateString())->rate);
+        $this->assertSame(1, DB::table('coe_duty_rates')->where('duty_role', 'chief')->where('status', DutyPayService::STATUS_ACTIVE)->count());
+        // The history keeps the deactivation; with an active rate there is nothing to activate.
+        $tab()->assertSee('700 → Deactivated')->assertDontSee(route('admin.coe.duty-pay.rates.activate', $old));
+        $activate()->assertStatus(422)->assertJsonPath('message', fn ($m) => str_contains($m, 'already has an active rate'));
+    }
+
+    /** Tester 2027-01-01: Settings showed an Active rate, the report "No rate". */
+    public function test_a_rate_saved_after_a_deactivation_applies_from_its_own_earlier_date(): void
+    {
+        $save = fn (float $rate, string $from) => (new DutyPayService)->saveRate([
+            'duty_role' => 'chief', 'rate' => $rate, 'pay_basis' => 'session_completed', 'effective_from' => $from], null);
+        $old = $save(700, '2026-12-01');
+        (new DutyPayService)->deactivate((int) $old->pk, null);
+        DB::table('coe_duty_rates')->where('pk', $old->pk)->update(['modified_date' => '2026-12-31 10:00:00']);
+        $save(750, '2026-10-01');
+
+        $rate = fn (string $day) => (float) (new DutyPayService)->rateOn('chief', $day)?->rate;
+        $this->assertSame([750.0, 700.0, 750.0, 750.0], array_map($rate, ['2026-11-15', '2026-12-30', '2026-12-31', '2027-01-05']));
     }
 
     public function test_the_duty_report_prices_completed_sessions_at_the_rate_notified(): void

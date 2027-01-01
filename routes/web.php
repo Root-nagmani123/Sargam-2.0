@@ -2604,6 +2604,7 @@ Route::middleware(['auth'])->prefix('admin/coe')->name('admin.coe.')->group(func
             Route::get('settings', 'settings')->name('settings');
             Route::post('settings/rates', 'storeRate')->middleware('throttle:30,1')->name('rates.store');
             Route::post('settings/rates/{rate}/deactivate', 'deactivateRate')->whereNumber('rate')->middleware('throttle:30,1')->name('rates.deactivate');
+            Route::post('settings/rates/{rate}/activate', 'activateRate')->whereNumber('rate')->middleware('throttle:30,1')->name('rates.activate');
             Route::post('settings/rules', 'saveRules')->middleware('throttle:30,1')->name('rules.save');
             Route::get('invigilation-duty', 'invigilationDuty')->name('invigilation-duty');
             Route::post('invigilation-duty/payment-status', 'paymentStatus')->middleware('throttle:30,1')->name('payment-status');
