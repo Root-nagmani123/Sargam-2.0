@@ -8,6 +8,17 @@ method names to find code; line numbers drift.
 
 Each COE change gets a line here; the details live in its section below.
 
+- **2027-01-01: One Director Assessment drive per course; no Passing Marks on its pages.** Asked by the user ("1 course ke
+  liye ek hi director assessment"). Create / Edit Examination Drive refuse (422, naming the drive there is) a second one on a
+  course, whatever the first one's status (Draft … Closed); a wrong one not yet with the CC is deleted first. Two saves at once
+  cannot both pass (course row locked): `ExaminationDriveController::assertOnlyDirectorDrive()`. Re-exam drives are not
+  counted. Inside the drive several subjects stay allowed, each with its own Director row (decided). Courses that already had
+  several keep them ("Rehne do"; each can still be edited): their FC / Phase marksheets wait for every one of them and add
+  them all (`MarksheetService::directorOf()`). Passing Marks are gone from a Director drive's setup page, CC Approve / View
+  window, Coordinates & Components and their Download / Print (`driveViewModel()` `shows_passing`); other drives, and a
+  Director re-exam made before, show them as before. No migration. Tests: `CoeDirectorDriveSetupFlowTest::test_a_course_gets_only_one_director_drive`,
+  `test_a_deleted_director_drive_makes_room_for_a_new_one`, `test_a_director_drive_shows_no_passing_marks`.
+
 - **2027-01-01: A Director Assessment drive has no Pass / Fail and no re-exam.** Tester: an OT with Presentation
   53 / 100 and Director's Assessment 34 / 100 was FAIL on Merit & Ranking, yet not on the re-exam list. Decided: such a
   drive has marks, a total and a rank only, its faculty components included (replaces the re-exam rule of 2026-12-01).
@@ -1816,7 +1827,8 @@ Masters (type, term, component, building/floor/room, subject max marks,
   must sit inside the course dates (`course_master.start_year` holds the start date);
   faculty must be active **internal** (`faculty_type = 1`); `update` replaces all faculty
   maps (so map ids change) and is refused when Closed / CC-pending / CC-approved.
-  `phase` is written from `academic_session`.
+  `phase` is written from `academic_session`. **One Director Assessment drive per course**
+  (2027-01-01, `assertOnlyDirectorDrive()`).
 - **Faculty** (`facultyIndex`, `facultySetup`, `saveComponents`, `assignFaculty`): never
   sees Draft drives; a mapped faculty sees only their subjects. Save rules:
     - `passing_marks` is forced to the drive service's active **Service Passing Marks**.

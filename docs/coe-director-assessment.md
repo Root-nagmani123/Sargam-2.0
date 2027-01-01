@@ -71,8 +71,8 @@ the Director row above.
      Assessment".
    - Component Master: the faculty components (Discipline, Journaling, …) and one whose name
      contains **"Director"**, e.g. "Director's Overall".
-2. **Admin**, Examination Drive: a drive with that exam type. There is **no Subject and Faculty
-   Mapping** for it (2026-11-29): the form hides it, the server neither asks for nor keeps one.
+2. **Admin**, Examination Drive: a drive with that exam type, **one per course** (2027-01-01, see
+   below). There is **no Subject and Faculty Mapping** for it (2026-11-29): the form hides it, the server neither asks for nor keeps one.
    Once the drive is **Active** (created Active, or released from Draft), every Training Section
    user (holder of `coe_evaluation_marks`) gets a bell "Director Assessment Drive to Set Up"
    (type `exam_drive`, module `ExaminationDrive`, opens the setup page).
@@ -98,6 +98,27 @@ the Director row above.
    Section on a Director drive). Admins are not locked. Faculty given a component enter its
    marks on Result Entry (their OTs only, by the codes assigned).
 5. The course has roll numbers / Unique Participant Codes. They give the OT list.
+
+### One per course (2027-01-01)
+
+A course gets one Director Assessment drive. Create / Edit Examination Drive refuse a second one:
+"This course already has a Director Assessment drive: “<name>” (<status>). A course can have only one."
+(`ExaminationDriveController::assertOnlyDirectorDrive()`, inside the save with the course row locked, so
+two saves at once cannot both pass).
+
+- Every status counts, Draft to Closed, and every exam type named "Director…". Re-exam drives do not.
+- Made by mistake: delete it, then create the new one. Once it is with the CC or approved it cannot be
+  deleted or edited, as any drive.
+- Another drive cannot be edited into a second one (exam type or course changed). The setup page never
+  changes a drive's kind (`setupExamTypes()`).
+- **Inside the drive** the Training Section may still set up several subjects. Each has its own Director
+  row (out of 100), and all of them count in the total.
+- **Courses that had several before keep them**, and each can still be edited. Their FC / Phase-I /
+  Phase-II marksheets wait until the OT's assessment is final on every one of them, then add them all to
+  the Grand Total (`MarksheetService::directorOf()`).
+
+Tests: `CoeDirectorDriveSetupFlowTest::test_a_course_gets_only_one_director_drive`,
+`test_a_deleted_director_drive_makes_room_for_a_new_one`.
 
 ## Flow
 
@@ -223,6 +244,9 @@ be sat again.
 - **FC / Phase-I / Phase-II marksheets:** the course's Director's Assessment is added to the Grand
   Total only. Result and "*" are the subject drive's. An OT's marksheet still waits for their
   Director's Assessment, as the total needs it.
+- **No Passing Marks** on the drive's setup page, the CC's Approve / View window, Coordinates &
+  Components and their Download / Print (`driveViewModel()` `shows_passing`). A re-exam made before keeps
+  its own.
 - **Published marksheets** stay as they were (snapshot).
 - **Re-exams made on a Director drive before** stay as they are and can be finished: setup, CC,
   Result Entry, re-exam result (own Pass / Fail on the faculty components), marksheet. No second one
@@ -234,7 +258,8 @@ be sat again.
 
 Tests: `CoeDirectorAssessmentFlowTest::test_a_director_drive_has_no_pass_or_fail_and_no_reexam`,
 `test_a_director_drives_old_reexam_stays_as_it_is`,
-`CoeMarksheetTemplateFlowTest::test_the_director_assessment_neither_fails_nor_stars_a_marksheet`.
+`CoeMarksheetTemplateFlowTest::test_the_director_assessment_neither_fails_nor_stars_a_marksheet`,
+`CoeDirectorDriveSetupFlowTest::test_a_director_drive_shows_no_passing_marks`.
 
 ## Data mapping (no new table or column)
 

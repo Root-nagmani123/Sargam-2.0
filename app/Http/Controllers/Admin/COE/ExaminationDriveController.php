@@ -147,7 +147,10 @@ class ExaminationDriveController extends Controller
         if ($director) {
             $data['mappings'] = [];
         }
-        $drive = DB::transaction(function () use ($data, $examTypePk, $termPk, $coursePk, $statusCode) {
+        $drive = DB::transaction(function () use ($data, $examTypePk, $termPk, $coursePk, $statusCode, $director) {
+            if ($director) {
+                $this->assertOnlyDirectorDrive((int) $coursePk);
+            }
             $drive = ExaminationDrive::create([
                 'drive_name'                 => $data['drive_name'],
                 'examination_type_master_pk' => $examTypePk,
@@ -250,7 +253,11 @@ class ExaminationDriveController extends Controller
             $data['mappings'] = [];
         }
         // service_master_pk is no longer written: an older drive keeps whatever it had.
-        DB::transaction(function () use ($drive, $data, $examTypePk, $termPk, $coursePk, $statusCode) {
+        DB::transaction(function () use ($drive, $data, $examTypePk, $termPk, $coursePk, $statusCode, $director, $wasDirector) {
+            // Asked only when it becomes the course's Director drive: a course that had several before keeps them.
+            if ($director && ! ($wasDirector && (int) $drive->course_master_pk === (int) $coursePk)) {
+                $this->assertOnlyDirectorDrive((int) $coursePk, (int) $drive->id);
+            }
             $drive->update([
                 'drive_name'                 => $data['drive_name'],
                 'examination_type_master_pk' => $examTypePk,
@@ -365,6 +372,26 @@ class ExaminationDriveController extends Controller
     private static function isDirectorDrive(ExaminationDrive $drive): bool
     {
         return ResultMarksService::isDirectorAssessment($drive);
+    }
+
+    /**
+     * One Director Assessment drive per course (2027-01-01): 422 when $coursePk already has one besides
+     * $self, whatever its status. Re-exam drives (made before, with its type) are not counted. Call it
+     * inside the save's transaction: the course row stays locked, so two saves at once cannot both pass.
+     */
+    private function assertOnlyDirectorDrive(int $coursePk, int $self = 0): void
+    {
+        CourseMaster::where('pk', $coursePk)->lockForUpdate()->value('pk');
+        $other = ReexamService::excludeFrom(ExaminationDrive::where('course_master_pk', $coursePk))
+            ->where('id', '<>', $self)
+            ->whereHas('examinationType', fn ($q) => $q->where('exam_type_name', 'like', '%director%'))
+            ->orderByDesc('id')->first();
+        if ($other) {
+            $name = filled($other->drive_name) ? trim($other->drive_name) : 'Examination Drive #' . $other->id;
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'exam_type' => "This course already has a Director Assessment drive: “{$name}” ({$other->progress()[0]}). A course can have only one.",
+            ]);
+        }
     }
 
     /**
@@ -1683,6 +1710,7 @@ class ExaminationDriveController extends Controller
                     'subject' => trim((string) ($map->subject->subject_name ?? '')) ?: '-',
                     'faculty' => trim((string) ($map->faculty->full_name ?? '')) ?: '-',
                 ])->values(),
+            'shows_passing' => $view['shows_passing'],
             'components' => collect($view['component_rows'])->map(fn ($row) => [
                 'id'            => $row['id'],
                 'cc_start'      => $row['cc_start'],
@@ -2020,16 +2048,19 @@ class ExaminationDriveController extends Controller
             'type'       => ['heading' => 'Exam Type', 'width' => '7%', 'value' => fn ($row) => $row['exam_type'] ?: '-'],
             'rolls'      => ['heading' => 'Roll Numbers Assigned', 'width' => '7%', 'align' => 'center', 'value' => fn ($row) => $codes($row['faculty_codes']) ?: '-'],
         ];
+        if (! $view['shows_passing']) {
+            unset($columns['pass']);
+        }
 
-        $filters = implode('  |  ', [
+        $filters = implode('  |  ', array_filter([
             'Drive: ' . $view['name'],
             'Course: ' . $view['course'],
             'Term: ' . $view['term'],
             'Academic Session: ' . $view['session'],
-            'Passing: 50% of max marks (Bhutan services 25%)',
+            $view['shows_passing'] ? 'Passing: 50% of max marks (Bhutan services 25%)' : null,
             'Drive Dates: ' . ($view['start_date'] ?? '-') . ' to ' . ($view['end_date'] ?? '-'),
             'Status: ' . $view['status'],
-        ]);
+        ]));
 
         return $this->renderMasterExport(
             strtolower($format),
@@ -2082,6 +2113,9 @@ class ExaminationDriveController extends Controller
             'mode'      => ['heading' => 'Exam Mode', 'width' => '6%', 'value' => fn ($row) => $row['exam_mode']],
             'type'      => ['heading' => 'Exam Type', 'width' => '6%', 'value' => fn ($row) => $row['exam_type'] ?: '-'],
         ];
+        if (! $view['shows_passing']) {
+            unset($columns['pass']);
+        }
 
         $filters = implode('  |  ', [
             'Drive: ' . $view['name'],
@@ -2490,6 +2524,9 @@ class ExaminationDriveController extends Controller
             'end_date'   => optional($drive->end_date)->format('d-m-Y'),
             'status'     => $drive->progress()[0],
             'archived'   => $drive->status === ExaminationDrive::STATUS_CLOSED,
+            // Passing Marks are shown: not on a Director Assessment drive, which has no Pass / Fail
+            // (2027-01-01); a re-exam of one, made before, keeps its own.
+            'shows_passing' => ! self::isDirectorDrive($drive) || ReexamService::isReexamDrive((int) $drive->id),
             'component_rows' => $maps->map(fn ($map) => [
                 // Stays the same on every save; an OMR component's sheets carry it as exam_id.
                 'id'             => (int) $map->id,

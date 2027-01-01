@@ -81,6 +81,10 @@ class CoeDirectorDriveSetupFlowTest extends TestCase
         DB::table('course_master')->where('pk', $this->coursePk)->update([
             'active_inactive' => 1, 'start_year' => now()->subYear()->toDateString(), 'end_date' => now()->addYears(3)->toDateString(),
         ]);
+        // A course has one Director drive only: the course's own step aside (rolled back).
+        DB::table('examination_drives')->where('course_master_pk', $this->coursePk)
+            ->whereIn('examination_type_master_pk', DB::table('examination_type_master')->where('exam_type_name', 'like', '%director%')->pluck('pk'))
+            ->update(['examination_type_master_pk' => null]);
         DB::table('subject_max_marks_master')->where('subject_master_pk', $this->subject)->update(['active_inactive' => 0]);
         DB::table('subject_max_marks_master')->insert(['subject_master_pk' => $this->subject, 'max_marks' => 100, 'active_inactive' => 1]);
 
@@ -104,6 +108,15 @@ class CoeDirectorDriveSetupFlowTest extends TestCase
     private function create(array $overrides = [])
     {
         return $this->actingAs($this->admin)->postJson(route('admin.coe.examination-drive.store'), $overrides + [
+            'drive_name' => 'ZZ Director Drive', 'course' => $this->course, 'exam_type' => $this->type, 'term' => $this->term,
+            'academic_session' => (string) $this->batch, 'status' => 'Active',
+            'start_date' => now()->addDays(400)->toDateString(), 'end_date' => now()->addDays(420)->toDateString(),
+        ]);
+    }
+
+    private function edit(int $driveId, array $overrides = [])
+    {
+        return $this->actingAs($this->admin)->putJson(route('admin.coe.examination-drive.update', $driveId), $overrides + [
             'drive_name' => 'ZZ Director Drive', 'course' => $this->course, 'exam_type' => $this->type, 'term' => $this->term,
             'academic_session' => (string) $this->batch, 'status' => 'Active',
             'start_date' => now()->addDays(400)->toDateString(), 'end_date' => now()->addDays(420)->toDateString(),
@@ -169,6 +182,7 @@ class CoeDirectorDriveSetupFlowTest extends TestCase
         $this->create(['exam_type' => '', 'drive_name' => 'ZZ Plain Drive'])->assertStatus(422);
 
         // Mappings sent anyway are dropped.
+        $this->deleteJson(route('admin.coe.examination-drive.destroy', $id))->assertOk();
         $id2 = $this->create(['drive_name' => 'ZZ Director Drive 2', 'mappings' => [['subject' => 'X', 'faculty' => $this->names[0]]]])->assertOk()->json('id');
         $this->assertSame(0, DB::table('examination_drive_faculty_maps')->where('examination_drive_id', $id2)->count());
     }
@@ -211,12 +225,97 @@ class CoeDirectorDriveSetupFlowTest extends TestCase
         $id = $this->create(['status' => 'Draft'])->assertOk()->json('id');
         $this->assertSame(0, $this->bells($id, 'Director Assessment Drive to Set Up')->count());
 
-        $this->actingAs($this->admin)->putJson(route('admin.coe.examination-drive.update', $id), [
-            'drive_name' => 'ZZ Director Drive', 'course' => $this->course, 'exam_type' => $this->type, 'term' => $this->term,
-            'academic_session' => (string) $this->batch, 'status' => 'Active',
-            'start_date' => now()->addDays(400)->toDateString(), 'end_date' => now()->addDays(420)->toDateString(),
-        ])->assertOk();
+        $this->edit($id)->assertOk();
         $this->assertSame(1, $this->bells($id, 'Director Assessment Drive to Set Up')->count());
+    }
+
+    /** 2027-01-01: a course gets one Director Assessment drive, on create and on edit. */
+    public function test_a_course_gets_only_one_director_drive(): void
+    {
+        $refused = fn ($response, string $state) => $response->assertStatus(422)->assertJsonPath('message',
+            "This course already has a Director Assessment drive: “ZZ Director Drive” ({$state}). A course can have only one.");
+        $drive = fn (int $id) => DB::table('examination_drives')->where('id', $id);
+        $second = ['drive_name' => 'ZZ Second Director'];
+
+        // Whatever the first one's status, from Draft on.
+        $id = $this->create(['status' => 'Draft'])->assertOk()->json('id');
+        $refused($this->create($second), 'Draft');
+        $drive($id)->update(['status' => ExaminationDrive::STATUS_ACTIVE, 'cc_status' => ExaminationDrive::CC_APPROVED]);
+        $refused($this->create($second), 'Approved by CC');
+        // A re-exam of it, made before, is not "the other one".
+        $copy = (array) $drive($id)->first();
+        unset($copy['id']);
+        DB::table('coe_reexams')->insert(['main_drive_id' => $id, 'reexam_no' => 1, 'created_at' => now(),
+            'reexam_drive_id' => DB::table('examination_drives')->insertGetId(['drive_name' => 'ZZ Director Drive — Re-exam 1'] + $copy)]);
+        $refused($this->create($second), 'Approved by CC');
+        $drive($id)->update(['status' => ExaminationDrive::STATUS_CLOSED]);
+        $refused($this->create($second), 'Closed');
+        $this->assertFalse(DB::table('examination_drives')->where('drive_name', 'ZZ Second Director')->exists());
+
+        // The course's other drives are free, but none can be turned into a second one.
+        $plain = ['drive_name' => 'ZZ Written', 'exam_type' => '', 'status' => 'Draft', 'mappings' => [[
+            'subject' => DB::table('subject_master')->where('pk', $this->subject)->value('subject_name'), 'faculty' => $this->names[0]]]];
+        $written = $this->create($plain)->assertOk()->json('id');
+        $refused($this->edit($written, ['exam_type' => $this->type]), 'Closed');
+        $this->assertNull($drive($written)->value('examination_type_master_pk'));
+        $this->assertSame(1, DB::table('examination_drive_faculty_maps')->where('examination_drive_id', $written)->count());
+
+        // Another course has its own; it cannot be moved here.
+        $course = (array) DB::table('course_master')->where('pk', $this->coursePk)->first();
+        unset($course['pk']);
+        $course['course_name'] = 'ZZ Other Course '.uniqid();
+        DB::table('course_master')->insert($course);
+        $other = $this->create($second + ['course' => $course['course_name']])->assertOk()->json('id');
+        $refused($this->edit($other, $second), 'Closed');
+
+        // A course that had several before keeps them, and each can still be edited.
+        $drive($other)->update(['course_master_pk' => $this->coursePk]);
+        $this->edit($other, ['drive_name' => 'ZZ Renamed'])->assertOk();
+        $this->assertSame('ZZ Renamed', $drive($other)->value('drive_name'));
+    }
+
+    public function test_a_deleted_director_drive_makes_room_for_a_new_one(): void
+    {
+        $id = $this->create()->assertOk()->json('id');
+        $this->create()->assertStatus(422);
+        $this->deleteJson(route('admin.coe.examination-drive.destroy', $id))->assertOk();
+        $this->create()->assertOk();
+    }
+
+    /** 2027-01-01: no Pass / Fail on a Director drive, so its pages and downloads name no Passing Marks. */
+    public function test_a_director_drive_shows_no_passing_marks(): void
+    {
+        $id = $this->create()->assertOk()->json('id');
+        $this->setUpAs($this->ti, $id)->assertOk();
+        // (read as an ordinary drive below, which opens its setup by this mapping)
+        DB::table('examination_drive_faculty_maps')->insert(['examination_drive_id' => $id, 'subject_master_pk' => $this->subject,
+            'faculty_master_pk' => DB::table('faculty_master')->where('full_name', 'like', $this->names[0].'%')->value('pk'), 'created_date' => now()]);
+        $shown = function () use ($id) {
+            $this->actingAs($this->admin);
+            $with = fn (string $route, array $extra = []) => $this->get(route($route, ['id' => $id, 'subject' => $this->subject] + $extra))->assertOk()
+                ->assertSee('Max Marks')->getContent();
+            $pages = [
+                'setup' => $with('admin.coe.faculty-examination-drive.setup'),
+                'coordinates' => $with('admin.coe.examination-drive.coordinates'),
+                'setup print' => $with('admin.coe.faculty-examination-drive.setup.export', ['format' => 'print']),
+                'coordinates print' => $with('admin.coe.examination-drive.coordinates.export', ['format' => 'print']),
+            ];
+
+            return array_map(fn ($html) => str_contains($html, 'Passing Marks') || str_contains($html, 'Passing: 50%'), $pages)
+                + ['cc' => $this->getJson(route('admin.coe.cc-examination-drive.details', $id))->assertOk()->json('shows_passing')];
+        };
+        $on = fn (bool $v) => ['setup' => $v, 'coordinates' => $v, 'setup print' => $v, 'coordinates print' => $v, 'cc' => $v];
+
+        $this->assertSame($on(false), $shown());
+
+        // Any other drive shows them as before, and so does a re-exam of a Director drive made before.
+        $type = DB::table('examination_drives')->where('id', $id)->value('examination_type_master_pk');
+        DB::table('examination_drives')->where('id', $id)->update(['examination_type_master_pk' => null]);
+        $this->assertSame($on(true), $shown());
+        DB::table('examination_drives')->where('id', $id)->update(['examination_type_master_pk' => $type]);
+        DB::table('coe_reexams')->insert(['main_drive_id' => DB::table('examination_drives')->where('id', '<>', $id)->value('id'),
+            'reexam_drive_id' => $id, 'reexam_no' => 99, 'created_at' => now()]);
+        $this->assertSame($on(true), $shown());
     }
 
     public function test_the_training_section_sets_it_up_and_it_goes_to_the_cc(): void

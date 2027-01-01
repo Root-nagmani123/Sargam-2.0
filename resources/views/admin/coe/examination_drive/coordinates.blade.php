@@ -166,7 +166,7 @@
                             <th>Components</th>
                             <th>Topic</th>
                             <th>Max Marks</th>
-                            <th>Passing Marks</th>
+                            @if ($drive['shows_passing'])<th>Passing Marks</th>@endif
                             <th>Source</th>
                             <th>Faculty &amp; Subcoordinates</th>
                             <th>Weightage %</th>
@@ -183,7 +183,7 @@
                                 <td>{{ $row['component'] }}</td>
                                 <td>{{ $row['topic'] ?: '-' }}</td>
                                 <td>{{ $row['max_marks'] }}</td>
-                                <td>{{ $row['passing_marks'] }}</td>
+                                @if ($drive['shows_passing'])<td>{{ $row['passing_marks'] }}</td>@endif
                                 <td>{{ $row['source'] }}</td>
                                 <td class="edc-people">
                                     @if (count($people) > 1)
@@ -211,7 +211,7 @@
                             </tr>
                             @if ($canOpen($row, $people))
                                 <tr class="edc-detail d-none" id="edcDetail{{ $i }}">
-                                    <td colspan="11">
+                                    <td colspan="{{ $drive['shows_passing'] ? 11 : 10 }}">
                                         <table class="edc-sub-table">
                                             <thead>
                                                 <tr>
@@ -242,7 +242,7 @@
                             @endif
                         @empty
                             <tr class="edc-main">
-                                <td colspan="11" class="text-center coe-muted py-4">No components mapped to this drive yet.</td>
+                                <td colspan="{{ $drive['shows_passing'] ? 11 : 10 }}" class="text-center coe-muted py-4">No components mapped to this drive yet.</td>
                             </tr>
                         @endforelse
                     </tbody>
