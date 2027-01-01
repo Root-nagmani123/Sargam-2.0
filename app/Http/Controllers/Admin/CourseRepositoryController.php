@@ -29,6 +29,18 @@ class CourseRepositoryController extends Controller
     /** The sidebar permission of the Central Course Repository admin screen. */
     public const ADMIN_PERMISSION = 'course_repository';
 
+    /** Most videos one session may carry. */
+    private const MAX_VIDEOS = 20;
+
+    /**
+     * These links are rendered as href and iframe src, so no scheme but http(s) is let
+     * in. Scheme-less values pass: imported rows hold them and must stay editable.
+     */
+    private const VIDEO_LINK_RULES = ['nullable', 'string', 'max:2000', 'regex:/\A(https?:\/\/.*|[^:]*)\z/i'];
+
+    /** Files stored by the current request, removed again if its edit is rolled back. */
+    private array $storedPaths = [];
+
     public function __construct()
     {
         // Every repository write — folders and documents — was open to any login,
@@ -541,7 +553,9 @@ class CourseRepositoryController extends Controller
                 'attachment_titles' => 'nullable|array',
                 'attachment_titles.*' => 'nullable|string|max:5000',
                 'keywords' => 'nullable|string|max:4000',
-                'video_link' => 'nullable|string|max:2000',
+                'video_link' => self::VIDEO_LINK_RULES,
+                'video_links' => 'nullable|array|max:' . self::MAX_VIDEOS,
+                'video_links.*' => self::VIDEO_LINK_RULES,
                 // 1 or 0 from a form with the switch; absent when the form has none.
                 'video_download_enabled' => 'nullable|boolean',
             ], [
@@ -555,6 +569,10 @@ class CourseRepositoryController extends Controller
                 'attachment_titles.*.max' => 'The title for attachment :position must be 5000 characters or less.',
                 'keywords.max' => 'Keywords must be 4000 characters or less.',
                 'video_link.max' => 'Video link must be 2000 characters or less.',
+                'video_link.regex' => 'Video link must be a web address starting with http:// or https://.',
+                'video_links.max' => 'A session can have at most ' . self::MAX_VIDEOS . ' videos.',
+                'video_links.*.max' => 'Video link :position must be 2000 characters or less.',
+                'video_links.*.regex' => 'Video link :position must be a web address starting with http:// or https://.',
                 'sector_master.numeric' => 'Please select a valid Sector.',
                 'ministry_master.numeric' => 'Please select a valid Ministry.',
             ]);
@@ -569,7 +587,7 @@ class CourseRepositoryController extends Controller
             $folderPath = $this->buildFolderPath($parent);
             
             // Step 1: Insert data into course_repository_details table
-            $details = CourseRepositoryDetail::create([
+            $details = new CourseRepositoryDetail([
                 'course_repository_master_pk' => $pk,
                 'course_repository_type' =>$parent->parent_type,
                 'course_master_pk' => $validated['course_name'] ?? null,
@@ -580,7 +598,6 @@ class CourseRepositoryController extends Controller
                 'sector_master_pk' => $validated['sector_master'] ?? null,
                 'ministry_master_pk' => $validated['ministry_master'] ?? null,
                 'keyword' => $validated['keywords'] ?? null,
-                'videolink' => $validated['video_link'] ?? null,
                 // Whether the user side may download that video. The Course and
                 // Other forms always post 1 or 0; a form without the switch
                 // (Institutional) posts nothing and gets the column default, on —
@@ -593,6 +610,8 @@ class CourseRepositoryController extends Controller
                 'status' => 1,
                 'type' => $category === 'Course' ? 'CO' : ($category === 'Other' ? 'OT' : 'IN'),
             ]);
+            $details->setVideoLinks($validated['video_links'] ?? [$validated['video_link'] ?? null]);
+            $details->save();
             
             // Step 2: Upload and insert documents
             if ($request->hasFile('attachments')) {
@@ -601,25 +620,10 @@ class CourseRepositoryController extends Controller
                 
                 foreach ($files as $index => $file) {
                     if ($file && $file->isValid()) {
-                        // Generate unique filename
-                        $fileName = $this->buildDocumentFileName($file);
-                        
-                        // Store file in hierarchical folder structure under admin root.
-                        // Private disk: these documents are access-controlled and must not
-                        // be reachable through public/storage. Reads go through
-                        // streamDocument()/downloadDocument().
-                        $storageFolder = trim($folderPath, '/');
-                        $filePath = $file->storeAs($storageFolder, $fileName, self::documentDisk());
-                        
-                        // Insert into course_repository_documents
-                        CourseRepositoryDocument::create([
-                            'upload_document' => $fileName,
+                        $this->createDocument($file, $titles[$index] ?? null, $folderPath, [
                             'course_repository_master_pk' => $pk,
                             'course_repository_details_pk' => $details->pk,
                             'course_repository_type' => $parent->parent_type,
-                            'file_title' => $titles[$index] ?? $file->getClientOriginalName(),
-                            'full_path' => $filePath,
-                            'del_type' => 1, // 1 = active, 0 = deleted
                         ]);
                     }
                 }
@@ -743,6 +747,15 @@ class CourseRepositoryController extends Controller
                     // path is unresolved; the front-end falls back to a file-type icon.
                     'file_url' => $document->public_file_url,
                     'category' => $category,
+                    // The session's other files, so the modal shows what is already there
+                    // before more are added.
+                    'session_files' => $detail
+                        ? $detail->documents()->active()->where('pk', '!=', $document->pk)->orderBy('pk')->get()
+                            ->map(fn ($doc) => [
+                                'title' => $doc->file_title ?: $doc->upload_document,
+                                'url' => route('course-repository.document.download', $doc->pk),
+                            ])->values()
+                        : [],
                     'detail' => $detail ? [
                         'course_master_pk' => $detail->course_master_pk,
                         'course_name' => optional($detail->course)->course_name,
@@ -766,6 +779,7 @@ class CourseRepositoryController extends Controller
                         'ministry_resolved' => $ministryResolved,
                         'keyword' => $detail->keyword,
                         'videolink' => $detail->videolink,
+                        'video_links' => $detail->video_links,
                         'video_download_enabled' => (bool) $detail->video_download_enabled,
                     ] : null,
                 ],
@@ -795,6 +809,11 @@ class CourseRepositoryController extends Controller
                 'category' => 'nullable|string|in:Course,Other,Institutional',
                 'file_title' => 'nullable|string|max:5000',
                 'document_file' => 'nullable|file|mimes:' . $mimes . '|max:' . $maxKb,
+                // Further files for the same session, next to the document being edited.
+                'attachments' => 'nullable|array',
+                'attachments.*' => 'nullable|file|mimes:' . $mimes . '|max:' . $maxKb,
+                'attachment_titles' => 'nullable|array',
+                'attachment_titles.*' => 'nullable|string|max:5000',
                 'course_name' => 'nullable|string',
                 'subject_name' => 'nullable|string',
                 'timetable_name' => 'nullable|string',
@@ -803,7 +822,9 @@ class CourseRepositoryController extends Controller
                 'sector_master' => 'nullable|numeric',
                 'ministry_master' => 'nullable|numeric',
                 'keywords' => 'nullable|string|max:4000',
-                'video_link' => 'nullable|string|max:2000',
+                'video_link' => self::VIDEO_LINK_RULES,
+                'video_links' => 'nullable|array|max:' . self::MAX_VIDEOS,
+                'video_links.*' => self::VIDEO_LINK_RULES,
                 // 1 or 0 from a form with the switch; absent when the form has none.
                 'video_download_enabled' => 'nullable|boolean',
             ], [
@@ -812,83 +833,120 @@ class CourseRepositoryController extends Controller
                 'document_file.mimes' => 'The document must be a ' . $typesLabel . ' file.',
                 'document_file.max' => 'The document is larger than ' . $sizeLabel . '. Please upload a smaller file.',
                 'file_title.max' => 'The document title must be 5000 characters or less.',
+                'attachments.*.file' => 'New attachment :position could not be read. Please select the file again.',
+                'attachments.*.mimes' => 'New attachment :position must be a ' . $typesLabel . ' file.',
+                'attachments.*.max' => 'New attachment :position is larger than ' . $sizeLabel . '. Please upload a smaller file.',
+                'attachment_titles.*.max' => 'The title for new attachment :position must be 5000 characters or less.',
                 'keywords.max' => 'Keywords must be 4000 characters or less.',
                 'video_link.max' => 'Video link must be 2000 characters or less.',
+                'video_link.regex' => 'Video link must be a web address starting with http:// or https://.',
+                'video_links.max' => 'A session can have at most ' . self::MAX_VIDEOS . ' videos.',
+                'video_links.*.max' => 'Video link :position must be 2000 characters or less.',
+                'video_links.*.regex' => 'Video link :position must be a web address starting with http:// or https://.',
                 'sector_master.numeric' => 'Please select a valid Sector.',
                 'ministry_master.numeric' => 'Please select a valid Ministry.',
             ]);
 
             $document = CourseRepositoryDocument::findOrFail($pk);
 
-            // ---- Document-level fields (title + optional file replacement) ----
-            $document->file_title = $validated['file_title'] ?? $document->file_title;
+            // All or nothing: a half-saved edit would keep the added files, and saving
+            // again would add them a second time.
+            $replaced = null;
+            $this->storedPaths = [];
+            DB::beginTransaction();
+            try {
+                // ---- Document-level fields (title + optional file replacement) ----
+                $document->file_title = $validated['file_title'] ?? $document->file_title;
 
-            if ($request->hasFile('document_file')) {
-                $file = $request->file('document_file');
-                if ($file->isValid()) {
-                    // Store in the same hierarchical folder used at upload time
-                    $parent = CourseRepositoryMaster::find($document->course_repository_master_pk);
-                    $storageFolder = $parent
-                        ? trim($this->buildFolderPath($parent), '/')
-                        : 'course_repository';
+                // The same hierarchical folder used at upload time
+                $parent = CourseRepositoryMaster::find($document->course_repository_master_pk);
+                $storageFolder = $parent
+                    ? trim($this->buildFolderPath($parent), '/')
+                    : 'course_repository';
 
-                    $fileName = $this->buildDocumentFileName($file);
-                    $filePath = $file->storeAs($storageFolder, $fileName, self::documentDisk());
+                if ($request->hasFile('document_file')) {
+                    $file = $request->file('document_file');
+                    if ($file->isValid()) {
+                        // Resolved while the document still points at the old file; deleted
+                        // only once the whole edit is saved.
+                        $replaced = $this->resolveDocumentLocation($document);
+                        [$fileName, $filePath] = $this->storeDocumentFile($file, $storageFolder);
 
-                    // Remove the old physical file if we can resolve it. Resolved by
-                    // location, not by a fixed disk name — a replaced document may still
-                    // have its previous copy on the legacy public disk, and leaving that
-                    // behind would keep the old version publicly readable forever.
-                    $old = $this->resolveDocumentLocation($document);
-                    if ($old) {
-                        Storage::disk($old['disk'])->delete($old['path']);
+                        $document->upload_document = $fileName;
+                        $document->full_path = $filePath;
                     }
-
-                    $document->upload_document = $fileName;
-                    $document->full_path = $filePath;
                 }
+
+                $document->save();
+
+                // ---- Further files added to the same session ----
+                foreach ($request->file('attachments', []) as $index => $file) {
+                    if ($file && $file->isValid()) {
+                        $this->createDocument($file, $validated['attachment_titles'][$index] ?? null, $storageFolder, [
+                            'course_repository_master_pk' => $document->course_repository_master_pk,
+                            'course_repository_details_pk' => $document->course_repository_details_pk,
+                            'course_repository_type' => $document->course_repository_type,
+                        ]);
+                    }
+                }
+
+                // ---- Shared detail-level metadata ----
+                $detail = $document->detail;
+                if ($detail) {
+                    $category = $validated['category'] ?? null;
+                    $typeMap = ['Course' => 'CO', 'Other' => 'OT', 'Institutional' => 'IN'];
+
+                    $detail->course_master_pk = $validated['course_name'] ?? $detail->course_master_pk;
+                    $detail->subject_pk = $validated['subject_name'] ?? $detail->subject_pk;
+                    $detail->topic_pk = $validated['timetable_name'] ?? $detail->topic_pk;
+                    $detail->session_date = $validated['session_date'] ?? $detail->session_date;
+                    $detail->author_name = $validated['author_name'] ?? $detail->author_name;
+                    // Sector/Ministry are optional and clearable: when the field is submitted
+                    // (even as null via ConvertEmptyStringsToNull) honour it so the value can be
+                    // un-set; only fall back to the existing value when the key is absent entirely.
+                    $detail->sector_master_pk = array_key_exists('sector_master', $validated)
+                        ? $validated['sector_master']
+                        : $detail->sector_master_pk;
+                    $detail->ministry_master_pk = array_key_exists('ministry_master', $validated)
+                        ? $validated['ministry_master']
+                        : $detail->ministry_master_pk;
+                    $detail->keyword = $validated['keywords'] ?? $detail->keyword;
+                    // Clearable like Sector / Ministry above: a submitted empty field
+                    // (null via ConvertEmptyStringsToNull) removes the link; only an absent
+                    // key keeps it (PR #334 F-033).
+                    // video_links is the whole list; video_link replaces only the first one.
+                    if (array_key_exists('video_links', $validated)) {
+                        $detail->setVideoLinks($validated['video_links'] ?? []);
+                    } elseif (array_key_exists('video_link', $validated)) {
+                        $detail->setVideoLinks([$validated['video_link'], ...($detail->additional_videolinks ?? [])]);
+                    }
+                    // Only an edit form that shows the switch posts it (always 1 or 0);
+                    // without it the stored choice stands (PR #334 F-017).
+                    if ($request->has('video_download_enabled')) {
+                        $detail->video_download_enabled = $request->boolean('video_download_enabled');
+                    }
+                    if ($category && isset($typeMap[$category])) {
+                        $detail->type = $typeMap[$category];
+                    }
+                    $detail->modify_by = auth()->id();
+                    $detail->modify_date = now();
+                    $detail->save();
+                }
+
+                DB::commit();
+            } catch (\Throwable $e) {
+                DB::rollBack();
+                Storage::disk(self::documentDisk())->delete($this->storedPaths);
+
+                throw $e;
             }
 
-            $document->save();
-
-            // ---- Shared detail-level metadata ----
-            $detail = $document->detail;
-            if ($detail) {
-                $category = $validated['category'] ?? null;
-                $typeMap = ['Course' => 'CO', 'Other' => 'OT', 'Institutional' => 'IN'];
-
-                $detail->course_master_pk = $validated['course_name'] ?? $detail->course_master_pk;
-                $detail->subject_pk = $validated['subject_name'] ?? $detail->subject_pk;
-                $detail->topic_pk = $validated['timetable_name'] ?? $detail->topic_pk;
-                $detail->session_date = $validated['session_date'] ?? $detail->session_date;
-                $detail->author_name = $validated['author_name'] ?? $detail->author_name;
-                // Sector/Ministry are optional and clearable: when the field is submitted
-                // (even as null via ConvertEmptyStringsToNull) honour it so the value can be
-                // un-set; only fall back to the existing value when the key is absent entirely.
-                $detail->sector_master_pk = array_key_exists('sector_master', $validated)
-                    ? $validated['sector_master']
-                    : $detail->sector_master_pk;
-                $detail->ministry_master_pk = array_key_exists('ministry_master', $validated)
-                    ? $validated['ministry_master']
-                    : $detail->ministry_master_pk;
-                $detail->keyword = $validated['keywords'] ?? $detail->keyword;
-                // Clearable like Sector / Ministry above: a submitted empty field
-                // (null via ConvertEmptyStringsToNull) removes the link; only an absent
-                // key keeps it (PR #334 F-033).
-                $detail->videolink = array_key_exists('video_link', $validated)
-                    ? $validated['video_link']
-                    : $detail->videolink;
-                // Only an edit form that shows the switch posts it (always 1 or 0);
-                // without it the stored choice stands (PR #334 F-017).
-                if ($request->has('video_download_enabled')) {
-                    $detail->video_download_enabled = $request->boolean('video_download_enabled');
-                }
-                if ($category && isset($typeMap[$category])) {
-                    $detail->type = $typeMap[$category];
-                }
-                $detail->modify_by = auth()->id();
-                $detail->modify_date = now();
-                $detail->save();
+            // Remove the replaced file if we could resolve it. Resolved by location, not
+            // by a fixed disk name — a replaced document may still have its previous copy
+            // on the legacy public disk, and leaving that behind would keep the old
+            // version publicly readable forever. Kept while another document still uses it.
+            if ($replaced && ! $this->isFileUsedByLiveDocument($replaced)) {
+                Storage::disk($replaced['disk'])->delete($replaced['path']);
             }
 
             return response()->json([
@@ -944,6 +1002,142 @@ class CourseRepositoryController extends Controller
             Log::error('Error downloading document: ' . $e->getMessage());
             return redirect()->back()->with('error', 'Download failed: ' . $e->getMessage());
         }
+    }
+
+    /**
+     * Download every live file of one session as a ZIP.
+     * GET /course-repository/session/{detailPk}/download
+     */
+    public function downloadSessionDocuments($detailPk)
+    {
+        $zipPath = null;
+
+        try {
+            $detail = CourseRepositoryDetail::with('topic')->findOrFail($detailPk);
+            $documents = $detail->documents()->active()->orderBy('pk')->get();
+
+            $zipPath = tempnam(sys_get_temp_dir(), 'crzip');
+            $zip = new \ZipArchive();
+            if ($zip->open($zipPath, \ZipArchive::OVERWRITE) !== true) {
+                throw new Exception('Could not create the ZIP file.');
+            }
+
+            $added = 0;
+            $missing = [];
+            foreach ($documents as $index => $document) {
+                $title = $document->file_title ?: $document->upload_document;
+                $location = $this->resolveDocumentLocation($document);
+                if (! $location) {
+                    $missing[] = $title;
+                    continue;
+                }
+
+                // Numbered, so two files with the same title both stay in the ZIP.
+                $extension = pathinfo($location['path'], PATHINFO_EXTENSION);
+                $name = ($index + 1) . ' - ' . $this->downloadName(preg_replace('/\.' . preg_quote($extension, '/') . '$/i', '', $title), 'document')
+                    . ($extension !== '' ? '.' . $extension : '');
+                if (! $zip->addFile(Storage::disk($location['disk'])->path($location['path']), $name)) {
+                    throw new Exception('Could not add a file to the ZIP.');
+                }
+                $zip->setCompressionName($name, \ZipArchive::CM_STORE); // PDFs are already compressed
+                $this->logDocumentRead($document, 'session-zip');
+                $added++;
+            }
+
+            if ($added === 0) {
+                $zip->close();
+                @unlink($zipPath);
+
+                return redirect()->back()->with('error', 'No files found for this session');
+            }
+            // An incomplete ZIP must say so, or the user believes they have everything.
+            if ($missing) {
+                Log::error('Course repository session files not found', ['detail_pk' => $detail->pk, 'files' => $missing]);
+                $zip->addFromString('MISSING FILES.txt', "These files could not be found on the server:\r\n" . implode("\r\n", $missing));
+            }
+            if (! $zip->close()) {
+                throw new Exception('Could not write the ZIP file.');
+            }
+
+            return response()
+                ->download($zipPath, $this->downloadName((string) optional($detail->topic)->subject_topic, 'session-files') . '.zip', ['Content-Type' => 'application/zip'])
+                ->deleteFileAfterSend(true);
+        } catch (Exception $e) {
+            if ($zipPath) {
+                @unlink($zipPath);
+            }
+            Log::error('Error downloading session files: ' . $e->getMessage());
+
+            return redirect()->back()->with('error', 'Download failed. Please try again.');
+        }
+    }
+
+    /**
+     * Whether a live document points to this file; imported sessions can share one.
+     * Rows store the path in several forms, so candidates are found by file name and
+     * compared by where they resolve to.
+     *
+     * @param  array{disk: string, path: string}  $location
+     */
+    private function isFileUsedByLiveDocument(array $location): bool
+    {
+        return CourseRepositoryDocument::active()
+            ->where('full_path', 'like', '%' . basename($location['path']))
+            ->get()
+            ->contains(fn ($document) => $this->resolveDocumentLocation($document) === $location);
+    }
+
+    /** A title made safe as a file name (no path or reserved characters). */
+    private function downloadName(string $title, string $fallback): string
+    {
+        $name = trim(preg_replace('/[^A-Za-z0-9 _\-().]+/', ' ', $title), ' .');
+
+        return $name !== '' ? mb_substr($name, 0, 100) : $fallback;
+    }
+
+    /**
+     * Store an uploaded file and add its course_repository_documents row.
+     *
+     * @param  array<string, mixed>  $owner  the folder and session the file belongs to
+     */
+    private function createDocument($file, ?string $title, string $folder, array $owner): void
+    {
+        [$fileName, $filePath] = $this->storeDocumentFile($file, $folder);
+
+        CourseRepositoryDocument::create($owner + [
+            'upload_document' => $fileName,
+            'file_title' => $title ?? $file->getClientOriginalName(),
+            'full_path' => $filePath,
+            'del_type' => 1, // 1 = active, 0 = deleted
+        ]);
+    }
+
+    /**
+     * Private disk: these documents are access-controlled and must not be reachable
+     * through public/storage. Reads go through streamDocument()/downloadDocument().
+     *
+     * @return array{0: string, 1: string}  file name, path on the document disk
+     */
+    private function storeDocumentFile($file, string $folder): array
+    {
+        $folder = trim($folder, '/');
+        $fileName = $this->buildDocumentFileName($file);
+
+        // The name is unique only to the second, so two same-named files in one request
+        // would otherwise overwrite each other.
+        $base = pathinfo($fileName, PATHINFO_FILENAME);
+        $extension = pathinfo($fileName, PATHINFO_EXTENSION);
+        for ($n = 2; Storage::disk(self::documentDisk())->exists($folder . '/' . $fileName); $n++) {
+            $fileName = $base . '_' . $n . ($extension !== '' ? '.' . $extension : '');
+        }
+
+        $path = $file->storeAs($folder, $fileName, self::documentDisk());
+        if ($path === false) {
+            throw new Exception('The file could not be saved to storage.');
+        }
+        $this->storedPaths[] = $path;
+
+        return [$fileName, $path];
     }
 
     /**
@@ -1922,6 +2116,8 @@ class CourseRepositoryController extends Controller
             return view('admin.course-repository.user.document-view', [
                 'document' => $document,
                 'pdfDocument' => $pdfDocument,
+                // Every file of the session, for the viewer's previous / next and file list.
+                'sessionDocuments' => $live->values(),
                 'pdfViewUrl' => $pdfViewUrl,
             ]);
         } catch (Exception $e) {
@@ -1998,7 +2194,7 @@ class CourseRepositoryController extends Controller
                             CourseRepositoryDetail::where('course_repository_master_pk', $pk)->pluck('pk')
                         );
                 })
-                ->with(['detail.course', 'detail.subject', 'detail.topic', 'detail.author']);
+                ->with(['detail.course', 'detail.subject', 'detail.topic', 'detail.author', 'detail.documents']);
 
             // Only constrain by detail when a filter is actually set — an unconditional
             // whereHas('detail') would drop documents linked directly to the master

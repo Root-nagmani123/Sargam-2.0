@@ -18,9 +18,14 @@
                             <i class="bi bi-arrow-left me-1" aria-hidden="true"></i> Back
                         </button>
                     </div>
-                    @if($document->videolink)
+                    @forelse($document->video_links as $videoLink)
+                        @if($loop->count > 1)
+                            <h5 class="h6 fw-semibold mb-2 {{ $loop->first ? '' : 'mt-4 pt-4 border-top' }}">
+                                Video {{ $loop->iteration }} of {{ $loop->count }}
+                            </h5>
+                        @endif
                         <div class="d-flex flex-wrap gap-2 mb-3">
-                            <a href="{{ $document->videolink }}"
+                            <a href="{{ $videoLink }}"
                                class="btn btn-sm btn-outline-primary"
                                target="_blank"
                                rel="noopener noreferrer">
@@ -29,8 +34,8 @@
                             {{-- Downloading is the admin's switch to give; watching above
                                  is not gated by it. --}}
                             @if(($document->video_download_enabled ?? true)
-                                && preg_match('/\.(mp4|webm|ogg|mov|m4v)(\?.*)?$/i', $document->videolink))
-                                <a href="{{ $document->videolink }}"
+                                && preg_match('/\.(mp4|webm|ogg|mov|m4v)(\?.*)?$/i', $videoLink))
+                                <a href="{{ $videoLink }}"
                                    class="btn btn-sm btn-primary"
                                    download>
                                     <i class="bi bi-download me-1" aria-hidden="true"></i>Download video
@@ -38,18 +43,19 @@
                             @endif
                         </div>
                         <div class="ratio ratio-16x9 rounded-3 overflow-hidden shadow-sm">
-                            <iframe src="{{ $document->video_embed_url }}"
+                            <iframe src="{{ \App\Models\CourseRepositoryDetail::toVideoEmbedUrl($videoLink) }}"
+                                    loading="lazy"
                                     allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                                     allowfullscreen
-                                    title="Video Content">
+                                    title="Video {{ $loop->iteration }}">
                             </iframe>
                         </div>
-                    @else
+                    @empty
                         <div class="alert alert-light border text-center rounded-3 py-5 mb-0">
                             <i class="bi bi-info-circle me-2" aria-hidden="true"></i>
                             No video link available for this document.
                         </div>
-                    @endif
+                    @endforelse
                 </div>
             </div>
         </div>

@@ -25,6 +25,8 @@
         return $bytes;
     };
     $postMaxBytes = $iniToBytes(ini_get('post_max_size'));
+    // PHP silently drops files past this count, so the form has to stop before it.
+    $maxFileUploads = (int) ini_get('max_file_uploads');
     // Same limit the controller validates with on submit and update, so the hint, the
     // client-side check and the server rule always state one number.
     //
@@ -646,9 +648,12 @@ document.addEventListener('DOMContentLoaded', function() {
                     </div>
 
                     <div class="mt-1">
-                        Choose a new file only if you want to replace it. The "Document Upload" box below only
-                        shows a file once you pick a <em>new</em> one to replace it with — browsers can't
-                        pre-fill a file input with the existing file's name.
+                        In "Document Upload" below, row 1 is this file: choose a file there only to replace it.
+                        Use <strong>+</strong> to add more files to the same session.
+                    </div>
+                    <div id="uploadEditSessionFiles" class="mt-1 d-none">
+                        Other files in this session:
+                        <ul class="mb-0 ps-3"></ul>
                     </div>
                 </div>
                 <div class="modal-body">
@@ -825,17 +830,12 @@ document.addEventListener('DOMContentLoaded', function() {
 
                                 <!-- Video Link -->
                                 <div class="mb-4">
-                                    <label for="video_link_course" class="form-label">Video Link</label>
-                                    <input type="url" class="form-control" id="video_link_course"
-                                        name="video_link_course" placeholder="https://www.youtube.com/watch?v=...">
-                                    <small class="text-muted d-block mt-1">
-                                        <i class="bi bi-info-circle me-1"></i> Enter video URL (YouTube, Vimeo, etc.)
-                                    </small>
+                                    @include('admin.course-repository.partials.video-links', ['category' => 'course'])
                                     <div class="form-check form-switch mt-2">
                                         <input class="form-check-input" type="checkbox" role="switch"
                                             id="video_download_enabled_course" name="video_download_enabled_course" value="1" checked>
                                         <label class="form-check-label small" for="video_download_enabled_course">
-                                            Allow users to download this video
+                                            Allow users to download these videos
                                         </label>
                                         <small class="text-muted d-block">
                                             Off: only the "Download video" button is hidden. Users can still watch it, and the "Open video link" button still exposes the same URL, so this does not stop a determined download.
@@ -1027,14 +1027,12 @@ document.addEventListener('DOMContentLoaded', function() {
 
                                 <!-- Video Link -->
                                 <div class="mb-4">
-                                    <label for="video_link_other" class="form-label">Video Link</label>
-                                    <input type="url" class="form-control" id="video_link_other" name="video_link_other"
-                                        placeholder="https://www.youtube.com/watch?v=...">
+                                    @include('admin.course-repository.partials.video-links', ['category' => 'other'])
                                     <div class="form-check form-switch mt-2">
                                         <input class="form-check-input" type="checkbox" role="switch"
                                             id="video_download_enabled_other" name="video_download_enabled_other" value="1" checked>
                                         <label class="form-check-label small" for="video_download_enabled_other">
-                                            Allow users to download this video
+                                            Allow users to download these videos
                                         </label>
                                         <small class="text-muted d-block">
                                             Off: only the "Download video" button is hidden. Users can still watch it, and the "Open video link" button still exposes the same URL, so this does not stop a determined download.
@@ -1541,6 +1539,10 @@ document.addEventListener('submit', function uploadFormSubmitHandler(e) {
 
         // Each file can be within the per-file limit while the batch still exceeds what PHP
         // accepts in one POST. That request never reaches Laravel, so it has to be caught here.
+        var MAX_FILES = @json($maxFileUploads);
+        if (MAX_FILES > 0 && validAttachmentCount > MAX_FILES) {
+            uploadErrors.push('The server accepts at most ' + MAX_FILES + ' files in one upload. Please upload fewer files at a time.');
+        }
         if (MAX_TOTAL_BYTES > 0 && totalUploadBytes > MAX_TOTAL_BYTES) {
             uploadErrors.push('The selected files total ' + asMb(totalUploadBytes) +
                 ', which is more than the ' + asMb(MAX_TOTAL_BYTES) +
@@ -1613,8 +1615,7 @@ document.addEventListener('submit', function uploadFormSubmitHandler(e) {
         if (selectedCategory === 'Course') {
             var kw = document.getElementById('keywords_course');
             uploadData.append('keywords', kw ? kw.value : '');
-            var vc = document.getElementById('video_link_course');
-            uploadData.append('video_link', vc ? vc.value : '');
+            window.crDocEdit.appendVideoLinks(uploadData, 'course');
             // Whether the user side may download that video: always 1 or 0, so
             // the server can tell "off" from "this form has no switch".
             var dc = document.getElementById('video_download_enabled_course');
@@ -1622,8 +1623,7 @@ document.addEventListener('submit', function uploadFormSubmitHandler(e) {
         } else if (selectedCategory === 'Other') {
             var ko = document.getElementById('keywords_other');
             uploadData.append('keywords', ko ? ko.value : '');
-            var vo = document.getElementById('video_link_other');
-            uploadData.append('video_link', vo ? vo.value : '');
+            window.crDocEdit.appendVideoLinks(uploadData, 'other');
             var doEl = document.getElementById('video_download_enabled_other');
             if (doEl) { uploadData.append('video_download_enabled', doEl.checked ? '1' : '0'); }
         } else {
@@ -1786,15 +1786,60 @@ window.crDocEdit = (function() {
         return document.getElementById(id);
     }
 
-    // Attachment rows can repeat (name="attachments[]" etc.) when added via the
-    // "+" button, so pick the input that actually has a file selected rather
-    // than assuming it's always the first one in DOM order.
-    function findFileInput(name) {
-        var inputs = document.querySelectorAll('#uploadForm input[name="' + name + '"]');
-        for (var i = 0; i < inputs.length; i++) {
-            if (inputs[i].files && inputs[i].files.length > 0) return inputs[i];
+    function inputsNamed(name) {
+        return Array.prototype.slice.call(document.querySelectorAll('#uploadForm input[name="' + name + '"]'));
+    }
+
+    // ----- Video link rows. category is 'course' or 'other'. -----
+    function refreshVideoRows(box) {
+        var rows = box.querySelectorAll('.cr-video-link-row');
+        Array.prototype.forEach.call(rows, function(row, i) {
+            row.querySelector('input').setAttribute('aria-label', 'Video link ' + (i + 1));
+            row.querySelector('.remove-video-link').classList.toggle('d-none', rows.length === 1);
+        });
+    }
+
+    function addVideoRow(category, value) {
+        var box = $id('video_links_' + category);
+        if (!box) return null;
+        var row = box.querySelector('.cr-video-link-row').cloneNode(true);
+        var input = row.querySelector('input');
+        input.removeAttribute('id'); // the id belongs to the first row's label
+        input.value = value || '';
+        box.appendChild(row);
+        refreshVideoRows(box);
+        return input;
+    }
+
+    function removeVideoRow(btn) {
+        var box = btn.closest('.cr-video-links');
+        var row = btn.closest('.cr-video-link-row');
+        var rows = Array.prototype.slice.call(box.querySelectorAll('.cr-video-link-row'));
+        // The first row carries the label's id, so it stays: shift the values up instead.
+        for (var i = rows.indexOf(row); i < rows.length - 1; i++) {
+            rows[i].querySelector('input').value = rows[i + 1].querySelector('input').value;
         }
-        return inputs[0] || null;
+        if (rows.length > 1) rows[rows.length - 1].remove();
+        refreshVideoRows(box);
+    }
+
+    function setVideoLinks(category, links) {
+        var box = $id('video_links_' + category);
+        if (!box) return;
+        var rows = box.querySelectorAll('.cr-video-link-row');
+        for (var i = 1; i < rows.length; i++) rows[i].remove();
+        rows[0].querySelector('input').value = links[0] || '';
+        links.slice(1).forEach(function(link) {
+            addVideoRow(category, link);
+        });
+        refreshVideoRows(box);
+    }
+
+    // At least one value is always sent: an empty one tells the server to clear the videos.
+    function appendVideoLinks(fd, category) {
+        inputsNamed('video_links_' + category + '[]').forEach(function(input) {
+            fd.append('video_links[]', input.value.trim());
+        });
     }
 
     function wait(ms) {
@@ -1931,7 +1976,7 @@ window.crDocEdit = (function() {
             .then(function() {
                 // keywords + video LAST — cascade change handlers overwrite keywords
                 setVal('keywords_course', d.keyword);
-                setVal('video_link_course', d.videolink);
+                setVideoLinks('course', d.video_links || []);
                 setChecked('video_download_enabled_course', d.video_download_enabled);
                 setVal('session_date', d.session_date); // reaffirm in case a reset cleared it
             });
@@ -1955,7 +2000,7 @@ window.crDocEdit = (function() {
         return selectFast('ministry_master_other', d.ministry_master_pk, d.ministry_name, d.ministry_resolved)
             .then(function() {
                 setVal('keywords_other', d.keyword);
-                setVal('video_link_other', d.videolink);
+                setVideoLinks('other', d.video_links || []);
                 setChecked('video_download_enabled_other', d.video_download_enabled);
             });
     }
@@ -2054,22 +2099,38 @@ window.crDocEdit = (function() {
         if (del) del.setAttribute('data-pk', (on && pk) ? pk : '');
         setEditFilePreview(on, currentFile, fileUrl);
 
-        // A document being edited has exactly one file. The "Add More Attachment"
-        // (+) rows exist only for the bulk "Add Document" flow — if left visible
-        // during edit, a file picked into row 2+ is silently ignored by submit()
-        // (which only reads the first attachments[] input), so the update
-        // "succeeds" without the new file ever reaching the server. Collapse any
-        // leftover extra rows and hide "add row" while editing.
+        // Start from one row and one video whatever was open before. While editing, row 1
+        // is the document itself and "+" rows are new files for the same session.
+        setVideoLinks('course', []);
+        setVideoLinks('other', []);
         ['course_attachments_tbody', 'other_attachments_tbody'].forEach(function(tbodyId) {
             var tbody = $id(tbodyId);
             if (!tbody) return;
             var rows = tbody.querySelectorAll('.attachment-row');
             for (var i = 1; i < rows.length; i++) rows[i].remove();
+            var firstDelete = tbody.querySelector('.delete-attachment');
+            if (firstDelete) firstDelete.style.display = 'none';
         });
-        Array.prototype.forEach.call(
-            document.querySelectorAll('.add-attachment-course, .add-attachment-other'),
-            function(b) { b.style.display = on ? 'none' : ''; }
-        );
+        setSessionFiles([]);
+    }
+
+    // List the session's other files under the notice; hidden when there are none.
+    function setSessionFiles(files) {
+        var box = $id('uploadEditSessionFiles');
+        if (!box) return;
+        var list = box.querySelector('ul');
+        list.innerHTML = '';
+        files.forEach(function(file) {
+            var li = document.createElement('li');
+            var a = document.createElement('a');
+            a.href = file.url;
+            a.target = '_blank';
+            a.rel = 'noopener';
+            a.textContent = file.title; // textContent: titles are never rendered as HTML
+            li.appendChild(a);
+            list.appendChild(li);
+        });
+        box.classList.toggle('d-none', files.length === 0);
     }
 
     // 'pending' until the latest enter()'s prefill settles. submit() refuses anything but
@@ -2115,6 +2176,7 @@ window.crDocEdit = (function() {
         var category = data.category || 'Course';
         selectCategory(category);
         setEditChrome(true, data.upload_document || '', data.pk, data.file_url || '');
+        setSessionFiles(data.session_files || []);
         setTitleRow(category, data.file_title);
 
         var d = data.detail || {};
@@ -2178,7 +2240,9 @@ window.crDocEdit = (function() {
         fd.append('category', category);
 
         // Map per-category fields to the controller's expected names
-        var fileTitle, fileInput;
+        // fileInputs[0] is the document itself (a file there replaces it); the rest are
+        // new files for the same session, titled by the input at the same position.
+        var fileInputs, titleInputs = [];
         if (category === 'Course') {
             fd.append('course_name', (($id('course_name') || {}).value) || '');
             fd.append('subject_name', (($id('subject_name') || {}).value) || '');
@@ -2188,13 +2252,12 @@ window.crDocEdit = (function() {
             fd.append('sector_master', (($id('sector_master') || {}).value) || '');
             fd.append('ministry_master', (($id('ministry_master') || {}).value) || '');
             fd.append('keywords', (($id('keywords_course') || {}).value) || '');
-            fd.append('video_link', (($id('video_link_course') || {}).value) || '');
+            appendVideoLinks(fd, 'course');
             // Always 1 or 0 — absent means "this form has no switch", and the
             // server then keeps the stored choice.
             if ($id('video_download_enabled_course')) { fd.append('video_download_enabled', $id('video_download_enabled_course').checked ? '1' : '0'); }
-            var t1 = document.querySelector('#uploadForm input[name="attachment_titles[]"]');
-            fileTitle = t1 ? t1.value : '';
-            fileInput = findFileInput('attachments[]');
+            titleInputs = inputsNamed('attachment_titles[]');
+            fileInputs = inputsNamed('attachments[]');
         } else if (category === 'Other') {
             fd.append('course_name', (($id('course_name_other') || {}).value) || '');
             fd.append('subject_name', (($id('major_subject_other') || {}).value) || '');
@@ -2205,46 +2268,75 @@ window.crDocEdit = (function() {
             fd.append('ministry_master', (($id('ministry_master_other') || {}).value) || '');
             fd.append('keywords', (($id('keywords_other') || {}).value) || '');
             if ($id('video_download_enabled_other')) { fd.append('video_download_enabled', $id('video_download_enabled_other').checked ? '1' : '0'); }
-            fd.append('video_link', (($id('video_link_other') || {}).value) || '');
-            var t2 = document.querySelector('#uploadForm input[name="attachment_titles_other[]"]');
-            fileTitle = t2 ? t2.value : '';
-            fileInput = findFileInput('attachments_other[]');
+            appendVideoLinks(fd, 'other');
+            titleInputs = inputsNamed('attachment_titles_other[]');
+            fileInputs = inputsNamed('attachments_other[]');
         } else {
             fd.append('keywords', (($id('Key_words_institutional') || {}).value) || '');
             fd.append('sector_master', (($id('sector_master_institutional') || {}).value) || '');
             fd.append('ministry_master', (($id('ministry_master_institutional') || {}).value) || '');
-            fileTitle = (form.dataset.currentFileTitle || ''); // institutional has no title field
-            fileInput = document.querySelector('#uploadForm input[name="attachments_institutional[]"]');
+            fileInputs = inputsNamed('attachments_institutional[]'); // no title field
         }
 
         // Keep the existing title if the row was cleared
+        var fileTitle = titleInputs[0] ? titleInputs[0].value : '';
         if (!fileTitle && form.dataset.currentFileTitle) fileTitle = form.dataset.currentFileTitle;
         fd.append('file_title', fileTitle || '');
 
-        if (fileInput && fileInput.files && fileInput.files.length > 0) {
-            // Same type/size rules as a new upload — check before sending, so an oversized
-            // replacement is named here instead of dying as an HTTP error page.
-            var replacement = fileInput.files[0];
-            var allowed = @json($allowedUploadExtensions);
-            var maxBytes = @json($perFileMaxBytes);
-            var rName = replacement.name || 'file';
+        // Same type/size rules as a new upload — check before sending, so an oversized
+        // file is named here instead of dying as an HTTP error page.
+        var allowed = @json($allowedUploadExtensions);
+        var maxBytes = @json($perFileMaxBytes);
+        var maxTotalBytes = @json($postMaxBytes);
+        var maxFiles = @json($maxFileUploads);
+        var fileErrors = [];
+        var fileCount = 0;
+        var totalBytes = 0;
+        var addFile = function(field, file) {
+            var rName = file.name || 'file';
             var rExt = rName.indexOf('.') > -1 ? rName.split('.').pop().toLowerCase() : '';
-            var fileErrors = [];
+            fileCount++;
+            totalBytes += file.size;
             if (allowed.indexOf(rExt) === -1) {
                 fileErrors.push('"' + rName +
                     '" is not an allowed file type. Allowed types: {{ $uploadTypesLabel }}.');
             }
-            if (replacement.size === 0) {
+            if (file.size === 0) {
                 fileErrors.push('"' + rName + '" is empty (0 KB). Please select a valid file.');
-            } else if (replacement.size > maxBytes) {
-                fileErrors.push('"' + rName + '" is ' + (replacement.size / (1024 * 1024)).toFixed(1) +
+            } else if (file.size > maxBytes) {
+                fileErrors.push('"' + rName + '" is ' + (file.size / (1024 * 1024)).toFixed(1) +
                     ' MB. Maximum allowed size per file is ' + (maxBytes / (1024 * 1024)).toFixed(1) + ' MB.');
             }
-            if (fileErrors.length) {
-                showError(fileErrors);
-                return true; // handled — do not fall through to the upload flow
+            fd.append(field, file);
+        };
+
+        fileInputs.forEach(function(input, index) {
+            var files = Array.prototype.slice.call(input.files || []);
+            var title = titleInputs[index] ? titleInputs[index].value.trim() : '';
+            if (index > 0 && files.length && !title) {
+                fileErrors.push('Attachment row ' + (index + 1) + ': a file is selected but its title is missing.');
+            } else if (index > 0 && !files.length && title) {
+                fileErrors.push('Attachment row ' + (index + 1) + ': a title is entered but no file is selected.');
             }
-            fd.append('document_file', replacement);
+            files.forEach(function(file, n) {
+                if (index === 0 && n === 0) {
+                    addFile('document_file', file);
+                    return;
+                }
+                addFile('attachments[]', file);
+                fd.append('attachment_titles[]', index > 0 ? title : file.name);
+            });
+        });
+        if (maxFiles > 0 && fileCount > maxFiles) {
+            fileErrors.push('The server accepts at most ' + maxFiles + ' files at a time. Please add fewer files.');
+        }
+        if (maxTotalBytes > 0 && totalBytes > maxTotalBytes) {
+            fileErrors.push('The selected files are too large together. The server accepts ' +
+                (maxTotalBytes / (1024 * 1024)).toFixed(1) + ' MB at a time.');
+        }
+        if (fileErrors.length) {
+            showError(fileErrors);
+            return true; // handled — do not fall through to the upload flow
         }
 
         var csrfEl = document.querySelector('[name="_token"]') || document.querySelector('meta[name="csrf-token"]');
@@ -2347,7 +2439,10 @@ window.crDocEdit = (function() {
         enter: enter,
         reset: reset,
         submit: submit,
-        isEditing: isEditing
+        isEditing: isEditing,
+        addVideoRow: addVideoRow,
+        removeVideoRow: removeVideoRow,
+        appendVideoLinks: appendVideoLinks
     };
 })();
 
@@ -4129,9 +4224,11 @@ function updateDeleteButtons(tbodyId) {
     const rows = tbody.querySelectorAll('.attachment-row');
     const deleteButtons = tbody.querySelectorAll('.delete-attachment');
 
-    // Show delete buttons only if there's more than 1 row
+    // Show delete buttons only if there's more than 1 row. While editing, row 1 is the
+    // document itself: removing it would turn the next row into its replacement.
+    const keepFirst = window.crDocEdit.isEditing();
     deleteButtons.forEach((btn, index) => {
-        if (rows.length > 1) {
+        if (rows.length > 1 && !(keepFirst && index === 0)) {
             btn.style.display = 'inline-block';
         } else {
             btn.style.display = 'none';
@@ -4217,6 +4314,18 @@ document.addEventListener('click', function(e) {
         updateDeleteButtons('other_attachments_tbody');
         console.log('Added row to Other attachments. Total rows:', rowCount);
     }
+});
+
+// Add / remove video link rows
+document.addEventListener('click', function(e) {
+    const add = e.target.closest('.add-video-link');
+    if (add) {
+        const input = window.crDocEdit.addVideoRow(add.getAttribute('data-category'));
+        if (input) input.focus();
+        return;
+    }
+    const remove = e.target.closest('.remove-video-link');
+    if (remove) window.crDocEdit.removeVideoRow(remove);
 });
 
 // Delete Attachment Row
