@@ -82,6 +82,13 @@ document.addEventListener('DOMContentLoaded', function () {
     document.querySelectorAll('input.js-meal-recipes').forEach(function (input) {
         const tagify = new Tagify(input, { delimiters: ',', dropdown: { enabled: 1, maxItems: 25, closeOnSelect: false, highlightFirst: true } });
         let timer, controller;
+        const stopLookup = function () {
+            clearTimeout(timer);
+            if (controller) controller.abort();
+            tagify.loading(false).dropdown.hide();
+        };
+        // A lookup that runs during the save would use up the session's one-time success or error message
+        input.form.addEventListener('submit', stopLookup);
         tagify.on('input', function (event) {
             const value = event.detail.value;
             clearTimeout(timer);
@@ -98,11 +105,10 @@ document.addEventListener('DOMContentLoaded', function () {
         });
         input.closest('.col-lg-6').querySelector('.js-clear-meal').addEventListener('click', function () {
             // Drop any pending suggestion lookup so its list does not open after clearing
-            clearTimeout(timer);
-            if (controller) controller.abort();
+            stopLookup();
             tagify.removeAllTags();
             tagify.input.set.call(tagify, ''); // text typed but not yet added as a recipe
-            tagify.loading(false).dropdown.hide();
+            tagify.dropdown.hide();
             input.closest('.col-lg-6').querySelector('.meal-validation-error').textContent = '';
             tagify.DOM.scope.classList.remove('border-danger');
         });
