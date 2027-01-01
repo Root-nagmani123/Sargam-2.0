@@ -56,6 +56,15 @@ return [
     */
     'templates' => [
 
+        // Peer Evaluation -> Not Submitted OTs. Register this exact body on the DLT
+        // portal, then set the id; until then the reminder dialog keeps SMS off.
+        'peer_evaluation_reminder' => [
+            'dlt_name' => 'PEER-REMINDER',
+            'dlt_template_id' => env('GUPSHUP_DLT_PEER_REMINDER'),
+            'body' => 'Dear {OT_Name}, you have not yet rated your group peers for Peer Evaluation - {Event_Name}. Please complete and submit your ratings on Sargam 2.0 before {End_Date}. - LBSNAA',
+            'max_lengths' => ['OT_Name' => 40, 'Event_Name' => 40, 'End_Date' => 40],
+        ],
+
         // FC-REG1 — A1 (DLT-approved body has Programme_Name as a variable, not fixed text)
         'registration_otp' => [
             'dlt_name' => 'FC-REG1',

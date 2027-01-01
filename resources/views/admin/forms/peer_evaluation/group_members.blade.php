@@ -1,268 +1,148 @@
-{{-- @extends('admin.layouts.master')
-@section('setup_content')
-    <div class="card p-3">
-        <div class="d-flex justify-content-between align-items-center mb-4">
-            <h4>Group Members: {{ $group->group_name }}</h4>
-            <a href="{{ route('admin.peer.group.import', $group->id) }}" class="btn btn-primary">
-                Import More Users
-            </a>
-        </div>
-
-        @if (session('success'))
-            <div class="alert alert-success">
-                {{ session('success') }}
-            </div>
-        @endif
-
-        <div class="table-responsive">
-            <table class="table table-bordered">
-                <thead>
-                    <tr>
-                        <th>#</th>
-                        <th>Name</th>
-                        <th>Actions</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach ($members as $index => $member)
-                        <tr>
-                            <td>{{ $index + 1 }}</td>
-                            <td>{{ $member->first_name }}</td>
-                            <td>
-                                <button class="btn btn-danger btn-sm remove-member" 
-                                        data-group-id="{{ $group->id }}" 
-                                        data-member-pk="{{ $member->pk }}">
-                                    Remove
-                                </button>
-                            </td>
-                        </tr>
-                    @endforeach
-                </tbody>
-            </table>
-        </div>
-
-        <a href="{{ route('admin.peer.index') }}" class="btn btn-secondary mt-3">Back to Groups</a>
-    </div>
-
-    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-    <script>
-        $(function() {
-            $('.remove-member').click(function() {
-                if(confirm('Are you sure you want to remove this member from the group?')) {
-                    const groupId = $(this).data('group-id');
-                    const memberPk = $(this).data('member-pk');
-                    
-                    $.post('{{ url('admin/peer/group') }}/' + groupId + '/remove-member/' + memberPk, {
-                        _token: '{{ csrf_token() }}'
-                    }, function() {
-                        location.reload();
-                    });
-                }
-            });
-        });
-    </script>
-@endsection --}}
-
 @extends('admin.layouts.master')
+@section('title', 'Group Members - ' . $group->group_name)
+
+@push('styles')
+<link rel="stylesheet"
+      href="{{ asset('css/peer-evaluation-admin.css') }}?v={{ @filemtime(public_path('css/peer-evaluation-admin.css')) ?: time() }}">
+@endpush
+
 @section('setup_content')
-    <div class="card p-3">
-        <div class="d-flex justify-content-between align-items-center mb-4">
-            <h4>Group Members: {{ $group->group_name }}</h4>
-            <div>
-                <a href="{{ route('admin.peer.group.import', $group->id) }}" class="btn btn-primary">
-                    <i class="fas fa-upload"></i> Import More Users
-                </a>
-                <a href="{{ route('admin.peer.index') }}" class="btn btn-secondary">
-                    <i class="fas fa-arrow-left"></i> Back to Groups
-                </a>
-            </div>
-        </div>
+@php
+    // The member rows as stored, ordered by name. (The controller's $members
+    // joins fc_registration_master and drops anyone imported without a
+    // registration row, so this page has always read the table directly.)
+    $members = DB::table('peer_group_members')
+        ->where('group_id', $group->id)
+        ->orderBy('user_name')
+        ->get();
+@endphp
+<div class="container-fluid pe-page">
+    <x-breadcrum :title="'Group Members: ' . $group->group_name"
+                 :items="[
+                     ['label' => 'Home', 'url' => route('admin.dashboard')],
+                     ['label' => 'Peer Evaluation', 'url' => null],
+                     ['label' => 'Manage Groups', 'url' => route('admin.peer.index')],
+                     ['label' => 'Group Members', 'url' => null],
+                 ]" />
 
-        @if (session('success'))
-            <div class="alert alert-success alert-dismissible fade show">
-                <i class="fas fa-check-circle"></i> {{ session('success') }}
-                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    @foreach (['success' => ['alert-success', 'bi-check-circle-fill'], 'error' => ['alert-danger', 'bi-exclamation-octagon-fill']] as $key => [$class, $icon])
+        @if (session($key))
+            <div class="alert {{ $class }} alert-dismissible fade show d-flex gap-2 rounded-1 mb-3" role="alert">
+                <i class="bi {{ $icon }}" aria-hidden="true"></i>
+                <div class="flex-grow-1">{{ session($key) }}</div>
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
             </div>
         @endif
+    @endforeach
 
-        @if (session('error'))
-            <div class="alert alert-danger alert-dismissible fade show">
-                <i class="fas fa-exclamation-triangle"></i> {{ session('error') }}
-                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-            </div>
-        @endif
-
-        <div class="table-responsive">
-            <table class="table table-bordered table-striped">
-                <thead class="table-light">
-                    <tr>
-                        <th>#</th>
-                        <th>User ID</th>
-                        <th>User Name</th>
-                        <th>Course Name</th>
-                        <th>Event Name</th>
-                        <th>OT Code</th>
-                        <th>Member PK</th>
-                        <th>Group ID</th>
-                        <th>Created At</th>
-                        <th>Actions</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @php
-                        $members = DB::table('peer_group_members')
-                            ->where('group_id', $group->id)
-                            ->orderBy('user_name')
-                            ->get();
-                    @endphp
-
-                    @foreach ($members as $index => $member)
-                        <tr>
-                            <td>{{ $index + 1 }}</td>
-                            <td>
-                                <span>{{ $member->user_id ?? 'N/A' }}</span>
-                            </td>
-                            <td>
-                                <strong>{{ $member->user_name ?? 'Unknown User' }}</strong>
-                            </td>
-                            <td>{{ $member->course_name ?? 'N/A' }}</td>
-                            <td>{{ $member->event_name ?? 'N/A' }}</td>
-                            <td>
-                                @if ($member->ot_code)
-                                    <span>{{ $member->ot_code }}</span>
-                                @else
-                                    <span class="text-muted">N/A</span>
-                                @endif
-                            </td>
-                            <td>
-                                <small class="text-muted">{{ $member->member_pk }}</small>
-                            </td>
-                            <td>
-                                <small class="text-muted">{{ $member->group_id }}</small>
-                            </td>
-                            <td>
-                                <small class="text-muted">
-                                    @if ($member->created_at)
-                                        {{ \Carbon\Carbon::parse($member->created_at)->format('M j, Y g:i A') }}
-                                    @else
-                                        N/A
-                                    @endif
-                                </small>
-                            </td>
-                            <td>
-                                <button class="btn btn-danger btn-sm remove-member" data-group-id="{{ $group->id }}"
-                                    data-member-pk="{{ $member->member_pk }}" data-user-name="{{ $member->user_name }}"
-                                    title="Remove from group">
-                                    <i class="fas fa-trash"></i> Remove
-                                </button>
-                            </td>
-                        </tr>
-                    @endforeach
-
-                    @if ($members->count() == 0)
-                        <tr>
-                            <td colspan="10" class="text-center text-muted py-4">
-                                <i class="fas fa-users fa-2x mb-3"></i>
-                                <br>
-                                No members found in this group.
-                                {{-- <br>
-                                <a href="{{ route('admin.peer.group.import', $group->id) }}" class="btn btn-primary mt-2">
-                                    <i class="fas fa-upload"></i> Import Users
-                                </a> --}}
-                            </td>
-                        </tr>
-                    @endif
-                </tbody>
-            </table>
-        </div>
-
-        <div class="d-flex justify-content-between align-items-center mt-3">
-            <div class="text-muted">
-                <small>Total Members: <strong>{{ $members->count() }}</strong></small>
-            </div>
-            {{-- <a href="{{ route('admin.peer.index') }}" class="btn btn-secondary">
-                <i class="fas fa-arrow-left"></i> Back to Groups
-            </a> --}}
-        </div>
+    <div class="d-flex flex-wrap justify-content-end gap-2 mb-3 pe-secondary-actions">
+        <a href="{{ route('admin.peer.index') }}" class="btn pe-export-btn">
+            <i class="bi bi-arrow-left" aria-hidden="true"></i><span>Back to Groups</span>
+        </a>
+        <a href="{{ route('admin.peer.group.import', $group->id) }}" class="btn btn-primary d-inline-flex align-items-center gap-2 rounded-1 fw-semibold">
+            <i class="bi bi-upload" aria-hidden="true"></i> Import More Users
+        </a>
     </div>
 
-    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-    <script>
-        $(function() {
-            $('.remove-member').click(function() {
-                const groupId = $(this).data('group-id');
-                const memberPk = $(this).data('member-pk');
-                const userName = $(this).data('user-name');
+    <div class="card overflow-hidden rounded-3">
+        <div class="card-body p-3 p-md-4">
+            <div class="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3 mb-4 programme-dt-toolbar">
+                <span class="programme-dt-filters-label">Total Members: {{ $members->count() }}</span>
+                <div class="programme-dt-search ms-lg-auto" data-dt-search-for="peMembersTable"></div>
+            </div>
 
-                Swal.fire({
-                    title: 'Remove Member?',
-                    html: `Are you sure you want to remove <strong>${userName}</strong> from this group?`,
-                    icon: 'warning',
-                    showCancelButton: true,
-                    confirmButtonColor: '#d33',
-                    cancelButtonColor: '#3085d6',
-                    confirmButtonText: 'Yes, remove!',
-                    cancelButtonText: 'Cancel'
-                }).then((result) => {
-                    if (result.isConfirmed) {
-                        // Show loading
-                        Swal.fire({
-                            title: 'Removing...',
-                            text: 'Please wait',
-                            allowOutsideClick: false,
-                            didOpen: () => {
-                                Swal.showLoading();
-                            }
-                        });
+            <div class="programme-dt-panel">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0 w-100 programme-dt-table" id="peMembersTable">
+                        <thead>
+                            <tr>
+                                <th scope="col">S. No.</th>
+                                <th scope="col">User Name</th>
+                                <th scope="col">User ID</th>
+                                <th scope="col">OT Code</th>
+                                <th scope="col">Course Name</th>
+                                <th scope="col">Event Name</th>
+                                <th scope="col">Added On</th>
+                                <th scope="col">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach ($members as $member)
+                                <tr>
+                                    <td>{{ str_pad($loop->iteration, 2, '0', STR_PAD_LEFT) }}</td>
+                                    <td>{{ $member->user_name ?? 'Unknown User' }}</td>
+                                    <td>{{ $member->user_id ?: '-' }}</td>
+                                    <td>{{ $member->ot_code ?: '-' }}</td>
+                                    <td>{{ $member->course_name ?? '-' }}</td>
+                                    <td>{{ $member->event_name ?? '-' }}</td>
+                                    <td data-order="{{ $member->created_at }}">
+                                        {{ $member->created_at ? \Carbon\Carbon::parse($member->created_at)->format('d-m-Y') : '-' }}
+                                    </td>
+                                    <td>
+                                        <div class="pe-act-group">
+                                            <button type="button" class="pe-act pe-act--del remove-member"
+                                                    data-group-id="{{ $group->id }}"
+                                                    data-member-pk="{{ $member->member_pk }}"
+                                                    data-user-name="{{ $member->user_name }}">
+                                                <span class="pe-act__icon"><i class="bi bi-person-dash" aria-hidden="true"></i></span>
+                                                <span class="pe-act__label">Remove</span>
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="programme-dt-footer d-flex flex-wrap align-items-center justify-content-between gap-3"
+                 data-dt-footer-for="peMembersTable"></div>
+        </div>
+    </div>
+</div>
+@endsection
 
-                        $.post('{{ url('admin/peer/group') }}/' + groupId + '/remove-member/' +
-                            memberPk, {
-                                _token: '{{ csrf_token() }}'
-                            },
-                            function(response) {
-                                Swal.fire({
-                                    title: 'Removed!',
-                                    text: 'Member has been removed from the group',
-                                    icon: 'success',
-                                    confirmButtonColor: '#3085d6'
-                                }).then(() => {
-                                    location.reload();
-                                });
-                            }).fail(function(xhr) {
-                            Swal.fire({
-                                title: 'Error!',
-                                text: 'Failed to remove member: ' + (xhr
-                                    .responseJSON?.message || 'Unknown error'),
-                                icon: 'error',
-                                confirmButtonColor: '#d33'
-                            });
-                        });
-                    }
-                });
+@push('scripts')
+<script>
+$(function () {
+    $('#peMembersTable').DataTable({
+        // The layout defaults every table to Responsive, which folds trailing
+        // columns (actions, reflections) into a hidden child row. .table-responsive scrolls instead.
+        responsive: false,
+        pageLength: 25,
+        lengthMenu: [10, 25, 50, 100],
+        order: [],
+        columnDefs: [{ targets: [0, 7], orderable: false }],
+        language: { emptyTable: 'No members found in this group.' },
+    });
+
+    // Delegated: DataTables re-renders rows on paging.
+    $(document).on('click', '.remove-member', function () {
+        const btn = $(this);
+
+        Swal.fire({
+            title: 'Remove Member?',
+            // text, not html: the name is data, not markup.
+            text: `Remove ${btn.data('user-name')} from this group?`,
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#dc2626',
+            confirmButtonText: 'Yes, Remove',
+        }).then(result => {
+            if (!result.isConfirmed) return;
+
+            Swal.fire({ title: 'Removing...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+
+            $.post('{{ url('admin/peer/group') }}/' + btn.data('group-id') + '/remove-member/' + btn.data('member-pk'), {
+                _token: '{{ csrf_token() }}'
+            }, function () {
+                Swal.fire({ icon: 'success', title: 'Removed', text: 'Member has been removed from the group' })
+                    .then(() => location.reload());
+            }).fail(function (xhr) {
+                Swal.fire('Error', 'Failed to remove member: ' + (xhr.responseJSON?.message || 'Unknown error'), 'error');
             });
         });
-    </script>
-
-    {{-- <style>
-        .table th {
-            background-color: #f0f4f8;
-            color: rgb(20, 19, 19);
-            font-weight: 600;
-            border: none;
-        }
-
-        .table-striped tbody tr:nth-of-type(odd) {
-            background-color: rgba(233, 227, 227, 0.02);
-        }
-
-        .badge {
-            font-size: 0.75em;
-        }
-
-        .btn-sm {
-            padding: 0.25rem 0.5rem;
-            font-size: 0.875rem;
-        }
-    </style> --}}
-@endsection
+    });
+});
+</script>
+@endpush
