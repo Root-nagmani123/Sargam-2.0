@@ -141,8 +141,10 @@ Route::get('/fc-register-form', function () {
 
 
 //front page data route
-Route::get('/registration/frontpage', [FrontPageController::class, 'index'])->name('admin.frontpage');
-Route::post('/registration/frontpage', [FrontPageController::class, 'storeOrUpdate'])->name('admin.frontpage.save');
+Route::middleware(['auth', EnsureMenuPermission::class.':landing_page_admin'])->group(function () {
+    Route::get('/registration/frontpage', [FrontPageController::class, 'index'])->name('admin.frontpage');
+    Route::post('/registration/frontpage', [FrontPageController::class, 'storeOrUpdate'])->name('admin.frontpage.save');
+});
 
 //foundation page route
 Route::get('/registration/foundation-course', [FrontPageController::class, 'foundationIndex'])->name('frontpage.index');
@@ -171,11 +173,13 @@ Route::get('/fc/logout', [FrontPageController::class, 'logout'])->name('fc.logou
 Route::get('/fc/choose-path', [FrontPageController::class, 'choosePath'])->name('fc.choose.path');
 
 //page path route 
-Route::get('/admin/path-page', [FrontPageController::class, 'pathPageForm'])->name('admin.path.page');
-Route::post('/admin/path-page', [FrontPageController::class, 'pathPageSave'])->name('admin.path.page.save');
+Route::middleware(['auth', EnsureMenuPermission::class.':path_page_admin'])->group(function () {
+    Route::get('/admin/path-page', [FrontPageController::class, 'pathPageForm'])->name('admin.path.page');
+    Route::post('/admin/path-page', [FrontPageController::class, 'pathPageSave'])->name('admin.path.page.save');
 
-//delete path faq
-Route::delete('/fc/faqs/{id}', [FrontPageController::class, 'destroyFaq'])->name('fc.faqs.destroy');
+    //delete path faq
+    Route::delete('/fc/faqs/{id}', [FrontPageController::class, 'destroyFaq'])->name('fc.faqs.destroy');
+});
 
 // view all FAQs
 Route::get('/fc/all-faqs', [FrontPageController::class, 'allFaqs'])->name('fc.faqs.all');
@@ -184,12 +188,14 @@ Route::get('/fc/all-faqs', [FrontPageController::class, 'allFaqs'])->name('fc.fa
 Route::get('/exemption-category', [FrontPageController::class, 'showExemptionCategory'])->name('fc.exemption_category.index');
 
 //exemption category index admin
-Route::get('/admin/exemption-category', [FrontPageController::class, 'exemptionIndex'])->name('admin.exemptionIndex');
-Route::get('/admin/exemption/create', [FrontPageController::class, 'exemptionCreate'])->name('exemptionCreate');
-Route::post('/admin/exemption/store', [FrontPageController::class, 'exemptionStore'])->name('exemptionStore');
-Route::get('/admin/exemption/edit/{id}', [FrontPageController::class, 'exemptionEdit'])->name('exemptionEdit');
-Route::post('/admin/exemption/update/{id}', [FrontPageController::class, 'exemptionUpdate'])->name('exemptionUpdate');
-Route::post('/admin/exemption/notice/update', [FrontPageController::class, 'exemptionUpdateNotice'])->name('exemptionUpdateNotice');
+Route::middleware(['auth', EnsureMenuPermission::class.':exemption_categories_master'])->group(function () {
+    Route::get('/admin/exemption-category', [FrontPageController::class, 'exemptionIndex'])->name('admin.exemptionIndex');
+    Route::get('/admin/exemption/create', [FrontPageController::class, 'exemptionCreate'])->name('exemptionCreate');
+    Route::post('/admin/exemption/store', [FrontPageController::class, 'exemptionStore'])->name('exemptionStore');
+    Route::get('/admin/exemption/edit/{id}', [FrontPageController::class, 'exemptionEdit'])->name('exemptionEdit');
+    Route::post('/admin/exemption/update/{id}', [FrontPageController::class, 'exemptionUpdate'])->name('exemptionUpdate');
+    Route::post('/admin/exemption/notice/update', [FrontPageController::class, 'exemptionUpdateNotice'])->name('exemptionUpdateNotice');
+});
 
 // show exemption application form
 Route::get('/fc/exemption-application/{id}', [FrontPageController::class, 'exemptionApplication'])->name('fc.exemption_application');
@@ -237,8 +243,8 @@ Route::post('/fc/password-change', [FrontPageController::class, 'changePasswordW
     ->name('fc.password.change');
 
 //joining document route
-Route::get('/admin/fc/joining-documents/{formId}', [FcJoiningDocumentController::class, 'create'])->name('fc.joining.index');
-Route::post('/admin/fc/joining-documents/upload', [FcJoiningDocumentController::class, 'store'])->name('fc.joining.upload');
+Route::get('/admin/fc/joining-documents/{formId}', [FcJoiningDocumentController::class, 'create'])->middleware('auth')->name('fc.joining.index');
+Route::post('/admin/fc/joining-documents/upload', [FcJoiningDocumentController::class, 'store'])->middleware('auth')->name('fc.joining.upload');
 
 //joining document list
 Route::get('/admin/reports/joining-documents/{formId}', [FcJoiningDocumentController::class, 'fc_report_index'])->middleware('menu.permission:joining_documents_admin')->name('admin.joining-documents.index');
@@ -314,7 +320,7 @@ Route::middleware(['auth', EnsureMenuPermission::class.':new_course_enrollment']
 });
 
 // Inactive forms list
-Route::get('/forms/inactive', [FormController::class, 'inactive'])->name('forms.inactive');
+Route::get('/forms/inactive', [FormController::class, 'inactive'])->middleware('auth')->name('forms.inactive');
 
 
 // Download template 1
@@ -346,7 +352,7 @@ Route::post('registration/deactivate-filtered', [RegistrationImportController::c
 
 
 // Admin Routes
-Route::prefix('admin')->group(function () {
+Route::middleware(['auth', EnsureMenuPermission::class.':peer_evaluation_admin'])->prefix('admin')->group(function () {
     Route::get('/peer-evaluation', [PeerEvaluationController::class, 'index'])->name('admin.peer.index');
     Route::post('/peer/group/store', [PeerEvaluationController::class, 'storeGroup'])->name('admin.peer.group.store');
     Route::post('/peer/column/store', [PeerEvaluationController::class, 'storeColumn'])->name('admin.peer.column.store');
@@ -355,12 +361,15 @@ Route::prefix('admin')->group(function () {
     Route::post('/peer/column/delete/{id}', [PeerEvaluationController::class, 'deleteColumn'])->name('admin.peer.column.delete');
 });
 
+Route::middleware('auth')->group(function () {
 // User Routes
 Route::get('/peer-evaluation', [PeerEvaluationController::class, 'user_index'])->name('peer.index');
 Route::post('/peer-evaluation', [PeerEvaluationController::class, 'store'])->name('peer.store');
 Route::get('/peer-evaluation/group/{groupId}/members', [PeerEvaluationController::class, 'getGroupMembers'])->name('peer.group.members');
+});
 
 
+Route::middleware(['auth', EnsureMenuPermission::class.':peer_evaluation_admin'])->group(function () {
 // Group Members Routes
 Route::get('/peer/group/{id}/members', [PeerEvaluationController::class, 'showGroupMembers'])->name('admin.peer.group.members');
 Route::get('/peer/group/{id}/import', [PeerEvaluationController::class, 'importMembersView'])->name('admin.peer.group.import');
@@ -373,6 +382,7 @@ Route::post('/admin/peer/group/{groupId}/remove-member/{memberPk}', [PeerEvaluat
 Route::get('/peer/group/{id}/import', [PeerEvaluationController::class, 'importMembersView'])->name('admin.peer.group.import');
 Route::post('/peer/group/{id}/import-excel', [PeerEvaluationController::class, 'importExcel'])->name('admin.peer.group.import-excel');
 Route::get('/peer/download-template', [PeerEvaluationController::class, 'PeerDownloadTemplate'])->name('admin.peer.download-template');
+});
 
 // User Routes
 // Route::get('/peer-evaluation', [PeerEvaluationController::class, 'index'])->name('peer.index');
@@ -385,6 +395,7 @@ Route::prefix('peer')->middleware('auth')->group(function () {
     Route::post('store', [PeerEvaluationController::class, 'store'])->name('peer.store');
 });
 
+Route::middleware(['auth', EnsureMenuPermission::class.':peer_evaluation_admin'])->group(function () {
 // View submissions for a specific peer group
 Route::get('admin/peer/group/{group}/submissions', [PeerEvaluationController::class, 'viewSubmissions'])
     ->name('admin.peer.group.submissions');
@@ -463,6 +474,7 @@ Route::post('/admin/peer/reflection/delete/{id}', [PeerEvaluationController::cla
 
 // Keep your existing routes for backward compatibility if needed
 Route::get('/admin/peer/courses/{eventId}', [PeerEvaluationController::class, 'getCoursesByEvent']); // Keep if used elsewhere
+});
 
 // Enrollment edit routes
 // Registered last: /enrollment/{student} would otherwise capture /enrollment/store.
