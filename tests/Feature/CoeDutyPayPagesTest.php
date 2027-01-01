@@ -180,7 +180,7 @@ class CoeDutyPayPagesTest extends TestCase
         $this->assertSame(300.0, (float) $this->pay->rateOn('chief', '2026-10-01')->rate);
 
         $this->actingAs($this->user)->get(route('admin.coe.duty-pay.settings'))
-            ->assertSee('Active (1)')->assertSee('Archived (1)')->assertSeeInOrder(['Rate revision history', 'Chief Invigilator', '250 → 300', '01 Oct 2026']);
+            ->assertSee('Active (1)')->assertSee('Deactivated (0)')->assertDontSee('Archived')->assertSeeInOrder(['Rate revision history', 'Chief Invigilator', '250 → 300', '01 Oct 2026']);
 
         // The same effective date corrects the current rate; the old one goes to the history (2027-01-01).
         $rows = DB::table('coe_duty_rates')->where('duty_role', 'chief')->count();
@@ -190,7 +190,7 @@ class CoeDutyPayPagesTest extends TestCase
         ])->assertOk();
         $this->assertSame(310.0, (float) (new DutyPayService)->rateOn('chief', '2026-10-01')->rate);
         $this->assertSame($rows + 1, DB::table('coe_duty_rates')->where('duty_role', 'chief')->count(), 'the old rate is kept, archived');
-        $this->actingAs($this->user)->get(route('admin.coe.duty-pay.settings'))->assertSee('Active (1)')->assertSee('Archived (2)')
+        $this->actingAs($this->user)->get(route('admin.coe.duty-pay.settings'))->assertSee('Active (1)')->assertSee('Deactivated (0)')
             ->assertSee('300 → 310')->assertSee('250 → 300');
         // Only the remarks changed: in place.
         $this->actingAs($this->user)->postJson(route('admin.coe.duty-pay.rates.store'), [
@@ -225,12 +225,12 @@ class CoeDutyPayPagesTest extends TestCase
         $old = DB::table('coe_duty_rates')->where('duty_role', 'chief')->value('pk');
         $this->actingAs($this->user);
         $activate = fn () => $this->postJson(route('admin.coe.duty-pay.rates.activate', $old));
-        $tab = fn () => $this->get(route('admin.coe.duty-pay.settings', ['status' => DutyPayService::STATUS_ARCHIVED]))->assertOk();
+        $tab = fn () => $this->get(route('admin.coe.duty-pay.settings', ['status' => DutyPayService::STATUS_DEACTIVATED]))->assertOk();
 
         $activate()->assertStatus(422);   // it is active
         $this->postJson(route('admin.coe.duty-pay.rates.deactivate', $old))->assertOk();
         $this->assertNull((new DutyPayService)->rateOn('chief', now()->toDateString()));
-        $tab()->assertSee('Archived (1)')->assertDontSee('Deactivated (')->assertSee(route('admin.coe.duty-pay.rates.activate', $old));
+        $tab()->assertSee('Deactivated (1)')->assertSee(route('admin.coe.duty-pay.rates.activate', $old));
 
         $activate()->assertOk()->assertJsonPath('message', 'Chief Invigilator rate activated.');
         $this->assertSame(700.0, (float) (new DutyPayService)->rateOn('chief', now()->toDateString())->rate);

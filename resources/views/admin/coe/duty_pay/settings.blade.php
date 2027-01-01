@@ -1,12 +1,12 @@
 @extends('admin.coe.duty_pay.layout')
 
 {{-- Duty Pay Settings (Figma "COE Duty Pay › Duty Pay Settings"): coe_duty_rates by status, the Payment
-     rules (coe_duty_pay_rules, saved on change) and the archived rates as revision history.
+     rules (coe_duty_pay_rules, saved on change) and the replaced / deactivated rates as revision history.
      Add Duty Rate / Edit open the rate dialog (DutyPayService::saveRate). --}}
 @php
     use App\Services\COE\DutyPayService as DP;
-    $statusNames = [DP::STATUS_ACTIVE => 'Active', DP::STATUS_ARCHIVED => 'Archived', DP::STATUS_DEACTIVATED => 'Deactivated'];
-    $statusChip = [DP::STATUS_ACTIVE => 'green', DP::STATUS_ARCHIVED => '', DP::STATUS_DEACTIVATED => 'red'];
+    $statusNames = [DP::STATUS_ACTIVE => 'Active', DP::STATUS_DEACTIVATED => 'Deactivated'];
+    $statusChip = [DP::STATUS_ACTIVE => 'green', DP::STATUS_DEACTIVATED => 'red'];
     $tab = fn ($s) => route('admin.coe.duty-pay.settings', ['status' => $s]);
     $rs = fn ($n) => rtrim(rtrim(number_format((float) $n, 2), '0'), '.');
 @endphp
@@ -22,8 +22,8 @@
         <nav class="coe-tabs" aria-label="Duty rates">
             <a data-dp-nav href="{{ $tab(DP::STATUS_ACTIVE) }}" class="coe-tab {{ $status === DP::STATUS_ACTIVE ? 'is-active' : '' }}"
                @if ($status === DP::STATUS_ACTIVE) aria-current="page" @endif>Active ({{ $counts[DP::STATUS_ACTIVE] }})</a>
-            <a data-dp-nav href="{{ $tab(DP::STATUS_ARCHIVED) }}" class="coe-tab {{ $status !== DP::STATUS_ACTIVE ? 'is-active' : '' }}"
-               @if ($status !== DP::STATUS_ACTIVE) aria-current="page" @endif>Archived ({{ $counts[DP::STATUS_ARCHIVED] }})</a>
+            <a data-dp-nav href="{{ $tab(DP::STATUS_DEACTIVATED) }}" class="coe-tab {{ $status !== DP::STATUS_ACTIVE ? 'is-active' : '' }}"
+               @if ($status !== DP::STATUS_ACTIVE) aria-current="page" @endif>Deactivated ({{ $counts[DP::STATUS_DEACTIVATED] }})</a>
         </nav>
         <a class="rep-tile-open text-decoration-none" href="{{ route('admin.coe.duty-pay.invigilation-duty') }}">View Invigilation Duty Report&nbsp; →</a>
     </div>
@@ -200,7 +200,7 @@
                         <input id="dpRemarks" name="remarks" maxlength="255" class="form-control coe-control" placeholder="e.g. Office order no. &amp; date">
                     </div>
                 </div>
-                <div class="dp-info mt-3">Only one active rate per duty role. Saving a new rate for an existing role archives the old rate from the effective date.</div>
+                <div class="dp-info mt-3">Only one active rate per duty role. Saving a new rate for an existing role replaces the old one from the effective date; the old rate stays in the Rate revision history.</div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>

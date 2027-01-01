@@ -49,7 +49,7 @@ Each COE change gets a line here; the details live in its section below.
   overwritten, so the history showed nothing); only changed remarks stay in place. Rate revision history also lists
   deactivations ("700 → Deactivated", the day, who), newest first. `DutyPayService::rateOn()`: a deactivated rate with a
   later effective date made a rate saved after it read "No rate"; now a rate saved after the deactivation applies.
-  A deactivated rate has **Activate** (the Archived tab lists and counts deactivated rates too; `rates.activate`, `DutyPayService::activate()`), only while its
+  A deactivated rate has **Activate** (tabs are **Active / Deactivated**; a replaced rate shows only in Rate revision history; `rates.activate`, `DutyPayService::activate()`), only while its
   role has no Active rate: the same rate is saved anew from its own effective date, the deactivated row stays as history.
   Changes overwritten before this cannot be shown (only in `laravel.log`, "COE duty rate saved"). No migration. Tests:
   `CoeDutyPayPagesTest::test_a_new_rate_archives_the_old_one_and_shows_in_the_history`,

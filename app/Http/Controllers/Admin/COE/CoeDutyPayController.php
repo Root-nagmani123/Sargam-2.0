@@ -37,28 +37,23 @@ class CoeDutyPayController extends Controller
     public function settings(Request $request)
     {
         $status = (int) $request->query('status', DutyPayService::STATUS_ACTIVE);
-        if (! in_array($status, [DutyPayService::STATUS_ACTIVE, DutyPayService::STATUS_ARCHIVED, DutyPayService::STATUS_DEACTIVATED], true)) {
+        if (! in_array($status, [DutyPayService::STATUS_ACTIVE, DutyPayService::STATUS_DEACTIVATED], true)) {
             $status = DutyPayService::STATUS_ACTIVE;
         }
         $role = array_key_exists((string) $request->query('role'), DutyPayService::roles()) ? (string) $request->query('role') : null;
 
-        // Each list read once. The Archived tab holds the archived and the deactivated rates (the Status
-        // filter's Deactivated narrows it); the same rows are the revision history, newest change first.
+        // Two tabs, Active and Deactivated; a rate replaced by a new one (archived) shows only in the
+        // revision history, with the deactivations, newest change first. Each list is read once.
         $active = $this->pay->rates(DutyPayService::STATUS_ACTIVE);
         $deactivated = $this->pay->rates(DutyPayService::STATUS_DEACTIVATED);
-        $past = $this->pay->rates(DutyPayService::STATUS_ARCHIVED)->concat($deactivated)->sortByDesc('modified_date')->values();
-        $shown = match ($status) {
-            DutyPayService::STATUS_ACTIVE => $active,
-            DutyPayService::STATUS_DEACTIVATED => $deactivated,
-            default => $past,
-        };
+        $shown = $status === DutyPayService::STATUS_ACTIVE ? $active : $deactivated;
 
         return $this->page('settings', [
             'status' => $status, 'role' => $role,
             'rates' => $role !== null ? $shown->where('duty_role', $role)->values() : $shown,
-            'counts' => [DutyPayService::STATUS_ACTIVE => $active->count(), DutyPayService::STATUS_ARCHIVED => $past->count()],
+            'counts' => [DutyPayService::STATUS_ACTIVE => $active->count(), DutyPayService::STATUS_DEACTIVATED => $deactivated->count()],
             'activeRoles' => $active->pluck('rate', 'duty_role')->all(),
-            'history' => $past,
+            'history' => $this->pay->rates(DutyPayService::STATUS_ARCHIVED)->concat($deactivated)->sortByDesc('modified_date')->values(),
             'rules' => $this->pay->rules(),
             'applicable' => $this->pay->applicableTo(),
         ]);
