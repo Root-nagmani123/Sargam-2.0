@@ -20,6 +20,7 @@ use App\Models\PeerEvent;
 use App\Models\CourseMaster;
 use App\Models\PeerColumn;
 use App\Support\PeerEvaluationForm;
+use App\Support\PeerReflectionType;
 use App\Services\Peer\PeerEvaluationNotifier;
 
 class PeerEvaluationController extends Controller
@@ -298,9 +299,12 @@ class PeerEvaluationController extends Controller
             'scores' => ['array'],
             'remarks' => ['array'],
             'remarks.*' => ['nullable', 'string', 'max:2000'],
+            // Each answer is checked against its own field's rules further down.
             'reflections' => ['array'],
-            'reflections.*' => ['nullable', 'string', 'max:5000'],
+            'reflection_other' => ['array'],
         ]);
+
+        $isDraft = $request->input('save_as') === 'draft';
 
         $group = DB::table('peer_groups')->where('id', $validated['group_id'])->first();
 
@@ -325,8 +329,14 @@ class PeerEvaluationController extends Controller
         $peers = PeerEvaluationForm::peersFor($group, (int) $membership->id)->keyBy('id');
         $peerIds = $peers->keys()->map(fn ($id) => (int) $id)->all();
         $columns = PeerEvaluationForm::columnsFor($group)->keyBy('id');
-        $fieldIds = PeerEvaluationForm::reflectionFieldsFor($group)
-            ->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $fields = PeerEvaluationForm::reflectionFieldsFor($group);
+
+        if ($isDraft && PeerEvaluationForm::hasSubmitted((int) $group->id, $userPk)) {
+            return back()->withInput()->with(
+                'error',
+                'You have already submitted this evaluation. Use Submit Evaluation to save your changes.'
+            );
+        }
 
         // The remarks box is offered when any criterion on the form asks for one:
         // the design puts one remark against the evaluated OT, not one per
@@ -408,6 +418,29 @@ class PeerEvaluationController extends Controller
             }
         }
 
+        // Every question on the form, not only the posted ones: an unticked
+        // checkbox group posts nothing, and a required one may not be skipped.
+        $reflections = [];
+
+        foreach ($fields as $field) {
+            $raw = $request->input('reflections.' . $field->id);
+
+            try {
+                $reflections[(int) $field->id] = PeerReflectionType::answer(
+                    $field,
+                    $raw,
+                    $request->input('reflection_other.' . $field->id),
+                    ! $isDraft
+                );
+            } catch (\InvalidArgumentException $e) {
+                return back()->withInput()->with('error', $e->getMessage());
+            }
+        }
+
+        if ($isDraft) {
+            return $this->saveDraft($request, $group, $userPk, $peerIds, $clean, $allowsRemarks, $reflections);
+        }
+
         try {
             DB::beginTransaction();
 
@@ -469,15 +502,7 @@ class PeerEvaluationController extends Controller
                 }
             }
 
-            foreach ((array) $request->input('reflections', []) as $fieldId => $description) {
-                $fieldId = (int) $fieldId;
-
-                if (! in_array($fieldId, $fieldIds, true)) {
-                    continue;
-                }
-
-                $description = is_string($description) ? trim($description) : '';
-
+            foreach ($reflections as $fieldId => $description) {
                 if ($description === '') {
                     DB::table('reflection_responses')
                         ->where([
@@ -503,6 +528,11 @@ class PeerEvaluationController extends Controller
                 );
             }
 
+            DB::table('peer_evaluation_drafts')
+                ->where('group_id', $group->id)
+                ->where('evaluator_id', $userPk)
+                ->delete();
+
             DB::commit();
 
             return redirect()->route('peer.index', ['group_id' => $group->id])
@@ -513,6 +543,60 @@ class PeerEvaluationController extends Controller
 
             return back()->withInput()->with('error', 'Failed to submit evaluation. Please try again.');
         }
+    }
+
+    /** Park an unfinished form. Nothing here reaches a report until it is submitted. */
+    private function saveDraft(
+        Request $request,
+        object $group,
+        int $userPk,
+        array $peerIds,
+        array $scores,
+        bool $allowsRemarks,
+        array $reflections
+    ) {
+        $remarks = $allowsRemarks
+            ? array_filter(array_intersect_key((array) $request->input('remarks', []), array_flip($peerIds)), 'filled')
+            : [];
+
+        DB::table('peer_evaluation_drafts')->upsert([[
+            'group_id' => $group->id,
+            'evaluator_id' => $userPk,
+            'payload' => json_encode([
+                'scores' => $scores,
+                'remarks' => $remarks,
+                'reflections' => array_filter($reflections, 'filled'),
+            ], JSON_THROW_ON_ERROR),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]], ['group_id', 'evaluator_id'], ['payload', 'updated_at']);
+
+        return redirect()->route('peer.index', ['group_id' => $group->id])
+            ->with('success', 'Draft saved. It is not submitted yet - come back and submit before the window closes.');
+    }
+
+    /**
+     * Reflection answers as last typed, when store() sent the form back.
+     *
+     * @return array<int, string>
+     */
+    private function oldReflections(Request $request, $fields): array
+    {
+        $typed = (array) $request->old('reflections', []);
+        $answers = [];
+
+        foreach ($fields as $field) {
+            $raw = $typed[$field->id] ?? null;
+
+            try {
+                $answers[$field->id] = PeerReflectionType::answer($field, $raw, $request->old('reflection_other.' . $field->id), false);
+            } catch (\InvalidArgumentException $e) {
+                // Over the limit: give the text back so it can be shortened.
+                $answers[$field->id] = is_string($raw) ? $raw : '';
+            }
+        }
+
+        return $answers;
     }
 
     /** "10.00" -> "10", "7.50" -> "7.5". Marks are decimals but read as counts. */
@@ -565,6 +649,7 @@ class PeerEvaluationController extends Controller
         $answers = ['scores' => [], 'remarks' => [], 'reflections' => []];
         $closedReason = null;
         $allowsRemarks = false;
+        $hasSubmitted = false;
 
         if ($selectedGroup) {
             $closedReason = PeerEvaluationForm::closedReason($selectedGroup);
@@ -588,6 +673,15 @@ class PeerEvaluationController extends Controller
                 // form has to reopen showing what was saved - otherwise the second
                 // submit would overwrite good answers with the default 0.
                 $answers = PeerEvaluationForm::existingAnswers($selectedGroup->id, $userPk);
+                $hasSubmitted = $answers['scores'] !== [];
+
+                if (! $hasSubmitted) {
+                    $answers = PeerEvaluationForm::draftAnswers($selectedGroup->id, $userPk) ?? $answers;
+                }
+
+                if ($request->old('group_id') == $selectedGroup->id) {
+                    $answers['reflections'] = $this->oldReflections($request, $reflectionFields);
+                }
             }
         }
 
@@ -600,7 +694,8 @@ class PeerEvaluationController extends Controller
             'selectedGroup',
             'closedReason',
             'allowsRemarks',
-            'answers'
+            'answers',
+            'hasSubmitted'
         ));
     }
 
@@ -875,22 +970,10 @@ class PeerEvaluationController extends Controller
     }
 
     /**
-     * One OT's own report: what their peers scored them, without naming them.
+     * My Peer Ratings: what their peers scored one OT, once an admin shares it.
      *
-     * The admin has had this since the reports screen landed; the person being
-     * scored had nowhere to see it at all. What they get is deliberately not the
-     * admin's table - PeerEvaluationForm::receivedSummary() explains why the
-     * evaluators' names cannot travel with their scores.
-     *
-     * Readable while the evaluation is still running, not only once it closes -
-     * every group offers the OT their report alongside the form.
-     *
-     * ⚠️ That is a product decision with a cost, and it is worth knowing: while
-     * the window is open, an OT refreshing this page can watch their score move
-     * and work out who has just submitted, and they are reading other people's
-     * opinions of them while they still have their own form to fill in. If either
-     * matters more than the convenience, put the closedReason() === null check
-     * back - nothing else here depends on it being gone.
+     * Until then the page says so and shows none of it. The OT's own submission
+     * (the ratings they gave, their reflections) is always theirs to read.
      */
     public function user_report($groupId)
     {
@@ -918,7 +1001,9 @@ class PeerEvaluationController extends Controller
                 ->with('error', 'You are not a member of that group.');
         }
 
-        $summary = PeerEvaluationForm::receivedSummary($group, (int) $membership->id);
+        $summary = $membership->is_shared
+            ? PeerEvaluationForm::receivedSummary($group, $membership)
+            : ['criteria' => PeerEvaluationForm::columnsFor($group)];
 
         // The OT's OWN submission - whom they scored, what they gave, and their
         // reflection answers. Their own data, so naming the peers costs no

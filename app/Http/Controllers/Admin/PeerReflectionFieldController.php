@@ -15,6 +15,7 @@ use App\Services\Peer\PeerEvaluationNotifier;
 use App\Support\PeerCourseStatusScope;
 use App\Support\PeerEvaluationForm;
 use App\Support\PeerGroupSource;
+use App\Support\PeerReflectionType;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -26,9 +27,9 @@ use Maatwebsite\Excel\Facades\Excel;
 /**
  * Peer Evaluation -> Manage Reflection Fields.
  *
- * Reflection fields are the free-text questions ("Learning from the Paramilitary
- * Forces", "Overall Comradery and Team Building") that sit under the scored
- * evaluation grid on a peer evaluation form.
+ * Reflection fields are the questions ("Learning from the Paramilitary Forces",
+ * "Personality") that sit under the scored evaluation grid on a peer evaluation
+ * form. Each is answered as text, one option or several - see PeerReflectionType.
  *
  * Scope is a three-level funnel, every level optional:
  *   course -> event -> group
@@ -58,6 +59,7 @@ class PeerReflectionFieldController extends Controller
             'events' => $this->eventOptions(request('course_filter'), $status),
             'courseFilter' => (string) request('course_filter', ''),
             'eventFilter' => (string) request('event_filter', ''),
+            'typeFilter' => (string) request('type_filter', ''),
             'statusFilter' => $status,
         ]);
     }
@@ -213,7 +215,7 @@ class PeerReflectionFieldController extends Controller
      * the selects are only a picker - which is also what makes the duplicate-label
      * check below compare against the scope that really gets written.
      *
-     * @return array{groups: array<int, PeerGroup>, labels: array<int, string>}
+     * @return array{groups: array<int, PeerGroup>, fields: array<int, array<string, mixed>>}
      */
     private function validatedMany(Request $request): array
     {
@@ -232,7 +234,8 @@ class PeerReflectionFieldController extends Controller
             // Course Group Mapping pks, not peer_groups ids - linked below.
             'group_ids' => ['required', 'array', 'min:1'],
             'group_ids.*' => ['integer', Rule::exists(PeerGroupSource::TABLE, 'pk')],
-        ], [
+        ] + PeerReflectionType::rules('fields.*.'), [
+            'fields.*.options.*.not_regex' => 'An option cannot contain a semicolon (;).',
             'fields.required' => 'Please add at least one reflection field.',
             'fields.*.field_label.distinct' => 'This field name is listed more than once.',
             'course_id.required' => 'Please pick a course.',
@@ -241,6 +244,11 @@ class PeerReflectionFieldController extends Controller
             'group_ids.*.exists' => 'One of the selected groups no longer exists.',
         ], [
             'fields.*.field_label' => 'Field Name',
+            'fields.*.options.*' => 'Option',
+            'fields.*.min_select' => 'Minimum selections',
+            'fields.*.max_select' => 'Maximum selections',
+            'fields.*.placeholder' => 'Placeholder',
+            'fields.*.max_chars' => 'Maximum characters',
             'course_id' => 'Course Name',
             'event_id' => 'Event Name',
             'group_ids' => 'Group Name',
@@ -255,7 +263,16 @@ class PeerReflectionFieldController extends Controller
             'group_id' => null,
         ]);
 
-        $labels = array_map(static fn ($row) => trim($row['field_label']), $validated['fields']);
+        $fields = [];
+
+        foreach ($validated['fields'] as $index => $row) {
+            $fields[$index] = ['field_label' => trim($row['field_label'])]
+                + PeerReflectionType::attributes($row, static function (string $key, string $message) use ($index) {
+                    throw ValidationException::withMessages(["fields.{$index}.{$key}" => $message]);
+                });
+        }
+
+        $labels = array_column($fields, 'field_label');
 
         // The same group twice would write every label twice, and then trip the
         // duplicate check against rows this very request had just inserted.
@@ -279,7 +296,7 @@ class PeerReflectionFieldController extends Controller
             $this->assertLabelsAreFree($group, $labels);
         }
 
-        return ['groups' => $groups, 'labels' => $labels];
+        return ['groups' => $groups, 'fields' => array_values($fields)];
     }
 
     /**
@@ -320,20 +337,19 @@ class PeerReflectionFieldController extends Controller
 
     public function store(Request $request)
     {
-        ['groups' => $groups, 'labels' => $labels] = $this->validatedMany($request);
+        ['groups' => $groups, 'fields' => $fields] = $this->validatedMany($request);
 
         try {
             // All or nothing. A partial insert would leave the admin working out
             // which of the labels still on screen had already been saved - and to
             // which of the groups.
-            DB::transaction(function () use ($groups, $labels) {
+            DB::transaction(function () use ($groups, $fields) {
                 foreach ($groups as $group) {
-                    foreach ($labels as $label) {
-                        PeerReflectionField::create([
+                    foreach ($fields as $field) {
+                        PeerReflectionField::create($field + [
                             'course_id' => $group->course_id,
                             'event_id' => $group->event_id,
                             'group_id' => $group->id,
-                            'field_label' => $label,
                             'is_active' => true,
                         ]);
                     }
@@ -353,7 +369,7 @@ class PeerReflectionFieldController extends Controller
             app(PeerEvaluationNotifier::class)->announceGroup((int) $group->id);
         }
 
-        return $this->ok($request, $this->addedMessage(count($labels), count($groups)));
+        return $this->ok($request, $this->addedMessage(count($fields), count($groups)));
     }
 
     /** "2 reflection fields added across 3 groups.", and the singular variants. */
@@ -441,12 +457,17 @@ class PeerReflectionFieldController extends Controller
             // Already a peer_groups id by this point - resolveGroupSelection()
             // swapped the posted mapping pk for it.
             'group_id' => ['required', 'integer', Rule::exists('peer_groups', 'id')],
-        ], [
+        ] + PeerReflectionType::rules(), [
+            'options.*.not_regex' => 'An option cannot contain a semicolon (;).',
             'field_label.unique' => 'A reflection field with that label already exists for this course / event / group.',
             'course_id.required' => 'Please pick a course.',
             'event_id.required' => 'Please pick an event.',
             'group_id.required' => 'Please pick a group.',
         ], [
+            'options.*' => 'Option',
+            'min_select' => 'Minimum selections',
+            'max_select' => 'Maximum selections',
+            'max_chars' => 'Maximum characters',
             'field_label' => 'Field Name',
             'course_id' => 'Course Name',
             'event_id' => 'Event Name',
@@ -461,7 +482,9 @@ class PeerReflectionFieldController extends Controller
 
         $this->assertScopeIsConsistent($validated);
 
-        return $validated;
+        return PeerReflectionType::attributes($validated, static function (string $key, string $message) {
+            throw ValidationException::withMessages([$key => $message]);
+        }) + $validated;
     }
 
     /**
@@ -640,6 +663,14 @@ class PeerReflectionFieldController extends Controller
                 'class' => 'col-label',
                 'value' => fn ($row) => $row->field_label ?: '-',
             ],
+            'response_type' => [
+                'heading' => 'Response Type',
+                'class' => 'col-type',
+                'value' => fn ($row) => implode(': ', array_filter([
+                    PeerReflectionType::LABELS[$row->response_type] ?? '-',
+                    PeerReflectionType::optionSummary($row, 20),
+                ])),
+            ],
             'created_date' => [
                 'heading' => 'Reflection Field Created Date',
                 'class' => 'col-date',
@@ -683,7 +714,8 @@ class PeerReflectionFieldController extends Controller
             new PeerReflectionField(),
             $courseFilter,
             $eventFilter,
-            $status
+            $status,
+            $request->query('type_filter')
         );
 
         if ($search !== '') {
@@ -709,6 +741,9 @@ class PeerReflectionFieldController extends Controller
         if (filled($eventFilter)) {
             $name = PeerEvent::whereKey($eventFilter)->value('event_name');
             if ($name) { $filterBits[] = 'Event: ' . $name; }
+        }
+        if (is_string($request->query('type_filter')) && isset(PeerReflectionType::LABELS[$request->query('type_filter')])) {
+            $filterBits[] = 'Response Type: ' . PeerReflectionType::LABELS[$request->query('type_filter')];
         }
         if ($search !== '') {
             $filterBits[] = 'Search: ' . $search;

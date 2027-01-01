@@ -118,7 +118,7 @@
     @if (session('error'))
         <div class="alert alert-danger alert-dismissible fade show pe-form-alert mb-3" role="alert">
             <i class="bi bi-exclamation-octagon-fill" aria-hidden="true"></i>
-            <div class="flex-grow-1"><strong>Not submitted.</strong> {{ session('error') }}</div>
+            <div class="flex-grow-1"><strong>Not saved.</strong> {{ session('error') }}</div>
             <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
         </div>
     @endif
@@ -136,7 +136,7 @@
             @endif
             <a href="{{ route('peer.user_report', ['groupId' => $selectedGroup->id]) }}"
                class="btn btn-outline-primary btn-sm ms-md-auto d-inline-flex align-items-center gap-1">
-                <i class="bi bi-bar-chart-line" aria-hidden="true"></i> My report
+                <i class="bi bi-bar-chart-line" aria-hidden="true"></i> My Peer Ratings
             </a>
         </div>
     @endif
@@ -164,7 +164,7 @@
                     <div class="d-flex flex-wrap justify-content-center gap-2">
                         <a href="{{ route('peer.user_groups') }}" class="btn ds-btn-cancel">Back to my evaluations</a>
                         @if ($selectedGroupId)
-                            <a href="{{ route('peer.user_report', ['groupId' => $selectedGroupId]) }}" class="btn ds-btn-submit">My report</a>
+                            <a href="{{ route('peer.user_report', ['groupId' => $selectedGroupId]) }}" class="btn ds-btn-submit">My Peer Ratings</a>
                         @endif
                     </div>
                 </div>
@@ -286,17 +286,7 @@
                     @if (count($reflectionFields) > 0)
                         <h2 class="pe-preview-heading mb-3">Reflection &amp; Feedback</h2>
                         @foreach ($reflectionFields as $field)
-                            <div class="mb-3">
-                                <label class="ds-form-label" for="reflection_{{ $field->id }}">{{ $field->field_label }}</label>
-                                <textarea id="reflection_{{ $field->id }}"
-                                          name="reflections[{{ $field->id }}]"
-                                          class="form-control ds-control reflection-textarea"
-                                          rows="4"
-                                          maxlength="5000"
-                                          placeholder="Write your thoughts here"
-                                          aria-describedby="reflection_{{ $field->id }}_help">{{ old("reflections.{$field->id}", $answers['reflections'][$field->id] ?? '') }}</textarea>
-                                <div id="reflection_{{ $field->id }}_help" class="ds-form-help">Provide thoughtful and constructive feedback.</div>
-                            </div>
+                            @include('admin.forms.peer_evaluation._reflection_input', ['answer' => $answers['reflections'][$field->id] ?? null])
                         @endforeach
                     @endif
 
@@ -306,6 +296,9 @@
                     <div class="ds-form-footer">
                         <a href="{{ route('peer.user_groups') }}" class="btn ds-btn-cancel">Cancel</a>
                         <button type="button" class="btn pe-btn-reset" onclick="resetScores()">Reset Scores</button>
+                        @unless ($hasSubmitted)
+                            <button type="submit" class="btn btn-outline-primary" name="save_as" value="draft" formnovalidate>Save Draft</button>
+                        @endunless
                         <button type="submit" class="btn ds-btn-submit">Submit Evaluation</button>
                     </div>
                 </div>
@@ -438,7 +431,47 @@
         setTimeout(() => toast.remove(), 3000);
     }
 
+    /** Why one reflection question cannot be submitted yet, or '' when it can. */
+    function reflectionProblem(block) {
+        const other = block.querySelector('.pe-choice-other');
+        const otherText = block.querySelector('.pe-choice-other-text');
+        if (other && other.checked && !otherText.value.trim()) { return 'Please write your "Other" answer.'; }
+
+        const textarea = block.querySelector('textarea');
+        const count = textarea
+            ? (textarea.value.trim() ? 1 : 0)
+            : block.querySelectorAll('.pe-choice input:checked').length;
+        const min = parseInt(block.dataset.min, 10) || 0;
+        const max = parseInt(block.dataset.max, 10) || 0;
+
+        if (count === 0) { return block.dataset.required === '1' ? 'This question is required.' : ''; }
+        if (count < min) { return `Select at least ${min}.`; }
+        if (max && count > max) { return `Select at most ${max}.`; }
+        return '';
+    }
+
+    function syncReflection(block) {
+        const other = block.querySelector('.pe-choice-other');
+        if (other) { block.querySelector('.pe-choice-other-text').classList.toggle('d-none', !other.checked); }
+
+        // At the maximum, the remaining boxes are disabled rather than refused later.
+        const max = parseInt(block.dataset.max, 10) || 0;
+        if (max) {
+            const boxes = Array.from(block.querySelectorAll('.pe-choice input'));
+            const full = boxes.filter(box => box.checked).length >= max;
+            boxes.forEach(box => { box.disabled = full && !box.checked; });
+        }
+    }
+
     document.addEventListener('DOMContentLoaded', function () {
+        document.querySelectorAll('.pe-reflection').forEach(block => {
+            syncReflection(block);
+            block.addEventListener('change', () => {
+                syncReflection(block);
+                block.querySelector('.pe-error').classList.remove('is-shown');
+            });
+        });
+
         document.querySelectorAll('.score-input').forEach(input => {
             input.addEventListener('input', function () { validateScore(this); });
             input.addEventListener('blur', function () { validateScore(this); });
@@ -452,12 +485,14 @@
         if (!evaluationForm) return;
 
         evaluationForm.addEventListener('submit', function (e) {
+            const isDraft = e.submitter?.value === 'draft';
+
             // EMPTY, not "under 1": 0 is a score an OT is entitled to give.
             const emptyScores = Array.from(this.querySelectorAll('.score-input')).filter(input =>
                 String(input.value).trim() === '' || isNaN(parseFloat(input.value))
             );
 
-            if (emptyScores.length > 0) {
+            if (!isDraft && emptyScores.length > 0) {
                 e.preventDefault();
                 showNotification(`Please fill all ${emptyScores.length} empty score field(s) before submitting.`, 'warning');
                 emptyScores.forEach(input => input.classList.add('is-invalid'));
@@ -473,17 +508,26 @@
                 e.preventDefault();
                 const name = overRow.querySelector('.pe-preview-member')?.textContent.trim() || 'a peer';
                 const pool = document.getElementById('peerPoolBanner').dataset.pool;
-                showNotification(`Distribute Marks for ${name} add up to more than ${pool}. Lower them before submitting.`, 'warning');
+                showNotification(`Distribute Marks for ${name} add up to more than ${pool}. Lower them before saving.`, 'warning');
                 overRow.scrollIntoView({ behavior: 'smooth', block: 'center' });
                 return false;
             }
 
-            const emptyReflections = Array.from(this.querySelectorAll('.reflection-textarea'))
-                .filter(textarea => !textarea.value.trim());
+            if (isDraft) { return true; }
 
-            if (emptyReflections.length > 0
-                && !confirm('Some reflection fields are empty. Do you want to submit anyway?')) {
+            let firstProblem = null;
+            this.querySelectorAll('.pe-reflection').forEach(block => {
+                const problem = reflectionProblem(block);
+                const slot = block.querySelector('.pe-error');
+                slot.textContent = problem;
+                slot.classList.toggle('is-shown', problem !== '');
+                if (problem && !firstProblem) { firstProblem = block; }
+            });
+
+            if (firstProblem) {
                 e.preventDefault();
+                showNotification('Please check the highlighted reflection questions.', 'warning');
+                firstProblem.scrollIntoView({ behavior: 'smooth', block: 'center' });
                 return false;
             }
 
@@ -492,7 +536,7 @@
                 return false;
             }
 
-            const submitBtn = this.querySelector('button[type="submit"]');
+            const submitBtn = this.querySelector('.ds-btn-submit');
             if (submitBtn) {
                 submitBtn.disabled = true;
                 submitBtn.innerHTML = '<i class="bi bi-arrow-repeat pe-spin me-1" aria-hidden="true"></i> Submitting...';

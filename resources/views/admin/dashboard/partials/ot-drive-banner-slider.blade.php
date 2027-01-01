@@ -20,6 +20,9 @@
         flex: 1 1 auto; display: flex; flex-direction: column; gap: 1rem; padding: 20px 24px; border-radius: 13px; color: #fff;
         background: linear-gradient(90deg, var(--tone-from), var(--tone-to)); }
     .ot-drive-slide.is-ecm { --tone-from: #0b5e5c; --tone-to: #148c80; --tone-soft: #d0f0ec; --tone-label: #aae1da; --tone-ink: #0b5e5c; }
+    .ot-drive-slide.is-peer { --tone-from: #332b85; --tone-to: #5c45c7; --tone-soft: #d0f0ec; --tone-label: #aae1da; --tone-ink: #332b85; }
+    .ot-drive-slide.is-peer-closing { --tone-from: #8c1f33; --tone-to: #c74033; --tone-ink: #8c1f33; }
+    .ot-drive-slide.is-peer-submitted { --tone-from: #0d6b42; --tone-to: #19945c; --tone-ink: #0d6b42; }
     @media (min-width: 992px) { .ot-drive-slide { flex-direction: row; align-items: center; gap: 24px; min-height: 128px; } }
     .ot-drive-slide__icon { width: 56px; height: 56px; border-radius: 12px; background: rgba(255,255,255,.16); display: inline-flex; align-items: center; justify-content: center; flex: none; }
     .ot-drive-slide__icon img { width: 28px; height: 28px; }

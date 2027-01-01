@@ -281,6 +281,20 @@ return [
         ],
     ],
 
+    'peer_evaluation_reminder' => [
+        'PeerEvaluation' => [
+            'route' => 'peer.index',
+            'params' => ['group_id' => 'reference_pk'],
+        ],
+    ],
+
+    'peer_evaluation_shared' => [
+        'PeerEvaluation' => [
+            'route' => 'peer.user_report',
+            'params' => ['groupId' => 'reference_pk'],
+        ],
+    ],
+
     // Default fallback route
     'default' => [
         'route' => 'admin.dashboard',

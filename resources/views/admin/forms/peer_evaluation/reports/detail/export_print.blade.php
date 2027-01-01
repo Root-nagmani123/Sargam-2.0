@@ -77,6 +77,9 @@
                     @endforeach
                     <td class="col-num"></td>
                     <td class="col-remarks"></td>
+                    @foreach ($questions as $question)
+                        <td class="col-remarks"></td>
+                    @endforeach
                 </tr>
             @endif
         </tbody>

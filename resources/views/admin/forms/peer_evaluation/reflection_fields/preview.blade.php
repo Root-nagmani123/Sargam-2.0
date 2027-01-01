@@ -163,13 +163,7 @@
             </div>
 
             @forelse($fields as $field)
-                <div class="pe-field mb-3">
-                    <label class="pe-form-label" for="preview_field_{{ $field->id }}">
-                        {{ $field->field_label }}<span class="pe-req">*</span>
-                    </label>
-                    <textarea class="form-control pe-control" id="preview_field_{{ $field->id }}" rows="3"
-                              placeholder="Write your thoughts here" disabled></textarea>
-                </div>
+                @include('admin.forms.peer_evaluation._reflection_input', ['answer' => null, 'disabled' => true])
             @empty
                 <p class="text-body-secondary mb-3">
                     No active reflection fields apply to this scope, so the form would show none.

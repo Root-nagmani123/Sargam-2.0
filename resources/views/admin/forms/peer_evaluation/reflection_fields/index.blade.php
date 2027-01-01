@@ -103,8 +103,16 @@
                             @endforeach
                         </select>
                     </div>
+                    <div class="programme-dt-filter-select">
+                        <select id="prfTypeFilter" class="form-select js-prf-select2" aria-label="Filter by response type">
+                            <option value="">Response type</option>
+                            @foreach(\App\Support\PeerReflectionType::LABELS as $type => $label)
+                                <option value="{{ $type }}" @selected($type === $typeFilter)>{{ $label }}</option>
+                            @endforeach
+                        </select>
+                    </div>
                     <button type="button"
-                            class="btn programme-dt-btn-reset {{ (filled($courseFilter) || filled($eventFilter)) ? '' : 'd-none' }}"
+                            class="btn programme-dt-btn-reset {{ (filled($courseFilter) || filled($eventFilter) || filled($typeFilter)) ? '' : 'd-none' }}"
                             id="prfRemoveFilter">Remove Filter</button>
                 </div>
 
@@ -135,7 +143,7 @@
 {{-- ───────────────────────── Add Field ───────────────────────── --}}
 <div class="modal fade" id="prfAddModal" tabindex="-1" aria-labelledby="prfAddLabel"
      aria-hidden="true" data-bs-backdrop="static">
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content pe-modal border-0 shadow">
             <form id="prfAddForm" action="{{ route('admin.peer.reflection-fields.store') }}" method="POST" novalidate>
                 @csrf
@@ -148,7 +156,7 @@
                 </div>
                 <div class="modal-footer pe-modal-footer">
                     <button type="button" class="btn pe-btn-cancel" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn pe-btn-submit">Add Field</button>
+                    <button type="submit" class="btn pe-btn-submit">Save Fields</button>
                 </div>
             </form>
         </div>
@@ -158,7 +166,7 @@
 {{-- ───────────────────────── Edit Field ──────────────────────── --}}
 <div class="modal fade" id="prfEditModal" tabindex="-1" aria-labelledby="prfEditLabel"
      aria-hidden="true" data-bs-backdrop="static">
-    <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content pe-modal border-0 shadow">
             <form id="prfEditForm" action="" method="POST" novalidate>
                 @csrf
@@ -231,12 +239,12 @@
     'use strict';
 
     var TABLE_ID = 'peerReflectionFieldsTable';
-    var COLVIS_KEY = 'peerReflectionFieldsGrid:hiddenColumns:v1';
+    var COLVIS_KEY = 'peerReflectionFieldsGrid:hiddenColumns:v2';
     var OPTIONS_URL = @json(route('admin.peer.reflection-fields.options'));
 
     // Grid column index -> export column key. Positional; '' marks a column the
     // export doesn't carry. Adding a table column means editing this too.
-    var EXPORT_COLUMN_KEYS = ['sno', 'course_name', 'event_name', 'field_label', 'created_date', 'status', ''];
+    var EXPORT_COLUMN_KEYS = ['sno', 'course_name', 'event_name', 'field_label', 'response_type', 'created_date', 'status', ''];
 
     var dt = null;
     var currentStatus = @json($statusFilter);
@@ -324,6 +332,7 @@
             url.searchParams.set('status_filter', currentStatus);
             if (course) { url.searchParams.set('course_filter', course); }
             if (event) { url.searchParams.set('event_filter', event); }
+            if ($('#prfTypeFilter').val()) { url.searchParams.set('type_filter', $('#prfTypeFilter').val()); }
             if (search) { url.searchParams.set('q', search); }
             if (cols.length && cols.length !== EXPORT_COLUMN_KEYS.filter(Boolean).length) {
                 url.searchParams.set('cols', cols.join(','));
@@ -452,30 +461,103 @@
 
     /* ── Modal helpers ─────────────────────────────────────────────── */
 
-    // Whole state derived from the DOM after every change, never by nudging the
-    // neighbouring card - that is how a clone ends up inheriting stale state.
-    function syncFieldCards() {
-        var $cards = $('#prfFieldsContainer .prf-field-card');
-        var last = $cards.length - 1;
+    var BLANK_FIELD = { field_label: '', response_type: 'text', options: [] };
 
-        $cards.each(function (index) {
-            var $card = $(this);
-            $card.attr('data-index', index);
-            $card.find('.prf-label').attr('name', 'fields[' + index + '][field_label]');
-            // Plain show/hide, not .d-none: Bootstrap's display utilities are
-            // !important and would win over a class toggle here.
-            $card.find('.pec-card-btn--remove').toggle($cards.length > 1);
-            $card.find('.pec-card-btn--add').toggle(index === last);
+    // Real names from data-name: fields[2][options][] in the Add repeater,
+    // options[] in Edit.
+    function nameCard($card, index) {
+        $card.find('[data-name]').each(function () {
+            var key = $(this).data('name');
+            var name = index === null ? key : 'fields[' + index + '][' + key + ']';
+            $(this).attr('name', name + ($(this).data('list') ? '[]' : ''));
         });
     }
 
-    // Back to a single empty row - used when the Add modal opens.
+    // Everything positional is derived from the DOM after each change.
+    function syncFieldCards() {
+        var $cards = $('#prfFieldsContainer .prf-field-card');
+
+        $cards.each(function (index) {
+            nameCard($(this), index);
+            $(this).find('.prf-card-no').text(index + 1);
+            $(this).find('.prf-remove').toggle($cards.length > 1);
+        });
+    }
+
+    function cardType($card) {
+        return $card.find('[data-name="response_type"]:checked').val() || 'text';
+    }
+
+    // Show only what the chosen type uses. Hidden controls are disabled as well,
+    // so they are not posted.
+    function syncCardType($card) {
+        var type = cardType($card);
+        $card.find('[data-for]').each(function () {
+            var on = $(this).data('for').split(' ').indexOf(type) !== -1;
+            $(this).toggleClass('d-none', !on).find('input').prop('disabled', !on);
+        });
+        $card.find('.prf-option__mark').toggleClass('bi-circle', type !== 'checkbox').toggleClass('bi-square', type === 'checkbox');
+        $card.find('.prf-option-remove').toggle($card.find('.prf-option').length > 2);
+    }
+
+    function setOptions($card, options) {
+        var $list = $card.find('.prf-options');
+        var $row = $list.find('.prf-option').first();
+        var wanted = options.length ? options.slice() : ['', ''];
+        while (wanted.length < 2) { wanted.push(''); }
+
+        $list.append($.map(wanted, function (text) {
+            var $copy = $row.clone();
+            $copy.find('input').val(text).removeClass('is-invalid');
+            return $copy.get(0);
+        }));
+        $row.nextAll('.prf-option').slice(0, -wanted.length).remove();
+        $row.remove();
+    }
+
+    function readCard($card) {
+        var field = { options: [] };
+        $card.find('[data-name]').each(function () {
+            var key = $(this).data('name');
+            if ($(this).data('list')) { field.options.push(this.value); }
+            else if (this.type === 'radio') { if (this.checked) { field[key] = this.value; } }
+            else if (this.type === 'checkbox') { field[key] = this.checked; }
+            else { field[key] = this.value; }
+        });
+        return field;
+    }
+
+    function fillCard($card, field) {
+        setOptions($card, field.options || []);
+        $card.find('[data-name]').not('[data-list]').each(function () {
+            var value = field[$(this).data('name')];
+            if (this.type === 'radio') { this.checked = this.value === (field.response_type || 'text'); }
+            else if (this.type === 'checkbox') { this.checked = !!value; }
+            else { this.value = value === null || value === undefined ? '' : value; }
+        });
+        $card.find('.pe-error').removeClass('is-shown').text('');
+        $card.find('.is-invalid').removeClass('is-invalid');
+        syncCardType($card);
+    }
+
+    function addCard(field) {
+        var $container = $('#prfFieldsContainer');
+        var $clone = $container.find('.prf-field-card').first().clone();
+        // Named before it joins the form: two radio groups sharing a name would
+        // untick each other.
+        nameCard($clone, $container.find('.prf-field-card').length);
+        $container.append($clone);
+        fillCard($clone, field);
+        syncFieldCards();
+        $clone.find('.prf-label').trigger('focus');
+    }
+
+    // Back to a single empty field - used when the Add modal opens.
     function resetFieldCards() {
         $('#prfFieldsContainer .prf-field-card').not(':first').remove();
-        $('#prfFieldsContainer').find('.prf-label').val('');
-        $('#prfFieldsContainer').find('.pec-card-error').removeClass('is-shown').text('');
         $('#prfFieldsError').removeClass('is-shown').text('');
         syncFieldCards();
+        fillCard($('#prfFieldsContainer .prf-field-card'), BLANK_FIELD);
     }
 
     function clearErrors($form) {
@@ -487,13 +569,16 @@
         $.each(errors, function (field, messages) {
             var msg = $.isArray(messages) ? messages[0] : messages;
 
-            // fields.0.field_label -> that row's own error slot, so the message
-            // lands on the label it is about rather than on the first row.
-            var m = /^fields\.(\d+)\./.exec(field);
-            if (m) {
-                var $card = $('#prfFieldsContainer .prf-field-card').eq(parseInt(m[1], 10));
-                $card.find('.prf-label').addClass('is-invalid');
-                $card.find('.pec-card-error').addClass('is-shown').text(msg);
+            // "fields.0.options.2" (Add) or "options.2" (Edit) -> that card's own
+            // control, so the message lands on the setting it is about.
+            var m = /^(?:fields\.(\d+)\.)?(\w+)(?:\.(\d+))?$/.exec(field);
+            var $control = m
+                ? $form.find('.prf-field-card').eq(parseInt(m[1] || 0, 10)).find('[data-name="' + m[2] + '"]')
+                : $();
+            if ($control.length) {
+                $control = m[3] === undefined ? $control : $control.eq(parseInt(m[3], 10));
+                $control.addClass('is-invalid');
+                $control.closest('.pe-field').find('.pe-error').first().addClass('is-shown').text(msg);
                 return;
             }
             if (field === 'fields') {
@@ -555,9 +640,8 @@
         // Filter row: no dropdownParent, they are not inside a modal.
         initSelect2($('.programme-dt-toolbar'), null);
 
-        // Hides the remove button on the lone starting card; without this both
-        // buttons show until the first add/remove.
-        syncFieldCards();
+        resetFieldCards();
+        nameCard($('#prfEditForm .prf-field-card'), null);
 
         var attempts = 0;
         (function waitForTable() {
@@ -577,6 +661,7 @@
             var event = $('#prfEventFilter').val();
             if (course) { data.course_filter = course; }
             if (event) { data.event_filter = event; }
+            if ($('#prfTypeFilter').val()) { data.type_filter = $('#prfTypeFilter').val(); }
         });
 
         /* Active / Archived pills. Switching scope rebuilds BOTH filter dropdowns
@@ -597,7 +682,7 @@
                 $course: $('#prfCourseFilter'),
                 $event: $('#prfEventFilter')
             }).always(function () {
-                $('#prfRemoveFilter').addClass('d-none');
+                $('#prfRemoveFilter').toggleClass('d-none', !$('#prfTypeFilter').val());
                 // Reload even if the options call failed - the grid must follow
                 // the pill the user just pressed.
                 if (dt) { dt.ajax.reload(); }
@@ -606,7 +691,7 @@
         });
 
         function filtersChanged() {
-            var any = !!($('#prfCourseFilter').val() || $('#prfEventFilter').val());
+            var any = !!($('#prfCourseFilter').val() || $('#prfEventFilter').val() || $('#prfTypeFilter').val());
             $('#prfRemoveFilter').toggleClass('d-none', !any);
             if (dt) { dt.ajax.reload(); }
             syncExportLinks();
@@ -620,11 +705,12 @@
                 .always(filtersChanged);
         });
 
-        $('#prfEventFilter').on('change', filtersChanged);
+        $('#prfEventFilter, #prfTypeFilter').on('change', filtersChanged);
 
         $('#prfRemoveFilter').on('click', function () {
             $('#prfCourseFilter').val('').trigger('change.select2');
             $('#prfEventFilter').val('').trigger('change.select2');
+            $('#prfTypeFilter').val('').trigger('change.select2');
             loadOptions({ scoped: true, courseId: '', $event: $('#prfEventFilter') })
                 .always(filtersChanged);
         });
@@ -680,23 +766,39 @@
             refreshSelect2($(this).find('form'));
         });
 
-        $('#prfFieldsContainer').on('click', '.pec-card-btn--add', function () {
-            var $clone = $('#prfFieldsContainer .prf-field-card').first().clone();
-            $clone.find('.prf-label').val('').removeClass('is-invalid').removeAttr('id');
-            $clone.find('.pec-card-error').removeClass('is-shown').text('');
-            // Cloned from the FIRST card, so any hidden button state it carried is
-            // re-derived by syncFieldCards() rather than inherited.
-            $clone.find('.pec-card-btn').show();
-            $('#prfFieldsContainer').append($clone);
-            syncFieldCards();
-            $clone.find('.prf-label').trigger('focus');
+        $('#prfAddCard').on('click', function () { addCard(BLANK_FIELD); });
+
+        $('#prfFieldsContainer').on('click', '.prf-duplicate', function () {
+            var field = readCard($(this).closest('.prf-field-card'));
+            if (field.field_label) { field.field_label += ' (copy)'; }
+            addCard(field);
         });
 
-        $('#prfFieldsContainer').on('click', '.pec-card-btn--remove', function () {
-            if ($('#prfFieldsContainer .prf-field-card').length <= 1) { return; }
+        $('#prfFieldsContainer').on('click', '.prf-remove', function () {
             $(this).closest('.prf-field-card').remove();
             syncFieldCards();
         });
+
+        $('#prfAddForm, #prfEditForm')
+            .on('change', '[data-name="response_type"]', function () {
+                syncCardType($(this).closest('.prf-field-card'));
+            })
+            .on('click', '.prf-option-add', function () {
+                var $card = $(this).closest('.prf-field-card');
+                setOptions($card, readCard($card).options.concat(''));
+                syncCardType($card);
+                $card.find('.prf-option input').last().trigger('focus');
+            })
+            .on('click', '.prf-option-remove', function () {
+                var $card = $(this).closest('.prf-field-card');
+                $(this).closest('.prf-option').remove();
+                syncCardType($card);
+            })
+            .on('click', '.prf-quick', function () {
+                var $card = $(this).closest('.prf-field-card');
+                setOptions($card, String($(this).data('set')).split('|'));
+                syncCardType($card);
+            });
 
         $('#prfAddForm').on('submit', function (e) { e.preventDefault(); submitForm($(this)); });
 
@@ -707,7 +809,7 @@
 
             $form.attr('action', '{{ route('admin.peer.reflection-fields.update', ['id' => '__ID__']) }}'.replace('__ID__', $btn.data('id')));
             clearErrors($form);
-            $form.find('[name="field_label"]').val($btn.data('field-label'));
+            fillCard($form.find('.prf-field-card'), $btn.data('field'));
             $form.find('[name="course_id"]').val($btn.data('course-id') || '');
 
             // Populate before prefilling: assigning .val() to a <select> whose

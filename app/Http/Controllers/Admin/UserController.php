@@ -373,6 +373,15 @@ class UserController extends Controller
                 'labelledby' => 'otEcmBannerTitle',
             ];
         }
+        if ($otHome && ($peerBanner = \App\Services\Peer\OtPeerBanner::forLogin((int) Auth::id()))) {
+            $driveSlides[] = [
+                'key'        => 'peer',
+                'tab'        => 'Peer Evaluation',
+                'view'       => 'admin.dashboard.partials.ot-peer-banner',
+                'data'       => ['peerBanner' => $peerBanner],
+                'labelledby' => 'otPeerBannerTitle',
+            ];
+        }
 
         return view('admin.dashboard', compact(
             'driveSlides',

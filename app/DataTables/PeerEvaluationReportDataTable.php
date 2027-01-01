@@ -176,6 +176,13 @@ class PeerEvaluationReportDataTable extends DataTable
                 return $row->overall_score === null
                     ? '<span class="per-score per-score--empty">-</span>'
                     : '<span class="per-score">' . number_format((float) $row->overall_score, 2) . '</span>';
+            })
+            ->addColumn('shared', function ($row) {
+                // No .form-check/.form-switch: that pair pulls the input out of its cell.
+                return '<input type="checkbox" role="switch" class="form-check-input pe-switch per-share-toggle"'
+                    . ' aria-label="Visible to ' . e($row->user_name ?: 'OT') . '"'
+                    . ' data-share="' . e(json_encode(PeerGroupMember::shareData($row, (int) $row->evaluators_count, $row->overall_score))) . '"'
+                    . ($row->is_shared ? ' checked' : '') . '>';
             });
 
         foreach (self::criteria() as $criterion) {
@@ -205,6 +212,7 @@ class PeerEvaluationReportDataTable extends DataTable
             ->orderColumn('evaluators', 'evaluators_count $1')
             ->orderColumn('overall', 'overall_score $1')
             ->orderColumn('status', 'has_submitted $1')
+            ->orderColumn('shared', 'peer_group_members.is_shared $1')
             ->filter(function ($query) {
                 $searchValue = request()->input('search.value');
 
@@ -217,7 +225,7 @@ class PeerEvaluationReportDataTable extends DataTable
                     });
                 }
             }, true)
-            ->rawColumns(['ot_name', 'status', 'overall'])
+            ->rawColumns(['ot_name', 'status', 'overall', 'shared'])
             ->setRowId('id');
     }
 
@@ -249,6 +257,10 @@ class PeerEvaluationReportDataTable extends DataTable
                 'peer_group_members.ot_code',
                 'peer_group_members.user_id',
                 'peer_group_members.group_id',
+                'peer_group_members.is_shared',
+                'peer_group_members.show_evaluators',
+                'peer_group_members.show_remarks',
+                'peer_group_members.show_reflections',
                 'peer_groups.group_name',
                 'peer_groups.course_id',
                 'peer_groups.event_id',
@@ -406,6 +418,7 @@ class PeerEvaluationReportDataTable extends DataTable
 
         $columns[] = Column::computed('status')->title('Status')->orderable(true)->searchable(false)->addClass('text-center');
         $columns[] = Column::computed('overall')->title('Overall')->orderable(true)->searchable(false)->addClass('text-center');
+        $columns[] = Column::computed('shared')->title('Visible to OT')->orderable(true)->searchable(false)->addClass('text-center');
 
         return $columns;
     }

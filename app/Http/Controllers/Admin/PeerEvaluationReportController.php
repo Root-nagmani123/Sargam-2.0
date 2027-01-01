@@ -9,6 +9,7 @@ use App\Models\CourseMaster;
 use App\Models\PeerEvent;
 use App\Models\PeerGroup;
 use App\Models\PeerGroupMember;
+use App\Services\Peer\PeerEvaluationNotifier;
 use App\Support\PeerCourseStatusScope;
 use App\Support\PeerEvaluationForm;
 use App\Support\PeerGroupSource;
@@ -20,7 +21,8 @@ use Maatwebsite\Excel\Facades\Excel;
 /**
  * Peer Evaluation -> Evaluation Reports.
  *
- * Read-only reporting over peer_scores. Two views:
+ * Reporting over peer_scores, plus whether each OT may see their own result.
+ * Two views:
  *   index() - one row per evaluated OT, with their AVERAGE score per criterion
  *   show()  - one OT's report: every evaluator's scores and remark, plus averages
  *
@@ -48,7 +50,7 @@ class PeerEvaluationReportController extends Controller
             'exportColumnKeys' => array_merge(
                 ['sno', 'ot_name', 'ot_code', 'course_name', 'group_name', 'evaluators'],
                 PeerEvaluationReportDataTable::criteria()->map(fn ($c) => 'crit_' . $c->id)->all(),
-                ['status', 'overall']
+                ['status', 'overall', 'shared']
             ),
             'stats' => $this->stats($filters),
             'courseFilter' => (string) request('course_filter', ''),
@@ -76,6 +78,7 @@ class PeerEvaluationReportController extends Controller
             ->selectRaw('COUNT(*) as total_ots')
             ->selectRaw('SUM(CASE WHEN r.has_submitted = 1 THEN 1 ELSE 0 END) as given')
             ->selectRaw('AVG(r.overall_score) as avg_score')
+            ->selectRaw('SUM(r.is_shared) as shared, SUM(r.show_evaluators) as named')
             ->first();
 
         $totalOts = (int) ($agg->total_ots ?? 0);
@@ -99,6 +102,8 @@ class PeerEvaluationReportController extends Controller
             'not_given' => max(0, $totalOts - $given),
             'total_evaluations' => $totalEvaluations,
             'avg_score' => $agg->avg_score === null ? null : (float) $agg->avg_score,
+            'shared' => (int) ($agg->shared ?? 0),
+            'named' => (int) ($agg->named ?? 0),
         ];
     }
 
@@ -112,6 +117,97 @@ class PeerEvaluationReportController extends Controller
             'submission' => request('submission_filter'),
             'status' => $status,
         ];
+    }
+
+    // ==================== SHARING WITH OTs ====================
+
+    /** One OT's row: share or hide it, or change what it shows. */
+    public function share(Request $request, $member)
+    {
+        // Found through the grid's own query, so an OT of a course this admin
+        // cannot see is a 404. Either pill: results are often shared afterwards.
+        $inScope = collect(['active', 'archive'])->contains(
+            fn ($status) => PeerEvaluationReportDataTable::baseQuery(new PeerGroupMember(), ['status' => $status])
+                ->where('peer_group_members.id', $member)
+                ->exists()
+        );
+        abort_unless($inScope, 404);
+
+        $this->applySharing([(int) $member], $this->validatedSharing($request));
+
+        $row = PeerGroupMember::findOrFail($member);
+
+        return response()->json([
+            'success' => true,
+            'message' => $row->is_shared ? 'Visible to the OT.' : 'Visible to admins only.',
+            'is_shared' => $row->is_shared,
+            'shared_note' => $this->sharedNote($row),
+        ]);
+    }
+
+    /**
+     * Every OT in the current filter at once. An event is required: without one,
+     * a click on an unfiltered grid would share every evaluation ever held.
+     */
+    public function shareAll(Request $request)
+    {
+        $request->validate(['event_filter' => ['required', 'integer']], [
+            'event_filter.required' => 'Please pick an event first.',
+        ]);
+        $data = $this->validatedSharing($request);
+
+        $ids = PeerEvaluationReportDataTable::baseQuery(
+            new PeerGroupMember(),
+            $this->filters(PeerCourseStatusScope::normalise($request->input('status_filter', 'active')))
+        )->get()->pluck('id')->map(fn ($id) => (int) $id)->all();
+
+        $this->applySharing($ids, $data);
+
+        return response()->json(['success' => true, 'message' => 'Updated for ' . count($ids) . ' OTs.']);
+    }
+
+    private function validatedSharing(Request $request): array
+    {
+        $flags = ['is_shared', 'show_evaluators', 'show_remarks', 'show_reflections'];
+
+        $data = $request->validate(array_fill_keys($flags, ['sometimes', 'boolean']));
+        abort_if($data === [], 422, 'Nothing to change.');
+
+        return array_map('boolval', $data);
+    }
+
+    /** @param  list<int>  $ids  peer_group_members.id */
+    private function applySharing(array $ids, array $data): void
+    {
+        $newlyShared = [];
+
+        DB::transaction(function () use ($ids, $data, &$newlyShared) {
+            if ($data['is_shared'] ?? false) {
+                $newlyShared = DB::table('peer_group_members')->whereIn('id', $ids)->where('is_shared', 0)
+                    ->lockForUpdate()->pluck('id')->all();
+                DB::table('peer_group_members')->whereIn('id', $newlyShared)
+                    ->update(['shared_at' => now(), 'shared_by' => auth()->id()]);
+            }
+
+            DB::table('peer_group_members')->whereIn('id', $ids)->update($data);
+        });
+
+        if ($newlyShared !== []) {
+            app(PeerEvaluationNotifier::class)->announceShared($newlyShared);
+        }
+    }
+
+    /** "Shared on 01/01/2027 by Stuart Bailey". */
+    private function sharedNote(PeerGroupMember $member): string
+    {
+        if (! $member->is_shared || ! $member->shared_at) {
+            return 'Evaluator names stay hidden by default';
+        }
+
+        $by = DB::table('user_credentials')->where('pk', $member->shared_by)->first(['first_name', 'last_name', 'user_name']);
+        $name = $by ? (trim($by->first_name . ' ' . $by->last_name) ?: $by->user_name) : '';
+
+        return 'Shared on ' . $member->shared_at->format('d/m/Y') . ($name !== '' ? ' by ' . $name : '');
     }
 
     // ==================== FILTER OPTIONS ====================
@@ -209,7 +305,9 @@ class PeerEvaluationReportController extends Controller
     {
         $report = $this->buildReport($member);
 
-        return view('admin.forms.peer_evaluation.reports.show', $report);
+        return view('admin.forms.peer_evaluation.reports.show', $report + [
+            'sharedNote' => $this->sharedNote($report['member']),
+        ]);
     }
 
     /**
@@ -230,6 +328,12 @@ class PeerEvaluationReportController extends Controller
                 'peer_group_members.ot_code',
                 'peer_group_members.user_id',
                 'peer_group_members.group_id',
+                'peer_group_members.is_shared',
+                'peer_group_members.show_evaluators',
+                'peer_group_members.show_remarks',
+                'peer_group_members.show_reflections',
+                'peer_group_members.shared_at',
+                'peer_group_members.shared_by',
                 'peer_groups.group_name',
                 // The group's own scope, for the reflection questions below:
                 // PeerEvaluationForm scopes those on course -> event -> group.
@@ -299,6 +403,19 @@ class PeerEvaluationReportController extends Controller
             ->get(['pk', 'first_name', 'last_name', 'user_name'])
             ->keyBy('pk');
 
+        // What each evaluator answered to the reflection questions. The OT's own
+        // answers are $report['reflections'] below.
+        $questions = PeerEvaluationForm::reflectionFieldsFor((object) [
+            'id' => $member->group_id,
+            'course_id' => $member->course_id,
+            'event_id' => $member->event_id,
+        ]);
+        $evaluatorAnswers = DB::table('reflection_responses')
+            ->where('group_id', $member->group_id)
+            ->whereIn('evaluator_id', $evaluatorIds)
+            ->get(['evaluator_id', 'field_id', 'description'])
+            ->groupBy('evaluator_id');
+
         $rows = [];
         foreach ($evaluatorIds as $evaluatorId) {
             $peer = $peers->get((int) $evaluatorId);
@@ -324,6 +441,7 @@ class PeerEvaluationReportController extends Controller
                 'scores' => $perCriterion,
                 'overall' => $given === [] ? null : array_sum($given) / count($given),
                 'remarks' => $remarks[$evaluatorId] ?? null,
+                'reflections' => ($evaluatorAnswers[$evaluatorId] ?? collect())->pluck('description', 'field_id')->all(),
             ];
         }
 
@@ -358,6 +476,7 @@ class PeerEvaluationReportController extends Controller
                 ->where('peer_group_members.id', $member->id)
                 ->where('peer_group_members.user_id', '<>', '')
                 ->exists(),
+            'questions' => $questions,
             'reflections' => $this->reflectionsOf($member),
         ];
     }
@@ -531,6 +650,11 @@ class PeerEvaluationReportController extends Controller
             'class' => 'col-num',
             'value' => fn ($r) => $r->overall_score === null ? '-' : number_format((float) $r->overall_score, 2),
         ];
+        $defs['shared'] = [
+            'heading' => 'Visible to OT',
+            'class' => 'col-status',
+            'value' => fn ($r) => $r->is_shared ? 'Yes' : 'No',
+        ];
 
         return $defs;
     }
@@ -657,6 +781,13 @@ class PeerEvaluationReportController extends Controller
             'class' => 'col-remarks',
             'value' => fn ($r) => $r['remarks'] ?: '-',
         ];
+        foreach ($report['questions'] as $question) {
+            $columns['refl_' . $question->id] = [
+                'heading' => $question->field_label . ' (Reflection)',
+                'class' => 'col-remarks',
+                'value' => fn ($r) => ($r['reflections'][$question->id] ?? '') ?: '-',
+            ];
+        }
 
         $rows = collect($report['rows']);
         $member = $report['member'];
@@ -676,6 +807,7 @@ class PeerEvaluationReportController extends Controller
                 'reportTitle' => $title,
                 'averages' => $report['averages'],
                 'criteria' => $report['criteria'],
+                'questions' => $report['questions'],
                 // All four formats carry these now. They print as a BLOCK under
                 // the score table rather than as extra columns: every row in that
                 // table is one evaluator of this OT, while a reflection answer was

@@ -316,15 +316,12 @@ final class PeerEvaluationForm
     }
 
     /**
-     * What one OT was scored, with nobody's name on it.
+     * What one OT was scored, as far as the admin has shared it.
      *
-     * The OT-facing counterpart of the admin's report. The admin page is a table
-     * of evaluators - name, OT code, what each of them gave - and that table can
-     * never be shown to the person being scored: an evaluation whose author is
-     * identifiable stops being an honest one, and next round everybody scores
-     * generously. So this returns only what survives anonymisation - the average
-     * per criterion, the overall, how many people scored, and the remarks with
-     * their authors dropped.
+     * The OT-facing counterpart of the admin's report. Call it only for a member
+     * whose ratings are shared (peer_group_members.is_shared). Evaluators are
+     * "Peer 1", "Peer 2"… unless the admin chose to show names, and the remarks
+     * and reflection answers are left out unless the admin chose to show those.
      *
      * Averages, never sums: a sum grows with the number of evaluators instead of
      * measuring anything, which is the same reason the admin grid averages.
@@ -334,11 +331,13 @@ final class PeerEvaluationForm
      *     averages: array<int, float|null>,
      *     overall: float|null,
      *     evaluators: int,
-     *     remarks: array<int, string>
+     *     received: array<int, array{peer: string, scores: array, remark: ?string, reflections: array}>,
+     *     receivedQuestions: Collection
      * }
      */
-    public static function receivedSummary(object $group, int $memberId): array
+    public static function receivedSummary(object $group, object $member): array
     {
+        $memberId = (int) $member->id;
         $criteria = self::columnsFor($group);
 
         $scores = DB::table('peer_scores')
@@ -363,19 +362,82 @@ final class PeerEvaluationForm
                 ? null
                 : $scores->sum(fn ($row) => (float) $row->score) / $scores->count(),
             'evaluators' => $scores->pluck('evaluator_id')->unique()->filter()->count(),
-            // Values only - the evaluator_id never leaves this method. Ordered by
-            // the remark's own id rather than by evaluator, so the order carries
-            // nothing about who wrote what.
-            'remarks' => DB::table('peer_evaluation_remarks')
-                ->where('member_id', $memberId)
-                ->where('group_id', $group->id)
-                ->orderBy('id')
-                ->pluck('remarks')
-                ->map(fn ($remark) => trim((string) $remark))
-                ->filter()
-                ->values()
-                ->all(),
+            'received' => self::receivedRows($group, $member, $scores),
+            'receivedQuestions' => $member->show_reflections ? self::reflectionFieldsFor($group) : collect(),
         ];
+    }
+
+    /**
+     * One row per evaluator, holding only what the admin chose to show. The
+     * evaluator_id never leaves this method.
+     */
+    private static function receivedRows(object $group, object $member, Collection $scores): array
+    {
+        $evaluators = $scores->pluck('evaluator_id')->unique()->filter()
+            // A keyed hash, so "Peer 3" says nothing about who submitted third or
+            // who sits third in the group list, yet stays Peer 3 on every visit.
+            ->sortBy(fn ($pk) => hash_hmac('sha256', $member->id . '|' . $pk, (string) config('app.key')))
+            ->values();
+
+        $byEvaluator = fn (string $table) => DB::table($table)
+            ->where('group_id', $group->id)
+            ->whereIn('evaluator_id', $evaluators);
+
+        $names = $member->show_evaluators
+            ? self::joinEvaluator(DB::table('peer_group_members'))
+                ->where('peer_group_members.group_id', $group->id)
+                ->pluck('peer_group_members.user_name', 'user_credentials.pk')
+            : collect();
+        $remarks = $member->show_remarks
+            ? $byEvaluator('peer_evaluation_remarks')->where('member_id', $member->id)->pluck('remarks', 'evaluator_id')
+            : collect();
+        $reflections = $member->show_reflections
+            ? $byEvaluator('reflection_responses')->get(['evaluator_id', 'field_id', 'description'])->groupBy('evaluator_id')
+            : collect();
+
+        return $evaluators->map(fn ($pk, $index) => [
+            'peer' => trim((string) ($names[$pk] ?? '')) ?: 'Peer ' . ($index + 1),
+            'scores' => $scores->where('evaluator_id', $pk)->pluck('score', 'column_id')->all(),
+            'remark' => trim((string) ($remarks[$pk] ?? '')) ?: null,
+            'reflections' => ($reflections[$pk] ?? collect())->pluck('description', 'field_id')->all(),
+        ])->all();
+    }
+
+    /** Has this evaluator submitted this group's form? A draft does not count. */
+    public static function hasSubmitted(int $groupId, int $evaluatorPk): bool
+    {
+        return DB::table('peer_scores')
+            ->where('group_id', $groupId)
+            ->where('evaluator_id', $evaluatorPk)
+            ->exists();
+    }
+
+    /**
+     * A saved draft as existingAnswers() shapes it, or null when there is none.
+     *
+     * @return array{scores: array, remarks: array, reflections: array}|null
+     */
+    public static function draftAnswers(int $groupId, int $evaluatorPk): ?array
+    {
+        $payload = DB::table('peer_evaluation_drafts')
+            ->where('group_id', $groupId)
+            ->where('evaluator_id', $evaluatorPk)
+            ->value('payload');
+
+        return $payload === null
+            ? null
+            : array_merge(['scores' => [], 'remarks' => [], 'reflections' => []], json_decode($payload, true) ?: []);
+    }
+
+    /**
+     * How many peers a draft has scored.
+     *
+     * shortcut: score boxes start at 0, so a peer deliberately given only zeros
+     * counts as not rated until the form is submitted. Store touched boxes if that matters.
+     */
+    public static function ratedInDraft(array $scores): int
+    {
+        return count(array_filter($scores, fn ($given) => array_sum((array) $given) > 0));
     }
 
     /**

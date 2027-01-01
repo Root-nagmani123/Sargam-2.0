@@ -17,6 +17,7 @@ use App\Http\Controllers\Admin\PeerEvaluationController;
 use App\Http\Controllers\Admin\PeerEventController;
 use App\Http\Controllers\Admin\PeerReflectionFieldController;
 use App\Http\Controllers\Admin\PeerEvaluationReportController;
+use App\Http\Controllers\Admin\PeerNotSubmittedController;
 use App\Http\Controllers\Admin\PeerEvaluationColumnController;
 use App\Http\Middleware\EnsureMenuPermission;
 
@@ -578,7 +579,7 @@ Route::middleware(['auth', 'can:peer_manage_reflection_fields'])->prefix('admin/
 |--------------------------------------------------------------------------
 | Peer Evaluation -> Evaluation Reports
 |--------------------------------------------------------------------------
-| Read-only reporting over peer_scores. Two-segment paths for /options,
+| Reporting over peer_scores, plus sharing a report with its OT. Two-segment paths for /options,
 | /export and /export-detail keep the same shape as the other peer routes.
 | The {member} segment is a peer_group_members.id.
 |
@@ -599,6 +600,18 @@ Route::middleware(['auth', 'can:peer_evaluation_reports'])->prefix('admin/peer/r
         ->name('admin.peer.reports.export-detail');
     Route::get('/{member}', [PeerEvaluationReportController::class, 'show'])
         ->whereNumber('member')->name('admin.peer.reports.show');
+    Route::post('/share', [PeerEvaluationReportController::class, 'shareAll'])
+        ->name('admin.peer.reports.share-all');
+    Route::post('/{member}/share', [PeerEvaluationReportController::class, 'share'])
+        ->whereNumber('member')->name('admin.peer.reports.share');
+});
+
+// Peer Evaluation -> Not Submitted OTs, and the reminders sent from it.
+Route::middleware(['auth', 'can:peer_not_submitted_ots'])->prefix('admin/peer/not-submitted')->group(function () {
+    Route::get('/', [PeerNotSubmittedController::class, 'index'])->name('admin.peer.not-submitted.index');
+    Route::get('/export/{format?}', [PeerNotSubmittedController::class, 'export'])
+        ->where('format', 'csv|excel|pdf|print')->name('admin.peer.not-submitted.export');
+    Route::post('/remind', [PeerNotSubmittedController::class, 'remind'])->name('admin.peer.not-submitted.remind');
 });
 
 

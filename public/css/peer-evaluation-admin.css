@@ -587,6 +587,67 @@
     line-height: 1.25;
 }
 
+/* Sharing a report with the OT it is about. */
+.per-page .per-share {
+    padding: 0.875rem 1rem;
+    border: 1px solid #eaecf0;
+    border-radius: 12px;
+    background: #fff;
+}
+.per-page .per-share.is-shared { border-color: #1a7f43; background: #f2fbf5; }
+.per-page .per-share__title { margin: 0 0 0.15rem; font-size: 0.875rem; font-weight: 600; color: #101828; }
+.per-page .per-share__sub,
+.per-page .per-share__note { font-size: 0.75rem; color: #667085; }
+.per-page .per-share__flag { display: inline-flex; align-items: center; gap: 0.5rem; font-size: 0.8125rem; cursor: pointer; }
+.per-page .per-share__pill { padding: 0.15rem 0.6rem; border-radius: 999px; background: #f1f3f5; color: #475467; font-size: 0.75rem; font-weight: 600; }
+.per-page .per-share.is-shared .per-share__pill { background: #d9f2e2; color: #1a7f43; }
+.per-page .per-share:not(.is-shared) .per-share__on,
+.per-page .per-share.is-shared .per-share__off { display: none; }
+.per-page .per-share__badge { padding: 0.25rem 0.75rem; border-radius: 12px; background: #edf2ff; color: #004384; font-size: 0.75rem; font-weight: 600; }
+
+/* A switch without Bootstrap's .form-check/.form-switch wrapper, which custom.css
+   pulls out of place. */
+.pe-switch.form-check-input {
+    flex: none;
+    width: 2rem;
+    height: 1.125rem;
+    margin: 0;
+    border-radius: 2rem;
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%23fff'/%3e%3c/svg%3e");
+    background-position: left center;
+    background-size: contain;
+    background-repeat: no-repeat;
+    background-color: #d0d5dd;
+    border-color: #d0d5dd;
+    cursor: pointer;
+}
+.pe-switch.form-check-input:checked { background-position: right center; background-color: #1a7f43; border-color: #1a7f43; }
+
+.pe-share-box { padding: 0.75rem 1rem; border-radius: 8px; background: #f8f9fc; font-size: 0.875rem; }
+.pe-share-warn { padding: 0.625rem 0.75rem; border-radius: 8px; background: #fdf1d8; color: #8a5a00; font-size: 0.8125rem; }
+
+/* Not Submitted OTs */
+.pns-page .pns-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 0.75rem;
+    padding: 0.5rem 0.875rem;
+    border-radius: 8px;
+    background: #edf2ff;
+    font-size: 0.8125rem;
+    color: #5b6270;
+}
+.pns-page .pns-bar strong { color: #004384; }
+.pns-page .pns-row-on > td { background: #f5f8ff; }
+.pns-page .pns-pending { color: #dc2626; font-weight: 600; }
+.pns-page .pns-status { padding: 0.2rem 0.55rem; border-radius: 999px; font-size: 0.75rem; font-weight: 500; }
+.pns-page .pns-status--not_started { background: #fde8ec; color: #c01d2e; }
+.pns-page .pns-status--started { background: #fdf1d8; color: #8a5a00; }
+.pns-page .pns-remind { font-size: 0.8125rem; white-space: nowrap; }
+.pns-chip { padding: 0.2rem 0.6rem; border-radius: 6px; background: #edf2ff; color: #004384; font-size: 0.8125rem; }
+
 /* OT name is a link into that person's report. */
 .per-page .per-ot-link {
     color: #1a56db;
@@ -899,6 +960,108 @@
     font-size: 0.8125rem;
     color: #667085;
 }
+
+/* ── Reflection question settings (Add / Edit Reflection Field) ── */
+
+.prf-note {
+    padding: 0.625rem 0.75rem;
+    border-radius: 8px;
+    background: #edf2ff;
+    color: #1f3b73;
+    font-size: 0.8125rem;
+}
+#prfFieldsContainer .prf-field-card {
+    padding: 1rem;
+    border: 1px solid #d9dce3;
+    border-radius: 10px;
+}
+#prfFieldsContainer .prf-field-card + .prf-field-card { margin-top: 0.75rem; }
+.prf-card-title { font-size: 0.875rem; font-weight: 700; color: #101828; }
+.prf-card-link { font-size: 0.8125rem; font-weight: 500; text-decoration: none; }
+.prf-card-link--danger,
+.prf-card-link--danger:hover { color: #dc2626; }
+.prf-check { font-size: 0.875rem; cursor: pointer; }
+
+.prf-types {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 3px;
+    border-radius: 8px;
+    background: #f0f1f5;
+}
+.prf-type {
+    display: flex;
+    flex: 1 1 180px;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    padding: 0.4rem 0.5rem;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    font-size: 0.875rem;
+    color: #4b5563;
+    cursor: pointer;
+}
+.prf-type__on { display: none; }
+.prf-type:has(:checked) {
+    border-color: #004384;
+    background: #fff;
+    color: #004384;
+    font-weight: 600;
+}
+.prf-type:has(:checked) .prf-type__on { display: inline; }
+.prf-type:has(:checked) .prf-type__off { display: none; }
+.prf-type:has(:focus-visible),
+.pe-choice:has(:focus-visible) { outline: 2px solid #004384; outline-offset: 2px; }
+.prf-option__mark { color: #98a2b3; }
+.prf-quick {
+    padding: 0.15rem 0.6rem;
+    border: 1px solid #d9dce3;
+    border-radius: 999px;
+    background: #fff;
+    font-size: 0.75rem;
+    color: #344054;
+}
+.prf-quick:hover { border-color: #004384; color: #004384; }
+
+.prf-type-pill {
+    display: inline-block;
+    padding: 0.15rem 0.55rem;
+    border-radius: 999px;
+    background: #f1f3f5;
+    color: #475467;
+    font-size: 0.75rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+.prf-type-pill--radio { background: #edf2ff; color: #004384; }
+.prf-type-pill--checkbox { background: #f0edff; color: #5c45c7; }
+.prf-type-options { margin-top: 0.2rem; font-size: 0.75rem; color: #667085; }
+
+/* ── Reflection question as the OT answers it (form + preview) ── */
+
+.pe-reflection .pe-form-label { display: block; font-size: 0.875rem; font-weight: 600; color: #1f2937; }
+.pe-reflection .pe-req { color: #dc2626; margin-left: 1px; }
+.pe-reflection .pe-form-hint { margin-top: 0.15rem; font-size: 0.8125rem; color: #667085; }
+.pe-reflection .pe-error { display: none; margin-top: 0.3rem; font-size: 0.8125rem; color: #dc2626; }
+.pe-reflection .pe-error.is-shown { display: block; }
+.pe-choices { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+.pe-choice {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 38px;
+    padding: 0.4rem 0.85rem;
+    border: 1px solid #d9dce3;
+    border-radius: 8px;
+    background: #fff;
+    font-size: 0.875rem;
+    cursor: pointer;
+}
+.pe-choice:has(:checked) { border-color: #004384; background: #edf2ff; font-weight: 600; }
+.pe-choice:has(:disabled) { cursor: default; }
+.pe-choice-other-text { width: 260px; }
 
 /* ── Course status pill in the Add Column course picker ──────────────────────
    The modal's course list is deliberately NOT narrowed by the grid's Active /

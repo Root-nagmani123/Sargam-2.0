@@ -4,6 +4,7 @@ namespace App\DataTables;
 
 use App\Models\PeerReflectionField;
 use App\Support\PeerCourseStatusScope;
+use App\Support\PeerReflectionType;
 use Illuminate\Database\Eloquent\Builder as QueryBuilder;
 use Yajra\DataTables\EloquentDataTable;
 use Yajra\DataTables\Html\Builder as HtmlBuilder;
@@ -33,6 +34,13 @@ class PeerReflectionFieldDataTable extends DataTable
             ->addColumn('course_name', fn ($row) => $row->course_name ?: '-')
             ->addColumn('event_name', fn ($row) => $row->event_name ?: '-')
             ->addColumn('field_label', fn ($row) => $row->field_label ?: '-')
+            ->addColumn('response_type', function ($row) {
+                $summary = PeerReflectionType::optionSummary($row);
+
+                return '<span class="prf-type-pill prf-type-pill--' . e($row->response_type) . '">'
+                    . e(PeerReflectionType::LABELS[$row->response_type] ?? '-') . '</span>'
+                    . ($summary !== '' ? '<div class="prf-type-options">' . e($summary) . '</div>' : '');
+            })
             ->addColumn('created_date', fn ($row) => optional($row->created_at)->format(self::DISPLAY_DATE) ?: '-')
             ->addColumn('status', function ($row) {
                 // Display only. The control lives in the Action column (doc §3b).
@@ -53,7 +61,10 @@ class PeerReflectionFieldDataTable extends DataTable
                     // The picker is keyed by Course Group Mapping, so prefill with the
                     // link, not with peer_groups.id.
                     . ' data-group-id="' . ($row->group_map_pk ? (int) $row->group_map_pk : '') . '"'
-                    . ' data-field-label="' . e((string) $row->field_label) . '">'
+                    . ' data-field="' . e(json_encode($row->only([
+                        'field_label', 'response_type', 'options', 'is_required', 'allow_other',
+                        'min_select', 'max_select', 'placeholder', 'max_chars',
+                    ]))) . '">'
                     . '<span class="pe-act__icon"><i class="bi bi-pencil" aria-hidden="true"></i></span>'
                     . '<span class="pe-act__label">Edit</span>'
                     . '</button>';
@@ -110,6 +121,7 @@ class PeerReflectionFieldDataTable extends DataTable
             ->orderColumn('course_name', 'course_master.course_name $1')
             ->orderColumn('event_name', 'peer_events.event_name $1')
             ->orderColumn('field_label', 'peer_reflection_fields.field_label $1')
+            ->orderColumn('response_type', 'peer_reflection_fields.response_type $1')
             ->orderColumn('created_date', 'peer_reflection_fields.created_at $1')
             ->orderColumn('status', 'peer_reflection_fields.is_active $1')
             ->filter(function ($query) {
@@ -124,7 +136,7 @@ class PeerReflectionFieldDataTable extends DataTable
                     });
                 }
             }, true)
-            ->rawColumns(['status', 'action'])
+            ->rawColumns(['response_type', 'status', 'action'])
             ->setRowId('id');
     }
 
@@ -134,7 +146,8 @@ class PeerReflectionFieldDataTable extends DataTable
             $model,
             request('course_filter'),
             request('event_filter'),
-            request('status_filter')
+            request('status_filter'),
+            request('type_filter')
         );
     }
 
@@ -165,7 +178,8 @@ class PeerReflectionFieldDataTable extends DataTable
         PeerReflectionField $model,
         $courseFilter = null,
         $eventFilter = null,
-        $status = null
+        $status = null,
+        $type = null
     ): QueryBuilder {
         $query = $model->newQuery()
             ->leftJoin('course_master', 'course_master.pk', '=', 'peer_reflection_fields.course_id')
@@ -179,6 +193,14 @@ class PeerReflectionFieldDataTable extends DataTable
                 'peer_reflection_fields.group_id',
                 'peer_groups.group_map_pk as group_map_pk',
                 'peer_reflection_fields.is_active',
+                'peer_reflection_fields.response_type',
+                'peer_reflection_fields.options',
+                'peer_reflection_fields.is_required',
+                'peer_reflection_fields.allow_other',
+                'peer_reflection_fields.min_select',
+                'peer_reflection_fields.max_select',
+                'peer_reflection_fields.placeholder',
+                'peer_reflection_fields.max_chars',
                 'peer_reflection_fields.created_at',
                 'course_master.course_name as course_name',
                 'peer_events.event_name as event_name',
@@ -192,6 +214,10 @@ class PeerReflectionFieldDataTable extends DataTable
 
         if (filled($eventFilter)) {
             $query->where('peer_reflection_fields.event_id', $eventFilter);
+        }
+
+        if (is_string($type) && isset(PeerReflectionType::LABELS[$type])) {
+            $query->where('peer_reflection_fields.response_type', $type);
         }
 
         // Newest first by default, but only while the user hasn't clicked a header.
@@ -255,6 +281,7 @@ class PeerReflectionFieldDataTable extends DataTable
             Column::make('course_name')->title('Course Name')->orderable(true)->searchable(true),
             Column::make('event_name')->title('Event Name')->orderable(true)->searchable(true),
             Column::make('field_label')->title('Field Label')->orderable(true)->searchable(true)->addClass('prf-col-wrap'),
+            Column::make('response_type')->title('Response Type')->orderable(true)->searchable(false),
             Column::make('created_date')->title('Reflection Field Created Date')->orderable(true)->searchable(true)->addClass('text-center'),
             Column::computed('status')->title('Status')->orderable(true)->searchable(false)->addClass('text-center'),
             Column::computed('action')->title('Action')->orderable(false)->searchable(false)->addClass('text-center'),

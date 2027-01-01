@@ -64,9 +64,10 @@
         .col-sno    { width: 6%;  text-align: center; }
         .col-course { width: 22%; }
         .col-event  { width: 18%; }
-        .col-label  { width: 26%; }
+        .col-label  { width: 20%; }
         .col-status { width: 10%; text-align: center; }
-        .col-date   { width: 18%; text-align: center; }
+        .col-date   { width: 12%; text-align: center; }
+        .col-type   { width: 20%; }
 
         .empty { text-align: center; padding: 16px; color: #6b7280; }
         .foot  { margin-top: 8px; text-align: center; font-size: 7px; color: #6b7280; }

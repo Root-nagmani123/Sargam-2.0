@@ -14,11 +14,22 @@ class PeerReflectionField extends Model
         'course_id',
         'event_id',
         'group_id',
-        'is_active'
+        'is_active',
+        'response_type',
+        'options',
+        'is_required',
+        'allow_other',
+        'min_select',
+        'max_select',
+        'placeholder',
+        'max_chars',
     ];
 
     protected $casts = [
         'is_active' => 'boolean',
+        'options' => 'array',
+        'is_required' => 'boolean',
+        'allow_other' => 'boolean',
         'created_at' => 'datetime',
         'updated_at' => 'datetime'
     ];

@@ -48,6 +48,12 @@ class PeerEvaluationNotifier
     /** The form you were invited to fill is no longer open. */
     public const TYPE_CLOSED = 'peer_evaluation_closed';
 
+    /** An admin has shared the ratings this OT received. */
+    public const TYPE_SHARED = 'peer_evaluation_shared';
+
+    /** An admin is reminding an OT who has not submitted. */
+    public const TYPE_REMINDER = 'peer_evaluation_reminder';
+
     /**
      * The two types that answer "can I fill this right now".
      *
@@ -165,6 +171,47 @@ class PeerEvaluationNotifier
         }
 
         return ['groups' => $groups, 'notified' => $notified];
+    }
+
+    /**
+     * Tell OTs that the ratings they received can now be seen.
+     *
+     * @param  list<int>  $memberIds  peer_group_members.id
+     */
+    public function announceShared(array $memberIds): void
+    {
+        try {
+            $byGroup = DB::table('peer_group_members')
+                ->join('peer_groups', 'peer_groups.id', '=', 'peer_group_members.group_id')
+                ->whereIn('peer_group_members.id', $memberIds)
+                ->where('peer_group_members.member_pk', '>', 0)
+                ->get(['peer_group_members.member_pk', 'peer_groups.id', 'peer_groups.group_name', 'peer_groups.event_id'])
+                ->groupBy('id');
+
+            foreach ($byGroup as $groupId => $members) {
+                $this->send(
+                    $members->pluck('member_pk')->map(fn ($pk) => (int) $pk)->unique()->values(),
+                    self::TYPE_SHARED,
+                    (int) $groupId,
+                    'Your peer ratings for ' . $this->label($members->first()) . ' have been shared. You can see them in My Peer Ratings.'
+                );
+            }
+        } catch (\Throwable $e) {
+            // Sharing has already been saved; a failed notice must not undo it.
+            Log::error('Failed to notify OTs of shared peer ratings', ['error' => $e->getMessage()]);
+        }
+    }
+
+    /** An admin's reminder, in the admin's words. Repeats are theirs to decide. */
+    public function remind(int $memberPk, int $groupId, string $message): bool
+    {
+        try {
+            return $this->send(collect([$memberPk]), self::TYPE_REMINDER, $groupId, $message) === 1;
+        } catch (\Throwable $e) {
+            Log::error('Failed to send a peer evaluation reminder', ['group_id' => $groupId, 'error' => $e->getMessage()]);
+
+            return false;
+        }
     }
 
     /** "You can fill it now", to whoever does not already believe that. */

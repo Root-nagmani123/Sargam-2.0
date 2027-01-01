@@ -43,6 +43,42 @@
         </a>
     </div>
 
+    @php
+        $shareData = \App\Models\PeerGroupMember::shareData($member, count($rows), $overallScore);
+        $otName = $member->user_name ?: 'this Officer Trainee';
+    @endphp
+    <div class="per-share {{ $member->is_shared ? 'is-shared' : '' }} mb-3" id="perShareCard"
+         data-share="{{ json_encode($shareData) }}">
+        <div class="d-flex flex-wrap align-items-start justify-content-between gap-2">
+            <div>
+                <h2 class="per-share__title">Share this report with {{ $otName }}{{ $member->ot_code ? ' (' . $member->ot_code . ')' : '' }}</h2>
+                <p class="per-share__sub mb-0">
+                    <span class="per-share__on">{{ $otName }} can see the ratings their peers gave them in “My Peer Ratings”.</span>
+                    <span class="per-share__off">Only admins can see this report. {{ $otName }} sees “Results not shared yet”.</span>
+                </p>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+                <span class="per-share__pill per-share__on">Visible to OT</span>
+                <span class="per-share__pill per-share__off">Admin only</span>
+                <input type="checkbox" role="switch" class="form-check-input pe-switch" id="perShareToggle"
+                       aria-label="Share this report with {{ $otName }}" @checked($member->is_shared)>
+            </div>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-4 mt-2">
+            @foreach ([
+                ['show_evaluators', 'names', 'Show evaluator names'],
+                ['show_remarks', 'remarks', 'Show overall remarks'],
+                ['show_reflections', 'reflections', 'Show reflection answers'],
+            ] as [$flag, $key, $label])
+                <label class="per-share__flag">
+                    <input type="checkbox" role="switch" class="form-check-input pe-switch per-share-flag"
+                           data-flag="{{ $flag }}" data-key="{{ $key }}" @checked($member->{$flag})> {{ $label }}
+                </label>
+            @endforeach
+            <span class="per-share__note ms-md-auto" id="perShareNote">{{ $sharedNote }}</span>
+        </div>
+    </div>
+
     {{-- Report Summary --}}
     <div class="card overflow-hidden rounded-3 mb-3">
         <div class="card-body p-3 p-md-4">
@@ -96,6 +132,9 @@
                                 @endforeach
                                 <th scope="col" class="text-center">Overall</th>
                                 <th scope="col">Remarks</th>
+                                @foreach ($questions as $question)
+                                    <th scope="col">{{ $question->field_label }} (Reflection)</th>
+                                @endforeach
                             </tr>
                         </thead>
                         <tbody>
@@ -117,10 +156,13 @@
                                         {{ $row['overall'] === null ? '-' : number_format($row['overall'], 2) }}
                                     </td>
                                     <td class="per-detail-remarks">{{ $row['remarks'] ?: '-' }}</td>
+                                    @foreach ($questions as $question)
+                                        <td class="per-detail-remarks">{{ ($row['reflections'][$question->id] ?? '') ?: '-' }}</td>
+                                    @endforeach
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="{{ 4 + $criteria->count() }}" class="text-center py-4 text-body-secondary">
+                                    <td colspan="{{ 4 + $criteria->count() + $questions->count() }}" class="text-center py-4 text-body-secondary">
                                         No one has evaluated this Officer Trainee yet.
                                     </td>
                                 </tr>
@@ -140,7 +182,7 @@
                                     <td class="text-center fw-semibold">
                                         {{ $overallScore === null ? '-' : number_format($overallScore, 2) }}
                                     </td>
-                                    <td></td>
+                                    <td colspan="{{ 1 + $questions->count() }}"></td>
                                 </tr>
                             @endif
                         </tbody>
@@ -159,7 +201,7 @@
     @if (count($reflections))
         <div class="card overflow-hidden rounded-3 mt-3">
             <div class="card-body p-3 p-md-4">
-                <h6 class="per-detail-heading mb-3">Reflection &amp; Feedback</h6>
+                <h6 class="per-detail-heading mb-3">Reflection &amp; Feedback written by {{ $otName }}</h6>
                 <hr class="mt-0 mb-3">
 
                 @foreach ($reflections as $reflection)
@@ -174,4 +216,38 @@
         </div>
     @endif
 </div>
+
+@include('admin.forms.peer_evaluation.reports._share_modal')
 @endsection
+
+@push('scripts')
+<script>
+(function ($) {
+    'use strict';
+
+    $(function () {
+        var $card = $('#perShareCard');
+        var share = $card.data('share');
+
+        function applied(res) {
+            $card.toggleClass('is-shared', res.is_shared);
+            $('#perShareToggle').prop('checked', res.is_shared);
+            $('#perShareNote').text(res.shared_note);
+        }
+
+        $('#perShareToggle').on('change', function () {
+            PeerShare.toggle(share, this, applied);
+        });
+
+        $('.per-share-flag').on('change', function () {
+            var box = this;
+            var data = {};
+            data[$(box).data('flag')] = box.checked ? 1 : 0;
+            PeerShare.save(share.url, data)
+                .done(function () { share[$(box).data('key')] = box.checked; })
+                .fail(function () { box.checked = !box.checked; });
+        });
+    });
+})(jQuery);
+</script>
+@endpush

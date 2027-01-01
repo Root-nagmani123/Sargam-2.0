@@ -91,6 +91,32 @@
         </div>
     </div>
 
+    @php $allShared = $stats['total_ots'] > 0 && $stats['shared'] === $stats['total_ots']; @endphp
+    <div class="per-share mb-3">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+            <div>
+                <h2 class="per-share__title">Results visibility for OTs</h2>
+                <p class="per-share__sub mb-0">
+                    {{ filled($eventFilter)
+                        ? 'Applies to the ' . number_format($stats['total_ots']) . ' OTs in the current filter. Peer ratings are visible only to admins unless you share them.'
+                        : 'Pick an event in the filter to share its results with every OT at once, or use the switch on a row.' }}
+                </p>
+            </div>
+            <div class="d-flex flex-wrap align-items-center gap-3">
+                @foreach ([
+                    ['perShareAll', 'is_shared', 'Share with all OTs', $allShared],
+                    ['perShowNames', 'show_evaluators', 'Show evaluator names', $stats['total_ots'] > 0 && $stats['named'] === $stats['total_ots']],
+                ] as [$id, $flag, $label, $on])
+                    <label class="per-share__flag">
+                        <input type="checkbox" role="switch" class="form-check-input pe-switch per-share-all" id="{{ $id }}"
+                               data-flag="{{ $flag }}" @checked($on) @disabled(blank($eventFilter) || $stats['total_ots'] === 0)> {{ $label }}
+                    </label>
+                @endforeach
+                <span class="per-share__badge">Visible to {{ number_format($stats['shared']) }} of {{ number_format($stats['total_ots']) }} OTs</span>
+            </div>
+        </div>
+    </div>
+
     <div class="card overflow-hidden rounded-3">
         <div class="card-body p-3 p-md-4">
 
@@ -178,6 +204,8 @@
         </div>
     </div>
 </div>
+
+@include('admin.forms.peer_evaluation.reports._share_modal')
 @endsection
 
 @push('scripts')
@@ -187,7 +215,7 @@
     'use strict';
 
     var TABLE_ID = 'peerEvaluationReportsTable';
-    var COLVIS_KEY = 'peerEvaluationReportsGrid:hiddenColumns:v1';
+    var COLVIS_KEY = 'peerEvaluationReportsGrid:hiddenColumns:v2';
     var OPTIONS_URL = @json(route('admin.peer.reports.options'));
 
     // Grid column index -> export column key. Positional, and built server-side so
@@ -423,6 +451,44 @@
         });
 
         $('#perRemoveFilter').toggleClass('d-none', !anyFilter());
+
+        /* Sharing. The badge and the "all" switches are server-rendered, so the
+           page reloads after a change that moves them. */
+        $(document).on('change', '.per-share-toggle', function () {
+            PeerShare.toggle($(this).data('share'), this, function () { window.location.reload(); });
+        });
+
+        $('.per-share-all').on('change', function () {
+            var box = this;
+            var on = box.checked;
+            var naming = $(box).data('flag') === 'show_evaluators';
+            var count = @json($stats['total_ots']);
+            var data = {
+                status_filter: currentStatus,
+                course_filter: $('#perCourseFilter').val() || '',
+                event_filter: $('#perEventFilter').val() || '',
+                group_filter: $('#perGroupFilter').val() || '',
+                submission_filter: $('#perSubmissionFilter').val() || ''
+            };
+            data[$(box).data('flag')] = on ? 1 : 0;
+
+            PeerShare.confirm({
+                title: naming ? (on ? 'Show evaluator names?' : 'Hide evaluator names?')
+                    : (on ? 'Share results with all OTs?' : 'Hide results from all OTs?'),
+                text: naming
+                    ? (on ? 'Each of the ' + count + ' OTs will see who gave them each rating, once their report is shared.'
+                        : 'Evaluators will be shown as Peer 1, Peer 2 and so on.')
+                    : (on ? 'All ' + count + ' OTs in the current filter will see the ratings their peers gave them.'
+                        : 'The ' + count + ' OTs in the current filter will no longer see their ratings.'),
+                button: naming ? 'Yes, change it' : (on ? 'Share with OTs' : 'Hide results'),
+                notify: !naming && on,
+                onOk: function () {
+                    return PeerShare.save(@json(route('admin.peer.reports.share-all')), data)
+                        .done(function () { window.location.reload(); });
+                },
+                onCancel: function () { box.checked = !on; }
+            });
+        });
     });
 })(jQuery);
 </script>
