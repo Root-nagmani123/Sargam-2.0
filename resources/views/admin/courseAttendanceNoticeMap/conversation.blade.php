@@ -209,7 +209,8 @@
                             @error('document') <small class="d-block text-danger">{{ $message }}</small> @enderror
                         </div>
 
-                        <!-- Status -->
+                        <!-- Status (closing is for notice/memo managers only) -->
+                        @if($canCloseMemoNotice)
                         <div class="col-6">
                             <label class="form-label">Status</label>
                             <select class="form-select" name="status" id="status">
@@ -217,11 +218,14 @@
                                 <option value="2" {{ old('status') == 2 ? 'selected' : '' }}>CLOSED</option>
                             </select>
                         </div>
+                        @else
+                        <input type="hidden" name="status" value="1">
+                        @endif
 
                     </div>
 
                     {{-- ================= CONCLUSION SECTION ================= --}}
-                    @if($type == 'memo' || $type == 'notice')
+                    @if(($type == 'memo' || $type == 'notice') && $canCloseMemoNotice)
 
                     <div class="row g-3 mt-3" id="conclusion_div"
                         style="{{ old('status') == 2 ? '' : 'display:none;' }}">
@@ -401,6 +405,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const deductionDiv = document.getElementById('deduction_div');
 
     function toggleConclusion() {
+        if (!conclusionDiv) return; // not rendered for non-managers
         if (status && status.value == '2') {
             conclusionDiv.style.display = 'flex';
         } else {

@@ -167,15 +167,20 @@
     </div>
 
 </div>
-<div class="offcanvas offcanvas-end" tabindex="-1" id="chatOffcanvas">
-    <div class="offcanvas-header">
-        <h5 class="offcanvas-title" id="conversationTopic">Conversation</h5>
-        <button type="button" class="btn-close text-reset" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+<div class="offcanvas offcanvas-end chat-panel" tabindex="-1" id="chatOffcanvas" aria-labelledby="conversationTitle" role="dialog">
+    <div class="offcanvas-header conv-header">
+        <div class="d-flex align-items-start justify-content-between gap-2">
+            <div>
+                <h4 class="conv-title mb-1" id="conversationTitle">Conversation</h4>
+                <p class="conv-sub mb-0" id="conversationTopic">Topic: —</p>
+            </div>
+            <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close conversation panel" title="Close"></button>
+        </div>
     </div>
     <input type="hidden" id="userType" value="">
     <div class="offcanvas-body d-flex flex-column">
         <!-- Chat Body -->
-        <div class="chat-body flex-grow-1 mb-3" id="chatBody">
+        <div class="chat-body flex-grow-1" id="chatBody">
             <p class="text-muted text-center">Loading conversation...</p>
         </div>
     </div>
@@ -247,7 +252,8 @@ $(document).ready(function() {
         // Opening the chat marks it read server-side; clear the badge immediately for feedback.
         $(this).find('.chat-unread-badge').remove();
 
-        $('#conversationTopic').text(topic);
+        $('#conversationTitle').text((type === 'memo' ? 'Memo' : 'Notice') + ' Conversation');
+        $('#conversationTopic').text('Topic: ' + (topic || '—'));
         $('#chatBody').html('<p class="text-muted text-center">Loading conversation...</p>');
 
         loadConversation(memoId, type, user_type)
@@ -304,3 +310,19 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 </script>
 @endsection
+
+@push('styles')
+<style>
+    /* Chat panel header, matching the admin Notice/Memo panel; messages are styled by admin/partials/chat_panel_styles. */
+    #chatOffcanvas.chat-panel { width: 480px; max-width: 90vw; }
+    #chatOffcanvas .conv-header { display: block; padding: 1.1rem 1.25rem; border-bottom: 1px solid var(--ds-line); background: var(--ds-surface); }
+    #chatOffcanvas .conv-title { margin: 0; font-size: 1.15rem; font-weight: 700; color: var(--ds-ink); }
+    #chatOffcanvas .conv-sub { font-size: 0.85rem; font-weight: 500; line-height: 1.6; color: var(--ds-primary); overflow-wrap: anywhere; }
+    #chatOffcanvas .conv-header .btn-close { flex-shrink: 0; opacity: .5; }
+    #chatOffcanvas .conv-header .btn-close:hover { opacity: .8; }
+    /* Loading state, before the conversation partial arrives */
+    #chatOffcanvas.chat-panel .offcanvas-body { padding: 0; overflow: hidden; background: var(--ds-surface); }
+    #chatOffcanvas.chat-panel #chatBody { display: flex; flex-direction: column; min-height: 0; background: var(--ds-canvas); }
+    #chatOffcanvas.chat-panel #chatBody > p { margin: 0; padding: var(--ds-space-5) var(--ds-space-3); }
+</style>
+@endpush

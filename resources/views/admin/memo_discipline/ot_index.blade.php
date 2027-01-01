@@ -220,16 +220,15 @@
 
     {{-- Conversation offcanvas — the reply form + send/poll logic ship inside the
          AJAX-loaded conversation partial, so we only need the shell + loader here. --}}
-    <div class="offcanvas offcanvas-end" tabindex="-1" id="chatOffcanvas" aria-labelledby="conversationTopic" role="dialog">
-        <div class="offcanvas-header">
-            <div class="d-flex flex-column w-100">
-                <h4 class="offcanvas-title mb-2" id="conversationTopic">
-                    <i class="material-symbols-rounded me-2" style="vertical-align: middle; font-size: 24px;">forum</i>
-                    Conversation
-                </h4>
-                <h5 id="type_side_menu">Loading...</h5>
+    <div class="offcanvas offcanvas-end chat-panel" tabindex="-1" id="chatOffcanvas" aria-labelledby="conversationTopic" role="dialog">
+        <div class="offcanvas-header conv-header">
+            <div class="d-flex align-items-start justify-content-between gap-2">
+                <div>
+                    <h4 class="conv-title mb-1" id="conversationTopic">Conversation</h4>
+                    <p id="type_side_menu">Loading...</p>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close conversation panel" title="Close"></button>
             </div>
-            <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close conversation panel" title="Close"></button>
         </div>
         <input type="hidden" id="userType" value="" aria-hidden="true">
 
@@ -354,7 +353,8 @@ $(document).ready(function () {
             }
         });
 
-        var oc = new bootstrap.Offcanvas(document.getElementById('chatOffcanvas'));
+        // Reuse the data-bs-toggle instance: a second `new Offcanvas` adds a backdrop that never closes.
+        var oc = bootstrap.Offcanvas.getOrCreateInstance(document.getElementById('chatOffcanvas'));
         oc.show();
     });
 });

@@ -1076,6 +1076,8 @@ public function conversation($id, $type)
         return redirect()->back()->with('error', 'Invalid Memo/Notice ID.');
     }
 
+    $this->authorizeMemoNoticeChat((int) $id, in_array($type, ['memo', 'notice']) ? $type : 'notice'); // L-134
+
     $memoNotice = collect(); // default empty collection
 $memo_conclusion_master = collect(); // default empty collection
     if ($type == 'notice') {
@@ -1245,7 +1247,10 @@ $memo_conclusion_master = collect(); // default empty collection
     });
 
 // print_r($memoNotice);die;
-    return view('admin.courseAttendanceNoticeMap.conversation', compact('id', 'memoNotice', 'type', 'memo_conclusion_master','template_details', 'sessionRows'));
+    // Closing / concluding is managers-only (enforced in memo_notice_conversation); hide those fields otherwise.
+    $canCloseMemoNotice = $this->userCanManageMemoNotice();
+
+    return view('admin.courseAttendanceNoticeMap.conversation', compact('id', 'memoNotice', 'type', 'memo_conclusion_master','template_details', 'sessionRows', 'canCloseMemoNotice'));
 }
 
 function conversation_bkp($id,$type){
@@ -1578,6 +1583,8 @@ function store_memo_notice_bkp(Request $request){
 }
 public function getNewMessages(Request $request, $id, $type)
 {
+    $this->authorizeMemoNoticeChat((int) $id, $type === 'memo' ? 'memo' : 'notice'); // L-136
+
     $lastPk = (int) $request->query('last_pk', 0);
 
     if ($type === 'memo') {
@@ -1806,6 +1813,15 @@ public function updateNoticeTemplate(Request $request, $id)
 public function memo_notice_conversation(Request $request)
 {
     $type = $request->input('type'); // 'memo' or 'notice'
+
+    // Staff reply/close form (L-135): a trainee may not post or close here, even in their own thread.
+    abort_if($this->authorizeMemoNoticeChat((int) $request->input('memo_notice_id'), $type === 'memo' ? 'memo' : 'notice'), 403);
+
+    // Closing or concluding a case (status 2, conclusion, remark, marks deduction) is for notice/memo managers; Faculty may only reply.
+    $closesOrConcludes = in_array($request->input('status'), [2, '2'], true)
+        || $request->filled('conclusion_type') || $request->filled('conclusion_remark') || $request->filled('mark_of_deduction');
+    abort_if($closesOrConcludes && ! $this->userCanManageMemoNotice(), 403);
+
 // print_r($request->all());die;
     $validator = Validator::make($request->all(), [
         'memo_notice_id' => [
@@ -1881,7 +1897,7 @@ public function memo_notice_conversation(Request $request)
         'student_decip_incharge_msg' => $validated['message'],
         'doc_upload' => $filePath,
         'role_type' => 'f',
-        'created_by' => auth()->user()->id ?? 1,
+        'created_by' => (int) auth()->user()->pk, // User has no `id`; `->id ?? 1` stored every reply as user 1
         'created_date' => now('UTC'),
     ]);
 
@@ -1940,7 +1956,7 @@ public function memo_notice_conversation(Request $request)
                     'memo_conclusion_master_pk' => $validated['conclusion_type'],
                     'conclusion_remark' => $validated['conclusion_remark'] ?? null,
                     'mark_of_deduction' => $validated['mark_of_deduction'] ?? null,
-                    'decicion_taken_by' => auth()->user()->id ?? 1,
+                    'decicion_taken_by' => (int) auth()->user()->pk,
                     'decision_date' => now(),
                     'modified_date' => now(),
                 ]);
@@ -2291,6 +2307,8 @@ if (!$id || !is_numeric($id)) {
         return redirect()->back()->with('error', 'Invalid Memo/Notice ID.');
     }
 
+    $this->authorizeMemoNoticeChat((int) $id, in_array($type, ['memo', 'notice']) ? $type : 'notice'); // L-134
+
     // Viewing the conversation clears the viewer's unread badge + bell for this thread.
     $this->markMemoNoticeChatRead($id, in_array($type, ['memo', 'notice']) ? $type : 'notice');
 
@@ -2484,6 +2502,12 @@ public function memo_notice_conversation_student(Request $request)
         'type' => 'required|in:memo,notice',
     ]);
 
+    // Who posts, and as what, comes from the login, never from student_id (L-134);
+    // a trainee may only post in their own thread.
+    $isTrainee = $this->authorizeMemoNoticeChat((int) $validated['memo_notice_id'], $type);
+    $roleType = $isTrainee ? 's' : 'f';
+    $createdBy = $isTrainee ? (int) auth()->user()->user_id : (int) auth()->user()->pk;
+
     // Handle file upload if present
     $filePath = null;
     if ($request->hasFile('document')) {
@@ -2501,17 +2525,17 @@ public function memo_notice_conversation_student(Request $request)
         $foreignKeyField => $validated['memo_notice_id'],
         'student_decip_incharge_msg' => $validated['message'],
         'doc_upload' => $filePath,
-        'role_type' => 's',
-        'created_by' => $validated['student_id'],
+        'role_type' => $roleType,
+        'created_by' => $createdBy,
         'created_date' => now('UTC'),
     ]);
 
-    // Notify the admin/incharge who issued this notice/memo that the OT has replied.
+    // Notify the other side: the issuing admin/incharge when the OT replied, the OT otherwise.
     if ($inserted) {
         $this->sendMemoNoticeChatNotification(
             (int) $validated['memo_notice_id'],
             $type,
-            's',
+            $roleType,
             $validated['message'] ?? null
         );
 
@@ -2853,6 +2877,37 @@ private function resolveMemoNoticeStudentPk(int $id, string $type): ?int
 }
 
 /**
+ * Chat access (remediation L-134): a trainee may only open or post in their own
+ * notice/memo conversation; staff need a notice/memo management role or the Faculty
+ * role (PR #431 F-003; faculty logins hold plain "Faculty", not Internal/Guest Faculty).
+ * A trainee-category login counts as a trainee even without the role, so it fails closed.
+ *
+ * @return bool true when the viewer is a trainee (and owns the thread), false for staff
+ */
+private function authorizeMemoNoticeChat(int $id, string $type): bool
+{
+    $user = auth()->user();
+    if (!isOfficerTraineeUser() && ($user->user_category ?? null) !== 'S') {
+        abort_unless($this->userCanManageMemoNotice() || hasRole('Faculty'), 403);
+
+        return false;
+    }
+
+    // The same student the conversation itself resolves (get_conversation_model).
+    $threadStudentPk = $type === 'memo'
+        ? DB::table('student_memo_status')->where('pk', $id)->value('student_pk')
+        : DB::table('student_notice_status as sns')
+            ->leftJoin('course_student_attendance as csa', 'sns.course_student_attendance_pk', '=', 'csa.pk')
+            ->where('sns.pk', $id)
+            ->value(DB::raw('COALESCE(csa.Student_master_pk, sns.student_pk)'));
+
+    $ownStudentPk = (int) ($user->user_id ?? 0);
+    abort_unless($ownStudentPk > 0 && $ownStudentPk === (int) $threadStudentPk, 403);
+
+    return true;
+}
+
+/**
  * Resolve the bell notification receiver ids (user_credentials.user_id) for the admin/incharge
  * who issued a notice/memo. The notice's faculty_master_pk (scalar or JSON array like "[14,9]")
  * maps to faculty_master.employee_master_pk, which equals user_credentials.user_id used by the header bell.
@@ -2929,6 +2984,9 @@ public function get_conversation_model($id, $type, $user_type, Request $request)
     if (!in_array($type, ['memo', 'notice'])) {
         $type = 'notice';
     }
+
+    // The viewer comes from the login, never from the {user_type} URL segment (L-134).
+    $user_type = $this->authorizeMemoNoticeChat((int) $id, $type) ? 'student' : 'admin';
 
     // Opening the conversation clears the viewer's unread badge + bell for this thread.
     $this->markMemoNoticeChatRead($id, $type);
@@ -3045,7 +3103,6 @@ public function memo_notice_conversation_model(Request $request){
         $validated = $request->validate([
             'memo_notice_id' => 'required',
             'student_decip_incharge_msg' => 'required_without:document|nullable|string|max:500',
-            'created_by' => 'required',
             'document' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:2048',
         ], [
             'document.mimes'  => 'Only JPG, JPEG, PNG, and PDF files are allowed.',
@@ -3061,6 +3118,14 @@ public function memo_notice_conversation_model(Request $request){
         throw $e;
     }
 
+    $chatType = in_array($request->type, ['memo', 'notice'], true) ? $request->type : 'notice';
+
+    // Who posts, and as what, comes from the login, never from the form (L-134);
+    // a trainee may only post in their own thread.
+    $isTrainee = $this->authorizeMemoNoticeChat((int) $validated['memo_notice_id'], $chatType);
+    $roleType = $isTrainee ? 's' : 'f';
+    $createdBy = $isTrainee ? (int) auth()->user()->user_id : (int) auth()->user()->pk;
+
     // Handle file upload
     $filePath = null;
     if ($request->hasFile('document')) {
@@ -3069,16 +3134,14 @@ public function memo_notice_conversation_model(Request $request){
     }
 
     $messageText = $validated['student_decip_incharge_msg'] ?? '';
-    $chatType = in_array($request->type, ['memo', 'notice'], true) ? $request->type : 'notice';
-    $roleType = $request->role_type === 's' ? 's' : 'f';
 
     if ($request->type == 'memo') {
         $data = DB::table('memo_message_student_decip_incharge')->insert([
             'student_memo_status_pk' => $validated['memo_notice_id'],
             'student_decip_incharge_msg' => $messageText,
             'doc_upload' => $filePath,
-            'role_type' => $request->role_type,
-            'created_by' => $validated['created_by'],
+            'role_type' => $roleType,
+            'created_by' => $createdBy,
             'created_date' => now('UTC'),
         ]);
         if ($data) {
@@ -3105,8 +3168,8 @@ public function memo_notice_conversation_model(Request $request){
             'student_notice_status_pk' => $validated['memo_notice_id'],
             'student_decip_incharge_msg' => $messageText,
             'doc_upload' => $filePath,
-            'role_type' => $request->role_type,
-            'created_by' => $validated['created_by'],
+            'role_type' => $roleType,
+            'created_by' => $createdBy,
             'created_date' => now('UTC'),
         ]);
         if ($data) {

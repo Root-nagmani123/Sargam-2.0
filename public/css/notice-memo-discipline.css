@@ -1003,8 +1003,14 @@
 #chatOffcanvas .conv-toggle { display: flex; width: 100%; border: 1px solid #e5e9f0; border-radius: 10px; overflow: hidden; background: #eef1f5; padding: 3px; gap: 3px; }
 #chatOffcanvas .conv-toggle-btn { flex: 1; border: 0; background: transparent; color: #5b6b7f; font-weight: 600; font-size: 0.9rem; padding: 0.5rem 0; border-radius: 8px; text-align: center; }
 #chatOffcanvas .conv-toggle-btn.active { background: #004384; color: #fff; border-radius: 8px; }
-#chatOffcanvas .conv-header .btn-close { background-color: transparent; opacity: .5; width: auto; height: auto; }
+#chatOffcanvas .conv-header .btn-close { background-color: transparent; opacity: .5; width: 1em; height: 1em; padding: .25em; }
 #chatOffcanvas .conv-header .btn-close:hover { opacity: .8; }
+
+/* Chat panel shell (Notice/Memo + Discipline) — flush, token-based panel; messages are
+   styled in admin/partials/chat_panel_styles. Applies before the conversation loads. */
+#chatOffcanvas.chat-panel .offcanvas-body { padding: 0; overflow: hidden; background: var(--ds-surface); }
+#chatOffcanvas.chat-panel #chatBody { height: auto; min-height: 0; padding: 0; border: 0; border-radius: 0; background: var(--ds-canvas); box-shadow: none; overflow: hidden; display: flex; flex-direction: column; }
+#chatOffcanvas.chat-panel #type_side_menu { display: block; margin: 0; padding: 0; background: none; border-radius: 0; color: var(--ds-ink-muted); font-size: 0.8125rem; font-weight: 500; opacity: 1; }
 
 /* ============================================================
    SEND DIRECT NOTICE — Time Period range calendar (flatpickr)
